@@ -25,6 +25,7 @@ import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
+import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
@@ -39,7 +40,12 @@ import {
   StoreCreatePriceAlert,
   StoreCreateRequest,
 } from "./store/demand/validators";
-import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import type {
+  AuthenticatedMedusaRequest,
+  MedusaNextFunction,
+  MedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http";
 import { auditCoreWrites } from "../lib/audit/core-writes";
 import { bindAuditActor } from "../lib/audit/actor";
 import {
@@ -188,6 +194,15 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
 
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
+
+/** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
+const wishlistLimit = (name: string) => ({
+  name,
+  windowSec: 600,
+  perIp: 120,
+  perIdentifier: 60,
+  identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+});
 
 /**
  * Reviews and questions (issue 903): signed-in customers only. A cheap per-IP cap on every POST
@@ -705,6 +720,30 @@ export default defineMiddlewares({
       matcher: "/store/demand/price-alerts/:id",
       methods: ["DELETE"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    // Wishlist (issue 196): signed in only; the routes read and change only the session
+    // customer's own rows. Writes are limited per IP and per customer.
+    {
+      matcher: "/store/customers/me/wishlist",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/customers/me/wishlist",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(StoreAddWishlist),
+        rateLimit(wishlistLimit("wishlist-add")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/wishlist/:variant_id",
+      methods: ["DELETE"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("wishlist-remove")),
+      ],
     },
     // The customer's own alerts and requests (issue 925): signed in only; the routes filter on
     // the customer's id, and cancelling someone else's alert answers 404.

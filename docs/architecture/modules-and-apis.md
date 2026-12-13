@@ -180,6 +180,15 @@ Built like the stock alerts above, with the same rules: no account needed, a sig
 | Storefront | Product page: "Price Drop Alert" and "Set price alert" links in the buy box (T-03 198:3458, 198:3422) lead to the alert row (198:3669), in the price history card or in a card of its own; only for a variant that has a price and is not out of stock (that one has Notify me). `/account/alerts` lists stock and price alerts together. |
 | Not built  | Staff cannot see price alerts in the Demand board yet, and its KPIs do not count them. |
 
+### 1.5c Wishlist (module `wishlist`, table `wishlist_item`) · issue 196
+
+|            |     |
+| ---------- | --- |
+| Row        | `wishlist_item {customer_id, variant_id, product_id, added_amount?}`, unique per customer and variant; `added_amount` is the shown price when saved (whole taka). |
+| Store API  | Signed in only (401 otherwise); every route reads and changes only the session customer's rows. `GET /store/customers/me/wishlist` → `{items: [{id, variant_id, product_id, added_amount, created_at, product: {title, handle, thumbnail}}]}`, newest first, published products only. `POST /store/customers/me/wishlist {variant_ids: [1..50]}` saves them (already saved, unknown and unpublished skipped; 404 when none is saveable; 400 above 100 items) and answers with the list. `DELETE /store/customers/me/wishlist/:variant_id` removes one (not saved is not an error) and answers with the list. Rate limits `wishlist-add` / `wishlist-remove`: 120 per IP and 60 per customer in 10 minutes. |
+| Privacy    | Included in the personal-data export (`wishlist`) and deleted on erase. |
+| Storefront | Guests keep up to 100 variant ids in `localStorage` (`tn_wishlist`); after sign-in they are merged into the account list and cleared. Header heart with the count, buy-box "Add to Wishlist", a heart on product cards, and `/account/wishlist`. |
+
 ### 1.5c `reviews` (product reviews and questions): backend-engineer · issue 903
 
 |           |     |

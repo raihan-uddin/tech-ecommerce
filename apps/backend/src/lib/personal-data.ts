@@ -116,6 +116,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from product_request where ${DEMAND_MATCH()} and deleted_at is null order by created_at`,
     who,
   );
+  const wishlist = await q(
+    `select variant_id, product_id, added_amount, created_at
+       from wishlist_item where customer_id = ? and deleted_at is null order by created_at`,
+    [customerId],
+  );
 
   const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
     customer;
@@ -130,6 +135,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     stock_alerts: stockAlerts,
     price_alerts: priceAlerts,
     product_requests: requests,
+    wishlist,
   };
 }
 
@@ -244,6 +250,9 @@ export async function erasePersonalData(
         where ${DEMAND_MATCH()}`,
       who,
     );
+    out.wishlist = await run(`delete from wishlist_item where customer_id = :id`, {
+      id: customerId,
+    });
     out.customer_addresses = await run(
       `update customer_address set ${blankAddress}, address_name = null, deleted_at = now()
         where customer_id = :id and deleted_at is null`,
