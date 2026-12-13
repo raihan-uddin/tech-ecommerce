@@ -122,6 +122,7 @@ medusaIntegrationTestRunner({
         expect(await rules()).toContainEqual({
           from_path: "/compare/lenovo-loq-15-vs-asus-tuf-f15",
           to_path: "/compare/asus-tuf-f15-vs-lenovo-loq-15",
+          type: "301",
         });
 
         // A product taken off the shop takes the page with it.
@@ -134,8 +135,16 @@ medusaIntegrationTestRunner({
         // Its address now goes to the first product (and the reverse order follows in one hop).
         expect(await rules()).toEqual(
           expect.arrayContaining([
-            { from_path: "/compare/asus-tuf-f15-vs-lenovo-loq-15", to_path: "/asus-tuf-f15" },
-            { from_path: "/compare/lenovo-loq-15-vs-asus-tuf-f15", to_path: "/asus-tuf-f15" },
+            {
+              from_path: "/compare/asus-tuf-f15-vs-lenovo-loq-15",
+              to_path: "/asus-tuf-f15",
+              type: "301",
+            },
+            {
+              from_path: "/compare/lenovo-loq-15-vs-asus-tuf-f15",
+              to_path: "/asus-tuf-f15",
+              type: "301",
+            },
           ]),
         );
         expect((await admin.get("/admin/comparisons")).data.comparisons).toEqual([]);
