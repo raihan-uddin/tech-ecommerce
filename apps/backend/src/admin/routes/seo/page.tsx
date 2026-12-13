@@ -20,6 +20,7 @@ import { CRAWLERS, type CrawlerId } from "@technova/clients/robots";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { SeoTemplatesSection } from "../../components/seo-templates-section";
 import { shortDate } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
@@ -743,6 +744,7 @@ const SeoCenterPage = () => {
       <IndexNowSection />
       <SearchEnginesSection />
       <CrawlersSection />
+      <SeoTemplatesSection />
       {can("catalogue.view") && <IndexingSection />}
     </Container>
   );

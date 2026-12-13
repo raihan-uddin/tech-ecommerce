@@ -12,7 +12,8 @@
     "./content-rules": "./src/content-rules.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
-    "./robots": "./src/robots.ts"
+    "./robots": "./src/robots.ts",
+    "./seo-templates": "./src/seo-templates.ts"
   },
   "scripts": {
     "build": "node scripts/build.ts",

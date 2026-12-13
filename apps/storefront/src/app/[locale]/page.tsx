@@ -66,6 +66,7 @@ import { brandPath, routes } from "../../lib/routes.ts";
 import { lowestPrices } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
+import { seoTemplates } from "../../lib/seo-templates.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
@@ -113,8 +114,11 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
   const { locale } = await params;
   const loc = locale as Locale;
   const t = await getTranslations({ locale: loc, namespace: "meta" });
-  const title = t("homeTitle", { store: site.name });
-  const description = t("description", { store: site.name });
+  // The shop's template (issue 514) ?? the built-in text.
+  const template = await seoTemplates("home", loc);
+  const title = template("title", { store: site.name }) ?? t("homeTitle", { store: site.name });
+  const description =
+    template("description", { store: site.name }) ?? t("description", { store: site.name });
   const origin = siteUrl();
   return {
     // The brand name alone says nothing in a search result: name + what the shop sells.

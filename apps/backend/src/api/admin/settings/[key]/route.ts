@@ -19,6 +19,7 @@ const STOREFRONT_KEYS = new Set([
   "theme",
   "seo",
   "robots",
+  "seo_templates",
 ]);
 
 function settingKey(req: MedusaRequest): string {

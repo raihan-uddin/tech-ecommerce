@@ -87,6 +87,7 @@ import { COMPARE_MAX } from "../../lib/compare.ts";
 import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
+import { seoTemplates } from "../../lib/seo-templates.ts";
 import { TrackRecentView } from "./TrackRecentView.tsx";
 import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
 
@@ -136,8 +137,13 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
   const t = await getTranslations({ locale, namespace: "pdp" });
   const name = seoName(p);
   const noindex = !productIndexable(p.noindex, locale);
-  const title = p.seoTitle ?? t("title", { name });
-  const description = p.seoDescription ?? t("metaDescription", { name: p.title, store: site.name });
+  // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
+  const template = await seoTemplates("product", locale);
+  const title = p.seoTitle ?? template("title", { name }) ?? t("title", { name });
+  const description =
+    p.seoDescription ??
+    template("description", { name: p.title, store: site.name }) ??
+    t("metaDescription", { name: p.title, store: site.name });
   const origin = siteUrl();
   return {
     title,

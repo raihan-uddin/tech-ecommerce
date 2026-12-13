@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
+import {
+  emptySeoTemplates,
+  SEO_PAGE_TYPE_KEYS,
+  templateProblem,
+  type SeoField,
+  type SeoPageType,
+} from "./seo-templates.ts";
 
 /**
  * Admin settings stored by the backend `shop_settings` module (#367, #627; data-model.md §2.8).
@@ -386,6 +393,33 @@ export const robotsSettingsSchema = z.strictObject({
 });
 export type RobotsSettings = z.output<typeof robotsSettingsSchema>;
 
+/**
+ * Title and description templates per page type (SEO Center, issue 514; seo-templates.ts). "" =
+ * the shop's built-in text. Unknown variables, stray braces and over-long text are refused.
+ */
+const templateText = (type: SeoPageType, field: SeoField) =>
+  z
+    .string()
+    .trim()
+    .default("")
+    .superRefine((text, ctx) => {
+      const problem = templateProblem(type, field, text);
+      if (problem) ctx.addIssue({ code: "custom", message: problem });
+    });
+const templatePair = (type: SeoPageType) =>
+  z.strictObject({
+    title: z.strictObject({ en: templateText(type, "title"), bn: templateText(type, "title") }),
+    description: z.strictObject({
+      en: templateText(type, "description"),
+      bn: templateText(type, "description"),
+    }),
+  });
+export const seoTemplatesSettingsSchema = z.strictObject(
+  Object.fromEntries(SEO_PAGE_TYPE_KEYS.map((t) => [t, templatePair(t)])) as {
+    [K in SeoPageType]: ReturnType<typeof templatePair>;
+  },
+);
+
 export const SETTINGS_SCHEMAS = {
   business: businessSettingsSchema,
   stock: stockSettingsSchema,
@@ -399,6 +433,7 @@ export const SETTINGS_SCHEMAS = {
   payments: paymentsSettingsSchema,
   seo: seoSettingsSchema,
   robots: robotsSettingsSchema,
+  seo_templates: seoTemplatesSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -480,6 +515,7 @@ export function defaultSettings(client: Client): ShopSettings {
     payments: defaultPayments(),
     seo: defaultSeo(),
     robots: { blocked: [] },
+    seo_templates: emptySeoTemplates(),
   };
 }
 

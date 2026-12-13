@@ -154,6 +154,8 @@ export interface StorefrontSettings {
   seo_verification?: { google?: string; bing?: string };
   /** Crawler ids the shop blocks in robots.txt (issue 520); see `@technova/clients/robots`. */
   robots?: { blocked?: string[] };
+  /** Title and description templates per page type (issue 514); read with `seoTemplateText`. */
+  seo_templates?: unknown;
 }
 
 export type { PaymentMark };

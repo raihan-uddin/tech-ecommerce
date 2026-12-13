@@ -191,6 +191,8 @@ const settingsRead: Need = {
     if (k === "theme") return key("theme.view");
     // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
     if (k === "seo" || k === "robots") return any("settings.view", "content.view");
+    // Title and description templates (SEO Center, issue 514): Content & SEO too.
+    if (k === "seo_templates") return any("settings.view", "content.view");
     return k === "business" ? any("settings.view", "content.publish") : key("settings.view");
   },
 };
@@ -207,6 +209,8 @@ const settingsWrite: Need = {
     if (k === "theme") return all("theme.edit", "theme.publish");
     // Verification tags and robots.txt are live on the shop at once: saving = publishing.
     if (k === "seo" || k === "robots") return any("settings.edit", "content.publish");
+    // Templates change every page's title on the shop at once: saving = publishing.
+    if (k === "seo_templates") return any("settings.edit", "content.publish");
     if (k === "business") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
@@ -307,6 +311,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
   { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
   { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
+  // SEO Center (issue 514): how many pages have their own SEO text (wins over the templates).
+  { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },

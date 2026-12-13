@@ -33,6 +33,7 @@ import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
 import { seoOverrides, socialMetadata } from "../../../../lib/seo-metadata.ts";
+import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
 
@@ -84,7 +85,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const seo = listingSeo(state);
   // The brand's own search title and description (issue 164), per language, win.
   const overrides = seoOverrides(brand.content, locale, { localizeText: true });
-  const title = overrides.title ?? t("title", { brand: brand.name });
+  // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
+  const template = await seoTemplates("brand", locale);
+  const title =
+    overrides.title ??
+    template("title", { brand: brand.name }) ??
+    t("title", { brand: brand.name });
   // Otherwise only what the catalogue shows: the brand, its product count and the categories they are in.
   const top = brandTopCategories({
     brand: brand.handle,
@@ -92,14 +98,21 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     locale,
     products: catalogue.map(hubProduct),
   });
+  const categoriesText = new Intl.ListFormat(locale, { type: "conjunction" }).format(top);
   const description =
     overrides.description ??
+    template("description", {
+      brand: brand.name,
+      store: site.name,
+      count: formatNumber(listing.total),
+      categories: categoriesText,
+    }) ??
     t(top.length ? "metaDescriptionCategories" : "metaDescription", {
       brand: brand.name,
       store: site.name,
       count: listing.total,
       n: formatNumber(listing.total),
-      categories: new Intl.ListFormat(locale, { type: "conjunction" }).format(top),
+      categories: categoriesText,
     });
   const origin = siteUrl();
   const canonicalUrl =

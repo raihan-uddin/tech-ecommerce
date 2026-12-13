@@ -45,6 +45,9 @@ type Option = {
  *
  * `robots {blocked}` (issue 520): the crawler ids the shop blocks in robots.txt ([] = none).
  *
+ * `seo_templates` (issue 514): the title and description templates per page type from admin →
+ * SEO Center, or null until saved (the storefront then uses its built-in text).
+ *
  * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
  * step offers (`paymentMarks`), so a gateway switched off in admin is gone from both.
@@ -88,6 +91,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
       demand: await demandSettings(req.scope),
       theme: await settings.getSetting("theme"),
+      seo_templates: await settings.getSetting("seo_templates"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,
