@@ -3,8 +3,8 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { RegisterForm } from "../../../../components/auth/AuthForms.tsx";
-import { GoogleSignIn } from "../../../../components/auth/GoogleButton.tsx";
-import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
+import { SocialSignIn } from "../../../../components/auth/SocialSignIn.tsx";
+import { socialOn } from "../../../../lib/social-sign-in.ts";
 import { AuthShell } from "../../../../components/auth/AuthShell.tsx";
 import { safeNext } from "../../../../lib/auth.ts";
 import { currentCustomer } from "../../../../lib/account.ts";
@@ -52,7 +52,12 @@ export default async function RegisterPage({ params, searchParams }: Props) {
         </>
       }
     >
-      {googleSignInOn() ? <GoogleSignIn locale={locale} next={next} /> : null}
+      <SocialSignIn
+        locale={locale}
+        next={next}
+        google={socialOn("google")}
+        facebook={socialOn("facebook")}
+      />
       <RegisterForm next={next} />
     </AuthShell>
   );

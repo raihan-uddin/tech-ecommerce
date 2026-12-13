@@ -14,6 +14,8 @@ const schema = z.object({
   // set it (tools/local-demo).
   // "Continue with Google" (#920): "on" when the backend has Google keys (compose derives it).
   GOOGLE_SIGN_IN: z.literal("on").optional(),
+  // "Continue with Facebook" (#920): "on" when the backend has Facebook keys.
+  FACEBOOK_SIGN_IN: z.literal("on").optional(),
   MEILISEARCH_INDEX: z
     .string()
     .regex(/^[A-Za-z0-9_-]+$/)

@@ -28,6 +28,9 @@ export const routes = {
   register: "/account/register",
   /** "Continue with Google" (#920): a route handler that redirects to Google. */
   googleSignIn: "/account/google",
+  facebookSignIn: "/account/facebook",
+  /** Meta's data-deletion status page (#920): the backend's callback links here. */
+  facebookDeletion: "/account/facebook/deletion",
   forgotPassword: "/account/forgot-password",
   /** The backend's reset email links here with `?token=` (#213, #216). */
   resetPassword: "/account/reset-password",

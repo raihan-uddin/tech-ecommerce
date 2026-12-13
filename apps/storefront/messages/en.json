@@ -742,10 +742,17 @@
     "accountTitle": "My Account",
     "orContinue": "or",
     "continueWithGoogle": "Continue with Google",
-    "googleTerms": "By continuing with Google you agree to the <terms>terms and conditions</terms> and the <privacy>privacy policy</privacy>.",
-    "googleCancelled": "Google sign-in was cancelled. You can try again or use your mobile number.",
-    "googleUnverified": "Your Google account's email is not verified, so we can't use it to sign you in.",
-    "googleFailed": "Google sign-in didn't work. Please try again or use your mobile number."
+    "continueWithFacebook": "Continue with Facebook",
+    "socialTerms": "By continuing you agree to the <terms>terms and conditions</terms> and the <privacy>privacy policy</privacy>.",
+    "socialCancelled": "{provider} sign-in was cancelled. You can try again or use your mobile number.",
+    "socialUnverified": "Your {provider} account's email is not verified, so we can't use it to sign you in.",
+    "socialFailed": "{provider} sign-in didn't work. Please try again or use your mobile number.",
+    "fbDeletionTitle": "Facebook data deletion",
+    "fbDeletionDone": "Your request was received and done: your Facebook login and the name and email Facebook gave us are deleted from this shop.",
+    "fbDeletionHow": "To delete the data Facebook gave us, remove this shop from Facebook (Settings and privacy → Settings → Apps and websites → Remove). We then delete your Facebook login and the name and email Facebook gave us straight away.",
+    "fbDeletionCode": "Confirmation code:",
+    "fbDeletionKept": "Your customer account and orders stay, because the shop must keep its sales records. To delete your account too, contact us and ask for your personal data to be erased (see the privacy policy).",
+    "fbDeletionPrivacy": "Privacy policy"
   },
   "checkout": {
     "title": "Checkout",
@@ -1216,7 +1223,7 @@
     "addMobile": "Add your mobile number to finish your account. We use it to confirm your orders.",
     "mobileAddHelp": "One account per mobile number. Once saved, call or visit us to change it.",
     "mobileTaken": "This number already has an account. Sign in with that number instead, or call us to merge them.",
-    "passwordGoogle": "You sign in with Google, so this account has no password."
+    "passwordSocial": "You sign in with {provider}, so this account has no password."
   },
   "specLabels": {
     "signal": "Signal",

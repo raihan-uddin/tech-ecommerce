@@ -41,6 +41,10 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     getMessages({ locale }),
   ]);
   const email = customer.email ?? "";
+  // Made with Google or Facebook (#920): no password on the account.
+  const signedUpWith = customer.metadata?.signed_up_with;
+  const via =
+    signedUpWith === "google" ? "Google" : signedUpWith === "facebook" ? "Facebook" : null;
 
   return (
     <AccountShell locale={locale} customer={customer} active="profile">
@@ -67,10 +71,12 @@ export default async function ProfilePage({ params, searchParams }: Props) {
           <h2 id="security" className="text-h3 text-fg-primary">
             {t("security")}
           </h2>
-          {customer.metadata?.signed_up_with === "google" ? (
+          {via ? (
             <div className="flex flex-col gap-1">
               <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-              <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
+              <p className="text-body text-fg-secondary">
+                {t("passwordSocial", { provider: via })}
+              </p>
             </div>
           ) : email ? (
             <PasswordLinkForm locale={locale} email={email} />

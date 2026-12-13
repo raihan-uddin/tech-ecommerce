@@ -6,44 +6,63 @@ import { BackendError, ipHeaders, post, startSession } from "./auth-session.ts";
 import { serverEnv } from "./env.ts";
 import { routes } from "./routes.ts";
 
-// "Continue with Google" (#920). Everything runs on the storefront server, like the password
-// sign-in: the browser only follows redirects (shop → Google → shop) and never calls the backend.
-// 1. /account/google asks the backend for Google's sign-in address, keeps its one-time `state`
-//    and the `next` page in a short httpOnly cookie, and sends the shopper to Google.
-// 2. Google sends the shopper to /account/google/callback. The `state` must equal the cookie's
-//    (so nobody can sign a shopper into another person's account with a forged link); then the
-//    backend checks the code and the ID token, the account step finds, links or creates the
-//    customer (POST /store/customers/google), and the refreshed token becomes the session cookie,
-//    as for a password sign-in.
+// "Continue with Google" and "Continue with Facebook" (#920). Everything runs on the storefront
+// server, like the password sign-in: the browser only follows redirects (shop → provider → shop)
+// and never calls the backend.
+// 1. /account/{provider} asks the backend for the provider's sign-in address, keeps its one-time
+//    `state` and the `next` page in a short httpOnly cookie, and sends the shopper there.
+// 2. The provider sends the shopper to /account/{provider}/callback. The `state` must equal the
+//    cookie's (so nobody can sign a shopper into another person's account with a forged link);
+//    then the backend checks the code with the provider, the account step finds, links or creates
+//    the customer (POST /store/customers/{provider}), and the refreshed token becomes the session
+//    cookie, as for a password sign-in.
 
-/** Set (to "on") when the backend has Google keys: the compose file derives it from them. */
-export const googleSignInOn = () => serverEnv().GOOGLE_SIGN_IN === "on";
+export const SOCIAL = ["google", "facebook"] as const;
+export type Social = (typeof SOCIAL)[number];
 
-const PENDING_COOKIE = "tn_google";
-/** Long enough to choose an account at Google, short enough that a stale start expires. */
+/** Where each provider's sign-in page must be: nothing else is ever followed. */
+const SIGN_IN_PAGE: Record<Social, RegExp> = {
+  google: /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth$/,
+  facebook: /^https:\/\/www\.facebook\.com\/v\d+\.\d+\/dialog\/oauth$/,
+};
+
+/** On when the backend has the provider's keys: the compose file derives these from them. */
+export function socialOn(provider: Social): boolean {
+  const env = serverEnv();
+  return (provider === "google" ? env.GOOGLE_SIGN_IN : env.FACEBOOK_SIGN_IN) === "on";
+}
+
+const PENDING_COOKIE = "tn_social";
+/** Long enough to sign in at the provider, short enough that a stale start expires. */
 const PENDING_MAX_AGE = 600;
-const GOOGLE_ORIGIN = "https://accounts.google.com";
 
-export type GoogleOutcome = "failed" | "cancelled" | "unverified" | "off";
+export type SocialOutcome = "failed" | "cancelled" | "unverified" | "off";
 
-/** The `state` of Google's sign-in address, only for Google's own host over https. */
-export function googleState(location: unknown): string | null {
+/** The `state` of a provider's sign-in address, only for that provider's own page over https. */
+export function providerState(provider: Social, location: unknown): string | null {
   if (typeof location !== "string") return null;
   try {
     const url = new URL(location);
     const state = url.searchParams.get("state");
-    return url.origin === GOOGLE_ORIGIN && state && /^[0-9a-f]{16,128}$/.test(state) ? state : null;
+    return SIGN_IN_PAGE[provider].test(url.origin + url.pathname) &&
+      state &&
+      /^[0-9a-f]{16,128}$/.test(state)
+      ? state
+      : null;
   } catch {
     return null;
   }
 }
 
 /** The pending sign-in kept between the two steps. */
-export function readPending(raw: string | undefined): { state: string; next: string } | null {
+export function readPending(
+  raw: string | undefined,
+): { provider: Social; state: string; next: string } | null {
   try {
-    const v = JSON.parse(raw ?? "") as { state?: unknown; next?: unknown };
-    return typeof v.state === "string" && v.state
-      ? { state: v.state, next: safeNext(v.next) }
+    const v = JSON.parse(raw ?? "") as { provider?: unknown; state?: unknown; next?: unknown };
+    const provider = SOCIAL.find((p) => p === v.provider);
+    return provider && typeof v.state === "string" && v.state
+      ? { provider, state: v.state, next: safeNext(v.next) }
       : null;
   } catch {
     return null;
@@ -54,8 +73,8 @@ export function readPending(raw: string | undefined): { state: string; next: str
 const localeOf = (path: string) => (path === "/bn" || path.startsWith("/bn/") ? "bn" : "en");
 
 /** Back to sign-in with a reason the page shows, keeping `next`. */
-export function loginWith(outcome: GoogleOutcome, next: string): string {
-  const q = new URLSearchParams({ google: outcome, next });
+export function loginWith(outcome: SocialOutcome, provider: Social, next: string): string {
+  const q = new URLSearchParams({ social: outcome, via: provider, next });
   return `${localePath(routes.login, localeOf(next))}?${q}`;
 }
 
@@ -66,24 +85,24 @@ export function afterSignIn(next: string, hasPhone: boolean): string {
   return `${localePath(routes.accountProfile, localeOf(next))}?${q}`;
 }
 
-/** Step 1: Google's sign-in address, or a sign-in page URL saying why not. */
-export async function startGoogle(next: string): Promise<string> {
-  if (!googleSignInOn()) return loginWith("off", next);
+/** Step 1: the provider's sign-in address, or a sign-in page URL saying why not. */
+export async function startSocial(provider: Social, next: string): Promise<string> {
+  if (!socialOn(provider)) return loginWith("off", provider, next);
   const env = serverEnv();
   let location: unknown;
   try {
-    const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/auth/customer/google`, {
-      cache: "no-store",
-      headers: await ipHeaders(),
-    });
+    const res = await fetch(
+      `${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/auth/customer/${provider}`,
+      { cache: "no-store", headers: await ipHeaders() },
+    );
     if (res.ok) location = ((await res.json()) as { location?: unknown }).location;
-    else console.warn("google sign-in start failed", res.status);
+    else console.warn(`${provider} sign-in start failed`, res.status);
   } catch (err) {
-    console.error("google sign-in start failed", err);
+    console.error(`${provider} sign-in start failed`, err);
   }
-  const state = googleState(location);
-  if (!state) return loginWith("failed", next);
-  (await cookies()).set(PENDING_COOKIE, JSON.stringify({ state, next }), {
+  const state = providerState(provider, location);
+  if (!state) return loginWith("failed", provider, next);
+  (await cookies()).set(PENDING_COOKIE, JSON.stringify({ provider, state, next }), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -93,30 +112,32 @@ export async function startGoogle(next: string): Promise<string> {
   return location as string;
 }
 
-/** Step 2: finish the sign-in from Google's answer; returns where to send the shopper. */
-export async function finishGoogle(query: URLSearchParams): Promise<string> {
+/** Step 2: finish the sign-in from the provider's answer; returns where to send the shopper. */
+export async function finishSocial(provider: Social, query: URLSearchParams): Promise<string> {
   const jar = await cookies();
   const pending = readPending(jar.get(PENDING_COOKIE)?.value);
   jar.delete(PENDING_COOKIE);
   const next = pending?.next ?? "/";
-  if (!googleSignInOn()) return loginWith("off", next);
-  // The shopper pressed Cancel at Google (or Google refused): nothing to finish.
-  if (query.get("error")) return loginWith("cancelled", next);
+  if (!socialOn(provider)) return loginWith("off", provider, next);
+  // The shopper pressed Cancel at the provider (or it refused): nothing to finish.
+  if (query.get("error")) return loginWith("cancelled", provider, next);
   const code = query.get("code");
   const state = query.get("state");
-  if (!pending || !code || !state || state !== pending.state) return loginWith("failed", next);
+  if (!pending || pending.provider !== provider || !code || !state || state !== pending.state) {
+    return loginWith("failed", provider, next);
+  }
 
   try {
     const ip = await ipHeaders();
     const qs = new URLSearchParams({ code, state });
     const { token: first } = await post<{ token?: string }>(
-      `/auth/customer/google/callback?${qs}`,
+      `/auth/customer/${provider}/callback?${qs}`,
       {},
       ip,
     );
-    if (!first) throw new Error("google callback returned no token");
+    if (!first) throw new Error(`${provider} callback returned no token`);
     const account = await post<{ has_phone?: boolean }>(
-      "/store/customers/google",
+      `/store/customers/${provider}`,
       { terms_accepted: true },
       { ...ip, authorization: `Bearer ${first}` },
     );
@@ -130,8 +151,10 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
     await startSession(token, ip);
     return afterSignIn(next, account.has_phone === true);
   } catch (err) {
-    if (err instanceof BackendError && err.status === 403) return loginWith("unverified", next);
-    console.error("google sign-in failed", err instanceof BackendError ? err.status : err);
-    return loginWith("failed", next);
+    if (err instanceof BackendError && err.status === 403) {
+      return loginWith("unverified", provider, next);
+    }
+    console.error(`${provider} sign-in failed`, err instanceof BackendError ? err.status : err);
+    return loginWith("failed", provider, next);
   }
 }
