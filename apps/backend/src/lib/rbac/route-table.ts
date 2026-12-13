@@ -310,6 +310,7 @@ export const ROUTE_TABLE: Rule[] = [
   // 301 redirects (issue 261): a saved rule is live on the shop at once, so writing = publishing.
   { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
   { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
+  { methods: ["POST"], path: "/admin/redirects/import", need: key("content.publish") },
   { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
   // The 404 log (issue 517): reading it is viewing; removing a path from it changes the list.
   { methods: ["GET"], path: "/admin/redirects/not-found", need: key("content.view") },

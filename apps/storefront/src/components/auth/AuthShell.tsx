@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { href } from "../../lib/catalog/categories.ts";
 import { getPanelPhotos } from "../../lib/data/auth-panel.ts";
 import { getBusinessSettings, ownL10n } from "../../lib/data/settings.ts";
+import { site } from "../../lib/site.ts";
 
 /**
  * Sign-in page frame, login style C (F-21c 252:47619 / F-22c 252:48073 / F-24c 252:48953).
@@ -43,7 +44,8 @@ export async function AuthShell({
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
     getBusinessSettings(),
-    getPanelPhotos(),
+    // The shop's own panel image (client.json `auth.panelImage`) replaces the product photos.
+    site.authPanelImage ? [] : getPanelPhotos(),
   ]);
   // The client's own tagline when it has one; otherwise a neutral line (no shop's claims here).
   const panelTitle = ownL10n(settings?.tagline, locale) ?? t("panelTitle");
@@ -81,7 +83,27 @@ export async function AuthShell({
             </NextIntlClientProvider>
           </div>
         </section>
-        <aside className="hidden w-auth-panel shrink-0 flex-col justify-end gap-6 rounded-panel bg-surface-dark p-8 text-fg-inverse xl:flex">
+        <aside className="relative isolate hidden w-auth-panel shrink-0 flex-col justify-end gap-6 overflow-hidden rounded-panel bg-surface-dark p-8 text-fg-inverse xl:flex">
+          {site.authPanelImage ? (
+            // The shop's panel image fills the panel from the top; its own bottom fades to
+            // near-black under the text, and this shade makes sure of it. Decorative and lazy:
+            // the form stays the page's largest paint.
+            <div
+              aria-hidden="true"
+              data-testid="auth-panel-image"
+              className="absolute inset-0 -z-10"
+            >
+              <Image
+                src={site.authPanelImage}
+                alt=""
+                fill
+                sizes="520px"
+                loading="lazy"
+                className="object-cover object-top"
+              />
+              <span className="absolute inset-0 bg-linear-to-t from-surface-dark via-surface-dark/60 via-45% to-transparent" />
+            </div>
+          ) : null}
           {/* Real product photos from the shop (lib/catalog/auth-panel.ts), above the text. The
               panel shows from xl only, like the grid; decorative and lazy, so the form stays the
               page's largest paint. None when the catalogue cannot be read. */}

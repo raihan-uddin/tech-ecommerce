@@ -191,6 +191,22 @@ export const clientSchema = z.strictObject({
       shopByNeed: [],
       menuPromos: [],
     }),
+  /**
+   * The sign-in pages' dark panel: `panelImage` fills its upper area (its bottom should fade to
+   * near-black, under the panel's text) instead of the grid of product photos. A file in the
+   * client's brand folder: `/brand/banners/<name>.webp` (`clients/<id>/brand/banners/`).
+   */
+  auth: z
+    .strictObject({
+      panelImage: z
+        .string()
+        .regex(
+          /^\/brand\/banners\/[a-z0-9-]+\.(?:webp|avif|jpg|png)$/,
+          "a /brand/banners/<name>.webp path",
+        )
+        .optional(),
+    })
+    .default({}),
   seed: z.strictObject({
     contact: z.strictObject({
       phone: z.string().min(1),

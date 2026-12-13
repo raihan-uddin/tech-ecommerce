@@ -94,6 +94,31 @@ describe("hero banner images (issue 848)", () => {
   });
 });
 
+describe("sign-in panel image (auth.panelImage)", () => {
+  it("optional; only a file in the brand banners folder", () => {
+    expect(parseClient(minimal).auth.panelImage).toBeUndefined();
+    const panelImage = "/brand/banners/auth-panel.webp";
+    expect(parseClient({ ...minimal, auth: { panelImage } }).auth.panelImage).toBe(panelImage);
+    for (const bad of [
+      "https://media.demo.test/auth.webp",
+      "/brand/auth-panel.webp",
+      "/brand/banners/../logo.svg",
+      "/brand/banners/a.gif",
+    ]) {
+      expect(() => parseClient({ ...minimal, auth: { panelImage: bad } }), bad).toThrow();
+    }
+  });
+
+  it("every client's panel image exists in its brand folder", () => {
+    for (const id of listClients()) {
+      const { panelImage } = loadClient(id).auth;
+      if (!panelImage) continue;
+      const file = join(defaultClientsDir, id, "brand", panelImage.replace(/^\/brand\//, ""));
+      expect(existsSync(file), `${id}: ${panelImage}`).toBe(true);
+    }
+  });
+});
+
 describe("starting filter landing pages (filter-pages.json, issue 859)", () => {
   const intro = { en: "Dahua cameras.", bn: "Dahua ক্যামেরা।" };
   const withPages = (pages: unknown) => {

@@ -707,6 +707,17 @@
       },
       "additionalProperties": false
     },
+    "auth": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "panelImage": {
+          "type": "string",
+          "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+        }
+      },
+      "additionalProperties": false
+    },
     "seed": {
       "type": "object",
       "properties": {

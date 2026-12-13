@@ -46,7 +46,7 @@ const only301 = (rows: AnyRow[]): Row[] =>
 const redirects = (c: MedusaContainer) => c.resolve<RedirectModuleService>(REDIRECT_MODULE);
 
 /** Drops the storefront's cached redirect list. Best effort: never fails the write. */
-async function notifyRedirectsChanged(container: MedusaContainer): Promise<void> {
+export async function notifyRedirectsChanged(container: MedusaContainer): Promise<void> {
   try {
     const logger = container.resolve<Logger>(ContainerRegistrationKeys.LOGGER);
     await revalidateStorefront(["redirects"], logger);

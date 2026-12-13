@@ -12,6 +12,7 @@ import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages
 import { DismissBody } from "./admin/redirects/not-found/route";
 import { NotFoundBody } from "./store/not-found/route";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
+import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
@@ -481,6 +482,12 @@ export default defineMiddlewares({
       matcher: "/store/not-found",
       methods: ["POST"],
       middlewares: [PUBLIC_LIMITS.notFound, validateAndTransformBody(NotFoundBody)],
+    },
+    {
+      matcher: "/admin/redirects/import",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "1mb" },
+      middlewares: [validateAndTransformBody(ImportRedirectsBody)],
     },
     {
       matcher: "/admin/filter-pages",

@@ -38,6 +38,8 @@ Where: **Redirects**. Use it when a page address changed and old links (Google, 
 
 **A page that is gone for good.** If a product or page was removed and has no replacement, choose **Gone for good (410)** in "What happens" and leave out the new path. Visitors and Google then see "this page has been removed" with a link to the home page, and Google drops the address sooner than with "page not found". If the address is used by a published page again, the "gone" rule is removed by itself.
 
+**Many at once (CSV).** In **Import from a CSV file**, choose a file or paste lines like `/old-page,/new-page` (old path, new path, type). Leave the type out for 301; for a page that is gone write `/removed-page,,410`. Press **Check the file** first: it lists every line it will refuse and why (a path that already has a redirect, a loop, a language prefix like `/bn`, a wrong path), and saves nothing. Then **Import the good lines**. At most 2000 lines at a time. Every saved line is in the Activity log.
+
 **Pages visitors could not find.** At the bottom of the Redirects page is a list of the addresses that showed "page not found" in the last 90 days, most asked first, with how many times, the last day, which site linked to it, and a **suggested page**: the closest category or product by name. Check the suggestion, then press **Create 301** to send visitors there, **Gone (410)** if the page is removed for good, or **Hide** to take a junk address off the list (a robot probing for `/wp-login`, for example). Only the address and the linking site are recorded, nothing about the visitor. A page that already has a redirect is not listed.
 
 Many redirects are added for you (for example when a product, brand or page address changes). Look at the list before adding one.
