@@ -146,6 +146,8 @@ services:
     environment:
       <<: *backend-env
       MEDUSA_WORKER_MODE: server
+      # Cloudflare Turnstile bot check on the public forms (issue 34): empty = off.
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       NODE_OPTIONS: --max-old-space-size=${MEDUSA_SERVER_HEAP_MB:-768}
     depends_on:
       postgres: { condition: service_healthy }
@@ -190,6 +192,8 @@ services:
       MEILISEARCH_HOST: http://meilisearch:7700
       # The env file calls it MEILI_SEARCH_KEY (deploy.sh prints it under that name).
       MEILISEARCH_SEARCH_KEY: ${MEILI_SEARCH_KEY:-}
+      # Turnstile widget on the public forms (issue 34), read at runtime: empty = off.
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       # Error tracking (#30), as for the backend.
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${COMPOSE_PROJECT_NAME:-}

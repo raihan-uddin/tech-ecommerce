@@ -12,7 +12,10 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: () => undefined }));
 const refresh = vi.fn();
-vi.mock("next/cache", () => ({ refresh: () => refresh() }));
+vi.mock("next/cache", () => ({
+  refresh: () => refresh(),
+  unstable_cache: <T>(fn: T) => fn,
+}));
 
 let calls: { method: string; path: string; body: unknown; headers: Headers }[] = [];
 let answer: { status: number; body: unknown } = { status: 200, body: {} };

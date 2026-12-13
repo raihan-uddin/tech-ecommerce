@@ -8,6 +8,7 @@ import { lookupOrder, type LookupState } from "../../lib/actions/track.ts";
 import { parseLookup, timeline, trackingStatus, type LookupErrors } from "../../lib/orders.ts";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
+import { Turnstile } from "../Turnstile.tsx";
 
 // Guest order lookup (#710, Figma 252:51403). The page stays static: the answer lives only in
 // this component's state. Needs the "track" messages and the "account" messages in
@@ -16,6 +17,7 @@ import { GuestStepper } from "./GuestStepper.tsx";
 export function TrackOrderForm() {
   const t = useTranslations("track");
   const tAccount = useTranslations("account");
+  const tBot = useTranslations("turnstile");
   const locale = useLocale();
   const [state, dispatch, pending] = useActionState<LookupState, FormData>(lookupOrder, {
     status: "idle",
@@ -44,7 +46,9 @@ export function TrackOrderForm() {
       ? t("rate", { minutes: String(state.minutes) })
       : !local && state.status === "error"
         ? t("error")
-        : null;
+        : !local && state.status === "bot"
+          ? tBot("failed")
+          : null;
   const order = state.status === "found" && !local ? state.order : null;
   const status = order ? trackingStatus(order) : null;
 
@@ -92,9 +96,12 @@ export function TrackOrderForm() {
               }
             />
           </div>
-          <Button type="submit" size="lg" block loading={pending}>
-            {t("submit")}
-          </Button>
+          <div>
+            <Turnstile reset={state} />
+            <Button type="submit" size="lg" block loading={pending}>
+              {t("submit")}
+            </Button>
+          </div>
         </form>
       </section>
       {notFound ? (

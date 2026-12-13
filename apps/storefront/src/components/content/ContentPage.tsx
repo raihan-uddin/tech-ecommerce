@@ -248,7 +248,9 @@ export function contentRoute(slug: ContentSlug) {
           ) : null}
           {slug === "contact" ? (
             <section className="rounded-card border border-line-default bg-surface-card p-5 md:p-10">
-              <NextIntlClientProvider messages={{ contact: messages.contact }}>
+              <NextIntlClientProvider
+                messages={{ contact: messages.contact, turnstile: messages.turnstile }}
+              >
                 <ContactForm hotline={values["contact.hotline"]} />
               </NextIntlClientProvider>
             </section>

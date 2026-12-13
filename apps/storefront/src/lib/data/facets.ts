@@ -35,7 +35,7 @@ export async function listBrands(): Promise<Brand[]> {
   try {
     const res = await storeGet<{ brands: Brand[] }>("/store/brands", {
       query: { limit: 200 },
-      tags: [tags.listing],
+      tags: [tags.catalog],
     });
     return res?.brands ?? [];
   } catch (err) {

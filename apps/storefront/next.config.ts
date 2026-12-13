@@ -59,6 +59,14 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders(site.domains, process.env.NODE_ENV !== "production"),
       },
+      // Logos and icons (public/brand, copied from the client folder at build) are not hashed:
+      // a day fresh, then refreshed in the background, instead of Next's max-age=0 (issue 1098).
+      {
+        source: "/brand/:path*",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+        ],
+      },
       { source: "/account/reset-password", headers: noReferrer },
       { source: "/:locale/account/reset-password", headers: noReferrer },
     ];

@@ -7,6 +7,8 @@ const GA_IMG = "https://www.googletagmanager.com https://*.google-analytics.com"
 // Google's own list for GA4, plus analytics.google.com itself (a wildcard does not cover it).
 const GA_CONNECT =
   "https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com";
+/** Cloudflare Turnstile (issue 34): its script and challenge iframe, on pages with a protected form. */
+const TURNSTILE = "https://challenges.cloudflare.com";
 
 /**
  * A static policy, because page HTML is cached at Cloudflare and must be the same for every
@@ -20,14 +22,15 @@ export function contentSecurityPolicy(domains: readonly string[], dev = false): 
   return [
     "default-src 'self'",
     // React and Turbopack use eval() in development only.
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""} ${GA_SCRIPT}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""} ${GA_SCRIPT} ${TURNSTILE}`,
     // next/image and the UI set style attributes.
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${own} ${GA_IMG}`,
     "font-src 'self' data:",
     `connect-src 'self' ${GA_CONNECT}`,
-    // The product video (issue 907): YouTube's privacy mode, and only once the shopper taps play.
-    "frame-src https://www.youtube-nocookie.com",
+    // The product video (issue 907): YouTube's privacy mode, and only once the shopper taps play;
+    // and the Turnstile challenge (issue 34).
+    `frame-src https://www.youtube-nocookie.com ${TURNSTILE}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

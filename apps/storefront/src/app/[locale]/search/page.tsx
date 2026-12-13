@@ -26,6 +26,9 @@ import { demandFlags } from "../../../lib/demand.ts";
 import { routes } from "../../../lib/routes.ts";
 import { parseQuery, searchProducts } from "../../../lib/search.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Search results /search?q= (#163; T-04 198:4927). Always noindex,follow (technical-seo-spec §1).
 // Sort, availability, brand facets and paging like the category listing. Brand facets only when
 // the results come from Meilisearch (lib/search.ts falls back to the Store API without them).
@@ -196,7 +199,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
             {canRequest ? t("emptyText") : t("emptyTextNoRequest")}
           </p>
           {canRequest ? (
-            <NextIntlClientProvider messages={{ stock: messages.stock }}>
+            <NextIntlClientProvider
+              messages={{ stock: messages.stock, turnstile: messages.turnstile }}
+            >
               <RequestProductButton productText={q} buttonProps={{ variant: "primary" }}>
                 {t("request")}
               </RequestProductButton>

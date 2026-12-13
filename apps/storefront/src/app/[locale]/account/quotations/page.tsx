@@ -12,6 +12,9 @@ import { demandFlags } from "../../../../lib/demand.ts";
 import { requestName, type OwnRequest } from "../../../../lib/own-demand.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Quotations /account/quotations (issue 925; F-33 252:53897, no phone frame: rows stack): the
 // quote and product requests the customer sent while signed in ("Get a quote", "Request this
 // product"), with the status staff set on the Demand board. Requests have no number, amount, PDF
@@ -50,7 +53,7 @@ export default async function QuotationsPage({ params }: Props) {
   ]);
   const flags = demandFlags(storefront?.demand);
   const newQuote = flags.request ? (
-    <NextIntlClientProvider messages={{ stock: messages.stock }}>
+    <NextIntlClientProvider messages={{ stock: messages.stock, turnstile: messages.turnstile }}>
       <RequestProductButton alsoNotify={false} buttonProps={{ variant: "primary" }}>
         <IconPlus size={16} />
         {t("quoteNew")}
