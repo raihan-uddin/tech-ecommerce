@@ -81,6 +81,7 @@ import {
   ReviewsPanel,
 } from "./reviews/Reviews.tsx";
 import { Share } from "./Share.tsx";
+import { WishlistButton } from "../wishlist/WishlistButton.tsx";
 import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
@@ -968,14 +969,34 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           </p>
         ) : null}
 
-        {/* Phones: room for the 44 px hit area between the blocks above and the tab chips. */}
-        <div className={cx(below, "flex flex-wrap items-center gap-x-6 gap-y-2 max-md:py-3")}>
+        {/* Phones: room for the 44 px hit area between the blocks above and the tab chips, and
+            between the two lines the links wrap to. */}
+        <div
+          className={cx(
+            below,
+            "flex flex-wrap items-center gap-x-6 gap-y-2 max-md:gap-y-6 max-md:py-3",
+          )}
+        >
           {/* 198:3458: the buy box's Price Drop Alert link. */}
           {alertLink(
             "flex items-center gap-1.5 text-body font-medium text-fg-secondary",
             t("priceDropAlert"),
             true,
           )}
+          {/* 198:3457: Add to Wishlist (issue 196), for the variant on show. */}
+          {p.variantId ? (
+            <WishlistButton
+              key={p.variantId}
+              variantId={p.variantId}
+              variant="link"
+              labels={{
+                save: tProduct("wishlistSaveFor", { title: p.title }),
+                text: tProduct("wishlistAdd"),
+                full: tProduct("wishlistFull"),
+                error: tProduct("wishlistError"),
+              }}
+            />
+          ) : null}
           <Share
             url={localeUrl(p.path, locale, origin)}
             title={p.title}

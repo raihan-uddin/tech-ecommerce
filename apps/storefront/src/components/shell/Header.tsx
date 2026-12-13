@@ -5,6 +5,7 @@ import {
   IconChevronRight,
   IconCpu,
   IconHeadset,
+  IconHeart,
   IconMapPin,
   IconMenu,
   IconPhone,
@@ -26,6 +27,7 @@ import { MenuButton } from "./MenuButton.tsx";
 import { SearchCategory } from "./SearchCategory.tsx";
 import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
+import { WishlistLink } from "./WishlistLink.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
 
@@ -351,8 +353,8 @@ function CategoryBar({
 /**
  * Header / Desktop v2 (45:16722 in T-01 198:5) from lg up: utility strip, dark main bar (sticky:
  * the compact row on scroll, no JS and no CLS) and category bar. Below lg: Header / Mobile
- * (27:14551) with the menu button and the search row. Counts for compare/wishlist are post-launch;
- * the cart count and subtotal are read in the browser (CartLink, issue 724).
+ * (27:14551) with the menu button and the search row. The cart count and subtotal (CartLink,
+ * issue 724) and the wishlist count (WishlistLink, issue 196) are read in the browser.
  */
 export function Header(p: HeaderProps) {
   const { locale, t } = p;
@@ -423,8 +425,21 @@ export function Header(p: HeaderProps) {
               <Logo logo={p.logo} name={p.name} surface="dark" />
             </a>
             <SearchForm locale={locale} t={t} categories={p.categories} />
-            {/* Header actions (45:16779). Compare and wishlist join this group with their features. */}
+            {/* Header actions (45:16779). Compare joins this group with its feature. */}
             <div className="flex shrink-0 items-center gap-5.5">
+              {accountsLive ? (
+                <WishlistLink
+                  href={href(routes.accountWishlist, locale)}
+                  className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
+                  badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                  // The cart's 36x34 box: the 26 px icon low and left, the count over its top right.
+                  icon={
+                    <span className="flex h-8.5 w-9 pt-1.5">
+                      <IconHeart size={26} />
+                    </span>
+                  }
+                />
+              ) : null}
               {accountsLive ? (
                 <a
                   href={href(routes.account, locale)}

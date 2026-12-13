@@ -126,7 +126,10 @@
     "storeLocator": "Store Locator",
     "trackOrder": "Track Order",
     "help": "Help",
-    "darkMode": "Dark mode"
+    "darkMode": "Dark mode",
+    "wishlist": "Wishlist",
+    "wishlistCountOne": "Wishlist, {n} item",
+    "wishlistCountMany": "Wishlist, {n} items"
   },
   "footer": {
     "customerCare": "Customer Care",
@@ -214,7 +217,12 @@
     "photos": "Product photos",
     "showPhoto": "Show photo {n}",
     "discontinued": "Discontinued model — available while stock lasts",
-    "discontinuedOut": "Discontinued model — will not be restocked"
+    "discontinuedOut": "Discontinued model — will not be restocked",
+    "wishlistAdd": "Add to Wishlist",
+    "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
+    "wishlistError": "Could not update your wishlist. Try again.",
+    "wishlistPriceDrop": "Price ↓ {percent}%",
+    "wishlistSaveFor": "Save {title} to wishlist"
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
@@ -1185,7 +1193,11 @@
     "quoteNew": "Request New Quote",
     "noQuotesTitle": "No quote requests yet",
     "noQuotesText": "Ask for a bulk or corporate price while signed in, and the request shows up here with its status.",
-    "alertRemoved": "Alert removed."
+    "alertRemoved": "Alert removed.",
+    "wishlist": "Wishlist",
+    "wishlistCount": "{count, plural, one {{n} saved item} other {{n} saved items}}",
+    "noWishlistTitle": "Your wishlist is empty",
+    "noWishlistText": "Tap the heart on a product to save it here. Saved products stay on your account on every device."
   },
   "specLabels": {
     "signal": "Signal",
