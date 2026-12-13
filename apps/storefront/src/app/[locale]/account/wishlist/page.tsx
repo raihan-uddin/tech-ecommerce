@@ -13,8 +13,9 @@ import { routes } from "../../../../lib/routes.ts";
 // Wishlist /account/wishlist (issue 196; F-29 252:51821, phones M21 136:691): the products the
 // customer saved, as product cards with their live price and stock, Add to Cart (refused by the
 // cart when out of stock: the card offers Notify me instead), a heart to remove, and "Price ↓ N%"
-// when the price fell since it was saved. Figma's Share List, Add All to Cart, the "we'll alert
-// you on price drops" line and M21's "Back in stock" pill have nothing behind them and are left out.
+// when the price fell since it was saved, and a per-item "Alert me if the price drops" switch
+// (a price alert below today's price; shown while the shop offers alerts). Figma's Share List,
+// Add All to Cart and M21's "Back in stock" pill have nothing behind them and are left out.
 
 type Props = PageProps<"/[locale]/account/wishlist">;
 

@@ -12,6 +12,7 @@ import { priceDropPercent } from "../lib/wishlist.ts";
 import { CardAdd } from "./listing/CardAdd.tsx";
 import { QuickView } from "./listing/QuickView.tsx";
 import { WishlistButton } from "./wishlist/WishlistButton.tsx";
+import { PriceDropSwitch } from "./wishlist/PriceDropSwitch.tsx";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -123,6 +124,23 @@ function ProductItem({
               <Badge variant="discount" data-testid="price-drop">
                 {t("wishlistPriceDrop", { percent: dropped })}
               </Badge>
+            ),
+          }
+        : {})}
+      {...(saved && notify && p.price !== null
+        ? {
+            // The wishlist's price-drop switch (issue 196): a price alert below today's price.
+            note: (
+              <PriceDropSwitch
+                variantId={saved.variant_id}
+                initial={!!saved.price_alert}
+                locale={locale}
+                labels={{
+                  label: t("wishlistPriceAlert"),
+                  email: t("wishlistPriceAlertEmail"),
+                  error: t("wishlistError"),
+                }}
+              />
             ),
           }
         : {})}

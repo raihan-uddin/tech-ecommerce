@@ -222,7 +222,9 @@
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not update your wishlist. Try again.",
     "wishlistPriceDrop": "Price ↓ {percent}%",
-    "wishlistSaveFor": "Save {title} to wishlist"
+    "wishlistSaveFor": "Save {title} to wishlist",
+    "wishlistPriceAlert": "Alert me if the price drops",
+    "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts."
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
