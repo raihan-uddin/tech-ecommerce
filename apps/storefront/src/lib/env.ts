@@ -12,6 +12,8 @@ const schema = z.object({
   MEILISEARCH_SEARCH_KEY: z.string().min(1).optional(),
   // Same name and default as the backend indexer; only local demos that share one Meilisearch
   // set it (tools/local-demo).
+  // "Continue with Google" (#920): "on" when the backend has Google keys (compose derives it).
+  GOOGLE_SIGN_IN: z.literal("on").optional(),
   MEILISEARCH_INDEX: z
     .string()
     .regex(/^[A-Za-z0-9_-]+$/)

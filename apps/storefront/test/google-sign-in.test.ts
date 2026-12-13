@@ -1,0 +1,161 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// "Continue with Google" (#920) against a stubbed backend: the one-time state must come back to
+// the same browser, `next` stays a same-site path, the session cookie is set like a password
+// sign-in, and an account without a mobile number is sent to add one.
+
+const incoming = { headers: new Headers(), cookies: new Map<string, string>() };
+const setCookies = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  headers: async () => incoming.headers,
+  cookies: async () => ({
+    get: (name: string) =>
+      incoming.cookies.has(name) ? { name, value: incoming.cookies.get(name) } : undefined,
+    set: (name: string, value: string) => setCookies.set(name, value),
+    delete: (name: string) => setCookies.set(name, ""),
+  }),
+}));
+
+type Call = { method: string; url: string; headers: Record<string, string> };
+let calls: Call[] = [];
+let answers: Record<string, [number, unknown]> = {};
+const STATE = "a".repeat(64);
+const GOOGLE = `https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=${STATE}`;
+
+process.env.MEDUSA_BACKEND_URL = "http://backend.test";
+process.env.GOOGLE_SIGN_IN = "on";
+
+beforeEach(() => {
+  incoming.headers = new Headers({ "x-forwarded-for": "203.0.113.9" });
+  incoming.cookies = new Map();
+  setCookies.clear();
+  calls = [];
+  answers = {
+    "/auth/customer/google": [200, { location: GOOGLE }],
+    "/auth/customer/google/callback": [200, { token: "first" }],
+    "/store/customers/google": [200, { customer_id: "cus_1", result: "created", has_phone: false }],
+    "/auth/token/refresh": [200, { token: "session" }],
+  };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const path = new URL(url).pathname;
+    calls.push({
+      method: init.method ?? "GET",
+      url: path,
+      headers: (init.headers ?? {}) as Record<string, string>,
+    });
+    const [status, body] = answers[path] ?? [404, {}];
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  });
+});
+
+const { afterSignIn, finishGoogle, googleState, loginWith, readPending, startGoogle } =
+  await import("../src/lib/google-sign-in.ts");
+
+const pending = (next = "/bn/cart") => JSON.stringify({ state: STATE, next });
+const callback = (q: Record<string, string>) => new URLSearchParams(q);
+
+describe("googleState", () => {
+  it("only Google's own https host, with a hex state", () => {
+    expect(googleState(GOOGLE)).toBe(STATE);
+    expect(
+      googleState(GOOGLE.replace("accounts.google.com", "accounts.google.com.evil.test")),
+    ).toBeNull();
+    expect(googleState(GOOGLE.replace("https:", "http:"))).toBeNull();
+    expect(googleState("https://accounts.google.com/o/oauth2/v2/auth?state=<x>")).toBeNull();
+    expect(googleState(undefined)).toBeNull();
+  });
+});
+
+describe("readPending / where to go", () => {
+  it("`next` is always a same-site path", () => {
+    expect(readPending(JSON.stringify({ state: "s", next: "//evil.test" }))).toEqual({
+      state: "s",
+      next: "/",
+    });
+    expect(readPending("not json")).toBeNull();
+  });
+
+  it("keeps the shopper's language", () => {
+    expect(loginWith("failed", "/bn/cart")).toBe(
+      "/bn/account/login?google=failed&next=%2Fbn%2Fcart",
+    );
+    expect(afterSignIn("/cart", false)).toBe("/account/profile?add=phone&next=%2Fcart");
+    expect(afterSignIn("/cart", true)).toBe("/cart");
+  });
+});
+
+describe("startGoogle", () => {
+  it("keeps state and next in an httpOnly cookie and goes to Google", async () => {
+    expect(await startGoogle("/bn/cart")).toBe(GOOGLE);
+    expect(JSON.parse(setCookies.get("tn_google")!)).toEqual({ state: STATE, next: "/bn/cart" });
+    expect(calls[0]).toMatchObject({ method: "GET", url: "/auth/customer/google" });
+    expect(calls[0]!.headers["x-forwarded-for"]).toBe("203.0.113.9");
+  });
+
+  it("an address that is not Google's is never followed", async () => {
+    answers["/auth/customer/google"] = [200, { location: "https://evil.test/?state=" + STATE }];
+    expect(await startGoogle("/")).toBe("/account/login?google=failed&next=%2F");
+    expect(setCookies.has("tn_google")).toBe(false);
+  });
+});
+
+describe("finishGoogle", () => {
+  it("signs in: code to the backend, account step, refreshed token as the session", async () => {
+    incoming.cookies.set("tn_google", pending("/cart"));
+    const to = await finishGoogle(callback({ code: "c", state: STATE }));
+    expect(calls.map((c) => c.url)).toEqual([
+      "/auth/customer/google/callback",
+      "/store/customers/google",
+      "/auth/token/refresh",
+    ]);
+    expect(calls[1]!.headers.authorization).toBe("Bearer first");
+    expect(setCookies.get("tn_auth")).toBe("session");
+    expect(setCookies.get("tn_google")).toBe("");
+    // No mobile number yet: the profile asks for it, then `next`.
+    expect(to).toBe("/account/profile?add=phone&next=%2Fcart");
+  });
+
+  it("an account with a number goes straight to next", async () => {
+    incoming.cookies.set("tn_google", pending("/cart"));
+    answers["/store/customers/google"] = [200, { result: "linked", has_phone: true }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe("/cart");
+  });
+
+  it.each([
+    ["no pending sign-in on this browser", null, { code: "c", state: STATE }],
+    ["a state from another browser", pending(), { code: "c", state: "b".repeat(64) }],
+    ["no code", pending(), { state: STATE }],
+  ])("%s: refused before the backend is asked", async (_, cookie, q) => {
+    if (cookie) incoming.cookies.set("tn_google", cookie);
+    const to = await finishGoogle(callback(q as Record<string, string>));
+    expect(to).toMatch(/\/account\/login\?google=failed/);
+    expect(calls).toHaveLength(0);
+    expect(setCookies.has("tn_auth")).toBe(false);
+  });
+
+  it("cancelled at Google", async () => {
+    incoming.cookies.set("tn_google", pending("/cart"));
+    expect(await finishGoogle(callback({ error: "access_denied" }))).toBe(
+      "/account/login?google=cancelled&next=%2Fcart",
+    );
+  });
+
+  it("an unverified email: no session", async () => {
+    incoming.cookies.set("tn_google", pending("/cart"));
+    answers["/store/customers/google"] = [403, { code: "email_not_verified" }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/account/login?google=unverified&next=%2Fcart",
+    );
+    expect(setCookies.has("tn_auth")).toBe(false);
+  });
+
+  it("a refused code: no session", async () => {
+    incoming.cookies.set("tn_google", pending("/cart"));
+    answers["/auth/customer/google/callback"] = [401, {}];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toMatch(/google=failed/);
+    expect(setCookies.has("tn_auth")).toBe(false);
+  });
+});

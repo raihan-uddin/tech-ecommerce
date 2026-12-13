@@ -26,7 +26,8 @@ export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer |
   if (!(await cookies()).has(AUTH_COOKIE)) return null;
   try {
     const { customer } = await medusa().store.customer.retrieve(
-      { fields: "id,first_name,last_name,phone,email" },
+      // metadata.signed_up_with: "google" for an account made with Google (#920): no password.
+      { fields: "id,first_name,last_name,phone,email,metadata" },
       await backendClientHeaders(),
     );
     return customer;

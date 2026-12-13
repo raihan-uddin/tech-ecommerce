@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, Input } from "@technova/ui";
+import { Alert, Button, Input, PhoneInput } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { updateProfile, type ProfileState } from "../../lib/actions/account.ts";
@@ -9,17 +9,21 @@ import { Turnstile } from "../Turnstile.tsx";
 
 /**
  * Profile details (F-36 252:55413, #223): the name can be changed; the mobile number (the login)
- * and the email are shown read-only, with how to change them.
+ * and the email are shown read-only, with how to change them. An account without a number (made
+ * with Google, #920) adds one here, once.
  */
 export function ProfileForm({
   locale,
   customer,
   saved,
+  addPhone,
 }: {
   locale: "en" | "bn";
   customer: { first_name: string; last_name: string; phone: string; email: string };
   /** The page was reached right after a save. */
   saved: boolean;
+  /** Sent here right after a Google sign-up: ask for the number, then go on to `next`. */
+  addPhone?: { next: string } | undefined;
 }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
@@ -29,6 +33,12 @@ export function ProfileForm({
   return (
     <form action={action} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="locale" value={locale} />
+      {addPhone && !customer.phone ? (
+        <>
+          <input type="hidden" name="next" value={addPhone.next} />
+          <Alert variant="info">{t("addMobile")}</Alert>
+        </>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Input
           label={tAuth("firstName")}
@@ -37,7 +47,9 @@ export function ProfileForm({
           required
           maxLength={100}
           defaultValue={customer.first_name}
-          error={state.status === "invalid" ? tAuth("required") : undefined}
+          error={
+            state.status === "invalid" && state.errors.first_name ? tAuth("required") : undefined
+          }
         />
         <Input
           label={tAuth("lastName")}
@@ -48,13 +60,30 @@ export function ProfileForm({
         />
         {/* readOnly, not disabled: the value stays readable, focusable and selectable. Neither
             field has a name, so nothing is sent for them. */}
-        <Input
-          label={tAuth("phone")}
-          readOnly
-          value={customer.phone}
-          inputMode="tel"
-          helper={t("mobileHelp")}
-        />
+        {customer.phone ? (
+          <Input
+            label={tAuth("phone")}
+            readOnly
+            value={customer.phone}
+            inputMode="tel"
+            helper={t("mobileHelp")}
+          />
+        ) : (
+          <PhoneInput
+            dial
+            label={tAuth("phone")}
+            name="phone"
+            required={!!addPhone}
+            helper={t("mobileAddHelp")}
+            error={
+              state.status === "taken"
+                ? t("mobileTaken")
+                : state.status === "invalid" && state.errors.phone
+                  ? tAuth("phoneInvalid")
+                  : undefined
+            }
+          />
+        )}
         <Input
           label={tAuth("email")}
           readOnly

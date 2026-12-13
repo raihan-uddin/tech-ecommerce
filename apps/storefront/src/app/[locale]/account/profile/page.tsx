@@ -5,7 +5,8 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { PasswordLinkForm, ProfileForm } from "../../../../components/account/ProfileForms.tsx";
 import { requireCustomer } from "../../../../lib/account.ts";
-import { withQuery } from "../../../../lib/auth.ts";
+import { safeNext, withQuery } from "../../../../lib/auth.ts";
+import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 // Profile and security /account/profile (#223; F-36 252:55413, no mobile frame: one column on
 // phones). At launch: the name can be changed; the mobile number is the login and is read-only;
+// an account made with Google (#920) adds its number here (`?add=phone` right after sign-up);
 // the email is read-only too (the Store API has no way for a customer to change it); the password
 // is changed through the emailed single-use link. The store customer has no password-changed
 // time, so the row does not show one. Photo, date of birth, two-step verification, connected
@@ -56,13 +58,21 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               email,
             }}
             saved={sp.saved !== undefined}
+            addPhone={
+              sp.add === "phone" ? { next: safeNext(sp.next, href("/", locale)) } : undefined
+            }
           />
         </section>
         <section aria-labelledby="security" className={card}>
           <h2 id="security" className="text-h3 text-fg-primary">
             {t("security")}
           </h2>
-          {email ? (
+          {customer.metadata?.signed_up_with === "google" ? (
+            <div className="flex flex-col gap-1">
+              <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+              <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
+            </div>
+          ) : email ? (
             <PasswordLinkForm locale={locale} email={email} />
           ) : (
             <div className="flex flex-col gap-1">
