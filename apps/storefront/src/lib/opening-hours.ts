@@ -43,3 +43,71 @@ export function openingHoursRows(hours: readonly OpeningHours[]): OpeningHoursRo
   });
   return rows;
 }
+
+/** How many days a row covers (a run in week order; 7 = every day). */
+export function rowDays(row: Pick<OpeningHoursRow, "from" | "to">): number {
+  return WEEK.indexOf(row.to) - WEEK.indexOf(row.from) + 1;
+}
+
+const clockFormats: Record<"en" | "bn", Intl.DateTimeFormat> = {
+  en: new Intl.DateTimeFormat("en-BD", clockOptions()),
+  // Bangla wording, Latin digits (owner decision, HANDOFF §2).
+  bn: new Intl.DateTimeFormat("bn-BD-u-nu-latn", clockOptions()),
+};
+
+function clockOptions(): Intl.DateTimeFormatOptions {
+  return { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" };
+}
+
+/** "20:00" -> "8:00 PM". The stored text comes back unchanged when it is not a clock time. */
+export function formatClock(value: string, locale: "en" | "bn"): string {
+  const m = /^(\d{2}):(\d{2})/.exec(value);
+  if (!m) return value;
+  const h = Number(m[1]) % 24;
+  const min = Number(m[2]);
+  if (min > 59) return value;
+  return clockFormats[locale].format(new Date(Date.UTC(2000, 0, 1, h, min)));
+}
+
+export interface ShowroomHoursRow extends OpeningHoursRow {
+  /** Set on the first row of "every day except X": the one day that differs. */
+  except?: Weekday;
+}
+
+/**
+ * The rows for the home showroom card. When all seven days are published and exactly one day
+ * differs while the other six share their hours, it is "every day except X" plus X's own row;
+ * any other pattern is `openingHoursRows` (runs of neighbouring days).
+ */
+export function showroomHoursRows(hours: readonly OpeningHours[]): ShowroomHoursRow[] {
+  const rows = openingHoursRows(hours);
+  const days = WEEK.map((d) => hours.find((h) => h.day === d));
+  if (days.every((h) => h && (h.closed || (h.open && h.close))) && rows.length >= 2) {
+    const sig = (h: OpeningHours) => (h.closed ? "closed" : `${h.open}-${h.close}`);
+    const groups = new Map<string, OpeningHours[]>();
+    for (const h of days as OpeningHours[]) groups.set(sig(h), [...(groups.get(sig(h)) ?? []), h]);
+    if (groups.size === 2) {
+      const [odd] = [...groups.values()].filter((g) => g.length === 1);
+      const rest = [...groups.values()].find((g) => g.length === 6);
+      if (odd && rest) {
+        const d = odd[0]!;
+        const common = rest[0]!;
+        const lone: ShowroomHoursRow = d.closed
+          ? { from: d.day, to: d.day, closed: true }
+          : { from: d.day, to: d.day, closed: false, open: d.open!, close: d.close! };
+        const first: ShowroomHoursRow = common.closed
+          ? { from: WEEK[0]!, to: WEEK[6]!, closed: true, except: d.day }
+          : {
+              from: WEEK[0]!,
+              to: WEEK[6]!,
+              closed: false,
+              open: common.open!,
+              close: common.close!,
+              except: d.day,
+            };
+        return [first, lone];
+      }
+    }
+  }
+  return rows;
+}

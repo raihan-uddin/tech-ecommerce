@@ -17,8 +17,8 @@ const focus =
 
 /**
  * Home category strip, per frame:
- * - desktop (198:42): one white card, the tiles spread over its whole width with equal space
- *   between them whatever their number (a row too long for the card wraps), a 52 px soft-blue
+ * - desktop (198:42): one white card, the tiles in equal-width columns that fill its whole width
+ *   whatever their number (a row too long for the card wraps), a 52 px soft-blue
  *   circle with the category icon and a one-line 12/16 label; no visible heading.
  * - tablet (TT-01 255:32842): "Shop by category" and four columns of photo cards (150x80 photo).
  * - phone (TM-01 198:10565): one row of 52 px photo tiles with 11 px labels, scrolling sideways.
@@ -40,7 +40,7 @@ export function CategoryStrip({
         className={cx(
           "flex gap-2.5 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1",
           "md:grid md:grid-cols-4 md:gap-3 md:overflow-visible",
-          "lg:flex lg:flex-wrap lg:justify-evenly lg:gap-x-2 lg:gap-y-4 lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:py-4.5",
+          "lg:grid lg:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] lg:gap-x-2 lg:gap-y-4 lg:overflow-visible lg:rounded-tile lg:border lg:border-line-default lg:bg-surface-card lg:px-2 lg:py-4.5",
         )}
       >
         {categories.map((c) => (

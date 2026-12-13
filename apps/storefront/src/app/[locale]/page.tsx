@@ -25,6 +25,7 @@ import {
   descendantIds,
   href,
   stripTiles,
+  tabCategories,
   type CategoryRecord,
 } from "../../lib/catalog/categories.ts";
 import {
@@ -147,7 +148,7 @@ async function categoryRows(categories: CategoryRecord[], counts: ReadonlyMap<st
   // Only CATEGORY_TABS tiles become tabs, so tiles are fetched that many at a time, in strip
   // order, until that many rows have a card to show (issue 974). A tile whose products are all
   // noindex (no photo yet) is skipped as before and the next tile fills its place.
-  const tops = stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts);
+  const tops = tabCategories(buildCategoryTree(categories, routing.defaultLocale), counts);
   const rows: { id: string; products: Awaited<ReturnType<typeof listProducts>>["products"] }[] = [];
   let shown = 0;
   for (let i = 0; i < tops.length && shown < CATEGORY_TABS;) {
@@ -190,7 +191,8 @@ async function categoryPicks(
   const hero = new Set([...home.heroSlides, ...home.heroBanners].map((h) => h.category));
   // Category strip tiles (issue 880) and promo banners (issue 882) show a product photo.
   const strip = new Set([
-    ...stripTiles(buildCategoryTree(categories, routing.defaultLocale), counts).map(
+    ...stripTiles(buildCategoryTree(categories, routing.defaultLocale)).map((c) => c.handle),
+    ...tabCategories(buildCategoryTree(categories, routing.defaultLocale), counts).map(
       (c) => c.handle,
     ),
     ...home.promoBanners.map((b) => b.category),
@@ -266,7 +268,7 @@ type HomeBanners = ReturnType<typeof homeBanners>;
 
 async function load(home: HomeBanners) {
   try {
-    // Every product's categories (the sitemaps' cached read): which sub-categories fill the strip
+    // Every product's categories (the sitemaps' cached read): which sub-categories fill the tabs
     // and which brands have published products for Top Brands.
     const [categories, products, all, brands] = await Promise.all([
       listCategories(),
@@ -282,7 +284,7 @@ async function load(home: HomeBanners) {
       categoryRows(categories, counts),
       categoryPicks(categories, counts, home),
     ]);
-    return { categories, products, rows, hero, counts, topBrands: topBrandsForHome(brands, all) };
+    return { categories, products, rows, hero, topBrands: topBrandsForHome(brands, all) };
   } catch (err) {
     return uncached(err);
   }
@@ -591,7 +593,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <CategoryStrip
         title={t("categories")}
-        categories={stripTiles(tree, data?.counts ?? new Map()).map((c) => ({
+        categories={stripTiles(tree).map((c) => ({
           id: c.id,
           name: c.name,
           href: href(c.path, locale),
@@ -655,8 +657,19 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           hoursTitle: t("showroomHours"),
           closed: tFooter("closed"),
           talkTitle: t("showroomTalk"),
-          callPhone: (phone) => t("showroomCall", { phone }),
+          callNow: t("showroomCallNow"),
           whatsappCta: t("showroomWhatsapp"),
+          postcode: t("showroomPostcode"),
+          mapPreview: t("showroomMap"),
+          everyDay: t("showroomEveryDay"),
+          status: {
+            open: t("showroomOpenNow"),
+            closed: t("showroomClosedNow"),
+            today: t.raw("showroomToday") as string,
+            closedNext: t.raw("showroomClosedNext") as string,
+            closedToday: t("showroomClosedToday"),
+          },
+          everyDayExcept: t.raw("showroomEveryDayExcept") as string,
           day: (d: Weekday) => tDays(d),
         }}
       />
