@@ -12,6 +12,7 @@ import { routing } from "../../../../i18n/routing.ts";
 import {
   brandCategoryTiles,
   brandLogoSrc,
+  brandTopCategories,
   type BrandHubProduct,
 } from "../../../../lib/catalog/brand-hub.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -72,13 +73,26 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
-  const t = await getTranslations({ locale, namespace: "brand" });
+  const [t, categories, catalogue] = await Promise.all([
+    getTranslations({ locale, namespace: "brand" }),
+    listCategories(),
+    listProductsForSitemap(),
+  ]);
   const seo = listingSeo(state);
   const title = t("title", { brand: brand.name });
-  const description = t("metaDescription", {
+  // Only what the catalogue shows: the brand, its product count and the categories they are in.
+  const top = brandTopCategories({
+    brand: brand.handle,
+    categories,
+    locale,
+    products: catalogue.map(hubProduct),
+  });
+  const description = t(top.length ? "metaDescriptionCategories" : "metaDescription", {
     brand: brand.name,
     store: site.name,
-    count: formatNumber(listing.total),
+    count: listing.total,
+    n: formatNumber(listing.total),
+    categories: new Intl.ListFormat(locale, { type: "conjunction" }).format(top),
   });
   const origin = siteUrl();
   const canonicalUrl =
