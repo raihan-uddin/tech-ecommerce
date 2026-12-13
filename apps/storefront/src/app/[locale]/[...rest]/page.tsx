@@ -1,7 +1,7 @@
 import { Breadcrumb, cx, formatNumber, formatPrice, Pagination } from "@technova/ui";
 import { IconGift } from "@technova/ui/icons";
 import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
-import { ListingLoadMore } from "../../../components/category/LoadMore.tsx";
+import { ListingBusy, ListingLoadMore } from "../../../components/category/LoadMore.tsx";
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -652,30 +652,34 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           {filterChips}
 
           {listing.items.length ? (
-            <ListingLoadMore
-              total={listing.total}
-              label={t("loadMore")}
-              busyLabel={t("loadMoreBusy")}
-              errorLabel={t("loadMoreError")}
-              showingLabel={t("loadMoreShowing")}
-              request={{
-                locale,
-                handle: node.handle,
-                query: loadMoreQuery,
-                state,
-                ...(landing ? { brand: landing.brand.handle } : {}),
-              }}
-            >
-              <ProductGrid
-                products={listing.items}
-                locale={locale}
-                t={tProduct}
-                priorityCount={2}
-                columns={3}
-                view={state.view}
-                quickView={{ cart: messages.cart }}
-              />
-            </ListingLoadMore>
+            <ListingBusy>
+              <ListingLoadMore
+                // A new filter, sort or size remounts it: no stale appended pages.
+                key={`${state.page}-${state.limit}-${state.view}-${JSON.stringify(loadMoreQuery)}`}
+                total={listing.total}
+                label={t("loadMore")}
+                busyLabel={t("loadMoreBusy")}
+                errorLabel={t("loadMoreError")}
+                showingLabel={t("loadMoreShowing")}
+                request={{
+                  locale,
+                  handle: node.handle,
+                  query: loadMoreQuery,
+                  state,
+                  ...(landing ? { brand: landing.brand.handle } : {}),
+                }}
+              >
+                <ProductGrid
+                  products={listing.items}
+                  locale={locale}
+                  t={tProduct}
+                  priorityCount={2}
+                  columns={3}
+                  view={state.view}
+                  quickView={{ cart: messages.cart }}
+                />
+              </ListingLoadMore>
+            </ListingBusy>
           ) : (
             <p className="text-fg-secondary">
               {state.inStock || hasFilters(extra) ? t("emptyFiltered") : t("empty")}

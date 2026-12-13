@@ -113,7 +113,7 @@ export function ProductCard({
     layout === "row-desktop"
       ? classes
           .split(" ")
-          .filter((c) => !c.startsWith("max-md:"))
+          .filter((c) => !c.startsWith("max-lg:") && !c.startsWith("md:max-lg:"))
           .join(" ")
       : classes;
   const row = layout !== "card";
@@ -129,7 +129,7 @@ export function ProductCard({
         "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-focus-ring",
         row &&
           rowClasses(
-            "max-md:grid max-md:grid-cols-[--spacing(24)_minmax(0,1fr)] max-md:content-center max-md:gap-x-3 lg:grid lg:grid-cols-[--spacing(37.5)_minmax(0,1fr)_--spacing(42.5)] lg:grid-rows-[auto_auto_1fr] lg:content-center lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
+            "max-lg:grid max-lg:grid-cols-[--spacing(24)_minmax(0,1fr)] max-lg:content-center max-lg:gap-x-3 md:max-lg:grid-cols-[--spacing(30)_minmax(0,1fr)] lg:grid lg:grid-cols-[--spacing(35)_minmax(0,1fr)_--spacing(56)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-5 lg:gap-y-1.5 lg:p-4",
           ),
         className,
       )}
@@ -138,10 +138,7 @@ export function ProductCard({
       <div
         className={cx(
           "relative aspect-square overflow-hidden rounded-lg bg-surface-card md:rounded-md",
-          row &&
-            rowClasses(
-              "max-md:row-span-3 max-md:self-center lg:row-span-3 lg:aspect-5/4 lg:self-center",
-            ),
+          row && rowClasses("max-lg:row-span-3 max-lg:self-center lg:row-span-3 lg:self-center"),
         )}
       >
         {/* Out of stock mutes the photo only: the "no photo" caption must keep its contrast. */}
@@ -171,7 +168,7 @@ export function ProductCard({
             {badges}
           </div>
         ) : null}
-        {hoverAction ? (
+        {hoverAction && !row ? (
           // Mouse desktops only (never over the photo on touch): appears on card hover or when it
           // takes keyboard focus; invisible until then.
           <div className="absolute inset-x-0 bottom-2 z-10 hidden justify-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 lg:[@media(hover:hover)]:flex">
@@ -184,7 +181,7 @@ export function ProductCard({
         className={cx(
           "text-body-sm font-semibold text-fg-primary max-md:leading-4 md:line-clamp-3 md:text-body md:font-medium",
           row &&
-            rowClasses("max-md:col-start-2 lg:col-start-2 lg:line-clamp-2 lg:self-end lg:text-h3"),
+            rowClasses("max-lg:col-start-2 lg:col-start-2 lg:line-clamp-2 lg:self-end lg:text-h3"),
         )}
       >
         <a
@@ -203,87 +200,106 @@ export function ProductCard({
             "flex flex-col text-caption leading-4.25 text-fg-secondary max-md:hidden",
             row &&
               rowClasses(
-                "lg:col-start-2 lg:row-start-2 lg:flex-row lg:flex-wrap lg:gap-x-3 lg:text-body",
+                "lg:col-start-2 lg:row-start-2 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-0.5 lg:self-start lg:text-body",
               ),
           )}
         >
           {specs.slice(0, 3).map((s, i) => (
-            <li key={i} className="truncate before:content-['•_']">
+            <li key={i} className={cx("truncate", !row && "before:content-['•_']")}>
               {s}
             </li>
           ))}
         </ul>
       ) : null}
 
+      {/* Price, stock and the buttons: one stack. In the list view from lg up it is the right
+          column, top-aligned and right-aligned in every row; elsewhere the wrapper adds no box. */}
       <div
         className={cx(
-          "mt-auto flex flex-col gap-1 md:gap-2.5",
+          "contents",
           row &&
             rowClasses(
-              "max-md:col-start-2 max-md:mt-0 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:items-end lg:gap-2 lg:self-end lg:text-right",
+              "lg:col-start-3 lg:row-span-3 lg:row-start-1 lg:flex lg:flex-col lg:items-end lg:gap-3 lg:self-start",
             ),
         )}
       >
-        {/* One line, as high as a price: the unit follows the price, as the former price does. */}
         <div
           className={cx(
-            "flex flex-wrap items-baseline gap-x-2",
-            row && rowClasses("lg:justify-end"),
+            "mt-auto flex flex-col gap-1 md:gap-2.5",
+            row &&
+              rowClasses(
+                "max-lg:col-start-2 max-lg:mt-0 lg:mt-0 lg:w-full lg:items-end lg:gap-2 lg:text-right",
+              ),
           )}
         >
-          {price === null ? (
-            <span className="text-body font-semibold text-fg-primary md:leading-6.5">
-              {priceOnRequestLabel}
-            </span>
-          ) : discounted ? (
-            <Price
-              amount={price}
-              compareAt={compareAt!}
-              compareAtLabel={compareAtLabel ?? ""}
-              {...(row ? { size: "row" as const } : {})}
-            />
+          {/* One line, as high as a price: the unit follows the price, as the former price does. */}
+          <div
+            className={cx(
+              "flex flex-wrap items-baseline gap-x-2",
+              row && rowClasses("lg:justify-end"),
+            )}
+          >
+            {price === null ? (
+              <span className="text-body font-semibold text-fg-primary md:leading-6.5">
+                {priceOnRequestLabel}
+              </span>
+            ) : discounted ? (
+              <Price
+                amount={price}
+                compareAt={compareAt!}
+                compareAtLabel={compareAtLabel ?? ""}
+                {...(row ? { size: "row" as const } : {})}
+              />
+            ) : (
+              <Price amount={price} muted={out} {...(row ? { size: "row" as const } : {})} />
+            )}
+            {price !== null && priceUnit ? (
+              <span className="text-caption text-fg-secondary">{priceUnit}</span>
+            ) : null}
+          </div>
+          {stock ? (
+            // Phones: only when there is something to say (the in-stock card has no stock line).
+            <StockBadge
+              state={stock}
+              className={stock === "in_stock" ? "max-md:hidden" : undefined}
+            >
+              {stockLabel}
+            </StockBadge>
           ) : (
-            <Price amount={price} muted={out} {...(row ? { size: "row" as const } : {})} />
+            // Unknown stock: the line's place is kept (card layout, md up).
+            <span aria-hidden className={cx("text-caption max-md:hidden", row && "lg:hidden")}>
+              &nbsp;
+            </span>
           )}
-          {price !== null && priceUnit ? (
-            <span className="text-caption text-fg-secondary">{priceUnit}</span>
-          ) : null}
+          {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
+          {note ? <div className="relative z-10">{note}</div> : null}
         </div>
-        {stock ? (
-          // Phones: only when there is something to say (the in-stock card has no stock line).
-          <StockBadge state={stock} className={stock === "in_stock" ? "max-md:hidden" : undefined}>
-            {stockLabel}
-          </StockBadge>
-        ) : (
-          // Unknown stock: the line's place is kept (card layout, md up).
-          <span aria-hidden className={cx("text-caption max-md:hidden", row && "lg:hidden")}>
-            &nbsp;
-          </span>
-        )}
-        {emi ? <p className="text-caption text-fg-muted">{emi}</p> : null}
-        {note ? <div className="relative z-10">{note}</div> : null}
-      </div>
 
-      {action || secondaryActions ? (
-        <div
-          className={cx(
-            "relative z-10 flex items-start gap-2",
-            row && rowClasses("max-md:col-start-2 lg:col-start-3 lg:row-start-3"),
-          )}
-        >
-          {action}
-          {secondaryActions}
-        </div>
-      ) : (
-        // No action (e.g. call for price with no hotline): the button's place is kept (card layout, md
-        // up): one line of the md Button's text and padding, so it is as high in every language.
-        <div
-          aria-hidden
-          className={cx("min-h-10 py-2.5 text-body max-md:hidden", row && "lg:hidden")}
-        >
-          &nbsp;
-        </div>
-      )}
+        {action || secondaryActions ? (
+          <div
+            className={cx(
+              "relative z-10 flex items-start gap-2",
+              // The button never shrinks below its text; the icon buttons wrap under it instead.
+              row &&
+                rowClasses(
+                  "max-lg:col-start-2 flex-wrap [&>a]:min-w-fit [&>form]:min-w-fit max-lg:[&>form]:min-w-0 lg:w-full lg:justify-end",
+                ),
+            )}
+          >
+            {action}
+            {secondaryActions}
+          </div>
+        ) : (
+          // No action (e.g. call for price with no hotline): the button's place is kept (card layout, md
+          // up): one line of the md Button's text and padding, so it is as high in every language.
+          <div
+            aria-hidden
+            className={cx("min-h-10 py-2.5 text-body max-md:hidden", row && "lg:hidden")}
+          >
+            &nbsp;
+          </div>
+        )}
+      </div>
     </article>
   );
 }

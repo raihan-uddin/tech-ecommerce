@@ -234,7 +234,7 @@ test("desktop: the list view shows one product per row and keeps sort, page and 
   );
   expect(new Set(rows.map((r) => r.left)).size).toBe(1);
   expect(new Set(rows.map((r) => r.width)).size).toBe(1);
-  for (const r of rows) expect(r.photo).toEqual([150, 120]);
+  for (const r of rows) expect(r.photo).toEqual([140, 140]);
   // A layout choice is not another page: same canonical, still indexable.
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /ip-camera\?page=2$/);
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
@@ -666,4 +666,39 @@ test("load more appends without a reload, updates the URL and the Showing count"
   expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
   await expect(page).toHaveURL(/[?&](page|limit)=/);
   await expect(page.getByTestId("load-more-showing")).toHaveText(/^Showing \d+ of \d+$/);
+});
+
+test("desktop: ticking a brand keeps the scroll position and the sidebar state", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera");
+  const filters = page.getByRole("form", { name: "Filters" });
+  await filters.getByPlaceholder("Search brand").fill("dah");
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  const before = await page.evaluate(() => window.scrollY);
+  await filters.getByRole("group", { name: "Brand" }).getByRole("checkbox").first().check();
+  await expect(page).toHaveURL(/brand=/);
+  await expect(page.getByTestId("listing-results")).toHaveAttribute("aria-busy", "false");
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(50);
+  // The sidebar was not remounted: the brand search keeps what was typed.
+  await expect(filters.getByPlaceholder("Search brand")).toHaveValue("dah");
+});
+
+test("list view: Add to Cart is never clipped, in EN and বাংলা, on every width", async ({
+  page,
+}) => {
+  for (const prefix of ["", "/bn"]) {
+    await page.goto(`${prefix}/cctv-camera/ip-camera?view=list`);
+    const buttons = page.getByTestId("product-grid").locator('button[type="submit"]:visible');
+    expect(await buttons.count()).toBeGreaterThan(0);
+    const clipped = await buttons.evaluateAll(
+      (els) => els.filter((b) => b.scrollWidth > b.clientWidth).length,
+    );
+    expect(clipped).toBe(0);
+    // No Quick view pill over the thumbnail.
+    await expect(page.getByRole("button", { name: /^Quick view|^দ্রুত/ })).toHaveCount(0);
+  }
 });

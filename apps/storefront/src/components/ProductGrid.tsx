@@ -359,16 +359,16 @@ export async function ProductGrid({
   const grid = (
     <ul
       className={cx(
-        "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-2.5",
+        "grid gap-3",
         view === "list"
-          ? "max-md:grid-cols-1 lg:grid-cols-1 lg:gap-4"
+          ? "grid-cols-1 lg:gap-4"
           : view === "list-desktop"
-            ? "lg:grid-cols-1 lg:gap-4"
+            ? "grid-cols-2 md:grid-cols-3 md:gap-2.5 lg:grid-cols-1 lg:gap-4"
             : columns === 5
-              ? "lg:grid-cols-4 xl:grid-cols-5"
+              ? "grid-cols-2 md:grid-cols-3 md:gap-2.5 lg:grid-cols-4 xl:grid-cols-5"
               : columns === 4
-                ? "lg:grid-cols-3 lg:gap-3 xl:grid-cols-4"
-                : "lg:grid-cols-3 lg:gap-3",
+                ? "grid-cols-2 md:grid-cols-3 md:gap-2.5 lg:grid-cols-3 lg:gap-3 xl:grid-cols-4"
+                : "grid-cols-2 md:grid-cols-3 md:gap-2.5 lg:grid-cols-3 lg:gap-3",
         className,
       )}
       data-testid="product-grid"

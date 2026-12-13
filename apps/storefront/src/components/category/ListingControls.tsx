@@ -2,6 +2,7 @@
 
 import { Button, Checkbox, cx, Select, type SelectOption } from "@technova/ui";
 import { IconGrid, IconList } from "@technova/ui/icons";
+import { useListingSubmit } from "../listing/useListingNav.ts";
 
 export interface ListingControlsLabels {
   availability: string;
@@ -58,10 +59,12 @@ export function ListingControls({
     list: string;
   };
 }) {
+  const submit = useListingSubmit();
   return (
     <form
       method="get"
       action={action}
+      onSubmit={(e) => submit(e)}
       onChange={(e) => e.currentTarget.requestSubmit()}
       className="flex min-w-0 flex-1 items-center gap-2 md:flex-none lg:gap-3"
     >

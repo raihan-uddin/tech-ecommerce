@@ -1,3 +1,4 @@
+import { ListingBusy } from "../../../components/category/LoadMore.tsx";
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import { IconSearch } from "@technova/ui/icons";
 import type { Metadata } from "next";
@@ -244,18 +245,20 @@ export default async function SearchPage({ params, searchParams }: Props) {
             </div>
             {chips}
             {result.items.length ? (
-              <ProductGrid
-                products={result.items}
-                locale={locale}
-                t={tProduct}
-                priorityCount={2}
-                // No section heading above the results here: cards follow the page's h1.
-                headingLevel={2}
-                columns={3}
-                // List rows from lg up (198:4970); cards on phones and tablets.
-                view="list-desktop"
-                quickView={{ cart: messages.cart }}
-              />
+              <ListingBusy>
+                <ProductGrid
+                  products={result.items}
+                  locale={locale}
+                  t={tProduct}
+                  priorityCount={2}
+                  // No section heading above the results here: cards follow the page's h1.
+                  headingLevel={2}
+                  columns={3}
+                  // List rows from lg up (198:4970); cards on phones and tablets.
+                  view="list-desktop"
+                  quickView={{ cart: messages.cart }}
+                />
+              </ListingBusy>
             ) : (
               <p className="text-fg-secondary">{tCategory("emptyFiltered")}</p>
             )}

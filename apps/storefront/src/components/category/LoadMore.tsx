@@ -2,6 +2,7 @@
 
 import { formatNumber } from "@technova/ui";
 import { useState, type ReactNode } from "react";
+import { useListingPending } from "../listing/useListingNav.ts";
 import { loadMoreGrid } from "../../lib/actions/load-more.tsx";
 import {
   loadMoreHref,
@@ -119,4 +120,22 @@ export function ListingLoadMore({
 /** How many products the window `page` of `limit` holds. */
 function pageCount(c: { page: number; limit: number; total: number }): number {
   return Math.max(0, Math.min(c.limit, c.total - (c.page - 1) * c.limit));
+}
+
+/** The results grid, dimmed while a filter, sort or page-size change is loading. */
+export function ListingBusy({ children }: { children: ReactNode }) {
+  const pending = useListingPending();
+  return (
+    <div
+      aria-busy={pending}
+      className={
+        pending
+          ? "opacity-50 transition-opacity motion-reduce:transition-none"
+          : "transition-opacity"
+      }
+      data-testid="listing-results"
+    >
+      {children}
+    </div>
+  );
 }

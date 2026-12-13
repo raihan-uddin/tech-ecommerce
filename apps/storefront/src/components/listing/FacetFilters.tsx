@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FacetGroup } from "../../lib/catalog/facet-groups.ts";
 import { PRICE_MAX, PRICE_MIN } from "../../lib/catalog/filters.ts";
 import type { PriceBounds } from "../../lib/catalog/meili.ts";
+import { useListingSubmit } from "./useListingNav.ts";
 
 export interface FacetFiltersLabels {
   title: string;
@@ -389,12 +390,14 @@ export function FacetSidebar({
   inStock: { checked: boolean; count?: number };
   labels: FacetFiltersLabels;
 }) {
+  const submit = useListingSubmit();
   return (
     <aside className="hidden lg:block">
       <form
         method="get"
         action={action}
         aria-label={labels.title}
+        onSubmit={(e) => submit(e)}
         onChange={(e) => {
           // Text fields (brand search, price) are not choices: only a ticked box submits.
           if (e.target instanceof HTMLInputElement && e.target.type === "checkbox") {
@@ -505,6 +508,7 @@ export function FilterSheet({
   clearHref: string;
 }) {
   const [open, setOpen] = useState(false);
+  const submit = useListingSubmit(true);
   // Focus the sheet's heading on open, so its name is announced and "Clear all" (which drops every
   // filter) is never the element under a first Enter press (#977 review).
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -569,6 +573,7 @@ export function FilterSheet({
           action={action}
           aria-label={labels.title}
           onChange={() => setChanged(true)}
+          onSubmit={(e) => submit(e, () => setOpen(false))}
           className="flex flex-col gap-3.5"
         >
           <Hidden entries={hidden} />
