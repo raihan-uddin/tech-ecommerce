@@ -176,6 +176,52 @@ const LANGS = ["en", "bn"] as const;
 /** An icon-set name as the storefront's CategoryIcon reads it ("camera", "network-switch"). */
 const ICON_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+/** FAQ rows: each language needs its question and answer together, and a row needs one. */
+const faqRows = z
+  .array(
+    z
+      .strictObject({ q: pair(line(L.faq_question)), a: pair(text(L.faq_answer)) })
+      .superRefine((row, ctx) => {
+        for (const lang of LANGS) {
+          if (!row.q[lang] !== !row.a[lang]) {
+            ctx.addIssue({
+              code: "custom",
+              path: [row.q[lang] ? "a" : "q", lang],
+              message: M.both,
+            });
+          }
+        }
+        if (!row.q.en && !row.q.bn && !row.a.en && !row.a.bn) {
+          ctx.addIssue({ code: "custom", path: ["q"], message: M.question });
+        }
+      }),
+  )
+  .max(L.faqs);
+
+type Pair = { en: string; bn: string };
+type Bottom = { bottom_heading?: Pair; bottom_text?: Pair };
+
+/** The heading and text under the products travel together, and in each language as a pair. */
+function bottomTogether(v: Bottom, ctx: z.RefinementCtx) {
+  if (!v.bottom_heading !== !v.bottom_text) {
+    ctx.addIssue({
+      code: "custom",
+      path: [v.bottom_heading ? "bottom_text" : "bottom_heading"],
+      message: M.together,
+    });
+    return;
+  }
+  for (const lang of LANGS) {
+    if (!v.bottom_heading?.[lang] !== !v.bottom_text?.[lang]) {
+      ctx.addIssue({
+        code: "custom",
+        path: [v.bottom_heading?.[lang] ? "bottom_text" : "bottom_heading", lang],
+        message: M.both,
+      });
+    }
+  }
+}
+
 /**
  * A category page's text: Bangla name (`name_bn`; the English name is the category's own),
  * header note, intro (`description` is the category's own English
@@ -208,50 +254,29 @@ export const categoryContentSchema = z
     price_list_answer_bn: text(L.price_list_answer).optional(),
     bottom_heading: pair(line(L.bottom_heading)).optional(),
     bottom_text: pair(text(L.bottom_text)).optional(),
-    faqs: z
-      .array(
-        z
-          .strictObject({ q: pair(line(L.faq_question)), a: pair(text(L.faq_answer)) })
-          .superRefine((row, ctx) => {
-            for (const lang of LANGS) {
-              if (!row.q[lang] !== !row.a[lang]) {
-                ctx.addIssue({
-                  code: "custom",
-                  path: [row.q[lang] ? "a" : "q", lang],
-                  message: M.both,
-                });
-              }
-            }
-            if (!row.q.en && !row.q.bn && !row.a.en && !row.a.bn) {
-              ctx.addIssue({ code: "custom", path: ["q"], message: M.question });
-            }
-          }),
-      )
-      .max(L.faqs)
-      .optional(),
+    faqs: faqRows.optional(),
     ...seoFields,
   })
-  .superRefine((v, ctx) => {
-    if (!v.bottom_heading !== !v.bottom_text) {
-      ctx.addIssue({
-        code: "custom",
-        path: [v.bottom_heading ? "bottom_text" : "bottom_heading"],
-        message: M.together,
-      });
-      return;
-    }
-    for (const lang of LANGS) {
-      if (!v.bottom_heading?.[lang] !== !v.bottom_text?.[lang]) {
-        ctx.addIssue({
-          code: "custom",
-          path: [v.bottom_heading?.[lang] ? "bottom_text" : "bottom_heading", lang],
-          message: M.both,
-        });
-      }
-    }
-  })
+  .superRefine(bottomTogether)
   .refine(someKey, M.some_key);
 export type CategoryContent = z.infer<typeof categoryContentSchema>;
+
+/**
+ * A brand page's own text (issue 164), the same blocks as a category page: the intro under the
+ * heading (`description`, the brand's own `{en, bn}` column), the heading and text under the
+ * products (the "why buy" copy), the FAQ, and the SEO overrides with their `_bn` twins.
+ */
+export const brandContentSchema = z
+  .strictObject({
+    description: pair(text(L.intro)).optional(),
+    bottom_heading: pair(line(L.bottom_heading)).optional(),
+    bottom_text: pair(text(L.bottom_text)).optional(),
+    faqs: faqRows.optional(),
+    ...seoFields,
+  })
+  .superRefine(bottomTogether)
+  .refine(someKey, M.some_key);
+export type BrandContent = z.infer<typeof brandContentSchema>;
 
 /**
  * An indexable filter landing page's own text (issues 311, 859), shown under the heading of
@@ -271,6 +296,7 @@ const SCHEMAS = {
   product_content: productContentSchema,
   product_details: productDetailsSchema,
   category_content: categoryContentSchema,
+  brand_content: brandContentSchema,
   filter_page: filterPageSchema,
 } as const;
 export type ContentKind = keyof typeof SCHEMAS;

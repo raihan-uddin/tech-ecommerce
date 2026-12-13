@@ -4,17 +4,14 @@ import { Button, Container, Heading, Label, Select, Switch, Text, toast } from "
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as iconSet from "@technova/ui/icons";
 import { useEffect, useState, type ComponentType } from "react";
-import { SeoFields, TextField } from "../components/content-fields";
+import { BottomTextFields, FaqFields, SeoFields, TextField } from "../components/content-fields";
 import { Help, PageHeader } from "../components/notices";
 import {
-  blankFaq,
   categoryFormFrom,
   categoryPatch,
   CONTENT_LIMITS,
   contentErrors,
-  emptyFaq,
   type CategoryForm,
-  type Pair,
 } from "../lib/content";
 import { useLang, type Text as Copy } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
@@ -77,15 +74,6 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
       <Help {...help} />
     </div>
   );
-  const setFaq = (i: number, part: "q" | "a", lang: keyof Pair, value: string) =>
-    set({
-      faqs: form.faqs.map((f, n) =>
-        n === i ? { ...f, [part]: { ...f[part], [lang]: value } } : f,
-      ),
-    });
-  // Errors are keyed by the row's place among the rows that are sent (blank rows are left out).
-  const sentIndex = (i: number) => form.faqs.slice(0, i).filter((f) => !blankFaq(f)).length;
-
   return (
     <Container className="divide-y p-0">
       <PageHeader
@@ -280,31 +268,14 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
             bn: "পণ্যের তালিকার নিচে একটি শিরোনাম ও বড় লেখা। প্রতিটি ভাষায় দুটোই লাগবে, নইলে দেখাবে না।",
           },
         )}
-        {LANGS.map(({ lang, name }) => (
-          <div key={lang} className="flex flex-col gap-y-3">
-            <TextField
-              id={`category_bottom_heading_${lang}`}
-              label={{ en: `Heading (${name.en})`, bn: `শিরোনাম (${name.bn})` }}
-              value={form.bottom_heading[lang]}
-              max={L.bottom_heading}
-              lang={lang}
-              disabled={!canEdit}
-              error={errors[`bottom_heading.${lang}`]}
-              onChange={(v) => set({ bottom_heading: { ...form.bottom_heading, [lang]: v } })}
-            />
-            <TextField
-              id={`category_bottom_text_${lang}`}
-              label={{ en: `Text (${name.en})`, bn: `লেখা (${name.bn})` }}
-              value={form.bottom_text[lang]}
-              max={L.bottom_text}
-              rows={5}
-              lang={lang}
-              disabled={!canEdit}
-              error={errors[`bottom_text.${lang}`]}
-              onChange={(v) => set({ bottom_text: { ...form.bottom_text, [lang]: v } })}
-            />
-          </div>
-        ))}
+        <BottomTextFields
+          idPrefix="category"
+          heading={form.bottom_heading}
+          text={form.bottom_text}
+          onChange={set}
+          errors={errors}
+          disabled={!canEdit}
+        />
       </div>
 
       <div className="flex flex-col gap-y-3 px-6 py-4">
@@ -315,62 +286,13 @@ const CategoryContentWidget = ({ data: category }: DetailWidgetProps<AdminProduc
             bn: `সর্বোচ্চ ${L.faqs}টি প্রশ্ন, পণ্যের নিচে এবং Google-এ দেখায়। প্রশ্নের সাথে একই ভাষায় উত্তর লাগবে।`,
           },
         )}
-        {form.faqs.map((faq, i) => (
-          <fieldset key={i} className="flex flex-col gap-y-3 rounded-md border p-3">
-            <legend className="px-1">
-              <Text as="span" size="small" weight="plus">
-                {t({ en: `Question ${i + 1}`, bn: `প্রশ্ন ${i + 1}` })}
-              </Text>
-            </legend>
-            {LANGS.map(({ lang, name }) => (
-              <div key={lang} className="flex flex-col gap-y-3">
-                <TextField
-                  id={`category_faq_${i}_q_${lang}`}
-                  label={{ en: `Question (${name.en})`, bn: `প্রশ্ন (${name.bn})` }}
-                  value={faq.q[lang]}
-                  max={L.faq_question}
-                  lang={lang}
-                  disabled={!canEdit}
-                  error={errors[`faqs.${sentIndex(i)}.q.${lang}`]}
-                  onChange={(v) => setFaq(i, "q", lang, v)}
-                />
-                <TextField
-                  id={`category_faq_${i}_a_${lang}`}
-                  label={{ en: `Answer (${name.en})`, bn: `উত্তর (${name.bn})` }}
-                  value={faq.a[lang]}
-                  max={L.faq_answer}
-                  rows={3}
-                  lang={lang}
-                  disabled={!canEdit}
-                  error={errors[`faqs.${sentIndex(i)}.a.${lang}`]}
-                  onChange={(v) => setFaq(i, "a", lang, v)}
-                />
-              </div>
-            ))}
-            {canEdit && (
-              <div className="flex justify-end">
-                <Button
-                  size="small"
-                  variant="transparent"
-                  onClick={() => set({ faqs: form.faqs.filter((_, n) => n !== i) })}
-                >
-                  {t({ en: `Remove question ${i + 1}`, bn: `প্রশ্ন ${i + 1} মুছুন` })}
-                </Button>
-              </div>
-            )}
-          </fieldset>
-        ))}
-        {canEdit && form.faqs.length < L.faqs && (
-          <div>
-            <Button
-              size="small"
-              variant="secondary"
-              onClick={() => set({ faqs: [...form.faqs, emptyFaq()] })}
-            >
-              {t({ en: "Add a question", bn: "প্রশ্ন যোগ করুন" })}
-            </Button>
-          </div>
-        )}
+        <FaqFields
+          idPrefix="category"
+          faqs={form.faqs}
+          onChange={(faqs) => set({ faqs })}
+          errors={errors}
+          disabled={!canEdit}
+        />
       </div>
 
       <div className="flex flex-col gap-y-3 px-6 py-4">

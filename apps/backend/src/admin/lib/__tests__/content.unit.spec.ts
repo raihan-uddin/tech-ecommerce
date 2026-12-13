@@ -1,4 +1,6 @@
 import {
+  brandFormFrom,
+  brandPatch,
   categoryFormFrom,
   categoryPatch,
   changedKeys,
@@ -295,5 +297,41 @@ describe("product details form (issue 297)", () => {
         key_specs: Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`S${i}`, "1"])),
       }).key_specs!.en,
     ).toBe("No more than 30 specs allowed");
+  });
+});
+
+describe("brand page text form (#164)", () => {
+  const saved = brandFormFrom({
+    description: { en: "Cameras.", bn: "" },
+    content: {
+      seo_title: "Dahua",
+      faqs: [
+        { q: { en: "Q?", bn: "" }, a: { en: "A.", bn: "" } },
+        { q: {}, a: null },
+      ],
+    },
+  });
+
+  it("reads the intro, the content keys and skips unreadable FAQ rows", () => {
+    expect(saved.description).toEqual({ en: "Cameras.", bn: "" });
+    expect(saved.seo_title).toBe("Dahua");
+    expect(saved.faqs).toHaveLength(1);
+    expect(saved.bottom_heading).toEqual({ en: "", bn: "" });
+    expect(brandFormFrom({}).description).toEqual({ en: "", bn: "" });
+  });
+
+  it("sends changed keys only; blank FAQ rows stay out; the block travels as a pair", () => {
+    expect(brandPatch(saved, saved)).toBeNull();
+    expect(brandPatch(saved, { ...saved, faqs: [...saved.faqs, emptyFaq()] })).toBeNull();
+    const heading = { en: "Why Dahua", bn: "" };
+    expect(brandPatch(saved, { ...saved, bottom_heading: heading })).toEqual({
+      bottom_heading: heading,
+      bottom_text: { en: "", bn: "" },
+    });
+  });
+
+  it("checks the patch with the server's brand schema", () => {
+    expect(contentErrors("brand", { seo_title: "<b>x</b>" })).toHaveProperty("seo_title");
+    expect(contentErrors("brand", { seo_title: "Dahua cameras" })).toEqual({});
   });
 });

@@ -141,7 +141,12 @@ medusaIntegrationTestRunner({
 
       it("store brand routes list active brands and 404 an unknown or inactive one", async () => {
         await brands.createBrands([
-          { name: "Dahua", handle: "dahua", rank: 2 },
+          {
+            name: "Dahua",
+            handle: "dahua",
+            rank: 2,
+            content: { seo_title: "Dahua price in Bangladesh" },
+          },
           { name: "Uniview", handle: "uniview", rank: 1 },
           { name: "Old brand", handle: "old", is_active: false },
         ]);
@@ -163,7 +168,12 @@ medusaIntegrationTestRunner({
         }
 
         const one = await api.get("/store/brands/dahua", { headers });
-        expect(one.data.brand).toMatchObject({ name: "Dahua", handle: "dahua" });
+        // The brand page's own text (#164) is public: the storefront renders it.
+        expect(one.data.brand).toMatchObject({
+          name: "Dahua",
+          handle: "dahua",
+          content: { seo_title: "Dahua price in Bangladesh" },
+        });
 
         for (const handle of ["nope", "old"]) {
           const res = await api.get(`/store/brands/${handle}`, {

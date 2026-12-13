@@ -259,6 +259,38 @@ describe("category content patch", () => {
   });
 });
 
+describe("brand content patch (issue 164)", () => {
+  it("takes the intro, the block under the products, the FAQ and the SEO overrides", () => {
+    const v = ok("brand_content", {
+      description: { en: " Dahua makes cameras. ", bn: "দাহুয়া ক্যামেরা বানায়।" },
+      bottom_heading: { en: "Why buy Dahua", bn: "" },
+      bottom_text: { en: "Wide range.", bn: "" },
+      faqs: [{ q: { en: "Warranty?", bn: "" }, a: { en: "See each product.", bn: "" } }],
+      seo_title: "Dahua  price\nin Bangladesh",
+      seo_description_bn: "দাহুয়ার দাম",
+    });
+    expect(v.description).toEqual({ en: "Dahua makes cameras.", bn: "দাহুয়া ক্যামেরা বানায়।" });
+    expect(v.seo_title).toBe("Dahua price in Bangladesh");
+  });
+
+  it("refuses unknown keys, HTML, half a block and half a FAQ row", () => {
+    expect(bad("brand_content", { name_bn: "x" })).toMatch(/name_bn/);
+    bad("brand_content", { description: { en: "<b>x</b>", bn: "" } });
+    bad("brand_content", { bottom_heading: { en: "Why", bn: "" } });
+    bad("brand_content", {
+      bottom_heading: { en: "Why", bn: "" },
+      bottom_text: { en: "", bn: "" },
+    });
+    bad("brand_content", { faqs: [{ q: { en: "Q?", bn: "" }, a: { en: "", bn: "" } }] });
+    bad("brand_content", { description: { en: "x".repeat(CONTENT_LIMITS.intro + 1), bn: "" } });
+    bad("brand_content", {});
+  });
+
+  it("an empty value clears a key", () => {
+    expect(ok("brand_content", { seo_title: "", faqs: [] })).toEqual({ seo_title: "", faqs: [] });
+  });
+});
+
 describe("filter landing page text (issue 859)", () => {
   it("an intro in both languages, trimmed, as plain text", () => {
     expect(
