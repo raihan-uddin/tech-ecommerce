@@ -31,6 +31,17 @@ export const featureFlagsSchema = z.strictObject({
   smsOtp: z.boolean().default(false),
 });
 
+/**
+ * A banner photo in the client's own brand folder (`clients/<id>/brand/banners/…`, served at
+ * `/brand/banners/…`): the hero slides' and side banners' optional background (issue 848).
+ */
+const bannerImage = z
+  .string()
+  .regex(
+    /^\/brand\/banners\/[a-z0-9-]+\.(?:webp|avif|jpg|png)$/,
+    "a /brand/banners/<name>.webp path",
+  );
+
 /** Short text in English, with optional বাংলা (English shows when it is missing). */
 const l10nText = z.strictObject({ en: z.string().min(1), bn: z.string().min(1).optional() });
 
@@ -99,11 +110,21 @@ export const clientSchema = z.strictObject({
             secondary: z
               .strictObject({ label: l10nText, path: z.string().regex(/^\/[a-z0-9/-]*$/) })
               .optional(),
+            /**
+             * A banner photo shown full-bleed behind the text instead of the category's product
+             * photo (dark gradient from the left keeps the text readable). `imageMobile`: a
+             * narrower crop for phones (768 wide); the desktop image is used when absent.
+             */
+            image: bannerImage.optional(),
+            imageMobile: bannerImage.optional(),
           }),
         )
         .max(4)
         .default([]),
-      /** The two side banners next to the slider (198:33), each with a category's product photo. */
+      /**
+       * The two side banners next to the slider (198:33), each with a category's product photo,
+       * or `image` (a banner photo behind the text, as on the slides).
+       */
       heroBanners: z
         .array(
           z.strictObject({
@@ -111,6 +132,7 @@ export const clientSchema = z.strictObject({
             eyebrow: l10nText.optional(),
             title: l10nText,
             cta: l10nText,
+            image: bannerImage.optional(),
           }),
         )
         .max(2)
