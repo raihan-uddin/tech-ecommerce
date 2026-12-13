@@ -2,6 +2,11 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { DEMAND_MODULE } from "../../src/modules/demand";
+import type DemandModuleService from "../../src/modules/demand/service";
+import { configureEmail, mockBrevo } from "../helpers/email";
+import { staffUser } from "../helpers/staff";
 import { seedStore } from "../../src/lib/seed-store";
 import { WISHLIST_MAX } from "../../src/lib/wishlist";
 import { WISHLIST_MODULE } from "../../src/modules/wishlist";
@@ -19,6 +24,7 @@ medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     describe("wishlist (issue 196)", () => {
       let store: Record<string, string>;
+      let productId: string;
       let variantId: string;
       let secondVariantId: string;
       let draftVariantId: string;
@@ -27,6 +33,7 @@ medusaIntegrationTestRunner({
         resetRateLimits();
         const container = getContainer();
         const seeded = await seedStore(container, client!);
+        await seedRoles(container);
         store = { "x-publishable-api-key": seeded.publishableKey };
         const product = (title: string, status: ProductStatus) => ({
           title,
@@ -51,6 +58,7 @@ medusaIntegrationTestRunner({
             ],
           },
         });
+        productId = result[0]!.id;
         variantId = result[0]!.variants[0]!.id;
         secondVariantId = result[1]!.variants[0]!.id;
         draftVariantId = result[2]!.variants[0]!.id;
@@ -77,6 +85,66 @@ medusaIntegrationTestRunner({
         };
       }
 
+      afterEach(() => jest.restoreAllMocks());
+
+      it("price-drop switch: a price alert below today's price, to the account's email; off cancels it", async () => {
+        const container = getContainer();
+        const brevo = mockBrevo();
+        await configureEmail(container);
+        process.env.STOREFRONT_URL ??= "https://shop.example.test";
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        const owner = await signUp("01711000024");
+        const stranger = await signUp("01711000025");
+        const SWITCH = `${PATH}/${variantId}/price-alert`;
+
+        // Only for an item on the customer's own list; signed in only.
+        expect((await api.post(SWITCH, {}, owner)).status).toBe(404);
+        expect((await api.post(SWITCH, {}, { headers: store, ...ok })).status).toBe(401);
+        await api.post(PATH, { variant_ids: [variantId] }, owner);
+        expect((await api.post(SWITCH, {}, stranger)).status).toBe(404);
+
+        const on = await api.post(SWITCH, { locale: "bn" }, owner);
+        expect(on.status).toBe(200);
+        expect(on.data.items[0].price_alert).toEqual({ target_amount: 2849 });
+        const [row] = await demand.listPriceAlerts({ variant_id: variantId });
+        expect(row).toMatchObject({
+          email: "01711000024@example.test",
+          target_amount: 2849,
+          locale: "bn",
+          status: "active",
+        });
+        // Asking again keeps one alert.
+        await api.post(SWITCH, {}, owner);
+        expect(
+          await demand.listPriceAlerts({ variant_id: variantId, status: "active" }),
+        ).toHaveLength(1);
+
+        // The same price is not a drop; one taka less is.
+        const staff = await staffUser(container, "owner");
+        const setPrice = (amount: number) =>
+          api.post(
+            `/admin/products/${productId}/variants/${variantId}`,
+            { prices: [{ currency_code: "bdt", amount }] },
+            { headers: staff.headers, ...ok },
+          );
+        await setPrice(2850);
+        await new Promise((r) => setTimeout(r, 500));
+        expect(brevo.sent).toHaveLength(0);
+        await setPrice(2849);
+        for (let i = 0; i < 100 && !brevo.sent.length; i++)
+          await new Promise((r) => setTimeout(r, 100));
+        expect(brevo.sent.map((m) => m.to)).toEqual(["01711000024@example.test"]);
+
+        // Off: the waiting alert is cancelled, and the item shows no switch on.
+        await api.post(SWITCH, {}, owner);
+        const off = await api.delete(SWITCH, owner);
+        expect(off.status).toBe(200);
+        expect(off.data.items[0].price_alert).toBeNull();
+        expect(
+          await demand.listPriceAlerts({ variant_id: variantId, status: "active" }),
+        ).toHaveLength(0);
+      });
+
       it("guests are refused: 401 for list, add and remove", async () => {
         const guest = { headers: store, ...ok };
         expect((await api.get(PATH, guest)).status).toBe(401);
@@ -98,6 +166,7 @@ medusaIntegrationTestRunner({
             added_amount: 2850,
             created_at: expect.any(String),
             product: { title: "Dome camera 2MP", handle: expect.any(String), thumbnail: null },
+            price_alert: null,
           },
         ]);
 

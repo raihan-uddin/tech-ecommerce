@@ -56,6 +56,7 @@ import { getRedirectRules } from "../../../lib/redirects.ts";
 import { priceListPath } from "../../../lib/routes.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
+import { seoTemplates } from "../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
@@ -216,13 +217,23 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   // leaves it out (issue 798).
   if (total === 0) seo.noindex = true;
   const overrides = landing ? {} : seoOverrides(metadata, locale, { localizeText: true });
+  // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
+  const template = await seoTemplates(landing ? "category_brand" : "category", locale);
+  const vars = {
+    category: node.name,
+    brand: landing?.brand.name ?? "",
+    store: site.name,
+    count: formatNumber(total),
+  };
   const title =
     overrides.title ??
+    template("title", vars) ??
     (landing
       ? t("brandTitle", { brand: landing.brand.name, category: node.name })
       : t("title", { category: node.name }));
   const description =
     overrides.description ??
+    template("description", vars) ??
     (landing
       ? t("brandMetaDescription", {
           brand: landing.brand.name,
@@ -458,7 +469,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     ) : null;
 
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6">
+    <main
+      id="main"
+      data-page-type="category"
+      className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6"
+    >
       {jsonLd(
         breadcrumbListJsonLd(
           crumbs.map((c) => ({ name: c.label, path: c.path })),

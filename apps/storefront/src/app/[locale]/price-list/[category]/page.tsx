@@ -29,6 +29,7 @@ import { priceListPath } from "../../../../lib/routes.ts";
 import { listCategory, listCategoryCards } from "../../../../lib/search.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
+import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
 
 // Price list /price-list/{category} (technical-seo-spec §2-§4; T-09 198:9056, T48 171:5319,
@@ -105,13 +106,23 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     getTranslations({ locale, namespace: "category" }),
   ]);
   const month = monthYearLabel(new Date(), locale);
-  const title = t("title", { category: node.name, month });
-  const description = t("metaDescription", {
+  // The shop's template (issue 514) ?? the built-in text. Price lists have no own SEO fields.
+  const template = await seoTemplates("price_list", locale);
+  const vars = {
     category: node.name,
     month,
     store: site.name,
-    count: tCategory("count", { count: all.length, n: formatNumber(all.length) }),
-  });
+    count: formatNumber(all.length),
+  };
+  const title = template("title", vars) ?? t("title", { category: node.name, month });
+  const description =
+    template("description", vars) ??
+    t("metaDescription", {
+      category: node.name,
+      month,
+      store: site.name,
+      count: tCategory("count", { count: all.length, n: formatNumber(all.length) }),
+    });
   // Self-canonical, `?page=n` included (§3); a filter chip makes the page noindex,follow (§5).
   const noindex = hasFilters(filters);
   const canonicalQuery = page > 1 ? `page=${page}` : "";

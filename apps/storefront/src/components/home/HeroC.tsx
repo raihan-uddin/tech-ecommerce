@@ -28,23 +28,28 @@ export function HeroC({
 }) {
   const slide = slides[0];
   if (!slide) return null;
+  // The shop's banner photo when it has one (issue 848), else the category's product photo.
+  const scene = slide.image ?? slide.photo;
   const price = slide.from ? formatPrice(slide.from) : null;
   const line = price ? labels.from(price, slide.priceNote) : slide.subtitle;
   return (
     <section className="flex flex-col gap-5 lg:flex-row">
       <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth lg:min-h-125 lg:flex-39">
         <div className="relative h-40 bg-surface-card md:h-60 lg:h-auto lg:flex-1">
-          {slide.photo ? (
+          {scene ? (
             <Image
-              src={slide.photo}
+              src={scene}
               alt=""
               width={670}
               height={670}
               sizes="(min-width: 90rem) 936px, (min-width: 64rem) 65vw, 100vw"
               priority
               fetchPriority="high"
-              unoptimized={slide.photo.endsWith(".svg")}
-              className="absolute inset-0 size-full object-contain"
+              unoptimized={scene.endsWith(".svg")}
+              className={cx(
+                "absolute inset-0 size-full",
+                slide.image ? "object-cover object-right" : "object-contain",
+              )}
             />
           ) : null}
           {/* 246:14522: the photo fades into the navy the story sits on. */}

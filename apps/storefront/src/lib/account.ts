@@ -113,6 +113,8 @@ export interface WishlistItem {
   product_id: string;
   /** The shown price when it was saved (whole taka), if it had one. */
   added_amount: number | null;
+  /** The price-drop switch is on: the customer's waiting price alert for it. */
+  price_alert: { target_amount: number } | null;
 }
 
 /** The customer's wishlist, newest first; published products only. */

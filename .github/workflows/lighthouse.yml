@@ -1,0 +1,100 @@
+name: Lighthouse
+# Lighthouse CI on five page templates (home, category, product, search, info page) of one
+# client (issue 265). Mobile, Lighthouse's simulated 4G, median of 3 runs, against the storefront
+# PRODUCTION build and the mock Store API in e2e/mock (no backend, no database). The budgets are
+# in .github/lighthouse/lighthouserc.json; see "Budgets" in docs/runbooks/lighthouse-ci.md.
+# Nothing leaves the runner: no Lighthouse CI server and no temporary public storage; the report
+# is kept as a build artifact. Not a required check (it takes about 8 minutes): run it by hand
+# from the Actions tab, or it runs on a pull request that changes storefront, UI, tokens, client
+# config or the mock API.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/storefront/**"
+      - "packages/ui/**"
+      - "packages/tokens/**"
+      - "packages/clients/**"
+      - "clients/tmebd/**"
+      - "e2e/mock/**"
+      - ".github/lighthouse/**"
+      - ".github/workflows/lighthouse.yml"
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse:
+    name: lighthouse (tmebd, mobile, storefront + mock API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # One client is enough to catch template regressions; the pages are the same code.
+      CLIENT: tmebd
+      MEDUSA_BACKEND_URL: http://127.0.0.1:9100
+      MEDUSA_PUBLISHABLE_KEY: pk_mock
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-lighthouse-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-lighthouse-${{ runner.os }}-
+
+      - name: CI-only revalidate secret
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          echo "REVALIDATE_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Mock Store API, production build, start the storefront
+        run: |
+          nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
+          pnpm turbo run build --filter "@technova/storefront..."
+          nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
+          for i in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:3000/" && exit 0; sleep 1; done
+          echo "storefront did not start"; tail -50 storefront.log; exit 1
+
+      # Pages are opened as http://tmebd.com:3000 with that name mapped to 127.0.0.1 inside Chrome
+      # only (--host-resolver-rules in the config), so the page sees a production host: on
+      # localhost it would send noindex and fail the SEO checks for the wrong reason.
+      # Chrome is the one already on the runner image.
+      - name: Lighthouse (collect, assert, keep the report)
+        run: |
+          set -o pipefail
+          export CHROME_PATH=$(command -v google-chrome)
+          npx --yes @lhci/cli@0.15.1 autorun --config=.github/lighthouse/lighthouserc.json 2>&1 | tee lighthouse.log
+          {
+            echo '### Lighthouse (tmebd, mobile, median of 3)'
+            echo 'Warnings are budgets not met yet (LCP, performance score, JS size); errors fail the job.'
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' lighthouse.log | grep -E "warning|error|expected|found|for http|All results" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: |
+            .lighthouseci/report
+            lighthouse.log
+            storefront.log
+            mock.log
+          retention-days: 7

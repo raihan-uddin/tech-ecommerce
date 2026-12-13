@@ -65,6 +65,14 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   expect(await page.evaluate(() => localStorage.getItem("tn_wishlist"))).toBeNull();
   expect(await axeViolations(page)).toEqual([]);
 
+  // The price-drop switch: on, and still on after a reload (kept in the account).
+  const alertSwitch = card.getByRole("switch", { name: "Alert me if the price drops" });
+  await expect(alertSwitch).not.toBeChecked();
+  await alertSwitch.check();
+  await expect(alertSwitch).toBeEnabled();
+  await page.reload();
+  await expect(alertSwitch).toBeChecked();
+
   // Saved at a higher price than today's: "Price ↓ N%".
   await request.post(
     `${MOCK}/__mock/wishlist/${product.variantId}?added_amount=${product.price * 2}`,

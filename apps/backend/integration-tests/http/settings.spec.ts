@@ -96,6 +96,9 @@ medusaIntegrationTestRunner({
             "couriers",
             "theme",
             "payments",
+            "seo",
+            "robots",
+            "seo_templates",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -132,10 +135,16 @@ medusaIntegrationTestRunner({
         };
         expect(res.data).toEqual({
           storefront: {
+            // Seeded blank: no verification tag (issue 526).
+            seo_verification: { google: "", bing: "" },
+            // Every crawler allowed until the shop blocks one (issue 520).
+            robots: { blocked: [] },
             analytics: { ga4_measurement_id: null },
             demand: { notify_me: true, product_requests: true },
             tax: { vat_rate_pct: 0, prices_include_tax: true },
             theme: await settings.getSetting("theme"),
+            // Seeded blank: every page uses its built-in title and description (issue 514).
+            seo_templates: await settings.getSetting("seo_templates"),
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
@@ -478,6 +487,90 @@ medusaIntegrationTestRunner({
         await settings.deleteShopSettings(row!.id);
         const res = await api.get("/store/settings/storefront", { headers: store });
         expect(res.data.storefront.theme).toBeNull();
+      });
+
+      it("seo (issue 526): Content & SEO saves tokens and statuses, audited; store API shows tokens only", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        const orders = await staffUser(container, "order_manager");
+        const value = {
+          verification: { google: "abc_DEF-123", bing: "0123456789ABCDEF" },
+          connections: {
+            search_console: { status: "connected", note: "Domain property" },
+            bing_webmaster: { status: "pending", note: "" },
+            merchant_center: { status: "not_connected", note: "After the stock count" },
+            business_profile: { status: "not_connected", note: "" },
+          },
+        };
+        expect((await getSetting("seo", writer.headers)).status).toBe(200);
+        expect((await getSetting("seo", orders.headers)).status).toBe(403);
+        expect((await postSetting("seo", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("seo", value, orders.headers)).status).toBe(403);
+        expect((await postSetting("seo", value, seo.headers)).status).toBe(200);
+        expect(await settings.getSetting("seo")).toEqual(value);
+        const bad = await postSetting(
+          "seo",
+          { ...value, verification: { google: '"><script>', bing: "" } },
+          seo.headers,
+        );
+        expect(bad.status).toBe(400);
+        expect(await settings.getSetting("seo")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.seo.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.seo_verification).toEqual(value.verification);
+        expect(JSON.stringify(front.data)).not.toContain("After the stock count");
+      });
+
+      it("robots (issue 520): Content & SEO blocks crawlers, audited; unknown ids refused; store API lists them", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        const value = { blocked: ["gptbot", "ccbot"] };
+        expect((await postSetting("robots", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("robots", value, seo.headers)).status).toBe(200);
+        expect(await settings.getSetting("robots")).toEqual(value);
+        expect((await postSetting("robots", { blocked: ["evilbot"] }, seo.headers)).status).toBe(
+          400,
+        );
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.robots.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id, after: value });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.robots).toEqual(value);
+      });
+
+      it("seo_templates (issue 514): Content & SEO saves, unknown variables refused, audited, on the store API", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        const value = (await getSetting("seo_templates", writer.headers)).data.value;
+        expect(value.product.title).toEqual({ en: "", bn: "" });
+        value.product.title.en = "Buy {name} online";
+        expect((await postSetting("seo_templates", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("seo_templates", value, seo.headers)).status).toBe(200);
+        const bad = structuredClone(value);
+        bad.category.title.en = "{model} price";
+        const refused = await postSetting("seo_templates", bad, seo.headers);
+        expect(refused.status).toBe(400);
+        expect(JSON.stringify(refused.data)).toContain("{model}");
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.seo_templates.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.seo_templates.product.title.en).toBe("Buy {name} online");
+        const counts = await api.get("/admin/seo/overrides", opts(writer.headers));
+        expect(counts.status).toBe(200);
+        expect(counts.data).toEqual({
+          products: expect.any(Number),
+          categories: expect.any(Number),
+          brands: expect.any(Number),
+        });
       });
 
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {

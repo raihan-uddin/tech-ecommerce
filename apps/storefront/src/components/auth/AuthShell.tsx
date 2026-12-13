@@ -3,8 +3,10 @@ import { IconCheck } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { href } from "../../lib/catalog/categories.ts";
+import { getPanelPhotos } from "../../lib/data/auth-panel.ts";
 import { getBusinessSettings, ownL10n } from "../../lib/data/settings.ts";
 
 /**
@@ -35,12 +37,13 @@ export async function AuthShell({
   back?: ReactNode;
   children: ReactNode;
 }) {
-  const [t, tCommon, tCategory, messages, settings] = await Promise.all([
+  const [t, tCommon, tCategory, messages, settings, photos] = await Promise.all([
     getTranslations({ locale, namespace: "auth" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
     getBusinessSettings(),
+    getPanelPhotos(),
   ]);
   // The client's own tagline when it has one; otherwise a neutral line (no shop's claims here).
   const panelTitle = ownL10n(settings?.tagline, locale) ?? t("panelTitle");
@@ -79,6 +82,34 @@ export async function AuthShell({
           </div>
         </section>
         <aside className="hidden w-auth-panel shrink-0 flex-col justify-end gap-6 rounded-panel bg-surface-dark p-8 text-fg-inverse xl:flex">
+          {/* Real product photos from the shop (lib/catalog/auth-panel.ts), above the text. The
+              panel shows from xl only, like the grid; decorative and lazy, so the form stays the
+              page's largest paint. None when the catalogue cannot be read. */}
+          {photos.length ? (
+            <ul
+              aria-hidden
+              data-testid="auth-panel-photos"
+              className="mb-auto grid grid-cols-4 gap-3"
+            >
+              {photos.map((src) => (
+                <li
+                  key={src}
+                  className="flex aspect-square items-center justify-center rounded-card bg-surface-card p-2"
+                >
+                  <Image
+                    src={src}
+                    alt=""
+                    width={208}
+                    height={208}
+                    sizes="104px"
+                    loading="lazy"
+                    unoptimized={src.endsWith(".svg")}
+                    className="size-full object-contain"
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <h2 className="text-lead">{panelTitle}</h2>
           <ul className="flex flex-col gap-3">
             {(["panelCheckout", "panelOrders"] as const).map((k) => (

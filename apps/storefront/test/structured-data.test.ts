@@ -119,6 +119,46 @@ describe("localBusiness", () => {
     });
     expect(ld).not.toHaveProperty("geo");
   });
+
+  it("leaves out null coordinates, empty text and empty opening hours (issue 247)", () => {
+    const ld = localBusiness(
+      {
+        trading_name: { en: "" },
+        hotline: "",
+        emails: { info: "" },
+        address: {
+          en: { city: "Dhaka", postcode: "" },
+          country: "",
+          lat: null,
+          lng: null,
+        },
+        opening_hours: [{ day: "fri", closed: true }],
+      } as never,
+      url,
+      "Shop",
+    );
+    expect(ld).toEqual({
+      "@context": "https://schema.org",
+      "@type": "ElectronicsStore",
+      name: "Shop",
+      url,
+      address: { "@type": "PostalAddress", streetAddress: "Dhaka", addressLocality: "Dhaka" },
+    });
+    for (const k of ["geo", "openingHoursSpecification", "telephone", "email"]) {
+      expect(ld).not.toHaveProperty(k);
+    }
+    expect(JSON.stringify(ld)).not.toMatch(/""|null/);
+  });
+
+  it("needs both coordinates to be finite numbers before it writes geo, and no address at all when empty", () => {
+    const one = localBusiness({ address: { en: {}, lat: 23.7, lng: null } } as never, url, "Shop");
+    expect(one).not.toHaveProperty("geo");
+    expect(one).not.toHaveProperty("address");
+    const nan = localBusiness({ address: { en: {}, lat: NaN, lng: 90 } } as never, url, "Shop");
+    expect(nan).not.toHaveProperty("geo");
+    const ok = localBusiness({ address: { en: {}, lat: 0, lng: 0 } } as never, url, "Shop");
+    expect(ok.geo).toEqual({ "@type": "GeoCoordinates", latitude: 0, longitude: 0 });
+  });
 });
 
 describe("breadcrumbListJsonLd (issue 852)", () => {

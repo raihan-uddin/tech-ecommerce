@@ -29,6 +29,8 @@ export interface SiteConfig {
   /** Home guided shopping rows (client.json `home.shopByPlace` and `home.shopByNeed`, 198:173). */
   shopByPlace: Client["home"]["shopByPlace"];
   shopByNeed: Client["home"]["shopByNeed"];
+  /** Showrooms from client.json `seed.showrooms` (first values; admin settings hold the live ones). For /llms.txt. */
+  showrooms: { name: string; street: string; locality: string; phone?: string }[];
   /** Subtitle under "Featured Products" (client.json `home.featuredSubtitle`). */
   featuredSubtitle: Client["home"]["featuredSubtitle"];
 }
@@ -59,6 +61,12 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
     menuPromos: client.home.menuPromos,
     shopByPlace: client.home.shopByPlace,
     shopByNeed: client.home.shopByNeed,
+    showrooms: client.seed.showrooms.map((r) => ({
+      name: r.name,
+      street: r.address.street,
+      locality: r.address.locality,
+      ...(r.phone ? { phone: r.phone } : {}),
+    })),
     featuredSubtitle: client.home.featuredSubtitle,
   };
 }

@@ -17,6 +17,7 @@ import {
   type ConsentChoice,
 } from "../../lib/consent.ts";
 import { aiReferralSource } from "../../lib/ai-referral.ts";
+import { WebVitals } from "../analytics/WebVitals.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { site } from "../../lib/site.ts";
 
@@ -75,11 +76,14 @@ function GoogleAnalytics({ id }: { id: string }) {
     for (const command of gtagQueue(id, ai)) w.gtag(...command);
   }, [id]);
   return (
-    <Script
-      id="ga4"
-      src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}
-      strategy="afterInteractive"
-    />
+    <>
+      <Script
+        id="ga4"
+        src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}
+        strategy="afterInteractive"
+      />
+      <WebVitals />
+    </>
   );
 }
 

@@ -39,6 +39,15 @@ type Option = {
  * `theme` (issue 353): the published Theme & Layout choices, or null until the shop saves any
  * (the storefront then keeps the look it was built with).
  *
+ * `seo_verification {google, bing}` (issue 526): the Search Console and Bing Webmaster verification
+ * tokens (public by design: they are meta tags in the page head), "" when not set. The account
+ * statuses and notes in the same setting stay admin-only.
+ *
+ * `robots {blocked}` (issue 520): the crawler ids the shop blocks in robots.txt ([] = none).
+ *
+ * `seo_templates` (issue 514): the title and description templates per page type from admin →
+ * SEO Center, or null until saved (the storefront then uses its built-in text).
+ *
  * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
  * step offers (`paymentMarks`), so a gateway switched off in admin is gone from both.
@@ -66,11 +75,23 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     vat_rate_pct?: number;
     prices_include_tax?: boolean;
   } | null;
+  const seo = (await settings.getSetting("seo")) as {
+    verification?: { google?: string; bing?: string };
+  } | null;
   res.json({
     storefront: {
+      robots: {
+        blocked:
+          ((await settings.getSetting("robots")) as { blocked?: string[] } | null)?.blocked ?? [],
+      },
+      seo_verification: {
+        google: seo?.verification?.google ?? "",
+        bing: seo?.verification?.bing ?? "",
+      },
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
       demand: await demandSettings(req.scope),
       theme: await settings.getSetting("theme"),
+      seo_templates: await settings.getSetting("seo_templates"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,

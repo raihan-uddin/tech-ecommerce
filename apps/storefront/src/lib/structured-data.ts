@@ -108,34 +108,47 @@ const DAY: Record<string, string> = {
  */
 export function localBusiness(s: BusinessSettings, url: string, fallbackName: string) {
   const a = s.address?.en;
+  // Search engines reject empty strings and null coordinates (issue 247): a field with no real
+  // value is left out, never written as "" or null.
+  const text = (v: string | null | undefined) => (v && v.trim() ? v : undefined);
+  const street = text(addressLine(s, "en"));
+  const city = text(a?.city);
+  const postcode = text(a?.postcode);
+  const country = text(s.address?.country);
+  const lat = s.address?.lat;
+  const lng = s.address?.lng;
+  const hours = (s.opening_hours ?? [])
+    .filter((h) => !h.closed && h.open && h.close && DAY[h.day])
+    .map((h) => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: `https://schema.org/${DAY[h.day]}`,
+      opens: h.open,
+      closes: h.close,
+    }));
   return {
     "@context": "https://schema.org",
     "@type": "ElectronicsStore",
-    name: s.trading_name?.en || fallbackName,
+    name: text(s.trading_name?.en) ?? fallbackName,
     url,
-    ...(s.hotline ? { telephone: s.hotline } : {}),
-    ...(s.emails?.info ? { email: s.emails.info } : {}),
-    ...(a
+    ...(text(s.hotline) ? { telephone: s.hotline } : {}),
+    ...(text(s.emails?.info) ? { email: s.emails?.info } : {}),
+    ...(street || city || postcode || country
       ? {
           address: {
             "@type": "PostalAddress",
-            streetAddress: addressLine(s, "en"),
-            addressLocality: a.city,
-            postalCode: a.postcode,
-            ...(s.address?.country ? { addressCountry: s.address.country } : {}),
+            ...(street ? { streetAddress: street } : {}),
+            ...(city ? { addressLocality: city } : {}),
+            ...(postcode ? { postalCode: postcode } : {}),
+            ...(country ? { addressCountry: country } : {}),
           },
         }
       : {}),
-    ...(s.address?.lat !== undefined && s.address.lng !== undefined
-      ? { geo: { "@type": "GeoCoordinates", latitude: s.address.lat, longitude: s.address.lng } }
+    ...(typeof lat === "number" &&
+    Number.isFinite(lat) &&
+    typeof lng === "number" &&
+    Number.isFinite(lng)
+      ? { geo: { "@type": "GeoCoordinates", latitude: lat, longitude: lng } }
       : {}),
-    openingHoursSpecification: (s.opening_hours ?? [])
-      .filter((h) => !h.closed && h.open && h.close)
-      .map((h) => ({
-        "@type": "OpeningHoursSpecification",
-        dayOfWeek: `https://schema.org/${DAY[h.day]}`,
-        opens: h.open,
-        closes: h.close,
-      })),
+    ...(hours.length ? { openingHoursSpecification: hours } : {}),
   };
 }
