@@ -9,6 +9,7 @@ export const BRAND_PUBLIC_FIELDS = [
   "handle",
   "logo_url",
   "description",
+  "content",
   "website",
   "rank",
 ] as const;

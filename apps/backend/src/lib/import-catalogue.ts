@@ -85,12 +85,15 @@ export type ImportCategory = {
   name_bn?: string;
   /** Icon-set name for tiles and the mobile menu, stored as metadata `icon` (#775). */
   icon?: string;
+  /** Google product taxonomy id for the product feeds, stored as metadata `google_product_category` (#504). */
+  google_product_category?: string;
 };
 
 /** The storefront metadata the loader sets on a category (empty values left out). */
 const categoryMetadata = (c: ImportCategory) => ({
   ...(c.name_bn ? { name_bn: c.name_bn } : {}),
   ...(c.icon ? { icon: c.icon } : {}),
+  ...(c.google_product_category ? { google_product_category: c.google_product_category } : {}),
 });
 
 export type ImportAction = "create" | "update" | "unchanged" | "skip";

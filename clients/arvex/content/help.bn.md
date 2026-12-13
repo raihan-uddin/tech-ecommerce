@@ -2,7 +2,7 @@
 title: সহায়তা কেন্দ্র
 slug: help
 locale: bn
-status: placeholder
+status: approved
 seo_title: "সহায়তা কেন্দ্র"
 seo_description: "{{business.tradingName}}-এর অর্ডার নিয়ে সাহায্যের শুরু এখানে: কেনা, ডেলিভারি, পিকআপ, রিটার্ন, ওয়ারেন্টি ও অর্ডার ট্র্যাক।"
 ---

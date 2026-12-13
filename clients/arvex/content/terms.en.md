@@ -2,7 +2,7 @@
 title: Terms and conditions
 slug: terms
 locale: en
-status: placeholder
+status: approved
 seo_title: "Terms and conditions"
 seo_description: "The terms that apply when you order from {{business.tradingName}}: how orders are confirmed, prices, payment, delivery, cancellation and warranty."
 ---

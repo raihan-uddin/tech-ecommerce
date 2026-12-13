@@ -51,6 +51,7 @@ export default async function importCatalogueScript({ container, args }: ExecArg
     name: r.name_en!,
     name_bn: r.name_bn?.trim() || undefined,
     icon: r.icon?.trim() || undefined,
+    google_product_category: r.google_product_category?.trim() || undefined,
   }));
   // Spec filters per category (#759); a client without the file gets brand filters only.
   const facetsFile = path.join(importDir, "category-facets.csv");

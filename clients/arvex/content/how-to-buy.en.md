@@ -2,7 +2,7 @@
 title: How to buy
 slug: how-to-buy
 locale: en
-status: placeholder
+status: approved
 seo_title: "How to buy"
 seo_description: "Ordering from {{business.tradingName}} step by step: add to cart, check out, take our confirmation call and pay."
 ---
