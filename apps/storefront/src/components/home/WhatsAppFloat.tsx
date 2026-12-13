@@ -27,7 +27,7 @@ export function WhatsAppFloat({
       aria-label={label}
       data-testid="whatsapp-float"
       className={cx(
-        "fixed end-4 bottom-20 z-30 flex size-13 items-center justify-center rounded-full bg-status-success text-status-on-success shadow-overlay transition-transform md:end-6 md:bottom-6",
+        "fixed end-4 bottom-20 z-30 flex size-13 items-center justify-center rounded-full bg-status-success text-status-on-success shadow-overlay transition-transform md:end-6 md:bottom-6 md:max-lg:[body:has([data-sticky-oos])_&]:bottom-24",
         "hover:scale-105 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
       )}
     >
