@@ -8,6 +8,7 @@ import { listBrands } from "../../../lib/data/facets.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
 import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data/products.ts";
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
+import { getComparisons } from "../../../lib/data/comparisons.ts";
 import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
@@ -17,6 +18,7 @@ import { showroomFromSettings } from "../../../lib/showrooms.ts";
 import {
   brandUrls,
   categoryUrls,
+  comparisonUrls,
   dealsUrls,
   filterPageUrls,
   pageUrls,
@@ -55,11 +57,17 @@ async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
     locales.map((locale) => [locale, showroomFromSettings(settings, locale)?.slug]),
   );
   // The deals page is listed only while a flash deal is live (issue 1073).
-  const deal = await getFlashDeal();
+  // "X vs Y" pages (issue 194): only those whose two products are indexable.
+  const [deal, comparisons, products] = await Promise.all([
+    getFlashDeal(),
+    getComparisons(),
+    listProductsForSitemap(),
+  ]);
   return [
     ...pageUrls(origin, locales, content),
     ...storeUrls(slugs, origin, locales),
     ...dealsUrls(origin, locales, deal !== null),
+    ...comparisonUrls(comparisons, products, origin, locales),
   ];
 }
 

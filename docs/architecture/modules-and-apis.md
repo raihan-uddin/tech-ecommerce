@@ -137,6 +137,18 @@ A landing page is one category filtered by one brand, at `/{category path}/{bran
 | Storefront | `lib/data/filter-pages.ts` reads the list (tag `listing`, 10-minute safety net) for the landing route, the mega menu's brand links, the brand page's category tiles and `sitemaps/categories.xml` |
 | Admin UI  | widget `product_category.details.after` "Brand pages for Google" |
 
+### 1.3b-3 "X vs Y" comparison pages: module `comparison` · issue 194
+
+Staff pages comparing two products (owner, 13 Dec 2026: a Medusa module with an admin page, like the filter pages; not Payload).
+
+|            |     |
+| ---------- | --- |
+| Row        | `comparison {product_a_id, product_b_id, verdict: {en, bn}, author_name, author_url?, published}`; ids, not handles, so a renamed product keeps its page; one per pair (either order); at most 500. |
+| Admin API  | `GET /admin/comparisons` (`catalogue.view`) → each with its products, `path`, `published` and `live`. `POST /admin/comparisons {product_a, product_b (handles), verdict, author_name, author_url?, published?}`, `POST /admin/comparisons/:id {verdict, author_name, author_url?, published?}`, `DELETE /admin/comparisons/:id` (`catalogue.edit`, or `catalogue.edit_content` + `content.publish`). Verdict plain text, 1–1500 characters per language; author link https only. Audited `comparison.create/update/delete`; every write drops the storefront's `listing` cache. |
+| Redirects  | Create saves `/compare/{b}-vs-{a}` → `/compare/{a}-vs-{b}` as an ordinary 301 rule (the storefront proxy answers it); delete sends the page's address to the first product's page. Both undone with the write. |
+| Store API  | `GET /store/comparisons` → `[{path, product_a, product_b (handles), title_a, title_b, verdict, author_name, author_url, updated_at}]`: published and both products published. |
+| Storefront | `/compare/{a}-vs-{b}`: byline, short answer, both products (live price, stock, Add to Cart; "Best value" on the lower price), specs side by side (only the price row has a winner), pros and cons from the product notes, author card, related comparisons. BreadcrumbList and Article JSON-LD. Indexable and in the pages sitemap (both locales) only when both products are indexable (`productNoindex`); otherwise noindex. |
+
 ### 1.3c Products overview: admin-engineer · issue 306
 
 | Kind      | Items                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

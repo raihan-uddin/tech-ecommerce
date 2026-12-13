@@ -366,6 +366,19 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/filter-pages/:id",
     need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
   },
+  // "X vs Y" comparison pages (issue 194): public and in the sitemap once published, so the same
+  // right as a filter page.
+  { methods: ["GET"], path: "/admin/comparisons", need: key("catalogue.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/comparisons",
+    need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
+  },
+  {
+    methods: ["POST", "DELETE"],
+    path: "/admin/comparisons/:id",
+    need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
+  },
   // Products overview (issue 306): the list is catalogue data; stock columns need stock.view too
   // (checked in the route).
   { methods: ["GET"], path: "/admin/products-overview", need: key("catalogue.view") },
