@@ -1,8 +1,17 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError, ProductStatus } from "@medusajs/framework/utils";
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+  ProductStatus,
+} from "@medusajs/framework/utils";
+import { DEMAND_MODULE } from "../modules/demand";
+import type DemandModuleService from "../modules/demand/service";
 import { WISHLIST_MODULE } from "../modules/wishlist";
 import type WishlistModuleService from "../modules/wishlist/service";
+import { createPriceAlertWorkflow } from "../workflows/demand/price-alerts";
 import { demandProducts } from "./customer-demand";
+import { assertDemandOn } from "./demand-settings";
 import { currentPrices } from "./price-history";
 
 // The signed-in customer's wishlist (issue 196). Every read and write is filtered on the session's
@@ -42,13 +51,89 @@ export async function listWishlist(container: MedusaContainer, customerId: strin
     { customer_id: customerId },
     { take: WISHLIST_MAX, order: { created_at: "DESC" } },
   );
-  const products = await demandProducts(
-    container,
-    rows.map((r) => r.product_id),
-  );
+  const [products, alerts] = await Promise.all([
+    demandProducts(
+      container,
+      rows.map((r) => r.product_id),
+    ),
+    rows.length
+      ? container
+          .resolve<DemandModuleService>(DEMAND_MODULE)
+          .listPriceAlerts(
+            {
+              customer_id: customerId,
+              status: "active",
+              variant_id: rows.map((r) => r.variant_id),
+            },
+            { select: ["variant_id", "target_amount"], take: null },
+          )
+      : [],
+  ]);
+  const watched = new Map(alerts.map((a) => [a.variant_id, a.target_amount]));
   return rows.flatMap(({ id, variant_id, product_id, added_amount, created_at }) => {
     const product = products.get(product_id);
-    return product ? [{ id, variant_id, product_id, added_amount, created_at, product }] : [];
+    if (!product) return [];
+    // The item's price-drop switch: the customer's waiting price alert for it, if any.
+    const target = watched.get(variant_id);
+    const price_alert = target === undefined ? null : { target_amount: target };
+    return [{ id, variant_id, product_id, added_amount, created_at, product, price_alert }];
+  });
+}
+
+/**
+ * The wishlist's per-item price-drop switch (issue 196, owner 13 Dec): on = "email me when the
+ * price goes below what it is now". It is the price alert of issue 905 (same table, trigger and
+ * email), made for the signed-in customer: the target is today's shown price minus ৳1, the email
+ * is the account's own (never one sent by the browser). Asking again moves the target to the
+ * price now. 404 when the item is not on the customer's wishlist; 400 when the account has no
+ * email, the product has no price to watch, or the shop turned alerts off.
+ */
+export async function watchWishlistPrice(
+  container: MedusaContainer,
+  customerId: string,
+  variantId: string,
+  locale: "en" | "bn",
+) {
+  await assertDemandOn(container, "notify_me");
+  const [item] = await service(container).listWishlistItems(
+    { customer_id: customerId, variant_id: variantId },
+    { take: 1 },
+  );
+  if (!item) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Not on your wishlist");
+  const [customer] = await container
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id: customerId }, { select: ["email"] });
+  const email = customer?.email?.trim().toLowerCase();
+  if (!email) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "Add an email address to your account to get price alerts",
+    );
+  }
+  const price = (await currentPrices(container, [item.product_id])).get(variantId);
+  if (price === undefined || price < 2) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "This product has no price to watch");
+  }
+  await createPriceAlertWorkflow(container).run({
+    input: {
+      variant_id: variantId,
+      email,
+      target_amount: price - 1,
+      locale,
+      customer_id: customerId,
+    },
+  });
+}
+
+/** Turns the switch off: cancels the customer's waiting price alert for the variant, if any. */
+export async function unwatchWishlistPrice(
+  container: MedusaContainer,
+  customerId: string,
+  variantId: string,
+) {
+  await container.resolve<DemandModuleService>(DEMAND_MODULE).updatePriceAlerts({
+    selector: { variant_id: variantId, customer_id: customerId, status: "active" },
+    data: { status: "cancelled" },
   });
 }
 
