@@ -151,6 +151,31 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(entries)).not.toContain("karim@example.test");
       });
 
+      it("a Google account adds its mobile number once; then it cannot be changed or cleared", async () => {
+        const token = await googleToken("phone@example.test");
+        await finish(token);
+        const refreshed = await api.post(
+          "/auth/token/refresh",
+          {},
+          { headers: bearer(token), ...ok },
+        );
+        const headers = { ...store, ...bearer(refreshed.data.token) };
+        const update = (phone: unknown) =>
+          api.post("/store/customers/me", { phone }, { headers, ...ok });
+
+        const added = await update("+880 1712-345678");
+        expect(added.status).toBe(200);
+        expect(added.data.customer.phone).toBe("01712345678");
+        // The same number again is fine (a form that re-sends it).
+        expect((await update("01712345678")).status).toBe(200);
+        for (const phone of ["01812345678", "", null]) {
+          const res = await update(phone);
+          expect([JSON.stringify(phone), res.status]).toEqual([JSON.stringify(phone), 400]);
+        }
+        const me = await api.get("/store/customers/me", { headers, ...ok });
+        expect(me.data.customer.phone).toBe("01712345678");
+      });
+
       it("an email already on an account: refused, never linked or duplicated", async () => {
         const existing = await phonepassCustomer("01712345678", "rahim@example.test");
         const token = await googleToken("rahim@example.test");

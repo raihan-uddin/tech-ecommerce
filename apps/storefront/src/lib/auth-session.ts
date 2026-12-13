@@ -38,12 +38,13 @@ export async function post<T>(
   path: string,
   body: object,
   headers: Record<string, string>,
-  method: "POST" | "DELETE" = "POST",
+  { method = "POST", signal }: { method?: "POST" | "DELETE"; signal?: AbortSignal } = {},
 ): Promise<T> {
   const env = serverEnv();
   const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}${path}`, {
     method,
     cache: "no-store",
+    ...(signal ? { signal } : {}),
     headers: {
       "content-type": "application/json",
       ...(env.MEDUSA_PUBLISHABLE_KEY

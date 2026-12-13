@@ -24,6 +24,9 @@ const PENDING_COOKIE = "tn_google";
 /** Long enough to choose an account at Google, short enough that a stale start expires. */
 const PENDING_MAX_AGE = 600;
 const GOOGLE_ORIGIN = "https://accounts.google.com";
+/** Each backend call gives up after this long, so a hung backend cannot hold the redirect. */
+const BACKEND_TIMEOUT_MS = 10_000;
+const timeout = () => ({ signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS) });
 
 export type GoogleOutcome = "failed" | "cancelled" | "unverified" | "off" | "in_use";
 
@@ -94,6 +97,7 @@ export async function startGoogle(next: string, mode: GoogleMode = "sign-in"): P
     const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}/auth/customer/google`, {
       cache: "no-store",
       headers: await ipHeaders(),
+      ...timeout(),
     });
     if (res.ok) location = ((await res.json()) as { location?: unknown }).location;
     else console.warn("google sign-in start failed", res.status);
@@ -136,18 +140,21 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
       `/auth/customer/google/callback?${qs}`,
       {},
       ip,
+      timeout(),
     );
     if (!first) throw new Error("google callback returned no token");
     const account = await post<{ has_phone?: boolean }>(
       "/store/customers/google",
       { terms_accepted: true },
       { ...ip, authorization: `Bearer ${first}` },
+      timeout(),
     );
     // The first token was issued before the login had a customer: refresh it to carry one.
     const { token } = await post<{ token?: string }>(
       "/auth/token/refresh",
       {},
       { ...ip, authorization: `Bearer ${first}` },
+      timeout(),
     );
     if (!token) throw new Error("token refresh returned no token");
     await startSession(token, ip);
@@ -164,7 +171,12 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
 /** Profile's "Connect Google": link the Google login to the signed-in customer (#920). */
 async function connectGoogle(code: string, state: string, next: string): Promise<string> {
   try {
-    await post("/store/customers/me/google/connect", { code, state }, await backendClientHeaders());
+    await post(
+      "/store/customers/me/google/connect",
+      { code, state },
+      await backendClientHeaders(),
+      timeout(),
+    );
     return profileWith("connected", next);
   } catch (err) {
     const status = err instanceof BackendError ? err.status : undefined;

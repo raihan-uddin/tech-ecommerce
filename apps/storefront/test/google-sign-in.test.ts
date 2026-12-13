@@ -92,7 +92,11 @@ describe("readPending / where to go", () => {
 describe("startGoogle", () => {
   it("keeps state and next in an httpOnly cookie and goes to Google", async () => {
     expect(await startGoogle("/bn/cart")).toBe(GOOGLE);
-    expect(JSON.parse(setCookies.get("tn_google")!)).toEqual({ state: STATE, next: "/bn/cart", mode: "sign-in" });
+    expect(JSON.parse(setCookies.get("tn_google")!)).toEqual({
+      state: STATE,
+      next: "/bn/cart",
+      mode: "sign-in",
+    });
     expect(calls[0]).toMatchObject({ method: "GET", url: "/auth/customer/google" });
     expect(calls[0]!.headers["x-forwarded-for"]).toBe("203.0.113.9");
   });
