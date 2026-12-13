@@ -19,7 +19,7 @@ test("hybrid loading: two automatic loads at the end of the list, then the butto
   }
   // Two automatic loads are used: the end of the list no longer loads by itself.
   await page.getByTestId("load-more").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
   expect(await count()).toBe(60);
   const button = page.getByTestId("load-more");
   await expect(button).toBeVisible();

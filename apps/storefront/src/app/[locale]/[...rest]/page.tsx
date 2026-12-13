@@ -657,7 +657,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             <ListingBusy>
               <ListingLoadMore
                 // A new filter, sort or size remounts it: no stale appended pages.
-                key={`${state.page}-${state.limit}-${state.view}-${JSON.stringify(loadMoreQuery)}`}
+                key={`${state.page}-${state.upto}-${state.limit}-${state.view}-${JSON.stringify(loadMoreQuery)}`}
                 total={listing.total}
                 label={t("loadMore")}
                 busyLabel={t("loadMoreBusy")}

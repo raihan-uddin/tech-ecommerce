@@ -22,7 +22,8 @@ export interface ListingState {
    */
   upto: number;
   sort: Sort;
-  limit: Limit;
+  /** One of LIMITS, or a multiple of it in a restore window (see windowState). */
+  limit: number;
   /** Filter: in-stock products only (`?in_stock=1`). Filters make the page noindex. */
   inStock: boolean;
   /** `?view=list`: the same products and the same canonical URL, laid out as rows. */
@@ -51,7 +52,7 @@ export function parseListing(params: Params): ListingState | null {
     page = Number(rawPage);
   }
   const sort = SORTS.find((s) => s === one(params.sort)) ?? DEFAULT_STATE.sort;
-  const limit = LIMITS.find((l) => String(l) === one(params.limit)) ?? DEFAULT_STATE.limit;
+  const limit: Limit = LIMITS.find((l) => String(l) === one(params.limit)) ?? LIMITS[0];
   const view = VIEWS.find((v) => v === one(params.view)) ?? DEFAULT_STATE.view;
   const rawUpto = one(params.upto);
   // One request never fetches more than MAX_RESTORE products: upto is clamped to fit.
@@ -70,7 +71,7 @@ export function parseListing(params: Params): ListingState | null {
 
 /** The state to fetch: pages 1 to `upto` as one window. (The page size is then a multiple of 20.) */
 export function windowState(s: ListingState): ListingState {
-  return s.upto > 1 ? { ...s, limit: (s.limit * s.upto) as Limit } : s;
+  return s.upto > 1 ? { ...s, limit: s.limit * s.upto } : s;
 }
 
 /** Query string of the non-default sort, limit and filter (no page), for links that keep them. */

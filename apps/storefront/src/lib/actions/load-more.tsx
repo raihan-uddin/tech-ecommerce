@@ -42,7 +42,7 @@ function accepted(input: LoadMoreRequest): input is LoadMoreRequest {
   }
   const { state } = input;
   if (!state || !SORTS.includes(state.sort) || !VIEWS.includes(state.view)) return false;
-  if (!LIMITS.includes(state.limit)) return false;
+  if (!(LIMITS as readonly number[]).includes(state.limit)) return false;
   if (!Number.isInteger(state.page) || state.page < 1 || state.page > 500) return false;
   if (!Number.isInteger(state.upto) || state.upto < 1 || state.upto > 10) return false;
   if (typeof state.inStock !== "boolean") return false;
