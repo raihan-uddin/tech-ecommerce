@@ -109,7 +109,9 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
           data-testid="contact-form-card"
           className="w-full rounded-card border border-line-default bg-surface-card p-5 md:p-8 lg:max-w-contact-form lg:min-w-0 lg:flex-1"
         >
-          <NextIntlClientProvider messages={{ contact: messages.contact }}>
+          <NextIntlClientProvider
+            messages={{ contact: messages.contact, turnstile: messages.turnstile }}
+          >
             <ContactForm hotline={hotline} />
           </NextIntlClientProvider>
         </section>

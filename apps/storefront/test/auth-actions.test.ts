@@ -161,4 +161,37 @@ describe("auth server actions", () => {
     ).toEqual({ status: "expired" });
     expectShopperIp();
   });
+
+  it("register and forgot: the Turnstile token goes on the protected call only (issue 34)", async () => {
+    const token = { "cf-turnstile-response": "tok-1" };
+    await redirected(
+      register(
+        { status: "idle" },
+        form({ first_name: "Rahim", phone: "01712345678", password: pass, terms: "on", ...token }),
+      ),
+    );
+    const sent = Object.fromEntries(calls.map((c) => [c.url, c.headers["x-turnstile-token"]]));
+    expect(sent["/auth/customer/phonepass/register"]).toBe("tok-1");
+    // Single use: never on the calls that follow (customer, login).
+    expect(sent["/store/customers"]).toBeUndefined();
+    expect(sent["/auth/customer/phonepass"]).toBeUndefined();
+    calls = [];
+    await requestReset({ status: "idle" }, form({ email: "a@b.co", ...token }));
+    expect(calls[0]!.headers["x-turnstile-token"]).toBe("tok-1");
+  });
+
+  it("register and forgot: 403 turnstile_failed asks to try again (issue 34)", async () => {
+    const refused: [number, unknown] = [403, { type: "turnstile_failed", message: "x" }];
+    answers["/auth/customer/phonepass/register"] = refused;
+    answers["/auth/customer/phonepass/reset-password"] = refused;
+    expect(
+      await register(
+        { status: "idle" },
+        form({ first_name: "Rahim", phone: "01712345678", password: pass, terms: "on" }),
+      ),
+    ).toEqual({ status: "bot" });
+    expect(await requestReset({ status: "idle" }, form({ email: "a@b.co" }))).toEqual({
+      status: "bot",
+    });
+  });
 });

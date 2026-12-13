@@ -71,7 +71,9 @@ export async function AuthShell({
               <h1 className="text-h2 text-fg-primary lg:text-auth">{heading}</h1>
               <p className="text-body-lg text-fg-secondary">{intro}</p>
             </header>
-            <NextIntlClientProvider messages={{ auth: messages.auth }}>
+            <NextIntlClientProvider
+              messages={{ auth: messages.auth, turnstile: messages.turnstile }}
+            >
               {children}
             </NextIntlClientProvider>
           </div>

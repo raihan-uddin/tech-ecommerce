@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { updateProfile, type ProfileState } from "../../lib/actions/account.ts";
 import { sendPasswordLink, type ForgotState } from "../../lib/actions/auth.ts";
+import { Turnstile } from "../Turnstile.tsx";
 
 /**
  * Profile details (F-36 252:55413, #223): the name can be changed; the mobile number (the login)
@@ -86,29 +87,33 @@ export function ProfileForm({
 export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email: string }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
+  const tBot = useTranslations("turnstile");
   const [state, action, pending] = useActionState<ForgotState, FormData>(sendPasswordLink, {
     status: "idle",
   });
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="locale" value={locale} />
-      <div data-testid="password-row" className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-          <p className="text-body text-fg-secondary">{t("passwordText", { email })}</p>
+      <div>
+        <div data-testid="password-row" className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+            <p className="text-body text-fg-secondary">{t("passwordText", { email })}</p>
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            loading={pending}
+            disabled={pending}
+            // Figma's visible label is just "Change"; the name says what it changes (and keeps
+            // the visible word, WCAG 2.5.3).
+            aria-label={t("changePasswordLabel")}
+            className="shrink-0"
+          >
+            {t("changePassword")}
+          </Button>
         </div>
-        <Button
-          type="submit"
-          variant="secondary"
-          loading={pending}
-          disabled={pending}
-          // Figma's visible label is just "Change"; the name says what it changes (and keeps
-          // the visible word, WCAG 2.5.3).
-          aria-label={t("changePasswordLabel")}
-          className="shrink-0"
-        >
-          {t("changePassword")}
-        </Button>
+        <Turnstile reset={state} />
       </div>
       {state.status === "sent" ? (
         <Alert variant="success" live>
@@ -121,6 +126,10 @@ export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email
       ) : state.status === "error" ? (
         <Alert variant="error" live>
           {tAuth("error")}
+        </Alert>
+      ) : state.status === "bot" ? (
+        <Alert variant="error" live>
+          {tBot("failed")}
         </Alert>
       ) : null}
     </form>

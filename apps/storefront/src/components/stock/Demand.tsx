@@ -24,6 +24,7 @@ import {
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
 import type { FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
+import { Turnstile } from "../Turnstile.tsx";
 
 // Stock-state UI (S-02 235:9557, S-03 235:10552, S-05 236:10231, S-06 243:13627): Notify me and
 // Request this product. Strings come from the "stock" messages (passed by StockMessages).
@@ -42,6 +43,18 @@ function useErrorText() {
     const e = state.errors?.[field];
     return e ? text[e] : undefined;
   };
+}
+
+/** The send failed, or the bot check did (#34). */
+function Failed({ state }: { state: DemandState }) {
+  const t = useTranslations("stock");
+  const tBot = useTranslations("turnstile");
+  if (state.status !== "failed" && state.status !== "bot") return null;
+  return (
+    <Alert variant="error" live>
+      {state.status === "bot" ? tBot("failed") : t("failed")}
+    </Alert>
+  );
 }
 
 /**
@@ -101,14 +114,13 @@ export function NotifyForm({ variantId }: { variantId: string }) {
         error={err(state, "email")}
       />
       <PhoneInput name="phone" label={t("phoneOptional")} error={err(state, "phone")} />
-      {state.status === "failed" ? (
-        <Alert variant="error" live>
-          {t("failed")}
-        </Alert>
-      ) : null}
-      <Button type="submit" block loading={pending}>
-        {t("notifySubmit")}
-      </Button>
+      <Failed state={state} />
+      <div>
+        <Turnstile reset={state} />
+        <Button type="submit" block loading={pending}>
+          {t("notifySubmit")}
+        </Button>
+      </div>
       <p className="text-caption text-fg-muted">{t("notifyHelp")}</p>
     </form>
   );
@@ -252,14 +264,13 @@ function RequestForm({
           {variantId && alsoNotify ? (
             <Checkbox name="also_notify" value="1" label={t("alsoNotify")} />
           ) : null}
-          {state.status === "failed" ? (
-            <Alert variant="error" live>
-              {t("failed")}
-            </Alert>
-          ) : null}
-          <Button type="submit" block size="cta" loading={pending}>
-            {t("requestSubmit")}
-          </Button>
+          <Failed state={state} />
+          <div>
+            <Turnstile reset={state} />
+            <Button type="submit" block size="cta" loading={pending}>
+              {t("requestSubmit")}
+            </Button>
+          </div>
           <p className="text-caption text-fg-muted">{t("requestHelp")}</p>
         </form>
       )}
