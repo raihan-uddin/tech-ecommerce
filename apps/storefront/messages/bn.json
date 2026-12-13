@@ -132,7 +132,10 @@
     "wishlistCountMany": "উইশলিস্ট, {n}টি পণ্য",
     "compare": "তুলনা",
     "compareCountOne": "তুলনা, {n}টি পণ্য",
-    "compareCountMany": "তুলনা, {n}টি পণ্য"
+    "compareCountMany": "তুলনা, {n}টি পণ্য",
+    "suggestBrands": "ব্র্যান্ড",
+    "suggestPopular": "জনপ্রিয় ক্যাটাগরি",
+    "suggestPerMetre": "/ মিটার"
   },
   "footer": {
     "customerCare": "গ্রাহক সেবা",

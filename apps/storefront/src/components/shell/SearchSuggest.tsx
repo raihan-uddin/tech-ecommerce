@@ -1,7 +1,13 @@
 "use client";
 
 import { formatNumber, formatPrice } from "@technova/ui";
-import { IconChevronLeft, IconChevronRight, IconRefresh, IconX } from "@technova/ui/icons";
+import {
+  IconCamera,
+  IconChevronLeft,
+  IconChevronRight,
+  IconRefresh,
+  IconX,
+} from "@technova/ui/icons";
 import Image from "next/image";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,11 +20,17 @@ export interface SearchSuggestLabels {
   /** "Remove {q}" with {q} filled in per row. */
   removeRecent: string;
   categories: string;
+  /** Brands with results (index only). */
+  brands: string;
+  /** Before a query: the biggest categories. */
+  popular: string;
   products: string;
   /** "See all {n} results for “{q}”". */
   seeAll: string;
   empty: string;
   callForPrice: string;
+  /** After a price per metre ("/ m"): cables sold by length. */
+  perMetre: string;
   /** The phone overlay's back arrow. */
   close: string;
   /** The phone overlay's x in the field. */
@@ -62,8 +74,8 @@ const activeRow = "data-active:bg-surface-page";
 
 /**
  * The header's search field with its suggestions panel (T-04 198:5037; phones M05 27:15325):
- * recent searches (kept in this browser only), matching categories, the first products and
- * "See all N results". A combobox: arrow keys move through the rows, Enter opens the chosen one
+ * recent searches (kept in this browser only), matching categories and brands, the first products
+ * and "See all N results"; before a query, the shop's biggest categories. A combobox: arrow keys move through the rows, Enter opens the chosen one
  * (or submits the form), Esc closes. On desktop the panel hangs under the search bar with the
  * bar's own left and right edges, its two columns in Figma's 300:480 ratio; on tablets it fills the
  * screen below the field. On phones a tap on the field opens a full-screen overlay (issue 981):
@@ -95,6 +107,8 @@ export function SearchSuggest({
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
   const [data, setData] = useState<(SearchSuggestions & { q: string }) | null>(null);
+  /** Before a query: the biggest categories (asked once, when the panel first opens). */
+  const [popular, setPopular] = useState<SearchSuggestions["popular"] | null>(null);
   const [active, setActive] = useState(-1);
   const [box, setBox] = useState<{ left: number; bottom: number; width: number } | null>(null);
   // The phone overlay: `overlay` draws it; `entry` says its history entry is still ours to pop.
@@ -188,6 +202,18 @@ export function SearchSuggest({
   }, [overlay]);
 
   useEffect(() => {
+    if (!open || popular) return;
+    const abort = new AbortController();
+    fetch(`/api/search/suggest?${new URLSearchParams({ locale })}`, { signal: abort.signal })
+      .then((res) => (res.ok ? (res.json() as Promise<SearchSuggestions>) : null))
+      .then((body) => setPopular(body?.popular ?? []))
+      .catch(() => {
+        // Aborted or offline: no popular categories.
+      });
+    return () => abort.abort();
+  }, [open, popular, locale]);
+
+  useEffect(() => {
     if (term.length < MIN_QUERY) {
       setData(null);
       return;
@@ -229,10 +255,14 @@ export function SearchSuggest({
 
   const results = data && data.q === term ? data : null;
   const matchingRecent = recent.filter((r) => r.toLowerCase().includes(term.toLowerCase()));
+  // Before a query (or one letter): the biggest categories, as a place to start.
+  const starters = term.length < MIN_QUERY ? (popular ?? []) : [];
   // The rows in keyboard order.
   const rows = [
     ...matchingRecent.map((r) => ({ key: `r:${r}`, href: searchHref(r) })),
     ...(results?.categories ?? []).map((c) => ({ key: `c:${c.href}`, href: c.href })),
+    ...(results?.brands ?? []).map((b) => ({ key: `b:${b.href}`, href: b.href })),
+    ...starters.map((c) => ({ key: `s:${c.href}`, href: c.href })),
     ...(results?.products ?? []).map((p) => ({ key: `p:${p.href}`, href: p.href })),
     ...(results?.total ? [{ key: "all", href: searchHref(term) }] : []),
   ];
@@ -381,7 +411,10 @@ export function SearchSuggest({
                     : "fixed z-50 flex overflow-hidden rounded-card border border-line-default bg-surface-card shadow-dropdown"
               }
             >
-              {matchingRecent.length || results?.categories.length ? (
+              {matchingRecent.length ||
+              results?.categories.length ||
+              results?.brands.length ||
+              starters.length ? (
                 <div
                   className={
                     compact
@@ -436,6 +469,39 @@ export function SearchSuggest({
                       ))}
                     </>
                   ) : null}
+                  {results?.brands.length ? (
+                    <>
+                      <p className={`${heading} mt-2`}>{labels.brands}</p>
+                      {results.brands.map((b) => (
+                        <a
+                          key={b.href}
+                          {...row(`b:${b.href}`)}
+                          href={b.href}
+                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                        >
+                          <span className="truncate">{b.name}</span>
+                          <span className="shrink-0 text-fg-muted">{formatNumber(b.count)}</span>
+                        </a>
+                      ))}
+                    </>
+                  ) : null}
+                  {starters.length ? (
+                    <>
+                      <p className={`${heading} ${matchingRecent.length ? "mt-2" : ""}`}>
+                        {labels.popular}
+                      </p>
+                      {starters.map((c) => (
+                        <a
+                          key={c.href}
+                          {...row(`s:${c.href}`)}
+                          href={c.href}
+                          className={`flex min-h-11 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                        >
+                          <span className="truncate">{c.name}</span>
+                        </a>
+                      ))}
+                    </>
+                  ) : null}
                 </div>
               ) : null}
               {results ? (
@@ -453,7 +519,7 @@ export function SearchSuggest({
                         key={p.href}
                         {...row(`p:${p.href}`)}
                         href={p.href}
-                        className={`flex h-15 items-center gap-3 rounded-sm p-2 hover:bg-surface-page ${activeRow}`}
+                        className={`flex min-h-15 items-center gap-3 rounded-sm p-2 hover:bg-surface-page ${activeRow}`}
                       >
                         <span
                           className={`flex shrink-0 items-center justify-center overflow-hidden bg-surface-card ${
@@ -472,16 +538,27 @@ export function SearchSuggest({
                               unoptimized={p.image.endsWith(".svg")}
                               className="size-full object-contain"
                             />
-                          ) : null}
+                          ) : (
+                            // No photo yet: the same camera placeholder as the product cards.
+                            <IconCamera size={20} className="text-fg-muted" />
+                          )}
                         </span>
                         <span className="flex min-w-0 flex-col">
+                          {/* Two lines: similar models differ at the end of the name. */}
                           <span
-                            className={`truncate text-fg-primary ${overlay ? "text-caption font-semibold" : "text-body"}`}
+                            lang="en"
+                            className={`line-clamp-2 text-fg-primary ${overlay ? "text-caption font-semibold" : "text-body"}`}
                           >
                             {p.title}
                           </span>
                           <span className="text-body font-semibold text-brand-accent-text">
                             {p.price === null ? labels.callForPrice : formatPrice(p.price)}
+                            {p.price !== null && p.perMetre ? (
+                              <span className="font-normal text-fg-secondary">
+                                {" "}
+                                {labels.perMetre}
+                              </span>
+                            ) : null}
                           </span>
                         </span>
                       </a>

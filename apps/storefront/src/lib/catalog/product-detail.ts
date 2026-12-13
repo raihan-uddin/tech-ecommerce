@@ -361,7 +361,7 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
       : [],
     specs: specRows(p, locale),
     keySpecs: keySpecs(p),
-    content: productContent(meta),
+    content: productContent(meta, locale),
     variantId: variant?.id ?? null,
     price: card.price,
     ...(card.price !== null && typeof cardAmount === "number" && cardAmount > card.price

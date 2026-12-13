@@ -81,3 +81,17 @@ test("search tabs on /bn", async ({ page }) => {
   await expect(titles(page)).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
+
+// Owner report (13 Dec): the suggestions' left column lists the brands with results and their
+// counts, linking to the results of that brand. Counts come from the index only.
+test("search suggestions: brands with counts (index)", async ({ page, isMobile }) => {
+  test.skip(!indexed || isMobile, "brand counts come from the index; desktop panel");
+  await page.goto("/");
+  const field = page.locator('form[role="search"]:visible input[name="q"]').first();
+  await field.click();
+  await field.pressSequentially("dahua");
+  const panel = page.getByRole("listbox", { name: "Search suggestions" });
+  await expect(panel.getByText("Brands", { exact: true })).toBeVisible();
+  const brand = panel.getByRole("option", { name: /^Dahua\s*8$/ });
+  await expect(brand).toHaveAttribute("href", "/search?q=dahua&brand=dahua");
+});

@@ -387,26 +387,33 @@ export function OutOfStockPanel({
         : request
           ? t("outTextRequest")
           : null;
-  const focusForm = () => {
-    formRegion.current?.scrollIntoView({ block: "center" });
-    formRegion.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
-  };
-  const focusWhenOpen = useRef(false);
+  /** Set when the form is opened, until it is in view with its first field focused. */
+  const focusForm = useRef(false);
   const showNotify = () => {
-    if (notifyOpen) return focusForm();
-    focusWhenOpen.current = true;
+    focusForm.current = true;
     setNotifyOpen(true);
   };
-  // After the form is rendered (a frame callback can run before React commits it).
+  // Once the open form is committed (its fields exist), bring it into view and focus the first
+  // one. Not in a frame callback: on arrival with `#notify` the form is opened during hydration,
+  // and the frame could run before React commits it, so the field was not there to focus.
   useEffect(() => {
-    if (notifyOpen && focusWhenOpen.current) {
-      focusWhenOpen.current = false;
-      focusForm();
-    }
+    if (!notifyOpen || !focusForm.current) return;
+    focusForm.current = false;
+    formRegion.current?.scrollIntoView({ block: "center" });
+    formRegion.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
   }, [notifyOpen]);
-  // A product card's Notify me link (issue 1015) lands here with `#notify`: open the form.
+  // A product card's Notify me link (issue 1015) lands here with `#notify`: open the form. Not
+  // before the page has loaded: the browser applies the `#notify` fragment when parsing ends,
+  // and as the target is not focusable Chromium then clears the focus, so a field focused during
+  // an early hydration lost it again (the e2e "Notify me … by keyboard" flake).
   useEffect(() => {
-    if (notify && window.location.hash === "#notify") showNotify();
+    if (!notify || window.location.hash !== "#notify") return;
+    if (document.readyState === "complete") {
+      showNotify();
+      return;
+    }
+    window.addEventListener("load", showNotify, { once: true });
+    return () => window.removeEventListener("load", showNotify);
     // Once, on arrival.
   }, []);
   return (

@@ -134,10 +134,13 @@ export function SearchForm({
             recent: t("suggestRecent"),
             removeRecent: t("suggestRemove", { q: "{q}" }),
             categories: t("suggestCategories"),
+            brands: t("suggestBrands"),
+            popular: t("suggestPopular"),
             products: t("suggestProducts"),
             seeAll: t("suggestSeeAll", { n: "{n}", q: "{q}" }),
             empty: t("suggestEmpty"),
             callForPrice: t("suggestCallForPrice"),
+            perMetre: t("suggestPerMetre"),
             close: t("suggestClose"),
             clear: t("suggestClear"),
           }}

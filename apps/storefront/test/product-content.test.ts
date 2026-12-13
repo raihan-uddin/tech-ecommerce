@@ -29,6 +29,14 @@ describe("productContent", () => {
     }
   });
 
+  it("keeps the Bangla summary for the Bangla page only", () => {
+    const meta = { summary_bn: "রাতেও রঙিন ছবি।" };
+    expect(productContent(meta, "bn").summaryBn).toBe("রাতেও রঙিন ছবি।");
+    expect(productContent(meta, "en").summaryBn).toBeNull();
+    // A summary alone gives the English page no Our take card.
+    expect(hasOurTake(productContent(meta, "en"), 0)).toBe(false);
+  });
+
   it("reads the written fields and drops blanks and wrong types", () => {
     const c = productContent({
       pros: ["Colour at night", " ", 3, " Built-in mic "],
