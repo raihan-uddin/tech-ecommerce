@@ -241,7 +241,8 @@
     "wishlistPriceAlert": "দাম কমলে জানান",
     "wishlistPriceAlertEmail": "দামের অ্যালার্ট পেতে প্রোফাইলে একটি ইমেইল ঠিকানা যোগ করুন।",
     "compareAdd": "তুলনায় যোগ করুন",
-    "compareFor": "{title} তুলনা করুন"
+    "compareFor": "{title} তুলনা করুন",
+    "compareShort": "তুলনা"
   },
   "brand": {
     "title": "বাংলাদেশে {brand}-এর দাম",
@@ -291,6 +292,9 @@
     "previous": "আগের পেজ",
     "next": "পরের পেজ",
     "loadMore": "আরও দেখুন",
+    "loadMoreShowing": "{total}টির মধ্যে {shown}টি দেখানো হচ্ছে",
+    "loadMoreRetry": "আবার চেষ্টা করুন",
+    "loadMoreLoaded": "আরও {n}টি পণ্য লোড হয়েছে",
     "loadMoreBusy": "আরও আনা হচ্ছে",
     "loadMoreError": "আরও পণ্য আনা যায়নি। আবার চেষ্টা করুন।",
     "page": "পেজ",

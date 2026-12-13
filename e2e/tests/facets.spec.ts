@@ -265,7 +265,7 @@ test("search page: title, category tabs with counts, 260 px sidebar, one sort, l
     );
   for (const r of rows) {
     expect(r.width).toBe(916);
-    expect(r.photo).toEqual([150, 120]);
+    expect(r.photo).toEqual([140, 140]);
     if (r.price) expect(r.price).toBe("24px");
   }
 

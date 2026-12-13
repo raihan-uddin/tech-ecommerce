@@ -49,10 +49,10 @@ export const IconChevronDown = /* @__PURE__ */ createIcon("chevronDown", ["M6 9L
 export const IconChevronLeft = /* @__PURE__ */ createIcon("chevronLeft", ["M15 18L9 12L15 6"]);
 export const IconChevronRight = /* @__PURE__ */ createIcon("chevronRight", ["M9 18L15 12L9 6"]);
 export const IconCompare = /* @__PURE__ */ createIcon("compare", [
-  "M16 3H21V8",
-  "M8 21H3V16",
-  "M21 3L14 10",
-  "M3 21L10 14",
+  "M17 3L21 7L17 11",
+  "M21 7H9",
+  "M7 21L3 17L7 13",
+  "M3 17H15",
 ]);
 export const IconCpu = /* @__PURE__ */ createIcon("cpu", [
   "M6 4H18C19.1046 4 20 4.89543 20 6V18C20 19.1046 19.1046 20 18 20H6C4.89543 20 4 19.1046 4 18V6C4 4.89543 4.89543 4 6 4Z",

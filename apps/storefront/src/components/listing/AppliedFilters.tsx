@@ -1,3 +1,4 @@
+import { ListingLink } from "./ListingLink.tsx";
 import { IconX } from "@technova/ui/icons";
 import type { FacetGroup } from "../../lib/catalog/facet-groups.ts";
 import {
@@ -96,23 +97,23 @@ export function AppliedFilters({
       <ul className="flex min-w-0 flex-wrap items-center gap-2">
         {applied.map((a) => (
           <li key={a.key}>
-            <a
+            <ListingLink
               href={a.href}
               aria-label={labels.remove(a.label)}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brand-primary bg-brand-primary-soft px-3.5 text-body font-medium text-brand-primary-text md:min-h-9 ${focus}`}
             >
               {a.label}
               <IconX size={14} />
-            </a>
+            </ListingLink>
           </li>
         ))}
         <li>
-          <a
+          <ListingLink
             href={listingHref(basePath, others)}
             className={`tap-target inline-flex items-center rounded-xs text-body font-semibold text-status-danger-text hover:underline ${focus}`}
           >
             {labels.clearAll}
-          </a>
+          </ListingLink>
         </li>
       </ul>
     </nav>

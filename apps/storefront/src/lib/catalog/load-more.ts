@@ -1,7 +1,7 @@
 import { LIMITS, type Limit, type ListingState } from "./listing.ts";
 
 // Category "Load more" (issue 742). The next URL is written with history.replaceState, so reload
-// and Back land on the same page and limit, and the click does not add a history entry.
+// and Back show everything loaded so far (`?upto=N`), and the click does not add a history entry.
 
 export interface LoadMoreCursor {
   page: number;
@@ -9,23 +9,22 @@ export interface LoadMoreCursor {
   total: number;
 }
 
-/** The next window a shopper can load, or null when this page already shows the last product. */
+/** The next page a shopper can load, or null when the products so far reach the total. */
 export function nextLoadMore(state: LoadMoreCursor): { page: number; limit: Limit } | null {
   if (state.total <= 0 || state.page * state.limit >= state.total) return null;
-  // On the first page, grow the page size so a reload still shows everything loaded so far.
-  if (state.page === 1) {
-    const bigger = LIMITS.find((limit) => limit > state.limit);
-    if (bigger) return { page: 1, limit: bigger };
-  }
   const limit = LIMITS.find((value) => value === state.limit) ?? LIMITS[0];
   return { page: state.page + 1, limit };
 }
 
-/** Same path and query, with `page` and `limit` set. Other parameters stay. */
-export function loadMoreHref(currentHref: string, next: { page: number; limit: number }): string {
+// `page` is dropped on purpose: a visitor who landed on ?page=3 and loads more gets ?upto=N, and a
+// reload then restores pages 1 to N, not 3 to N (the products above stay reachable and the URL
+// stays one short, canonical-safe parameter).
+/** Same path and query with `upto` (pages 1 to N are shown) set; `page` and `limit` are kept out of the way. */
+export function loadMoreHref(currentHref: string, loaded: { upto: number }): string {
   const url = new URL(currentHref, "http://listing.local");
-  url.searchParams.set("page", String(next.page));
-  url.searchParams.set("limit", String(next.limit));
+  url.searchParams.delete("page");
+  if (loaded.upto > 1) url.searchParams.set("upto", String(loaded.upto));
+  else url.searchParams.delete("upto");
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

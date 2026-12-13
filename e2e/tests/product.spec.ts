@@ -160,7 +160,8 @@ test("per metre: listing cards and quick view show the unit, EN and BN (issue 83
     await expect(cards.filter({ hasText: title }).getByText(unit)).toBeVisible();
   }
   if (isMobile) return; // Quick view is for desktop pointers
-  await page.goto("/search?q=uniview");
+  // Search results are rows (no Quick view there); the category's card grid has it.
+  await page.goto("/accessories/cable-connectors");
   const card = page.getByRole("article").filter({ hasText: title });
   await card.hover();
   await card.getByRole("button", { name: /^Quick view/ }).click();

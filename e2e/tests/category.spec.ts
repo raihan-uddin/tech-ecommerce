@@ -195,14 +195,17 @@ test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pa
     "true",
   );
 
-  // Pagination: on the left edge of the results column, 16 px arrows.
+  // Load more only: "Showing X of Y" and the button on the left edge of the results column. The
+  // page links stay in the HTML for crawlers but are visually hidden.
+  const showing = main.getByTestId("load-more-showing");
+  await expect(showing).toHaveText(/^Showing \d+ of \d+$/);
+  expect(Math.round((await showing.boundingBox())!.x)).toBe(
+    Math.round((await toolbar.boundingBox())!.x),
+  );
   const pagination = main.getByRole("navigation", { name: "Pagination" });
-  expect((await pagination.boundingBox())!.x).toBe((await toolbar.boundingBox())!.x);
-  expect(
-    await pagination
-      .locator("svg")
-      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width)),
-  ).toEqual([16, 16]);
+  const page2 = pagination.getByRole("link", { name: "Page 2" });
+  await expect(page2).toHaveAttribute("href", /page=2/);
+  expect((await page2.boundingBox())!.width).toBeLessThanOrEqual(1);
 });
 
 test("desktop: the list view shows one product per row and keeps sort, page and canonical", async ({
@@ -232,7 +235,7 @@ test("desktop: the list view shows one product per row and keeps sort, page and 
   );
   expect(new Set(rows.map((r) => r.left)).size).toBe(1);
   expect(new Set(rows.map((r) => r.width)).size).toBe(1);
-  for (const r of rows) expect(r.photo).toEqual([150, 120]);
+  for (const r of rows) expect(r.photo).toEqual([140, 140]);
   // A layout choice is not another page: same canonical, still indexable.
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /ip-camera\?page=2$/);
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
@@ -647,4 +650,70 @@ test("desktop: category note chip per locale, Prices updated pill and price list
   await expect(page.getByTestId("category-note")).toHaveCount(0);
   await expect(page.getByTestId("prices-updated-pill")).toHaveCount(0);
   await expect(page.getByTestId("price-list-link")).toHaveCount(0);
+});
+
+test("desktop: ticking a brand keeps the scroll position and the sidebar state", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera");
+  const filters = page.getByRole("form", { name: "Filters" });
+  await filters.getByPlaceholder("Search brand").fill("dah");
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  const before = await page.evaluate(() => window.scrollY);
+  await filters.getByRole("group", { name: "Brand" }).getByRole("checkbox").first().check();
+  await expect(page).toHaveURL(/brand=/);
+  await expect(page.getByTestId("listing-results")).toHaveAttribute("aria-busy", "false");
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(50);
+  // The sidebar was not remounted: the brand search keeps what was typed.
+  await expect(filters.getByPlaceholder("Search brand")).toHaveValue("dah");
+});
+
+test("list view: Add to Cart is never clipped, in EN and বাংলা, on every width", async ({
+  page,
+}) => {
+  for (const prefix of ["", "/bn"]) {
+    await page.goto(`${prefix}/cctv-camera/ip-camera?view=list`);
+    const buttons = page.getByTestId("product-grid").locator('button[type="submit"]:visible');
+    expect(await buttons.count()).toBeGreaterThan(0);
+    const clipped = await buttons.evaluateAll(
+      (els) => els.filter((b) => b.scrollWidth > b.clientWidth).length,
+    );
+    expect(clipped).toBe(0);
+    // Quick view: never a pill over the thumbnail. Mouse desktops get a small button under the
+    // price; phones and tablets have none.
+    const quick = page.getByRole("button", { name: /^(Quick view|এক নজরে দেখুন):/ });
+    if (page.viewportSize()!.width >= 1024) {
+      expect(await quick.count()).toBeGreaterThan(0);
+      const photo = await page.locator("article > div").first().boundingBox();
+      const btn = (await quick.first().boundingBox())!;
+      expect(btn.x).toBeGreaterThan(photo!.x + photo!.width);
+    } else {
+      await expect(quick).toHaveCount(0);
+    }
+  }
+});
+
+test("desktop: removing an applied filter chip keeps the scroll position", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop sidebar");
+  await page.goto("/cctv-camera/ip-camera");
+  await page
+    .getByRole("form", { name: "Filters" })
+    .getByRole("checkbox", { name: /^Dahua/ })
+    .check();
+  await expect(page).toHaveURL(/brand=/);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  const before = await page.evaluate(() => window.scrollY);
+  await page
+    .getByRole("link", { name: /^Remove/ })
+    .first()
+    .click();
+  await expect(page).not.toHaveURL(/brand=/);
+  await expect(page.getByTestId("listing-results")).toHaveAttribute("aria-busy", "false");
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(50);
 });

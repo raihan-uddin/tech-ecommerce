@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FacetGroup } from "../../lib/catalog/facet-groups.ts";
 import { PRICE_MAX, PRICE_MIN } from "../../lib/catalog/filters.ts";
 import type { PriceBounds } from "../../lib/catalog/meili.ts";
+import { ListingLink } from "./ListingLink.tsx";
+import { useListingSubmit } from "./useListingNav.ts";
 
 export interface FacetFiltersLabels {
   title: string;
@@ -389,12 +391,14 @@ export function FacetSidebar({
   inStock: { checked: boolean; count?: number };
   labels: FacetFiltersLabels;
 }) {
+  const submit = useListingSubmit();
   return (
     <aside className="hidden lg:block">
       <form
         method="get"
         action={action}
         aria-label={labels.title}
+        onSubmit={(e) => submit(e)}
         onChange={(e) => {
           // Text fields (brand search, price) are not choices: only a ticked box submits.
           if (e.target instanceof HTMLInputElement && e.target.type === "checkbox") {
@@ -425,7 +429,13 @@ export function FacetSidebar({
             open
             selected={labels.selected}
           >
-            <PriceRange bounds={price.bounds} applied={price.applied} labels={labels} />
+            <PriceRange
+              // New server values (another availability, a removed chip) start the slider over.
+              key={`${price.bounds.min}-${price.bounds.max}-${price.applied.min}-${price.applied.max}`}
+              bounds={price.bounds}
+              applied={price.applied}
+              labels={labels}
+            />
           </FilterGroup>
         ) : null}
         <FilterGroup
@@ -505,6 +515,7 @@ export function FilterSheet({
   clearHref: string;
 }) {
   const [open, setOpen] = useState(false);
+  const submit = useListingSubmit(true);
   // Focus the sheet's heading on open, so its name is announced and "Clear all" (which drops every
   // filter) is never the element under a first Enter press (#977 review).
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -545,12 +556,13 @@ export function FilterSheet({
               >
                 {labels.title}
               </h2>
-              <a
+              <ListingLink
                 href={clearHref}
+                onClick={() => setOpen(false)}
                 className={`tap-target rounded-xs text-body font-semibold text-status-danger-text hover:underline ${focus}`}
               >
                 {labels.clearAll}
-              </a>
+              </ListingLink>
             </div>
             {/* No close button in the design: tapping outside or Esc closes. Keyboard and
                 screen-reader users get this one, shown when it has focus. */}
@@ -569,6 +581,7 @@ export function FilterSheet({
           action={action}
           aria-label={labels.title}
           onChange={() => setChanged(true)}
+          onSubmit={(e) => submit(e, () => setOpen(false))}
           className="flex flex-col gap-3.5"
         >
           <Hidden entries={hidden} />
@@ -578,6 +591,7 @@ export function FilterSheet({
                 {labels.price}
               </p>
               <PriceRange
+                key={`${price.bounds.min}-${price.bounds.max}-${price.applied.min}-${price.applied.max}`}
                 bounds={price.bounds}
                 applied={price.applied}
                 labels={labels}
@@ -596,9 +610,13 @@ export function FilterSheet({
           <Checkbox name="in_stock" value="1" defaultChecked={inStock} label={labels.inStockOnly} />
           {/* Stays in view while the groups scroll (the sheet's padding is pulled back). */}
           <div className="sticky -bottom-5 -mx-5 flex items-center gap-2.5 border-t border-line-default bg-surface-card px-5 py-3 md:-bottom-7 md:-mx-7 md:px-7">
-            <a href={clearHref} className={buttonClasses({ variant: "secondary", size: "lg" })}>
+            <ListingLink
+              href={clearHref}
+              onClick={() => setOpen(false)}
+              className={buttonClasses({ variant: "secondary", size: "lg" })}
+            >
               {labels.reset}
-            </a>
+            </ListingLink>
             <Button type="submit" size="lg" className="flex-1">
               {changed ? labels.showResults : labels.showCount}
             </Button>

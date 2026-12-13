@@ -1,3 +1,4 @@
+import { ListingBusy } from "../../../../components/category/LoadMore.tsx";
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -340,14 +341,16 @@ export default async function BrandPage({ params, searchParams }: Props) {
         </div>
 
         {listing.items.length ? (
-          <ProductGrid
-            products={listing.items}
-            locale={locale}
-            t={tProduct}
-            priorityCount={2}
-            columns={5}
-            quickView={{ cart: messages.cart }}
-          />
+          <ListingBusy>
+            <ProductGrid
+              products={listing.items}
+              locale={locale}
+              t={tProduct}
+              priorityCount={2}
+              columns={5}
+              quickView={{ cart: messages.cart }}
+            />
+          </ListingBusy>
         ) : (
           <p className="text-fg-secondary">{t("empty", { brand: brand.name })}</p>
         )}

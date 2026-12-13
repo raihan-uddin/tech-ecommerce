@@ -241,7 +241,8 @@
     "wishlistPriceAlert": "Alert me if the price drops",
     "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts.",
     "compareAdd": "Add to Compare",
-    "compareFor": "Compare {title}"
+    "compareFor": "Compare {title}",
+    "compareShort": "Compare"
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
@@ -291,6 +292,9 @@
     "previous": "Previous page",
     "next": "Next page",
     "loadMore": "Load more",
+    "loadMoreShowing": "Showing {shown} of {total}",
+    "loadMoreRetry": "Try again",
+    "loadMoreLoaded": "Loaded {n} more products",
     "loadMoreBusy": "Loading more",
     "loadMoreError": "Could not load more products. Please try again.",
     "page": "Page",

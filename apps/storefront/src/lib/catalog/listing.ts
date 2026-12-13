@@ -6,6 +6,8 @@ import { inStockFirst, type CardProduct } from "./products.ts";
 
 export const SORTS = ["recommended", "price_asc", "price_desc", "newest"] as const;
 export type Sort = (typeof SORTS)[number];
+/** The most products one `?upto=N` restore fetches (upto x page size). */
+export const MAX_RESTORE = 240;
 export const LIMITS = [20, 40, 60] as const;
 export type Limit = (typeof LIMITS)[number];
 /** Grid of cards, or one product per row (the toolbar's toggle, Figma 198:2026). */
@@ -14,8 +16,14 @@ export type View = (typeof VIEWS)[number];
 
 export interface ListingState {
   page: number;
+  /**
+   * `?upto=N` (written by Load more): products of pages 1 to N in one list, so a refresh restores
+   * everything loaded. 1 = just `page`. It is never a crawlable link (those are `?page=N`).
+   */
+  upto: number;
   sort: Sort;
-  limit: Limit;
+  /** One of LIMITS, or a multiple of it in a restore window (see windowState). */
+  limit: number;
   /** Filter: in-stock products only (`?in_stock=1`). Filters make the page noindex. */
   inStock: boolean;
   /** `?view=list`: the same products and the same canonical URL, laid out as rows. */
@@ -24,6 +32,7 @@ export interface ListingState {
 
 export const DEFAULT_STATE: ListingState = {
   page: 1,
+  upto: 1,
   sort: "recommended",
   limit: 20,
   inStock: false,
@@ -43,9 +52,26 @@ export function parseListing(params: Params): ListingState | null {
     page = Number(rawPage);
   }
   const sort = SORTS.find((s) => s === one(params.sort)) ?? DEFAULT_STATE.sort;
-  const limit = LIMITS.find((l) => String(l) === one(params.limit)) ?? DEFAULT_STATE.limit;
+  const limit: Limit = LIMITS.find((l) => String(l) === one(params.limit)) ?? LIMITS[0];
   const view = VIEWS.find((v) => v === one(params.view)) ?? DEFAULT_STATE.view;
-  return { page, sort, limit, inStock: one(params.in_stock) === "1", view };
+  const rawUpto = one(params.upto);
+  // One request never fetches more than MAX_RESTORE products: upto is clamped to fit.
+  const asked = rawUpto && /^(?:[2-9]|10)$/.test(rawUpto) ? Number(rawUpto) : 1;
+  const upto = Math.max(1, Math.min(asked, Math.floor(MAX_RESTORE / limit)));
+  // `upto` always starts at page 1.
+  return {
+    page: upto > 1 ? 1 : page,
+    upto,
+    sort,
+    limit,
+    inStock: one(params.in_stock) === "1",
+    view,
+  };
+}
+
+/** The state to fetch: pages 1 to `upto` as one window. (The page size is then a multiple of 20.) */
+export function windowState(s: ListingState): ListingState {
+  return s.upto > 1 ? { ...s, limit: s.limit * s.upto } : s;
 }
 
 /** Query string of the non-default sort, limit and filter (no page), for links that keep them. */
