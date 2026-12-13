@@ -23,7 +23,12 @@ describe("web manifest (issue 705)", () => {
       `/brand/${site.logos.favicon}`,
       "/favicon.ico",
       "/apple-icon",
+      "/brand-icon/192.png",
+      "/brand-icon/512.png",
     ]);
+    const sizes = m.icons?.filter((i) => i.type === "image/png").map((i) => i.sizes);
+    expect(sizes).toContain("192x192");
+    expect(sizes).toContain("512x512");
     expect(m.start_url).toBe("/");
     expect(m.display).toBe("standalone");
   });
