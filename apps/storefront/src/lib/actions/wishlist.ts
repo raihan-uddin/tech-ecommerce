@@ -15,6 +15,8 @@ export type WishlistResult =
 
 const PATH = "/store/customers/me/wishlist";
 const SAFE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
+/** The backend's WishlistFullError message ("A wishlist holds up to 100 products"). */
+const FULL = /wishlist holds up to/i;
 
 async function call(path: string, init: { method: "POST" | "DELETE"; body?: object }) {
   try {
@@ -27,7 +29,8 @@ async function call(path: string, init: { method: "POST" | "DELETE"; body?: obje
     const status = err instanceof FetchError ? err.status : undefined;
     if (status === 401 || status === 403) return { error: "signin" as const };
     if (status === 404) return { error: "missing" as const };
-    if (status === 400) return { error: "full" as const };
+    // Only the backend's "full" answer (a heart on a list of 100); other 400s are failures.
+    if (status === 400 && FULL.test((err as Error).message)) return { error: "full" as const };
     console.error("wishlist change failed", err);
     return { error: "failed" as const };
   }
