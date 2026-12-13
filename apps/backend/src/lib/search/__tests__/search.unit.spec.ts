@@ -138,7 +138,9 @@ describe("search documents (#161)", () => {
     const s = indexSettings({});
     const all = [...s.searchableAttributes, ...s.filterableAttributes, ...s.sortableAttributes];
     expect(all.join(" ")).not.toMatch(/cost|margin|quantity|qty/);
-    expect(s.rankingRules.at(-1)).toBe("stock_rank:asc");
+    expect(s.rankingRules.slice(-2)).toEqual(["stock_rank:asc", "quality_rank:asc"]);
+    // The category before the model and title (owner report: "cc" showed CCA cables first).
+    expect(s.searchableAttributes.slice(0, 2)).toEqual(["category_names_en", "category_names_bn"]);
     // The storefront's price and newest sorts start with `in_stock:desc` (§2.1).
     expect(s.sortableAttributes).toContain("in_stock");
   });

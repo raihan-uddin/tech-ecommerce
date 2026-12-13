@@ -240,6 +240,59 @@ medusaIntegrationTestRunner({
         expect(sorted.hits.map((h) => h.id)).toEqual([productId]);
       });
 
+      it('relevance: "cc", "cct", "cctv" and Bangla find the CCTV camera before CCA cables and stands; a model number first', async () => {
+        const container = getContainer();
+        const products = container.resolve(Modules.PRODUCT);
+        const [cable, accessories] = await products.createProductCategories([
+          { name: "Network Cable", handle: "network-cable", is_active: true },
+          { name: "Accessories", handle: "accessories", is_active: true },
+        ]);
+        const item = (title: string, handle: string, category: string, extra: object = {}) => ({
+          title,
+          handle,
+          status: ProductStatus.PUBLISHED,
+          thumbnail: `https://media.test/${handle}.png`,
+          category_ids: [category],
+          options: [{ title: "Default", values: ["Default"] }],
+          sales_channels: [{ id: seeded.salesChannelId }],
+          variants: [
+            {
+              title: "Default",
+              options: { Default: "Default" },
+              manage_inventory: false,
+              prices: [{ currency_code: "bdt", amount: 28 }],
+            },
+          ],
+          ...extra,
+        });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              item("Hikvision DS-1LN6UU/CCA Cat 6 U/UTP Network Cable", "hik-cca-1", cable!.id, {
+                metadata: { model_number: "DS-1LN6UU/CCA" },
+              }),
+              item("CCA Cat 6 Cable 305m", "cca-305", cable!.id),
+              item("CCTV Camera Wall Mount Stand", "cctv-stand", accessories!.id),
+            ],
+          },
+        });
+        const cableId = result[0]!.id;
+        await reindexSearch(container);
+        await waitFor(async () => ((await search("stand")).hits.length ? true : undefined));
+
+        // The camera (in the CCTV category) comes first for short and full queries, in Bangla too.
+        for (const q of ["cc", "cct", "cctv", "সিসিটিভি", "সিসি ক্যামেরা"]) {
+          const res = await search(q);
+          expect([q, res.hits[0]?.id]).toEqual([q, productId]);
+        }
+        // The stand still matches "cct", after the camera.
+        expect((await search("cct")).hits.map((h) => h.id)).toContain(result[2]!.id);
+        // A model number: that product first, whatever else matches its words.
+        for (const q of ["DS-1LN6UU/CCA", "ds-1ln6uu"]) {
+          expect([q, (await search(q)).hits[0]?.id]).toEqual([q, cableId]);
+        }
+      });
+
       it("sync: a price change re-indexes within 30 s (admin route)", async () => {
         const owner = await staffUser(getContainer(), "owner");
         const res = await api.post(

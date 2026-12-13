@@ -57,13 +57,17 @@ export function loadSynonyms(
 /** Index settings (ADR 0007 §2). Facets and filters are the contract in modules-and-apis §2.1. */
 export function indexSettings(synonyms = loadSynonyms()) {
   return {
+    // The category first: a short query such as "cc" or "cct" means the CCTV cameras, not a
+    // product whose model or title holds a word starting the same ("DS-1LN6UU/CCA", "CCTV
+    // camera stand"). A model number still finds its product first, because its words match
+    // that product only (search.spec: "relevance"). Then the brand, then the title.
     searchableAttributes: [
-      "model_number",
-      "model_compact",
-      "title",
-      "brand",
       "category_names_en",
       "category_names_bn",
+      "model_number",
+      "model_compact",
+      "brand",
+      "title",
     ],
     filterableAttributes: [
       "brand_handle",
@@ -79,8 +83,9 @@ export function indexSettings(synonyms = loadSynonyms()) {
     // `in_stock` sorts buyable products (in and low stock) before out of stock for the price
     // and newest sorts; `stock_rank` is the three-step order of the recommended sort.
     sortableAttributes: ["price", "created_at", "stock_rank", "in_stock"],
-    // Relevance first (exact model wins), then in stock before low before out of stock. A `sort`
-    // from the caller applies right after word matching.
+    // Relevance first (exact model wins), then in stock before low before out of stock, then a
+    // product with a photo and a price before one without. A `sort` from the caller applies right
+    // after word matching.
     rankingRules: [
       "words",
       "sort",
@@ -89,6 +94,7 @@ export function indexSettings(synonyms = loadSynonyms()) {
       "attribute",
       "exactness",
       "stock_rank:asc",
+      "quality_rank:asc",
     ],
     displayedAttributes: ["*"],
     typoTolerance: {
