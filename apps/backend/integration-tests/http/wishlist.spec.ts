@@ -131,20 +131,31 @@ medusaIntegrationTestRunner({
         expect((await api.delete(`${PATH}/${variantId}`, owner)).status).toBe(200);
       });
 
-      it(`holds up to ${WISHLIST_MAX} items`, async () => {
+      it(`holds up to ${WISHLIST_MAX} items: a merge fills the room left, a heart on a full list is refused`, async () => {
         const owner = await signUp("01711000023");
         const me = (await api.get("/store/customers/me", owner)).data.customer.id as string;
-        await getContainer()
-          .resolve<WishlistModuleService>(WISHLIST_MODULE)
-          .createWishlistItems(
-            Array.from({ length: WISHLIST_MAX }, (_, i) => ({
-              customer_id: me,
-              variant_id: `variant_${i}`,
-              product_id: `prod_${i}`,
-            })),
-          );
+        const wishlist = getContainer().resolve<WishlistModuleService>(WISHLIST_MODULE);
+        // Saved items whose products are gone: they count towards the limit but are not listed.
+        await wishlist.createWishlistItems(
+          Array.from({ length: WISHLIST_MAX - 1 }, (_, i) => ({
+            customer_id: me,
+            variant_id: `variant_${i}`,
+            product_id: `prod_${i}`,
+          })),
+        );
+        // One place left: a guest list of two saves the first (newest), and answers 200.
+        const merged = await api.post(PATH, { variant_ids: [secondVariantId, variantId] }, owner);
+        expect(merged.status).toBe(200);
+        expect(merged.data.items.map((i: { variant_id: string }) => i.variant_id)).toEqual([
+          secondVariantId,
+        ]);
+        expect(await wishlist.listWishlistItems({ customer_id: me })).toHaveLength(WISHLIST_MAX);
+
+        // Full: a new one is refused with the "full" message; an already saved one is fine.
         const full = await api.post(PATH, { variant_ids: [variantId] }, owner);
         expect(full.status).toBe(400);
+        expect(full.data.message).toMatch(/wishlist holds up to/i);
+        expect((await api.post(PATH, { variant_ids: [secondVariantId] }, owner)).status).toBe(200);
       });
     });
   },

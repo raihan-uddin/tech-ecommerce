@@ -63,6 +63,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
+import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
@@ -192,6 +193,16 @@ function inviteEmailOnly(req: MedusaRequest, _res: MedusaResponse, next: MedusaN
   next();
 }
 
+/**
+ * Cloudflare Turnstile bot check (issue 34) on the public forms that send or create something:
+ * after the cheap per-IP cap, before validation. Off while TURNSTILE_SECRET_KEY is empty.
+ * Request a product grants its token one reuse, for the "also notify me" stock alert it sends.
+ */
+export const turnstile = turnstileGuard();
+export const turnstileGrantsReuse = turnstileGuard({ grantReuse: true });
+export const turnstileAcceptsReuse = turnstileGuard({ acceptReuse: true });
+noteTurnstileConfig();
+
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
@@ -209,7 +220,7 @@ const wishlistLimit = (name: string) => ({
  * first, then validation, then a cap per IP and per account on valid ones.
  */
 const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120 });
-const customerOnly = authenticate("customer", ["session", "bearer"]);
+export const customerOnly = authenticate("customer", ["session", "bearer"]);
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -549,6 +560,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         rateLimit({ name: "order-lookup-all", windowSec: 900, perIp: 120 }),
+        turnstile,
         rateLimit({
           name: "order-lookup",
           windowSec: 900,
@@ -616,6 +628,7 @@ export default defineMiddlewares({
       middlewares: [
         reviewIpGuard,
         customerOnly,
+        turnstile,
         validateAndTransformBody(StoreReviewBody),
         perCustomer("review", 10),
       ],
@@ -631,6 +644,7 @@ export default defineMiddlewares({
       middlewares: [
         reviewIpGuard,
         customerOnly,
+        turnstile,
         validateAndTransformBody(StoreQuestionBody),
         perCustomer("question", 5),
       ],
@@ -667,6 +681,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         contactIpGuard,
+        turnstile,
         validateAndTransformBody(StoreContactMessage),
         rateLimit({
           name: "contact",
@@ -685,6 +700,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         demandIpGuard,
+        turnstileAcceptsReuse,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateAlert),
         rateLimit({
@@ -705,6 +721,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         demandIpGuard,
+        turnstile,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreatePriceAlert),
         rateLimit({
@@ -767,6 +784,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         demandIpGuard,
+        turnstileGrantsReuse,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateRequest),
         rateLimit({
@@ -794,6 +812,7 @@ export default defineMiddlewares({
           perIdentifier: 5,
           identifiers: bodyKey("phone"),
         }),
+        turnstile,
         validateAndTransformBody(RegisterBody),
       ],
     },
@@ -868,6 +887,7 @@ export default defineMiddlewares({
           perIdentifier: 3,
           identifiers: bodyKey("identifier"),
         }),
+        turnstile,
         validateAndTransformBody(ResetBody),
       ],
     },

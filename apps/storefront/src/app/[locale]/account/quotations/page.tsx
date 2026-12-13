@@ -50,7 +50,7 @@ export default async function QuotationsPage({ params }: Props) {
   ]);
   const flags = demandFlags(storefront?.demand);
   const newQuote = flags.request ? (
-    <NextIntlClientProvider messages={{ stock: messages.stock }}>
+    <NextIntlClientProvider messages={{ stock: messages.stock, turnstile: messages.turnstile }}>
       <RequestProductButton alsoNotify={false} buttonProps={{ variant: "primary" }}>
         <IconPlus size={16} />
         {t("quoteNew")}

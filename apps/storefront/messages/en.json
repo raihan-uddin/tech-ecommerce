@@ -1252,5 +1252,8 @@
     "added": "Added to compare",
     "view": "View comparison",
     "error": "Could not update the comparison. Try again."
+  },
+  "turnstile": {
+    "failed": "We could not confirm that you are not a bot. Please try again."
   }
 }

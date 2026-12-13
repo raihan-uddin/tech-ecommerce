@@ -43,31 +43,40 @@ function writeGuest(list: readonly string[]) {
 
 let refreshing: Promise<void> | null = null;
 
+/** The account list was loaded for this signed-in state (null: not yet, or signed out since). */
+let loadedSignedIn: boolean | null = null;
+
 /**
  * Loads the list: the guest's from storage, or the account's. A guest list left from before
- * sign-in is merged into the account first, and storage is cleared once it was saved.
+ * sign-in is merged into the account first (the backend fills the room left up to 100), and
+ * storage is cleared after the attempt, so it is not tried again on every page. Only a backend
+ * that did not answer (down, offline) keeps it for the next page.
  */
 export function refreshWishlist(): Promise<void> {
   if (refreshing) return refreshing;
   const run = (async () => {
     try {
       if (!signedIn()) {
+        loadedSignedIn = false;
         apply(readGuest());
         return;
       }
       const guest = readGuest();
       if (guest.length) {
-        let merged = true;
+        let unanswered = false;
         for (const ids of batches(guest)) {
           const res = await addToWishlist(ids);
-          if ("error" in res && res.error !== "missing") merged = false;
+          if ("error" in res && res.error === "failed") unanswered = true;
         }
-        if (merged) writeGuest([]);
+        if (!unanswered) writeGuest([]);
       }
       const res = await fetch("/api/wishlist", { cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as { variant_ids?: unknown };
-      if (Array.isArray(data.variant_ids)) apply(data.variant_ids.map(String));
+      if (Array.isArray(data.variant_ids)) {
+        apply(data.variant_ids.map(String));
+        loadedSignedIn = true;
+      }
     } catch {
       // Offline or backend down: no count, hearts look unsaved.
     }
@@ -77,6 +86,15 @@ export function refreshWishlist(): Promise<void> {
     refreshing = null;
   });
   return refreshing;
+}
+
+/**
+ * On a navigation: asks the backend only when it has to, i.e. the account list was not loaded
+ * yet (first page, or just signed in) or a guest list is waiting to be merged. A signed-out
+ * visitor's list is read from storage (no request). Hearts publish their own changes.
+ */
+export function refreshWishlistIfNeeded(): Promise<void> | void {
+  if (!signedIn() || loadedSignedIn !== true || readGuest().length) return refreshWishlist();
 }
 
 export type ToggleOutcome = "added" | "removed" | "full" | "error";

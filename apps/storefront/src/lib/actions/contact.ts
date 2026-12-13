@@ -3,13 +3,14 @@
 import { backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
 import { parseContactForm, type ContactError } from "../contact.ts";
+import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Server action for the Contact page form (#248), posting to the backend's POST /store/contact.
 // The backend emails the staff; it answers 201 {ok: true}, 429 when the visitor sent too many,
-// 503 when the email could not go out. The message is never logged.
+// 503 when the email could not go out, 403 `turnstile_failed` when the bot check failed (#34). The message is never logged.
 
 export interface ContactState {
-  status: "idle" | "sent" | "invalid" | "failed" | "limited" | "unavailable";
+  status: "idle" | "sent" | "invalid" | "failed" | "limited" | "unavailable" | "bot";
   errors?: Record<string, ContactError>;
 }
 
@@ -25,11 +26,12 @@ export async function sendContact(_prev: ContactState, form: FormData): Promise<
     const res = await medusa().client.fetch<{ ok?: boolean }>("/store/contact", {
       method: "POST",
       body: parsed.body,
-      headers: await backendClientHeaders(),
+      headers: { ...(await backendClientHeaders()), ...turnstileHeader(form) },
     });
     return res?.ok === true ? { status: "sent" } : { status: "failed" };
   } catch (err) {
-    const status = (err as { status?: number }).status;
+    const { status, message } = err as { status?: number; message?: string };
+    if (isTurnstileFailure(status, message)) return { status: "bot" };
     console.error("contact POST failed", status ?? "no response");
     return { status: status === 429 ? "limited" : status === 503 ? "unavailable" : "failed" };
   }

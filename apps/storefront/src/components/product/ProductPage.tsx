@@ -236,7 +236,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     p.variantId &&
     p.price !== null &&
     p.stock !== "out_of_stock" ? (
-      <NextIntlClientProvider messages={{ stock: messages.stock }}>
+      <NextIntlClientProvider messages={{ stock: messages.stock, turnstile: messages.turnstile }}>
         <PriceAlert variantId={p.variantId} price={p.price} />
       </NextIntlClientProvider>
     ) : null;
@@ -729,7 +729,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   {/* Bulk price (198:3414): opens the Request this product form, when the shop
                     takes product requests. */}
                   {demand.request && p.variantId ? (
-                    <NextIntlClientProvider messages={{ stock: messages.stock }}>
+                    <NextIntlClientProvider
+                      messages={{ stock: messages.stock, turnstile: messages.turnstile }}
+                    >
                       <RequestProductBox
                         variantId={p.variantId}
                         product={requested}
@@ -818,7 +820,13 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
 
           {out && p.variantId ? (
             // Out of stock (#184-#187): Notify me + Request this product + similar in stock.
-            <NextIntlClientProvider messages={{ stock: messages.stock, cart: messages.cart }}>
+            <NextIntlClientProvider
+              messages={{
+                stock: messages.stock,
+                cart: messages.cart,
+                turnstile: messages.turnstile,
+              }}
+            >
               <OutOfStockPanel
                 variantId={p.variantId}
                 notify={demand.notify}

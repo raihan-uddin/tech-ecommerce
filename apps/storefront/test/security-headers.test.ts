@@ -16,17 +16,19 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toContain("form-action 'self'");
   });
 
-  it("allows one frame host, YouTube's privacy mode, and changes nothing else (issue 907)", () => {
-    expect(directive(csp, "frame-src")).toBe("frame-src https://www.youtube-nocookie.com");
+  it("allows YouTube's privacy mode and Turnstile as frames, and nothing else (907, 34)", () => {
+    expect(directive(csp, "frame-src")).toBe(
+      "frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com",
+    );
     expect(csp).toBe(
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com",
         "font-src 'self' data:",
         "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com",
-        "frame-src https://www.youtube-nocookie.com",
+        "frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com",
         "frame-ancestors 'none'",
         "object-src 'none'",
         "base-uri 'self'",

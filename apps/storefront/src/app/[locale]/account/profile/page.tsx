@@ -40,7 +40,9 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   return (
     <AccountShell locale={locale} customer={customer} active="profile">
       <h1 className="text-h1 text-fg-primary">{t("profile")}</h1>
-      <NextIntlClientProvider messages={{ account: messages.account, auth: messages.auth }}>
+      <NextIntlClientProvider
+        messages={{ account: messages.account, auth: messages.auth, turnstile: messages.turnstile }}
+      >
         <section className={card}>
           <ProfileForm
             locale={locale}

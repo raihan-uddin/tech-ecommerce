@@ -4,13 +4,17 @@ import { cx } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "../../i18n/navigation.ts";
-import { getWishlist, refreshWishlist, subscribeWishlist } from "../../lib/wishlist-store.ts";
+import {
+  getWishlist,
+  refreshWishlistIfNeeded,
+  subscribeWishlist,
+} from "../../lib/wishlist-store.ts";
 
 /**
  * The header's wishlist link with the number of saved products (issue 196; Header actions
- * 45:16779). Like CartLink: the server renders the plain link, the count comes after hydration
- * and on each navigation (which also merges a guest list into the account after sign-in), and
- * straight from the hearts after a tap. Needs the "header" messages in a NextIntlClientProvider.
+ * 45:16779). Like CartLink, the server renders the plain link and the count comes after
+ * hydration. On a navigation the backend is asked only after a sign-in or with a guest list to
+ * merge (`refreshWishlistIfNeeded`); otherwise the hearts publish their changes straight away. Needs the "header" messages in a NextIntlClientProvider.
  */
 export function WishlistLink({
   href,
@@ -27,7 +31,7 @@ export function WishlistLink({
   const t = useTranslations("header");
   const pathname = usePathname();
   useEffect(() => {
-    void refreshWishlist();
+    void refreshWishlistIfNeeded();
   }, [pathname]);
   const count = useSyncExternalStore(subscribeWishlist, getWishlist, () => null)?.length ?? 0;
   const n = String(count);
