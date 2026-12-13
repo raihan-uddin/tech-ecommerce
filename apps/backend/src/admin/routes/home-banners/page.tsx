@@ -1,0 +1,602 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk";
+import { PhotoSolid } from "@medusajs/icons";
+import { Badge, Button, Container, Input, Label, Select, Switch, Text, toast } from "@medusajs/ui";
+import {
+  homeBannersSchema,
+  PROMO_TONES,
+  STORED_MAX,
+  type HomeBanners,
+} from "@technova/clients/home-banners";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { NoAccess, PageHeader } from "../../components/notices";
+import { useLang, type Text as Pair } from "../../lib/i18n";
+import { usePermissions } from "../../lib/permissions";
+import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
+
+// Home banners (issues 1081, 848): hero slides, the two side banners and the promo banners,
+// edited without a release. Saved as the `home_banners` setting through the audited settings
+// route (read `content.view` or `settings.view`, save `content.publish` or `settings.edit`); the
+// server checks every field and every uploaded photo (media host, image, ≤ 2 MB). A list that
+// is not saved here comes from the shop's built-in banners (client.json).
+
+type L10n = { en: string; bn?: string };
+type Item = Record<string, unknown> & { category: string; title: L10n; cta: L10n };
+type ListKey = "heroSlides" | "heroBanners" | "promoBanners";
+type Defaults = Record<ListKey, Item[]> & { site_url: string | null };
+
+const MAX_UPLOAD = 2 * 1024 * 1024;
+const ACCEPT = "image/webp,image/avif,image/jpeg,image/png";
+
+const LISTS: { key: ListKey; title: Pair; help: Pair; shown: number }[] = [
+  {
+    key: "heroSlides",
+    title: { en: "Hero slides", bn: "হিরো স্লাইড" },
+    help: {
+      en: "The big slider at the top. Up to 4 are shown, in this order.",
+      bn: "উপরের বড় স্লাইডার। এই ক্রমে সর্বোচ্চ ৪টি দেখায়।",
+    },
+    shown: 4,
+  },
+  {
+    key: "heroBanners",
+    title: { en: "Side banners", bn: "পাশের ব্যানার" },
+    help: {
+      en: "The two banners next to the slider.",
+      bn: "স্লাইডারের পাশের দুটি ব্যানার।",
+    },
+    shown: 2,
+  },
+  {
+    key: "promoBanners",
+    title: { en: "Promo banners", bn: "প্রোমো ব্যানার" },
+    help: {
+      en: "The three coloured banners further down the home page (tablet and computer).",
+      bn: "হোম পেজের নিচের দিকের তিনটি রঙিন ব্যানার (ট্যাবলেট ও কম্পিউটার)।",
+    },
+    shown: 3,
+  },
+];
+
+/** Text fields per list: [field, label, required]. */
+const TEXTS: Record<ListKey, [string, Pair, boolean][]> = {
+  heroSlides: [
+    ["tab", { en: "Tab", bn: "ট্যাব" }, true],
+    ["eyebrow", { en: "Small heading", bn: "ছোট শিরোনাম" }, false],
+    ["title", { en: "Title", bn: "শিরোনাম" }, true],
+    ["subtitle", { en: "Subtitle", bn: "সাবটাইটেল" }, false],
+    ["priceNote", { en: "After the price", bn: "দামের পরে" }, false],
+    ["cta", { en: "Button", bn: "বাটন" }, true],
+  ],
+  heroBanners: [
+    ["eyebrow", { en: "Small heading", bn: "ছোট শিরোনাম" }, false],
+    ["title", { en: "Title", bn: "শিরোনাম" }, true],
+    ["cta", { en: "Button", bn: "বাটন" }, true],
+  ],
+  promoBanners: [
+    ["eyebrow", { en: "Small heading", bn: "ছোট শিরোনাম" }, false],
+    ["title", { en: "Title", bn: "শিরোনাম" }, true],
+    ["cta", { en: "Button", bn: "বাটন" }, true],
+  ],
+};
+
+const TONE_LABEL: Record<(typeof PROMO_TONES)[number], Pair> = {
+  orange: { en: "Orange", bn: "কমলা" },
+  teal: { en: "Teal", bn: "টিল" },
+  purple: { en: "Purple", bn: "বেগুনি" },
+};
+
+/** `2026-12-20T10:00` (the browser's local time) ⇄ ISO. */
+const toLocal = (iso: unknown) => {
+  if (typeof iso !== "string") return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const fromLocal = (v: string) => (v ? new Date(v).toISOString() : undefined);
+
+/** Drops empty optional texts and Bangla, so the server sees only what staff wrote. */
+function clean(item: Item): Item {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(item)) {
+    if (v === undefined || v === "") continue;
+    if (v && typeof v === "object" && "en" in v) {
+      const t = v as L10n;
+      if (!t.en.trim() && !t.bn?.trim()) continue;
+      out[k] = t.bn?.trim() ? { en: t.en, bn: t.bn } : { en: t.en };
+      continue;
+    }
+    out[k] = v;
+  }
+  return out as Item;
+}
+
+function ImageField({
+  id,
+  label,
+  value,
+  siteUrl,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: Pair;
+  value: unknown;
+  siteUrl: string | null;
+  disabled: boolean;
+  onChange: (url: string | undefined) => void;
+}) {
+  const { t } = useLang();
+  const upload = useMutation({
+    mutationFn: (file: File) => sdk.admin.upload.create({ files: [file] }),
+    onSuccess: ({ files }) => onChange(files[0]?.url),
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const url = typeof value === "string" ? value : undefined;
+  const preview = url?.startsWith("/") ? (siteUrl ? siteUrl + url : undefined) : url;
+  return (
+    <div className="flex flex-col gap-y-1">
+      <Label htmlFor={id} size="small">
+        {t(label)}
+      </Label>
+      {preview && (
+        <img src={preview} alt="" className="h-20 w-auto max-w-full rounded object-contain" />
+      )}
+      <div className="flex items-center gap-x-2">
+        <input
+          id={id}
+          type="file"
+          accept={ACCEPT}
+          disabled={disabled || upload.isPending}
+          className="text-ui-fg-subtle text-xs"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            if (file.size > MAX_UPLOAD) {
+              toast.error(t({ en: "The photo is larger than 2 MB", bn: "ছবিটি ২ MB-এর বড়" }));
+              return;
+            }
+            upload.mutate(file);
+          }}
+        />
+        {url && !disabled && (
+          <Button
+            size="small"
+            variant="transparent"
+            type="button"
+            onClick={() => onChange(undefined)}
+          >
+            {t({ en: "Remove photo", bn: "ছবি সরান" })}
+          </Button>
+        )}
+      </div>
+      <Text size="xsmall" className="text-ui-fg-subtle">
+        {t({
+          en: "WebP, AVIF, JPEG or PNG, up to 2 MB. Without a photo the category's product photo is shown.",
+          bn: "WebP, AVIF, JPEG বা PNG, সর্বোচ্চ ২ MB। ছবি না দিলে ক্যাটাগরির পণ্যের ছবি দেখায়।",
+        })}
+      </Text>
+    </div>
+  );
+}
+
+function ItemCard({
+  list,
+  index,
+  item,
+  count,
+  canEdit,
+  siteUrl,
+  categories,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  list: ListKey;
+  index: number;
+  item: Item;
+  count: number;
+  canEdit: boolean;
+  siteUrl: string | null;
+  categories: string[];
+  onChange: (item: Item) => void;
+  onMove: (to: number) => void;
+  onRemove: () => void;
+}) {
+  const { t } = useLang();
+  const id = `${list}-${index}`;
+  const set = (k: string, v: unknown) => onChange({ ...item, [k]: v });
+  const text = (k: string) => (item[k] as L10n | undefined) ?? { en: "" };
+  const on = item.enabled !== false;
+  return (
+    <fieldset className="border-ui-border-base flex flex-col gap-y-3 rounded-lg border p-4">
+      <legend className="flex flex-wrap items-center gap-2 px-1">
+        <Text weight="plus" size="small">
+          {index + 1}. {text("title").en || t({ en: "New banner", bn: "নতুন ব্যানার" })}
+        </Text>
+        {!on && (
+          <Badge size="2xsmall" color="grey">
+            {t({ en: "Off", bn: "বন্ধ" })}
+          </Badge>
+        )}
+      </legend>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-48 flex-col gap-y-1">
+          <Label htmlFor={`${id}-category`} size="small">
+            {t({ en: "Category (handle)", bn: "ক্যাটাগরি (হ্যান্ডেল)" })}
+          </Label>
+          <Input
+            id={`${id}-category`}
+            size="small"
+            list={`${id}-categories`}
+            disabled={!canEdit}
+            value={item.category}
+            onChange={(e) => set("category", e.target.value.trim())}
+          />
+          <datalist id={`${id}-categories`}>
+            {categories.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </div>
+        <div className="flex min-w-48 flex-col gap-y-1">
+          <Label htmlFor={`${id}-link`} size="small">
+            {t({ en: "Button goes to (optional)", bn: "বাটনের ঠিকানা (ঐচ্ছিক)" })}
+          </Label>
+          <Input
+            id={`${id}-link`}
+            size="small"
+            placeholder="/deals"
+            disabled={!canEdit}
+            value={(item.link as string | undefined) ?? ""}
+            onChange={(e) => set("link", e.target.value.trim() || undefined)}
+          />
+        </div>
+        <div className="flex items-center gap-x-2">
+          <Switch
+            id={`${id}-enabled`}
+            checked={on}
+            disabled={!canEdit}
+            onCheckedChange={(v) => set("enabled", v)}
+          />
+          <Label htmlFor={`${id}-enabled`} size="small">
+            {t({ en: "Shown", bn: "দেখানো হবে" })}
+          </Label>
+        </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {TEXTS[list].flatMap(([field, label, required]) =>
+          (["en", "bn"] as const).map((lang) => (
+            <div key={`${field}-${lang}`} className="flex flex-col gap-y-1">
+              <Label htmlFor={`${id}-${field}-${lang}`} size="small">
+                {t(label)} · {lang === "en" ? "English" : "বাংলা"}
+                {required && lang === "en" ? " *" : ""}
+              </Label>
+              <Input
+                id={`${id}-${field}-${lang}`}
+                size="small"
+                lang={lang}
+                maxLength={120}
+                disabled={!canEdit}
+                value={text(field)[lang] ?? ""}
+                onChange={(e) => set(field, { ...text(field), [lang]: e.target.value })}
+              />
+            </div>
+          )),
+        )}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <ImageField
+          id={`${id}-image`}
+          label={{ en: "Photo", bn: "ছবি" }}
+          value={item.image}
+          siteUrl={siteUrl}
+          disabled={!canEdit}
+          onChange={(url) => set("image", url)}
+        />
+        {list === "heroSlides" && (
+          <ImageField
+            id={`${id}-image-mobile`}
+            label={{ en: "Phone photo (narrow crop, optional)", bn: "ফোনের ছবি (সরু, ঐচ্ছিক)" }}
+            value={item.imageMobile}
+            siteUrl={siteUrl}
+            disabled={!canEdit}
+            onChange={(url) => set("imageMobile", url)}
+          />
+        )}
+        {list === "promoBanners" && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small">{t({ en: "Colour", bn: "রং" })}</Label>
+            <Select
+              size="small"
+              disabled={!canEdit}
+              value={(item.tone as string | undefined) ?? "auto"}
+              onValueChange={(v) => set("tone", v === "auto" ? undefined : v)}
+            >
+              <Select.Trigger aria-label={t({ en: "Colour", bn: "রং" })}>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="auto">
+                  {t({ en: "By position", bn: "অবস্থান অনুযায়ী" })}
+                </Select.Item>
+                {PROMO_TONES.map((tone) => (
+                  <Select.Item key={tone} value={tone}>
+                    {t(TONE_LABEL[tone])}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        {(["startsAt", "endsAt"] as const).map((k) => (
+          <div key={k} className="flex flex-col gap-y-1">
+            <Label htmlFor={`${id}-${k}`} size="small">
+              {k === "startsAt"
+                ? t({ en: "Show from (optional)", bn: "কবে থেকে (ঐচ্ছিক)" })
+                : t({ en: "Show until (optional)", bn: "কবে পর্যন্ত (ঐচ্ছিক)" })}
+            </Label>
+            <Input
+              id={`${id}-${k}`}
+              type="datetime-local"
+              size="small"
+              disabled={!canEdit}
+              value={toLocal(item[k])}
+              onChange={(e) => set(k, fromLocal(e.target.value))}
+            />
+          </div>
+        ))}
+        {canEdit && (
+          <div className="ml-auto flex gap-x-1">
+            <Button
+              size="small"
+              variant="secondary"
+              type="button"
+              disabled={index === 0}
+              onClick={() => onMove(index - 1)}
+            >
+              {t({ en: "Move up", bn: "উপরে" })}
+            </Button>
+            <Button
+              size="small"
+              variant="secondary"
+              type="button"
+              disabled={index === count - 1}
+              onClick={() => onMove(index + 1)}
+            >
+              {t({ en: "Move down", bn: "নিচে" })}
+            </Button>
+            <Button size="small" variant="danger" type="button" onClick={onRemove}>
+              {t({ en: "Remove", bn: "সরান" })}
+            </Button>
+          </div>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+const HomeBannersPage = () => {
+  const { t } = useLang();
+  const { can, isLoading } = usePermissions();
+  const qc = useQueryClient();
+  const canView = can("content.view") || can("settings.view");
+  const canEdit = can("content.publish") || can("settings.edit");
+  const [draft, setDraft] = useState<HomeBanners | null>(null);
+  const stored = useQuery({
+    queryKey: ["settings", "home_banners"],
+    queryFn: () => apiGet<{ value: HomeBanners | null }>("/admin/settings/home_banners"),
+    enabled: canView,
+  });
+  const defaults = useQuery({
+    queryKey: ["home-banners-defaults"],
+    queryFn: () => apiGet<Defaults>("/admin/home-banners/defaults"),
+    enabled: canView,
+  });
+  const categories = useQuery({
+    queryKey: ["home-banners-categories"],
+    queryFn: () =>
+      apiGet<{ product_categories: { handle: string }[] }>("/admin/product-categories", {
+        fields: "handle",
+        limit: 500,
+      }),
+    enabled: canView,
+  });
+  const save = useMutation({
+    mutationFn: (value: HomeBanners) => apiPost("/admin/settings/home_banners", { value }),
+    onSuccess: () => {
+      toast.success(
+        t({
+          en: "Banners saved: live within a minute",
+          bn: "ব্যানার সেভ হয়েছে: এক মিনিটের মধ্যে কার্যকর",
+        }),
+      );
+      setDraft(null);
+      void qc.invalidateQueries({ queryKey: ["settings", "home_banners"] });
+    },
+    // The server names the field it refused (a photo, a date, a missing title …).
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  if (isLoading) return null;
+  if (!canView) return <NoAccess />;
+  const value: HomeBanners = draft ?? stored.data?.value ?? {};
+  const cleaned = Object.fromEntries(
+    Object.entries(value).map(([k, list]) => [k, (list as Item[]).map(clean)]),
+  ) as HomeBanners;
+  const check = homeBannersSchema.safeParse(cleaned);
+  const handles = (categories.data?.product_categories ?? []).map((c) => c.handle).sort();
+  const siteUrl = defaults.data?.site_url ?? null;
+  const setList = (key: ListKey, list: Item[] | undefined) => {
+    const next = { ...value } as Record<string, unknown>;
+    if (list) next[key] = list;
+    else delete next[key];
+    setDraft(next as HomeBanners);
+  };
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Home banners", bn: "হোম ব্যানার" }}
+        help={{
+          en: "Change the home page's slides and banners without a new release. Each banner links to a category; its photo and starting price come from there unless you upload a photo.",
+          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে।",
+        }}
+      />
+      {(stored.isError || defaults.isError) && (
+        <div className="px-6 py-4">
+          <Text size="small" className="text-ui-fg-error" role="alert">
+            {t(errorText(stored.error ?? defaults.error))}
+          </Text>
+        </div>
+      )}
+      {LISTS.map(({ key, title, help, shown }) => {
+        const own = value[key] as Item[] | undefined;
+        return (
+          <section key={key} className="flex flex-col gap-y-3 px-6 py-4" aria-label={t(title)}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Text weight="plus">{t(title)}</Text>
+                <Text size="small" className="text-ui-fg-subtle">
+                  {t(help)}
+                </Text>
+              </div>
+              {canEdit && (
+                <div className="flex gap-x-2">
+                  {own ? (
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      type="button"
+                      onClick={() => setList(key, undefined)}
+                    >
+                      {t({ en: "Use the built-in banners", bn: "নির্ধারিত ব্যানার ব্যবহার করুন" })}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      type="button"
+                      disabled={!defaults.data}
+                      onClick={() => setList(key, structuredClone(defaults.data?.[key] ?? []))}
+                    >
+                      {t({ en: "Edit these banners", bn: "এই ব্যানারগুলো এডিট করুন" })}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+            {!own ? (
+              <>
+                <Text size="small" className="text-ui-fg-subtle">
+                  {t({
+                    en: "Now showing the shop's built-in banners:",
+                    bn: "এখন শপের নির্ধারিত ব্যানার দেখাচ্ছে:",
+                  })}{" "}
+                  {(defaults.data?.[key] ?? []).map((b) => b.title.en).join(" · ") || "—"}
+                </Text>
+              </>
+            ) : (
+              <>
+                {own.map((item, i) => (
+                  <ItemCard
+                    key={i}
+                    list={key}
+                    index={i}
+                    item={item}
+                    count={own.length}
+                    canEdit={canEdit}
+                    siteUrl={siteUrl}
+                    categories={handles}
+                    onChange={(next) =>
+                      setList(
+                        key,
+                        own.map((o, j) => (j === i ? next : o)),
+                      )
+                    }
+                    onMove={(to) => {
+                      const next = [...own];
+                      const [moved] = next.splice(i, 1);
+                      next.splice(to, 0, moved!);
+                      setList(key, next);
+                    }}
+                    onRemove={() =>
+                      setList(
+                        key,
+                        own.filter((_, j) => j !== i),
+                      )
+                    }
+                  />
+                ))}
+                {own.length > shown && (
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {t({
+                      en: `Only the first ${shown} that are switched on and in their dates are shown.`,
+                      bn: `চালু ও তারিখের মধ্যে থাকা প্রথম ${shown}টিই দেখায়।`,
+                    })}
+                  </Text>
+                )}
+                {canEdit && own.length < STORED_MAX && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    type="button"
+                    className="self-start"
+                    onClick={() =>
+                      setList(key, [
+                        ...own,
+                        {
+                          category: "",
+                          title: { en: "" },
+                          cta: { en: "" },
+                          ...(key === "heroSlides" ? { tab: { en: "" } } : {}),
+                        },
+                      ])
+                    }
+                  >
+                    {t({ en: "Add a banner", bn: "ব্যানার যোগ করুন" })}
+                  </Button>
+                )}
+              </>
+            )}
+          </section>
+        );
+      })}
+      {canEdit && (
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 px-6 py-4">
+          {draft && !check.success && (
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t({
+                en: `Not saved yet: ${check.error.issues[0]?.path.join(".")}: ${check.error.issues[0]?.message}`,
+                bn: `এখনো সেভ হয়নি: ${check.error.issues[0]?.path.join(".")}: ${check.error.issues[0]?.message}`,
+              })}
+            </Text>
+          )}
+          <Button
+            size="small"
+            variant="secondary"
+            type="button"
+            disabled={!draft || save.isPending}
+            onClick={() => setDraft(null)}
+          >
+            {t({ en: "Cancel", bn: "বাতিল" })}
+          </Button>
+          <Button
+            size="small"
+            type="button"
+            disabled={!draft || !check.success || save.isPending}
+            onClick={() => check.success && save.mutate(check.data)}
+          >
+            {t({ en: "Save", bn: "সেভ করুন" })}
+          </Button>
+        </div>
+      )}
+    </Container>
+  );
+};
+
+export const config = defineRouteConfig({ label: "Home banners", icon: PhotoSolid });
+
+export default HomeBannersPage;
