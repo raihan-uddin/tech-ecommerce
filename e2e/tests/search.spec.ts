@@ -190,6 +190,41 @@ test("search suggestions: products, see all, keyboard, recent searches", async (
   await expect(recent).toHaveCount(0);
 });
 
+// Owner report (13 Dec): a product without a photo had an empty white box, similar models were
+// cut to the same one line, a cable's per-metre price had no unit, and the left column was empty.
+test("search suggestions: photo placeholder, two-line titles, per-metre unit, popular before typing", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop panel");
+  await page.goto("/");
+  const field = page.locator('form[role="search"]:visible input[name="q"]').first();
+  const panel = page.getByRole("listbox", { name: "Search suggestions" });
+
+  // Before typing: the shop's biggest categories.
+  await field.click();
+  await expect(panel.getByText("Popular categories")).toBeVisible();
+  await expect(panel.getByRole("option").first()).toHaveAttribute("href", /^\/[a-z0-9/-]+$/);
+
+  // No photo yet: the camera placeholder, as on the product cards.
+  await field.pressSequentially("ezviz");
+  const noPhoto = panel
+    .getByRole("option")
+    .filter({ hasText: /^EZVIZ / })
+    .first();
+  await expect(noPhoto).toBeVisible();
+  await expect(noPhoto.locator('svg[data-icon="camera"]')).toHaveCount(1);
+  await expect(noPhoto.locator("img")).toHaveCount(0);
+  // Titles may take two lines (the model number stays readable).
+  await expect(noPhoto.locator("span.line-clamp-2")).toHaveCount(1);
+
+  // A cable sold by the metre says so.
+  await field.fill("cat6");
+  const perMetre = panel.getByRole("option").filter({ hasText: "Uniview CAT6 Cable" });
+  await expect(perMetre).toContainText("/ m");
+  expect(await axeViolations(page)).toEqual([]);
+});
+
 // Issue 981 (M05 27:15325): on phones the search is a full-screen overlay with a back arrow.
 for (const { home, panelName, closeName } of [
   { home: "/", panelName: "Search suggestions", closeName: "Close search" },
