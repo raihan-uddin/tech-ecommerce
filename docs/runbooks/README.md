@@ -23,6 +23,7 @@ Short step lists for running one client installation. Design and background: `in
 | [security-scan.md](security-scan.md) | Before launch and after big releases: dependency audit and a ZAP baseline scan of staging |
 | [personal-data-requests.md](personal-data-requests.md) | A customer asks for a copy of their data, or for it to be deleted |
 | [product-feeds.md](product-feeds.md) | Connecting Google Merchant Center or the Meta catalogue to the shop's product feeds |
+| [ga4-ai-channel.md](ga4-ai-channel.md) | Once per shop after GA4 is live: the "AI answers" channel, AI source dimension and saved explorations (issue 561) |
 | [seo-weekly.md](seo-weekly.md) | Every week once a shop is live: Search Console, Bing, SEO Center checks (issue 562) |
 
 ## Rules that apply to every runbook

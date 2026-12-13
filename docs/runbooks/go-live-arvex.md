@@ -162,7 +162,7 @@ No DNS record is changed at go-live; the lock was the only gate. Check, in the C
 
 - [ ] Resume the uptime check on `https://{DOMAIN}/`.
 - [ ] Add `{DOMAIN}` in **Google Search Console** (verified owner) and submit `https://{DOMAIN}/sitemap.xml` and `https://{DOMAIN}/sitemaps/bn.xml`. Add the domain in Bing Webmaster if the owner uses it.
-- [ ] **GA4:** the measurement id is in Settings → Integrations; GA4 only loads on the production domain **after the visitor accepts cookies**: open the shop, accept, and see the visit in GA4's Realtime. Check the browser console for blocked scripts once.
+- [ ] **GA4:** the measurement id is in Settings → Integrations; GA4 only loads on the production domain **after the visitor accepts cookies**: open the shop, accept, and see the visit in GA4's Realtime. Check the browser console for blocked scripts once. Then set up the AI answers channel and explorations: [ga4-ai-channel.md](ga4-ai-channel.md).
 - [ ] Google Business Profile: website link points to `https://{DOMAIN}`.
 - [ ] Tell the owner and staff in writing: **the shop is live**. From now on all stock, price and content changes are made in the admin.
 - [ ] Update `docs/HANDOFF.md` and close the go-live note on #104 and #628 (only when every acceptance box is true).
