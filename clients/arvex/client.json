@@ -49,8 +49,8 @@
     "heroSlides": [
       {
         "category": "hard-disk-storage",
-        "image": "https://media.arvexit.com/banners/hero-hard-disks.webp?v=1",
-        "imageMobile": "https://media.arvexit.com/banners/hero-hard-disks-mobile.webp",
+        "image": "/brand/banners/hero-hard-disks.webp",
+        "imageMobile": "/brand/banners/hero-hard-disks-mobile.webp",
         "tab": { "en": "Hard disks", "bn": "হার্ডডিস্ক" },
         "eyebrow": { "en": "Storage", "bn": "স্টোরেজ" },
         "title": { "en": "Hard disks for every recorder", "bn": "প্রতিটি রেকর্ডারের জন্য হার্ডডিস্ক" },
@@ -66,8 +66,8 @@
       },
       {
         "category": "wifi-camera",
-        "image": "https://media.arvexit.com/banners/hero-wifi-cameras.webp",
-        "imageMobile": "https://media.arvexit.com/banners/hero-wifi-cameras-mobile.webp?v=1",
+        "image": "/brand/banners/hero-wifi-cameras.webp",
+        "imageMobile": "/brand/banners/hero-wifi-cameras-mobile.webp",
         "tab": { "en": "Wi-Fi cameras", "bn": "Wi-Fi ক্যামেরা" },
         "eyebrow": { "en": "Home security", "bn": "বাসার নিরাপত্তা" },
         "title": { "en": "Wi-Fi cameras for home", "bn": "বাসার জন্য Wi-Fi ক্যামেরা" },
@@ -81,8 +81,8 @@
       },
       {
         "category": "cctv-accessories",
-        "image": "https://media.arvexit.com/banners/hero-accessories.webp",
-        "imageMobile": "https://media.arvexit.com/banners/hero-accessories-mobile.webp",
+        "image": "/brand/banners/hero-accessories.webp",
+        "imageMobile": "/brand/banners/hero-accessories-mobile.webp",
         "tab": { "en": "Accessories", "bn": "অ্যাক্সেসরিজ" },
         "eyebrow": { "en": "CCTV accessories", "bn": "সিসিটিভি অ্যাক্সেসরিজ" },
         "title": { "en": "Everything to finish the job", "bn": "কাজ শেষ করতে যা যা লাগে" },
@@ -98,8 +98,8 @@
       },
       {
         "category": "poe-switch",
-        "image": "https://media.arvexit.com/banners/hero-poe-switches.webp",
-        "imageMobile": "https://media.arvexit.com/banners/hero-poe-switches-mobile.webp",
+        "image": "/brand/banners/hero-poe-switches.webp",
+        "imageMobile": "/brand/banners/hero-poe-switches-mobile.webp",
         "tab": { "en": "PoE switches", "bn": "PoE সুইচ" },
         "eyebrow": { "en": "Network", "bn": "নেটওয়ার্ক" },
         "title": { "en": "Power and data on one cable", "bn": "এক ক্যাবলে পাওয়ার ও ডেটা" },
@@ -117,14 +117,14 @@
     "heroBanners": [
       {
         "category": "ups-power",
-        "image": "https://media.arvexit.com/banners/side-ups-power.webp",
+        "image": "/brand/banners/side-ups-power.webp",
         "eyebrow": { "en": "Power", "bn": "পাওয়ার" },
         "title": { "en": "UPS & power supplies", "bn": "ইউপিএস ও পাওয়ার সাপ্লাই" },
         "cta": { "en": "Shop power", "bn": "পাওয়ার দেখুন" }
       },
       {
         "category": "poe-switch",
-        "image": "https://media.arvexit.com/banners/side-network.webp?v=1",
+        "image": "/brand/banners/side-network.webp",
         "eyebrow": { "en": "Network", "bn": "নেটওয়ার্ক" },
         "title": { "en": "PoE & network switches", "bn": "PoE ও নেটওয়ার্ক সুইচ" },
         "cta": { "en": "Shop switches", "bn": "সুইচ দেখুন" }
