@@ -237,7 +237,11 @@ jobs:
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
           PORT=3001 MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
             nohup pnpm --filter @technova/storefront start > storefront-meili.log 2>&1 &
-          for port in 3000 3001; do
+          # Port 3002: a second mock (9101) with 45 extra Wi-Fi cameras, for the hybrid Load more spec.
+          E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
+          PORT=3002 MEDUSA_BACKEND_URL=http://127.0.0.1:9101 \
+            nohup pnpm --filter @technova/storefront start > storefront-bulk.log 2>&1 &
+          for port in 3000 3001 3002; do
             for i in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/" && continue 2; sleep 1; done
             echo "storefront on $port did not start"; tail -50 storefront*.log; exit 1
           done
@@ -250,6 +254,12 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list
+
+      - name: e2e hybrid Load more (mock with extra products)
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3002
+          E2E_BULK: "1"
+        run: pnpm test:e2e load-more-hybrid
 
       - name: Report on failure
         if: failure()

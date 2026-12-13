@@ -127,6 +127,13 @@ export const region = {
   countries: [{ iso_2: "bd" }],
 };
 
+/**
+ * E2E_BULK=1 adds Wi-Fi cameras (i >= 38): with the 30 IP cameras, CCTV Camera has more than three
+ * pages of 20, for the hybrid Load more spec (load-more-hybrid.spec.ts). Off by default: other
+ * specs count products.
+ */
+const BULK = process.env.E2E_BULK ? 45 : 0;
+
 const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
 
 /**
@@ -137,11 +144,12 @@ const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
  * same kind of cable sold two ways: a variant by the metre (from 5 m in steps of 5 m) and a
  * 305 m coil sold as one piece.
  */
-export const products = Array.from({ length: 38 }, (_, i) => {
+export const products = Array.from({ length: 38 + BULK }, (_, i) => {
+  const bulk = i >= 38;
   const coil = i === 37;
   const cable = i === 36 || coil;
-  const nvr = i >= 30 && !cable;
-  const cat = cable ? "cable-connectors" : nvr ? "nvr" : "ip-camera";
+  const nvr = i >= 30 && !cable && !bulk;
+  const cat = cable ? "cable-connectors" : nvr ? "nvr" : bulk ? "wifi-camera" : "ip-camera";
   const brand = brands[i % brands.length]!;
   const model = coil
     ? "CAT6-305"

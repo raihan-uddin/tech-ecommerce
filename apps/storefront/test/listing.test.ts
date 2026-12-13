@@ -49,6 +49,7 @@ describe("parseListing (allowlisted keys and values only)", () => {
   it("reads page, sort, limit and the in-stock filter", () => {
     expect(parseListing({ page: "3", sort: "price_desc", limit: "40", in_stock: "1" })).toEqual({
       page: 3,
+      upto: 1,
       sort: "price_desc",
       limit: 40,
       inStock: true,

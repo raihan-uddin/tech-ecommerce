@@ -203,8 +203,9 @@ test("desktop: header card, one-row toolbar, breadcrumb icon and left-aligned pa
     Math.round((await toolbar.boundingBox())!.x),
   );
   const pagination = main.getByRole("navigation", { name: "Pagination" });
-  await expect(pagination.getByRole("link", { name: "Page 2" })).toHaveAttribute("href", /page=2/);
-  expect((await pagination.boundingBox())!.width).toBeLessThanOrEqual(1);
+  const page2 = pagination.getByRole("link", { name: "Page 2" });
+  await expect(page2).toHaveAttribute("href", /page=2/);
+  expect((await page2.boundingBox())!.width).toBeLessThanOrEqual(1);
 });
 
 test("desktop: the list view shows one product per row and keeps sort, page and canonical", async ({
@@ -649,23 +650,6 @@ test("desktop: category note chip per locale, Prices updated pill and price list
   await expect(page.getByTestId("category-note")).toHaveCount(0);
   await expect(page.getByTestId("prices-updated-pill")).toHaveCount(0);
   await expect(page.getByTestId("price-list-link")).toHaveCount(0);
-});
-
-test("load more appends without a reload, updates the URL and the Showing count", async ({
-  page,
-}) => {
-  await page.goto("/cctv-camera/ip-camera");
-  const button = page.getByTestId("load-more");
-  test.skip(!(await button.isVisible()), "the mock listing fits on one page");
-  const cards = page.getByTestId("product-grid").locator(":scope > li");
-  const before = await cards.count();
-  await page.evaluate(() => ((window as unknown as { __kept: boolean }).__kept = true));
-  await button.click();
-  await expect.poll(() => cards.count()).toBeGreaterThan(before);
-  // Same document (no reload), and the URL says where we are.
-  expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
-  await expect(page).toHaveURL(/[?&](page|limit)=/);
-  await expect(page.getByTestId("load-more-showing")).toHaveText(/^Showing \d+ of \d+$/);
 });
 
 test("desktop: ticking a brand keeps the scroll position and the sidebar state", async ({

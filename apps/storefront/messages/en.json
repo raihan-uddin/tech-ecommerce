@@ -281,6 +281,8 @@
     "next": "Next page",
     "loadMore": "Load more",
     "loadMoreShowing": "Showing {shown} of {total}",
+    "loadMoreRetry": "Try again",
+    "loadMoreLoaded": "Loaded {n} more products",
     "loadMoreBusy": "Loading more",
     "loadMoreError": "Could not load more products. Please try again.",
     "page": "Page",

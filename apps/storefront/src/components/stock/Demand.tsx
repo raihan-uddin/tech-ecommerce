@@ -387,14 +387,23 @@ export function OutOfStockPanel({
         : request
           ? t("outTextRequest")
           : null;
-  const showNotify = () => {
-    setNotifyOpen(true);
-    // After render: bring the form into view and focus its first field.
-    requestAnimationFrame(() => {
-      formRegion.current?.scrollIntoView({ block: "center" });
-      formRegion.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
-    });
+  const focusForm = () => {
+    formRegion.current?.scrollIntoView({ block: "center" });
+    formRegion.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
   };
+  const focusWhenOpen = useRef(false);
+  const showNotify = () => {
+    if (notifyOpen) return focusForm();
+    focusWhenOpen.current = true;
+    setNotifyOpen(true);
+  };
+  // After the form is rendered (a frame callback can run before React commits it).
+  useEffect(() => {
+    if (notifyOpen && focusWhenOpen.current) {
+      focusWhenOpen.current = false;
+      focusForm();
+    }
+  }, [notifyOpen]);
   // A product card's Notify me link (issue 1015) lands here with `#notify`: open the form.
   useEffect(() => {
     if (notify && window.location.hash === "#notify") showNotify();

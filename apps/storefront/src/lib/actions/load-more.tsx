@@ -19,6 +19,8 @@ export interface LoadMoreResult {
   page: number;
   limit: ListingState["limit"];
   total: number;
+  /** Products on this page. */
+  count: number;
   showing: string;
   grid: ReactNode;
 }
@@ -42,6 +44,7 @@ function accepted(input: LoadMoreRequest): input is LoadMoreRequest {
   if (!state || !SORTS.includes(state.sort) || !VIEWS.includes(state.view)) return false;
   if (!LIMITS.includes(state.limit)) return false;
   if (!Number.isInteger(state.page) || state.page < 1 || state.page > 500) return false;
+  if (!Number.isInteger(state.upto) || state.upto < 1 || state.upto > 10) return false;
   if (typeof state.inStock !== "boolean") return false;
   if (input.brand !== undefined && !/^[a-z0-9-]{1,80}$/.test(input.brand)) return false;
   return true;
@@ -66,7 +69,7 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
     const listing = await listCategory({
       handle: record.handle,
       categoryIds: descendantIds(categories, record.id),
-      state: input.state,
+      state: { ...input.state, upto: 1 },
       filters,
       attrKeys: definitions.map((d) => d.key),
       numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
@@ -83,6 +86,7 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
       page: input.state.page,
       limit: input.state.limit,
       total: listing.total,
+      count: listing.items.length,
       showing: tCategory("showing", {
         from: formatNumber(listing.from),
         to: formatNumber(to),
