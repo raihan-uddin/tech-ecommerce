@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useActionState, useId } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
 import { CONTACT_LIMITS, type ContactError } from "../../lib/contact.ts";
+import { Turnstile } from "../Turnstile.tsx";
 
 // Contact page form (#248, Figma F-42 252:58318, single column on phones). Sends one message to
 // the shop's staff by email through POST /store/contact (server action, rate-limited per IP,
@@ -14,6 +15,7 @@ const IDLE: ContactState = { status: "idle" };
 
 export function ContactForm({ hotline }: { hotline?: string }) {
   const t = useTranslations("contact");
+  const tBot = useTranslations("turnstile");
   const locale = useLocale();
   const messageId = useId();
   const [state, action, pending] = useActionState(sendContact, IDLE);
@@ -138,7 +140,13 @@ export function ContactForm({ hotline }: { hotline?: string }) {
           {t("limited")}
         </Alert>
       ) : null}
+      {state.status === "bot" ? (
+        <Alert variant="error" live>
+          {tBot("failed")}
+        </Alert>
+      ) : null}
       <div>
+        <Turnstile reset={state} />
         <Button type="submit" size="lg" loading={pending}>
           {t("submit")}
         </Button>
