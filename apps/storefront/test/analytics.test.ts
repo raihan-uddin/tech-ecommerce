@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addedItem,
+  authEventValue,
   cartParams,
   categoryParams,
   itemFromCard,
@@ -8,6 +9,7 @@ import {
   lineChangeEvent,
   LIST_MAX,
   localeFreePath,
+  parseAuthEvent,
   purchaseOnceKey,
   purchaseParams,
   searchEventParams,
@@ -213,6 +215,22 @@ describe("search", () => {
     expect(searchEventParams(undefined)).toBeNull();
     // Model numbers with a few digits are fine.
     expect(searchEventParams("DS-2CD1023G2-LIU")).not.toBeNull();
+  });
+});
+
+describe("sign_up / login marker", () => {
+  it("round-trips the event and method; anything else is ignored", () => {
+    expect(parseAuthEvent(authEventValue("sign_up", "google"))).toEqual({
+      name: "sign_up",
+      params: { method: "google" },
+    });
+    expect(parseAuthEvent("login.password")).toEqual({
+      name: "login",
+      params: { method: "password" },
+    });
+    expect(parseAuthEvent("login.facebook")).toBeNull();
+    expect(parseAuthEvent("purchase.password")).toBeNull();
+    expect(parseAuthEvent(undefined)).toBeNull();
   });
 });
 

@@ -266,3 +266,21 @@ export function lineChangeEvent(
     params: itemsParams([itemFromLine(line, Math.abs(diff))]),
   };
 }
+
+/**
+ * sign_up / login (issue 552). Both finish with a server redirect, so the page that sent the form
+ * never sees the success: the server sets this short-lived cookie (no customer data, only the
+ * event and how) and the next page sends the event and deletes it (components/analytics/TrackAuth).
+ */
+export const AUTH_EVENT_COOKIE = "tn_ga_auth";
+export type AuthEventName = "login" | "sign_up";
+export type AuthMethod = "password" | "google";
+
+export const authEventValue = (name: AuthEventName, method: AuthMethod) => `${name}.${method}`;
+
+export function parseAuthEvent(
+  raw: string | undefined | null,
+): { name: AuthEventName; params: { method: AuthMethod } } | null {
+  const m = /^(login|sign_up)\.(password|google)$/.exec(raw ?? "");
+  return m ? { name: m[1] as AuthEventName, params: { method: m[2] as AuthMethod } } : null;
+}

@@ -18,6 +18,7 @@ import {
 } from "../../lib/consent.ts";
 import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { flushTracked, stopTracking } from "../analytics/track.ts";
+import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { site } from "../../lib/site.ts";
@@ -150,6 +151,7 @@ export function Consent({
 
   return (
     <>
+      <TrackAuth />
       {shouldLoadGa(measurementId, current, host, site.domains) ? (
         <GoogleAnalytics id={measurementId} />
       ) : null}
