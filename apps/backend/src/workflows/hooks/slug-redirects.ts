@@ -300,7 +300,8 @@ updateProductCategoriesWorkflow.hooks.categoriesUpdated(
     const existingRedirects = (await ctx.container
       .resolve<RedirectModuleService>(REDIRECT_MODULE)
       .listRedirects(
-        {},
+        // 301 rules only: a "gone" (410) rule has no target to carry along.
+        { type: "301" },
         { select: ["id", "from_path", "to_path"], take: MAX_REDIRECTS + 1 },
       )) as RedirectRow[];
 

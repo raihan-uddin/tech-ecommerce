@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
-import { getRedirectRules, redirectLocation } from "./lib/redirects.ts";
+import { gonePageHtml } from "./lib/gone-page.ts";
+import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
@@ -29,6 +30,22 @@ async function redirectFromList(request: NextRequest): Promise<NextResponse | nu
   return NextResponse.redirect(url, 301);
 }
 
+/** A real 410 for a path the admin marked gone (issue 517): checked before the 301 rules. */
+async function goneFromList(request: NextRequest): Promise<NextResponse | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const { pathname } = request.nextUrl;
+  if (!isGone(await getGonePaths(), pathname, routing.locales, routing.defaultLocale)) return null;
+  return new NextResponse(request.method === "HEAD" ? null : gonePageHtml(pathname, site.name), {
+    status: 410,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "x-robots-tag": "noindex, nofollow",
+      // Short, so removing the rule in admin takes effect soon (the rules list lives a minute).
+      "cache-control": "public, max-age=60",
+    },
+  });
+}
+
 export default async function proxy(request: NextRequest) {
   const production = isProductionHost(request.headers.get("host"), site.domains);
   const key = production && indexNowKeyFile(request.nextUrl.pathname, process.env.INDEXNOW_KEY);
@@ -37,6 +54,7 @@ export default async function proxy(request: NextRequest) {
   }
   const plain = NO_LOCALE.test(request.nextUrl.pathname);
   const response =
+    (plain ? null : await goneFromList(request)) ??
     (plain ? null : await redirectFromList(request)) ??
     (plain ? NextResponse.next() : intl(request));
   // Staging and previews must never be indexed (robots.txt also disallows them) until the
