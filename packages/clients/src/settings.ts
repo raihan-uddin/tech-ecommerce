@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
 
 /**
@@ -376,6 +377,15 @@ export function defaultSeo(): SeoSettings {
   };
 }
 
+/** robots.txt (SEO Center, issue 520): the crawlers the shop blocks; [] = every crawler allowed. */
+export const robotsSettingsSchema = z.strictObject({
+  blocked: z
+    .array(z.enum(CRAWLER_IDS))
+    .max(CRAWLER_IDS.length)
+    .transform((ids) => [...new Set(ids)]),
+});
+export type RobotsSettings = z.output<typeof robotsSettingsSchema>;
+
 export const SETTINGS_SCHEMAS = {
   business: businessSettingsSchema,
   stock: stockSettingsSchema,
@@ -388,6 +398,7 @@ export const SETTINGS_SCHEMAS = {
   theme: themeSettingsSchema,
   payments: paymentsSettingsSchema,
   seo: seoSettingsSchema,
+  robots: robotsSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -468,6 +479,7 @@ export function defaultSettings(client: Client): ShopSettings {
     theme: defaultTheme(client),
     payments: defaultPayments(),
     seo: defaultSeo(),
+    robots: { blocked: [] },
   };
 }
 
