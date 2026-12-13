@@ -37,6 +37,11 @@ export type SearchDocument = {
   in_stock: boolean;
   /** 0 in stock, 1 low, 2 out: sorts out of stock last. */
   stock_rank: number;
+  /**
+   * What a shopper can act on, after stock: 0 = a photo and a price, +1 without a photo, +1
+   * without a price (call for price or unpriced). Breaks ties in relevance (search).
+   */
+  quality_rank: number;
   seo_noindex: boolean;
   /**
    * The variant whose price the card shows is sold by the metre (issue 840: the variant's
@@ -331,6 +336,8 @@ export async function buildSearchDocuments(
       stock_state: s,
       in_stock: s !== "out",
       stock_rank: STOCK_RANK[s],
+      quality_rank:
+        (needsPhoto(meta) || !p.thumbnail ? 1 : 0) + (callForPrice || price === null ? 1 : 0),
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",
       per_metre: unit.soldBy === "metre",
       min_quantity: quantity.min,
