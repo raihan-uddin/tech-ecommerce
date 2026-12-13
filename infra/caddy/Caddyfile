@@ -112,7 +112,16 @@ http://{$DOMAIN}:8080 {
 	# Maintenance page (#268, docs/runbooks/maintenance.md): MAINTENANCE=on in the env file, then
 	# `up -d caddy`. The shop hosts answer 503 with a static page; api., admin. and cms. keep
 	# working, so staff can still use the admin.
-	@maintenance expression `"{$MAINTENANCE:off}" == "on"`
+	# Staff bypass: with MAINTENANCE_BYPASS set (a random hex secret from the env file, never in git),
+	# opening /_staff/<secret> sets an 8-hour HttpOnly cookie and redirects to /; a request that
+	# carries that cookie reaches the storefront. An empty secret switches the bypass off.
+	@bypass_set expression `"{$MAINTENANCE:off}" == "on" && "{$MAINTENANCE_BYPASS:}" != "" && {path} == "/_staff/{$MAINTENANCE_BYPASS:}"`
+	handle @bypass_set {
+		header Set-Cookie "maint_bypass={$MAINTENANCE_BYPASS:}; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Lax"
+		header Cache-Control no-store
+		redir * / 302
+	}
+	@maintenance expression `"{$MAINTENANCE:off}" == "on" && ("{$MAINTENANCE_BYPASS:}" == "" || {http.request.cookie.maint_bypass} != "{$MAINTENANCE_BYPASS:}")`
 	handle @maintenance {
 		root * /etc/caddy
 		rewrite * /maintenance.html

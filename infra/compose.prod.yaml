@@ -219,6 +219,8 @@ services:
       DOMAIN: ${DOMAIN:?}
       # "on" = the shop hosts show the maintenance page (docs/runbooks/maintenance.md).
       MAINTENANCE: ${MAINTENANCE:-off}
+      # Optional staff bypass for the page above: a hex secret (docs/runbooks/maintenance.md).
+      MAINTENANCE_BYPASS: ${MAINTENANCE_BYPASS:-}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/maintenance.html:/etc/caddy/maintenance.html:ro
