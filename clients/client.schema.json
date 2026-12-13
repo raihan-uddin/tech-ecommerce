@@ -25,6 +25,10 @@
         "minLength": 1
       }
     },
+    "monitoring": {
+      "default": false,
+      "type": "boolean"
+    },
     "locales": {
       "default": [
         "en",

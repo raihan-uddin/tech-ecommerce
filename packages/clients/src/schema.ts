@@ -40,6 +40,8 @@ export const clientSchema = z.strictObject({
   displayName: z.string().min(1),
   legalName: z.string().min(1),
   domains: z.array(z.string().min(1)).min(1),
+  /** True once the installation is live: the uptime workflow (`uptime.yml`) checks `domains[0]`. */
+  monitoring: z.boolean().default(false),
   locales: z
     .array(z.enum(["en", "bn"]))
     .min(1)
