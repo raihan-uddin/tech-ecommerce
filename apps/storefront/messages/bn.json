@@ -129,7 +129,10 @@
     "darkMode": "ডার্ক মোড",
     "wishlist": "উইশলিস্ট",
     "wishlistCountOne": "উইশলিস্ট, {n}টি পণ্য",
-    "wishlistCountMany": "উইশলিস্ট, {n}টি পণ্য"
+    "wishlistCountMany": "উইশলিস্ট, {n}টি পণ্য",
+    "compare": "তুলনা",
+    "compareCountOne": "তুলনা, {n}টি পণ্য",
+    "compareCountMany": "তুলনা, {n}টি পণ্য"
   },
   "footer": {
     "customerCare": "গ্রাহক সেবা",
@@ -222,7 +225,9 @@
     "wishlistFull": "উইশলিস্ট ভরে গেছে। এটি রাখতে একটি পণ্য সরান।",
     "wishlistError": "উইশলিস্ট বদলানো যায়নি। আবার চেষ্টা করুন।",
     "wishlistPriceDrop": "দাম ↓ {percent}%",
-    "wishlistSaveFor": "{title} উইশলিস্টে রাখুন"
+    "wishlistSaveFor": "{title} উইশলিস্টে রাখুন",
+    "compareAdd": "তুলনায় যোগ করুন",
+    "compareFor": "{title} তুলনা করুন"
   },
   "brand": {
     "title": "বাংলাদেশে {brand}-এর দাম",
@@ -1218,5 +1223,34 @@
     "indoor_outdoor": "ইনডোর / আউটডোর",
     "colour_at_night": "কালার নাইট ভিশন",
     "storage": "স্টোরেজ"
+  },
+  "compare": {
+    "title": "পণ্য তুলনা",
+    "intro": "পাশাপাশি সর্বোচ্চ {max}টি পণ্য তুলনা করুন",
+    "selected": "{count, plural, one {{n}টি পণ্য বাছাই করা} other {{n}টি পণ্য বাছাই করা}}",
+    "differencesOnly": "শুধু পার্থক্য হাইলাইট করুন",
+    "print": "প্রিন্ট",
+    "clearAll": "সব মুছুন",
+    "addProduct": "পণ্য যোগ করুন",
+    "addHint": "খুঁজুন বা ব্রাউজ করুন",
+    "searchPlaceholder": "পণ্য যোগ করুন…",
+    "searchLabel": "যোগ করতে পণ্য খুঁজুন",
+    "noMatches": "কোনো পণ্য পাওয়া যায়নি",
+    "remove": "{title} তুলনা থেকে সরান",
+    "rating": "রেটিং",
+    "reviewsCount": "{average} ({n})",
+    "noRating": "এখনও রিভিউ নেই",
+    "availability": "স্টক",
+    "brand": "ব্র্যান্ড",
+    "warranty": "ওয়ারেন্টি",
+    "price": "দাম",
+    "notStated": "উল্লেখ নেই",
+    "legend": "হাইলাইট করা সারিতে পণ্যগুলোর পার্থক্য দেখানো হয়েছে",
+    "emptyTitle": "এখনও তুলনার কিছু নেই",
+    "emptyText": "পণ্যের কার্ড বা পণ্যের পাতায় “তুলনা” চাপলে সর্বোচ্চ {max}টি পণ্য এখানে যোগ হবে।",
+    "full": "সর্বোচ্চ {max}টি পণ্য তুলনা করা যায়। আরেকটি যোগ করতে একটি সরান।",
+    "added": "তুলনায় যোগ হয়েছে",
+    "view": "তুলনা দেখুন",
+    "error": "তুলনা বদলানো যায়নি। আবার চেষ্টা করুন।"
   }
 }

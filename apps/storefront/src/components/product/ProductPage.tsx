@@ -82,6 +82,8 @@ import {
 } from "./reviews/Reviews.tsx";
 import { Share } from "./Share.tsx";
 import { WishlistButton } from "../wishlist/WishlistButton.tsx";
+import { CompareButton } from "../compare/CompareButton.tsx";
+import { COMPARE_MAX } from "../../lib/compare.ts";
 import { SimilarSideList } from "./SimilarSideList.tsx";
 import { STAGE } from "./stage.ts";
 import { StickyAnchor, type StickyProduct } from "./StickyBuyBar.tsx";
@@ -254,6 +256,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     ) : null;
   const bulk = bulkTable(quantityPrices);
   const tReviews = await getTranslations({ locale, namespace: "reviews" });
+  const tCompare = await getTranslations({ locale, namespace: "compare" });
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -983,6 +986,19 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             t("priceDropAlert"),
             true,
           )}
+          {/* Add to Compare (issue 193). */}
+          <CompareButton
+            productId={p.id}
+            variant="link"
+            comparePrefix={href(routes.compare, locale)}
+            labels={{
+              toggle: tProduct("compareFor", { title: p.title }),
+              text: tProduct("compareAdd"),
+              full: tCompare("full", { max: String(COMPARE_MAX) }),
+              added: tCompare("added"),
+              view: tCompare("view"),
+            }}
+          />
           {/* 198:3457: Add to Wishlist (issue 196), for the variant on show. */}
           {p.variantId ? (
             <WishlistButton

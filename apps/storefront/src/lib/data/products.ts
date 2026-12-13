@@ -284,6 +284,23 @@ export async function listPricedCategoryIds(): Promise<string[]> {
   }
 }
 
+/**
+ * Published products by id with the product page fields (specs, brand, stock), in the order
+ * asked: the compare page (issue 193). Unknown ids are left out.
+ */
+export async function getDetailProductsByIds(
+  ids: readonly string[],
+): Promise<ProductDetailRecord[]> {
+  if (!ids.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<{ products: ProductDetailRecord[] }>("/store/products", {
+    query: { id: [...ids], fields: DETAIL_FIELDS, region_id: region.id, limit: ids.length },
+    noStore: true,
+  });
+  const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
+  return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
+}
+
 /** One product by handle with the product page fields, or null (caller calls notFound()). */
 export async function getProduct(handle: string): Promise<ProductDetailRecord | null> {
   const region = await getRegion();

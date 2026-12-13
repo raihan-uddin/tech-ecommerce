@@ -129,7 +129,10 @@
     "darkMode": "Dark mode",
     "wishlist": "Wishlist",
     "wishlistCountOne": "Wishlist, {n} item",
-    "wishlistCountMany": "Wishlist, {n} items"
+    "wishlistCountMany": "Wishlist, {n} items",
+    "compare": "Compare",
+    "compareCountOne": "Compare, {n} product",
+    "compareCountMany": "Compare, {n} products"
   },
   "footer": {
     "customerCare": "Customer Care",
@@ -222,7 +225,9 @@
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not update your wishlist. Try again.",
     "wishlistPriceDrop": "Price ↓ {percent}%",
-    "wishlistSaveFor": "Save {title} to wishlist"
+    "wishlistSaveFor": "Save {title} to wishlist",
+    "compareAdd": "Add to Compare",
+    "compareFor": "Compare {title}"
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
@@ -1218,5 +1223,34 @@
     "indoor_outdoor": "Indoor / outdoor",
     "colour_at_night": "Colour at night",
     "storage": "Storage"
+  },
+  "compare": {
+    "title": "Product Comparison",
+    "intro": "Compare up to {max} products side by side",
+    "selected": "{count, plural, one {{n} product selected} other {{n} products selected}}",
+    "differencesOnly": "Highlight differences only",
+    "print": "Print",
+    "clearAll": "Clear all",
+    "addProduct": "Add a product",
+    "addHint": "Search or browse",
+    "searchPlaceholder": "Add product…",
+    "searchLabel": "Search for a product to add",
+    "noMatches": "No products found",
+    "remove": "Remove {title} from comparison",
+    "rating": "Rating",
+    "reviewsCount": "{average} ({n})",
+    "noRating": "No reviews yet",
+    "availability": "Availability",
+    "brand": "Brand",
+    "warranty": "Warranty",
+    "price": "Price",
+    "notStated": "Not stated",
+    "legend": "Highlighted rows show differences between products",
+    "emptyTitle": "Nothing to compare yet",
+    "emptyText": "Use Compare on a product card or product page to add up to {max} products.",
+    "full": "You can compare up to {max} products. Remove one to add another.",
+    "added": "Added to compare",
+    "view": "View comparison",
+    "error": "Could not update the comparison. Try again."
   }
 }

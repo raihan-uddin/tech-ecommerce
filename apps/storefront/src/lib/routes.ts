@@ -11,6 +11,8 @@ export const routes = {
   home: "/",
   search: "/search",
   cart: "/cart",
+  /** Compare tool (issue 193): noindex, the products in `?ids=`. */
+  compare: "/compare",
   checkout: "/checkout",
   /** Where a payment gateway sends the shopper back to (#210); the backend builds the same path. */
   paymentReturn: "/checkout/payment/return",
