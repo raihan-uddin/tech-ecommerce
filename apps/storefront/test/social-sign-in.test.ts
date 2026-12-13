@@ -9,6 +9,7 @@ const setCookies = new Map<string, string>();
 vi.mock("next/headers", () => ({
   headers: async () => incoming.headers,
   cookies: async () => ({
+    has: (name: string) => incoming.cookies.has(name),
     get: (name: string) =>
       incoming.cookies.has(name) ? { name, value: incoming.cookies.get(name) } : undefined,
     set: (name: string, value: string) => setCookies.set(name, value),
@@ -86,6 +87,7 @@ describe("readPending / where to go", () => {
       provider: "google",
       state: "s",
       next: "/",
+      mode: "sign-in",
     });
     expect(readPending("not json")).toBeNull();
   });
@@ -106,6 +108,7 @@ describe("startGoogle", () => {
       provider: "google",
       state: STATE,
       next: "/bn/cart",
+      mode: "sign-in",
     });
     expect(calls[0]).toMatchObject({ method: "GET", url: "/auth/customer/google" });
     expect(calls[0]!.headers["x-forwarded-for"]).toBe("203.0.113.9");
@@ -213,5 +216,81 @@ describe("Facebook", () => {
       "/account/login?social=failed&via=facebook&next=%2Fcart",
     );
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("an email already on an account (issue 920: never linked by email)", () => {
+  it("back to sign-in with the 'sign in, then connect from Profile' message, no session", async () => {
+    incoming.cookies.set("tn_social", pending("/cart"));
+    answers["/store/customers/google"] = [409, { code: "email_in_use" }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/account/login?social=in_use&via=google&next=%2Fcart",
+    );
+    expect(setCookies.has("tn_auth")).toBe(false);
+  });
+});
+
+describe("Connect Google from Profile", () => {
+  const connecting = (next = "/account/profile") =>
+    JSON.stringify({ provider: "google", state: STATE, next, mode: "connect" });
+
+  it("needs a signed-in customer", async () => {
+    expect(await startSocial("google", "/account/profile", "connect")).toBe(
+      "/account/login?social=failed&via=google&next=%2Faccount%2Fprofile",
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("start keeps the connect mode", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    expect(await startSocial("google", "/account/profile", "connect")).toBe(GOOGLE);
+    expect(JSON.parse(setCookies.get("tn_social")!)).toMatchObject({ mode: "connect" });
+  });
+
+  it("finish: the code goes to the connect route with the customer's session; no new session", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set("tn_social", connecting());
+    answers["/store/customers/me/google/connect"] = [200, { connected: true }];
+    const to = await finishGoogle(callback({ code: "c", state: STATE }));
+    expect(calls.map((c) => c.url)).toEqual(["/store/customers/me/google/connect"]);
+    expect(calls[0]!.headers.authorization).toBe("Bearer session-token");
+    expect(setCookies.has("tn_auth")).toBe(false);
+    expect(to).toBe("/account/profile?google=connected");
+  });
+
+  it("a Google account that belongs to another customer is refused", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set("tn_social", connecting("/bn/account/profile"));
+    answers["/store/customers/me/google/connect"] = [409, { code: "linked_elsewhere" }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/bn/account/profile?google=linked_elsewhere",
+    );
+  });
+
+  it("cancelled at Google goes back to Profile", async () => {
+    incoming.cookies.set("tn_social", connecting());
+    expect(await finishGoogle(callback({ error: "access_denied" }))).toBe(
+      "/account/profile?google=cancelled",
+    );
+  });
+});
+
+describe("Connect Facebook from Profile", () => {
+  it("the code goes to the Facebook connect route; the result names Facebook", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set(
+      "tn_social",
+      JSON.stringify({
+        provider: "facebook",
+        state: STATE,
+        next: "/account/profile",
+        mode: "connect",
+      }),
+    );
+    answers["/store/customers/me/facebook/connect"] = [200, { connected: true }];
+    expect(await finishSocial("facebook", callback({ code: "c", state: STATE }))).toBe(
+      "/account/profile?facebook=connected",
+    );
+    expect(calls.map((c) => c.url)).toEqual(["/store/customers/me/facebook/connect"]);
   });
 });

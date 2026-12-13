@@ -5,6 +5,8 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import FacebookAuthService from "../../src/modules/auth-facebook/service";
+import GoogleAuthService from "../../src/modules/auth-google/service";
 import { loadAllClients } from "../helpers/clients";
 
 jest.setTimeout(180 * 1000);
@@ -153,32 +155,150 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(entries)).not.toContain("karim@example.test");
       });
 
-      it("links to the existing account with the same email: no duplicate", async () => {
+      it("an email already on an account: refused, never linked or duplicated", async () => {
         const existing = await phonepassCustomer("01712345678", "rahim@example.test");
-        const res = await finish(await googleToken("rahim@example.test"));
-        expect(res.status).toBe(200);
-        expect(res.data).toEqual({
-          customer_id: existing.id,
-          result: "linked",
-          has_phone: true,
-          has_email: true,
-        });
+        const token = await googleToken("rahim@example.test");
+        const res = await finish(token);
+        expect(res.status).toBe(409);
+        expect(res.data.code).toBe("email_in_use");
 
         const all = await getContainer()
           .resolve(Modules.CUSTOMER)
           .listCustomers({ email: "rahim@example.test", has_account: true });
-        expect(all).toHaveLength(1);
-        expect((await auditActions(existing.id)).map((e) => e.action)).toContain(
-          "customer.google_linked",
+        expect(all.map((c) => c.id)).toEqual([existing.id]);
+        // The Google login stays unlinked: no session for that account.
+        const refreshed = await api.post(
+          "/auth/token/refresh",
+          {},
+          { headers: bearer(token), ...ok },
         );
+        const me = await api.get("/store/customers/me", {
+          headers: { ...store, ...bearer(refreshed.data.token ?? token) },
+          ...ok,
+        });
+        expect(me.status).toBe(401);
+      });
 
-        // The phonepass login still works.
-        const login = await api.post(
-          "/auth/customer/phonepass",
-          { identifier: "01712345678", password: "camera-1234" },
-          ok,
-        );
-        expect(login.status).toBe(200);
+      describe("Profile: connect and disconnect Google", () => {
+        const Base = Object.getPrototypeOf(GoogleAuthService.prototype) as object;
+
+        /** Google's answer to a callback, as the provider sees it after checking the ID token. */
+        async function googleAnswers(email: string) {
+          const subject = `google-sub-${++sub}`;
+          await getContainer()
+            .resolve(Modules.AUTH)
+            .createAuthIdentities([
+              {
+                provider_identities: [
+                  { provider: "google", entity_id: subject, user_metadata: {} },
+                ],
+              },
+            ]);
+          jest.spyOn(Base as never, "validateCallback" as never).mockResolvedValue({
+            success: true,
+            authIdentity: { id: "ignored" },
+            providerData: { claims: { sub: subject, email, email_verified: true } },
+          } as never);
+          return subject;
+        }
+        afterEach(() => jest.restoreAllMocks());
+
+        async function signedIn(phone: string, email: string) {
+          const customer = await phonepassCustomer(phone, email);
+          const login = await api.post(
+            "/auth/customer/phonepass",
+            { identifier: phone, password: "camera-1234" },
+            ok,
+          );
+          return { customer, headers: { ...store, ...bearer(login.data.token) } };
+        }
+        const connect = (headers: Record<string, string>) =>
+          api.post(
+            "/store/customers/me/google/connect",
+            { code: "c", state: "s" },
+            { headers, ...ok },
+          );
+        const logins = async (headers: Record<string, string>) =>
+          (await api.get("/store/customers/me/logins", { headers, ...ok })).data.logins;
+
+        it("connects Google to the signed-in account", async () => {
+          const { customer, headers } = await signedIn("01712345678", "rahim@example.test");
+          expect(await logins(headers)).toEqual({ password: true, google: false, facebook: false });
+          await googleAnswers("rahim@example.test");
+          const res = await connect(headers);
+          expect(`${res.status} ${JSON.stringify(res.data)}`).toMatch(/^200 /);
+          expect(await logins(headers)).toEqual({ password: true, google: true, facebook: false });
+          expect((await auditActions(customer.id)).map((e) => e.action)).toContain(
+            "customer.google_connected",
+          );
+        });
+
+        it("a Google login that belongs to another customer is refused", async () => {
+          const created = await finish(await googleToken("karim@example.test"));
+          expect(created.data.result).toBe("created");
+          const { headers } = await signedIn("01812345678", "other@example.test");
+          // Google answers with Karim's (already linked) login.
+          const [karimLogin] = await getContainer()
+            .resolve(Modules.AUTH)
+            .listProviderIdentities(
+              { provider: "google" },
+              { select: ["entity_id", "auth_identity_id"] },
+            )
+            .then((all) => all.filter((p) => p.entity_id === `google-sub-${sub}`));
+          jest.spyOn(Base as never, "validateCallback" as never).mockResolvedValue({
+            success: true,
+            authIdentity: { id: karimLogin!.auth_identity_id },
+            providerData: {
+              claims: {
+                sub: karimLogin!.entity_id,
+                email: "karim@example.test",
+                email_verified: true,
+              },
+            },
+          } as never);
+          const res = await connect(headers);
+          expect(res.status).toBe(409);
+          expect(res.data.code).toBe("linked_elsewhere");
+          expect(await logins(headers)).toEqual({ password: true, google: false, facebook: false });
+        });
+
+        it("a refused Google answer connects nothing", async () => {
+          const { headers } = await signedIn("01912345678", "x@example.test");
+          jest
+            .spyOn(Base as never, "validateCallback" as never)
+            .mockResolvedValue({ success: false, error: "No state provided" } as never);
+          expect((await connect(headers)).status).toBe(401);
+        });
+
+        it("disconnect: allowed while a password remains, refused for the last way in", async () => {
+          const { headers } = await signedIn("01612345678", "d@example.test");
+          await googleAnswers("d@example.test");
+          await connect(headers);
+          const del = await api.delete("/store/customers/me/google", { headers, ...ok });
+          expect(del.status).toBe(200);
+          expect(await logins(headers)).toEqual({ password: true, google: false, facebook: false });
+
+          // An account made with Google has no password: Google is its only way in.
+          const token = await googleToken("only@example.test");
+          await finish(token);
+          const refreshed = await api.post(
+            "/auth/token/refresh",
+            {},
+            { headers: bearer(token), ...ok },
+          );
+          const googleOnly = { ...store, ...bearer(refreshed.data.token) };
+          const last = await api.delete("/store/customers/me/google", {
+            headers: googleOnly,
+            ...ok,
+          });
+          expect(last.status).toBe(409);
+          expect(last.data.code).toBe("last_login");
+          expect(await logins(googleOnly)).toEqual({
+            password: false,
+            google: true,
+            facebook: false,
+          });
+        });
       });
 
       it("never trusts an unverified email: no account is created or linked", async () => {
@@ -311,7 +431,7 @@ medusaIntegrationTestRunner({
         return created.data.customer as { id: string };
       }
 
-      it("with an email: links to the account that has it", async () => {
+      it("with an email already on an account: refused, never joined", async () => {
         const existing = await phonepassCustomer("01712345678", "rahim@example.test");
         const { token } = await facebookLogin({
           email: "rahim@example.test",
@@ -319,12 +439,110 @@ medusaIntegrationTestRunner({
           given_name: "Rahim",
         });
         const res = await finish(token);
-        expect(res.data).toEqual({
-          customer_id: existing.id,
-          result: "linked",
-          has_phone: true,
-          has_email: true,
-        });
+        expect(res.status).toBe(409);
+        expect(res.data.code).toBe("email_in_use");
+        const all = await getContainer()
+          .resolve(Modules.CUSTOMER)
+          .listCustomers({ email: "rahim@example.test", has_account: true });
+        expect(all.map((c) => c.id)).toEqual([existing.id]);
+      });
+
+      it("connect from Profile; disconnect only while another login remains", async () => {
+        const { token } = await facebookLogin({ given_name: "Shuvo" });
+        // A Facebook-made account (no password): connect Google is not needed here; check that
+        // its only login cannot be disconnected.
+        const made = await finish(token);
+        expect(made.data.result).toBe("created");
+        const refreshed = await api.post(
+          "/auth/token/refresh",
+          {},
+          { headers: bearer(token), ...ok },
+        );
+        const fbOnly = { ...store, ...bearer(refreshed.data.token) };
+        const last = await api.delete("/store/customers/me/facebook", { headers: fbOnly, ...ok });
+        expect(last.data.code).toBe("last_login");
+
+        // A password account connects Facebook from Profile.
+        await phonepassCustomer("01512345678", "p@example.test");
+        const login = await api.post(
+          "/auth/customer/phonepass",
+          { identifier: "01512345678", password: "camera-1234" },
+          ok,
+        );
+        const headers = { ...store, ...bearer(login.data.token) };
+        const entityId = String(++fbId);
+        await getContainer()
+          .resolve(Modules.AUTH)
+          .createAuthIdentities([
+            {
+              provider_identities: [
+                { provider: "facebook", entity_id: entityId, user_metadata: {} },
+              ],
+            },
+          ]);
+        const [identity] = await getContainer()
+          .resolve(Modules.AUTH)
+          .listProviderIdentities(
+            { provider: "facebook", entity_id: entityId },
+            { select: ["auth_identity_id"] },
+          );
+        // Facebook answers with that login (read fresh, as the provider does on each callback).
+        jest
+          .spyOn(FacebookAuthService.prototype, "validateCallback")
+          .mockImplementation(async () => ({
+            success: true,
+            authIdentity: await getContainer()
+              .resolve(Modules.AUTH)
+              .retrieveAuthIdentity(identity!.auth_identity_id!),
+          }));
+        const res = await api.post(
+          "/store/customers/me/facebook/connect",
+          { code: "c", state: "s" },
+          { headers, ...ok },
+        );
+        expect(`${res.status} ${JSON.stringify(res.data)}`).toMatch(/^200 /);
+        const logins = async () =>
+          (await api.get("/store/customers/me/logins", { headers, ...ok })).data.logins;
+        expect(await logins()).toEqual({ password: true, google: false, facebook: true });
+
+        // The same Facebook login cannot be connected to the Facebook-only account above.
+        const other = await api.post(
+          "/store/customers/me/facebook/connect",
+          { code: "c", state: "s" },
+          { headers: fbOnly, ...ok },
+        );
+        expect(other.data.code).toBe("linked_elsewhere");
+
+        const del = await api.delete("/store/customers/me/facebook", { headers, ...ok });
+        expect(del.status).toBe(200);
+        expect(await logins()).toEqual({ password: true, google: false, facebook: false });
+        jest.restoreAllMocks();
+      });
+
+      it("disconnect: the other provider counts as another way in", async () => {
+        const { token } = await facebookLogin({ given_name: "Mitu" });
+        const made = await finish(token);
+        const auth = getContainer().resolve(Modules.AUTH);
+        // This Facebook-made account also has a Google login.
+        await auth.createAuthIdentities([
+          {
+            app_metadata: { customer_id: made.data.customer_id },
+            provider_identities: [
+              { provider: "google", entity_id: `g-${++fbId}`, user_metadata: {} },
+            ],
+          },
+        ]);
+        const refreshed = await api.post(
+          "/auth/token/refresh",
+          {},
+          { headers: bearer(token), ...ok },
+        );
+        const headers = { ...store, ...bearer(refreshed.data.token) };
+        const del = await api.delete("/store/customers/me/facebook", { headers, ...ok });
+        expect(del.status).toBe(200);
+        // Google is now the last way in.
+        const last = await api.delete("/store/customers/me/google", { headers, ...ok });
+        expect(last.data.code).toBe("last_login");
       });
 
       it("without an email: a new account from the profile, never linked by name", async () => {

@@ -752,7 +752,8 @@
     "fbDeletionHow": "To delete the data Facebook gave us, remove this shop from Facebook (Settings and privacy → Settings → Apps and websites → Remove). We then delete your Facebook login and the name and email Facebook gave us straight away.",
     "fbDeletionCode": "Confirmation code:",
     "fbDeletionKept": "Your customer account and orders stay, because the shop must keep its sales records. To delete your account too, contact us and ask for your personal data to be erased (see the privacy policy).",
-    "fbDeletionPrivacy": "Privacy policy"
+    "fbDeletionPrivacy": "Privacy policy",
+    "socialInUse": "An account with this email already exists — sign in with your mobile number and password, then connect {provider} from your Profile."
   },
   "checkout": {
     "title": "Checkout",
@@ -1223,7 +1224,19 @@
     "addMobile": "Add your mobile number to finish your account. We use it to confirm your orders.",
     "mobileAddHelp": "One account per mobile number. Once saved, call or visit us to change it.",
     "mobileTaken": "This number already has an account. Sign in with that number instead, or call us to merge them.",
-    "passwordSocial": "You sign in with {provider}, so this account has no password."
+    "passwordSocial": "You sign in with {provider}, so this account has no password.",
+    "disconnect": "Disconnect",
+    "socialConnected": "Connected: you can sign in with {provider}.",
+    "socialNotConnected": "Not connected",
+    "socialConnect": "Connect {provider}",
+    "socialDisconnectLabel": "Disconnect {provider}",
+    "socialConnectedDone": "{provider} is connected. You can now sign in with {provider}.",
+    "socialDisconnectedDone": "{provider} is disconnected.",
+    "socialLinkedElsewhere": "That {provider} account is already used by another account here.",
+    "socialAlreadyConnected": "A {provider} account is already connected to this account.",
+    "socialLastLogin": "{provider} is the only way to sign in to this account, so it can't be disconnected. Connect another way first, or call or visit us.",
+    "socialConnectCancelled": "Connecting {provider} was cancelled.",
+    "socialConnectFailed": "Connecting {provider} didn't work. Please try again."
   },
   "specLabels": {
     "signal": "Signal",

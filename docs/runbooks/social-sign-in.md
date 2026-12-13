@@ -9,10 +9,12 @@ Shoppers can sign in or create an account with their Google account, next to the
 ## How it works (one paragraph)
 The button goes to `https://<DOMAIN>/account/google`. The shop's server asks the backend for Google's sign-in page and sends the shopper there. Google sends the shopper back to **`https://<DOMAIN>/account/google/callback`**. The server checks the one-time code with Google, then:
 - the Google account was used here before: signs in to that account;
-- a customer account with the **same email** exists: the Google sign-in is added to it (no second account);
+- a customer account with the **same email** exists: **refused** (no sign-in, no second account). The page says: "An account with this email already exists — sign in with your mobile number and password, then connect Google from your Profile." Account emails are typed in by shoppers and never checked, so joining by email could hand someone else's sign-ins to whoever registered that email first;
 - otherwise: a new account is made with the name and email from Google. It has no mobile number yet, so the shopper is asked to add one (one account per number, as always).
 
-Only a Google account whose email Google has **verified** is accepted. Google's tokens are never stored. The audit log records `customer.google_linked` and `customer.google_created` (no email or token in the log).
+Only a Google account whose email Google has **verified** is accepted. Google's tokens are never stored. The audit log records `customer.google_created`, `customer.google_connected` and `customer.google_disconnected` (no email or token in the log).
+
+**Profile → Security:** a signed-in customer can **Connect Google** (or Facebook): the provider's page opens and that login is joined to this customer, unless it already belongs to another customer here or this customer already has one. **Disconnect** removes it, as long as the account keeps another way to sign in (the mobile number and password, or the other provider).
 
 ## Make the Google OAuth client (owner, about 15 minutes)
 Use the shop's own Google account (the one that owns Search Console is easiest). Menu names in Google Cloud change; pick the closest one.
@@ -47,9 +49,9 @@ Use the shop's own Google account (the one that owns Search Console is easiest).
 - Open `https://<DOMAIN>/account/login` in a private window: "Continue with Google" is under the form.
 - Sign in with a Google account that has no account here: you land on **Profile** with "Add your mobile number". Add one and save; you go on to the page you came from.
 - Sign out. Sign in with Google again: the same account, no mobile question.
-- A Google account whose email matches an existing customer: you are signed in to that customer's account (check the orders list).
+- A Google account whose email is already on a customer: the sign-in page shows the "sign in, then connect Google from your Profile" message. Sign in with the mobile number, Profile → Connect Google: connected; sign out, and Google now signs in to that account.
 - Profile → Security says "You sign in with Google" (or Facebook) (an account made with Google has no password).
-- Admin → Settings → Audit log: `customer.google_created` / `customer.google_linked` rows.
+- Admin → Settings → Audit log: `customer.google_created` / `customer.google_connected` / `customer.google_disconnected` rows.
 
 ## Troubleshooting
 | What the shopper sees | Cause | Fix |
@@ -66,7 +68,7 @@ Empty both keys and deploy. Accounts made with Google stay, but have no password
 ## Facebook
 
 ### What differs from Google
-- Facebook gives the email only when the person has a confirmed email and lets us see it. **With an email:** linked to the account that has it, or a new account with it. **Without an email:** always a new account made from the name (never matched by name). Such an account has no email and no password: the shopper adds the mobile number on Profile; an email can be added by staff (the Store API does not let customers set one).
+- Facebook gives the email only when the person has a confirmed email and lets us see it. **With an email that is already on an account:** refused, as for Google (sign in with the mobile number, then Connect Facebook on Profile). **With a new email:** a new account with it. **Without an email:** always a new account made from the name (never matched by name). Such an account has no email and no password: the shopper adds the mobile number on Profile; an email can be added by staff (the Store API does not let customers set one).
 - Graph API version **v26.0** (`GRAPH_VERSION` in `apps/backend/src/modules/auth-facebook/service.ts`). Meta supports a version for about two years: move it up when Meta's changelog says it ends.
 - **Data deletion (Meta requires it):** when someone removes the app on Facebook or asks for deletion, Meta calls `https://api.<DOMAIN>/hooks/facebook/data-deletion` with a request signed with the app secret. The shop removes that Facebook login (and the name and email Facebook gave) at once and answers with a status page, `https://<DOMAIN>/account/facebook/deletion?code=…`. The customer account and its orders stay (sales records); the audit log gets `customer.facebook_data_deleted` with the confirmation code. Full account erasure stays the "Personal data requests" process ([personal-data-requests.md](personal-data-requests.md)).
 

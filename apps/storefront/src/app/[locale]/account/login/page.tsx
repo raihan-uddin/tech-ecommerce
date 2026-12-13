@@ -51,9 +51,11 @@ export default async function LoginPage({ params, searchParams }: Props) {
       ? t("socialCancelled", { provider })
       : social === "unverified"
         ? t("socialUnverified", { provider })
-        : social === "failed" || social === "off"
-          ? t("socialFailed", { provider })
-          : null;
+        : social === "in_use"
+          ? t("socialInUse", { provider })
+          : social === "failed" || social === "off"
+            ? t("socialFailed", { provider })
+            : null;
   return (
     <AuthShell
       locale={locale}

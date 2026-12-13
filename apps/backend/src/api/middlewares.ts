@@ -62,7 +62,11 @@ import {
   UpdateBody,
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
-import { refuseSocialSelfCreate, SocialCustomerBody } from "../lib/social-customer";
+import {
+  refuseSocialSelfCreate,
+  SocialConnectBody,
+  SocialCustomerBody,
+} from "../lib/social-customer";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
@@ -922,7 +926,31 @@ export default defineMiddlewares({
           validateAndTransformBody(SocialCustomerBody),
         ],
       },
+      // Profile: connect or disconnect the provider (signed-in only).
+      {
+        matcher: `/store/customers/me/${p}/connect`,
+        methods: ["POST" as const],
+        middlewares: [
+          authenticate("customer", ["session", "bearer"]),
+          rateLimit({ name: `${p}-connect`, windowSec: 900, perIp: 30, countStatuses: [401] }),
+          validateAndTransformBody(SocialConnectBody),
+        ],
+      },
+      {
+        matcher: `/store/customers/me/${p}`,
+        methods: ["DELETE" as const],
+        middlewares: [
+          authenticate("customer", ["session", "bearer"]),
+          rateLimit({ name: `${p}-disconnect`, windowSec: 900, perIp: 30 }),
+        ],
+      },
     ]),
+    // Profile: the ways this customer can sign in (#920).
+    {
+      matcher: "/store/customers/me/logins",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
     // Meta's data-deletion callback (#920): signed by Meta with the app secret.
     {
       matcher: "/hooks/facebook/data-deletion",

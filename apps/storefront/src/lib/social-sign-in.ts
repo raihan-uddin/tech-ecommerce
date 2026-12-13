@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { localePath } from "../i18n/alternates.ts";
 import { safeNext } from "./auth.ts";
 import { BackendError, ipHeaders, post, startSession } from "./auth-session.ts";
+import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { serverEnv } from "./env.ts";
 import { routes } from "./routes.ts";
 
@@ -36,7 +37,12 @@ const PENDING_COOKIE = "tn_social";
 /** Long enough to sign in at the provider, short enough that a stale start expires. */
 const PENDING_MAX_AGE = 600;
 
-export type SocialOutcome = "failed" | "cancelled" | "unverified" | "off";
+export type SocialOutcome = "failed" | "cancelled" | "unverified" | "off" | "in_use";
+
+/** "sign-in" from the sign-in pages; "connect" from Profile (a signed-in customer adds one). */
+export type SocialMode = "sign-in" | "connect";
+export type ConnectOutcome =
+  "connected" | "linked_elsewhere" | "already_connected" | "failed" | "cancelled";
 
 /** The `state` of a provider's sign-in address, only for that provider's own page over https. */
 export function providerState(provider: Social, location: unknown): string | null {
@@ -57,12 +63,22 @@ export function providerState(provider: Social, location: unknown): string | nul
 /** The pending sign-in kept between the two steps. */
 export function readPending(
   raw: string | undefined,
-): { provider: Social; state: string; next: string } | null {
+): { provider: Social; state: string; next: string; mode: SocialMode } | null {
   try {
-    const v = JSON.parse(raw ?? "") as { provider?: unknown; state?: unknown; next?: unknown };
+    const v = JSON.parse(raw ?? "") as {
+      provider?: unknown;
+      state?: unknown;
+      next?: unknown;
+      mode?: unknown;
+    };
     const provider = SOCIAL.find((p) => p === v.provider);
     return provider && typeof v.state === "string" && v.state
-      ? { provider, state: v.state, next: safeNext(v.next) }
+      ? {
+          provider,
+          state: v.state,
+          next: safeNext(v.next),
+          mode: v.mode === "connect" ? "connect" : "sign-in",
+        }
       : null;
   } catch {
     return null;
@@ -78,6 +94,12 @@ export function loginWith(outcome: SocialOutcome, provider: Social, next: string
   return `${localePath(routes.login, localeOf(next))}?${q}`;
 }
 
+/** Back to Profile after connecting, with the result the page shows (`?google=connected`). */
+export function profileWith(outcome: ConnectOutcome, provider: Social, next: string): string {
+  const q = new URLSearchParams({ [provider]: outcome });
+  return `${localePath(routes.accountProfile, localeOf(next))}?${q}`;
+}
+
 /** Where a signed-in shopper goes: `next`, or first the profile to add a mobile number. */
 export function afterSignIn(next: string, hasPhone: boolean): string {
   if (hasPhone) return next;
@@ -86,8 +108,16 @@ export function afterSignIn(next: string, hasPhone: boolean): string {
 }
 
 /** Step 1: the provider's sign-in address, or a sign-in page URL saying why not. */
-export async function startSocial(provider: Social, next: string): Promise<string> {
+export async function startSocial(
+  provider: Social,
+  next: string,
+  mode: SocialMode = "sign-in",
+): Promise<string> {
   if (!socialOn(provider)) return loginWith("off", provider, next);
+  // Connecting needs a signed-in customer.
+  if (mode === "connect" && !(await cookies()).has(AUTH_COOKIE)) {
+    return loginWith("failed", provider, next);
+  }
   const env = serverEnv();
   let location: unknown;
   try {
@@ -101,8 +131,12 @@ export async function startSocial(provider: Social, next: string): Promise<strin
     console.error(`${provider} sign-in start failed`, err);
   }
   const state = providerState(provider, location);
-  if (!state) return loginWith("failed", provider, next);
-  (await cookies()).set(PENDING_COOKIE, JSON.stringify({ provider, state, next }), {
+  if (!state) {
+    return mode === "connect"
+      ? profileWith("failed", provider, next)
+      : loginWith("failed", provider, next);
+  }
+  (await cookies()).set(PENDING_COOKIE, JSON.stringify({ provider, state, next, mode }), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -119,13 +153,19 @@ export async function finishSocial(provider: Social, query: URLSearchParams): Pr
   jar.delete(PENDING_COOKIE);
   const next = pending?.next ?? "/";
   if (!socialOn(provider)) return loginWith("off", provider, next);
+  const connecting = pending?.mode === "connect";
   // The shopper pressed Cancel at the provider (or it refused): nothing to finish.
-  if (query.get("error")) return loginWith("cancelled", provider, next);
+  if (query.get("error")) {
+    return connecting
+      ? profileWith("cancelled", provider, next)
+      : loginWith("cancelled", provider, next);
+  }
   const code = query.get("code");
   const state = query.get("state");
   if (!pending || pending.provider !== provider || !code || !state || state !== pending.state) {
     return loginWith("failed", provider, next);
   }
+  if (connecting) return connectSocial(provider, code, state, next);
 
   try {
     const ip = await ipHeaders();
@@ -154,7 +194,40 @@ export async function finishSocial(provider: Social, query: URLSearchParams): Pr
     if (err instanceof BackendError && err.status === 403) {
       return loginWith("unverified", provider, next);
     }
+    // The email is on an account already: its owner signs in and connects from Profile.
+    if (err instanceof BackendError && err.status === 409) {
+      return loginWith("in_use", provider, next);
+    }
     console.error(`${provider} sign-in failed`, err instanceof BackendError ? err.status : err);
     return loginWith("failed", provider, next);
+  }
+}
+
+/** Profile's "Connect": join the provider's login to the signed-in customer (#920). */
+async function connectSocial(
+  provider: Social,
+  code: string,
+  state: string,
+  next: string,
+): Promise<string> {
+  try {
+    await post(
+      `/store/customers/me/${provider}/connect`,
+      { code, state },
+      await backendClientHeaders(),
+    );
+    return profileWith("connected", provider, next);
+  } catch (err) {
+    const status = err instanceof BackendError ? err.status : undefined;
+    if (status === 401) return loginWith("failed", provider, next);
+    if (status === 409 && err instanceof BackendError) {
+      return profileWith(
+        err.code === "already_connected" ? "already_connected" : "linked_elsewhere",
+        provider,
+        next,
+      );
+    }
+    console.error(`${provider} connect failed`, status ?? err);
+    return profileWith("failed", provider, next);
   }
 }

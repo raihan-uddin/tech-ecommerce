@@ -37,6 +37,22 @@ export const currentCustomer = cache(async (): Promise<HttpTypes.StoreCustomer |
   }
 });
 
+export type LoginMethods = { password: boolean; google: boolean; facebook: boolean };
+
+/** How the signed-in customer can sign in (#920): password (mobile number), Google, Facebook. */
+export async function loginMethods(): Promise<LoginMethods | null> {
+  try {
+    const { logins } = await medusa().client.fetch<{ logins: LoginMethods }>(
+      "/store/customers/me/logins",
+      { headers: await backendClientHeaders() },
+    );
+    return logins;
+  } catch (err) {
+    if (gone(err)) return null;
+    throw err;
+  }
+}
+
 /** The login page, which sends the shopper back to `path` (locale-free) after signing in. */
 function toLogin(locale: Locale, path: string): never {
   redirect(
