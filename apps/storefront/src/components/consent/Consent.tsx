@@ -16,6 +16,7 @@ import {
   writeConsent,
   type ConsentChoice,
 } from "../../lib/consent.ts";
+import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { site } from "../../lib/site.ts";
 
@@ -70,7 +71,8 @@ function GoogleAnalytics({ id }: { id: string }) {
       // eslint-disable-next-line prefer-rest-params
       dataLayer.push(arguments);
     };
-    for (const command of gtagQueue(id)) w.gtag(...command);
+    const ai = aiReferralSource(document.referrer, window.location.search, window.location.host);
+    for (const command of gtagQueue(id, ai)) w.gtag(...command);
   }, [id]);
   return (
     <Script
