@@ -22,6 +22,7 @@ Short step lists for running one client installation. Design and background: `in
 | [cloudflare-access.md](cloudflare-access.md) | Giving or removing admin access; staff cannot open the admin |
 | [security-scan.md](security-scan.md) | Before launch and after big releases: dependency audit and a ZAP baseline scan of staging |
 | [personal-data-requests.md](personal-data-requests.md) | A customer asks for a copy of their data, or for it to be deleted |
+| [seo-weekly.md](seo-weekly.md) | Every week once a shop is live: Search Console, Bing, SEO Center checks (issue 562) |
 
 ## Rules that apply to every runbook
 - **Production needs the owner's approval** before a deploy, and before anything destructive (`restore.sh`, `docker volume rm`, `down -v`). Staging first, always.
