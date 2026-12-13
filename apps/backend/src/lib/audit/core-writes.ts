@@ -226,6 +226,7 @@ export const SELF_AUDITED = [
   "/admin/staff/invites",
   "/admin/brands",
   "/admin/brands/:id",
+  "/admin/brands/:id/content", // brand.content.update in its workflow (#164)
   "/admin/redirects",
   "/admin/redirects/:id",
   "/admin/seo/indexnow", // seo.indexnow.submit_all in the route (issue 523)

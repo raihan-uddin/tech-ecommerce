@@ -6,6 +6,7 @@ import {
   brandLogoSrc,
   brandProductCounts,
   brandSearchQuery,
+  brandTopCategories,
   type BrandHubProduct,
 } from "../src/lib/catalog/brand-hub.ts";
 import type { CategoryRecord } from "../src/lib/catalog/categories.ts";
@@ -152,5 +153,36 @@ describe("brand index", () => {
   it("letter ids are fragment-safe", () => {
     expect(brandLetterId("D")).toBe("brand-letter-D");
     expect(brandLetterId("#")).toBe("brand-letter-other");
+  });
+});
+
+describe("brandTopCategories", () => {
+  const items: BrandHubProduct[] = [
+    { brandHandle: "dahua", categoryIds: ["c2"] },
+    { brandHandle: "dahua", categoryIds: ["c2", "c2"] },
+    { brandHandle: "dahua", categoryIds: ["n1", "gone"] },
+    { brandHandle: "dahua", categoryIds: ["c1"] },
+    { brandHandle: "hikvision", categoryIds: ["r1"] },
+  ];
+
+  it("ranks the brand's own categories by product count, then by name", () => {
+    expect(
+      brandTopCategories({ brand: "dahua", categories, locale: "en", products: items }),
+    ).toEqual(["IP Camera", "CCTV Camera", "NVR"]);
+  });
+
+  it("uses the Bangla name when there is one and keeps to the limit", () => {
+    expect(
+      brandTopCategories({ brand: "dahua", categories, locale: "bn", products: items }),
+    ).toContain("সিসিটিভি ক্যামেরা");
+    expect(
+      brandTopCategories({ brand: "dahua", categories, locale: "en", products: items, limit: 1 }),
+    ).toEqual(["IP Camera"]);
+  });
+
+  it("is empty for a brand without products", () => {
+    expect(
+      brandTopCategories({ brand: "imou", categories, locale: "en", products: items }),
+    ).toEqual([]);
   });
 });

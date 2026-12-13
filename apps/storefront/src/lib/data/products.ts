@@ -304,6 +304,35 @@ export const listPricedCategoryIds = unstable_cache(
   { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
 );
 
+// Product feeds (issue 504): the product page's fields minus typed specs and option labels.
+const FEED_FIELDS = [
+  PRODUCT_FIELDS,
+  "description,*images,*categories",
+  "+brand.name,+brand.handle",
+].join(",");
+
+/**
+ * Every published product with the fields a product feed needs (lib/feeds.ts), in the BDT region:
+ * pages of 200, cached like listings so a price or stock change refreshes the feeds too.
+ */
+export async function listProductsForFeed(): Promise<ProductDetailRecord[]> {
+  const region = await getRegion();
+  const out: ProductDetailRecord[] = [];
+  for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
+    const res = await storeGet<{ products: ProductDetailRecord[]; count: number }>(
+      "/store/products",
+      {
+        query: { fields: FEED_FIELDS, region_id: region.id, limit: SITEMAP_PAGE, offset },
+        tags: [tags.listing],
+      },
+    );
+    const page = res?.products ?? [];
+    seen += page.length;
+    out.push(...page);
+    if (!page.length || seen >= (res?.count ?? 0)) return out;
+  }
+}
+
 /** One product by handle with the product page fields, or null (caller calls notFound()). */
 export async function getProduct(handle: string): Promise<ProductDetailRecord | null> {
   const region = await getRegion();

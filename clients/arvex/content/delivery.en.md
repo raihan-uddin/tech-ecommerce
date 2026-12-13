@@ -2,7 +2,7 @@
 title: Delivery and store pickup
 slug: delivery
 locale: en
-status: placeholder
+status: approved
 seo_title: "Delivery and store pickup"
 seo_description: "{{business.tradingName}} sends orders by courier anywhere in Bangladesh ({{delivery.insideDhaka}} inside Dhaka, {{delivery.outsideDhaka}} outside Dhaka), or you can collect from the showroom at no charge."
 ---

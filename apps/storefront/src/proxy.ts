@@ -11,7 +11,7 @@ import { site } from "./lib/site.ts";
 const intl = createMiddleware(routing);
 
 /** Paths served as-is, without the locale rewrite (a `.txt` that is not the IndexNow key too). */
-const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$|sitemaps\/|[^/]+\.txt$)/;
+const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$|sitemaps\/|feeds\/|[^/]+\.txt$)/;
 
 /** The admin's 301 for this page request, if its path is on the Redirects list (issue 261). */
 async function redirectFromList(request: NextRequest): Promise<NextResponse | null> {
@@ -48,13 +48,14 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Pages (no file extension), plus the API, robots.txt and the sitemaps for the staging header.
+  // Pages (no file extension), plus the API, robots.txt, the sitemaps and the feeds for the staging header.
   matcher: [
     "/((?!api|_next|_vercel|.*\\..*).*)",
     "/api/:path*",
     "/robots.txt",
     "/sitemap.xml",
     "/sitemaps/:path*",
+    "/feeds/:path*",
     // The IndexNow key file (`/<key>.txt`, issue 523); other .txt paths pass straight through.
     "/:file([A-Za-z0-9-]{8,128}\\.txt)",
   ],

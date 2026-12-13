@@ -2,7 +2,7 @@
 title: অর্ডার ট্র্যাকিং সহায়তা
 slug: track-order
 locale: bn
-status: placeholder
+status: approved
 seo_title: "আপনার অর্ডার ট্র্যাক করুন"
 seo_description: "আপনার {{business.tradingName}} অর্ডার এখন কোথায়: অর্ডার নম্বর ও মোবাইল নম্বর দিয়ে স্ট্যাটাস আর কুরিয়ারের ট্র্যাকিং নম্বর দেখে নিন।"
 ---

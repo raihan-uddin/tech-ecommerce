@@ -2,7 +2,7 @@
 title: Order tracking help
 slug: track-order
 locale: en
-status: placeholder
+status: approved
 seo_title: "Track your order"
 seo_description: "Check where your {{business.tradingName}} order is: enter the order number and your mobile number to see its status and courier tracking number."
 ---
