@@ -4,6 +4,7 @@ import { waitMinutes } from "../auth.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { serverEnv } from "../env.ts";
 import { parseLookup, type GuestTracking, type LookupErrors } from "../orders.ts";
+import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Guest order lookup on /track-order (#710): order number + the phone given at checkout, against
 // the backend's POST /store/orders/lookup. One "not found" for every miss (the backend does not
@@ -16,6 +17,8 @@ export type LookupState =
   | { status: "found"; order: GuestTracking }
   | { status: "notFound" }
   | { status: "rate"; minutes: number }
+  /** The Turnstile bot check failed (#34). */
+  | { status: "bot" }
   | { status: "error" };
 
 export async function lookupOrder(_prev: LookupState, form: FormData): Promise<LookupState> {
@@ -34,10 +37,15 @@ export async function lookupOrder(_prev: LookupState, form: FormData): Promise<L
           ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
           : {}),
         ...headers,
+        ...turnstileHeader(form),
       },
       body: JSON.stringify(parsed.value),
     });
     if (res.status === 404) return { status: "notFound" };
+    if (res.status === 403) {
+      const body = (await res.json().catch(() => ({}))) as { type?: unknown };
+      if (isTurnstileFailure(403, body.type)) return { status: "bot" };
+    }
     if (res.status === 429) {
       return { status: "rate", minutes: waitMinutes(res.headers.get("retry-after")) };
     }

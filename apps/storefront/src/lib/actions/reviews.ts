@@ -13,13 +13,14 @@ import {
   type Question,
   type Review,
 } from "../reviews.ts";
+import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Server actions for the product page's reviews and questions (issue 903). Writes carry the
 // shopper's session and IP (the backend limits per account and per IP); the backend decides who
 // may review (403) and whether the session is valid (401).
 
 export interface ReviewFormState {
-  status: "idle" | "sent" | "invalid" | "signin" | "forbidden" | "limited" | "failed";
+  status: "idle" | "sent" | "invalid" | "signin" | "forbidden" | "limited" | "failed" | "bot";
   errors?: Record<string, FieldError>;
 }
 
@@ -27,6 +28,7 @@ const statusOf = (err: unknown) => (err instanceof FetchError ? err.status : und
 
 function failure(err: unknown, what: string): ReviewFormState {
   const status = statusOf(err);
+  if (isTurnstileFailure(status, (err as Error).message)) return { status: "bot" };
   if (status === 401) return { status: "signin" };
   if (status === 403) return { status: "forbidden" };
   if (status === 429) return { status: "limited" };
@@ -34,11 +36,11 @@ function failure(err: unknown, what: string): ReviewFormState {
   return { status: "failed" };
 }
 
-async function post(path: string, body: object) {
+async function post(path: string, body: object, form: FormData) {
   await medusa().client.fetch(path, {
     method: "POST",
     body,
-    headers: await backendClientHeaders(),
+    headers: { ...(await backendClientHeaders()), ...turnstileHeader(form) },
   });
 }
 
@@ -70,7 +72,7 @@ export async function saveReview(_prev: ReviewFormState, form: FormData): Promis
   if (!isProductId(productId)) return { status: "failed" };
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   try {
-    await post(`/store/products/${productId}/reviews`, parsed.body);
+    await post(`/store/products/${productId}/reviews`, parsed.body, form);
     return { status: "sent" };
   } catch (err) {
     return failure(err, "review POST");
@@ -86,7 +88,7 @@ export async function askQuestion(
   if (!isProductId(productId)) return { status: "failed" };
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
   try {
-    await post(`/store/products/${productId}/questions`, parsed.body);
+    await post(`/store/products/${productId}/questions`, parsed.body, form);
     return { status: "sent" };
   } catch (err) {
     return failure(err, "question POST");
