@@ -429,7 +429,13 @@ export function FacetSidebar({
             open
             selected={labels.selected}
           >
-            <PriceRange bounds={price.bounds} applied={price.applied} labels={labels} />
+            <PriceRange
+              // New server values (another availability, a removed chip) start the slider over.
+              key={`${price.bounds.min}-${price.bounds.max}-${price.applied.min}-${price.applied.max}`}
+              bounds={price.bounds}
+              applied={price.applied}
+              labels={labels}
+            />
           </FilterGroup>
         ) : null}
         <FilterGroup
@@ -585,6 +591,7 @@ export function FilterSheet({
                 {labels.price}
               </p>
               <PriceRange
+                key={`${price.bounds.min}-${price.bounds.max}-${price.applied.min}-${price.applied.max}`}
                 bounds={price.bounds}
                 applied={price.applied}
                 labels={labels}
