@@ -152,6 +152,8 @@ export interface StorefrontSettings {
   payment_gateway?: string | null;
   /** Search Console and Bing verification tokens (issue 526); read with `verificationMeta`. */
   seo_verification?: { google?: string; bing?: string };
+  /** Crawler ids the shop blocks in robots.txt (issue 520); see `@technova/clients/robots`. */
+  robots?: { blocked?: string[] };
 }
 
 export type { PaymentMark };
