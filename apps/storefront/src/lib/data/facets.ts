@@ -28,6 +28,11 @@ export interface Brand {
   description?: L10nLabel | null;
   /** Admin upload. Rendered only when `brandLogoSrc` accepts it. */
   logo_url?: string | null;
+  /**
+   * The brand page's own text (issue 164): `bottom_heading`, `bottom_text`, `faqs` and the SEO
+   * overrides, the same keys and read rules as a category's metadata.
+   */
+  content?: Record<string, unknown> | null;
 }
 
 /** Active brands (handle → name), or an empty list when Medusa is down. */

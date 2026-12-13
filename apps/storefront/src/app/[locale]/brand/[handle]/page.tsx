@@ -5,6 +5,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { CategorySupplement } from "../../../../components/category/CategorySupplement.tsx";
 import { ListingControls } from "../../../../components/category/ListingControls.tsx";
 import { NoPhoto, ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
@@ -15,6 +16,7 @@ import {
   brandTopCategories,
   type BrandHubProduct,
 } from "../../../../lib/catalog/brand-hub.ts";
+import { categoryBottom, categoryFaqs } from "../../../../lib/catalog/category-bottom.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import {
   listingQuery,
@@ -30,15 +32,16 @@ import { getRedirectRules } from "../../../../lib/redirects.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
-import { socialMetadata } from "../../../../lib/seo-metadata.ts";
+import { seoOverrides, socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
 
 // Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662). Dark hero, category photo tiles for
-// the brand's curated landing pages, then the product grid. Series chips, a "best-selling /
-// last 30 days" line, warranty and survey stats, and the FAQ are not shown: the catalogue has
-// no data for them (lib/catalog/brand-hub.ts). The grid keeps sort, in-stock and paging so a
-// brand with more products than the five cards in the frame can still be browsed.
+// the brand's curated landing pages, the product grid, then the brand's own "why buy" block and
+// FAQ when staff wrote them (issue 164, brand `content`). Series chips, a "best-selling / last 30
+// days" line and warranty and survey stats are not shown: the catalogue has no data for them
+// (lib/catalog/brand-hub.ts). The grid keeps sort, in-stock and paging so a brand with more
+// products than the five cards in the frame can still be browsed.
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -79,21 +82,25 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     listProductsForSitemap(),
   ]);
   const seo = listingSeo(state);
-  const title = t("title", { brand: brand.name });
-  // Only what the catalogue shows: the brand, its product count and the categories they are in.
+  // The brand's own search title and description (issue 164), per language, win.
+  const overrides = seoOverrides(brand.content, locale, { localizeText: true });
+  const title = overrides.title ?? t("title", { brand: brand.name });
+  // Otherwise only what the catalogue shows: the brand, its product count and the categories they are in.
   const top = brandTopCategories({
     brand: brand.handle,
     categories,
     locale,
     products: catalogue.map(hubProduct),
   });
-  const description = t(top.length ? "metaDescriptionCategories" : "metaDescription", {
-    brand: brand.name,
-    store: site.name,
-    count: listing.total,
-    n: formatNumber(listing.total),
-    categories: new Intl.ListFormat(locale, { type: "conjunction" }).format(top),
-  });
+  const description =
+    overrides.description ??
+    t(top.length ? "metaDescriptionCategories" : "metaDescription", {
+      brand: brand.name,
+      store: site.name,
+      count: listing.total,
+      n: formatNumber(listing.total),
+      categories: new Intl.ListFormat(locale, { type: "conjunction" }).format(top),
+    });
   const origin = siteUrl();
   const canonicalUrl =
     localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
@@ -108,7 +115,14 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       seo.noindex ? [] : routing.locales,
       seo.canonicalQuery,
     ),
-    ...socialMetadata({ title, description, url: canonicalUrl, siteName: site.name, locale }),
+    ...socialMetadata({
+      title,
+      description,
+      url: canonicalUrl,
+      image: overrides.ogImage,
+      siteName: site.name,
+      locale,
+    }),
     ...(seo.noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -153,6 +167,9 @@ export default async function BrandPage({ params, searchParams }: Props) {
     redirects: rules,
   });
   const logo = brandLogoSrc(brand.logo_url, site.domains);
+  // The brand's own block and questions under the products (issue 164), as on a category page.
+  const bottom = categoryBottom(brand.content, locale);
+  const faqs = categoryFaqs(brand.content, locale);
   const sortLabels: Record<ListingState["sort"], string> = {
     recommended: tCategory("sortRecommended"),
     price_asc: tCategory("sortPriceAsc"),
@@ -332,6 +349,15 @@ export default async function BrandPage({ params, searchParams }: Props) {
           nextLabel={tCategory("next")}
           pageLabel={tCategory("page")}
           className="self-center"
+        />
+        <CategorySupplement
+          bottom={
+            bottom ? { ...bottom, more: tCategory("readMore"), less: tCategory("readLess") } : null
+          }
+          prices={null}
+          faqs={
+            faqs.length ? { heading: t("faqHeading", { brand: brand.name }), items: faqs } : null
+          }
         />
       </section>
     </main>
