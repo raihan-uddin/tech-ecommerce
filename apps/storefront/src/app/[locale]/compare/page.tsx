@@ -27,6 +27,9 @@ import { getDetailProductsByIds } from "../../../lib/data/products.ts";
 import { getReviews } from "../../../lib/data/reviews.ts";
 import { routes } from "../../../lib/routes.ts";
 
+// Reads the request (the `ids` query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Compare /compare?ids=a,b,c (issue 193; T-05 198:5863, phones M12 30:15438): up to 4 products
 // side by side: photo, name, price and Add to Cart, then rating, availability, brand, every spec
 // any of them has (attributes, then key specs), warranty and price. Rows whose values differ are
