@@ -5,6 +5,7 @@ import { IconBell } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useActionState } from "react";
 import { setPriceAlert, type DemandState } from "../../lib/actions/demand.ts";
+import { Turnstile } from "../Turnstile.tsx";
 
 const IDLE: DemandState = { status: "idle" };
 
@@ -26,6 +27,7 @@ export function PriceAlert({
   className?: string;
 }) {
   const t = useTranslations("stock");
+  const tBot = useTranslations("turnstile");
   const locale = useLocale();
   const [state, action, pending] = useActionState(setPriceAlert, IDLE);
   const box = cx("scroll-mt-4 rounded-card bg-surface-page p-4", className);
@@ -93,12 +95,15 @@ export function PriceAlert({
         error={emailError}
         className="w-56 max-md:basis-full"
       />
-      <Button type="submit" loading={pending} className="max-md:w-full">
-        {t("priceAlertSubmit")}
-      </Button>
-      {state.status === "failed" ? (
+      <div className="max-md:w-full">
+        <Turnstile reset={state} />
+        <Button type="submit" loading={pending} className="max-md:w-full">
+          {t("priceAlertSubmit")}
+        </Button>
+      </div>
+      {state.status === "failed" || state.status === "bot" ? (
         <Alert variant="error" live className="basis-full">
-          {t("failed")}
+          {state.status === "bot" ? tBot("failed") : t("failed")}
         </Alert>
       ) : null}
     </form>

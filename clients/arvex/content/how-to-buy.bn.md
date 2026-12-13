@@ -2,7 +2,7 @@
 title: কীভাবে কিনবেন
 slug: how-to-buy
 locale: bn
-status: placeholder
+status: approved
 seo_title: "কীভাবে কিনবেন"
 seo_description: "{{business.tradingName}} থেকে কেনার ধাপগুলো: কার্টে যোগ করুন, চেকআউট করুন, আমাদের কল ধরুন, আর দাম দিন।"
 ---

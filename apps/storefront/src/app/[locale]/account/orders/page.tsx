@@ -23,6 +23,9 @@ import {
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // My orders /account/orders (#221; F-26 252:50301, M19 136:518): the customer's own orders with
 // status tabs (counts), one search field, 10 per page. Tabs and search are links and a GET form,
 // so the page works without JavaScript. No Returns tab. Invoice uses the existing PDF route.

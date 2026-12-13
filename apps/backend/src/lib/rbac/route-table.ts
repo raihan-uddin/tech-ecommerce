@@ -347,6 +347,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/categories/:id/content",
     need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
   },
+  // A brand page's text (#164): live at once, the same right as a category page's text.
+  {
+    methods: ["POST"],
+    path: "/admin/brands/:id/content",
+    need: { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] },
+  },
   // Indexable filter landing pages (issues 311, 859): live on the shop and in the sitemap at
   // once, so the same right as a category page's text.
   { methods: ["GET"], path: "/admin/filter-pages", need: key("catalogue.view") },

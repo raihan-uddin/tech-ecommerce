@@ -2,7 +2,7 @@
 title: আমাদের সম্পর্কে
 slug: about
 locale: bn
-status: placeholder
+status: approved
 seo_title: "আমাদের সম্পর্কে"
 seo_description: "{{business.tradingName}} ঢাকা থেকে হার্ডডিস্ক, Wi-Fi ক্যামেরা, সিসিটিভি অ্যাক্সেসরিজ ও নেটওয়ার্ক পণ্য বিক্রি করে, কুরিয়ারে পৌঁছে দেয় সারা বাংলাদেশে।"
 ---

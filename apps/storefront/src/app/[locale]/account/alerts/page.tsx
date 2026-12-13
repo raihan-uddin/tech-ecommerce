@@ -11,6 +11,9 @@ import { cancelAlert } from "../../../../lib/actions/account.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 
+// Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
+export const dynamic = "force-dynamic";
+
 // Alerts /account/alerts (issues 925 and 905; F-31 252:52886, phones M24 136:902): the "Notify
 // me" and price alert sign-ups the customer made while signed in, with their state, and a way
 // to cancel a waiting one. Both are sent by email: Figma's launch and package alerts, the

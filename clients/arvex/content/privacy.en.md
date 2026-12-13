@@ -2,7 +2,7 @@
 title: Privacy policy
 slug: privacy
 locale: en
-status: placeholder
+status: approved
 seo_title: "Privacy policy"
 seo_description: "The personal data {{business.tradingName}} keeps when you shop with us, what we do with it, and how to ask us about it."
 ---
