@@ -37,6 +37,7 @@ import { serverEnv } from "../../lib/env.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
 import { siteTheme } from "../../lib/theme.ts";
+import { verificationMeta } from "../../lib/verification.ts";
 
 /** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
 const CART_DRAWER_KEYS = [
@@ -79,8 +80,15 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) return {};
   const t = await getTranslations({ locale, namespace: "meta" });
+  // Search Console / Bing verification tags from admin (issue 526), production domain only.
+  const verification = verificationMeta(
+    (await getStorefrontSettings())?.seo_verification,
+    siteUrl(),
+    site.domains,
+  );
   // Canonical + hreflang are set per page (pageAlternates), never inherited from here.
   return {
+    ...(verification ? { verification } : {}),
     metadataBase: new URL(siteUrl()),
     title: { default: site.name, template: `%s | ${site.name}` },
     description: t("description", { store: site.name }),
