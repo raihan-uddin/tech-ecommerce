@@ -12,7 +12,7 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
@@ -24,6 +24,129 @@ import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
 type Redirect = { id: string; from_path: string; to_path: string | null; type: "301" | "410" };
 const PAGE = 50;
+
+type ImportReport = {
+  dry_run: boolean;
+  created: number;
+  gone: number;
+  updated: number;
+  errors: { line: number; from: string; message: string }[];
+};
+
+/**
+ * "Import from a CSV file" (issue 517): the old site's URL map as `from,to,type`. "Check" reports
+ * every row without saving; "Import" saves the good rows. The server checks every row like the
+ * form above and says which line it refused and why.
+ */
+function ImportCard({ onDone }: { onDone: () => void }) {
+  const { t } = useLang();
+  const [csv, setCsv] = useState("");
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const run = useMutation({
+    mutationFn: (dry_run: boolean) =>
+      apiPost<ImportReport>("/admin/redirects/import", { csv, dry_run }),
+    onSuccess: (r) => {
+      setReport(r);
+      if (!r.dry_run) {
+        toast.success(
+          t({
+            en: `Imported ${r.created + r.gone + r.updated} redirects`,
+            bn: `${r.created + r.gone + r.updated}টি রিডাইরেক্ট ইমপোর্ট হয়েছে`,
+          }),
+        );
+        setCsv("");
+        if (file.current) file.current.value = "";
+        onDone();
+      }
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    setReport(null);
+    if (f) setCsv(await f.text());
+  }
+  const ok = report ? report.created + report.gone + report.updated : 0;
+  return (
+    <div className="flex flex-col gap-y-3 px-6 py-4">
+      <Text weight="plus" size="small">
+        {t({ en: "Import from a CSV file", bn: "CSV ফাইল থেকে ইমপোর্ট" })}
+      </Text>
+      <Text size="small" className="text-ui-fg-subtle">
+        {t({
+          en: "One redirect per line: old path, new path, type. Leave the type out for 301; for a page that is gone write 410 and leave the new path empty. Example: /old-page,/new-page  or  /removed-page,,410. At most 2000 lines.",
+          bn: "প্রতি লাইনে একটি রিডাইরেক্ট: পুরোনো পাথ, নতুন পাথ, ধরন। ধরন না দিলে 301; সরানো পেজের জন্য 410 লিখুন এবং নতুন পাথ ফাঁকা রাখুন। উদাহরণ: /old-page,/new-page  অথবা  /removed-page,,410। সর্বোচ্চ ২০০০ লাইন।",
+        })}
+      </Text>
+      <input
+        ref={file}
+        type="file"
+        accept=".csv,text/csv,text/plain"
+        onChange={pick}
+        aria-label={t({ en: "CSV file", bn: "CSV ফাইল" })}
+        className="text-sm"
+      />
+      <textarea
+        value={csv}
+        onChange={(e) => {
+          setCsv(e.target.value);
+          setReport(null);
+        }}
+        rows={5}
+        spellCheck={false}
+        placeholder={"/old-page,/new-page\n/removed-page,,410"}
+        aria-label={t({ en: "Or paste the lines here", bn: "অথবা লাইনগুলো এখানে পেস্ট করুন" })}
+        className="bg-ui-bg-field border-ui-border-base rounded-md border p-2 font-mono text-sm"
+      />
+      <div className="flex gap-2">
+        <Button
+          size="small"
+          variant="secondary"
+          disabled={!csv.trim() || run.isPending}
+          onClick={() => run.mutate(true)}
+        >
+          {t({ en: "Check the file", bn: "ফাইল যাচাই করুন" })}
+        </Button>
+        <Button
+          size="small"
+          disabled={!csv.trim() || run.isPending || !report || report.dry_run === false || ok === 0}
+          onClick={() => run.mutate(false)}
+        >
+          {t({ en: "Import the good lines", bn: "সঠিক লাইনগুলো ইমপোর্ট করুন" })}
+        </Button>
+      </div>
+      {report && (
+        <div className="flex flex-col gap-y-1" role="status">
+          <Text size="small">
+            {report.dry_run
+              ? t({
+                  en: `Checked: ${report.created} moved, ${report.gone} gone, ${report.updated} existing updated, ${report.errors.length} lines refused. Nothing is saved yet.`,
+                  bn: `যাচাই: ${report.created}টি সরানো, ${report.gone}টি চিরতরে সরানো, ${report.updated}টি বিদ্যমান আপডেট, ${report.errors.length}টি লাইন বাতিল। এখনো কিছু সেভ হয়নি।`,
+                })
+              : t({
+                  en: `Saved: ${report.created} moved, ${report.gone} gone, ${report.updated} existing updated. ${report.errors.length} lines were refused.`,
+                  bn: `সেভ হয়েছে: ${report.created}টি সরানো, ${report.gone}টি চিরতরে সরানো, ${report.updated}টি বিদ্যমান আপডেট। ${report.errors.length}টি লাইন বাতিল হয়েছে।`,
+                })}
+          </Text>
+          {report.errors.slice(0, 50).map((e) => (
+            <Text key={`${e.line}-${e.from}`} size="small" className="text-ui-fg-error">
+              {t({ en: `Line ${e.line}`, bn: `লাইন ${e.line}` })}: {e.from || "—"}: {e.message}
+            </Text>
+          ))}
+          {report.errors.length > 50 && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({
+                en: `And ${report.errors.length - 50} more.`,
+                bn: `আরও ${report.errors.length - 50}টি।`,
+              })}
+            </Text>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const RedirectsPage = () => {
   const { t } = useLang();
@@ -166,6 +289,7 @@ const RedirectsPage = () => {
           </Text>
         </form>
       )}
+      {canEdit && <ImportCard onDone={refresh} />}
       <div className="px-6 py-3">
         <SearchInput
           size="small"

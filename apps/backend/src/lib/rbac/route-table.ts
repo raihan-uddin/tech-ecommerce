@@ -302,6 +302,7 @@ export const ROUTE_TABLE: Rule[] = [
   // 301 redirects (issue 261): a saved rule is live on the shop at once, so writing = publishing.
   { methods: ["GET"], path: "/admin/redirects", need: key("content.view") },
   { methods: ["POST"], path: "/admin/redirects", need: key("content.publish") },
+  { methods: ["POST"], path: "/admin/redirects/import", need: key("content.publish") },
   { methods: ["DELETE"], path: "/admin/redirects/:id", need: key("content.publish") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },

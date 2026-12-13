@@ -10,6 +10,7 @@ import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
+import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
@@ -465,6 +466,12 @@ export default defineMiddlewares({
       matcher: "/admin/redirects",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateRedirectBody)],
+    },
+    {
+      matcher: "/admin/redirects/import",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "1mb" },
+      middlewares: [validateAndTransformBody(ImportRedirectsBody)],
     },
     {
       matcher: "/admin/filter-pages",

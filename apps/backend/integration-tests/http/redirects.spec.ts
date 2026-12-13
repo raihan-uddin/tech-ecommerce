@@ -164,6 +164,102 @@ medusaIntegrationTestRunner({
         expect((await add("/discontinued-cam", "/cctv-camera")).status).toBe(201);
       });
 
+      it("imports a CSV: row errors with line numbers, a dry run writes nothing, audited, RBAC (issue 517)", async () => {
+        const importCsv = (csv: string, dry_run = false, headers = seo.headers) =>
+          api.post("/admin/redirects/import", { csv, dry_run }, { headers, ...ok });
+        expect((await add("/b-old", "/c-new")).status).toBe(201);
+        const csv = [
+          "from,to,type",
+          "/a-old,/b-old", // leads to a rule: stored as /a-old -> /c-new
+          "/b-old,/x", // already has a rule
+          "/dead-page,,410",
+          "/bad,/bn/y", // language prefix
+          "/old-nvr,/recorder/nvr",
+          "/pointer,/dead-page", // a 301 to a path marked gone later is fine
+        ].join("\n");
+
+        const dry = await importCsv(csv, true);
+        expect(dry.status).toBe(200);
+        expect(dry.data).toMatchObject({ dry_run: true, created: 3, gone: 1, updated: 0 });
+        expect(dry.data.errors).toEqual([
+          expect.objectContaining({ line: 3, from: "/b-old" }),
+          expect.objectContaining({ line: 5, from: "/bad" }),
+        ]);
+        expect((await list()).data.count).toBe(1); // nothing written
+
+        const done = await importCsv(csv);
+        expect(done.status).toBe(201);
+        expect(done.data).toMatchObject({ dry_run: false, created: 3, gone: 1, updated: 0 });
+        expect(done.data.errors).toHaveLength(2);
+
+        const rules = (await list("?limit=200")).data.redirects as {
+          from_path: string;
+          to_path: string | null;
+          type: string;
+        }[];
+        const byFrom = Object.fromEntries(rules.map((r) => [r.from_path, r]));
+        expect(byFrom["/a-old"]).toMatchObject({ to_path: "/c-new", type: "301" });
+        expect(byFrom["/dead-page"]).toMatchObject({ to_path: null, type: "410" });
+        expect(byFrom["/old-nvr"]).toMatchObject({ to_path: "/recorder/nvr" });
+        expect(byFrom["/pointer"]).toMatchObject({ to_path: "/dead-page" });
+        expect(byFrom["/bad"]).toBeUndefined();
+
+        // One audit entry per saved rule, by the staff member.
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({
+          entity_type: "redirect",
+          action: "redirect.create",
+        });
+        const imported = entries.filter((e) => e.actor_user_id === seo.user.id);
+        expect(imported.map((e) => (e.after as { from_path: string }).from_path).sort()).toEqual(
+          ["/a-old", "/b-old", "/dead-page", "/old-nvr", "/pointer"].sort(),
+        );
+
+        // A second import of the same file adds nothing (every row already has a rule).
+        const again = await importCsv(csv);
+        expect(again.data).toMatchObject({ created: 0, gone: 0 });
+        expect(again.data.errors).toHaveLength(6);
+
+        // A file that points an existing rule's target elsewhere re-points it, audited as an update.
+        const repoint = await importCsv("/c-new,/final-page");
+        expect(repoint.data).toMatchObject({ created: 1, updated: 2 });
+        const after = Object.fromEntries(
+          (
+            (await list("?limit=200")).data.redirects as {
+              from_path: string;
+              to_path: string | null;
+            }[]
+          ).map((r) => [r.from_path, r.to_path]),
+        );
+        expect(after["/b-old"]).toBe("/final-page");
+        expect(after["/a-old"]).toBe("/final-page");
+        const updates = await audit.listAuditEntries({
+          entity_type: "redirect",
+          action: "redirect.update",
+        });
+        expect(updates).toHaveLength(2);
+
+        // Empty or oversized files and bad bodies are refused.
+        expect((await importCsv("   \n")).status).toBe(400);
+        expect((await importCsv("from,to,type")).status).toBe(400);
+        const big = Array.from({ length: 2001 }, (_, i) => `/p${i},/q${i}`).join("\n");
+        expect((await importCsv(big)).status).toBe(400);
+        expect(
+          (
+            await api.post(
+              "/admin/redirects/import",
+              { csv: "/a,/b", extra: 1 },
+              { headers: seo.headers, ...ok },
+            )
+          ).status,
+        ).toBe(400);
+
+        // Roles: reading is not enough; the import is publishing.
+        const writer = await staffUser(getContainer(), "writer");
+        expect((await importCsv("/w,/x", false, writer.headers)).status).toBe(403);
+        expect((await api.post("/admin/redirects/import", { csv: "/w,/x" }, ok)).status).toBe(401);
+      });
+
       it("refuses a duplicate, a loop, the same path and paths that are not site paths", async () => {
         expect((await add("/a", "/b")).status).toBe(201);
         expect((await add("/b", "/c")).status).toBe(201);
