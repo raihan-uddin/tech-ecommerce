@@ -20,6 +20,11 @@ export const SHORT_QUERY = 3;
 
 const norm = (s: string) => s.toLowerCase().normalize("NFKC");
 const compact = (s: string) => norm(s).replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+/**
+ * How long a query is, in letters and digits: Bangla vowel signs and the virama (`\p{M}`) do not
+ * count, so "সিসি" is 2 letters, like "cc". Word splitting keeps them (they belong to the word).
+ */
+export const queryLength = (s: string) => norm(s).replace(/[^\p{L}\p{N}]/gu, "").length;
 /** The words of a text: letters and digits, split at anything else ("DS-1LN6UU/CCA" → 3 words). */
 const words = (s: string) =>
   norm(s)
@@ -44,7 +49,11 @@ export function matchTier(p: RankInput, q: string): number | null {
   if (p.model && (wordStarts(p.model, terms) || (qc.length > 3 && compact(p.model).startsWith(qc))))
     return 1;
   if (wordStarts(p.title, terms)) return 2;
-  return compact(q).length <= SHORT_QUERY ? null : 3;
+  // A short query (3 letters or fewer) is dropped when it only matches inside a word, on purpose:
+  // the Store API's `q` also matches mid-word fragments ("cc" in "accessories", "143" inside a
+  // model number such as "DS-2CD1143G0"), which are noise at that length. Longer ones are kept,
+  // ranked last.
+  return queryLength(q) <= SHORT_QUERY ? null : 3;
 }
 
 /** The matches in relevance order (stable within a tier and a quality). */

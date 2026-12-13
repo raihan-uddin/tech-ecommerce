@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { matchTier, rankMatches, type RankInput } from "../src/lib/catalog/search-rank.ts";
+import {
+  matchTier,
+  queryLength,
+  rankMatches,
+  type RankInput,
+} from "../src/lib/catalog/search-rank.ts";
 
 // The search fallback's relevance (no index): owner report, "cc" and "cct" showed CCA cables and
 // camera stands before CCTV cameras.
@@ -46,6 +51,23 @@ describe("search fallback relevance", () => {
   it("a Bangla query: by the Bangla category name", () => {
     expect(titles("সিসিটিভি")[0]).toBe(camera.title);
     expect(titles("ক্যামেরা")[0]).toBe(camera.title);
+  });
+
+  it("a short Bangla query is measured in letters (vowel signs do not count)", () => {
+    expect(queryLength("সিসি")).toBe(2);
+    expect(queryLength("cc")).toBe(2);
+    expect(queryLength("ক্যামেরা")).toBe(4);
+    // "সিসি" is short: a title holding it only inside a word does not match...
+    expect(matchTier(item("ক্লাসিসিস্টেম কিট"), "সিসি")).toBeNull();
+    // ...a word starting with it does.
+    expect(matchTier(item("সিসি ক্যামেরা স্ট্যান্ড"), "সিসি")).toBe(2);
+    expect(titles("সিসি")[0]).toBe(camera.title);
+  });
+
+  it("a short query does not match a fragment inside a model number", () => {
+    const ipc = item("Hikvision 4MP IP Camera", { model: "DS-2CD1143G0-I" });
+    expect(matchTier(ipc, "143")).toBeNull();
+    expect(matchTier(ipc, "ds-2cd1143")).toBe(1);
   });
 
   it("within a tier: in stock, then with a photo and a price, else the given order", () => {

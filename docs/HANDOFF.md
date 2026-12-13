@@ -16,6 +16,7 @@ Same rule as below: no hostnames, addresses, keys or account ids here.
 - **#1181 / #1189** meta descriptions without unbacked "best price" / "official warranty" claims; brand pages get their own intro, why-buy text, FAQ and SEO (admin + `import-page-content`). **Migration** `Migration20261214090000` adds the nullable `brand.content` column: `db:migrate` runs in the deploy as usual.
 
 **Ops gotchas:**
+- **Run `search:reindex` after the deploy that brings the search relevance fix (#1234)**: new index settings (category first, `quality_rank` ranking rule) and a new document field; until then search keeps the old order. Runbook: `docs/runbooks/search-reindex.md`.
 - **Cloudflare Web Analytics automatic injection must be off** (zone → Web Analytics / Speed settings): it injects `static.cloudflareinsights.com/beacon.min.js`, which our CSP blocks (console error, Lighthouse issue). Do not widen the CSP for it.
 - **Stock tracking is temporarily off on Arvex's published variants** (owner decision, 13 Dec) so products can be ordered before the stock count. The list of changed variant ids is saved on the server; **turn tracking back on for exactly those variants after the stock count**.
 - **Hold the Merchant Center feed** (do not submit `/feeds/google.xml`) until the stock count is in: availability would be wrong.

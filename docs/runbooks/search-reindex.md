@@ -7,7 +7,7 @@ Meilisearch holds a copy of the published products for search, category pages an
 ## When
 - After a catalogue import or re-import, and after loading the stock count.
 - After a restore ([restore.md](restore.md)).
-- After a deploy that changes products, attributes, synonyms or the index settings.
+- After a deploy that changes products, attributes, synonyms, the index settings or the indexed document (new fields). The release notes and HANDOFF say so; for example the 13 Dec 2026 search relevance change (category first in `searchableAttributes`, new `quality_rank` field and ranking rule) needs it.
 - When the shop shows a product that the admin does not, or the other way round.
 
 You do **not** need it for day-to-day edits: a subscriber updates the index when a product, price, category or stock level changes. A full reindex also runs every night at 03:00 Dhaka time (21:00 UTC).
@@ -31,6 +31,7 @@ It ends with a log line `Search: indexed <n> products, removed <m> stale documen
 ## Check
 - `<n>` is close to the number of published products in the admin.
 - Search for a known model number on the shop. Open a category and use a filter.
+- Type "cc" in the shop's search: CCTV cameras come first, not cables or stands (relevance after a settings change).
 
 ## If it fails
 - `dc ps`: is `meilisearch` healthy? `dc logs meilisearch`.
