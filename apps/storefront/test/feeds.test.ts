@@ -43,7 +43,7 @@ const base = (over: Partial<ProductDetailRecord> = {}): ProductDetailRecord => (
   variants: [
     {
       id: "variant_1",
-      sku: "ARX-1437",
+      sku: "SKU-1437",
       calculated_price: { calculated_amount: 2850, original_amount: 2850 },
       price_info: { call_for_price: false },
     },
@@ -272,5 +272,30 @@ describe("metaFeedCsv", () => {
   it("out of stock in Meta's wording", () => {
     const csv = metaFeedCsv([feedItem(base({ stock_state: "out" }), ctx)!]);
     expect(csv).toContain(",out of stock,new,");
+  });
+});
+
+describe("metaFeedCsv safety", () => {
+  it("a cell starting with = + - @ is prefixed with a quote so it never runs as a formula", () => {
+    const item = feedItem(base({ title: "=HYPERLINK(1)", description: "-48V PoE, 4 ports" }), ctx)!;
+    const row = metaFeedCsv([item]).split("\r\n")[1]!;
+    expect(row).toContain(",'=HYPERLINK(1),");
+    expect(row).toContain(`,"'-48V PoE, 4 ports",`);
+  });
+
+  it("leaves out an extra photo whose URL contains a comma", () => {
+    const item = feedItem(
+      base({
+        images: [
+          { url: "https://media.shop.test/a.webp" },
+          { url: "https://media.shop.test/b,c.webp" },
+          { url: "https://media.shop.test/d.webp" },
+        ],
+      }),
+      ctx,
+    )!;
+    const row = metaFeedCsv([item]).split("\r\n")[1]!;
+    expect(row).toContain(",https://media.shop.test/d.webp,");
+    expect(row).not.toContain("b,c.webp");
   });
 });

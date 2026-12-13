@@ -289,7 +289,6 @@ const FEED_FIELDS = [
   PRODUCT_FIELDS,
   "description,*images,*categories",
   "+brand.name,+brand.handle",
-  "+variants.sku",
 ].join(",");
 
 /**

@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The feed route (epic 501): a down backend answers 503, never an empty feed (which would delist
+// every product in Merchant Center and Meta).
+
+const listProductsForFeed = vi.fn();
+const listCategories = vi.fn();
+vi.mock("next/server", () => ({ connection: async () => {} }));
+vi.mock("../src/lib/data/products.ts", () => ({ listProductsForFeed }));
+vi.mock("../src/lib/data/categories.ts", () => ({ listCategories }));
+
+const { MedusaUnavailableError } = await import("../src/lib/data/store.ts");
+const { GET } = await import("../src/app/feeds/[file]/route.ts");
+
+const call = (file: string) =>
+  GET(new Request(`https://shop.test/feeds/${file}`), {
+    params: Promise.resolve({ file }),
+  } as never);
+
+describe("GET /feeds/[file]", () => {
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    listCategories.mockResolvedValue([]);
+  });
+
+  it.each(["google.xml", "meta.csv"])(
+    "%s: backend unavailable → 503 with retry-after",
+    async (file) => {
+      listProductsForFeed.mockRejectedValue(new MedusaUnavailableError("down"));
+      const res = await call(file);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("600");
+      expect(await res.text()).not.toContain("<rss");
+    },
+  );
+
+  it("serves the feeds with their content types when the backend answers", async () => {
+    listProductsForFeed.mockResolvedValue([]);
+    const xml = await call("google.xml");
+    expect(xml.status).toBe(200);
+    expect(xml.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+    const csv = await call("meta.csv");
+    expect(csv.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+  });
+});

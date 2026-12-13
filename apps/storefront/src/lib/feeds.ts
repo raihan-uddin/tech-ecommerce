@@ -196,7 +196,11 @@ export const META_COLUMNS = [
   "product_type",
 ] as const;
 
-const csvCell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+// A cell starting with = + - @ would run as a formula when the file is opened in a spreadsheet.
+const csvCell = (raw: string) => {
+  const s = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 
 /** Meta (Facebook and Instagram) catalogue data feed: CSV with Meta's column names. */
 export function metaFeedCsv(items: readonly FeedItem[]): string {
@@ -211,7 +215,8 @@ export function metaFeedCsv(items: readonly FeedItem[]): string {
       sale_price: i.salePrice !== undefined ? money(i.salePrice) : "",
       link: i.link,
       image_link: i.imageLink,
-      additional_image_link: i.additionalImageLinks.join(","),
+      // Meta separates the links with commas, so a link containing one cannot be listed.
+      additional_image_link: i.additionalImageLinks.filter((u) => !u.includes(",")).join(","),
       brand: i.brand ?? "",
       gtin: i.gtin ?? "",
       mpn: i.mpn ?? "",
