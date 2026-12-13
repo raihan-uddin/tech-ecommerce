@@ -48,13 +48,14 @@
 }
 
 # admin. and cms. sit behind Cloudflare Access. Access adds Cf-Access-Jwt-Assertion (a JWT) to
-# every request it lets through; a request without a JWT-shaped value did not pass Access, so
-# it is refused here. (Shape check only: the origin is reachable through the tunnel alone, and
-# Cloudflare validates the token. Verifying the signature would need a Caddy plugin.)
+# every request it lets through, and every request is checked here too (issue 676): the
+# access-verify service (infra/access-verify) verifies the token's signature against the team's
+# keys, its issuer, its Access application (AUD) and its expiry. Only a 2xx lets the request
+# through; a refused token answers its 403, and an unreachable verifier answers 502 (closed).
+# So a tunnel hostname added without an Access policy, or a forged token, never reaches the app.
 (cloudflare_access) {
-	@no_access not header_regexp Cf-Access-Jwt-Assertion ^[\w-]+\.[\w-]+\.[\w-]+$
-	handle @no_access {
-		respond 403
+	forward_auth access-verify:9100 {
+		uri /verify
 	}
 }
 

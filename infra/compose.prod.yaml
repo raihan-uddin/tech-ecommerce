@@ -213,6 +213,34 @@ services:
       start_period: 60s
       retries: 5
 
+  # Checks the Cloudflare Access token of every admin. and cms. request for Caddy (forward_auth,
+  # issue 676): signature against the team's keys, issuer, Access application (AUD) and expiry.
+  # The stock Node image (the backend's base, already on the host) runs the mounted script: no
+  # build and no dependencies. Fail closed: unset, unreachable or refusing = no admin access.
+  access-verify:
+    <<: [*service, *hardened]
+    image: node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+    user: "65534:65534"
+    read_only: true
+    command: ["node", "/app/server.mjs"]
+    environment:
+      NODE_ENV: production
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?set CF_ACCESS_TEAM_DOMAIN (infra/README.md "Cloudflare Access check")}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set CF_ACCESS_AUD (infra/README.md "Cloudflare Access check")}
+    volumes:
+      - ./access-verify/server.mjs:/app/server.mjs:ro
+      - ./access-verify/verify.mjs:/app/verify.mjs:ro
+    mem_limit: ${ACCESS_VERIFY_MEM_LIMIT:-96m}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:9100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
   caddy:
     <<: [*service, *hardened]
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
@@ -233,6 +261,7 @@ services:
       - /config:uid=65534,gid=65534,mode=0700
     depends_on:
       medusa-server: { condition: service_healthy }
+      access-verify: { condition: service_healthy }
     mem_limit: ${CADDY_MEM_LIMIT:-64m}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]

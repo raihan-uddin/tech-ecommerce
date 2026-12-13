@@ -38,8 +38,14 @@ Use the person's own address, never a shared mailbox: the Access log is the reco
 - Do not add a bypass rule for an IP address to make something work; ask the lead.
 - Do not publish any port on the host to reach the admin directly. The only way in is the tunnel.
 
-## Make the tunnel itself check Access (security review L1)
-Caddy only checks that the Access header *looks* like a token; Cloudflare validates it at the edge. To have the token **verified again at the origin**, switch on Access validation in the tunnel for `admin.<domain>` and `cms.<domain>`. `cloudflared` then refuses any request for those hostnames whose token is missing, expired, forged, or issued for another application, before it reaches Caddy.
+## The origin checks the token (issue 676)
+Caddy passes an `admin.` or `cms.` request on only after the `access-verify` service has verified its Access token: signature against the team's keys, issuer, AUD tag and expiry (`infra/README.md` §5a). It needs `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file.
+- **Adding an Access application** for these hosts (or replacing one): add its AUD tag to `CF_ACCESS_AUD` (comma separated) and run `dc up -d access-verify` **before** staff need it; until then its tokens are refused.
+- **Staff get a plain "Forbidden" page after the Access login:** `dc logs --since 15m access-verify`. `audience` = the AUD tag in the env file is not this application's; `issuer` = wrong team; `unknown key` = the team's keys could not be fetched (if it lasts, check outbound HTTPS from the host to `<team>.cloudflareaccess.com`: `dc exec access-verify node -e "fetch('https://<team>.cloudflareaccess.com/cdn-cgi/access/certs').then(r=>console.log(r.status))"`); `expired` = the clock on the host is wrong or the session ended (sign in again).
+- **Every admin request answers 502:** the verifier is down (`dc ps access-verify`, `dc logs access-verify`). The admin stays closed until it is back: that is intended.
+
+## Also make the tunnel check Access (security review L1, optional second layer)
+On top of the origin check above, Cloudflare's tunnel can verify the token too. Switch on Access validation in the tunnel for `admin.<domain>` and `cms.<domain>`. `cloudflared` then refuses any request for those hostnames whose token is missing, expired, forged, or issued for another application, before it reaches Caddy.
 
 The setting is `originRequest.access` on each of the two hostnames:
 
@@ -70,4 +76,4 @@ Do the shop host and `api.` **not** get this setting: they are public.
 After changing it, on the host: `dc logs --since 5m cloudflared` must show the new configuration version without errors. Then run the check below. **Unverified: no tunnel exists yet; dashboard labels may differ.** Do this on staging first: with a wrong AUD tag every admin request is refused.
 
 ## Check after any change
-From a browser that is **not** signed in: `https://admin.<domain>/app` must show the Access login, never the admin. On the host, the deploy smoke test covers the origin side (`admin.<domain>/app` without Access → 403).
+From a browser that is **not** signed in: `https://admin.<domain>/app` must show the Access login, never the admin. On the host, the deploy smoke test covers the origin side (`admin.<domain>/app` and `cms.<domain>/` → 403 without a token and with a well-formed fake one).
