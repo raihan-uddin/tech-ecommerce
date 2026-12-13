@@ -11,6 +11,26 @@ import { currentPrices } from "./price-history";
 /** Most items one wishlist holds. */
 export const WISHLIST_MAX = 100;
 
+/** 400 `wishlist_full`: the list already holds `WISHLIST_MAX` items, so nothing new was saved. */
+export class WishlistFullError extends MedusaError {
+  constructor() {
+    super(MedusaError.Types.NOT_ALLOWED, `A wishlist holds up to ${WISHLIST_MAX} products`);
+  }
+}
+
+/**
+ * Postgres unique violation (23505). Medusa's repository maps it to an INVALID_DATA error whose
+ * message ends in "already exists." (db-error-mapper) and drops the code, so both are checked.
+ */
+function isUniqueViolation(e: unknown): boolean {
+  if ((e as { code?: unknown })?.code === "23505") return true;
+  return (
+    e instanceof MedusaError &&
+    e.type === MedusaError.Types.INVALID_DATA &&
+    /already exists\.?$/.test(e.message)
+  );
+}
+
 const service = (c: MedusaContainer) => c.resolve<WishlistModuleService>(WISHLIST_MODULE);
 
 /**
@@ -34,8 +54,10 @@ export async function listWishlist(container: MedusaContainer, customerId: strin
 
 /**
  * Saves `variantIds` (a product page heart, or a guest's list merged at sign-in). Already saved,
- * unknown and unpublished variants are skipped; 404 when none of them is a published product, 400
- * when the list would go over `WISHLIST_MAX`. The shown price now is kept with each new item.
+ * unknown and unpublished variants are skipped; 404 when none of them is a published product.
+ * `WISHLIST_MAX` is a limit, not an error: a merged guest list fills the room left, in the order
+ * given (newest first); `WishlistFullError` only when not one new item fits (a heart on a full
+ * list). The shown price now is kept with each new item.
  */
 export async function addToWishlist(
   container: MedusaContainer,
@@ -49,9 +71,9 @@ export async function addToWishlist(
     fields: ["id", "product_id", "product.status"],
     filters: { id: ids },
   });
-  const variants = (
-    data as { id: string; product_id: string; product?: { status: string } }[]
-  ).filter((v) => v.product?.status === ProductStatus.PUBLISHED);
+  const variants = (data as { id: string; product_id: string; product?: { status: string } }[])
+    .filter((v) => v.product?.status === ProductStatus.PUBLISHED)
+    .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   if (!variants.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found");
 
   const saved = await wishlist.listWishlistItems(
@@ -59,13 +81,13 @@ export async function addToWishlist(
     { select: ["variant_id"], take: null },
   );
   const have = new Set(saved.map((r) => r.variant_id));
-  const fresh = variants.filter((v) => !have.has(v.id));
-  if (saved.length + fresh.length > WISHLIST_MAX) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      `A wishlist holds up to ${WISHLIST_MAX} products`,
-    );
-  }
+  // Count, then insert: not atomic, so two requests at the same moment could each fill the last
+  // places and go a few over. Bounded by the per-customer rate limit (middlewares.ts), and an
+  // extra item or two harms nothing; a lock is not worth it here.
+  const room = Math.max(0, WISHLIST_MAX - saved.length);
+  const unsaved = variants.filter((v) => !have.has(v.id));
+  if (unsaved.length && !room) throw new WishlistFullError();
+  const fresh = unsaved.slice(0, room);
   const prices = await currentPrices(
     container,
     fresh.map((v) => v.product_id),
@@ -80,7 +102,7 @@ export async function addToWishlist(
       });
     } catch (e) {
       // Saved by a second request at the same moment (another tab): already there.
-      if (!/unique|duplicate|already exists/i.test(String((e as Error)?.message))) throw e;
+      if (!isUniqueViolation(e)) throw e;
     }
   }
 }
