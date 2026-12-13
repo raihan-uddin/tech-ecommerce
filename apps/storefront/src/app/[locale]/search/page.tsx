@@ -196,7 +196,9 @@ export default async function SearchPage({ params, searchParams }: Props) {
             {canRequest ? t("emptyText") : t("emptyTextNoRequest")}
           </p>
           {canRequest ? (
-            <NextIntlClientProvider messages={{ stock: messages.stock }}>
+            <NextIntlClientProvider
+              messages={{ stock: messages.stock, turnstile: messages.turnstile }}
+            >
               <RequestProductButton productText={q} buttonProps={{ variant: "primary" }}>
                 {t("request")}
               </RequestProductButton>

@@ -24,6 +24,7 @@ import {
   type FieldError,
 } from "../../lib/auth.ts";
 import { routes } from "../../lib/routes.ts";
+import { Turnstile } from "../Turnstile.tsx";
 
 // Sign-in forms (#214-#216; F-21c 252:47619, F-22c 252:48073, F-24c 252:48953, M13 135:508,
 // M15 135:586). Need the "auth" messages in a NextIntlClientProvider.
@@ -237,13 +238,16 @@ export function RegisterForm({ next }: { next: string }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const f = useAuthForm<RegisterState>(register, { status: "idle" }, parseRegister);
+  const tBot = useTranslations("turnstile");
   const taken = f.state.status === "taken" ? f.state.phone : null;
   const failure =
     f.state.status === "rate"
       ? t("rate", { minutes: String(f.state.minutes) })
       : f.state.status === "error"
         ? t("error")
-        : null;
+        : f.state.status === "bot"
+          ? tBot("failed")
+          : null;
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
@@ -338,9 +342,12 @@ export function RegisterForm({ next }: { next: string }) {
       <Failure>{failure}</Failure>
       {/* In flow: a pinned bar covers the password field and the site's bottom nav. */}
       <div className="max-md:flex max-md:min-h-auth-bar max-md:items-center">
-        <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
-          {t("submitRegister")}
-        </Button>
+        <div className="w-full">
+          <Turnstile reset={f.state} />
+          <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
+            {t("submitRegister")}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -350,6 +357,7 @@ export function ForgotForm() {
   const t = useTranslations("auth");
   const locale = useLocale();
   const err = useErrorText();
+  const tBot = useTranslations("turnstile");
   const f = useAuthForm<ForgotState>(requestReset, { status: "idle" }, parseForgot);
   if (f.state.status === "sent") {
     return (
@@ -363,7 +371,9 @@ export function ForgotForm() {
       ? t("rate", { minutes: String(f.state.minutes) })
       : f.state.status === "error"
         ? t("error")
-        : null;
+        : f.state.status === "bot"
+          ? tBot("failed")
+          : null;
   return (
     <form action={f.dispatch} onSubmit={f.onSubmit} noValidate className="flex flex-col gap-4">
       {/* The reset email and its link come in this language. */}
@@ -378,9 +388,12 @@ export function ForgotForm() {
         error={err(f.errors.email, "email")}
       />
       <Failure>{failure}</Failure>
-      <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
-        {t("sendLink")}
-      </Button>
+      <div>
+        <Turnstile reset={f.state} />
+        <Button type="submit" size="xl" block loading={f.pending} className="shadow-auth">
+          {t("sendLink")}
+        </Button>
+      </div>
     </form>
   );
 }

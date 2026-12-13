@@ -29,6 +29,7 @@ import {
   type Review,
 } from "../../../lib/reviews.ts";
 import { SIGNED_IN_COOKIE } from "../../../lib/signed-in.ts";
+import { Turnstile } from "../../Turnstile.tsx";
 
 // Client parts of the product page's reviews and questions (issue 903; T-03 198:3675, 198:3758).
 // Customer text is printed as text nodes only: React escapes it, nothing is rendered as HTML and
@@ -79,16 +80,19 @@ function useErrorText() {
 /** What went wrong with a submit, other than a field error. */
 function FormProblem({ state }: { state: ReviewFormState }) {
   const t = useTranslations("reviews");
+  const tBot = useTranslations("turnstile");
   const text =
-    state.status === "signin"
-      ? t("signInAgain")
-      : state.status === "forbidden"
-        ? t("notBought")
-        : state.status === "limited"
-          ? t("limited")
-          : state.status === "failed"
-            ? t("failed")
-            : null;
+    state.status === "bot"
+      ? tBot("failed")
+      : state.status === "signin"
+        ? t("signInAgain")
+        : state.status === "forbidden"
+          ? t("notBought")
+          : state.status === "limited"
+            ? t("limited")
+            : state.status === "failed"
+              ? t("failed")
+              : null;
   return text ? (
     <Alert variant="error" live>
       {text}
@@ -219,13 +223,16 @@ function ReviewForm({
         defaultValue={own?.text ?? ""}
         error={err(state, "text")}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" loading={pending}>
-          {t("submit")}
-        </Button>
-        <Button variant="ghost" onClick={onCancel}>
-          {t("cancel")}
-        </Button>
+      <div>
+        <Turnstile reset={state} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" loading={pending}>
+            {t("submit")}
+          </Button>
+          <Button variant="ghost" onClick={onCancel}>
+            {t("cancel")}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -468,13 +475,16 @@ function QuestionForm({ productId, onCancel }: { productId: string; onCancel: ()
         maxLength={REVIEW_LIMITS.question}
         error={err(state, "question")}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" loading={pending}>
-          {t("questionSubmit")}
-        </Button>
-        <Button variant="ghost" onClick={onCancel}>
-          {t("cancel")}
-        </Button>
+      <div>
+        <Turnstile reset={state} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" loading={pending}>
+            {t("questionSubmit")}
+          </Button>
+          <Button variant="ghost" onClick={onCancel}>
+            {t("cancel")}
+          </Button>
+        </div>
       </div>
     </form>
   );

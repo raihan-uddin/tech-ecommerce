@@ -18,7 +18,10 @@ type Common = { locale: Locale; messages: Awaited<ReturnType<typeof getMessages>
 /** Only the "reviews" strings go to the browser. */
 function Strings({ locale, messages, children }: Common & { children: React.ReactNode }) {
   return (
-    <NextIntlClientProvider locale={locale} messages={{ reviews: messages.reviews }}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={{ reviews: messages.reviews, turnstile: messages.turnstile }}
+    >
       {children}
     </NextIntlClientProvider>
   );

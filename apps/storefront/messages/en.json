@@ -1218,5 +1218,8 @@
     "indoor_outdoor": "Indoor / outdoor",
     "colour_at_night": "Colour at night",
     "storage": "Storage"
+  },
+  "turnstile": {
+    "failed": "We could not confirm that you are not a bot. Please try again."
   }
 }
