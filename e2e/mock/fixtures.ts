@@ -421,3 +421,22 @@ export const settings = {
   },
   legal: { trade_licence: "TRAD/0000", tin: "000000000000", bin: "", dbid: "DBID-0000" },
 };
+
+// "X vs Y" comparison pages (issue 194), as GET /store/comparisons answers: published, both
+// products published. The first pair has photos (indexable); the second has a product without a
+// photo (i % 5 === 3), so its page is noindex and out of the sitemap.
+const vs = (a: (typeof products)[number], b: (typeof products)[number], en: string) => ({
+  path: `/compare/${a.handle}-vs-${b.handle}`,
+  product_a: a.handle,
+  product_b: b.handle,
+  title_a: a.title,
+  title_b: b.title,
+  verdict: { en, bn: "দুটিই ভালো; বাজেট অনুযায়ী বেছে নিন।" },
+  author_name: "Karim Ahmed",
+  author_url: "https://example.test/karim",
+  updated_at: "2026-12-01T00:00:00.000Z",
+});
+export const comparisons = [
+  vs(products[1]!, products[2]!, "Pick the first for a sharper picture; the second costs less."),
+  vs(products[2]!, products[3]!, "The second has no photo yet, so this page stays out of search."),
+];

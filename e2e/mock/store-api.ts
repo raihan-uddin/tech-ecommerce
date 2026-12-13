@@ -10,6 +10,7 @@ import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleReviews } from "./reviews.ts";
 import {
   categories,
+  comparisons,
   filterPages,
   GATEWAYS_ON,
   paymentMarks,
@@ -249,6 +250,11 @@ createServer((req, res) => {
       return json(res, 200, {
         redirects: [
           { from_path: "/old-cameras", to_path: "/cctv-camera" },
+          // A comparison page's reverse order (issue 194): the backend saves it with the page.
+          ...comparisons.map((c) => ({
+            from_path: `/compare/${c.product_b}-vs-${c.product_a}`,
+            to_path: c.path,
+          })),
           { from_path: "/old-hikvision-4mp", to_path: "/hikvision-ipc2102-4mp" },
           { from_path: "/old-chain-a", to_path: "/old-chain-b" },
           { from_path: "/old-chain-b", to_path: "/old-chain-c" },
@@ -266,6 +272,8 @@ createServer((req, res) => {
       });
     case "/store/filter-pages":
       return json(res, 200, { filter_pages: filterPages });
+    case "/store/comparisons":
+      return json(res, 200, { comparisons });
     case "/store/brands": {
       const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()];
       return json(res, 200, { brands: list, count: list.length, limit, offset });

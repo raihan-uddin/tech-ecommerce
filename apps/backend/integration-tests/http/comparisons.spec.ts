@@ -104,12 +104,25 @@ medusaIntegrationTestRunner({
             path: "/compare/asus-tuf-f15-vs-lenovo-loq-15",
             product_a: "asus-tuf-f15",
             product_b: "lenovo-loq-15",
+            title_a: "ASUS TUF F15",
+            title_b: "Lenovo LOQ 15",
             verdict,
             author_name: "Rahim Uddin",
             author_url: null,
             updated_at: expect.any(String),
           },
         ]);
+
+        // The reverse order is a 301 rule to the page (answered by the storefront's proxy).
+        const rules = async () =>
+          (await api.get("/store/redirects", { headers: store })).data.redirects as {
+            from_path: string;
+            to_path: string;
+          }[];
+        expect(await rules()).toContainEqual({
+          from_path: "/compare/lenovo-loq-15-vs-asus-tuf-f15",
+          to_path: "/compare/asus-tuf-f15-vs-lenovo-loq-15",
+        });
 
         // A product taken off the shop takes the page with it.
         await updateProductsWorkflow(getContainer()).run({
@@ -118,6 +131,13 @@ medusaIntegrationTestRunner({
         expect(await shown()).toEqual([]);
 
         expect((await admin.delete(`/admin/comparisons/${id}`)).status).toBe(200);
+        // Its address now goes to the first product (and the reverse order follows in one hop).
+        expect(await rules()).toEqual(
+          expect.arrayContaining([
+            { from_path: "/compare/asus-tuf-f15-vs-lenovo-loq-15", to_path: "/asus-tuf-f15" },
+            { from_path: "/compare/lenovo-loq-15-vs-asus-tuf-f15", to_path: "/asus-tuf-f15" },
+          ]),
+        );
         expect((await admin.get("/admin/comparisons")).data.comparisons).toEqual([]);
         const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const actions = (await audit.listAuditEntries({ entity_type: "comparison" })).map(

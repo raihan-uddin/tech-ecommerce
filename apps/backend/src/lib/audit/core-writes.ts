@@ -238,6 +238,8 @@ export const SELF_AUDITED = [
   "/admin/categories/:id/content",
   "/admin/filter-pages", // filter_page.create / update / delete in their workflows (#859)
   "/admin/filter-pages/:id",
+  "/admin/comparisons", // comparison.create / update / delete in their workflows (#194)
+  "/admin/comparisons/:id",
   "/admin/variants/:id/pricing",
   "/admin/variants/:id/quantity-prices", // price.bulk.update in its workflow
   "/admin/price-lists/:id/flash-deal", // price_list.flash_deal.update in its workflow

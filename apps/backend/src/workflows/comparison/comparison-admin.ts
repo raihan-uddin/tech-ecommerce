@@ -17,10 +17,13 @@ import {
 import { revalidateStorefront } from "../../lib/settings/revalidate";
 import { COMPARISON_MODULE } from "../../modules/comparison";
 import type ComparisonModuleService from "../../modules/comparison/service";
+import { syncSlugRedirectsStep } from "../redirect/redirect-admin";
 
 // "X vs Y" comparison pages admin (issue 194), built like the filter pages: every write records
 // an audit entry (fail-closed), then drops the storefront's cached list, so the page and the
-// sitemap follow.
+// sitemap follow. The reverse order (`/compare/{b}-vs-{a}`) is saved as an ordinary 301 rule to
+// the page, so the storefront's proxy answers it like any other redirect; deleting a page sends
+// its address to the first product's page. Both are undone with the write.
 
 const pages = (c: MedusaContainer) => c.resolve<ComparisonModuleService>(COMPARISON_MODULE);
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
@@ -121,6 +124,21 @@ export const createComparisonWorkflow = createWorkflow(
         after: snapshot(created),
       })),
     );
+    syncSlugRedirectsStep(
+      transform({ input, created }, ({ input, created }) => ({
+        moves:
+          created.path && created.product_a && created.product_b
+            ? [
+                {
+                  from_path: `/compare/${created.product_b.handle}-vs-${created.product_a.handle}`,
+                  to_path: created.path,
+                },
+              ]
+            : [],
+        livePaths: created.path ? [created.path] : [],
+        actor: input.actor,
+      })),
+    );
     // After the audit, so a failed audit rolls the write back and does not refresh the cache.
     revalidateStep({});
     return new WorkflowResponse(created);
@@ -192,6 +210,16 @@ export const deleteComparisonWorkflow = createWorkflow(
         entity_type: "comparison",
         entity_id: input.id,
         before: snapshot(before),
+      })),
+    );
+    syncSlugRedirectsStep(
+      transform({ input, before }, ({ input, before }) => ({
+        moves:
+          before.path && before.product_a
+            ? [{ from_path: before.path, to_path: `/${before.product_a.handle}` }]
+            : [],
+        livePaths: [],
+        actor: input.actor,
       })),
     );
     revalidateStep({});

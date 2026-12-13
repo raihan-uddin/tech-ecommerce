@@ -1211,5 +1211,28 @@
   },
   "turnstile": {
     "failed": "We could not confirm that you are not a bot. Please try again."
+  },
+  "comparison": {
+    "title": "{a} vs {b}: which should you buy?",
+    "short": "{a} vs {b}",
+    "by": "By {author}",
+    "updated": "Updated {date}",
+    "shortAnswer": "Short answer",
+    "bestValue": "Best value",
+    "specs": "Spec-by-spec comparison",
+    "specsNote": "The lower price is highlighted",
+    "spec": "Spec",
+    "prosCons": "{product}: pros & cons",
+    "pro": "Pro",
+    "con": "Con",
+    "price": "Price",
+    "warranty": "Warranty",
+    "availability": "Availability",
+    "notStated": "Not stated",
+    "lower": "Lower price",
+    "writtenBy": "Written by",
+    "authorLink": "About the author",
+    "related": "Related comparisons",
+    "viewProduct": "View product"
   }
 }

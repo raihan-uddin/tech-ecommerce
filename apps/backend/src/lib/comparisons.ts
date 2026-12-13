@@ -41,6 +41,9 @@ export type StoreComparison = {
   path: string;
   product_a: string;
   product_b: string;
+  /** The products' names, for links to the page ("Related comparisons"). */
+  title_a: string;
+  title_b: string;
   verdict: Verdict;
   author_name: string;
   author_url: string | null;
@@ -99,6 +102,8 @@ export async function listStoreComparisons(container: MedusaContainer): Promise<
       path: c.path!,
       product_a: c.product_a!.handle,
       product_b: c.product_b!.handle,
+      title_a: c.product_a!.title,
+      title_b: c.product_b!.title,
       verdict: c.verdict,
       author_name: c.author_name,
       author_url: c.author_url,
