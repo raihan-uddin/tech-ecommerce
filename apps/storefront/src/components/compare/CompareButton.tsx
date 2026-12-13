@@ -1,0 +1,110 @@
+"use client";
+
+import { cx, IconButton, useOptionalToast } from "@technova/ui";
+import { IconCompare } from "@technova/ui/icons";
+import { useEffect, useSyncExternalStore } from "react";
+import { comparePath } from "../../lib/compare.ts";
+import {
+  getCompare,
+  loadCompare,
+  subscribeCompare,
+  toggleCompareItem,
+} from "../../lib/compare-store.ts";
+
+export interface CompareLabels {
+  /** Icon variant: "Compare {title}", filled. A toggle: chosen reads as pressed. */
+  toggle: string;
+  /** Link variant: its text ("Add to Compare"). */
+  text?: string;
+  /** "You can compare up to 4 products…". */
+  full: string;
+  /** Toast after an add, and its link to the page. */
+  added: string;
+  view: string;
+}
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+/**
+ * Add to / remove from the comparison (issue 193). `icon`: the 40 px square of product cards
+ * (T-01 card 198:231); `link`: the buy box's "Add to Compare" (T-03). After an add, a toast links
+ * to the compare page. `localeHref` turns the locale-free compare path into this locale's.
+ */
+export function CompareButton({
+  productId,
+  labels,
+  comparePrefix,
+  variant = "icon",
+  className,
+}: {
+  productId: string;
+  labels: CompareLabels;
+  /** The compare page in this locale ("/compare" or "/bn/compare"), without the query. */
+  comparePrefix: string;
+  variant?: "icon" | "link";
+  className?: string;
+}) {
+  const list = useSyncExternalStore(subscribeCompare, getCompare, () => null);
+  const chosen = list?.includes(productId) ?? false;
+  const toast = useOptionalToast();
+
+  useEffect(() => {
+    if (getCompare() === null) loadCompare();
+  }, []);
+
+  function onClick() {
+    const outcome = toggleCompareItem(productId);
+    if (outcome === "full") {
+      toast?.({ variant: "error", message: labels.full });
+    } else if (outcome === "added") {
+      const query = comparePath(getCompare() ?? []).replace(/^\/compare/, "");
+      toast?.({
+        variant: "success",
+        tone: "dark",
+        message: labels.added,
+        action: (
+          <a
+            href={`${comparePrefix}${query}`}
+            className={cx("rounded-xs font-semibold underline", focus)}
+          >
+            {labels.view}
+          </a>
+        ),
+      });
+    }
+  }
+
+  const icon = <IconCompare size={variant === "icon" ? 18 : 16} />;
+  if (variant === "icon") {
+    return (
+      <IconButton
+        label={labels.toggle}
+        icon={icon}
+        pressed={chosen}
+        onClick={onClick}
+        data-testid="compare-toggle"
+        className={cx(
+          "aria-pressed:border-brand-primary aria-pressed:text-brand-primary-text!",
+          className,
+        )}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      onClick={onClick}
+      data-testid="compare-toggle"
+      className={cx(
+        "tap-target flex w-fit items-center gap-1.5 rounded-xs text-body font-medium text-fg-secondary hover:text-fg-primary aria-pressed:text-brand-primary-text",
+        focus,
+        className,
+      )}
+    >
+      {icon}
+      {labels.text}
+    </button>
+  );
+}

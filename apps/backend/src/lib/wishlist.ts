@@ -57,16 +57,14 @@ export async function listWishlist(container: MedusaContainer, customerId: strin
       rows.map((r) => r.product_id),
     ),
     rows.length
-      ? container
-          .resolve<DemandModuleService>(DEMAND_MODULE)
-          .listPriceAlerts(
-            {
-              customer_id: customerId,
-              status: "active",
-              variant_id: rows.map((r) => r.variant_id),
-            },
-            { select: ["variant_id", "target_amount"], take: null },
-          )
+      ? container.resolve<DemandModuleService>(DEMAND_MODULE).listPriceAlerts(
+          {
+            customer_id: customerId,
+            status: "active",
+            variant_id: rows.map((r) => r.variant_id),
+          },
+          { select: ["variant_id", "target_amount"], take: null },
+        )
       : [],
   ]);
   const watched = new Map(alerts.map((a) => [a.variant_id, a.target_amount]));

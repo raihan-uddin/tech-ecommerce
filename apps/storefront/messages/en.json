@@ -129,7 +129,10 @@
     "darkMode": "Dark mode",
     "wishlist": "Wishlist",
     "wishlistCountOne": "Wishlist, {n} item",
-    "wishlistCountMany": "Wishlist, {n} items"
+    "wishlistCountMany": "Wishlist, {n} items",
+    "compare": "Compare",
+    "compareCountOne": "Compare, {n} product",
+    "compareCountMany": "Compare, {n} products"
   },
   "footer": {
     "customerCare": "Customer Care",
@@ -224,7 +227,9 @@
     "wishlistPriceDrop": "Price ↓ {percent}%",
     "wishlistSaveFor": "Save {title} to wishlist",
     "wishlistPriceAlert": "Alert me if the price drops",
-    "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts."
+    "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts.",
+    "compareAdd": "Add to Compare",
+    "compareFor": "Compare {title}"
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
@@ -1223,7 +1228,59 @@
     "colour_at_night": "Colour at night",
     "storage": "Storage"
   },
+  "compare": {
+    "title": "Product Comparison",
+    "intro": "Compare up to {max} products side by side",
+    "selected": "{count, plural, one {{n} product selected} other {{n} products selected}}",
+    "differencesOnly": "Highlight differences only",
+    "print": "Print",
+    "clearAll": "Clear all",
+    "addProduct": "Add a product",
+    "addHint": "Search or browse",
+    "searchPlaceholder": "Add product…",
+    "searchLabel": "Search for a product to add",
+    "noMatches": "No products found",
+    "remove": "Remove {title} from comparison",
+    "rating": "Rating",
+    "reviewsCount": "{average} ({n})",
+    "noRating": "No reviews yet",
+    "availability": "Availability",
+    "brand": "Brand",
+    "warranty": "Warranty",
+    "price": "Price",
+    "notStated": "Not stated",
+    "legend": "Highlighted rows show differences between products",
+    "emptyTitle": "Nothing to compare yet",
+    "emptyText": "Use Compare on a product card or product page to add up to {max} products.",
+    "full": "You can compare up to {max} products. Remove one to add another.",
+    "added": "Added to compare",
+    "view": "View comparison",
+    "error": "Could not update the comparison. Try again."
+  },
   "turnstile": {
     "failed": "We could not confirm that you are not a bot. Please try again."
+  },
+  "comparison": {
+    "title": "{a} vs {b}: which should you buy?",
+    "short": "{a} vs {b}",
+    "by": "By {author}",
+    "updated": "Updated {date}",
+    "shortAnswer": "Short answer",
+    "bestValue": "Best value",
+    "specs": "Spec-by-spec comparison",
+    "specsNote": "The lower price is highlighted",
+    "spec": "Spec",
+    "prosCons": "{product}: pros & cons",
+    "pro": "Pro",
+    "con": "Con",
+    "price": "Price",
+    "warranty": "Warranty",
+    "availability": "Availability",
+    "notStated": "Not stated",
+    "lower": "Lower price",
+    "writtenBy": "Written by",
+    "authorLink": "About the author",
+    "related": "Related comparisons",
+    "viewProduct": "View product"
   }
 }

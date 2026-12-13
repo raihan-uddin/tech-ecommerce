@@ -1,7 +1,7 @@
 import { Badge, ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconCamera, IconPhone } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
-import { getMessages, type getTranslations } from "next-intl/server";
+import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
@@ -13,6 +13,9 @@ import { CardAdd } from "./listing/CardAdd.tsx";
 import { QuickView } from "./listing/QuickView.tsx";
 import { WishlistButton } from "./wishlist/WishlistButton.tsx";
 import { PriceDropSwitch } from "./wishlist/PriceDropSwitch.tsx";
+import { CompareButton } from "./compare/CompareButton.tsx";
+import { COMPARE_MAX } from "../lib/compare.ts";
+import { routes } from "../lib/routes.ts";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -42,6 +45,7 @@ function ProductItem({
   notify,
   hotline,
   saved,
+  compareLabels,
 }: {
   p: CardProduct;
   locale: Locale;
@@ -56,6 +60,8 @@ function ProductItem({
   hotline: string | undefined;
   /** On the wishlist page: this product's saved item. */
   saved: WishlistItem | undefined;
+  /** The compare button's messages (toast). */
+  compareLabels: { full: string; added: string; view: string };
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -82,8 +88,6 @@ function ProductItem({
     ? { compareAt: p.compareAt, compareAtLabel: t("previousPrice") }
     : {};
   // The heart (issue 196): the product's one variant, or on the wishlist page the saved one.
-  // Listing cards show it from tablets up (phone cards have no secondary buttons, M01); on the
-  // wishlist page it is the way to remove an item, so it shows everywhere.
   const heartVariant = saved?.variant_id ?? p.variantId;
   const dropped = saved && !p.hasOptions ? priceDropPercent(saved.added_amount, p.price) : 0;
   return (
@@ -147,22 +151,35 @@ function ProductItem({
             ),
           }
         : {})}
-      {...(heartVariant
-        ? {
-            secondaryActions: (
-              <WishlistButton
-                variantId={heartVariant}
-                labels={{
-                  save: t("wishlistSaveFor", { title: p.title }),
-                  full: t("wishlistFull"),
-                  error: t("wishlistError"),
-                }}
-                refreshOnRemove={!!saved}
-                className={saved ? undefined : "max-md:hidden"}
-              />
-            ),
-          }
-        : {})}
+      // Compare (issue 193) and the heart: from tablets up on listing cards (phone cards have no
+      // secondary buttons, M01); the heart also on phones on the wishlist page.
+      secondaryActions={
+        <>
+          <CompareButton
+            productId={p.id}
+            comparePrefix={href(routes.compare, locale)}
+            labels={{
+              toggle: t("compareFor", { title: p.title }),
+              full: compareLabels.full,
+              added: compareLabels.added,
+              view: compareLabels.view,
+            }}
+            className="max-md:hidden"
+          />
+          {heartVariant ? (
+            <WishlistButton
+              variantId={heartVariant}
+              labels={{
+                save: t("wishlistSaveFor", { title: p.title }),
+                full: t("wishlistFull"),
+                error: t("wishlistError"),
+              }}
+              refreshOnRemove={!!saved}
+              className={saved ? undefined : "max-md:hidden"}
+            />
+          ) : null}
+        </>
+      }
       {...(canAdd
         ? {
             action: (
@@ -332,6 +349,12 @@ export async function ProductGrid({
     getStorefrontSettings(),
   ]);
   const { notify } = demandFlags(storefront?.demand);
+  const tCompare = await getTranslations({ locale, namespace: "compare" });
+  const compareLabels = {
+    full: tCompare("full", { max: String(COMPARE_MAX) }),
+    added: tCompare("added"),
+    view: tCompare("view"),
+  };
   const grid = (
     <ul
       className={cx(
@@ -362,6 +385,7 @@ export async function ProductGrid({
             notify={notify}
             hotline={business?.hotline}
             saved={wishlist?.get(p.id)}
+            compareLabels={compareLabels}
           />
         </li>
       ))}

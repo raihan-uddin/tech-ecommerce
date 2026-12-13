@@ -1,3 +1,4 @@
+import { comparisonIndexable, type Comparison } from "./catalog/comparisons.ts";
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
@@ -288,4 +289,23 @@ export function productUrls(
             },
           ];
     });
+}
+
+/**
+ * "X vs Y" comparison pages (issue 194) in every locale, each at its canonical path: only those
+ * whose two products are indexable (`comparisonIndexable`, the page's own robots rule), so the
+ * sitemap and the page cannot disagree. A product missing from the catalogue leaves it out.
+ */
+export function comparisonUrls(
+  comparisons: readonly Comparison[],
+  products: readonly SitemapProduct[],
+  origin: string,
+  locales: readonly Locale[],
+): SitemapUrl[] {
+  const noindex = new Map(products.map((p) => [p.handle, productNoindex(p)]));
+  return comparisons.flatMap((c) => {
+    const [a, b] = [noindex.get(c.a), noindex.get(c.b)];
+    if (a === undefined || b === undefined || !comparisonIndexable(a, b)) return [];
+    return inEveryLocale(c.path, origin, locales, c.updatedAt || undefined);
+  });
 }

@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import {
+  COMPARE_MAX,
+  compareRow,
+  comparePath,
+  parseCompareIds,
+  parseStoredCompare,
+  specTable,
+  toggleCompare,
+} from "../src/lib/compare.ts";
+
+describe("compare list (issue 193)", () => {
+  it("?ids= keeps unique safe ids, at most 4, in order", () => {
+    expect(parseCompareIds(undefined)).toEqual([]);
+    expect(parseCompareIds("prod_1, prod_2,prod_1,,<x>")).toEqual(["prod_1", "prod_2"]);
+    expect(parseCompareIds(["a,b", "c", "d", "e"])).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("the share link reproduces the list, and an empty list is the bare page", () => {
+    const ids = ["prod_1", "prod_2", "prod_3"];
+    const path = comparePath(ids);
+    expect(path).toBe("/compare?ids=prod_1,prod_2,prod_3");
+    expect(parseCompareIds(new URL(path, "https://x.test").searchParams.get("ids")!)).toEqual(ids);
+    expect(comparePath([])).toBe("/compare");
+  });
+
+  it("storage holds a JSON array; anything else is empty", () => {
+    expect(parseStoredCompare('["a","b"]')).toEqual(["a", "b"]);
+    expect(parseStoredCompare("nope")).toEqual([]);
+    expect(parseStoredCompare('{"a":1}')).toEqual([]);
+  });
+
+  it("a tap adds last or removes; a fifth is refused", () => {
+    expect(toggleCompare(["a"], "b")).toEqual(["a", "b"]);
+    expect(toggleCompare(["a", "b"], "a")).toEqual(["b"]);
+    const full = Array.from({ length: COMPARE_MAX }, (_, i) => `p${i}`);
+    expect(toggleCompare(full, "new")).toBeNull();
+    expect(toggleCompare(full, "p0")).toHaveLength(COMPARE_MAX - 1);
+  });
+});
+
+describe("spec rows", () => {
+  it("the union of labels in first-seen order, a gap where a product does not say", () => {
+    const rows = specTable([
+      [
+        { label: "Resolution", value: "2MP" },
+        { label: "Lens", value: "2.8 mm" },
+      ],
+      [
+        { label: "resolution", value: "2mp" },
+        { label: "Audio", value: "Built-in mic" },
+      ],
+    ]);
+    expect(rows).toEqual([
+      { label: "Resolution", values: ["2MP", "2mp"], differs: false },
+      { label: "Lens", values: ["2.8 mm", null], differs: true },
+      { label: "Audio", values: [null, "Built-in mic"], differs: true },
+    ]);
+  });
+
+  it("one product: nothing differs", () => {
+    expect(compareRow("Brand", ["Dahua"]).differs).toBe(false);
+    expect(compareRow("Brand", ["Dahua", "Uniview"]).differs).toBe(true);
+  });
+});
