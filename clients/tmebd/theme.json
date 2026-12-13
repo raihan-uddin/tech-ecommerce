@@ -4,6 +4,7 @@
     {
       "id": "tmebd",
       "label": "TMEBD",
+      "displayFont": "poppins",
       "figmaMode": "Client · The Mihan Engineer’s",
       "overrides": {
         "dark": {
@@ -16,6 +17,7 @@
     {
       "id": "tmebd-opt2",
       "label": "TMEBD option 2 · Blue + Amber",
+      "displayFont": "poppins",
       "figmaMode": "Mihan · Option 2 · Blue + Amber",
       "overrides": {
         "dark": {
@@ -27,6 +29,7 @@
     {
       "id": "tmebd-opt3",
       "label": "TMEBD option 3 · Navy + Green",
+      "displayFont": "poppins",
       "figmaMode": "Mihan · Option 3 · Navy + Green",
       "overrides": {
         "dark": {

@@ -92,3 +92,33 @@ test("font-bangla-ui: the subset family first, then full Hind Siliguri (Tailwind
   assert.match(tailwindCss(), /--font-bangla-ui: var\(--tn-font-bangla-ui\)/);
   assert.match(fontsCss(), /font-family: "Hind Siliguri UI";[^}]*hind-siliguri-ui-600\.woff2/);
 });
+
+test("display fonts (#698): Latin-only files, no CDN, fallback faces match the metrics", async () => {
+  const { DISPLAY_FONTS, displayStack, fallbackFace } = await import("../src/fonts.ts");
+  for (const d of Object.values(DISPLAY_FONTS)) {
+    const files = FONT_FILES.filter((f) => f.family === d.family);
+    assert.ok(files.length > 0, d.family);
+    for (const f of files)
+      assert.doesNotMatch(f.unicodeRange, /U\+09/, "no Bengali in a display face");
+  }
+  const arial = { ascent: 1854, descent: -434, lineGap: 67, unitsPerEm: 2048, xWidthAvg: 913 };
+  const face = fallbackFace(
+    "X",
+    { ascent: 1000, descent: -250, lineGap: 0, unitsPerEm: 1000, xWidthAvg: 500 },
+    arial,
+  );
+  assert.match(face, /src: local\("Arial"\)/);
+  assert.match(face, /size-adjust: 112\.1\d%/);
+  assert.match(face, /ascent-override: 89\.\d+%/);
+  // Bangla and ৳ keep falling through to Hind Siliguri
+  assert.match(displayStack("poppins"), /"Poppins", "Poppins Fallback", "Inter", "Hind Siliguri"/);
+});
+
+test("first-load font bytes on an English page with a display font <= 120 KB (#698)", () => {
+  const size = (f: (typeof FONT_FILES)[number]) => statSync(pkg + f.from).size;
+  const inter = size(FONT_FILES.find((f) => f.family === "Inter")!);
+  const taka = 3 * 2500; // measured in the test above; generous
+  const montserrat = size(FONT_FILES.find((f) => f.family === "Montserrat")!);
+  const poppins = FONT_FILES.filter((f) => f.family === "Poppins").reduce((n, f) => n + size(f), 0);
+  assert.ok(inter + taka + Math.max(montserrat, poppins) <= 120 * 1024);
+});
