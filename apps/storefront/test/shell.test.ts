@@ -8,6 +8,7 @@ import {
   href,
   STRIP_TILES,
   stripTiles,
+  tabCategories,
   type CategoryRecord,
 } from "../src/lib/catalog/categories.ts";
 import {
@@ -76,24 +77,53 @@ describe("home category strip tiles (issue 963)", () => {
     for (const c of all) if (flagged.includes(c.id)) c.metadata = { featured: true };
     return all;
   };
-  const tiles = (all: CategoryRecord[]) =>
-    stripTiles(buildCategoryTree(all, "en")).map((c) => c.id);
+  const tiles = (all: CategoryRecord[], products: string[][]) =>
+    tabCategories(buildCategoryTree(all, "en"), categoryProductCounts(all, products)).map(
+      (c) => c.id,
+    );
 
   it("counts a product once per category and once in each ancestor", () => {
     const counts = categoryProductCounts(cats, [["ip"], ["ip", "hd"], ["r"], ["gone"]]);
     expect(Object.fromEntries(counts)).toEqual({ ip: 2, hd: 1, c: 2, r: 1 });
   });
 
-  it("shows the top-level categories only, in rank order, never a sub-category", () => {
-    expect(tiles(store(9))).toEqual(Array.from({ length: 9 }, (_, i) => `t${i}`));
+  it("7 top categories: the top level, then the sub-categories with the most products", () => {
+    const products = [["t0c1"], ["t0c1"], ["t0c1"], ["t3c0"], ["t3c0"], ["t5c2"], ["t1c0"]];
+    expect(tiles(store(7), products)).toEqual([
+      ...["t0", "t1", "t2", "t3", "t4", "t5", "t6"],
+      "t0c1",
+      "t3c0",
+      // One product each: the menu order decides.
+      "t1c0",
+      "t5c2",
+    ]);
   });
 
-  it("keeps the first twelve top-level categories", () => {
-    expect(tiles(store(14))).toEqual(Array.from({ length: STRIP_TILES }, (_, i) => `t${i}`));
+  it("9 top categories: filled up to twelve, never with an empty sub-category", () => {
+    const all = store(9);
+    const products = all.filter((c) => c.parent_category_id).map((c) => [c.id]);
+    const twelve = tiles(all, products);
+    expect(twelve).toHaveLength(STRIP_TILES);
+    expect(twelve.slice(9)).toEqual(["t0c0", "t0c1", "t0c2"]);
+    expect(tiles(all, [["t4c1"]])).toHaveLength(10);
+    expect(tiles(all, [])).toHaveLength(9);
   });
 
-  it("ignores the old featured flag on a sub-category", () => {
-    expect(tiles(store(3, ["t1c0", "t2c1"]))).toEqual(["t0", "t1", "t2"]);
+  it("12 or more top categories: the first twelve, no sub-categories", () => {
+    expect(tiles(store(14), [["t0c0"]])).toEqual(Array.from({ length: 12 }, (_, i) => `t${i}`));
+  });
+
+  it("the strip itself is the top level only, in rank order, never a sub-category", () => {
+    const all = store(9, ["t1c0"]);
+    expect(stripTiles(buildCategoryTree(all, "en")).map((c) => c.id)).toEqual(
+      Array.from({ length: 9 }, (_, i) => `t${i}`),
+    );
+    expect(stripTiles(buildCategoryTree(store(14), "en"))).toHaveLength(STRIP_TILES);
+  });
+
+  it("categories flagged in admin come first and are not repeated", () => {
+    const all = store(3, ["t1", "t2c0"]);
+    expect(tiles(all, [["t2c0"], ["t0c0"], ["t0c0"]])).toEqual(["t1", "t2c0", "t0c0"]);
   });
 });
 

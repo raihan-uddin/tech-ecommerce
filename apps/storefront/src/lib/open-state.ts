@@ -28,16 +28,8 @@ function hmMinutes(value: string | undefined): number | undefined {
   return match ? clockMinutes(match[1]!, match[2]!) : undefined;
 }
 
-/**
- * Open or closed from the published hours, in `timeZone` (Bangladesh by default).
- * A day with no row, or a close time that is not after the open time, is unknown.
- * `close` is the stored 24-hour string ("20:00"), not a rewritten "8 PM".
- */
-export function openState(
-  hours: readonly OpeningHours[],
-  now: Date,
-  timeZone = "Asia/Dhaka",
-): OpenState {
+/** The weekday and minutes since midnight at `now` in `timeZone`; undefined for a bad zone. */
+function clockNow(now: Date, timeZone: string): { day: Weekday; minutes: number } | undefined {
   let parts: Intl.DateTimeFormatPart[];
   try {
     parts = new Intl.DateTimeFormat("en-US", {
@@ -48,18 +40,67 @@ export function openState(
       hourCycle: "h23",
     }).formatToParts(now);
   } catch {
-    return { kind: "unknown" };
+    return undefined;
   }
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value;
   const day = WEEKDAY[part("weekday")?.slice(0, 3) ?? ""];
   const minutes = clockMinutes(part("hour") ?? "", part("minute") ?? "");
-  if (!day || minutes === undefined) return { kind: "unknown" };
-  const row = hours.find((h) => h.day === day);
+  return day && minutes !== undefined ? { day, minutes } : undefined;
+}
+
+/**
+ * Open or closed from the published hours, in `timeZone` (Bangladesh by default).
+ * A day with no row, or a close time that is not after the open time, is unknown.
+ * `close` is the stored 24-hour string ("20:00"), not a rewritten "8 PM".
+ */
+export function openState(
+  hours: readonly OpeningHours[],
+  now: Date,
+  timeZone = "Asia/Dhaka",
+): OpenState {
+  const at = clockNow(now, timeZone);
+  if (!at) return { kind: "unknown" };
+  const row = hours.find((h) => h.day === at.day);
   if (!row || (!row.closed && !(row.open && row.close))) return { kind: "unknown" };
   if (row.closed) return { kind: "closed" };
   const open = hmMinutes(row.open);
   const close = hmMinutes(row.close);
   if (open === undefined || close === undefined || close <= open) return { kind: "unknown" };
-  if (minutes >= open && minutes < close) return { kind: "open", close: row.close! };
+  if (at.minutes >= open && at.minutes < close) return { kind: "open", close: row.close! };
+  return { kind: "closed" };
+}
+
+const ORDER: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+export type TodayLine =
+  | { kind: "hours"; day: Weekday; open: string; close: string }
+  | { kind: "closed"; next?: { day: Weekday; open: string } };
+
+/**
+ * What to say about today: its hours, or that it is closed and when the shop next opens (the
+ * next day with opening times, looking a week ahead). Undefined when today has no row.
+ */
+export function todayLine(
+  hours: readonly OpeningHours[],
+  now: Date,
+  timeZone = "Asia/Dhaka",
+): TodayLine | undefined {
+  const at = clockNow(now, timeZone);
+  if (!at) return undefined;
+  const opens = (d: Weekday) => {
+    const row = hours.find((h) => h.day === d);
+    return row && !row.closed && row.open && row.close
+      ? { open: row.open, close: row.close }
+      : null;
+  };
+  if (!hours.some((h) => h.day === at.day)) return undefined;
+  const today = opens(at.day);
+  if (today) return { kind: "hours", day: at.day, ...today };
+  const start = ORDER.indexOf(at.day);
+  for (let i = 1; i <= 7; i++) {
+    const day = ORDER[(start + i) % 7]!;
+    const next = opens(day);
+    if (next) return { kind: "closed", next: { day, open: next.open } };
+  }
   return { kind: "closed" };
 }

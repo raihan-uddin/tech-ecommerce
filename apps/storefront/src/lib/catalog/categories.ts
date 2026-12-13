@@ -201,6 +201,26 @@ export function stripTiles(tree: readonly CategoryNode[]): CategoryNode[] {
   return tree.slice(0, STRIP_TILES);
 }
 
+/**
+ * The categories behind the home product tabs, their photos and the sign-in panel's photos: the
+ * categories flagged `featured` in admin (leaf or top level), else the top level; then, while
+ * there is room, the sub-categories with the most products (issue 963). Not the strip's list.
+ */
+export function tabCategories(
+  tree: readonly CategoryNode[],
+  counts: ReadonlyMap<string, number>,
+): CategoryNode[] {
+  const flagged = tree.flatMap((c) => [c, ...c.children]).filter((c) => c.featured);
+  const first = (flagged.length ? flagged : [...tree]).slice(0, STRIP_TILES);
+  const count = (c: CategoryNode) => counts.get(c.id) ?? 0;
+  const more = tree
+    .flatMap((c) => c.children)
+    .filter((c) => count(c) > 0 && !first.includes(c))
+    // Most products first; the menu order breaks a tie (sort is stable).
+    .sort((a, b) => count(b) - count(a));
+  return [...first, ...more.slice(0, STRIP_TILES - first.length)];
+}
+
 /** Locale-aware href for a locale-free path ("/cctv-camera" → "/bn/cctv-camera"). */
 export function href(path: string, locale: Locale): string {
   return localePath(path, locale);

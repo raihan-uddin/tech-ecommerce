@@ -240,9 +240,16 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   await page.goto("/");
   const region = page.getByRole("region", { name: "Featured Products" });
   const tabs = region.getByRole("tab");
-  // Figma 198:217 (issue 881): "All", then the first five top-level categories of the category
-  // strip that have products (the mock has products in three of them).
-  await expect(tabs).toHaveText(["All", "CCTV Camera", "Recorder (NVR / DVR)", "Accessories"]);
+  // Figma 198:217 (issue 881): "All", then the first five categories of the category strip that
+  // have products (the mock's fifth is the sub-category of its one cable).
+  await expect(tabs).toHaveText([
+    "All",
+    "CCTV Camera",
+    "IP Camera",
+    "Recorder (NVR / DVR)",
+    "NVR",
+    "Cable & Connectors",
+  ]);
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   // The client's own subtitle (client.json `home.featuredSubtitle`), else the shared one.
   await expect(
@@ -487,6 +494,7 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
         showroom: "Visit our showroom",
         faq: "Frequently asked questions",
         whatsapp: "Chat with us on WhatsApp",
+        except: "Every day except Friday",
         map: "Open the showroom on the map",
         callNow: "Call now",
         whatsappCta: "Chat on WhatsApp",
@@ -501,6 +509,7 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
         showroom: "আমাদের শোরুমে আসুন",
         faq: "সাধারণ জিজ্ঞাসা",
         whatsapp: "হোয়াটসঅ্যাপে যোগাযোগ করুন",
+        except: "শুক্রবার ছাড়া প্রতিদিন",
         map: "শোরুমের ম্যাপ দেখুন",
         callNow: "এখনই কল করুন",
         whatsappCta: "হোয়াটসঅ্যাপে চ্যাট করুন",
@@ -538,6 +547,9 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
     // Hours: equal days joined, 12-hour times, and the badge (computed in the browser).
     await expect(cards.nth(1)).toContainText("10:00 AM – 8:00 PM");
     await expect(cards.nth(1).getByTestId("open-now")).toBeVisible();
+    // One day differs (Friday closed): "every day except Friday", then Friday's own line.
+    await expect(cards.nth(1)).toContainText(labels.except);
+    await expect(cards.nth(1).getByTestId("today-line")).toBeVisible();
     // Contact: Call now (tel:) and WhatsApp (wa.me).
     await expect(cards.nth(2).getByRole("link", { name: labels.callNow })).toHaveAttribute(
       "href",
@@ -552,6 +564,16 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
       els.map((e) => Math.round(e.getBoundingClientRect().height)),
     );
     if (!isMobile) expect(new Set(heights).size).toBe(1);
+    // Desktop: the address card's "Get directions" and the contact card's buttons share a line.
+    if (!isMobile) {
+      const mid = async (loc: ReturnType<typeof cards.nth>) => {
+        const box = (await loc.boundingBox())!;
+        return Math.round(box.y + box.height / 2);
+      };
+      const directions = await mid(cards.nth(0).getByRole("link").last());
+      const call = await mid(cards.nth(2).getByRole("link", { name: labels.callNow }));
+      expect(Math.abs(directions - call)).toBeLessThanOrEqual(1);
+    }
 
     // About + FAQ: 4-question accordion that opens on click.
     const faqHeading = page.getByRole("heading", { name: labels.faq });

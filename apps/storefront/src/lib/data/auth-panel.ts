@@ -2,7 +2,12 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { routing } from "../../i18n/routing.ts";
 import { pickPanelPhotos } from "../catalog/auth-panel.ts";
-import { buildCategoryTree, descendantIds, stripTiles } from "../catalog/categories.ts";
+import {
+  buildCategoryTree,
+  categoryProductCounts,
+  descendantIds,
+  tabCategories,
+} from "../catalog/categories.ts";
 import { listCategories } from "./categories.ts";
 import { listProductsForSitemap } from "./products.ts";
 
@@ -14,7 +19,11 @@ import { listProductsForSitemap } from "./products.ts";
 export async function getPanelPhotos(): Promise<string[]> {
   try {
     const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
-    const tiles = stripTiles(buildCategoryTree(categories, routing.defaultLocale));
+    const counts = categoryProductCounts(
+      categories,
+      products.map((p) => (p.categories ?? []).map((c) => c.id)),
+    );
+    const tiles = tabCategories(buildCategoryTree(categories, routing.defaultLocale), counts);
     return pickPanelPhotos(
       products,
       tiles.map((t) => descendantIds(categories, t.id)),

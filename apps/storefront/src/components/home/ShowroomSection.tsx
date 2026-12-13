@@ -8,12 +8,14 @@ import {
   type Weekday,
 } from "../../lib/data/settings.ts";
 import { hasShowroomInfo, whatsappHref } from "../../lib/home-sections.ts";
-import { formatClock, openingHoursRows, rowDays } from "../../lib/opening-hours.ts";
+import { formatClock, rowDays, showroomHoursRows } from "../../lib/opening-hours.ts";
 import { telHref } from "../../lib/showrooms.ts";
-import { OpenNowBadge } from "./OpenNowBadge.tsx";
+import { OpenNowStatus, type OpenNowLabels } from "./OpenNowStatus.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+const WEEKDAYS: Weekday[] = ["sat", "sun", "mon", "tue", "wed", "thu", "fri"];
 
 const CARD_COLS: Record<number, string> = {
   1: "md:grid-cols-1",
@@ -35,8 +37,10 @@ export interface ShowroomLabels {
   postcode: string;
   mapPreview: string;
   everyDay: string;
-  openNow: string;
-  closedNow: string;
+  /** The open/closed badge and the "Today" line (texts with {day} and {time} left in). */
+  status: Omit<OpenNowLabels, "days">;
+  /** "Every day except {day}" */
+  everyDayExcept: string;
   day: (d: Weekday) => string;
 }
 
@@ -65,7 +69,7 @@ export function ShowroomSection({
       ? settings.address.maps_url
       : undefined;
   const hours = settings.opening_hours ?? [];
-  const rows = openingHoursRows(hours);
+  const rows = showroomHoursRows(hours);
   const bn = locale === "bn";
   const postcode =
     (bn ? settings.address?.bn?.postcode?.trim() : undefined) ||
@@ -160,11 +164,21 @@ export function ShowroomSection({
               <IconCalendar size={20} />
             </span>
             <h3 className="text-h3 text-fg-primary">{labels.hoursTitle}</h3>
-            <OpenNowBadge hours={hours} openLabel={labels.openNow} closedLabel={labels.closedNow} />
+            <OpenNowStatus
+              hours={hours}
+              locale={bn ? "bn" : "en"}
+              labels={{
+                ...labels.status,
+                days: Object.fromEntries(
+                  WEEKDAYS.map((d) => [d, labels.day(d)]),
+                ) as OpenNowLabels["days"],
+              }}
+            />
             <ul className="flex flex-col gap-1.5 text-body text-fg-secondary">
               {rows.map((r) => {
-                const days =
-                  rowDays(r) === 7
+                const days = r.except
+                  ? labels.everyDayExcept.replace("{day}", labels.day(r.except))
+                  : rowDays(r) === 7
                     ? labels.everyDay
                     : r.from === r.to
                       ? labels.day(r.from)
@@ -217,7 +231,7 @@ export function ShowroomSection({
               {phone ? (
                 <a
                   href={telHref(phone)}
-                  className={buttonClasses({ variant: "primary", className: "flex-1" })}
+                  className={buttonClasses({ variant: "primary", className: "min-h-11 flex-1" })}
                 >
                   <IconPhone size={16} className="shrink-0" />
                   {labels.callNow}
@@ -229,7 +243,7 @@ export function ShowroomSection({
                   href={waUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={buttonClasses({ variant: "secondary", className: "flex-1" })}
+                  className={buttonClasses({ variant: "secondary", className: "min-h-11 flex-1" })}
                 >
                   <IconChat size={16} className="shrink-0 text-status-success-text" />
                   {labels.whatsappCta}
