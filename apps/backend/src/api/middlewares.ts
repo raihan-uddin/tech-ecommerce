@@ -62,8 +62,7 @@ import {
   UpdateBody,
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
-import { refuseGoogleSelfCreate } from "../lib/google-customer";
-import { GoogleCustomerBody } from "./store/customers/google/route";
+import { refuseSocialSelfCreate, SocialCustomerBody } from "../lib/social-customer";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { rateLimit } from "../lib/rate-limit";
@@ -183,7 +182,7 @@ const bodyKey = (field: string) => (req: MedusaRequest) => [
   identifierKey((req.body as Record<string, unknown> | undefined)?.[field]),
 ];
 
-/** 405 for POST on a route that only starts a redirect (Google sign-in, #920). */
+/** 405 for POST on a route that only starts a redirect (Google and Facebook sign-in, #920). */
 function methodNotAllowedPost(_req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Allow", "GET");
   res.status(405).json({ type: "not_allowed", message: "Method not allowed." });
@@ -892,34 +891,43 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [methodNotAllowed],
     },
-    // Google sign-in (#920). Only the storefront server calls these, over the Docker network
-    // (Caddy does not pass /auth/customer/google* on the public API host). GET starts the
-    // sign-in; POST is refused because core reads a `callback_url` from its body.
+    // Google and Facebook sign-in (#920). Only the storefront server calls these, over the
+    // Docker network (Caddy does not pass /auth/customer/{google,facebook}* on the public API
+    // host). GET starts the sign-in; POST is refused because core passes its body to the
+    // provider (Google's reads a `callback_url` from it).
+    ...(["google", "facebook"] as const).flatMap((p) => [
+      {
+        matcher: `/auth/customer/${p}`,
+        methods: ["GET" as const],
+        middlewares: [rateLimit({ name: `${p}-start`, windowSec: 900, perIp: 30 })],
+      },
+      {
+        matcher: `/auth/customer/${p}`,
+        methods: ["POST" as const],
+        middlewares: [methodNotAllowedPost],
+      },
+      {
+        matcher: `/auth/customer/${p}/callback`,
+        methods: ["GET" as const, "POST" as const],
+        middlewares: [
+          rateLimit({ name: `${p}-callback`, windowSec: 900, perIp: 30, countStatuses: [401] }),
+        ],
+      },
+      {
+        matcher: `/store/customers/${p}`,
+        methods: ["POST" as const],
+        middlewares: [
+          authenticate("customer", ["bearer"], { allowUnregistered: true }),
+          rateLimit({ name: `${p}-customer`, windowSec: 900, perIp: 30 }),
+          validateAndTransformBody(SocialCustomerBody),
+        ],
+      },
+    ]),
+    // Meta's data-deletion callback (#920): signed by Meta with the app secret.
     {
-      matcher: "/auth/customer/google",
-      methods: ["GET"],
-      middlewares: [rateLimit({ name: "google-start", windowSec: 900, perIp: 30 })],
-    },
-    {
-      matcher: "/auth/customer/google",
+      matcher: "/hooks/facebook/data-deletion",
       methods: ["POST"],
-      middlewares: [methodNotAllowedPost],
-    },
-    {
-      matcher: "/auth/customer/google/callback",
-      methods: ["GET", "POST"],
-      middlewares: [
-        rateLimit({ name: "google-callback", windowSec: 900, perIp: 30, countStatuses: [401] }),
-      ],
-    },
-    {
-      matcher: "/store/customers/google",
-      methods: ["POST"],
-      middlewares: [
-        authenticate("customer", ["bearer"], { allowUnregistered: true }),
-        rateLimit({ name: "google-customer", windowSec: 900, perIp: 30 }),
-        validateAndTransformBody(GoogleCustomerBody),
-      ],
+      middlewares: [rateLimit({ name: "facebook-deletion", windowSec: 900, perIp: 60 })],
     },
     // Staff login (security review L2): as for customers, only failed attempts (401) count.
     // Cloudflare Access stands in front of it in production; this is the second lock.
@@ -973,7 +981,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
-        refuseGoogleSelfCreate,
+        refuseSocialSelfCreate,
         customerPhoneGuard,
       ],
     },

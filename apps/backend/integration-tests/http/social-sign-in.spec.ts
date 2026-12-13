@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
@@ -22,6 +23,8 @@ const GOOGLE_ENV = {
   GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com",
   GOOGLE_CLIENT_SECRET: "test-secret",
   STOREFRONT_URL: "https://shop.example.test",
+  FACEBOOK_APP_ID: "1234567890",
+  FACEBOOK_APP_SECRET: "test-facebook-secret",
 };
 const previousEnv = Object.fromEntries(Object.keys(GOOGLE_ENV).map((k) => [k, process.env[k]]));
 Object.assign(process.env, GOOGLE_ENV);
@@ -154,7 +157,12 @@ medusaIntegrationTestRunner({
         const existing = await phonepassCustomer("01712345678", "rahim@example.test");
         const res = await finish(await googleToken("rahim@example.test"));
         expect(res.status).toBe(200);
-        expect(res.data).toEqual({ customer_id: existing.id, result: "linked", has_phone: true });
+        expect(res.data).toEqual({
+          customer_id: existing.id,
+          result: "linked",
+          has_phone: true,
+          has_email: true,
+        });
 
         const all = await getContainer()
           .resolve(Modules.CUSTOMER)
@@ -244,6 +252,178 @@ medusaIntegrationTestRunner({
           ok,
         );
         expect(res.status).toBe(405);
+      });
+    });
+
+    describe("Facebook sign-in (#920)", () => {
+      let store: Record<string, string>;
+      let fbId = 1000;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        const seeded = await seedStore(getContainer(), client!);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+      });
+
+      /** A Facebook login as the provider stores it, and its token before the account step. */
+      async function facebookLogin(meta: Record<string, unknown>) {
+        const container = getContainer();
+        const entityId = String(++fbId);
+        const [identity] = await container.resolve(Modules.AUTH).createAuthIdentities([
+          {
+            provider_identities: [
+              { provider: "facebook", entity_id: entityId, user_metadata: meta },
+            ],
+          },
+        ]);
+        const { http } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+        const token = generateJwtToken(
+          {
+            actor_id: "",
+            actor_type: "customer",
+            auth_identity_id: identity!.id,
+            auth_provider: "facebook",
+            app_metadata: {},
+            user_metadata: {},
+          },
+          { secret: http.jwtSecret, expiresIn: "1h" },
+        );
+        return { token, entityId };
+      }
+      const finish = (token: string) =>
+        api.post(
+          "/store/customers/facebook",
+          { terms_accepted: true },
+          { headers: { ...store, ...bearer(token) }, ...ok },
+        );
+
+      async function phonepassCustomer(phone: string, email: string, first = "Rahim") {
+        const reg = await api.post(
+          "/auth/customer/phonepass/register",
+          { phone, password: "camera-1234", email },
+          ok,
+        );
+        const created = await api.post(
+          "/store/customers",
+          { first_name: first, last_name: "Uddin", email },
+          { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
+        );
+        return created.data.customer as { id: string };
+      }
+
+      it("with an email: links to the account that has it", async () => {
+        const existing = await phonepassCustomer("01712345678", "rahim@example.test");
+        const { token } = await facebookLogin({
+          email: "rahim@example.test",
+          email_verified: true,
+          given_name: "Rahim",
+        });
+        const res = await finish(token);
+        expect(res.data).toEqual({
+          customer_id: existing.id,
+          result: "linked",
+          has_phone: true,
+          has_email: true,
+        });
+      });
+
+      it("without an email: a new account from the profile, never linked by name", async () => {
+        await phonepassCustomer("01812345678", "rahim2@example.test", "Rahim");
+        const { token } = await facebookLogin({ given_name: "Rahim", family_name: "Uddin" });
+        const res = await finish(token);
+        expect(res.data).toMatchObject({ result: "created", has_phone: false, has_email: false });
+        const [customer] = await getContainer()
+          .resolve(Modules.CUSTOMER)
+          .listCustomers({ id: res.data.customer_id });
+        expect(customer).toMatchObject({ email: null, first_name: "Rahim", phone: null });
+        expect(customer!.metadata).toMatchObject({ signed_up_with: "facebook" });
+      });
+
+      it("a Facebook login cannot create its customer through POST /store/customers", async () => {
+        const { token } = await facebookLogin({ given_name: "M" });
+        const res = await api.post(
+          "/store/customers",
+          { first_name: "M", email: "someone@example.test" },
+          { headers: { ...store, ...bearer(token) }, ...ok },
+        );
+        expect(res.status).toBe(403);
+      });
+
+      it("GET start answers Facebook's dialog with our fixed callback; POST is refused", async () => {
+        const res = await api.get("/auth/customer/facebook", ok);
+        expect(`${res.status} ${JSON.stringify(res.data)}`).toMatch(/^200 /);
+        const location = new URL(res.data.location);
+        expect(location.origin + location.pathname).toBe(
+          "https://www.facebook.com/v26.0/dialog/oauth",
+        );
+        expect(location.searchParams.get("redirect_uri")).toBe(
+          "https://shop.example.test/account/facebook/callback",
+        );
+        expect(location.searchParams.get("scope")).toBe("public_profile,email");
+        expect(location.searchParams.get("state")).toMatch(/^[0-9a-f]{64}$/);
+        expect((await api.post("/auth/customer/facebook", {}, ok)).status).toBe(405);
+        const unknown = await api.post(
+          "/auth/customer/facebook/callback?code=x&state=nope",
+          {},
+          ok,
+        );
+        expect(unknown.status).toBe(401);
+      });
+
+      describe("data deletion callback (Meta)", () => {
+        const sign = (payload: object, secret = "test-facebook-secret") => {
+          const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+          const sig = createHmac("sha256", secret).update(body).digest("base64url");
+          return `${sig}.${body}`;
+        };
+        const post = (signed: string) =>
+          api.post(
+            "/hooks/facebook/data-deletion",
+            new URLSearchParams({ signed_request: signed }).toString(),
+            { headers: { "content-type": "application/x-www-form-urlencoded" }, ...ok },
+          );
+
+        it("removes the Facebook login, keeps the account, answers url + code", async () => {
+          const { token, entityId } = await facebookLogin({ given_name: "Karim" });
+          const customerId = (await finish(token)).data.customer_id as string;
+          const res = await post(
+            sign({ algorithm: "HMAC-SHA256", user_id: entityId, issued_at: 1 }),
+          );
+          expect(res.status).toBe(200);
+          expect(res.data.confirmation_code).toMatch(/^[0-9a-f]{16}$/);
+          expect(res.data.url).toBe(
+            `https://shop.example.test/account/facebook/deletion?code=${res.data.confirmation_code}`,
+          );
+          const auth = getContainer().resolve(Modules.AUTH);
+          expect(
+            await auth.listProviderIdentities({ provider: "facebook", entity_id: entityId }),
+          ).toHaveLength(0);
+          const [customer] = await getContainer()
+            .resolve(Modules.CUSTOMER)
+            .listCustomers({ id: customerId });
+          expect(customer).toBeDefined();
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          let entries: { action: string }[] = [];
+          for (const end = Date.now() + 5000; !entries.length && Date.now() < end;) {
+            entries = (await audit.listAuditEntries({
+              entity_id: customerId,
+              action: "customer.facebook_data_deleted",
+            })) as typeof entries;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          expect(entries).toHaveLength(1);
+        });
+
+        it("a wrong signature is refused and nothing is removed", async () => {
+          const { entityId } = await facebookLogin({ given_name: "Karim" });
+          const res = await post(sign({ algorithm: "HMAC-SHA256", user_id: entityId }, "wrong"));
+          expect(res.status).toBe(400);
+          expect(
+            await getContainer()
+              .resolve(Modules.AUTH)
+              .listProviderIdentities({ provider: "facebook", entity_id: entityId }),
+          ).toHaveLength(1);
+        });
       });
     });
   },

@@ -57,7 +57,7 @@ export function profileFromClaims(claims: Claims | undefined): GoogleProfile | n
  * - the callback URL is always the configured one: a `callback_url` in the request is ignored;
  * - a sign-in counts only with a verified email, checked here again (not only in Medusa's code);
  * - the identity's `user_metadata` is refreshed with the profile and `email_verified: true` on
- *   every sign-in, so the account step (lib/google-customer.ts) reads only checked data.
+ *   every sign-in, so the account step (lib/social-customer.ts) reads only checked data.
  *   Google's tokens are never stored or returned.
  */
 class GoogleAuthService extends Base {

@@ -69,6 +69,20 @@ const googleAuth =
       }
     : null;
 
+// Customer sign-in with Facebook (#920): on only when both keys are set; same callback pattern.
+const facebookAuth =
+  process.env.FACEBOOK_APP_ID && process.env.FACEBOOK_APP_SECRET
+    ? {
+        resolve: "./src/modules/auth-facebook",
+        id: "facebook",
+        options: {
+          appId: process.env.FACEBOOK_APP_ID,
+          appSecret: process.env.FACEBOOK_APP_SECRET,
+          callbackUrl: `${(process.env.STOREFRONT_URL || "http://localhost:3000").replace(/\/$/, "")}/account/facebook/callback`,
+        },
+      }
+    : null;
+
 // Redis-backed infrastructure modules (ADR 0002 §2). Without REDIS_URL (integration
 // tests) Medusa falls back to its in-memory event bus, workflow engine and locking.
 const redisModules = redisUrl
@@ -111,7 +125,11 @@ export default defineConfig({
       // storefront never uses customer emailpass, so its unlimited login is switched off.
       authMethodsPerActor: {
         user: ["emailpass"],
-        customer: googleAuth ? ["phonepass", "google"] : ["phonepass"],
+        customer: [
+          "phonepass",
+          ...(googleAuth ? ["google"] : []),
+          ...(facebookAuth ? ["facebook"] : []),
+        ],
       },
       jwtSecret: secret("JWT_SECRET"),
       cookieSecret: secret("COOKIE_SECRET"),
@@ -161,6 +179,7 @@ export default defineConfig({
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
           { resolve: "./src/modules/auth-phonepass", id: "phonepass" },
           ...(googleAuth ? [googleAuth] : []),
+          ...(facebookAuth ? [facebookAuth] : []),
         ],
       },
     },
