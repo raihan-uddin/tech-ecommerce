@@ -16,6 +16,9 @@ export function nextLoadMore(state: LoadMoreCursor): { page: number; limit: Limi
   return { page: state.page + 1, limit };
 }
 
+// `page` is dropped on purpose: a visitor who landed on ?page=3 and loads more gets ?upto=N, and a
+// reload then restores pages 1 to N, not 3 to N (the products above stay reachable and the URL
+// stays one short, canonical-safe parameter).
 /** Same path and query with `upto` (pages 1 to N are shown) set; `page` and `limit` are kept out of the way. */
 export function loadMoreHref(currentHref: string, loaded: { upto: number }): string {
   const url = new URL(currentHref, "http://listing.local");

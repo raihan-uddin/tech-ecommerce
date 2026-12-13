@@ -6,6 +6,8 @@ import { inStockFirst, type CardProduct } from "./products.ts";
 
 export const SORTS = ["recommended", "price_asc", "price_desc", "newest"] as const;
 export type Sort = (typeof SORTS)[number];
+/** The most products one `?upto=N` restore fetches (upto x page size). */
+export const MAX_RESTORE = 240;
 export const LIMITS = [20, 40, 60] as const;
 export type Limit = (typeof LIMITS)[number];
 /** Grid of cards, or one product per row (the toolbar's toggle, Figma 198:2026). */
@@ -52,7 +54,9 @@ export function parseListing(params: Params): ListingState | null {
   const limit = LIMITS.find((l) => String(l) === one(params.limit)) ?? DEFAULT_STATE.limit;
   const view = VIEWS.find((v) => v === one(params.view)) ?? DEFAULT_STATE.view;
   const rawUpto = one(params.upto);
-  const upto = rawUpto && /^(?:[2-9]|10)$/.test(rawUpto) ? Number(rawUpto) : 1;
+  // One request never fetches more than MAX_RESTORE products: upto is clamped to fit.
+  const asked = rawUpto && /^(?:[2-9]|10)$/.test(rawUpto) ? Number(rawUpto) : 1;
+  const upto = Math.max(1, Math.min(asked, Math.floor(MAX_RESTORE / limit)));
   // `upto` always starts at page 1.
   return {
     page: upto > 1 ? 1 : page,

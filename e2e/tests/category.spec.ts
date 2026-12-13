@@ -682,8 +682,17 @@ test("list view: Add to Cart is never clipped, in EN and বাংলা, on eve
       (els) => els.filter((b) => b.scrollWidth > b.clientWidth).length,
     );
     expect(clipped).toBe(0);
-    // No Quick view pill over the thumbnail.
-    await expect(page.getByRole("button", { name: /^Quick view|^দ্রুত/ })).toHaveCount(0);
+    // Quick view: never a pill over the thumbnail. Mouse desktops get a small button under the
+    // price; phones and tablets have none.
+    const quick = page.getByRole("button", { name: /^(Quick view|এক নজরে দেখুন):/ });
+    if (page.viewportSize()!.width >= 1024) {
+      expect(await quick.count()).toBeGreaterThan(0);
+      const photo = await page.locator("article > div").first().boundingBox();
+      const btn = (await quick.first().boundingBox())!;
+      expect(btn.x).toBeGreaterThan(photo!.x + photo!.width);
+    } else {
+      await expect(quick).toHaveCount(0);
+    }
   }
 });
 

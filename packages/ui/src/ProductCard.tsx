@@ -275,6 +275,18 @@ export function ProductCard({
           {note ? <div className="relative z-10">{note}</div> : null}
         </div>
 
+        {hoverAction && row ? (
+          // List rows: no pill over the small photo. Mouse desktops get a small text button under
+          // the price and stock instead (touch and tablets open the card).
+          <div
+            className={rowClasses(
+              "relative z-10 hidden lg:[@media(hover:hover)]:flex lg:w-full lg:justify-end [&_button]:min-h-8 [&_button]:border-transparent [&_button]:bg-transparent! [&_button]:px-2 [&_button]:text-body-sm [&_button]:text-brand-primary-text [&_button]:shadow-none",
+            )}
+          >
+            {hoverAction}
+          </div>
+        ) : null}
+
         {action || secondaryActions ? (
           <div
             className={cx(

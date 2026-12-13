@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LIMITS, listingSeo, parseListing, windowState } from "../src/lib/catalog/listing.ts";
+import {
+  LIMITS,
+  listingSeo,
+  MAX_RESTORE,
+  parseListing,
+  windowState,
+} from "../src/lib/catalog/listing.ts";
 import { loadMoreHref, nextLoadMore, replaceListingHistory } from "../src/lib/catalog/load-more.ts";
 
 describe("nextLoadMore (issue 742)", () => {
@@ -22,6 +28,16 @@ describe("?upto=N (restore after Load more)", () => {
     expect(s).toMatchObject({ page: 1, upto: 3, limit: 20 });
     expect(windowState(s).limit).toBe(60);
     expect(listingSeo(s)).toEqual({ canonicalQuery: "", noindex: false });
+  });
+
+  it("never restores more than MAX_RESTORE products in one request", () => {
+    expect(MAX_RESTORE).toBe(240);
+    expect(parseListing({ upto: "10", limit: "20" })!.upto).toBe(10);
+    expect(parseListing({ upto: "10", limit: "40" })!.upto).toBe(6);
+    expect(parseListing({ upto: "10", limit: "60" })!.upto).toBe(4);
+    expect(parseListing({ upto: "3", limit: "60" })!.upto).toBe(3);
+    const s = parseListing({ upto: "10", limit: "60" })!;
+    expect(windowState(s).limit).toBeLessThanOrEqual(MAX_RESTORE);
   });
 
   it("ignores bad values, and ?page=N stays a single self-canonical page", () => {
