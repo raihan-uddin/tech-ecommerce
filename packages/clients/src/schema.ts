@@ -32,14 +32,16 @@ export const featureFlagsSchema = z.strictObject({
 });
 
 /**
- * A banner photo in the client's own brand folder (`clients/<id>/brand/banners/…`, served at
- * `/brand/banners/…`): the hero slides' and side banners' optional background (issue 848).
+ * A banner photo: in the client's own brand folder (`/brand/banners/<name>.webp`, from
+ * `clients/<id>/brand/banners/`), or an https image on the shop's media host (a host of
+ * `domains`, which next/image allows; a test checks the host), with an optional `?v=<n>` to
+ * refresh a cached copy. The hero slides' and side banners' optional background (issue 848).
  */
-const bannerImage = z
+export const bannerImage = z
   .string()
   .regex(
-    /^\/brand\/banners\/[a-z0-9-]+\.(?:webp|avif|jpg|png)$/,
-    "a /brand/banners/<name>.webp path",
+    /^(?:\/brand\/banners\/[a-z0-9-]+|https:\/\/[a-z0-9.-]+\/[A-Za-z0-9._/-]+)\.(?:webp|avif|jpg|png)(?:\?v=\d{1,6})?$/,
+    "a /brand/banners/<name>.webp path or an https image URL",
   );
 
 /** Short text in English, with optional বাংলা (English shows when it is missing). */

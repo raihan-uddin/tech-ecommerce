@@ -56,21 +56,29 @@ describe("repo clients", () => {
 });
 
 describe("hero banner images (issue 848)", () => {
-  it("every image a client names exists in its brand folder", () => {
+  it("every image a client names exists in its brand folder, or is on its own media host", () => {
     for (const id of listClients()) {
-      const { heroSlides, heroBanners } = loadClient(id).home;
+      const client = loadClient(id);
+      const { heroSlides, heroBanners } = client.home;
       const paths = [
         ...heroSlides.flatMap((s) => [s.image, s.imageMobile]),
         ...heroBanners.map((b) => b.image),
       ].filter((p): p is string => !!p);
       for (const path of paths) {
+        if (path.startsWith("https://")) {
+          // next/image allows the shop's domains and their subdomains only (next.config.ts).
+          const host = new URL(path).hostname;
+          const own = client.domains.some((d) => host === d || host.endsWith(`.${d}`));
+          expect(own, `${id}: ${path}`).toBe(true);
+          continue;
+        }
         const file = join(defaultClientsDir, id, "brand", path.replace(/^\/brand\//, ""));
         expect(existsSync(file), `${id}: ${path}`).toBe(true);
       }
     }
   });
 
-  it("only paths in the brand banners folder", () => {
+  it("only the brand banners folder or an https image", () => {
     const slide = {
       category: "ip-camera",
       tab: { en: "IP" },
@@ -84,7 +92,14 @@ describe("hero banner images (issue 848)", () => {
     );
     expect(withSlide({}).home.heroSlides[0]!.image).toBeUndefined();
     for (const image of [
-      "https://cdn.test/hero.webp",
+      "https://media.shop.test/banners/hero.webp",
+      "https://media.shop.test/banners/hero.webp?v=2",
+    ]) {
+      expect(withSlide({ image }).home.heroSlides[0]!.image).toBe(image);
+    }
+    for (const image of [
+      "http://media.shop.test/hero.webp",
+      "https://media.shop.test/hero.webp?x=1",
       "/brand/hero.webp",
       "/brand/banners/../logo.svg",
       "/brand/banners/hero.gif",
