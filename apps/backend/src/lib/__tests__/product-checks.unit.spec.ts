@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseCheckCsv } from "../product-check-import";
 import {
@@ -114,13 +114,27 @@ describe("flag CSV", () => {
     expect(parseCheckCsv("x,y\n1,2").errors).toHaveLength(1);
   });
 
-  it("the Arvex file is valid: every reason known, only the two duplicates stay published", () => {
-    const file = path.resolve(__dirname, "../../../../../clients/arvex/import/product-checks.csv");
-    const { rows, errors } = parseCheckCsv(readFileSync(file, "utf8"));
-    expect(errors).toEqual([]);
-    expect(rows).toHaveLength(11);
-    for (const r of rows) expect(r.reasons.every((x) => CHECK_REASONS.includes(x))).toBe(true);
-    const published = rows.filter((r) => !r.draft).map((r) => r.handle);
-    expect(published).toEqual(["hikvision-ds-1ln6uu-cca", "hikvision-ds-1ln6uu-cca-2"]);
+  // Every client's flag file (clients/<id>/import/product-checks.csv). Shared code never names a
+  // client (packages/clients no-client-names test), so the files are found, not listed.
+  const clientsDir = path.resolve(__dirname, "../../../../../clients");
+  const checkFiles = readdirSync(clientsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => path.join(clientsDir, d.name, "import", "product-checks.csv"))
+    .filter((f) => existsSync(f));
+
+  it("there is at least one client flag file", () => {
+    expect(checkFiles.length).toBeGreaterThan(0);
   });
+
+  it.each(checkFiles)(
+    "%s is valid: known reasons; a row left published is only a duplicate",
+    (file) => {
+      const { rows, errors } = parseCheckCsv(readFileSync(file, "utf8"));
+      expect(errors).toEqual([]);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const r of rows) expect(r.reasons.every((x) => CHECK_REASONS.includes(x))).toBe(true);
+      // An unclear product is hidden while staff check it; a possible duplicate stays on sale.
+      for (const r of rows.filter((x) => !x.draft)) expect(r.reasons).toEqual(["duplicate"]);
+    },
+  );
 });
