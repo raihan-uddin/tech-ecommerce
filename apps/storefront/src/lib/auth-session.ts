@@ -5,6 +5,12 @@ import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { CART_COOKIE } from "./cart.ts";
 import { serverEnv } from "./env.ts";
 import { SIGNED_IN_COOKIE } from "./signed-in.ts";
+import {
+  AUTH_EVENT_COOKIE,
+  authEventValue,
+  type AuthEventName,
+  type AuthMethod,
+} from "./analytics.ts";
 
 // The customer session shared by the sign-in server actions (lib/actions/auth.ts) and the Google
 // sign-in route handlers (#920): backend calls with the shopper's IP and the session cookies.
@@ -76,6 +82,20 @@ export async function ipHeaders() {
   const headers = await backendClientHeaders();
   delete headers.authorization;
   return headers;
+}
+
+/**
+ * GA4 sign_up / login (issue 552): a 5-minute marker the next page turns into the event and
+ * deletes (components/analytics/TrackAuth.tsx). Readable by the page; it holds only the event name
+ * and the sign-in method, never who signed in. Sent only if the visitor accepted analytics.
+ */
+export async function markAuthEvent(name: AuthEventName, method: AuthMethod) {
+  (await cookies()).set(AUTH_EVENT_COOKIE, authEventValue(name, method), {
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 300,
+  });
 }
 
 /** Store the session and give the guest cart to the customer (#199). */

@@ -26,6 +26,8 @@ import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { demandFlags } from "../../../lib/demand.ts";
 import { routes } from "../../../lib/routes.ts";
 import { parseQuery, searchProducts } from "../../../lib/search.ts";
+import { searchEventParams } from "../../../lib/analytics.ts";
+import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -143,8 +145,11 @@ export default async function SearchPage({ params, searchParams }: Props) {
       })
     : { sidebar: null, sheet: null, chips: null };
 
+  // GA4 (issue 552): the typed term, unless it looks like a phone number or an email.
+  const searchEvent = searchEventParams(q);
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5">
+      {searchEvent ? <TrackEvent name="search" params={searchEvent} /> : null}
       <Breadcrumb
         label={tCategory("breadcrumb")}
         items={[{ label: tCommon("home"), href: href("/", locale) }, { label: t("title") }]}
@@ -257,6 +262,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
                   // List rows from lg up (198:4970); cards on phones and tablets.
                   view="list-desktop"
                   quickView={{ cart: messages.cart }}
+                  gaList={{ id: "search", name: "Search results" }}
                 />
               </ListingBusy>
             ) : (

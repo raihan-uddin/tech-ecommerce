@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { localePath } from "../i18n/alternates.ts";
 import { safeNext } from "./auth.ts";
-import { BackendError, ipHeaders, post, startSession } from "./auth-session.ts";
+import { BackendError, ipHeaders, markAuthEvent, post, startSession } from "./auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { serverEnv } from "./env.ts";
 import { routes } from "./routes.ts";
@@ -143,7 +143,7 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
       timeout(),
     );
     if (!first) throw new Error("google callback returned no token");
-    const account = await post<{ has_phone?: boolean }>(
+    const account = await post<{ has_phone?: boolean; result?: "existing" | "created" }>(
       "/store/customers/google",
       { terms_accepted: true },
       { ...ip, authorization: `Bearer ${first}` },
@@ -158,6 +158,7 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
     );
     if (!token) throw new Error("token refresh returned no token");
     await startSession(token, ip);
+    await markAuthEvent(account.result === "created" ? "sign_up" : "login", "google");
     return afterSignIn(next, account.has_phone === true);
   } catch (err) {
     if (err instanceof BackendError && err.status === 403) return loginWith("unverified", next);

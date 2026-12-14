@@ -16,6 +16,8 @@ import { PriceDropSwitch } from "./wishlist/PriceDropSwitch.tsx";
 import { CompareButton } from "./compare/CompareButton.tsx";
 import { COMPARE_MAX } from "../lib/compare.ts";
 import { routes } from "../lib/routes.ts";
+import { itemFromCard, viewItemListParams, type GaItem, type GaList } from "../lib/analytics.ts";
+import { ListTracker } from "./analytics/TrackEvent.tsx";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -317,6 +319,7 @@ export async function ProductGrid({
   view = "grid",
   quickView,
   wishlist,
+  gaList,
   className,
 }: {
   products: readonly CardProduct[];
@@ -343,6 +346,8 @@ export async function ProductGrid({
   quickView?: { cart: AbstractIntlMessages };
   /** The wishlist page (issue 196): the saved item per product id (price drop badge, heart). */
   wishlist?: ReadonlyMap<string, WishlistItem>;
+  /** GA4 list (issue 552): view_item_list when shown, select_item when a card is opened. */
+  gaList?: GaList;
   className?: string;
 }) {
   const [business, storefront] = await Promise.all([
@@ -372,6 +377,7 @@ export async function ProductGrid({
         className,
       )}
       data-testid="product-grid"
+      data-ga-list={gaList?.id}
     >
       {products.map((p, i) => (
         <li key={p.id} data-stock={p.stock}>
@@ -396,5 +402,19 @@ export async function ProductGrid({
   const messages = quickView ?? {
     cart: (await getMessages({ locale })).cart as AbstractIntlMessages,
   };
-  return <NextIntlClientProvider messages={messages}>{grid}</NextIntlClientProvider>;
+  const tracker = gaList ? (
+    <ListTracker
+      list={gaList}
+      params={viewItemListParams(products, gaList)}
+      items={Object.fromEntries(
+        products.map((p, i): [string, GaItem] => [p.path, itemFromCard(p, gaList, i)]),
+      )}
+    />
+  ) : null;
+  return (
+    <NextIntlClientProvider messages={messages}>
+      {grid}
+      {tracker}
+    </NextIntlClientProvider>
+  );
 }

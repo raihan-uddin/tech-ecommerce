@@ -2,10 +2,12 @@
 
 import { Button, Checkbox, cx, formatPrice } from "@technova/ui";
 import Image from "next/image";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
 import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
+import { itemFromLine, itemsParams } from "../../lib/analytics.ts";
+import { track } from "../analytics/track.ts";
 
 export interface BoughtTogetherLabels {
   title: string;
@@ -41,6 +43,14 @@ export function BoughtTogether({
     status: "idle",
   });
   const chosen = items.filter((i) => ticked.has(i.id));
+  // GA4 add_to_cart (issue 552): the variants this submit sent, one of each. Only when the backend
+  // took them all: with a skipped line it is unknown which one, so nothing is reported.
+  const sent = useRef<readonly string[]>([]);
+  useEffect(() => {
+    if (state.status !== "added" || state.skipped) return;
+    const lines = state.cart.items.filter((l) => sent.current.includes(l.variantId));
+    if (lines.length) track("add_to_cart", itemsParams(lines.map((l) => itemFromLine(l, 1))));
+  }, [state]);
   const count = chosen.length + 1;
   const toggle = (id: string) =>
     setTicked((t) => {
@@ -114,7 +124,10 @@ export function BoughtTogether({
           {formatPrice(bundleTotal(own.price, chosen))}
         </span>
       </p>
-      <form action={action}>
+      <form
+        action={action}
+        onSubmit={() => (sent.current = [own.variantId, ...chosen.map((i) => i.variantId)])}
+      >
         <input type="hidden" name="variant_id" value={own.variantId} />
         {chosen.map((i) => (
           <input key={i.id} type="hidden" name="variant_id" value={i.variantId} />

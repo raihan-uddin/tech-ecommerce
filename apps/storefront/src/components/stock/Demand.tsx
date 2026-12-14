@@ -25,6 +25,7 @@ import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/de
 import type { FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
 import { Turnstile } from "../Turnstile.tsx";
+import { track } from "../analytics/track.ts";
 
 // Stock-state UI (S-02 235:9557, S-03 235:10552, S-05 236:10231, S-06 243:13627): Notify me and
 // Request this product. Strings come from the "stock" messages (passed by StockMessages).
@@ -88,6 +89,8 @@ export function NotifyForm({ variantId }: { variantId: string }) {
   useEffect(() => {
     if (state.status === "sent" && !toasted.current) {
       toasted.current = true;
+      // GA4 generate_lead (issue 552). Nothing the shopper typed is sent.
+      track("generate_lead", { lead_source: "notify_me" });
       toast?.({ variant: "success", tone: "dark", message: t("notifySent") });
     }
   }, [state.status, toast, t]);
@@ -157,6 +160,8 @@ function RequestForm({
   const sentPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (sent) sentPanel.current?.querySelector("button")?.focus();
+    // GA4 generate_lead (issue 552). Nothing the shopper typed is sent.
+    if (sent) track("generate_lead", { lead_source: "product_request" });
   }, [sent]);
   return (
     <>
