@@ -7,6 +7,7 @@ import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notice
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
+import { SpecImportCard } from "../../components/spec-import-card";
 
 const PAGE = 50;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
@@ -245,6 +246,10 @@ const ProductsOverviewPage = () => {
           previousPage={() => setOffset(offset - PAGE)}
           nextPage={() => setOffset(offset + PAGE)}
         />
+      )}
+      {/* Spec values in bulk (issue 1080): the same permission as the product's spec editor. */}
+      {(can("catalogue.edit_content") || can("catalogue.edit")) && (
+        <SpecImportCard onDone={() => void q.refetch()} />
       )}
     </Container>
   );
