@@ -7,7 +7,7 @@
  * Keep it narrow: customer-facing phrases such as "Ask our team to confirm the lens" are fine.
  */
 export const INTERNAL_WORDING =
-  /\bERP\b|not stated|\bassumed\b|\binferred\b|\bunverified\b|could not be (?:verified|confirmed)|(?:type|details|specs?) not (?:yet )?(?:confirmed|verified)|\bconfidence\b|check the label|\bper (?:the )?(?:item )?name\b|matched loosely|\bplaceholder\b|\bTBD\b/i;
+  /\bERP\b|not stated|\bassumed\b|\binferred\b|\bunverified\b|could not be (?:verified|confirmed)|(?:type|details|specs?) not (?:yet )?(?:confirmed|verified)|\bconfidence\b|check the label|\bper (?:the )?(?:item )?name\b|matched loosely|\bplaceholder\b|\bTBD\b|\(per (?:the )?(?:(?:model|product|item|shop) \w+|listing)\)|\bper the shop listing\b|\bseries feature\)/i;
 
 /** Guesses written as facts: "most likely a 16TB model", "appears to be a Dahua". Research text only. */
 export const HEDGED_GUESS =

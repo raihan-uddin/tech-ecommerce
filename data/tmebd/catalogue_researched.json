@@ -5344,8 +5344,8 @@
   "subcategory": "PTZ Dome",
   "short_description": "A 4 MP Uniview PTZ dome with 25× optical zoom for monitoring large outdoor areas such as yards, car parks and campuses.",
   "key_specs": {
-   "Resolution": "4MP (per model name)",
-   "Optical zoom": "25× (per model name)"
+   "Resolution": "4MP",
+   "Optical zoom": "25×"
   },
   "features": [
    "Pan, tilt and 25× zoom from one camera"
@@ -5786,7 +5786,7 @@
   "name": "Pentanik 65\" 4K Ultra HD Smart Android TV",
   "category": "Smart TV & Media",
   "subcategory": "Android TV",
-  "short_description": "A 65-inch 4K Ultra HD smart TV running Android, per the shop listing. Suitable as a large display for living rooms or as a CCTV monitoring screen.",
+  "short_description": "A 65-inch 4K Ultra HD smart TV running Android. Suitable as a large display for living rooms or as a CCTV monitoring screen.",
   "key_specs": {
    "Screen size": "65\"",
    "Resolution": "4K UHD (3840×2160)",
@@ -5891,7 +5891,7 @@
   "name": "Giga Link RR-GQ81BSF 8-Port PoE Switch (6 PoE + 2 Gigabit Uplink)",
   "category": "PoE Switch",
   "subcategory": "Unmanaged 8-Port",
-  "short_description": "An 8-port PoE switch with six PoE ports and two gigabit uplinks, per the shop listing. Suits small IP camera systems.",
+  "short_description": "An 8-port PoE switch with six PoE ports and two gigabit uplinks. Suits small IP camera systems.",
   "key_specs": {
    "Ports": "6 PoE + 2 gigabit uplink"
   },
@@ -6143,7 +6143,7 @@
   "name": "Giga Link RR-GQ1622B 16-Port Full Gigabit PoE Switch",
   "category": "PoE Switch",
   "subcategory": "Unmanaged 16-Port",
-  "short_description": "A 16-port full-gigabit PoE switch, per the shop listing, for medium IP camera systems.",
+  "short_description": "A 16-port full-gigabit PoE switch, for medium IP camera systems.",
   "key_specs": {
    "Ports": "16 gigabit PoE"
   },
@@ -6522,7 +6522,7 @@
   "name": "Giga Link 16-Port PoE Switch with Gigabit Uplink",
   "category": "PoE Switch",
   "subcategory": "Unmanaged 16-Port",
-  "short_description": "A 16-port PoE switch with gigabit uplink ports, per the shop listing, for medium IP camera systems.",
+  "short_description": "A 16-port PoE switch with gigabit uplink ports, for medium IP camera systems.",
   "key_specs": {
    "Ports": "16 PoE + gigabit uplink"
   },
@@ -6998,7 +6998,7 @@
   "name": "Giga Link RR-GQ1621B 16-Port Full Gigabit PoE Switch",
   "category": "PoE Switch",
   "subcategory": "Unmanaged 16-Port",
-  "short_description": "A 16-port full-gigabit PoE switch from Giga Link, per the shop listing.",
+  "short_description": "A 16-port full-gigabit PoE switch from Giga Link.",
   "key_specs": {
    "Ports": "16 gigabit PoE"
   },
@@ -8951,7 +8951,7 @@
   "short_description": "A 6U wall-mount cabinet for housing a DVR/NVR, switch and patch panel. Keeps network and recording gear tidy and protected.",
   "key_specs": {
    "Rack units": "6U",
-   "Dimensions": "600 × 600 × 350 mm (per listing)",
+   "Dimensions": "600 × 600 × 350 mm",
    "Width": "19-inch mounting"
   },
   "features": [
@@ -8993,19 +8993,14 @@
   "name": "BDCOM S1500-24P2G2S 24-Port Gigabit PoE Unmanaged Switch with 2 GE + 2 SFP Uplinks",
   "category": "PoE Switch",
   "subcategory": "Unmanaged PoE Switch (Gigabit)",
-  "short_description": "A full-gigabit unmanaged PoE switch from BDCOM's S1500-P series with 24 PoE ports plus gigabit copper and SFP uplinks. Aimed at medium CCTV installs that power IP cameras directly from the switch.",
+  "short_description": "A full-gigabit unmanaged PoE switch from BDCOM with 24 PoE ports plus gigabit copper and SFP uplinks. Aimed at medium CCTV installs that power IP cameras directly from the switch.",
   "key_specs": {
-   "PoE ports": "24 × Gigabit PoE (per model name)",
-   "Uplinks": "2 × Gigabit RJ45 + 2 × Gigabit SFP (per model name)",
-   "PoE standard": "IEEE 802.3af/at, up to 30 W per port (S1500-P series)",
-   "Modes": "Default / VLAN / CCTV DIP modes (S1500-P series)",
-   "Power": "Built-in AC"
+   "PoE ports": "24 × Gigabit PoE",
+   "Uplinks": "2 × Gigabit RJ45 + 2 × Gigabit SFP"
   },
   "features": [
    "Plug-and-play unmanaged operation",
-   "CCTV mode for long-distance PoE to cameras",
-   "Fibre and copper uplinks",
-   "Lightning and over-current protection (series feature)"
+   "Fibre and copper uplinks"
   ],
   "image_url": null,
   "source_url": null,
@@ -9050,8 +9045,8 @@
   "subcategory": "Unmanaged PoE Switch (Gigabit)",
   "short_description": "A 16-port PoE switch with gigabit ports, used to power and connect IP cameras.",
   "key_specs": {
-   "PoE ports": "16 (per listing)",
-   "Speed": "Gigabit (per listing)"
+   "PoE ports": "16",
+   "Speed": "Gigabit"
   },
   "features": [
    "Powers IP cameras over the network cable"
@@ -9183,7 +9178,7 @@
   "short_description": "A 9U wall-mount cabinet with room for a recorder, switch, patch panel and power strip. Suitable for small CCTV and office network installs.",
   "key_specs": {
    "Rack units": "9U",
-   "Dimensions": "600 × 450 × 500 mm (per listing)",
+   "Dimensions": "600 × 450 × 500 mm",
    "Width": "19-inch mounting"
   },
   "features": [
@@ -9229,7 +9224,7 @@
   "subcategory": "PABX",
   "short_description": "A small-office PABX that connects telephone lines to 16 internal extensions for in-house calling and call transfer.",
   "key_specs": {
-   "Extensions": "16 (per listing)"
+   "Extensions": "16"
   },
   "features": [
    "Internal calling between extensions",
@@ -9550,9 +9545,9 @@
   "subcategory": "4G Battery PT Camera",
   "short_description": "A battery-powered outdoor pan-tilt camera that connects over 4G and recharges from a solar panel, for sites without Wi-Fi or mains power.",
   "key_specs": {
-   "Resolution": "3MP (per listing)",
-   "Connectivity": "4G (per listing)",
-   "Power": "Battery + solar panel (per listing)"
+   "Resolution": "3MP",
+   "Connectivity": "4G",
+   "Power": "Battery + solar panel"
   },
   "features": [
    "No Wi-Fi or mains power needed",
@@ -9573,8 +9568,8 @@
   "subcategory": "Unmanaged PoE Switch (Gigabit)",
   "short_description": "A 16-port gigabit PoE switch with two uplink ports, used to power and network IP cameras in medium CCTV installs.",
   "key_specs": {
-   "PoE ports": "16 × Gigabit (per listing)",
-   "Uplinks": "2 (per listing)"
+   "PoE ports": "16 × Gigabit",
+   "Uplinks": "2"
   },
   "features": [
    "Powers IP cameras over the network cable",
@@ -9830,7 +9825,7 @@
   "subcategory": "HDMI Extender",
   "short_description": "A transmitter/receiver pair that sends HDMI video plus USB keyboard and mouse over a single network cable, up to about 120 m. Used to put a DVR/NVR monitor and mouse in another room.",
   "key_specs": {
-   "Range": "Up to 120 m (per listing)",
+   "Range": "Up to 120 m",
    "Signals": "HDMI + USB keyboard/mouse (KVM)",
    "Cable": "Cat5e/Cat6"
   },
@@ -17900,7 +17895,7 @@
   "features": [
    "Extends HDMI up to 100 m over one network cable",
    "Keyboard and mouse (USB) control at the far end",
-   "IR remote pass-through (per product name)"
+   "IR remote pass-through"
   ],
   "image_url": null,
   "source_url": "https://bam.ae/?p=3536",

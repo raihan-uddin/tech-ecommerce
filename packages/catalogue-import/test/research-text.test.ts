@@ -33,6 +33,10 @@ describe("internalWording", () => {
     "Resolution: 4MP (inferred from the model code)",
     "Details not confirmed",
     "Specs could not be verified",
+    "PoE ports: 24 (per model name)",
+    "Length: 5 m (per listing)",
+    "An 8-port switch, per the shop listing.",
+    "Modes: VLAN (S1500-P series feature)",
   ])("flags %s", (text) => {
     expect(internalWording(text)).not.toBeNull();
   });
@@ -101,5 +105,27 @@ describe("values that were guesses are not stated (#112 review)", () => {
   it.each([686, 427, 428])("camera %i: known only by its code, nothing more is claimed", (id) => {
     expect(Object.keys(by.get(id)!.key_specs ?? {})).toEqual([]);
     expect(text(id)).not.toMatch(/dahua|hdcvi|family|full-colou?r|5MP|microphone/i);
+  });
+});
+
+describe("series and listing hedges in specs and features (#112 review)", () => {
+  it("has no value ending in a '(... series)' note", () => {
+    const bad = rows.flatMap((r) =>
+      shown(r)
+        .filter(
+          ([where, text]) =>
+            /^(spec|feature)/.test(where as string) && /series\)\s*$/i.test(text as string),
+        )
+        .map(([where, text]) => `#${r.id} ${where}: ${text}`),
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it("BDCOM S1500-24P2G2S states only what its model code says", () => {
+    const r = rows.find((x) => x.id === 1385)!;
+    expect(r.key_specs).toEqual({
+      "PoE ports": "24 × Gigabit PoE",
+      Uplinks: "2 × Gigabit RJ45 + 2 × Gigabit SFP",
+    });
   });
 });
