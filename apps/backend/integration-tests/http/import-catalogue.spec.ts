@@ -16,6 +16,8 @@ import {
   seedStore,
 } from "../../src/lib/seed-store";
 import type { CategoryFacet } from "../../src/lib/category-facets";
+import { categoryAttributeLinkWorkflow } from "../../src/workflows/attribute/category-attribute-link";
+import { updateAttributeWorkflow } from "../../src/workflows/attribute/update-attribute";
 import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
 import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -891,6 +893,52 @@ medusaIntegrationTestRunner({
         const again = await importCatalogue(container, { categories, products: [], facets });
         expect(again.counts.category_facets).toBe(0);
         expect(await attrs.listCategoryAttributes({})).toHaveLength(2);
+      });
+
+      it("#1125: a filter staff removed stays removed and staff labels stay after a re-import; adding it back restores it", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const facets: CategoryFacet[] = [
+          { category: "ip-camera", attribute: "lens", rank: 2, display: "chip" },
+          { category: "ip-camera", attribute: "resolution_mp", rank: 1, display: "checkbox" },
+        ];
+        await importCatalogue(container, { categories, products: [], facets });
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [lens] = await attrs.listAttributes({ key: "lens" });
+        const [cat] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductCategories({ handle: "ip-camera" });
+        const actor = { user_id: null, role: null };
+
+        await categoryAttributeLinkWorkflow(container).run({
+          input: { category_id: cat!.id, attribute_id: lens!.id, op: "remove", actor },
+        });
+        await updateAttributeWorkflow(container).run({
+          input: { id: lens!.id, label: { en: "Lens size", bn: "লেন্সের মাপ" }, unit: "mm", actor },
+        });
+        const facetKeys = async () =>
+          (
+            await api.get("/store/categories/ip-camera/facets", {
+              headers: { "x-publishable-api-key": seeded.publishableKey },
+            })
+          ).data.facets.map((f: { key: string }) => f.key);
+        expect(await facetKeys()).toEqual(["resolution_mp"]);
+
+        // The re-import neither brings the filter back nor resets the label.
+        const again = await importCatalogue(container, { categories, products: [], facets });
+        expect(again.counts.category_facets).toBe(0);
+        expect(await facetKeys()).toEqual(["resolution_mp"]);
+        const [after] = await attrs.listAttributes({ key: "lens" });
+        expect(after).toMatchObject({ label: { en: "Lens size", bn: "লেন্সের মাপ" }, unit: "mm" });
+
+        // Staff add it back: the same row, at the end of the list.
+        await categoryAttributeLinkWorkflow(container).run({
+          input: { category_id: cat!.id, attribute_id: lens!.id, op: "add", actor },
+        });
+        expect(await facetKeys()).toEqual(["resolution_mp", "lens"]);
+        expect(
+          await attrs.listCategoryAttributes({ category_id: cat!.id }, { withDeleted: true }),
+        ).toHaveLength(2);
       });
 
       it("#759: attributes created before their Bangla label get it; staff labels are kept", async () => {

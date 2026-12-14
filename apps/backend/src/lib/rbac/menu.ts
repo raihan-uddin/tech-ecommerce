@@ -16,6 +16,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/draft-orders": ["/admin/draft-orders", "/admin/customers"],
   "/products": "/admin/products",
   "/products-overview": "/admin/products-overview",
+  "/attributes": "/admin/attributes",
   "/collections": "/admin/collections",
   "/categories": "/admin/product-categories",
   "/brands": "/admin/brands",

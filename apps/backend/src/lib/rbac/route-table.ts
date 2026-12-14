@@ -331,6 +331,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
   { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
+  // An attribute's labels, unit and options (issue 1125): the shop's filter vocabulary.
+  { methods: ["POST"], path: "/admin/attributes/:id", need: key("catalogue.edit") },
   { methods: ["GET"], path: "/admin/products/:id/attributes", need: key("catalogue.view") },
   {
     methods: ["POST"],
