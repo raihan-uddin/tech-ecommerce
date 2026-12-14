@@ -1,0 +1,14 @@
+import { logoUrl } from "../admin/login-brand/route";
+
+describe("login brand logo (admin login page)", () => {
+  it("the storefront's logo file for the theme's variant", () => {
+    expect(logoUrl("https://shop.example", "A")).toBe("https://shop.example/brand/logo-a.svg");
+    expect(logoUrl("https://shop.example/", "c")).toBe("https://shop.example/brand/logo-c.svg");
+  });
+
+  it("an unknown variant falls back to A; no storefront URL means no logo", () => {
+    expect(logoUrl("https://shop.example", "../x")).toBe("https://shop.example/brand/logo-a.svg");
+    expect(logoUrl(undefined, "A")).toBeNull();
+    expect(logoUrl("not a url", "A")).toBeNull();
+  });
+});
