@@ -191,10 +191,14 @@ test.describe("production host", () => {
     const hits = await stubGoogle(page);
     await page.goto(`${prod}/`);
     await banner(page).getByRole("button", { name: "Reject" }).click();
+    // Only the next visit's requests count (the first one loaded the tag too).
+    hits.length = 0;
     await page.goto(`${prod}/`);
     await expect.poll(() => hits.some((u) => u.includes("gtag/js"))).toBe(true);
+    await expect
+      .poll(async () => (await queueOf(page))[0])
+      .toEqual(["consent", "default", DENIED_ALL]);
     const queue = await queueOf(page);
-    expect(queue[0]).toEqual(["consent", "default", DENIED_ALL]);
     expect(queue).not.toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
   });
 });
@@ -242,8 +246,8 @@ test.describe("banner in the first paint (issue 1098)", () => {
     isMobile,
   }) => {
     await page.goto("/");
-    const shown = isMobile ? "Analytics cookies are set only" : "We use Google Analytics cookies";
-    const hidden = isMobile ? "We use Google Analytics cookies" : "Analytics cookies are set only";
+    const shown = isMobile ? "Analytics cookies are set only" : "We use Google Analytics to see";
+    const hidden = isMobile ? "We use Google Analytics to see" : "Analytics cookies are set only";
     await expect(banner(page).getByText(shown)).toBeVisible();
     await expect(banner(page).getByText(hidden)).toBeHidden();
     if (!isMobile) return;
