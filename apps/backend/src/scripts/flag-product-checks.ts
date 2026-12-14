@@ -4,7 +4,8 @@ import type { ExecArgs } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { loadClient, loadImportSource } from "../lib/client";
 import { parseCheckCsv } from "../lib/product-check-import";
-import { flagProduct, getCheck } from "../lib/product-check-store";
+import { getCheck } from "../lib/product-check-store";
+import { flagProductCheckWorkflow } from "../workflows/product-check/product-check";
 
 /**
  * `CLIENT=<id> medusa exec ./src/scripts/flag-product-checks.ts [--apply] [file=<path>]`
@@ -64,12 +65,13 @@ export default async function flagProductChecksScript({ container, args }: ExecA
     counts.flagged++;
     if (toDraft) counts.drafted++;
     if (apply) {
-      await flagProduct(
-        container,
-        product.id,
-        { reasons: r.reasons, ...(r.note ? { note: r.note } : {}), draft: r.draft },
-        { user_id: null, role: null },
-      );
+      await flagProductCheckWorkflow(container).run({
+        input: {
+          product_id: product.id,
+          input: { reasons: r.reasons, ...(r.note ? { note: r.note } : {}), draft: r.draft },
+          actor: { user_id: null, role: null },
+        },
+      });
     }
   }
   logger.info(

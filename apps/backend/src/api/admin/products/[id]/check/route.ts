@@ -1,7 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { flagProduct } from "../../../../../lib/product-check-store";
 import type { FlagInput } from "../../../../../lib/product-checks";
+import { flagProductCheckWorkflow } from "../../../../../workflows/product-check/product-check";
 
 /**
  * POST /admin/products/:id/check (`catalogue.edit_content` or `catalogue.edit`; `draft: true`
@@ -10,11 +10,12 @@ import type { FlagInput } from "../../../../../lib/product-checks";
  * `draft` (also set the product to draft). Audited as `product.check.flag`.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const check = await flagProduct(
-    req.scope,
-    req.params.id!,
-    req.validatedBody as FlagInput,
-    auditActor(req),
-  );
-  res.json({ check });
+  const { result } = await flagProductCheckWorkflow(req.scope).run({
+    input: {
+      product_id: req.params.id!,
+      input: req.validatedBody as FlagInput,
+      actor: auditActor(req),
+    },
+  });
+  res.json({ check: result.check });
 }

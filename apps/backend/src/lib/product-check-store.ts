@@ -1,9 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
-import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { PRODUCT_CHECK_MODULE } from "../modules/product-check";
 import type ProductCheckModuleService from "../modules/product-check/service";
-import { recordAudit, type AuditActor } from "./audit/record";
 import {
   findDuplicateGroups,
   twinsOf,
@@ -101,86 +99,86 @@ async function requireProduct(container: MedusaContainer, productId: string) {
   return product;
 }
 
-/**
- * Flags a product for a check (or reopens its row). `draft: true` also sets it to draft through
- * the core update workflow, so the search index and the storefront cache follow.
- * Audited as `product.check.flag`.
- */
-export async function flagProduct(
+type Row = Stored & { id: string };
+
+/** What a compensation needs to put a check row back as it was. */
+export type CheckUndo = { id: string; created: boolean; previous: Row | null };
+
+/** The writable columns of a stored row (model.json() is typed as an object; ours is an array). */
+const columns = (r: Row) => ({
+  reasons: r.reasons as Record<string, unknown>,
+  note: r.note ?? null,
+  status: r.status,
+  flagged_by: r.flagged_by ?? null,
+  flagged_at: r.flagged_at ? new Date(r.flagged_at) : new Date(),
+  checked_by: r.checked_by ?? null,
+  checked_at: r.checked_at ? new Date(r.checked_at) : null,
+});
+
+async function rowOf(svc: ProductCheckModuleService, productId: string): Promise<Row | null> {
+  const [row] = (await svc.listProductChecks({ product_id: productId }, { take: 1 })) as Row[];
+  return row ?? null;
+}
+
+/** Saves or reopens the check of a product. Returns the view and what undo needs. */
+export async function applyFlag(
   container: MedusaContainer,
   productId: string,
-  input: FlagInput,
-  actor: AuditActor,
-): Promise<CheckView> {
-  const product = await requireProduct(container, productId);
+  input: Pick<FlagInput, "reasons" | "note">,
+  userId: string | null,
+): Promise<{ before: CheckView | null; after: CheckView; undo: CheckUndo }> {
+  await requireProduct(container, productId);
   const svc = service(container);
-  const before = await getCheck(container, productId);
+  const previous = await rowOf(svc, productId);
   const fields = {
-    // model.json() is typed as an object; the column holds the array of codes.
+    // The column holds the array of codes.
     reasons: input.reasons as unknown as Record<string, unknown>,
     note: input.note || null,
     status: "open",
-    flagged_by: actor.user_id,
+    flagged_by: userId,
     flagged_at: new Date(),
     checked_by: null,
     checked_at: null,
   };
-  const [existing] = (await svc.listProductChecks({ product_id: productId }, { take: 1 })) as {
-    id: string;
-  }[];
   const saved = (
-    existing
-      ? await svc.updateProductChecks({ id: existing.id, ...fields })
+    previous
+      ? await svc.updateProductChecks({ id: previous.id, ...fields })
       : await svc.createProductChecks({ product_id: productId, ...fields })
-  ) as Stored;
-  const drafted = input.draft === true && product.status !== "draft";
-  if (drafted) {
-    await updateProductsWorkflow(container).run({
-      input: { selector: { id: productId }, update: { status: "draft" } },
-    });
-  }
-  const after = checkView(saved);
-  await recordAudit(container, {
-    actor,
-    action: "product.check.flag",
-    entity_type: "product",
-    entity_id: productId,
-    before,
-    after: { ...after, set_to_draft: drafted },
-  });
-  return after;
+  ) as Row;
+  return {
+    before: previous ? checkView(previous) : null,
+    after: checkView(saved),
+    undo: { id: saved.id, created: !previous, previous },
+  };
 }
 
-/** Marks an open check as checked. Audited as `product.check.resolve`. */
-export async function resolveCheck(
+/** Marks the open check as checked. 404 when there is none. */
+export async function applyResolve(
   container: MedusaContainer,
   productId: string,
-  actor: AuditActor,
-): Promise<CheckView> {
+  userId: string | null,
+): Promise<{ before: CheckView; after: CheckView; undo: CheckUndo }> {
   const svc = service(container);
-  const [existing] = (await svc.listProductChecks(
-    { product_id: productId },
-    { take: 1 },
-  )) as (Stored & {
-    id: string;
-  })[];
-  if (!existing || existing.status !== "open") {
+  const previous = await rowOf(svc, productId);
+  if (!previous || previous.status !== "open") {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "This product has no open check.");
   }
   const saved = (await svc.updateProductChecks({
-    id: existing.id,
+    id: previous.id,
     status: "checked",
-    checked_by: actor.user_id,
+    checked_by: userId,
     checked_at: new Date(),
-  })) as Stored;
-  const after = checkView(saved);
-  await recordAudit(container, {
-    actor,
-    action: "product.check.resolve",
-    entity_type: "product",
-    entity_id: productId,
-    before: checkView(existing),
-    after,
-  });
-  return after;
+  })) as Row;
+  return {
+    before: checkView(previous),
+    after: checkView(saved),
+    undo: { id: previous.id, created: false, previous },
+  };
+}
+
+/** Compensation: delete a row the step created, or put the previous values back. */
+export async function undoCheck(container: MedusaContainer, undo: CheckUndo): Promise<void> {
+  const svc = service(container);
+  if (undo.created || !undo.previous) await svc.deleteProductChecks([undo.id]);
+  else await svc.updateProductChecks({ id: undo.id, ...columns(undo.previous) });
 }

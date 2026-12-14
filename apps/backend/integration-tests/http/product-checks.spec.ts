@@ -140,6 +140,41 @@ medusaIntegrationTestRunner({
         expect(last!.after).toMatchObject({ set_to_draft: true });
       });
 
+      it("a failed audit write rolls back the check and the draft status (fail-closed)", async () => {
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const status = async () =>
+          (await api.get(`/admin/products/${ids["dome-2mp"]}`, { headers: owner })).data.product
+            .status;
+
+        const spy = jest.spyOn(audit, "createAuditEntries").mockRejectedValue(new Error("db down"));
+        try {
+          expect((await flag("dome-2mp", { reasons: ["no_price"], draft: true })).status).toBe(500);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await status()).toBe("published");
+        expect((await read("dome-2mp")).data.check).toBeNull();
+
+        // A check that exists is put back as it was when resolving cannot be audited.
+        await flag("dome-2mp", { reasons: ["other"], note: "keep" });
+        const spy2 = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValue(new Error("db down"));
+        try {
+          expect(
+            (await post(`/admin/products/${ids["dome-2mp"]}/check/resolve`, {}, owner)).status,
+          ).toBe(500);
+          expect((await flag("dome-2mp", { reasons: ["duplicate"] })).status).toBe(500);
+        } finally {
+          spy2.mockRestore();
+        }
+        expect((await read("dome-2mp")).data.check).toMatchObject({
+          status: "open",
+          reasons: ["other"],
+          note: "keep",
+        });
+      });
+
       it("validates the body and the product", async () => {
         expect((await flag("dome-2mp", { reasons: [] })).status).toBe(400);
         expect((await flag("dome-2mp", { reasons: ["nope"] })).status).toBe(400);
