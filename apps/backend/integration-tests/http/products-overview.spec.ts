@@ -111,6 +111,8 @@ medusaIntegrationTestRunner({
       it("counts per tab match the catalogue; each tab lists its products by name", async () => {
         const all = await get("");
         expect(all.status).toBe(200);
+        // The server time for the "under 1 s" check (issue 1076), readable in the browser.
+        expect(all.headers["server-timing"]).toMatch(/^overview;dur=\d+$/);
         expect(all.data).toMatchObject({ count: 4, offset: 0, limit: 50, stock: true });
         expect(all.data.counts).toEqual({
           all: 4,

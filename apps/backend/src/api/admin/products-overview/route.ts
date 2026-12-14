@@ -47,6 +47,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!stock && [tab, ...also].some((t) => STOCK_TABS.includes(t))) {
     throw new MedusaError(MedusaError.Types.FORBIDDEN, "Your role does not allow this.");
   }
+  const started = performance.now();
   const { products, count, counts } = queryOverview(await loadOverview(req.scope, stock), {
     tab,
     q,
@@ -55,5 +56,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     offset,
     tabs: OVERVIEW_TABS.filter((t) => stock || !STOCK_TABS.includes(t)),
   });
+  // Issue 1076: the time to read, filter and page the whole catalogue, for the "under 1 s" check
+  // (browser dev tools → Network → Timing shows it as "overview").
+  res.setHeader("Server-Timing", `overview;dur=${Math.round(performance.now() - started)}`);
   res.json({ products, count, offset, limit, counts, stock });
 }
