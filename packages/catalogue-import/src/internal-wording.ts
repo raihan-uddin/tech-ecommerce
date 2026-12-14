@@ -2,7 +2,7 @@
  * Words that belong to our working notes, never to text a shopper reads (#112): the ERP, "not
  * stated", confidence and guessing talk. Product text (short description, key specs, features)
  * is checked against this where it enters the repo (`copy.csv`) and where it is stored
- * (`data/tmebd/catalogue_researched.json`). Research `notes` are internal and not checked.
+ * (the client's research file, `research` in clients/<id>/import/import.json). Research `notes` are internal and not checked.
  *
  * Keep it narrow: customer-facing phrases such as "Ask our team to confirm the lens" are fine.
  */

@@ -1,5 +1,5 @@
 // #112: text a shopper reads must not carry our working notes ("per ERP name", "not stated").
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -14,9 +14,19 @@ type Row = {
   key_specs: Record<string, unknown> | null;
   features: string[] | null;
 };
-const rows = JSON.parse(
-  readFileSync(join(repoRoot, "data/tmebd/catalogue_researched.json"), "utf8"),
-) as Row[];
+/**
+ * Every client's research file, as its clients/<id>/import/import.json names it (`research`), so
+ * shared code never names a client (packages/clients no-client-names test).
+ */
+const researchFiles = readdirSync(join(repoRoot, "clients"), { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => join(repoRoot, "clients", d.name, "import", "import.json"))
+  .filter((f) => existsSync(f))
+  .map((f) => (JSON.parse(readFileSync(f, "utf8")) as { research?: string }).research)
+  .filter((r): r is string => typeof r === "string" && existsSync(join(repoRoot, r)));
+const rows = [...new Set(researchFiles)].flatMap(
+  (r) => JSON.parse(readFileSync(join(repoRoot, r), "utf8")) as Row[],
+);
 
 /** Every shopper-facing string of a row, labelled. */
 const shown = (r: Row) => [
