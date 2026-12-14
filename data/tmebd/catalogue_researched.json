@@ -2051,16 +2051,12 @@
   "id": 1551,
   "brand": "Seagate",
   "model_number": null,
-  "name": "Seagate 16TB Surveillance Hard Drive",
+  "name": "Seagate Hard Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "Surveillance HDD",
-  "short_description": "A Seagate 16 TB surveillance hard drive for NVRs and DVRs.",
-  "key_specs": {
-   "Capacity": "16 TB"
-  },
-  "features": [
-   "High-capacity storage for NVRs"
-  ],
+  "short_description": "A Seagate hard drive.",
+  "key_specs": {},
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -3083,17 +3079,14 @@
   "id": 869,
   "brand": "Unit",
   "model_number": null,
-  "name": "Unit 64GB microSD Memory Card",
+  "name": "Unit 64GB Memory Card",
   "category": "Hard Disk & Storage",
   "subcategory": "Memory Card",
-  "short_description": "A 64 GB microSD card for Wi-Fi cameras, dash cams and phones.",
+  "short_description": "A 64 GB memory card from Unit.",
   "key_specs": {
-   "Capacity": "64 GB",
-   "Format": "microSD"
+   "Capacity": "64 GB"
   },
-  "features": [
-   "Local recording for Wi-Fi/IP cameras"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -3702,17 +3695,14 @@
   "id": 977,
   "brand": "Unit",
   "model_number": null,
-  "name": "Unit 128GB microSD Memory Card",
+  "name": "Unit 128GB Memory Card",
   "category": "Hard Disk & Storage",
   "subcategory": "Memory Card",
-  "short_description": "A 128 GB microSD card for Wi-Fi cameras, dash cams and phones.",
+  "short_description": "A 128 GB memory card from Unit.",
   "key_specs": {
-   "Capacity": "128 GB",
-   "Format": "microSD"
+   "Capacity": "128 GB"
   },
-  "features": [
-   "Local recording for Wi-Fi/IP cameras"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -5570,14 +5560,11 @@
   "id": 1274,
   "brand": "Uniview",
   "model_number": "IPC2124LR5-DUPF40M-F",
-  "name": "Uniview IPC2124LR5-DUPF40M-F 4MP Bullet Network Camera",
+  "name": "Uniview IPC2124LR5-DUPF40M-F IP Camera",
   "category": "IP Camera",
   "subcategory": "Bullet",
-  "short_description": "A 4 MP Uniview bullet IP camera with a 4 mm lens.",
-  "key_specs": {
-   "Resolution": "4MP (per model code)",
-   "Lens": "4 mm (per model code)"
-  },
+  "short_description": "A Uniview IP camera, model IPC2124LR5-DUPF40M-F.",
+  "key_specs": {},
   "features": [],
   "image_url": null,
   "source_url": null,
@@ -6030,10 +6017,10 @@
   "id": 1157,
   "brand": "Dahua",
   "model_number": null,
-  "name": "Dahua Hero A1 5MP Wi-Fi Camera",
+  "name": "Hero A1 5MP Wi-Fi Camera",
   "category": "Wi-Fi Camera",
   "subcategory": "Indoor Pan & Tilt",
-  "short_description": "A 5MP Wi-Fi home camera, the Dahua Hero A1. Suited to indoor home monitoring.",
+  "short_description": "A 5MP Wi-Fi home camera sold as Hero A1. Suited to indoor home monitoring.",
   "key_specs": {
    "Resolution": "5MP",
    "Connectivity": "Wi-Fi"
@@ -6082,18 +6069,12 @@
   "id": 864,
   "brand": "Uniview",
   "model_number": "UAC-D114-F28G",
-  "name": "Uniview UAC-D114-F28(G) 4MP HD Dome Camera",
+  "name": "Uniview D114-F28(G)",
   "category": "HD Analog Camera",
   "subcategory": "Dome",
-  "short_description": "A 4MP Uniview analog dome camera with 2.8 mm lens and roughly 20 m IR, per the shop listing. Suited to indoor DVR/XVR setups.",
-  "key_specs": {
-   "Resolution": "4MP",
-   "Lens": "2.8 mm (from model code F28)"
-  },
-  "features": [
-   "Analog HD dome for DVR/XVR",
-   "Wide 2.8 mm view"
-  ],
+  "short_description": "A Uniview camera, listed as D114-F28(G).",
+  "key_specs": {},
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -6752,16 +6733,12 @@
   "id": 863,
   "brand": "Uniview",
   "model_number": "UAC-B114-F40G",
-  "name": "Uniview UAC-B114-F40G 4MP HD Bullet Camera",
+  "name": "Uniview UAC-B114-F40G Camera",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A 4MP Uniview analog bullet camera. Suited to DVR/XVR installs.",
-  "key_specs": {
-   "Lens": "4.0 mm (from F40)"
-  },
-  "features": [
-   "Analog HD bullet for DVR/XVR"
-  ],
+  "short_description": "A Uniview camera, model UAC-B114-F40G.",
+  "key_specs": {},
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -6775,15 +6752,13 @@
   "name": "Uniview UAC-D114-F28G 4MP HD Dome Camera, 20 m IR",
   "category": "HD Analog Camera",
   "subcategory": "Dome",
-  "short_description": "A 4MP Uniview analog dome camera with 2.8 mm lens and 20 m IR, per the shop listing. Suited to indoor DVR/XVR setups.",
+  "short_description": "A 4MP Uniview analog dome camera with 20 m IR, model UAC-D114-F28G. Suited to indoor DVR/XVR setups.",
   "key_specs": {
    "Resolution": "4MP",
-   "Lens": "2.8 mm (from F28)",
    "Night vision": "IR 20 m"
   },
   "features": [
-   "Analog HD dome",
-   "Wide 2.8 mm view"
+   "Analog HD dome"
   ],
   "image_url": null,
   "source_url": null,
@@ -8095,14 +8070,13 @@
   "id": 1608,
   "brand": "Hikvision",
   "model_number": "DS-2CE76G0T-LPFS",
-  "name": "Hikvision DS-2CE76G0T-LPFS Turbo HD Turret Camera",
+  "name": "Hikvision DS-2CE76G0T-LPFS Turbo HD Camera",
   "category": "HD Analog Camera",
   "subcategory": "Eyeball / Turret",
-  "short_description": "A Hikvision Turbo HD analog turret camera from the LPFS family (smart hybrid light with built-in microphone).",
+  "short_description": "A Hikvision Turbo HD camera, model DS-2CE76G0T-LPFS.",
   "key_specs": {},
   "features": [
-   "Turbo HD analog turret",
-   "LPFS suffix indicates smart hybrid light with audio in Hikvision naming"
+   "Turbo HD camera"
   ],
   "image_url": null,
   "source_url": null,
@@ -8795,20 +8769,12 @@
   "id": 686,
   "brand": "Dahua",
   "model_number": "HAC-HFW1509MH-A-LED (unconfirmed)",
-  "name": "Dahua 5MP Full-color HDCVI Camera",
+  "name": "Camera 1509MHP-A-LED",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A Dahua 5MP full-colour HDCVI camera with warm-light LEDs and a built-in microphone.",
-  "key_specs": {
-   "Resolution": "5MP (per model code)",
-   "Night vision": "Warm-light LED, full colour (per model code)",
-   "Audio": "Built-in mic (-A suffix)"
-  },
-  "features": [
-   "Full-colour imaging at night using warm light",
-   "Built-in microphone for audio over coax",
-   "Works with HDCVI DVR/XVR recorders"
-  ],
+  "short_description": "A camera listed by the code 1509MHP-A-LED.",
+  "key_specs": {},
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -29362,14 +29328,12 @@
   "id": 427,
   "brand": "Dahua",
   "model_number": "HAC-HFW1239TLMP-A-LED",
-  "name": "Dahua HAC-HFW1239TLMP-A-LED Full-Colour HDCVI Camera",
+  "name": "Camera 1239 TLMP-A-LED",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A Dahua full-colour HDCVI bullet camera from the HAC-HFW1239 family.",
+  "short_description": "A camera listed as 1239 TLMP-A-LED.",
   "key_specs": {},
-  "features": [
-   "Full-colour HDCVI camera"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -29380,14 +29344,12 @@
   "id": 428,
   "brand": "Dahua",
   "model_number": "HAC-HFW1239TP-A-LED",
-  "name": "Dahua HAC-HFW1239TP-A-LED Full-Colour HDCVI Camera",
+  "name": "Camera 1239 TP-A-LED",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A Dahua full-colour HDCVI bullet camera from the HAC-HFW1239 family.",
+  "short_description": "A camera listed as 1239 TP-A-LED.",
   "key_specs": {},
-  "features": [
-   "Full-colour HDCVI camera"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",

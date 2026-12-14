@@ -11,7 +11,7 @@ export const INTERNAL_WORDING =
 
 /** Guesses written as facts: "most likely a 16TB model", "appears to be a Dahua". Research text only. */
 export const HEDGED_GUESS =
-  /\bmost likely\b|\bpresumably\b|\bappears to be\b|\bprobably\b|\(likely\b/i;
+  /\bmost likely\b|\bpresumably\b|\bappears to be\b|\bprobably\b|\(likely\b|\(from [A-Z0-9]|(?:from|per) (?:the )?model code|\bsuffix\b|\bsibling\b|code suggests/i;
 
 /** The first internal wording found in `text`, or null. */
 export function internalWording(text: string): string | null {

@@ -68,3 +68,38 @@ describe("catalogue_researched.json shopper text", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("values that were guesses are not stated (#112 review)", () => {
+  const by = new Map(rows.map((r) => [r.id, r]));
+  const text = (id: number) => JSON.stringify(shown(by.get(id)!));
+
+  it("Seagate drive: the ERP says 16GB, so no capacity is stated", () => {
+    expect(by.get(1551)!.key_specs).not.toHaveProperty("Capacity");
+    expect(text(1551)).not.toMatch(/16\s?TB|capacity/i);
+  });
+
+  it.each([869, 977])("memory card %i: microSD was assumed, the ERP says memory card", (id) => {
+    expect(by.get(id)!.key_specs).not.toHaveProperty("Format");
+    expect(text(id)).not.toMatch(/micro\s?SD/i);
+  });
+
+  it("Hero A1: no brand or series claim beyond the name", () => {
+    expect(text(1157)).not.toMatch(/dahua|series/i);
+  });
+
+  it.each([863, 864, 1274, 1331])(
+    "camera %i: no lens or resolution read off the model code",
+    (id) => {
+      const specs = by.get(id)!.key_specs ?? {};
+      expect(specs).not.toHaveProperty("Lens");
+      if (id !== 1331) expect(specs).not.toHaveProperty("Resolution");
+      if (id === 863) expect(text(id)).not.toMatch(/4\s?MP|4(\.0)? ?mm|bullet/i);
+      if (id === 1331) expect(text(id)).not.toMatch(/2\.8\s?mm/);
+    },
+  );
+
+  it.each([686, 427, 428])("camera %i: known only by its code, nothing more is claimed", (id) => {
+    expect(Object.keys(by.get(id)!.key_specs ?? {})).toEqual([]);
+    expect(text(id)).not.toMatch(/dahua|hdcvi|family|full-colou?r|5MP|microphone/i);
+  });
+});
