@@ -1,7 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProductCategory, DetailWidgetProps } from "@medusajs/framework/types";
-import { ArrowDownMini, ArrowUpMini } from "@medusajs/icons";
-import { Container, IconButton, Select, Switch, Text, toast } from "@medusajs/ui";
+import { ArrowDownMini, ArrowUpMini, Trash } from "@medusajs/icons";
+import { Container, IconButton, Select, Switch, Text, toast, usePrompt } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "../components/notices";
 import type { Text as Copy } from "../lib/i18n";
@@ -24,19 +24,32 @@ type Row = {
   category: { rank: number; is_facet: boolean; display: Display };
 };
 
-type Change = { attribute_id: string; display?: Display; is_facet?: boolean } | { order: string[] };
+type Change =
+  | { attribute_id: string; display?: Display; is_facet?: boolean }
+  | { order: string[] }
+  | { add: string }
+  | { remove: string };
+
+type Definition = { id: string; key: string; label: Copy };
 
 const SHOWN: Copy = { en: "Shown as a filter", bn: "ফিল্টার হিসেবে দেখায়" };
 const HIDDEN: Copy = { en: "Not shown", bn: "দেখায় না" };
 
 /**
- * The category's filters (issues 969, 1078): which spec attributes are shown in the category
- * sidebar, in what order, and how each is drawn. Saving needs `catalogue.edit`.
+ * The category's filters (issues 969, 1078, 1125): which spec attributes the category offers,
+ * which are shown in the sidebar, in what order, and how each is drawn. Staff add a filter from
+ * the attributes the category does not use yet, and remove one (product values are kept, and a
+ * catalogue import does not bring it back). Saving needs `catalogue.edit`.
  */
 const CategoryFacetsWidget = ({ data: category }: DetailWidgetProps<AdminProductCategory>) => {
   const { t } = useLang();
   const { can } = usePermissions();
   const qc = useQueryClient();
+  const prompt = usePrompt();
+  const all = useQuery({
+    queryKey: ["attributes"],
+    queryFn: () => apiGet<{ attributes: Definition[] }>("/admin/attributes"),
+  });
   const facets = useQuery({
     queryKey: ["category-facets", category.id],
     queryFn: () => apiGet<{ attributes: Row[] }>("/admin/attributes", { category_id: category.id }),
@@ -52,6 +65,20 @@ const CategoryFacetsWidget = ({ data: category }: DetailWidgetProps<AdminProduct
 
   const rows = facets.data?.attributes ?? [];
   const canEdit = can("catalogue.edit");
+  const unused = (all.data?.attributes ?? []).filter((a) => !rows.some((r) => r.id === a.id));
+  const remove = async (row: Row) => {
+    const name = t(row.label);
+    const sure = await prompt({
+      title: t({ en: `Remove "${name}"?`, bn: `"${name}" সরাবেন?` }),
+      description: t({
+        en: "The filter leaves this category's sidebar. Product specs stay as they are, and you can add the filter back later.",
+        bn: "ফিল্টারটি এই ক্যাটাগরির সাইডবার থেকে সরে যাবে। পণ্যের স্পেসিফিকেশন যেমন আছে তেমনই থাকবে, পরে আবার যোগ করা যাবে।",
+      }),
+      confirmText: t({ en: "Remove", bn: "সরান" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (sure) save.mutate({ remove: row.id });
+  };
   const labelOf = (display: string) => DISPLAYS.find((d) => d.value === display)?.label;
   /** Swaps a row with its neighbour and saves the whole order. */
   const move = (from: number, to: number) => {
@@ -138,6 +165,15 @@ const CategoryFacetsWidget = ({ data: category }: DetailWidgetProps<AdminProduct
                     >
                       <ArrowDownMini />
                     </IconButton>
+                    <IconButton
+                      size="small"
+                      variant="transparent"
+                      disabled={save.isPending}
+                      onClick={() => void remove(row)}
+                      aria-label={`${name}, ${t({ en: "Remove filter", bn: "ফিল্টার সরান" })}`}
+                    >
+                      <Trash />
+                    </IconButton>
                   </div>
                 ) : (
                   <Text size="small">
@@ -147,6 +183,23 @@ const CategoryFacetsWidget = ({ data: category }: DetailWidgetProps<AdminProduct
               </div>
             );
           })
+        )}
+        {canEdit && unused.length > 0 && (
+          <Select value="" onValueChange={(add) => save.mutate({ add })} disabled={save.isPending}>
+            <Select.Trigger
+              className="w-fit"
+              aria-label={t({ en: "Add a filter", bn: "ফিল্টার যোগ করুন" })}
+            >
+              <Select.Value placeholder={t({ en: "+ Add a filter", bn: "+ ফিল্টার যোগ করুন" })} />
+            </Select.Trigger>
+            <Select.Content>
+              {unused.map((a) => (
+                <Select.Item key={a.id} value={a.id}>
+                  {t(a.label)} ({a.key})
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select>
         )}
       </div>
     </Container>
