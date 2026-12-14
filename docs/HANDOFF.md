@@ -1,6 +1,39 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 13 Dec 2026 (night). Read this first in any new session. **Start with §0-dec13-postlaunch, then §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 13 Dec 2026 (evening, v0.2.9 live). Read this first in any new session. **Start with §0-dec13-evening, then §0-dec13-postlaunch, then §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+
+## 0-dec13-evening. Arvex is public; releases v0.2.5 to v0.2.9 (13 Dec 2026)
+
+Same rule as below: no hostnames, addresses, keys, account ids or personal emails here.
+
+**Live:** arvexit.com runs **v0.2.9** (deployed 13 Dec, ~15:00 UTC). The pre-launch lock is off; the admin and `cms.` stay behind Cloudflare Access.
+
+**What each release brought** (`gh release view <tag>` has the full notes):
+- **v0.2.5:** wishlist (#1191) with price-drop alerts (#1208), compare and "X vs Y" pages managed in the shop admin (#1193, #1211), robots switches (#1218), SEO connections and verification tokens (#1216), `llms.txt` with showroom and categories (#1215), Web Vitals to GA4 (#1217), Lighthouse in CI (#1219), feed cache (#1209), `import-page-content` revalidates (#1210), privacy data map and release runbook docs.
+- **v0.2.6:** **origin JWT check for Cloudflare Access** (#1220): Caddy `forward_auth` to the `access-verify` service, so `admin.` and `cms.` refuse requests that did not pass Access even if the tunnel is bypassed. Needs `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file.
+- **v0.2.7:** **Google sign-in for customers** (#1228), admin **Home banners** page (#1230: hero, side and promo banners with photos, links, schedules; save shows within a minute, dates within ~11 min), generated hero and side banners (#1226), optional sign-in panel photo (#1227, #1225), redirects: 410 gone (#1222), CSV import (#1223), 404 log with one-click 301 (#1224), SEO title templates (#1221), LocalBusiness JSON-LD (#1214).
+- **v0.2.8:** search relevance (#1234: category first, `quality_rank`, short queries match word starts, brand counts, "/ m" on per-metre cables, no-photo placeholder in suggestions), home category strip = top-level categories only and fuller showroom cards (#1233: "Every day except Sunday", Open now and Today line in Dhaka time, map placeholder, Call and WhatsApp), Bangla summary on `/bn` only (#1231), Notify-me focus race fixed (#1236), photo source log (#1235). **Search was reindexed after this deploy** (1,121 products).
+- **v0.2.9:** listings (#1232): hybrid loading (two automatic loads, then a "Load more" button; `?upto=N` restores what was loaded, capped at 240 products; crawlable `?page=N` links kept, visually hidden), filters/sort/chips keep the scroll position, list view rebuilt (no clipping, small "Quick view" button for mouse users only), Quick View on hover only, clear Compare icon with active state, square card photos (owner decision; the Figma ratios are now out of date).
+
+**Owner decisions (13 Dec, afternoon and evening):**
+- **Social sign-in:** Google now; **Facebook parked** (#1229 open, built, unmerged). **No auto-link by email** for any provider: a matching email is refused ("sign in with your mobile number, then connect from Profile"); Profile → Security connects or disconnects a provider; disconnect needs another way to sign in left. Security review passed after fixes (phone number fixed once set for Google accounts; 10 s timeouts).
+- **Facebook verification route:** Arvex has no documents of its own; it runs under TMEBD's business (sole proprietorship). Meta verification would use TMEBD's existing Meta business portfolio with TMEBD's trade licence and VAT certificate, the portfolio address must match the licence, and the owner's account needs **Full control** on that portfolio first. Personal tax and ID numbers never go on the site or in files.
+- **Photos:** a "Photo coming soon" placeholder is better than a wrong or misleading photo. Photos come **only from the maker's own assets** (product pages, media centres, official stores, datasheets), exact model; cropping and background removal allowed; never from other shops or TMEBD's dummy site; never from hosts in `neverFetchHosts` (Hikvision, Dahua) or behind bot protection.
+- Category strip: top-level categories only. Showroom times keep Latin digits on `/bn` (earlier decision stands). Load more: hybrid.
+
+**Ops (done outside releases):**
+- **Cloudflare cache rule "Cache photos"** (zone → Caching → Cache Rules): `media.` host and `/_next/image*` are eligible for cache, TTL from our headers, Vary normalised. Photos now come from the edge. **Check caching with a GET, not `curl -I`:** HEAD requests show `DYNAMIC` even for cached files.
+- **Google OAuth app published** ("In production", External, basic scopes only, no logo so no verification needed). Branding: home, `/privacy`, `/terms`, authorised domain. Keys are in the server env file only.
+- **Search suggestions endpoint** `/api/search/suggest` needs `locale=en|bn`; without it the answer is empty by design (do not mistake that for an outage).
+- **Photo audit** (all 728 photos checked): 5 wrong photos removed (products show the placeholder and are auto-noindexed), 18 photos added from makers' sites. Automatic sourcing stopped at ~1 usable photo per 10 products. `rembg` lives in a scratch venv only, not in the repo.
+- Release scripts that wait for a merge must check the PR is MERGED before tagging (a merge loop that times out still exits 0).
+
+**Still open (owner unless noted):**
+- **Photos:** 652 published products have none. Fastest: distributor dealer photo packs (Hikvision, Dahua, EZVIZ, Imou) and shop photos of unbranded items, with the model in each file name or a sheet; the data helper matches, trims, whitens and uploads.
+- **Facebook:** Full control on TMEBD's Meta portfolio, then business verification, domain verification (DNS TXT), connect the app, switch to Live; then merge #1229 after its security review, set `FACEBOOK_APP_ID/SECRET`, point data deletion to the backend callback.
+- **Product data:** what "Intercom Set TS-500" really is (photo removed); roll length and "per roll" label for the Uniview Cat 6 and Safenet Cat 7 cables; a price for "UTP Cat 6 Cable (per metre)"; per metre or per piece for 7 whole-priced cables; the Hikvision DS-1LN6UU/CCA cable is listed twice (keep one).
+- Optional: Cloudflare **Bot Fight Mode**; most of today's foreign traffic was crawlers and scanners.
+- Lead: commit the removal of the wrong source photo `data/tmebd/trimmed/1106.jpg`; decide on the long-running local demo stack (`demo` worktree); update the Figma card photo ratio note.
 
 ## 0-dec13-postlaunch. First post-launch work, release v0.2.4 (13 Dec 2026)
 
