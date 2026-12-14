@@ -48,13 +48,14 @@ describe("aiReferralSource", () => {
 
 describe("gtagQueue with an AI source", () => {
   it("sets ai_source before config and sends one ai_referral event after it", () => {
-    const q = gtagQueue("G-ABC123XYZ9", "perplexity.ai");
+    const q = gtagQueue("G-ABC123XYZ9", "granted", "perplexity.ai");
     expect(q.map((c) => c[0])).toEqual(["consent", "consent", "js", "set", "config", "event"]);
     expect(q[3]).toEqual(["set", { ai_source: "perplexity.ai" }]);
     expect(q[5]).toEqual(["event", "ai_referral", { ai_source: "perplexity.ai" }]);
   });
 
   it("adds nothing for other visits", () => {
-    expect(gtagQueue("G-ABC123XYZ9", null)).toHaveLength(4);
+    expect(gtagQueue("G-ABC123XYZ9", "granted", null)).toHaveLength(4);
+    expect(gtagQueue("G-ABC123XYZ9", null, null)).toHaveLength(3);
   });
 });

@@ -1,12 +1,12 @@
 "use client";
 
-// Sends GA4 events (issue 552) through gtag.js, which components/consent/Consent.tsx loads only
-// after the visitor accepted cookies, on a production domain. Without it nothing is sent.
+// Sends GA4 events (issue 552) through gtag.js, which components/consent/Consent.tsx loads on a
+// production domain for every visitor: cookieless until the visitor accepts (Consent Mode).
+// Where it does not load (staging, no GA4 id, the reset page) nothing is sent.
 //
 // An event fired before gtag is set up (a page's first effects run before the layout's) waits in
 // a short queue for that same page; GoogleAnalytics flushes it right after its setup, so the
-// landing page's view_item is not lost. The queue never outlives the page it was made on, so an
-// event from before the visitor accepted on another page is never sent later.
+// landing page's view_item is not lost. The queue never outlives the page it was made on.
 
 type GtagWindow = Window & {
   gtag?: (...args: unknown[]) => void;
@@ -72,11 +72,4 @@ export function flushTracked() {
   const queue = w.__tnGaQueue ?? [];
   w.__tnGaQueue = [];
   for (const e of queue) if (e.path === window.location.pathname) send(w, e);
-}
-
-/** A reject: stop sending and forget what is queued. */
-export function stopTracking() {
-  const w = window as GtagWindow;
-  w.__tnGaReady = false;
-  w.__tnGaQueue = [];
 }

@@ -272,7 +272,7 @@ describe("track: queue and once (components/analytics/track.ts)", () => {
     expect(gtag).toHaveBeenLastCalledWith("event", "add_to_cart", { c: 3 });
   });
 
-  it("drops events from an earlier page: nothing from before consent on another page", async () => {
+  it("drops events from an earlier page: only this page's wait for gtag", async () => {
     const { track, flushTracked } = await load();
     track("view_item", { old: true });
     (win.location as { pathname: string }).pathname = "/cart";
@@ -280,15 +280,6 @@ describe("track: queue and once (components/analytics/track.ts)", () => {
     win.gtag = gtag;
     flushTracked();
     expect(gtag.mock.calls).toEqual([["event", "view_cart", { now: true }]]);
-  });
-
-  it("a reject forgets the queue and stops sending", async () => {
-    const { track, flushTracked, stopTracking } = await load();
-    win.gtag = gtag;
-    flushTracked();
-    stopTracking();
-    track("view_item", {});
-    expect(gtag).not.toHaveBeenCalled();
   });
 
   it("purchase goes out once per order, also after a reload", async () => {

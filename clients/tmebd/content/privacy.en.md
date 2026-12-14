@@ -13,7 +13,7 @@ seo_description: "What personal data {{business.tradingName}} collects, why, and
 
 - We collect your name, mobile number and delivery address when you order or create an account.
 - We share delivery details with the courier. We do not sell your personal information.
-- Analytics cookies are set only if you accept them.
+- Google Analytics counts visits anonymously, without cookies; analytics cookies are set only if you accept them.
 
 This policy explains what information {{business.legalName}} ("we") collects on {{site.url}} and how we use it.
 
@@ -21,7 +21,7 @@ This policy explains what information {{business.legalName}} ("we") collects on 
 
 - **When you order or create an account:** your name, mobile number, delivery address and, if you give it, your email address.
 - **When you ask to be notified or request a product:** your email or mobile number and the product.
-- **When you use the website:** pages visited and device information, through Google Analytics, **only if you accept analytics cookies** in the cookie banner.
+- **When you use the website:** pages visited, products added to the cart, orders placed and device information, through Google Analytics. **Until you accept analytics cookies** in the cookie banner it receives these only as anonymous signals with no cookies; after you accept, it may use cookies to recognise your browser on later visits.
 
 We do not collect card or bank details on this website.
 
@@ -31,7 +31,7 @@ We do not collect card or bank details on this website.
 - To send you emails about your order and your account, such as an order confirmation or a password reset link.
 - To tell you when a product you asked about is back in stock.
 - To answer your questions and handle product problems and warranty claims.
-- To understand how the website is used and improve it (Google Analytics, with your consent).
+- To understand how the website is used and improve it (Google Analytics: anonymous without your consent, with cookies only after you accept).
 
 ## Where it is kept
 
@@ -41,7 +41,7 @@ Your order and account information is kept in our own store system, on a server 
 
 - **Courier services**, only the name, phone number and address needed to deliver your parcel.
 - **Brevo**, the email service that sends our emails: your email address and the content of the email.
-- **Google Analytics**, only if you accept analytics cookies: how you use the website. We do not send it your name, phone number, email or address.
+- **Google Analytics**: how the website is used, anonymously and without cookies unless you accept analytics cookies. We do not send it your name, phone number, email or address.
 - **YouTube** (Google), only when you play a product video: the video loads from YouTube in its privacy-enhanced mode, so YouTube receives your IP address and device information. Nothing is loaded from YouTube until you press play.
 - **An error-monitoring service**: when the website has a technical error, a report about the error is sent so that we can fix it. Personal data is removed from these reports.
 - When the law requires it.
@@ -50,7 +50,7 @@ We do not sell your personal information.
 
 ## Cookies
 
-We use necessary cookies to keep your cart and your sign-in working. Your cookie choice is saved in your browser. Google Analytics cookies are set only if you choose **Accept** in the cookie banner. You can change your choice at any time with the **Cookie settings** link at the bottom of the page.
+We use necessary cookies to keep your cart and your sign-in working. Your cookie choice is saved in your browser. Google Analytics runs on every visit, but its cookies are set only if you choose **Accept** in the cookie banner; until then it sends anonymous signals without cookies. You can change your choice at any time with the **Cookie settings** link at the bottom of the page.
 
 ## How long we keep it
 
