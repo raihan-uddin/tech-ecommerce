@@ -49,32 +49,39 @@ describe("consent storage", () => {
 });
 
 describe("shouldLoadGa", () => {
-  it("loads only with a valid id, after accept, on a production domain", () => {
-    expect(shouldLoadGa(ID, "granted", "shop.test", domains)).toBe(true);
-    expect(shouldLoadGa(ID, "granted", "www.shop.test", domains)).toBe(true);
-  });
-
-  it("never before a choice or after reject", () => {
-    expect(shouldLoadGa(ID, null, "shop.test", domains)).toBe(false);
-    expect(shouldLoadGa(ID, "denied", "shop.test", domains)).toBe(false);
+  it("loads with a valid id on a production domain, whatever the choice (Consent Mode for all)", () => {
+    expect(shouldLoadGa(ID, "shop.test", domains)).toBe(true);
+    expect(shouldLoadGa(ID, "www.shop.test", domains)).toBe(true);
   });
 
   it("never on staging, previews or localhost (no tags on noindex hosts)", () => {
     for (const host of ["staging.shop.test", "localhost:3000", "127.0.0.1:3000", null]) {
-      expect(shouldLoadGa(ID, "granted", host, domains)).toBe(false);
+      expect(shouldLoadGa(ID, host, domains)).toBe(false);
     }
   });
 
   it("never without an id or with a malformed one", () => {
     for (const id of [null, undefined, "", "UA-1234-1", 'G-abc");alert(1)//']) {
-      expect(shouldLoadGa(id, "granted", "shop.test", domains)).toBe(false);
+      expect(shouldLoadGa(id, "shop.test", domains)).toBe(false);
     }
   });
 });
 
 describe("gtagQueue", () => {
-  it("Consent Mode v2: all denied by default, then analytics storage granted, then config", () => {
-    const q = gtagQueue(ID);
+  it("no choice or Reject: everything denied (cookieless pings), then config", () => {
+    for (const choice of [null, "denied"] as const) {
+      const q = gtagQueue(ID, choice);
+      expect(q.map((c) => c.slice(0, 2))).toEqual([
+        ["consent", "default"],
+        ["js", expect.any(Date)],
+        ["config", ID],
+      ]);
+      expect(q[0]![2]).toMatchObject({ analytics_storage: "denied", ad_storage: "denied" });
+    }
+  });
+
+  it("an earlier Accept: all denied by default, then analytics storage granted, then config", () => {
+    const q = gtagQueue(ID, "granted");
     expect(q.map((c) => c.slice(0, 2))).toEqual([
       ["consent", "default"],
       ["consent", "update"],

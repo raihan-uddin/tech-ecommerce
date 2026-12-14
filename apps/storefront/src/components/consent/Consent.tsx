@@ -3,9 +3,10 @@
 import { Button, cx } from "@technova/ui";
 import { usePathname } from "next/navigation";
 import Script from "next/script";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CONSENT_ACCEPTED,
+  CONSENT_REJECTED,
   CONSENT_EVENT,
   CONSENT_KEY,
   CONSENT_OPEN_EVENT,
@@ -17,7 +18,7 @@ import {
   type ConsentChoice,
 } from "../../lib/consent.ts";
 import { aiReferralSource } from "../../lib/ai-referral.ts";
-import { flushTracked, stopTracking } from "../analytics/track.ts";
+import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
@@ -60,12 +61,16 @@ const useHost = () =>
     () => null,
   );
 
-/** gtag.js with Consent Mode v2, queued once; a later reject switches analytics storage off. */
-function GoogleAnalytics({ id }: { id: string }) {
+/**
+ * gtag.js with Consent Mode v2, queued once, for every visitor (owner decision, 14 Dec 2026):
+ * cookieless until the visitor accepts; Accept or Reject later only switches analytics cookies.
+ */
+function GoogleAnalytics({ id, choice }: { id: string; choice: ConsentChoice | null }) {
+  // The choice at setup goes into the queue; later changes are consent updates.
+  const setupChoice = useRef(choice);
   useEffect(() => {
     const w = window as GtagWindow;
     if (w.gtag) {
-      w.gtag("consent", "update", CONSENT_ACCEPTED);
       flushTracked();
       return;
     }
@@ -76,16 +81,28 @@ function GoogleAnalytics({ id }: { id: string }) {
       dataLayer.push(arguments);
     };
     const ai = aiReferralSource(document.referrer, window.location.search, window.location.host);
-    for (const command of gtagQueue(id, ai)) w.gtag(...command);
+    for (const command of gtagQueue(id, setupChoice.current, ai)) w.gtag(...command);
     // Ecommerce events this page fired before gtag was set up (issue 552).
     flushTracked();
   }, [id]);
+  useEffect(() => {
+    if (choice === setupChoice.current) return;
+    setupChoice.current = choice;
+    (window as GtagWindow).gtag?.(
+      "consent",
+      "update",
+      choice === "granted" ? CONSENT_ACCEPTED : CONSENT_REJECTED,
+    );
+  }, [choice]);
   return (
     <>
       <Script
         id="ga4"
         src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}
-        strategy="afterInteractive"
+        // Every visitor gets the tag now (Consent Mode for all): after the page has loaded and
+        // the browser is idle, so it never competes with the first paint or the first tap. Events
+        // wait in dataLayer (and track.ts's queue) until it runs.
+        strategy="lazyOnload"
       />
       <WebVitals />
     </>
@@ -133,10 +150,8 @@ export function Consent({
 
   const decide = (next: ConsentChoice) => {
     writeConsent(storage(), next);
-    const w = window as GtagWindow;
+    // GoogleAnalytics turns the choice into a consent update (Reject: cookieless again).
     if (next === "denied") {
-      w.gtag?.("consent", "update", { analytics_storage: "denied" });
-      stopTracking();
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
     }
     setReopened(false);
@@ -152,8 +167,8 @@ export function Consent({
   return (
     <>
       <TrackAuth />
-      {shouldLoadGa(measurementId, current, host, site.domains) ? (
-        <GoogleAnalytics id={measurementId} />
+      {shouldLoadGa(measurementId, host, site.domains) ? (
+        <GoogleAnalytics id={measurementId} choice={current} />
       ) : null}
       {open ? (
         <section
