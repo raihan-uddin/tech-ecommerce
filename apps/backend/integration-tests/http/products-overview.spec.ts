@@ -124,6 +124,8 @@ medusaIntegrationTestRunner({
           missing_content: 1,
           needs_photo: 1,
           noindex: 1,
+          needs_check: 0,
+          possible_duplicates: 0,
         });
         expect(titles(all)).toEqual([
           "Alpha camera",

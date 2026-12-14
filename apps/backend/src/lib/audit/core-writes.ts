@@ -232,6 +232,10 @@ export const SELF_AUDITED = [
   "/admin/seo/indexnow", // seo.indexnow.submit_all in the route (issue 523)
   "/admin/products/:id/attributes",
   "/admin/categories/:id/attributes", // category.attributes.update in its workflow (#969, #1082)
+  "/admin/attributes/:id", // attribute.update in its workflow (#1125)
+  "/admin/spec-import", // product.attributes.update per product, in the editor's workflow (#1080)
+  "/admin/products/:id/check", // product.check.flag in its workflow
+  "/admin/products/:id/check/resolve", // product.check.resolve in its workflow
   "/admin/products/:id/content",
   "/admin/products/:id/details",
   "/admin/products/:id/seo",
