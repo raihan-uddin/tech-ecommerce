@@ -211,3 +211,27 @@ export function priceListItemList(
     })),
   };
 }
+
+/** Labels that only repeat the row (its model, brand or kind): left out of the key specs. */
+const REPEATS = new Set(["model", "model code", "model number", "brand", "type", "form"]);
+const EMPTY = new Set(["none", "no", "n/a", "na", "-", ""]);
+
+/**
+ * The key specs column (T-09 198:9056: one short line per product): each card spec ("Label:
+ * value") keeps its label, so a value like "None" is never shown alone, but only the value's
+ * first clause (up to a comma or a bracket). Specs that repeat the row or say nothing are left
+ * out. Card specs without a label are kept as they are.
+ */
+export function shortSpecs(specs: readonly string[]): string[] {
+  return specs.flatMap((s) => {
+    const at = s.indexOf(":");
+    if (at < 0) return [s.trim()].filter(Boolean);
+    const label = s.slice(0, at).trim();
+    const value = s
+      .slice(at + 1)
+      .split(/,|\s\(/)[0]!
+      .trim();
+    if (REPEATS.has(label.toLowerCase()) || EMPTY.has(value.toLowerCase())) return [];
+    return [`${label}: ${value}`];
+  });
+}
