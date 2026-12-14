@@ -1,5 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { listChecks, type CheckView, type Twin } from "./product-check-store";
+import { findDuplicateGroups, twinsOf } from "./product-checks";
 import { needsPhoto } from "./search/documents";
 import { getStockState, type StockState } from "./stock-state";
 
@@ -11,6 +13,8 @@ import { getStockState, type StockState } from "./stock-state";
  * - `missing_content`: no description;
  * - `needs_photo`: flagged `needs_photo` or no thumbnail (the card shows the placeholder);
  * - `noindex`: flagged `seo_noindex`;
+ * - `needs_check`: staff flagged it for a data check and it is still open (module product-check);
+ * - `possible_duplicates`: another product has the same model code or title (lib/product-checks);
  * - `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as the shop).
  *
  * The whole catalogue is read and filtered in memory on each request: there is no index on
@@ -26,6 +30,8 @@ export const OVERVIEW_TABS = [
   "missing_content",
   "needs_photo",
   "noindex",
+  "needs_check",
+  "possible_duplicates",
 ] as const;
 export type OverviewTab = (typeof OVERVIEW_TABS)[number];
 /** Tabs that show stock: only for roles with `stock.view`. */
@@ -53,6 +59,12 @@ export type OverviewRow = {
   missing_content: boolean;
   needs_photo: boolean;
   noindex: boolean;
+  needs_check: boolean;
+  possible_duplicates: boolean;
+  /** The open check: why and the staff note. */
+  check?: { reasons: string[]; note: string | null };
+  /** The other products that look the same. */
+  twins?: Twin[];
   /** Only with `stock.view`. */
   stock_state?: StockState;
   low_stock_qty?: number;
@@ -63,7 +75,10 @@ const written = (v: unknown) => typeof v === "string" && v.trim() !== "";
 export function overviewRow(
   p: OverviewProduct,
   stock?: { stock_state: StockState; low_stock_qty?: number },
+  extra: { check?: CheckView | undefined; twins?: Twin[] | undefined } = {},
 ): OverviewRow {
+  const check = extra.check?.status === "open" ? extra.check : undefined;
+  const twins = extra.twins?.length ? extra.twins : undefined;
   const meta = p.metadata ?? {};
   return {
     id: p.id,
@@ -76,6 +91,10 @@ export function overviewRow(
     missing_content: !written(p.description),
     needs_photo: needsPhoto(meta) || !p.thumbnail,
     noindex: meta.seo_noindex === true,
+    needs_check: !!check,
+    possible_duplicates: !!twins,
+    ...(check ? { check: { reasons: check.reasons, note: check.note } } : {}),
+    ...(twins ? { twins } : {}),
     ...(stock
       ? {
           stock_state: stock.stock_state,
@@ -161,6 +180,15 @@ export async function loadOverview(
     ],
   });
   const products = data as OverviewProduct[];
+  const checks = await listChecks(container);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const twins = new Map<string, Twin[]>(
+    [...twinsOf(findDuplicateGroups(products))].map(([id, others]) => [
+      id,
+      others.map((o) => ({ id: o, title: byId.get(o)!.title, handle: byId.get(o)!.handle })),
+    ]),
+  );
+  const checkOf = new Map(checks.map((c) => [c.product_id, c]));
   const stock = withStock
     ? await getStockState(
         container,
@@ -168,6 +196,6 @@ export async function loadOverview(
       )
     : {};
   return products
-    .map((p) => overviewRow(p, stock[p.id]))
+    .map((p) => overviewRow(p, stock[p.id], { check: checkOf.get(p.id), twins: twins.get(p.id) }))
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
 }

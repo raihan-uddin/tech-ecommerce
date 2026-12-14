@@ -9,6 +9,7 @@ import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
+import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { DismissBody } from "./admin/redirects/not-found/route";
 import { NotFoundBody } from "./store/not-found/route";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
@@ -473,6 +474,16 @@ export default defineMiddlewares({
       matcher: "/admin/brands",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CreateBrandBody)],
+    },
+    {
+      matcher: "/admin/products/:id/check",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(FlagBody)],
+    },
+    {
+      matcher: "/admin/products/:id/check/resolve",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ResolveBody)],
     },
     {
       matcher: "/admin/brands/:id",

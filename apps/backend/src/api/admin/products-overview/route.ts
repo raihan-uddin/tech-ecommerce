@@ -31,7 +31,7 @@ const OverviewQuery = z.object({
  * GET /admin/products-overview (`catalogue.view`, issue 306): products by name with content,
  * SEO, photo and stock flags.
  * Query: tab (all | published | draft | low_stock | out_of_stock | missing_seo | missing_content
- * | needs_photo | noindex), also (comma-separated extra filters from the same list, all must
+ * | needs_photo | noindex | needs_check | possible_duplicates), also (comma-separated extra filters from the same list, all must
  * hold, e.g. `draft,missing_seo`), q (name, handle or SKU), limit, offset.
  * → { products, count, offset, limit, counts (per tab, for this search), stock }.
  * Stock states and the two stock tabs are only for roles with `stock.view` (`stock: false`
