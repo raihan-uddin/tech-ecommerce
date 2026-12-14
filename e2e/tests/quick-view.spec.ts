@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 // Quick view from listing cards (issue 177) on the mock Store API (E2E_MOCK=1): desktop pointers
@@ -148,5 +149,51 @@ test.describe("desktop", () => {
     await expect(dialog.getByRole("button", { name: "Add to Cart" })).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Buy Now" })).toHaveCount(0);
     await expect(dialog.getByRole("link", { name: /View full details/ })).toBeVisible();
+  });
+
+  // Issue 849: the product page's stars, read with the photos. prod_10 is an in-stock IP camera
+  // only this test gives reviews to; like the backend after moderation, it then revalidates the
+  // product so the cached (empty) reviews are read again.
+  test("stars and review count when the product has approved reviews", async ({
+    page,
+    request,
+  }) => {
+    const secret = process.env.REVALIDATE_SECRET;
+    test.skip(!secret, "needs REVALIDATE_SECRET");
+    const mock = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+    const res = await request.get(`${mock}/store/products?id=prod_10`);
+    const { handle, title } = (
+      (await res.json()) as { products: { handle: string; title: string }[] }
+    ).products[0]!;
+    await request.post(`${mock}/__mock/reviews/seed`, {
+      data: {
+        product_id: "prod_10",
+        reviews: [5, 4].map((rating, i) => ({ rating, author: `Buyer ${i}`, text: "Works well." })),
+      },
+    });
+    const body = JSON.stringify({ tags: [`product:${handle}`] });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", secret!).update(`${timestamp}.${body}`).digest("hex");
+    const revalidated = await request.post("/api/revalidate", {
+      headers: {
+        "content-type": "application/json",
+        "x-revalidate-timestamp": timestamp,
+        "x-revalidate-signature": `sha256=${signature}`,
+      },
+      data: body,
+    });
+    expect(revalidated.status()).toBe(200);
+
+    await page.goto(LISTING);
+    await page.getByRole("button", { name: `Quick view: ${title}` }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    const stars = dialog.getByRole("img", { name: "Rated 4.5 out of 5, 2 reviews" });
+    await expect(stars).toBeVisible();
+    await expect(dialog.getByTestId("quick-view-rating")).toHaveAttribute(
+      "href",
+      `/${handle}#product-specs`,
+    );
+    // No EMI line: the EMI add-on is off for both clients (issue 849).
+    await expect(dialog).not.toContainText(/\bEMI\b/);
   });
 });

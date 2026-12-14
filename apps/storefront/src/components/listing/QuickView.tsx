@@ -8,6 +8,7 @@ import {
   Modal,
   Price,
   QuantityStepper,
+  Rating,
   StockBadge,
   type StockState,
 } from "@technova/ui";
@@ -16,7 +17,7 @@ import type { Locale } from "next-intl";
 import Image from "next/image";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { addToCart, type AddToCartState } from "../../lib/actions/cart.ts";
-import { productPhotos } from "../../lib/actions/product.ts";
+import { productPhotos, type QuickViewFacts } from "../../lib/actions/product.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 export interface QuickViewLabels {
@@ -70,8 +71,9 @@ export interface QuickViewProduct {
  * keyboard) opens the product's card data in a modal: photos with thumbnails, stock, price, key
  * specs, quantity, Add to cart, Buy now and a link to the full page. The URL does not change; the
  * dialog traps focus, closes with Esc and returns focus to the button (packages/ui Modal). The
- * other photos are read when the dialog first opens. No rating and no EMI line: nothing backs
- * them. A product with several variants links to its page instead of adding (issue 849).
+ * other photos and the star rating (issue 849) are read when the dialog first opens. No EMI line:
+ * the product page has none until the EMI add-on exists (#450). A product with several variants
+ * links to its page instead of adding (issue 849).
  */
 export function QuickView({
   product: p,
@@ -93,6 +95,8 @@ export function QuickView({
   // product's cap arrives with its photos (issue 1049).
   const [cap, setCap] = useState(p.max);
   const [current, setCurrent] = useState(0);
+  // The product page's stars, read with the photos (issue 849); none until then or without reviews.
+  const [rating, setRating] = useState<QuickViewFacts["rating"]>();
   const [, startLoading] = useTransition();
   const show = () => {
     setOpen(true);
@@ -101,9 +105,10 @@ export function QuickView({
     if (!photos)
       startLoading(async () => {
         try {
-          const facts = await productPhotos(p.handle);
+          const facts = await productPhotos(p.handle, locale);
           setPhotos(facts.images);
           if (facts.max !== undefined) setCap(facts.max);
+          if (facts.rating) setRating(facts.rating);
         } catch {
           setPhotos([]);
         }
@@ -185,6 +190,16 @@ export function QuickView({
             ) : null}
           </div>
           <div className="flex min-w-0 flex-col gap-3.5">
+            {rating ? (
+              // F-11 252:44627: stars and the review count, linking to the product page's reviews.
+              <a
+                href={`${p.href}#product-specs`}
+                className="self-start rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                data-testid="quick-view-rating"
+              >
+                <Rating value={rating.average} count={rating.count} label={rating.label} />
+              </a>
+            ) : null}
             {p.stock ? (
               <StockBadge state={p.stock.state} className="font-semibold">
                 {p.stock.label}
