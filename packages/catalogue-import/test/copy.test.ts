@@ -153,3 +153,24 @@ describe("copyFromReview", () => {
     expect([...back.keys()]).toEqual([7, 80]);
   });
 });
+
+describe("loadOwnCopy internal wording (#112)", () => {
+  it("refuses our working notes in shopper text", () => {
+    expect(() =>
+      load(
+        '1,,"A 4TB drive, line not stated in the ERP record.","Capacity: 4 TB",Surveillance,2026-12-12',
+      ),
+    ).toThrow(/internal wording/);
+    expect(() =>
+      load('1,,"Fine text.","Length: 5 m (per ERP name)",Surveillance,2026-12-12'),
+    ).toThrow(/key_specs has internal wording/);
+  });
+
+  it("allows customer-facing 'confirm' wording", () => {
+    expect(() =>
+      load(
+        '1,,"Ask our team to confirm the lens before ordering.","Lens: 2.8 mm",Outdoor,2026-12-12',
+      ),
+    ).not.toThrow();
+  });
+});
