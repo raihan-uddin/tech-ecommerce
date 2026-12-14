@@ -12,6 +12,7 @@ import {
   priceListItemList,
   priceListPicks,
   priceStats,
+  shortSpecs,
 } from "../src/lib/catalog/price-list.ts";
 import type { FacetDefinition } from "../src/lib/data/facets.ts";
 import { priceListPath } from "../src/lib/routes.ts";
@@ -305,5 +306,30 @@ describe("priceListUrls", () => {
       bn: "https://shop.test/bn/price-list/cctv-camera",
       "x-default": "https://shop.test/price-list/cctv-camera",
     });
+  });
+});
+
+describe("shortSpecs (T-09 key specs column)", () => {
+  it("keeps the label and the value's first clause", () => {
+    expect(
+      shortSpecs([
+        "Lens: 2.8 mm fixed, F2.0 (102.8° horizontal)",
+        "Power: PoE 802.3af, max 6 W",
+        "Sensor: 1/2.9 inch CMOS",
+      ]),
+    ).toEqual(["Lens: 2.8 mm fixed", "Power: PoE 802.3af", "Sensor: 1/2.9 inch CMOS"]);
+  });
+
+  it("leaves out what repeats the row or says nothing", () => {
+    expect(
+      shortSpecs(["Model: IPC2122LB-SF40-A", "Brand: Dahua", "Audio: None", "Type: IP camera"]),
+    ).toEqual([]);
+    expect(shortSpecs(["Audio: Built-in microphone", "Form: Mini bullet"])).toEqual([
+      "Audio: Built-in microphone",
+    ]);
+  });
+
+  it("a spec without a label is kept as it is", () => {
+    expect(shortSpecs(["Dual light", "  "])).toEqual(["Dual light"]);
   });
 });
