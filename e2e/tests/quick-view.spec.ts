@@ -91,7 +91,7 @@ test.describe("desktop", () => {
     await dialog.getByRole("button", { name: "Show photo 2" }).click();
     await expect(thumbs.nth(1)).toHaveAttribute("aria-current", "true");
     await expect(main).not.toHaveAttribute("src", before!);
-    // Nothing backs a rating or an EMI line: neither is shown.
+    // No reviews for this product and the EMI add-on is off: no stars, no EMI line.
     await expect(dialog).not.toContainText(/EMI|review|★/i);
 
     const quantity = dialog.getByRole("spinbutton", { name: "Quantity" });
