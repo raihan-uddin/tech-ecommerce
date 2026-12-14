@@ -153,3 +153,17 @@ export function reviewJsonLd({ reviews, summary }: ReviewPage): {
       : {}),
   };
 }
+
+/**
+ * The stars a quick view shows (issue 849): the product page's average and count, only when at
+ * least one approved review has a rating, as the product page's rating row does.
+ */
+export function ratedSummary(
+  summary: RatingSummary | undefined,
+): { average: number; count: number } | null {
+  const average = summary?.average;
+  const count = summary?.count ?? 0;
+  return typeof average === "number" && Number.isFinite(average) && count > 0
+    ? { average, count }
+    : null;
+}

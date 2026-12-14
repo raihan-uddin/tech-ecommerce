@@ -144,52 +144,62 @@ test.describe("staging / localhost host", () => {
 test.describe("production host", () => {
   const prod = `http://${domain}:${base.port || 80}`;
 
-  test("no GA request before accept; accept loads gtag.js with Consent Mode v2", async ({
-    page,
-  }) => {
-    const hits = await stubGoogle(page);
-    await page.goto(`${prod}/`);
-    await expect(banner(page)).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    expect(hits).toEqual([]);
-
-    const loaded = page.waitForRequest(/googletagmanager\.com\/gtag\/js/);
-    await banner(page).getByRole("button", { name: "Accept" }).click();
-    expect((await loaded).url()).toContain(`id=${ID}`);
-    const queue = await page.evaluate(() =>
+  // Owner decision, 14 Dec 2026 (Consent Mode for all): gtag.js loads for every visitor on the
+  // production host, cookieless until Accept; Accept and Reject only switch analytics storage.
+  const queueOf = (page: Page) =>
+    page.evaluate(() =>
       ((window as unknown as { dataLayer: IArguments[] }).dataLayer ?? []).map((a) =>
         Array.from(a).slice(0, 3),
       ),
     );
-    expect(queue.slice(0, 2)).toEqual([
-      [
-        "consent",
-        "default",
-        {
-          ad_storage: "denied",
-          ad_user_data: "denied",
-          ad_personalization: "denied",
-          analytics_storage: "denied",
-        },
-      ],
-      ["consent", "update", { analytics_storage: "granted" }],
-    ]);
-    expect(queue).toContainEqual(["config", ID]);
+  const DENIED_ALL = {
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+    analytics_storage: "denied",
+  };
 
-    // Remembered: the next visit loads GA without asking again.
+  test("before a choice: gtag.js loads cookieless; accept grants analytics storage only", async ({
+    page,
+  }) => {
+    const hits = await stubGoogle(page);
+    const loaded = page.waitForRequest(/googletagmanager\.com\/gtag\/js/);
+    await page.goto(`${prod}/`);
+    await expect(banner(page)).toBeVisible();
+    expect((await loaded).url()).toContain(`id=${ID}`);
+    const before = await queueOf(page);
+    expect(before[0]).toEqual(["consent", "default", DENIED_ALL]);
+    expect(before).toContainEqual(["config", ID]);
+    expect(before).not.toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
+
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await expect
+      .poll(() => queueOf(page))
+      .toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
+
+    // Remembered: the next visit grants analytics storage straight away, without asking.
     hits.length = 0;
     await page.goto(`${prod}/`);
     await expect(banner(page)).toBeHidden();
     await expect.poll(() => hits.some((u) => u.includes("gtag/js"))).toBe(true);
+    await expect
+      .poll(() => queueOf(page))
+      .toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
   });
 
-  test("reject: no tag on production either", async ({ page }) => {
+  test("reject: the tag stays cookieless and is never granted", async ({ page }) => {
     const hits = await stubGoogle(page);
     await page.goto(`${prod}/`);
     await banner(page).getByRole("button", { name: "Reject" }).click();
+    // Only the next visit's requests count (the first one loaded the tag too).
+    hits.length = 0;
     await page.goto(`${prod}/`);
-    await page.waitForLoadState("networkidle");
-    expect(hits).toEqual([]);
+    await expect.poll(() => hits.some((u) => u.includes("gtag/js"))).toBe(true);
+    await expect
+      .poll(async () => (await queueOf(page))[0])
+      .toEqual(["consent", "default", DENIED_ALL]);
+    const queue = await queueOf(page);
+    expect(queue).not.toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
   });
 });
 
@@ -236,8 +246,8 @@ test.describe("banner in the first paint (issue 1098)", () => {
     isMobile,
   }) => {
     await page.goto("/");
-    const shown = isMobile ? "Analytics cookies are set only" : "We use Google Analytics cookies";
-    const hidden = isMobile ? "We use Google Analytics cookies" : "Analytics cookies are set only";
+    const shown = isMobile ? "Analytics cookies are set only" : "We use Google Analytics to see";
+    const hidden = isMobile ? "We use Google Analytics to see" : "Analytics cookies are set only";
     await expect(banner(page).getByText(shown)).toBeVisible();
     await expect(banner(page).getByText(hidden)).toBeHidden();
     if (!isMobile) return;

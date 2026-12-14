@@ -339,6 +339,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/products/:id/attributes",
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
+  // The same values in bulk from a CSV (issue 1080).
+  {
+    methods: ["POST"],
+    path: "/admin/spec-import",
+    need: any("catalogue.edit_content", "catalogue.edit"),
+  },
   // How a category draws one facet (issue 969). Writers edit product values, not this.
   {
     methods: ["POST"],

@@ -35,16 +35,17 @@ export function writeConsent(store: Store | undefined, choice: ConsentChoice): v
 }
 
 /**
- * GA4 loads only with a valid id, after the visitor accepted, and only on a production domain:
- * staging, previews and localhost never load tags (same rule as robots.txt and X-Robots-Tag).
+ * GA4 loads with a valid id on a production domain, for every visitor (owner decision, 14 Dec
+ * 2026: Consent Mode for all). Until the visitor accepts it runs cookieless (analytics storage
+ * denied, see gtagQueue). Staging, previews and localhost never load tags (same rule as
+ * robots.txt and X-Robots-Tag).
  */
 export function shouldLoadGa(
   id: string | null | undefined,
-  choice: ConsentChoice | null,
   host: string | null | undefined,
   domains: readonly string[],
 ): id is string {
-  return !!id && GA4_ID.test(id) && choice === "granted" && isProductionHost(host, domains);
+  return !!id && GA4_ID.test(id) && isProductionHost(host, domains);
 }
 
 /**
@@ -55,7 +56,10 @@ export function isTagFreePath(pathname: string | null | undefined): boolean {
   return /^(?:\/[a-z]{2})?\/account\/reset-password\/?$/.test(pathname ?? "");
 }
 
-/** Consent Mode v2: everything denied by default; accepting grants analytics storage only. */
+/**
+ * Consent Mode v2: everything denied by default, so without Accept GA4 sends cookieless pings
+ * only; accepting grants analytics storage, never the ads signals.
+ */
 export const CONSENT_DEFAULT = {
   ad_storage: "denied",
   ad_user_data: "denied",
@@ -64,16 +68,22 @@ export const CONSENT_DEFAULT = {
 } as const;
 
 export const CONSENT_ACCEPTED = { analytics_storage: "granted" } as const;
+export const CONSENT_REJECTED = { analytics_storage: "denied" } as const;
 
 /**
  * The gtag commands queued before gtag.js loads. Route changes in the App Router are client-side
  * history changes, which GA4 records as page views itself (enhanced measurement, on by default:
  * "Page changes based on browser history events"); no manual page_view, so none is counted twice.
  */
-export function gtagQueue(id: string, aiSource?: string | null): unknown[][] {
+export function gtagQueue(
+  id: string,
+  choice: ConsentChoice | null,
+  aiSource?: string | null,
+): unknown[][] {
   return [
     ["consent", "default", CONSENT_DEFAULT],
-    ["consent", "update", CONSENT_ACCEPTED],
+    // Only an earlier Accept turns analytics cookies on; no choice or Reject stays cookieless.
+    ...(choice === "granted" ? [["consent", "update", CONSENT_ACCEPTED]] : []),
     ["js", new Date()],
     // A visit from an AI answer engine (#561, lib/ai-referral.ts): `ai_source` rides on every
     // event of this page load, and one `ai_referral` event marks the landing.

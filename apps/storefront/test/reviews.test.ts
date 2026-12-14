@@ -6,6 +6,7 @@ import {
   NO_REVIEWS,
   parseQuestion,
   parseReview,
+  ratedSummary,
   reviewJsonLd,
   type ReviewPage,
 } from "../src/lib/reviews.ts";
@@ -142,5 +143,17 @@ describe("reviewJsonLd (schema.org AggregateRating and Review)", () => {
         reviewBody: "<b>Clear</b> video, see https://example.test",
       },
     ]);
+  });
+});
+
+describe("ratedSummary (quick view stars, issue 849)", () => {
+  it("only with an average and at least one review", () => {
+    expect(ratedSummary({ average: 4.5, count: 2, distribution: {} })).toEqual({
+      average: 4.5,
+      count: 2,
+    });
+    expect(ratedSummary({ average: null, count: 0, distribution: {} })).toBeNull();
+    expect(ratedSummary({ average: 4, count: 0, distribution: {} })).toBeNull();
+    expect(ratedSummary(undefined)).toBeNull();
   });
 });

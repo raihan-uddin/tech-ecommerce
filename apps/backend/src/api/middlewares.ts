@@ -17,6 +17,7 @@ import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
 import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
+import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
 import { EraseCustomerBody } from "./admin/customers/[id]/erase/route";
@@ -523,6 +524,12 @@ export default defineMiddlewares({
       matcher: "/admin/products/:id/attributes",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(SetProductAttributesBody)],
+    },
+    {
+      matcher: "/admin/spec-import",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "2mb" },
+      middlewares: [validateAndTransformBody(SpecImportBody)],
     },
     {
       matcher: "/admin/categories/:id/attributes",
