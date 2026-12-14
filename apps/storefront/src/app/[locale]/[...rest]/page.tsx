@@ -681,6 +681,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                   columns={3}
                   view={state.view}
                   quickView={{ cart: messages.cart }}
+                  gaList={{ id: "category", name: node.name }}
                 />
               </ListingLoadMore>
             </ListingBusy>

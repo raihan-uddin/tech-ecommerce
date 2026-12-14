@@ -15,7 +15,7 @@ import {
   type ResetField,
 } from "../auth.ts";
 import { currentCustomer } from "../account.ts";
-import { BackendError, ipHeaders, post, startSession } from "../auth-session.ts";
+import { BackendError, ipHeaders, markAuthEvent, post, startSession } from "../auth-session.ts";
 import { AUTH_COOKIE } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { SIGNED_IN_COOKIE } from "../signed-in.ts";
@@ -93,6 +93,7 @@ export async function signIn(_prev: LoginState, form: FormData): Promise<LoginSt
   try {
     const ip = await ipHeaders();
     await startSession(await login((phone ?? email)!, password, ip), ip);
+    await markAuthEvent("login", "password");
   } catch (err) {
     const s = status(err);
     if (s === 401 || s === 400) return { status: "denied" };
@@ -127,6 +128,7 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
       { ...ip, authorization: `Bearer ${registration}` },
     );
     await startSession(await login(v.phone, v.password, ip), ip);
+    await markAuthEvent("sign_up", "password");
   } catch (err) {
     const s = status(err);
     if (s === 409) return { status: "taken", phone: v.phone };

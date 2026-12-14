@@ -2,10 +2,12 @@
 
 import { Button, QuantityStepper } from "@technova/ui";
 import { IconTrash, IconX } from "@technova/ui/icons";
-import { startTransition, useActionState, useEffect } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import { clearCart, removeLine, updateLine, type LineState } from "../../lib/actions/cart.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
-import type { CartView } from "../../lib/cart-view.ts";
+import type { CartLineView, CartView } from "../../lib/cart-view.ts";
+import { lineChangeEvent } from "../../lib/analytics.ts";
+import { track } from "../analytics/track.ts";
 import { useCartPending } from "./CartPending.tsx";
 
 export interface CartLineLabels {
@@ -17,6 +19,22 @@ export interface CartLineLabels {
   stock: string;
   /** "m" after the stepper of a line sold by the metre; omitted otherwise. */
   unit?: string;
+}
+
+/**
+ * GA4 (issue 552): compare the line's quantity in the cart the change returned with the one the
+ * change started from (a line that is gone counts as 0).
+ */
+function reportChange(
+  line: CartLineView | undefined,
+  before: number,
+  cart: CartView,
+  lineId: string,
+): number {
+  const after = cart.items.find((l) => l.id === lineId)?.quantity ?? 0;
+  const e = line ? lineChangeEvent(line, before, after) : null;
+  if (e) track(e.name, e.params);
+  return after;
 }
 
 /**
@@ -34,9 +52,12 @@ export function CartLineControls({
   onCart,
   size = "md",
   showRemove = true,
+  gaLine,
 }: {
   lineId: string;
   quantity: number;
+  /** The line, for GA4 add_to_cart / remove_from_cart on a change (issue 552). */
+  gaLine?: CartLineView | undefined;
   /** A line sold by the metre: the least it can hold and what a press adds (issue 840). */
   min?: number | undefined;
   step?: number | undefined;
@@ -56,16 +77,25 @@ export function CartLineControls({
   });
   // Checkout waits while this line is saving (#758).
   useCartPending(updating || removing);
+  // The line's last saved quantity, for GA4's difference: the server's, then each change's answer
+  // (the cart page re-renders with the new quantity only a moment later).
+  const known = useRef(quantity);
+  useEffect(() => {
+    known.current = quantity;
+  }, [quantity]);
   useEffect(() => {
     if (updated.cart) {
       publishCart(updated.cart);
       onCart?.(updated.cart);
+      known.current = reportChange(gaLine, known.current, updated.cart, lineId);
     }
+    // `gaLine` and `lineId` are read when a change lands, not a reason to report again.
   }, [updated, onCart]);
   useEffect(() => {
     if (removed.cart) {
       publishCart(removed.cart);
       onCart?.(removed.cart);
+      known.current = reportChange(gaLine, known.current, removed.cart, lineId);
     }
   }, [removed, onCart]);
   const failed = [updated.status, removed.status].find((s) => s !== "idle");
@@ -129,8 +159,11 @@ export function CartLineRemove({
   variant = "icon",
   error,
   onCart,
+  gaLine,
 }: {
   lineId: string;
+  /** The line, for GA4 remove_from_cart (issue 552). */
+  gaLine?: CartLineView | undefined;
   label: string;
   /** Shown in a status line when the removal fails, so it is never silent. */
   error: string;
@@ -145,6 +178,7 @@ export function CartLineRemove({
     if (removed.cart) {
       publishCart(removed.cart);
       onCart?.(removed.cart);
+      if (gaLine) reportChange(gaLine, gaLine.quantity, removed.cart, lineId);
     }
   }, [removed, onCart]);
 

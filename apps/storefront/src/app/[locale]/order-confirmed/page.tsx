@@ -12,6 +12,8 @@ import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/dat
 import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
 import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
+import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
+import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -75,7 +77,7 @@ export default async function OrderConfirmedPage({ params }: Props) {
   const phone = a?.phone ?? "";
   const shipping = order.shipping_total ?? 0;
   // The online-payment fee (issue 494): a totals line, not a product.
-  const { fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
+  const { items: productLines, fee: payFee, percent: feePercent } = withoutPaymentFee(order.items);
   // The coupon (issue 917): `item_total` is after it, so the subtotal adds it back.
   const { discount, coupon } = orderDiscount(order);
   const showroom = settings ? addressLine(settings, locale) : undefined;
@@ -96,9 +98,17 @@ export default async function OrderConfirmedPage({ params }: Props) {
   );
   const current = steps.findLastIndex((s) => s.done);
   const ownOrder = !!customer && order.customer_id === customer.id;
+  const purchase = purchaseParams(order, { coupon, items: productLines, fee: payFee });
 
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
+      {/* GA4 purchase (issue 552): from the order the backend just returned, once per order in
+          this browser (a reload or a second visit sends nothing), and only with consent. */}
+      <TrackEvent
+        name="purchase"
+        once={purchaseOnceKey(purchase.transaction_id)}
+        params={purchase}
+      />
       <section
         data-testid="order-hero"
         className="flex flex-col items-center gap-4 rounded-card border border-line-default bg-surface-card px-4 py-8 text-center md:min-h-112.5 md:justify-center md:px-6 md:pt-12 md:pb-10"
