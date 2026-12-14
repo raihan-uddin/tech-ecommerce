@@ -99,7 +99,10 @@ function GoogleAnalytics({ id, choice }: { id: string; choice: ConsentChoice | n
       <Script
         id="ga4"
         src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}
-        strategy="afterInteractive"
+        // Every visitor gets the tag now (Consent Mode for all): after the page has loaded and
+        // the browser is idle, so it never competes with the first paint or the first tap. Events
+        // wait in dataLayer (and track.ts's queue) until it runs.
+        strategy="lazyOnload"
       />
       <WebVitals />
     </>
