@@ -16,6 +16,7 @@ import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
+import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
@@ -534,6 +535,11 @@ export default defineMiddlewares({
       matcher: "/admin/categories/:id/attributes",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateCategoryFacetBody)],
+    },
+    {
+      matcher: "/admin/attributes/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateAttributeBody)],
     },
     // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
     {

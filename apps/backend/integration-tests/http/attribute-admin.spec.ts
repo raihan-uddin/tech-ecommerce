@@ -403,6 +403,102 @@ medusaIntegrationTestRunner({
         expect(failed.status).toBeGreaterThanOrEqual(400);
         expect(await storeFacets()).toEqual(["audio", "power", "resolution_mp"]);
       });
+
+      it("issue 1125: a filter is added and removed; the store facets route follows; audited; writers may not", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const post = (body: object, headers = manager.headers) =>
+          api.post(`/admin/categories/${categoryId}/attributes`, body, { headers, ...ok });
+        const [category] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductCategories({ id: categoryId }, { select: ["handle"], take: 1 });
+        const { result } = await createApiKeysWorkflow(container).run({
+          input: { api_keys: [{ title: "Storefront", type: "publishable", created_by: "" }] },
+        });
+        const storeFacets = async () =>
+          (
+            await api.get(`/store/categories/${category!.handle}/facets`, {
+              headers: { "x-publishable-api-key": result[0]!.token },
+            })
+          ).data.facets.map((f: { key: string }) => f.key);
+
+        expect((await post({ add: ids.nvr_bays }, writer.headers)).status).toBe(403);
+        const added = await post({ add: ids.nvr_bays });
+        expect(added.status).toBe(201);
+        expect(added.data.category_attribute).toMatchObject({
+          attribute_id: ids.nvr_bays,
+          is_facet: true,
+          display: "range",
+        });
+        expect(await storeFacets()).toEqual(["resolution_mp", "lens", "power", "nvr_bays"]);
+        expect((await post({ add: ids.nvr_bays })).status).toBe(400);
+
+        expect((await post({ remove: ids.lens })).status).toBe(200);
+        expect(await storeFacets()).toEqual(["resolution_mp", "power", "nvr_bays"]);
+        expect((await post({ remove: ids.lens })).status).toBe(404);
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: categoryId, action: "category.attributes.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries.map((e) => e.after)).toEqual([
+          expect.objectContaining({ attribute: "nvr_bays", linked: true }),
+          expect.objectContaining({ attribute: "lens", linked: false }),
+        ]);
+      });
+
+      it("issue 1125: an attribute's labels, unit and options are edited; an option in use is kept; audited", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const edit = (body: object, id = ids.lens!, headers = manager.headers) =>
+          api.post(`/admin/attributes/${id}`, body, { headers, ...ok });
+        await set([{ attribute_id: ids.lens, value: "2.8mm" }]);
+
+        expect((await edit({ unit: "mm" }, ids.lens, writer.headers)).status).toBe(403);
+        const res = await edit({
+          label: { en: "Lens size", bn: "লেন্সের মাপ" },
+          unit: "mm",
+          options: [
+            { value: "2.8mm", label: { en: "2.8 mm", bn: "২.৮ মিমি" } },
+            { value: "3.6mm", label: { en: "3.6 mm" } },
+            { value: "6mm", label: { en: "6 mm" } },
+          ],
+        });
+        expect(res.status).toBe(200);
+        expect(res.data.attribute).toMatchObject({
+          key: "lens",
+          type: "enum",
+          label: { en: "Lens size", bn: "লেন্সের মাপ" },
+          unit: "mm",
+        });
+        expect(res.data.attribute.options.map((o: { value: string }) => o.value)).toEqual([
+          "2.8mm",
+          "3.6mm",
+          "6mm",
+        ]);
+
+        // 2.8mm is on a product: it cannot go. 3.6mm is unused: it can.
+        const blocked = await edit({ options: [{ value: "6mm", label: { en: "6 mm" } }] });
+        expect(blocked.status).toBe(400);
+        expect(blocked.data.message).toMatch(/Still used by products: 2\.8mm \(1\)/);
+        expect(
+          (await edit({ options: [{ value: "2.8mm", label: { en: "2.8 mm" } }] })).status,
+        ).toBe(200);
+        // Options only on list attributes; a value may not contain | or ,
+        expect(
+          (await edit({ options: [{ value: "x", label: { en: "x" } }] }, ids.resolution_mp)).status,
+        ).toBe(400);
+        expect((await edit({ options: [{ value: "a|b", label: { en: "x" } }] })).status).toBe(400);
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({
+          entity_id: ids.lens!,
+          action: "attribute.update",
+        });
+        expect(entries).toHaveLength(2);
+        expect(entries.map((e) => e.actor_user_id)).toEqual([manager.user.id, manager.user.id]);
+      });
     });
   },
 });
