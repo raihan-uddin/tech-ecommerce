@@ -244,6 +244,8 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
+  // The login page's shop name and logo: public before sign-in (PUBLIC_ADMIN_PATHS), any staff after.
+  { methods: ["GET"], path: "/admin/login-brand", need: SIGNED_IN },
   // Private file download link: the route checks fileNeed() for the requested id itself.
   { methods: ["GET"], path: "/admin/files/download", need: SIGNED_IN },
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },

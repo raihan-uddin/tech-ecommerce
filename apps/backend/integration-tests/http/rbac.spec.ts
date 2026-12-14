@@ -889,6 +889,14 @@ medusaIntegrationTestRunner({
           expect(
             (await api.get("/admin/feature-flags", { validateStatus: () => true })).status,
           ).toBe(200);
+          // The login page's shop name and logo, read before sign-in: only those two fields.
+          const brand = await api.get("/admin/login-brand", { validateStatus: () => true });
+          expect(brand.status).toBe(200);
+          expect(Object.keys(brand.data).sort()).toEqual(["logo_url", "name"]);
+          // Anything else under /admin still needs a sign-in.
+          expect(
+            (await api.get("/admin/login-brands", { validateStatus: () => true })).status,
+          ).toBeGreaterThanOrEqual(400);
           const sales = await staffUser(getContainer(), "sales_showroom");
           const owner = await staffUser(getContainer(), "owner");
           const view = { name: "Everyone", is_system_default: true, configuration: {} };

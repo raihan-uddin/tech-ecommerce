@@ -30,7 +30,12 @@ const CAPPED_LISTS = ["/admin/customers", "/admin/orders", "/admin/draft-orders"
 export const NON_FEED_KEYS = ["customers.view", "orders.view"];
 
 /** Admin paths Medusa serves without a signed-in user; anything else without one is refused. */
-export const PUBLIC_ADMIN_PATHS = ["/admin/invites/accept", "/admin/feature-flags"];
+// The login page's shop name and logo (api/admin/login-brand): read before anyone signs in.
+export const PUBLIC_ADMIN_PATHS = [
+  "/admin/invites/accept",
+  "/admin/feature-flags",
+  "/admin/login-brand",
+];
 
 export function stripCost(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripCost);
