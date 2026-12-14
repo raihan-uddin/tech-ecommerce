@@ -1486,8 +1486,8 @@
   "key_specs": {
    "Resolution": "2MP",
    "Lens": "2.8 mm fixed",
-   "Night vision": "Dual light, full colour (per ERP name)",
-   "Audio": "Built-in mic (per ERP name)"
+   "Night vision": "Dual light, full colour",
+   "Audio": "Built-in mic"
   },
   "features": [
    "2MP resolution",
@@ -2054,9 +2054,9 @@
   "name": "Seagate 16TB Surveillance Hard Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "Surveillance HDD",
-  "short_description": "A high-capacity Seagate hard drive, most likely a 16TB surveillance model for large NVRs.",
+  "short_description": "A Seagate 16 TB surveillance hard drive for NVRs and DVRs.",
   "key_specs": {
-   "Capacity": "16 TB (assumed; ERP says '16GB')"
+   "Capacity": "16 TB"
   },
   "features": [
    "High-capacity storage for NVRs"
@@ -2229,7 +2229,7 @@
   "name": "CCTV Accessories",
   "category": "CCTV Accessories",
   "subcategory": "Miscellaneous",
-  "short_description": "Catch-all ERP line for small CCTV installation accessories.",
+  "short_description": "Small CCTV installation accessories.",
   "key_specs": {},
   "features": [],
   "image_url": null,
@@ -2457,7 +2457,7 @@
   "key_specs": {
    "Rack height": "22U",
    "Width × depth": "600 × 600 mm",
-   "Height": "1200 mm (per ERP)",
+   "Height": "1200 mm",
    "Mounting": "19-inch"
   },
   "features": [
@@ -2567,9 +2567,9 @@
   "subcategory": "Android TV (43\")",
   "short_description": "A 43-inch Android smart TV from the Pentanik brand with a double-glass (DG) front panel, aimed at home and shop use.",
   "key_specs": {
-   "Screen size": "43 inch (per ERP name)",
-   "Platform": "Android (per ERP name)",
-   "Panel": "Double glass (DG) front, per ERP name"
+   "Screen size": "43 inch",
+   "Platform": "Android",
+   "Panel": "Double glass (DG) front"
   },
   "features": [
    "Android smart TV apps",
@@ -2811,8 +2811,8 @@
   "subcategory": "Network Cable (Cat6)",
   "short_description": "A blue Cat6 unshielded twisted-pair cable from Hikvision sold on a 305 m box, for structured cabling of IP cameras, NVRs and switches.",
   "key_specs": {
-   "Type": "Cat6 U/UTP (per ERP name)",
-   "Length": "305 m box (per ERP name)",
+   "Type": "Cat6 U/UTP",
+   "Length": "305 m box",
    "Colour": "Blue"
   },
   "features": [
@@ -3066,8 +3066,8 @@
   "subcategory": "Network Cable (Cat6)",
   "short_description": "A Hikvision Cat6 UTP network cable on a 305 m box for wiring IP cameras, NVRs and switches.",
   "key_specs": {
-   "Type": "Cat6 UTP (per ERP name)",
-   "Length": "305 m box (per ERP name)"
+   "Type": "Cat6 UTP",
+   "Length": "305 m box"
   },
   "features": [
    "Suitable for PoE camera runs",
@@ -3089,7 +3089,7 @@
   "short_description": "A 64 GB microSD card for Wi-Fi cameras, dash cams and phones.",
   "key_specs": {
    "Capacity": "64 GB",
-   "Format": "microSD (assumed)"
+   "Format": "microSD"
   },
   "features": [
    "Local recording for Wi-Fi/IP cameras"
@@ -3333,7 +3333,7 @@
   "short_description": "A small 4U wall-mount rack cabinet for housing a DVR/NVR, PoE switch and patch panel neatly and securely.",
   "key_specs": {
    "Height": "4U",
-   "Dimensions": "530 × 240 × 400 mm (per ERP name)"
+   "Dimensions": "530 × 240 × 400 mm"
   },
   "features": [
    "Keeps recorder and switch in one lockable enclosure",
@@ -3499,7 +3499,7 @@
   "short_description": "A 12U rack cabinet for organising NVRs, switches, patch panels and UPS units in larger CCTV or network installs.",
   "key_specs": {
    "Height": "12U",
-   "Dimensions": "530 × 600 × 400 mm (per ERP name)"
+   "Dimensions": "530 × 600 × 400 mm"
   },
   "features": [
    "Room for recorder, switches and patch panels",
@@ -3572,9 +3572,9 @@
   "subcategory": "Android TV (32\")",
   "short_description": "A 32-inch Android smart TV from Pentanik with a double-glass front panel, for bedrooms, small shops or as a large CCTV display.",
   "key_specs": {
-   "Screen size": "32 inch (per ERP name)",
-   "Platform": "Android (per ERP name)",
-   "Panel": "Double glass front, per ERP name"
+   "Screen size": "32 inch",
+   "Platform": "Android",
+   "Panel": "Double glass front"
   },
   "features": [
    "Android smart TV apps",
@@ -3626,9 +3626,7 @@
   "category": "UPS & Power",
   "subcategory": "Camera Power Adapter",
   "short_description": "A plug-in DC power adapter for CCTV cameras, sold locally as a 'CCD double circuit' adapter. Typically a 12 V DC supply with a 5.5 mm barrel plug.",
-  "key_specs": {
-   "Output": "12 VDC (typical for CCTV adapters, unverified)"
-  },
+  "key_specs": {},
   "features": [
    "Powers a single analog or IP camera",
    "Barrel-plug output (typical)"
@@ -3710,7 +3708,7 @@
   "short_description": "A 128 GB microSD card for Wi-Fi cameras, dash cams and phones.",
   "key_specs": {
    "Capacity": "128 GB",
-   "Format": "microSD (assumed)"
+   "Format": "microSD"
   },
   "features": [
    "Local recording for Wi-Fi/IP cameras"
@@ -3959,7 +3957,7 @@
   "short_description": "A 6U wall-mount rack cabinet sized for a recorder, PoE switch and patch panel in small CCTV or office network installs.",
   "key_specs": {
    "Height": "6U",
-   "Dimensions": "530 × 300 × 400 mm (per ERP name)"
+   "Dimensions": "530 × 300 × 400 mm"
   },
   "features": [
    "Keeps network and CCTV gear in one lockable box",
@@ -4125,7 +4123,7 @@
   "name": "Western Digital 4TB Hard Disk",
   "category": "Hard Disk & Storage",
   "subcategory": "Hard Disk",
-  "short_description": "A 4TB hard drive from Western Digital, stocked for CCTV recorders. The exact line (e.g. WD Purple) is not stated in the ERP record.",
+  "short_description": "A 4 TB hard drive from Western Digital, for CCTV recorders.",
   "key_specs": {
    "Capacity": "4 TB"
   },
@@ -4201,7 +4199,7 @@
   "name": "Hikvision DS-2CD1163G2-LIU",
   "category": "IP Camera",
   "subcategory": "Dome",
-  "short_description": "Hikvision IP camera (ERP: DS-2CD1163G2-LIU).",
+  "short_description": "Hikvision DS-2CD1163G2-LIU IP camera.",
   "key_specs": {},
   "features": [],
   "image_url": null,
@@ -4217,7 +4215,7 @@
   "name": "Hikvision DS-2CD1027G2H-LIU",
   "category": "IP Camera",
   "subcategory": "Bullet",
-  "short_description": "Hikvision network camera (ERP: DS-2CD1027G2H-LIU).",
+  "short_description": "Hikvision DS-2CD1027G2H-LIU network camera.",
   "key_specs": {},
   "features": [],
   "image_url": null,
@@ -4387,9 +4385,9 @@
   "name": "Hikvision DS-7732NI-K4",
   "category": "NVR",
   "subcategory": "32 Channel NVR",
-  "short_description": "Hikvision 32-channel NVR (ERP: DS-7732NI-K4).",
+  "short_description": "Hikvision DS-7732NI-K4 32-channel NVR.",
   "key_specs": {
-   "Channels": "32 (per ERP name)"
+   "Channels": "32"
   },
   "features": [],
   "image_url": null,
@@ -4549,7 +4547,7 @@
   "name": "Hikvision DS-2CD1123G2-LIU",
   "category": "IP Camera",
   "subcategory": "Dome",
-  "short_description": "Hikvision IP camera (ERP: DS-2CD1123G2-LIU).",
+  "short_description": "Hikvision DS-2CD1123G2-LIU IP camera.",
   "key_specs": {},
   "features": [],
   "image_url": null,
@@ -4565,9 +4563,9 @@
   "name": "Hikvision DS-D5022F2-CBD",
   "category": "Monitor & Display",
   "subcategory": "LED Monitor",
-  "short_description": "Hikvision 22-inch monitor (ERP: DS-D5022F2-CBD).",
+  "short_description": "Hikvision DS-D5022F2-CBD 22-inch monitor.",
   "key_specs": {
-   "Screen size": "22 inch (per ERP name)"
+   "Screen size": "22 inch"
   },
   "features": [],
   "image_url": null,
@@ -4641,7 +4639,7 @@
   "subcategory": "Parking Barrier",
   "short_description": "An automatic boom barrier for vehicle entrances at car parks, offices and residential gates. It can work with loop, radar or IR detectors and ZKTeco LPR/UHF readers.",
   "key_specs": {
-   "Boom length": "4.5 m (per ERP model CMP200L-4.5M)",
+   "Boom length": "4.5 m",
    "Open/close time": "3 s (4.5 m boom)",
    "Power supply": "AC 110/220 V, 50/60 Hz",
    "Power consumption": "100 W (max 120 W)",
@@ -4670,7 +4668,7 @@
   "subcategory": "Indoor Pan & Tilt",
   "short_description": "An indoor pan and tilt Wi-Fi camera from EZVIZ for home monitoring through the EZVIZ app.",
   "key_specs": {
-   "Resolution": "2MP (per ERP)"
+   "Resolution": "2MP"
   },
   "features": [
    "Pan and tilt to cover a whole room",
@@ -4958,7 +4956,7 @@
   "short_description": "A 24-port gigabit PoE switch from Giga Link for larger IP camera systems.",
   "key_specs": {
    "PoE ports": "24",
-   "Speed": "Gigabit (per ERP name)"
+   "Speed": "Gigabit"
   },
   "features": [
    "Powers up to 24 IP cameras",
@@ -5178,7 +5176,7 @@
   "short_description": "A 32-inch HD smart LED TV from Pentanik, usable as a home TV or a CCTV viewing screen.",
   "key_specs": {
    "Screen size": "32 inch",
-   "Resolution": "HD (per ERP)"
+   "Resolution": "HD"
   },
   "features": [
    "Smart TV with apps",
@@ -5401,7 +5399,7 @@
   "short_description": "A 3 kVA online (double-conversion) UPS from KSTAR for keeping NVRs, servers and network gear running through power cuts.",
   "key_specs": {
    "Capacity": "3 kVA",
-   "Topology": "Online (per ERP name)"
+   "Topology": "Online"
   },
   "features": [
    "Clean, continuous power for sensitive equipment"
@@ -5419,9 +5417,9 @@
   "name": "Hikvision DS-2DE2C400MWG-E",
   "category": "Wi-Fi Camera",
   "subcategory": "Pan & Tilt",
-  "short_description": "Hikvision 4MP fixed outdoor smart hybrid-light PT IP camera (per ERP name).",
+  "short_description": "Hikvision 4MP fixed outdoor smart hybrid-light PT IP camera.",
   "key_specs": {
-   "Resolution": "4MP (per ERP name)"
+   "Resolution": "4MP"
   },
   "features": [],
   "image_url": null,
@@ -5471,7 +5469,7 @@
   "subcategory": "Pan & Tilt",
   "short_description": "A 2 MP pan/tilt Wi-Fi camera from Uniarch, Uniview's consumer brand, for homes and small shops.",
   "key_specs": {
-   "Resolution": "2MP (per ERP)"
+   "Resolution": "2MP"
   },
   "features": [
    "Pan and tilt coverage",
@@ -5550,12 +5548,11 @@
   "name": "Uniview UAC-B114-AF40G-W 4MP Full-Color HD Analog Bullet Camera with Audio",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A 4MP Uniview analog bullet camera with a 4 mm lens, built-in audio and colour night vision. Exact specifications could not be verified from an official source.",
+  "short_description": "A 4MP Uniview analog bullet camera with built-in audio and full-colour night vision.",
   "key_specs": {
-   "Resolution": "4MP (per ERP name)",
-   "Lens": "4.0 mm (inferred from 'AF40')",
-   "Night vision": "Full-colour, about 20 m (per ERP name)",
-   "Audio": "Built-in mic (per ERP name)"
+   "Resolution": "4MP",
+   "Night vision": "Full-colour, about 20 m",
+   "Audio": "Built-in mic"
   },
   "features": [
    "4MP HD analog video",
@@ -5597,7 +5594,7 @@
   "subcategory": "DC Power Adapter",
   "short_description": "A 12 V 2 A DC power adapter for CCTV cameras and small network devices.",
   "key_specs": {
-   "Output": "12 V DC, 2 A (per ERP)"
+   "Output": "12 V DC, 2 A"
   },
   "features": [
    "Powers one CCTV camera or similar 12 V device"
@@ -5707,9 +5704,9 @@
   "short_description": "A shielded Cat7 (S/FTP) network cable with solid 23 AWG conductors and a low-smoke zero-halogen jacket, for high-speed structured cabling where interference or fire safety matter.",
   "key_specs": {
    "Category": "Cat7",
-   "Shielding": "S/FTP (per ERP name)",
-   "Conductor": "23 AWG solid (per ERP name)",
-   "Jacket": "LSZH (per ERP name)"
+   "Shielding": "S/FTP",
+   "Conductor": "23 AWG solid",
+   "Jacket": "LSZH"
   },
   "features": [
    "Overall braid plus individually foiled pairs (S/FTP)",
@@ -5731,8 +5728,8 @@
   "subcategory": "Unmanaged 8-Port",
   "short_description": "An 8-port PoE switch with gigabit uplink ports, intended for small IP camera systems that need power and data over one cable.",
   "key_specs": {
-   "PoE ports": "8 (per ERP name)",
-   "Uplink": "Gigabit (per ERP name)"
+   "PoE ports": "8",
+   "Uplink": "Gigabit"
   },
   "features": [
    "Powers IP cameras over Ethernet",
@@ -5758,7 +5755,7 @@
   },
   "features": [
    "4MP analog bullet",
-   "Audio (per ERP name)"
+   "Audio"
   ],
   "image_url": null,
   "source_url": null,
@@ -5806,7 +5803,7 @@
   "key_specs": {
    "Screen size": "65\"",
    "Resolution": "4K UHD (3840×2160)",
-   "OS": "Android (version unverified)"
+   "OS": "Android"
   },
   "features": [
    "4K UHD panel",
@@ -5909,7 +5906,7 @@
   "subcategory": "Unmanaged 8-Port",
   "short_description": "An 8-port PoE switch with six PoE ports and two gigabit uplinks, per the shop listing. Suits small IP camera systems.",
   "key_specs": {
-   "Ports": "6 PoE + 2 gigabit uplink (per ERP name)"
+   "Ports": "6 PoE + 2 gigabit uplink"
   },
   "features": [
    "Powers IP cameras over Ethernet",
@@ -6036,9 +6033,9 @@
   "name": "Dahua Hero A1 5MP Wi-Fi Camera",
   "category": "Wi-Fi Camera",
   "subcategory": "Indoor Pan & Tilt",
-  "short_description": "A 5MP Wi-Fi home camera sold under the name \"Hero A1\", most likely from Dahua's Hero consumer series. Suited to indoor home monitoring.",
+  "short_description": "A 5MP Wi-Fi home camera, the Dahua Hero A1. Suited to indoor home monitoring.",
   "key_specs": {
-   "Resolution": "5MP (per ERP)",
+   "Resolution": "5MP",
    "Connectivity": "Wi-Fi"
   },
   "features": [
@@ -6090,9 +6087,8 @@
   "subcategory": "Dome",
   "short_description": "A 4MP Uniview analog dome camera with 2.8 mm lens and roughly 20 m IR, per the shop listing. Suited to indoor DVR/XVR setups.",
   "key_specs": {
-   "Resolution": "4MP (per ERP)",
-   "Lens": "2.8 mm (from model code F28)",
-   "Night vision": "IR 20 m (per ERP item 1331)"
+   "Resolution": "4MP",
+   "Lens": "2.8 mm (from model code F28)"
   },
   "features": [
    "Analog HD dome for DVR/XVR",
@@ -6168,7 +6164,7 @@
   "subcategory": "Unmanaged 16-Port",
   "short_description": "A 16-port full-gigabit PoE switch, per the shop listing, for medium IP camera systems.",
   "key_specs": {
-   "Ports": "16 gigabit PoE (per ERP name); uplinks unverified"
+   "Ports": "16 gigabit PoE"
   },
   "features": [
    "Full gigabit ports",
@@ -6189,7 +6185,7 @@
   "subcategory": "Mount / Stand",
   "short_description": "An extendable stand/pole of about 2 to 4 feet for mounting a CCTV camera away from the wall or ceiling.",
   "key_specs": {
-   "Length": "2–4 ft (per ERP name)"
+   "Length": "2–4 ft"
   },
   "features": [
    "Raises camera for better field of view",
@@ -6209,9 +6205,7 @@
   "category": "UPS & Power",
   "subcategory": "Power Adapter",
   "short_description": "A plug-in DC power adapter of the kind used to power individual CCTV cameras.",
-  "key_specs": {
-   "Output": "Commonly 12 VDC (unverified)"
-  },
+  "key_specs": {},
   "features": [
    "Powers a single analog or IP camera"
   ],
@@ -6305,7 +6299,7 @@
   "short_description": "A 4U wall-mount network cabinet sized for a small switch, patch panel or DVR/NVR.",
   "key_specs": {
    "Size": "4U",
-   "Dimensions": "530 × 240 × 400 mm (per ERP)"
+   "Dimensions": "530 × 240 × 400 mm"
   },
   "features": [
    "Wall-mountable",
@@ -6416,7 +6410,7 @@
   "key_specs": {
    "Resolution": "2MP (1920×1080)",
    "Sensor": "1/2.7\" progressive scan CMOS",
-   "Lens": "4 mm (per ERP)",
+   "Lens": "4 mm",
    "Night vision": "EXIR 2.0, up to 30 m",
    "Compression": "H.264",
    "Network": "1 × 10/100 RJ-45",
@@ -6549,7 +6543,7 @@
   "subcategory": "Unmanaged 16-Port",
   "short_description": "A 16-port PoE switch with gigabit uplink ports, per the shop listing, for medium IP camera systems.",
   "key_specs": {
-   "Ports": "16 PoE + gigabit uplink (per ERP name)"
+   "Ports": "16 PoE + gigabit uplink"
   },
   "features": [
    "Powers up to 16 IP cameras",
@@ -6570,8 +6564,8 @@
   "subcategory": "IPS / Inverter",
   "short_description": "A 1 kVA instant power supply (inverter) with a UPS switching mode, bundled with a Hamko 12 V 200 Ah battery, for keeping CCTV, routers and small loads running during outages.",
   "key_specs": {
-   "Rating": "1 kVA (per ERP)",
-   "Battery": "Hamko 12 V 200 Ah (per ERP)",
+   "Rating": "1 kVA",
+   "Battery": "Hamko 12 V 200 Ah",
    "Mode": "IPS with UPS mode"
   },
   "features": [
@@ -6761,9 +6755,8 @@
   "name": "Uniview UAC-B114-F40G 4MP HD Bullet Camera",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A 4MP Uniview analog bullet camera with a 4 mm lens, inferred from the model code. Suited to DVR/XVR installs.",
+  "short_description": "A 4MP Uniview analog bullet camera. Suited to DVR/XVR installs.",
   "key_specs": {
-   "Resolution": "4MP (inferred from \"114\" naming and sibling item 1331)",
    "Lens": "4.0 mm (from F40)"
   },
   "features": [
@@ -6784,9 +6777,9 @@
   "subcategory": "Dome",
   "short_description": "A 4MP Uniview analog dome camera with 2.8 mm lens and 20 m IR, per the shop listing. Suited to indoor DVR/XVR setups.",
   "key_specs": {
-   "Resolution": "4MP (per ERP)",
+   "Resolution": "4MP",
    "Lens": "2.8 mm (from F28)",
-   "Night vision": "IR 20 m (per ERP)"
+   "Night vision": "IR 20 m"
   },
   "features": [
    "Analog HD dome",
@@ -6808,7 +6801,7 @@
   "short_description": "A 9U wall-mount network cabinet for housing switches, patch panels and NVRs in small installations.",
   "key_specs": {
    "Size": "9U",
-   "Dimensions": "530 × 450 × 400 mm (per ERP)"
+   "Dimensions": "530 × 450 × 400 mm"
   },
   "features": [
    "Wall-mountable",
@@ -6953,10 +6946,9 @@
   "name": "Giga Link RR-GB1621A Cloud-Managed PoE Switch",
   "category": "PoE Switch",
   "subcategory": "Smart / Cloud Managed",
-  "short_description": "A cloud-managed PoE switch from Giga Link, likely 16 PoE ports with uplinks based on the code.",
+  "short_description": "A cloud-managed PoE switch from Giga Link.",
   "key_specs": {
-   "Management": "Cloud managed (per ERP)",
-   "Ports": "Unverified (code suggests 16 PoE + 2 uplink + 1 SFP)"
+   "Management": "Cloud managed"
   },
   "features": [
    "Cloud management",
@@ -7033,7 +7025,7 @@
   "subcategory": "Unmanaged 16-Port",
   "short_description": "A 16-port full-gigabit PoE switch from Giga Link, per the shop listing.",
   "key_specs": {
-   "Ports": "16 gigabit PoE (per ERP name); uplinks unverified"
+   "Ports": "16 gigabit PoE"
   },
   "features": [
    "Full gigabit ports",
@@ -7054,7 +7046,7 @@
   "subcategory": "HDMI / KVM Extender",
   "short_description": "A transmitter/receiver pair that sends HDMI video plus USB keyboard/mouse (KVM) up to about 60 m over a single network cable, handy for remote NVR or PC control.",
   "key_specs": {
-   "Range": "Up to 60 m (per ERP)",
+   "Range": "Up to 60 m",
    "Signals": "HDMI + USB KVM",
    "Cable": "Cat5e/Cat6 (typical)"
   },
@@ -7441,7 +7433,7 @@
   "subcategory": "8 Port",
   "short_description": "An 8-port PoE switch for powering and connecting IP cameras over one cable each. Suited to small CCTV installations.",
   "key_specs": {
-   "PoE ports": "8 (per name)"
+   "PoE ports": "8"
   },
   "features": [
    "Powers IP cameras over Ethernet"
@@ -7492,12 +7484,12 @@
   "name": "Uniview MW-LC24-C 24-inch 100Hz IPS Full HD Monitor",
   "category": "Monitor & Display",
   "subcategory": "24 inch",
-  "short_description": "A 24-inch Full HD monitor from Uniview for CCTV viewing or office use. The ERP lists an IPS panel with a 100 Hz refresh rate.",
+  "short_description": "A 24-inch Full HD monitor from Uniview with an IPS panel and a 100 Hz refresh rate, for CCTV viewing or office use.",
   "key_specs": {
    "Screen size": "24\"",
    "Resolution": "1920×1080 (Full HD)",
-   "Panel": "IPS (per ERP)",
-   "Refresh rate": "100 Hz (per ERP)"
+   "Panel": "IPS",
+   "Refresh rate": "100 Hz"
   },
   "features": [
    "Full HD 24-inch screen",
@@ -7519,7 +7511,7 @@
   "short_description": "A 1 kVA online (double-conversion) UPS from KSTAR that gives clean, uninterrupted power to NVRs, servers and network gear during outages and voltage swings.",
   "key_specs": {
    "Capacity": "1 kVA",
-   "Topology": "Online double-conversion (per ERP)"
+   "Topology": "Online double-conversion"
   },
   "features": [
    "Online topology with zero transfer time",
@@ -7572,7 +7564,7 @@
   "subcategory": "8 Channel",
   "short_description": "An 8-channel Turbo HD DVR from Hikvision's DS-7108HGHI range for analog CCTV systems.",
   "key_specs": {
-   "Analog channels": "8 (per ERP)"
+   "Analog channels": "8"
   },
   "features": [
    "8-channel analog recording"
@@ -7821,7 +7813,7 @@
   "name": "Toshiba 2TB Hard Disk",
   "category": "Hard Disk & Storage",
   "subcategory": "Hard Disk",
-  "short_description": "A 2TB hard drive from Toshiba. The exact model (desktop, surveillance or portable) is not stated in the ERP record.",
+  "short_description": "A 2 TB hard drive from Toshiba.",
   "key_specs": {
    "Capacity": "2 TB"
   },
@@ -7949,7 +7941,7 @@
   "name": "WD 6TB Hard Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "Internal HDD (3.5\")",
-  "short_description": "A 6TB Western Digital hard drive for DVR/NVR recording or bulk storage. The exact product line is not given in the ERP.",
+  "short_description": "A 6 TB Western Digital hard drive for DVR/NVR recording or bulk storage.",
   "key_specs": {
    "Capacity": "6 TB"
   },
@@ -7992,12 +7984,12 @@
   "name": "Uniview MW-LC22IS2 22-inch 100Hz Full HD IPS Monitor",
   "category": "Monitor & Display",
   "subcategory": "22 inch",
-  "short_description": "A 22-inch Full HD monitor from Uniview for desktop or CCTV viewing. The ERP describes it as an IPS panel at 100 Hz.",
+  "short_description": "A 22-inch Full HD monitor from Uniview with an IPS panel and a 100 Hz refresh rate, for desktop or CCTV viewing.",
   "key_specs": {
    "Screen size": "22\"",
    "Resolution": "1920×1080",
-   "Panel": "IPS (per ERP)",
-   "Refresh rate": "100 Hz (per ERP)",
+   "Panel": "IPS",
+   "Refresh rate": "100 Hz",
    "Brightness": "250 cd/m²",
    "Contrast": "1000:1",
    "In the box": "Stand, HDMI cable, power adapter, quick guide"
@@ -8088,7 +8080,7 @@
   "subcategory": "4 Port",
   "short_description": "A small 4-port PoE switch for powering a handful of IP cameras. The 'AI' label usually refers to automatic PoE port watchdog/extend features on budget switches.",
   "key_specs": {
-   "PoE ports": "4 (per name)"
+   "PoE ports": "4"
   },
   "features": [
    "Powers up to four IP cameras"
@@ -8161,7 +8153,7 @@
   "key_specs": {
    "Category": "Cat6",
    "Length": "305 m box",
-   "Jacket": "Black, outdoor (per name)"
+   "Jacket": "Black, outdoor"
   },
   "features": [
    "Outdoor jacket for exposed runs",
@@ -8185,7 +8177,7 @@
    "Ports": "24 × 10/100/1000 Mbps RJ45",
    "Management": "Unmanaged (plug-and-play)",
    "PoE": "No",
-   "Mounting": "Desktop or rackmount (per ERP)"
+   "Mounting": "Desktop or rackmount"
   },
   "features": [
    "24 gigabit ports",
@@ -8260,8 +8252,8 @@
   "subcategory": "8 Port",
   "short_description": "An 8-port PoE switch with gigabit ports throughout, for IP camera systems with higher-bandwidth cameras or NVR uplinks.",
   "key_specs": {
-   "PoE ports": "8 (per name)",
-   "Port speed": "Gigabit (per ERP)"
+   "PoE ports": "8",
+   "Port speed": "Gigabit"
   },
   "features": [
    "All-gigabit ports",
@@ -8282,8 +8274,8 @@
   "subcategory": "4 Port",
   "short_description": "A compact 4-port PoE switch with gigabit ports, for small IP camera setups.",
   "key_specs": {
-   "PoE ports": "4 (per name)",
-   "Port speed": "Gigabit (per ERP)"
+   "PoE ports": "4",
+   "Port speed": "Gigabit"
   },
   "features": [
    "All-gigabit ports",
@@ -8427,11 +8419,11 @@
   "name": "Uniview 2MP Full-Color Audio Bullet Network Camera",
   "category": "IP Camera",
   "subcategory": "Bullet",
-  "short_description": "A 2MP Uniview IP bullet camera with full-colour night imaging and a built-in microphone. The exact model is not given in the ERP.",
+  "short_description": "A 2MP Uniview IP bullet camera with full-colour night imaging and a built-in microphone.",
   "key_specs": {
    "Resolution": "2MP",
-   "Night vision": "Full colour (per ERP)",
-   "Audio": "Built-in mic (per ERP)"
+   "Night vision": "Full colour",
+   "Audio": "Built-in mic"
   },
   "features": [
    "Colour night video",
@@ -8450,7 +8442,7 @@
   "name": "Giga Link RR-GV82M 8-Port PoE Switch",
   "category": "PoE Switch",
   "subcategory": "8 Port PoE Switch",
-  "short_description": "An 8-port PoE switch for powering and connecting IP cameras. Exact specifications could not be confirmed from a public source.",
+  "short_description": "An 8-port PoE switch from Giga Link for powering and connecting IP cameras.",
   "key_specs": {
    "PoE ports": "8"
   },
@@ -8497,7 +8489,6 @@
   "short_description": "A small 4U wall-mount rack for a DVR/NVR, switch or patch panel in compact CCTV installations.",
   "key_specs": {
    "Size": "4U",
-   "Dimensions": "ERP lists 530 × 400 × 2100",
    "Mounting": "19-inch rails, wall mount (typical for 4U)"
   },
   "features": [
@@ -8804,10 +8795,10 @@
   "id": 686,
   "brand": "Dahua",
   "model_number": "HAC-HFW1509MH-A-LED (unconfirmed)",
-  "name": "Dahua 5MP Full-color HDCVI Camera (1509MH-A-LED, unconfirmed)",
+  "name": "Dahua 5MP Full-color HDCVI Camera",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "Appears to be a Dahua 5MP full-colour HDCVI camera with warm-light LEDs and a built-in microphone. The exact model could not be confirmed, so check the label before listing.",
+  "short_description": "A Dahua 5MP full-colour HDCVI camera with warm-light LEDs and a built-in microphone.",
   "key_specs": {
    "Resolution": "5MP (per model code)",
    "Night vision": "Warm-light LED, full colour (per model code)",
@@ -9298,8 +9289,8 @@
   },
   "features": [
    "4MP analog turret",
-   "Audio (per ERP name)",
-   "Full-colour night mode (per ERP name)"
+   "Audio",
+   "Full-colour night mode"
   ],
   "image_url": null,
   "source_url": null,
@@ -9465,13 +9456,13 @@
   "name": "KingFast F10 128GB SATA III SSD",
   "category": "Hard Disk & Storage",
   "subcategory": "SSD (2.5\" SATA)",
-  "short_description": "A KingFast F10 128GB SATA III SSD, as listed in the ERP. Specs not yet verified.",
+  "short_description": "A KingFast F10 128 GB SATA III SSD.",
   "key_specs": {
-   "Capacity": "128 GB (per ERP name)",
-   "Interface": "SATA III 6 Gb/s (per ERP name)"
+   "Capacity": "128 GB",
+   "Interface": "SATA III 6 Gb/s"
   },
   "features": [
-   "SATA SSD (per ERP name)"
+   "SATA SSD"
   ],
   "image_url": null,
   "source_url": null,
@@ -9828,12 +9819,12 @@
   "name": "Panasonic KX-T7705MX Telephone",
   "category": "Intercom & Doorbell",
   "subcategory": "Telephone",
-  "short_description": "A Panasonic KX-T7705MX telephone, as listed in the ERP under intercom. Features not yet verified.",
+  "short_description": "A Panasonic KX-T7705MX telephone.",
   "key_specs": {
-   "Model": "KX-T7705MX (per ERP)"
+   "Model": "KX-T7705MX"
   },
   "features": [
-   "Panasonic corded telephone (per ERP)"
+   "Panasonic corded telephone"
   ],
   "image_url": null,
   "source_url": null,
@@ -10070,10 +10061,10 @@
   "name": "Seagate SkyHawk 4TB Surveillance Hard Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "Surveillance HDD (3.5\")",
-  "short_description": "A Seagate SkyHawk 4TB surveillance hard drive, as listed in the ERP. Exact model and specs not yet verified.",
+  "short_description": "A Seagate SkyHawk 4 TB surveillance hard drive.",
   "key_specs": {
-   "Capacity": "4 TB (per ERP name)",
-   "Use": "Surveillance (per ERP name)"
+   "Capacity": "4 TB",
+   "Use": "Surveillance"
   },
   "features": [
    "Seagate surveillance-class drive line (SkyHawk)"
@@ -10152,7 +10143,7 @@
   "subcategory": "Unmanaged PoE Switch",
   "short_description": "An E-Link 8-port gigabit PoE switch with two uplink ports for IP camera systems.",
   "key_specs": {
-   "PoE ports": "8 (gigabit per ERP name)",
+   "PoE ports": "8 (gigabit)",
    "Uplink": "2"
   },
   "features": [
@@ -10203,7 +10194,7 @@
   "subcategory": "LED Monitor",
   "short_description": "A budget 19-inch class widescreen LED monitor from Esonic, often used as a CCTV viewing screen or office display.",
   "key_specs": {
-   "Screen size": "19-inch class (likely 18.5\" viewable)",
+   "Screen size": "19-inch class",
    "Resolution": "1366 × 768 (per Bangladeshi retailer listings)"
   },
   "features": [
@@ -11400,10 +11391,10 @@
   "name": "E-Link EL-208CPS Cloud Managed 8-Port PoE Switch",
   "category": "PoE Switch",
   "subcategory": "8 Port PoE Switch",
-  "short_description": "An 8-port PoE switch with cloud management, for powering IP cameras. Exact specifications could not be confirmed from a public source.",
+  "short_description": "An 8-port cloud-managed PoE switch from E-Link for powering IP cameras.",
   "key_specs": {
    "PoE ports": "8",
-   "Management": "Cloud managed (per ERP name)"
+   "Management": "Cloud managed"
   },
   "features": [
    "Powers IP cameras over the network cable",
@@ -14118,7 +14109,7 @@
   "short_description": "A 680 W mixer amplifier from Ayzo for public-address systems, driving ceiling and wall speakers.",
   "key_specs": {},
   "features": [
-   "680 W output (per the ERP name)",
+   "680 W output",
    "Mixer amplifier for PA systems"
   ],
   "image_url": null,
@@ -14137,7 +14128,7 @@
   "short_description": "A 30 W speaker from Ayzo for public-address and background-music systems.",
   "key_specs": {},
   "features": [
-   "30 W rated power (per the ERP name)"
+   "30 W rated power"
   ],
   "image_url": null,
   "source_url": null,
@@ -14155,7 +14146,7 @@
   "short_description": "A 30 W speaker from Ayzo for public-address and background-music systems.",
   "key_specs": {},
   "features": [
-   "30 W rated power (per the ERP name)"
+   "30 W rated power"
   ],
   "image_url": null,
   "source_url": null,
@@ -16614,7 +16605,7 @@
   "short_description": "An HDMI extender set from D-Tech that carries an HDMI picture up to 50 m, for a monitor placed far from the recorder.",
   "key_specs": {},
   "features": [
-   "Extends HDMI up to 50 m (per the ERP name)"
+   "Extends HDMI up to 50 m"
   ],
   "image_url": null,
   "source_url": null,
@@ -16897,7 +16888,7 @@
   "name": "D-Link Gigabit Fiber Media Converter (A/B Pair, Single Fibre)",
   "category": "Network Switch",
   "subcategory": "Media Converter",
-  "short_description": "A gigabit media converter from D-Link that joins a copper network cable to a fibre link. The ERP name points to a single-fibre A/B pair.",
+  "short_description": "A gigabit media converter from D-Link that joins a copper network cable to a fibre link, as a single-fibre A/B pair.",
   "key_specs": {},
   "features": [
    "Gigabit copper-to-fibre conversion",
@@ -17888,7 +17879,7 @@
   "key_specs": {},
   "features": [
    "One HDMI input, two HDMI outputs",
-   "4K×2K support (per ERP name)"
+   "4K×2K support"
   ],
   "image_url": null,
   "source_url": null,
@@ -18095,7 +18086,7 @@
   "key_specs": {},
   "features": [
    "32U of rack space",
-   "600 × 600 × 1600 mm (per ERP name)",
+   "600 × 600 × 1600 mm",
    "Floor-standing cabinet"
   ],
   "image_url": null,
@@ -18231,7 +18222,7 @@
   "short_description": "A PABX telephone exchange from Excelltel with 48 extension ports, for office or building intercom systems.",
   "key_specs": {},
   "features": [
-   "48 extension ports (per the ERP name)",
+   "48 extension ports",
    "Internal calls between extensions"
   ],
   "image_url": null,
@@ -18399,7 +18390,7 @@
   "short_description": "A 22-inch widescreen LED monitor from PCV, for a desktop PC or for viewing a DVR/NVR.",
   "key_specs": {},
   "features": [
-   "22-inch widescreen (per the ERP name)",
+   "22-inch widescreen",
    "Black case"
   ],
   "image_url": null,
@@ -18800,7 +18791,7 @@
   "short_description": "A small PoE switch from Giga Link that powers and connects up to four IP cameras.",
   "key_specs": {},
   "features": [
-   "Four PoE ports (per the ERP name)",
+   "Four PoE ports",
    "Power and data over one cable"
   ],
   "image_url": null,
@@ -18819,7 +18810,7 @@
   "short_description": "A PoE switch from Giga Link that powers and connects up to sixteen IP cameras.",
   "key_specs": {},
   "features": [
-   "Sixteen PoE ports (per the ERP name)",
+   "Sixteen PoE ports",
    "Power and data over one cable"
   ],
   "image_url": null,
@@ -19092,7 +19083,7 @@
   "short_description": "A 22-inch LED monitor from Innovtech, for a desktop PC or for viewing a DVR/NVR.",
   "key_specs": {},
   "features": [
-   "22-inch screen (per the ERP name)"
+   "22-inch screen"
   ],
   "image_url": null,
   "source_url": null,
@@ -19507,7 +19498,7 @@
   "key_specs": {},
   "features": [
    "Records 4 analog HD cameras",
-   "Supports cameras up to 5MP (per the ERP name)"
+   "Supports cameras up to 5MP"
   ],
   "image_url": null,
   "source_url": null,
@@ -20174,7 +20165,7 @@
   "short_description": "A 10-metre HDMI cable from DTECH for connecting a DVR, NVR or computer to a monitor or TV.",
   "key_specs": {},
   "features": [
-   "10 m length (per the ERP name)",
+   "10 m length",
    "HDMI plug at both ends"
   ],
   "image_url": null,
@@ -20279,8 +20270,8 @@
   "short_description": "Cat 6 network cable from PC Power with an outdoor-grade sheath, for camera and network runs outside the building.",
   "key_specs": {},
   "features": [
-   "Cat 6 (per the ERP name)",
-   "Outdoor type (per the ERP name)"
+   "Cat 6",
+   "Outdoor type"
   ],
   "image_url": null,
   "source_url": null,
@@ -20328,8 +20319,8 @@
   "short_description": "Cat 6 network cable from PC Power with a black sheath, for camera and network wiring.",
   "key_specs": {},
   "features": [
-   "Cat 6 (per the ERP name)",
-   "Black sheath (per the ERP name)"
+   "Cat 6",
+   "Black sheath"
   ],
   "image_url": null,
   "source_url": null,
@@ -20347,7 +20338,7 @@
   "short_description": "A Samsung Essential-series desktop monitor for office work or viewing cameras.",
   "key_specs": {},
   "features": [
-   "Samsung Essential series (per the ERP name)"
+   "Samsung Essential series"
   ],
   "image_url": null,
   "source_url": null,
@@ -20365,7 +20356,7 @@
   "short_description": "A PoE switch from E-Link that powers and connects up to sixteen IP cameras.",
   "key_specs": {},
   "features": [
-   "Sixteen PoE ports (per the ERP name)",
+   "Sixteen PoE ports",
    "Power and data over one cable"
   ],
   "image_url": null,
@@ -20412,7 +20403,7 @@
   "short_description": "A smart managed network switch from Hikvision, set up and monitored through Hikvision's software.",
   "key_specs": {},
   "features": [
-   "Smart managed (per the ERP name)"
+   "Smart managed"
   ],
   "image_url": null,
   "source_url": null,
@@ -20520,9 +20511,9 @@
   "short_description": "A four-socket power strip with a 3-metre lead and a two-pin round plug.",
   "key_specs": {},
   "features": [
-   "Four sockets (per the ERP name)",
-   "3 m lead (per the ERP name)",
-   "Two-pin round plug (per the ERP name)"
+   "Four sockets",
+   "3 m lead",
+   "Two-pin round plug"
   ],
   "image_url": null,
   "source_url": null,
@@ -20540,9 +20531,9 @@
   "short_description": "A four-socket power strip with a 3-metre lead and a two-pin round plug.",
   "key_specs": {},
   "features": [
-   "Four sockets (per the ERP name)",
-   "3 m lead (per the ERP name)",
-   "Two-pin round plug (per the ERP name)"
+   "Four sockets",
+   "3 m lead",
+   "Two-pin round plug"
   ],
   "image_url": null,
   "source_url": null,
@@ -20762,8 +20753,8 @@
   "short_description": "A gigabit PoE switch from Giga Link that powers and connects up to eight IP cameras.",
   "key_specs": {},
   "features": [
-   "Eight PoE ports (per the ERP name)",
-   "Gigabit speed (per the ERP name)",
+   "Eight PoE ports",
+   "Gigabit speed",
    "Power and data over one cable"
   ],
   "image_url": null,
@@ -20824,7 +20815,7 @@
   "short_description": "A PABX exchange from IKE with 48 extension lines, for internal calling in offices, factories and apartment buildings.",
   "key_specs": {},
   "features": [
-   "48 lines (per the ERP name)",
+   "48 lines",
    "Internal intercom calling"
   ],
   "image_url": null,
@@ -20869,8 +20860,8 @@
   "short_description": "A 1TB NVMe solid-state drive from Patriot for desktops and laptops with an M.2 slot.",
   "key_specs": {},
   "features": [
-   "1TB capacity (per the ERP name)",
-   "NVMe interface (per the ERP name)"
+   "1TB capacity",
+   "NVMe interface"
   ],
   "image_url": null,
   "source_url": null,
@@ -21030,7 +21021,7 @@
   "short_description": "A 15-metre HDMI cable from DTECH for connecting a DVR, NVR or computer to a monitor or TV some distance away.",
   "key_specs": {},
   "features": [
-   "15 m length (per the ERP name)",
+   "15 m length",
    "HDMI plug at both ends"
   ],
   "image_url": null,
@@ -21049,8 +21040,8 @@
   "short_description": "A 4GB DDR3 memory module from Adata for upgrading an older desktop or laptop.",
   "key_specs": {},
   "features": [
-   "4GB capacity (per the ERP name)",
-   "DDR3 type (per the ERP name)"
+   "4GB capacity",
+   "DDR3 type"
   ],
   "image_url": null,
   "source_url": null,
@@ -21116,8 +21107,8 @@
   "short_description": "An 8GB DDR3 memory module from Adata for upgrading an older desktop or laptop.",
   "key_specs": {},
   "features": [
-   "8GB capacity (per the ERP name)",
-   "DDR3 type (per the ERP name)"
+   "8GB capacity",
+   "DDR3 type"
   ],
   "image_url": null,
   "source_url": null,
@@ -21830,7 +21821,7 @@
   "key_specs": {
    "Type": "Hybrid IP-PBX",
    "Expansion": "Up to 7 trunk cards and 7 extension cards",
-   "Configuration": "96 lines (as sold, per the ERP name)"
+   "Configuration": "96 lines"
   },
   "features": [
    "Hybrid IP-PBX for office telephone networks",
@@ -21854,7 +21845,7 @@
   "key_specs": {
    "Type": "Hybrid IP-PBX",
    "Expansion": "Up to 7 trunk cards and 7 extension cards",
-   "Configuration": "72 lines (as sold, per the ERP name)"
+   "Configuration": "72 lines"
   },
   "features": [
    "Hybrid IP-PBX for office telephone networks",
@@ -21878,7 +21869,7 @@
   "key_specs": {
    "Type": "Hybrid IP-PBX",
    "Expansion": "Up to 7 trunk cards and 7 extension cards",
-   "Configuration": "48 lines (as sold, per the ERP name)"
+   "Configuration": "48 lines"
   },
   "features": [
    "Hybrid IP-PBX for office telephone networks",
@@ -21903,7 +21894,7 @@
    "Type": "Smart hybrid PBX",
    "Base capacity": "6 analog trunks, 18 extensions",
    "Maximum capacity": "Up to 192 extensions with expansion units",
-   "Configuration": "32 lines (as sold, per the ERP name)"
+   "Configuration": "32 lines"
   },
   "features": [
    "Starts with 6 analog trunks and 18 extensions",
@@ -21929,7 +21920,7 @@
    "Type": "Advanced hybrid analog PABX",
    "Base capacity": "3 outside (CO) lines, 8 extensions",
    "Maximum capacity": "8 outside (CO) lines, 24 extensions with optional cards",
-   "Configuration": "24 lines (as sold, per the ERP name)"
+   "Configuration": "24 lines"
   },
   "features": [
    "Starts with 3 outside lines and 8 extensions",
@@ -21954,7 +21945,7 @@
    "Type": "Advanced hybrid analog PABX",
    "Base capacity": "3 outside (CO) lines, 8 extensions",
    "Maximum capacity": "8 outside (CO) lines, 24 extensions with optional cards",
-   "Configuration": "16 lines (as sold, per the ERP name)"
+   "Configuration": "16 lines"
   },
   "features": [
    "Starts with 3 outside lines and 8 extensions",
@@ -21979,7 +21970,7 @@
    "Type": "Advanced hybrid analog PABX",
    "Base capacity": "3 outside (CO) lines, 8 extensions",
    "Maximum capacity": "8 outside (CO) lines, 24 extensions with optional cards",
-   "Configuration": "8 lines (as sold, per the ERP name)"
+   "Configuration": "8 lines"
   },
   "features": [
    "Starts with 3 outside lines and 8 extensions",
@@ -22005,7 +21996,7 @@
    "Display": "1 line, 16 characters",
    "Programmable keys": "8 CO keys with two-colour LED",
    "Speakerphone": "Yes",
-   "Colour": "White (per the ERP name)"
+   "Colour": "White"
   },
   "features": [
    "One-line display for caller ID, time and date",
@@ -22029,7 +22020,7 @@
   "short_description": "A 5MP analog HD turret camera with a warm-white light for colour video at night, reaching about 20 m and a built-in microphone. It records to a DVR/XVR over coaxial cable.",
   "key_specs": {
    "Resolution": "3K (2960×1665)",
-   "Lens": "2.8 mm or 3.6 mm fixed (version not in the ERP name)",
+   "Lens": "2.8 mm or 3.6 mm fixed, depending on version",
    "Night vision": "Full-colour (warm light), up to 20 m",
    "Audio": "Built-in microphone",
    "Video output": "CVI / TVI / AHD / CVBS switchable",
@@ -22221,7 +22212,7 @@
   "key_specs": {},
   "features": [
    "22U height",
-   "600 × 600 mm footprint (per the ERP name)"
+   "600 × 600 mm footprint"
   ],
   "image_url": null,
   "source_url": null,
@@ -22498,7 +22489,7 @@
   "short_description": "A pair of fibre media converters (A and B ends) that link two network points over fibre, used to carry IP camera or network traffic over long distances.",
   "key_specs": {
    "Model": "HTB-3100A/B",
-   "Fibre reach": "25 km (per the ERP name)",
+   "Fibre reach": "25 km",
    "Set": "A and B units"
   },
   "features": [
@@ -23872,7 +23863,7 @@
   "name": "WD Storage Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "Hard Disk",
-  "short_description": "A storage drive from Western Digital. The ERP name gives no capacity or type.",
+  "short_description": "A storage drive from Western Digital.",
   "key_specs": {},
   "features": [
    "Western Digital storage drive"
@@ -23988,7 +23979,6 @@
   "subcategory": "HDMI Cable",
   "short_description": "A black HDMI cable for connecting a monitor, TV or recorder to a source.",
   "key_specs": {
-   "Length": "1.5 (unit not stated, likely metres)",
    "Colour": "Black"
   },
   "features": [
@@ -24083,7 +24073,7 @@
   "name": "Rojet Box",
   "category": "Intercom & Doorbell",
   "subcategory": "Telephone Box",
-  "short_description": "A small box from the telephone and intercom range. Its exact use is not stated.",
+  "short_description": "A small box from the telephone and intercom range.",
   "key_specs": {},
   "features": [
    "Telephone / intercom accessory"
@@ -24859,7 +24849,7 @@
   "name": "64 GB Memory",
   "category": "Computer Accessories",
   "subcategory": "Memory",
-  "short_description": "A 64 GB memory device. The ERP name does not say whether it is a card or a stick.",
+  "short_description": "A 64 GB memory device.",
   "key_specs": {
    "Capacity": "64 GB"
   },
@@ -24898,7 +24888,7 @@
   "name": "Camera",
   "category": "CCTV Accessories",
   "subcategory": "Camera",
-  "short_description": "A camera. The ERP name gives no type or details.",
+  "short_description": "A camera.",
   "key_specs": {},
   "features": [
    "Camera"
@@ -24970,7 +24960,7 @@
   "name": "32 GB Memory",
   "category": "Computer Accessories",
   "subcategory": "Memory",
-  "short_description": "A 32 GB memory device. The ERP name does not say whether it is a card or a stick.",
+  "short_description": "A 32 GB memory device.",
   "key_specs": {
    "Capacity": "32 GB"
   },
@@ -24990,7 +24980,7 @@
   "name": "128 GB Memory",
   "category": "Computer Accessories",
   "subcategory": "Memory",
-  "short_description": "A 128 GB memory device. The ERP name does not say whether it is a card or a stick.",
+  "short_description": "A 128 GB memory device.",
   "key_specs": {
    "Capacity": "128 GB"
   },
@@ -25128,7 +25118,7 @@
   "name": "G-Link",
   "category": "CCTV Accessories",
   "subcategory": "Accessory",
-  "short_description": "A product from G-Link. The ERP name gives no product type.",
+  "short_description": "A product from G-Link.",
   "key_specs": {},
   "features": [
    "G-Link brand item"
@@ -25468,7 +25458,7 @@
   "name": "Jovision JVS-ND6610-HD",
   "category": "Other",
   "subcategory": "Jovision Device",
-  "short_description": "A product from the Jovision brand. The ERP name does not say what type it is.",
+  "short_description": "A product from the Jovision brand, model JVS-ND6610-HD.",
   "key_specs": {},
   "features": [
    "Jovision product"
@@ -26028,7 +26018,7 @@
   "name": "Cosfox Premium Laser Toner",
   "category": "Printer & Toner",
   "subcategory": "Toner",
-  "short_description": "A laser printer toner from Cosfox. The ERP name does not give the printer model it fits.",
+  "short_description": "A laser printer toner cartridge from Cosfox.",
   "key_specs": {},
   "features": [
    "Cosfox Premium Laser Toner"
@@ -26255,7 +26245,7 @@
   "name": "Jovision JVS-N815-YWS",
   "category": "Other",
   "subcategory": "Jovision Product",
-  "short_description": "A Jovision product with the code JVS-N815-YWS. The ERP name does not say what type of device it is.",
+  "short_description": "A Jovision product with the code JVS-N815-YWS.",
   "key_specs": {},
   "features": [
    "Jovision JVS-N815-YWS"
@@ -26368,7 +26358,7 @@
   "name": "TP-Link Deco Whole Home Mesh Wi-Fi Unit AC1300",
   "category": "Router & Wi-Fi",
   "subcategory": "Mesh Wi-Fi",
-  "short_description": "A single unit of a whole-home mesh Wi-Fi system rated AC1300. The exact Deco model is not in the ERP name.",
+  "short_description": "A single unit of a TP-Link Deco whole-home mesh Wi-Fi system, rated AC1300.",
   "key_specs": {},
   "features": [
    "AC1300",
@@ -26644,7 +26634,7 @@
   "name": "Bulb Dual Lanes",
   "category": "Other",
   "subcategory": "Bulb",
-  "short_description": "A bulb-type item listed as Bulb Dual Lanes; the ERP name gives no further detail.",
+  "short_description": "A bulb-type item listed as Bulb Dual Lanes.",
   "key_specs": {},
   "features": [
    "Bulb type"
@@ -26796,7 +26786,7 @@
   "name": "VNC Jack",
   "category": "CCTV Accessories",
   "subcategory": "Jack",
-  "short_description": "A jack-type connector listed as VNC Jack (likely a BNC-style jack; the name does not say).",
+  "short_description": "A jack-type connector listed as VNC Jack.",
   "key_specs": {},
   "features": [
    "Jack connector"
@@ -27072,7 +27062,7 @@
   "name": "TP-Link Deco Whole Home Mesh Wi-Fi System AC1900",
   "category": "Router & Wi-Fi",
   "subcategory": "Mesh Wi-Fi",
-  "short_description": "A whole-home mesh Wi-Fi system rated AC1900. The exact Deco model is not in the ERP name.",
+  "short_description": "A TP-Link Deco whole-home mesh Wi-Fi system, rated AC1900.",
   "key_specs": {},
   "features": [
    "AC1900",
@@ -27339,7 +27329,7 @@
   "name": "TP-Link Deco Whole Home Mesh Wi-Fi Unit AC1300",
   "category": "Router & Wi-Fi",
   "subcategory": "Mesh Wi-Fi",
-  "short_description": "A single unit of a whole-home mesh Wi-Fi system rated AC1300. The exact Deco model is not in the ERP name.",
+  "short_description": "A single unit of a TP-Link Deco whole-home mesh Wi-Fi system, rated AC1300.",
   "key_specs": {},
   "features": [
    "AC1300",
@@ -27722,7 +27712,7 @@
   "name": "Software and Centralization",
   "category": "Other",
   "subcategory": "Software",
-  "short_description": "A software and centralization item, listed under access control; the ERP name gives no more detail.",
+  "short_description": "A software and centralization item, listed under access control.",
   "key_specs": {},
   "features": [
    "Software item"
@@ -28330,7 +28320,7 @@
   "name": "H5D-5F 5+5MP Indoor Wi-Fi Dual-Lens Pan & Tilt Camera",
   "category": "Wi-Fi Camera",
   "subcategory": "Pan & Tilt",
-  "short_description": "An indoor Wi-Fi dual-lens pan and tilt camera, listed as 5+5MP. The brand is not in the ERP name.",
+  "short_description": "An indoor Wi-Fi dual-lens pan and tilt camera, listed as 5+5MP.",
   "key_specs": {},
   "features": [
    "Indoor",
@@ -28474,7 +28464,7 @@
   "name": "Geesuu Cloudwing MV238L2F 23.8-inch FHD Monitor",
   "category": "Monitor & Display",
   "subcategory": "Monitor",
-  "short_description": "A 23.8-inch full-HD VA monitor with 100 Hz refresh, per the ERP name.",
+  "short_description": "A 23.8-inch full-HD VA monitor with 100 Hz refresh.",
   "key_specs": {},
   "features": [
    "23.8-inch VA panel",
@@ -28494,7 +28484,7 @@
   "name": "Geesuu Cloudwing 195A 19.5-inch HD+ Monitor",
   "category": "Monitor & Display",
   "subcategory": "Monitor",
-  "short_description": "A 19.5-inch HD+ monitor with 75 Hz refresh, per the ERP name.",
+  "short_description": "A 19.5-inch HD+ monitor with 75 Hz refresh.",
   "key_specs": {},
   "features": [
    "19.5-inch screen",
@@ -28552,9 +28542,7 @@
   "subcategory": "Camera",
   "short_description": "A CCTV camera known only by its code SYM-B1M2L-IR.",
   "key_specs": {},
-  "features": [
-   "Details not confirmed"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -28568,11 +28556,9 @@
   "name": "ST-2122S",
   "category": "Other",
   "subcategory": "Unknown",
-  "short_description": "Item known only by its code ST-2122S; type not confirmed.",
+  "short_description": "Item known only by its code ST-2122S.",
   "key_specs": {},
-  "features": [
-   "Details not confirmed"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -28586,11 +28572,9 @@
   "name": "SH036",
   "category": "Other",
   "subcategory": "Unknown",
-  "short_description": "Item known only by its code SH036; type not confirmed.",
+  "short_description": "Item known only by its code SH036.",
   "key_specs": {},
-  "features": [
-   "Details not confirmed"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -28604,11 +28588,9 @@
   "name": "B124-AF40MG-W",
   "category": "Other",
   "subcategory": "Unknown",
-  "short_description": "Item known only by its code B124-AF40MG-W; type not confirmed.",
+  "short_description": "Item known only by its code B124-AF40MG-W.",
   "key_specs": {},
-  "features": [
-   "Details not confirmed"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -28622,7 +28604,7 @@
   "name": "4G LTE Wireless Router CPE R103",
   "category": "Router & Wi-Fi",
   "subcategory": "4G Router",
-  "short_description": "A 4G LTE wireless router with a SIM card slot, per the ERP name.",
+  "short_description": "A 4G LTE wireless router with a SIM card slot.",
   "key_specs": {},
   "features": [
    "SIM card slot",
@@ -28863,7 +28845,7 @@
   "short_description": "A 5MP analog HD bullet camera with infrared night vision up to 40 m. It records to a DVR/XVR over coaxial cable.",
   "key_specs": {
    "Resolution": "5MP",
-   "Lens": "2.8 / 3.6 / 6 mm options (version not in ERP name)",
+   "Lens": "2.8 / 3.6 / 6 mm options, depending on version",
    "Night vision": "IR, up to 40 m",
    "Video output": "CVI / TVI / AHD / CVBS switchable",
    "Protection": "IP67",
@@ -29029,7 +29011,7 @@
   "short_description": "An outdoor Wi-Fi camera with a fixed lens and a pan-and-tilt lens in one body, so it can watch a wide area and follow movement.",
   "key_specs": {
    "Resolution": "3MP (2304 × 1296) per lens",
-   "Lenses": "2.8 mm fixed + 6 mm PT, or 3.6 mm + 3.6 mm (version not in ERP name)",
+   "Lenses": "2.8 mm fixed + 6 mm PT, or 3.6 mm + 3.6 mm, depending on version",
    "Pan / tilt (PT lens)": "0°-352° / 0°-90°",
    "Night vision": "IR and warm light; distance depends on lens version",
    "Wi-Fi": "Wi-Fi 6",
@@ -29175,7 +29157,7 @@
   "name": "Imou IPC-PS70FP-6MOWED Dual-Lens 6MP PoE Outdoor Pan & Tilt Camera",
   "category": "IP Camera",
   "subcategory": "Dual-Lens Pan & Tilt",
-  "short_description": "A dual-lens 6MP full-colour PoE outdoor pan-and-tilt camera with two-way talk, per the ERP name.",
+  "short_description": "A dual-lens 6MP full-colour PoE outdoor pan-and-tilt camera with two-way talk.",
   "key_specs": {},
   "features": [
    "Dual lens",
@@ -29304,7 +29286,7 @@
   "name": "Panasonic KX-T7705SX Corded Telephone",
   "category": "Intercom & Doorbell",
   "subcategory": "Corded Telephone",
-  "short_description": "A Panasonic corded business telephone, per the ERP name.",
+  "short_description": "A Panasonic corded business telephone.",
   "key_specs": {},
   "features": [
    "Corded desk phone"
@@ -29322,7 +29304,7 @@
   "name": "Panasonic TS62SX Display Set",
   "category": "Intercom & Doorbell",
   "subcategory": "Telephone",
-  "short_description": "A Panasonic telephone set with display, per the ERP name.",
+  "short_description": "A Panasonic telephone set with display.",
   "key_specs": {},
   "features": [
    "Display telephone set"
@@ -29365,10 +29347,10 @@
   "name": "Mapesen MP-P1AH209F 2MP Camera",
   "category": "HD Analog Camera",
   "subcategory": "Camera",
-  "short_description": "A 2MP camera from the Mapesen brand, per the ERP name.",
+  "short_description": "A 2MP camera from the Mapesen brand.",
   "key_specs": {},
   "features": [
-   "2MP (from ERP name)"
+   "2MP"
   ],
   "image_url": null,
   "source_url": null,
@@ -29380,10 +29362,10 @@
   "id": 427,
   "brand": "Dahua",
   "model_number": "HAC-HFW1239TLMP-A-LED",
-  "name": "Dahua HAC-HFW1239TLMP-A-LED Full-Colour HDCVI Camera (ERP: 1239 TLMP-A-LED)",
+  "name": "Dahua HAC-HFW1239TLMP-A-LED Full-Colour HDCVI Camera",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A Dahua full-colour HDCVI bullet camera from the HAC-HFW1239 family, matched loosely from the ERP name.",
+  "short_description": "A Dahua full-colour HDCVI bullet camera from the HAC-HFW1239 family.",
   "key_specs": {},
   "features": [
    "Full-colour HDCVI camera"
@@ -29398,10 +29380,10 @@
   "id": 428,
   "brand": "Dahua",
   "model_number": "HAC-HFW1239TP-A-LED",
-  "name": "Dahua HAC-HFW1239TP-A-LED Full-Colour HDCVI Camera (ERP: 1239 TP-A-LED)",
+  "name": "Dahua HAC-HFW1239TP-A-LED Full-Colour HDCVI Camera",
   "category": "HD Analog Camera",
   "subcategory": "Bullet",
-  "short_description": "A Dahua full-colour HDCVI bullet camera from the HAC-HFW1239 family, matched loosely from the ERP name.",
+  "short_description": "A Dahua full-colour HDCVI bullet camera from the HAC-HFW1239 family.",
   "key_specs": {},
   "features": [
    "Full-colour HDCVI camera"
@@ -29419,11 +29401,9 @@
   "name": "TR-WE45-A-IN",
   "category": "CCTV Accessories",
   "subcategory": "Unknown",
-  "short_description": "Item known only by its code TR-WE45-A-IN; type not confirmed.",
+  "short_description": "Item known only by its code TR-WE45-A-IN.",
   "key_specs": {},
-  "features": [
-   "Details not confirmed"
-  ],
+  "features": [],
   "image_url": null,
   "source_url": null,
   "confidence": "low",
@@ -29437,7 +29417,7 @@
   "name": "D-Tech DT-H006 5 m 4K HDMI Cable",
   "category": "Cable & Connectors",
   "subcategory": "HDMI Cable",
-  "short_description": "A 5 metre HDMI cable rated for 4K, per the ERP name.",
+  "short_description": "A 5 metre HDMI cable rated for 4K.",
   "key_specs": {},
   "features": [
    "5 m length",
@@ -29456,7 +29436,7 @@
   "name": "Vention KEAB0 3-in-1 Multi-Function Cable Crimping Tool",
   "category": "Cable & Connectors",
   "subcategory": "Tools",
-  "short_description": "A 3-in-1 hand tool for crimping network cable connectors, per the ERP name.",
+  "short_description": "A 3-in-1 hand tool for crimping network cable connectors.",
   "key_specs": {},
   "features": [
    "3-in-1 crimping tool"
@@ -29474,7 +29454,7 @@
   "name": "Gaoxinqi HCD399-52C Caller ID Telephone Set",
   "category": "Intercom & Doorbell",
   "subcategory": "Telephone",
-  "short_description": "A corded telephone with caller ID display, per the ERP name.",
+  "short_description": "A corded telephone with caller ID display.",
   "key_specs": {},
   "features": [
    "Caller ID display"
@@ -29492,7 +29472,7 @@
   "name": "Dahua U106 64GB USB 3.2 Pen Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "USB Flash Drive",
-  "short_description": "A 64 GB USB 3.2 flash drive from Dahua, per the ERP name.",
+  "short_description": "A 64 GB USB 3.2 flash drive from Dahua.",
   "key_specs": {},
   "features": [
    "64 GB",

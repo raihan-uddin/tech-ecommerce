@@ -1,0 +1,19 @@
+/**
+ * Words that belong to our working notes, never to text a shopper reads (#112): the ERP, "not
+ * stated", confidence and guessing talk. Product text (short description, key specs, features)
+ * is checked against this where it enters the repo (`copy.csv`) and where it is stored
+ * (`data/tmebd/catalogue_researched.json`). Research `notes` are internal and not checked.
+ *
+ * Keep it narrow: customer-facing phrases such as "Ask our team to confirm the lens" are fine.
+ */
+export const INTERNAL_WORDING =
+  /\bERP\b|not stated|\bassumed\b|\binferred\b|\bunverified\b|could not be (?:verified|confirmed)|(?:type|details|specs?) not (?:yet )?(?:confirmed|verified)|\bconfidence\b|check the label|\bper (?:the )?(?:item )?name\b|matched loosely|\bplaceholder\b|\bTBD\b/i;
+
+/** Guesses written as facts: "most likely a 16TB model", "appears to be a Dahua". Research text only. */
+export const HEDGED_GUESS =
+  /\bmost likely\b|\bpresumably\b|\bappears to be\b|\bprobably\b|\(likely\b/i;
+
+/** The first internal wording found in `text`, or null. */
+export function internalWording(text: string): string | null {
+  return INTERNAL_WORDING.exec(text)?.[0] ?? null;
+}
