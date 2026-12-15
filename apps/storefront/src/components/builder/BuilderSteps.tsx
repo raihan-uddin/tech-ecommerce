@@ -1,0 +1,461 @@
+"use client";
+
+import type { BuildResult, CctvAnswers, LineRole, Picks } from "@technova/clients/builder";
+import { cx, formatNumber, formatPrice } from "@technova/ui";
+import { IconCheck, IconMinus, IconPlus } from "@technova/ui/icons";
+import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
+import {
+  customerChecks,
+  MAX_CONDUIT_M,
+  STEPS,
+  TARGET_DAYS,
+  type BuilderState,
+  type StepId,
+} from "../../lib/builder/state.ts";
+import { OptionList } from "./OptionList.tsx";
+import { useText } from "./PackageSummary.tsx";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const chip = (on: boolean) =>
+  cx(
+    "inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-body font-semibold md:min-h-10",
+    on
+      ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+      : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
+    focus,
+  );
+
+interface StepProps {
+  state: BuilderState;
+  result: BuildResult | null;
+  setAnswers: (next: Partial<CctvAnswers>) => void;
+  setPick: <K extends keyof Picks>(role: K, value: Picks[K] | undefined) => void;
+}
+
+/** The variant of a role in the package now, or null. */
+const inPackage = (result: BuildResult | null, role: LineRole) =>
+  result?.lines.find((l) => l.role === role)?.variant_id ?? null;
+
+const one = (variant_id: string) => ({ variant_id, quantity: 1 });
+
+/** Step 4 (P-02): the recorder. */
+export function RecorderStep({ state, result, setPick }: StepProps) {
+  const t = useTranslations("builder");
+  return (
+    <OptionList
+      step="recorder"
+      state={state}
+      current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
+      legend={t("recorderQuestion")}
+      onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
+    />
+  );
+}
+
+/** Step 5 (P-03): how it records, how many days, and the hard disk with its estimate. */
+export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
+  const t = useTranslations("builder");
+  const recording = result?.answers.recording ?? state.answers.recording ?? "continuous";
+  const days = result?.answers.target_days ?? state.answers.target_days ?? 30;
+  return (
+    <div className="flex flex-col gap-5">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-h3 text-fg-primary">{t("recordingQuestion")}</legend>
+        <div className="flex flex-wrap gap-2">
+          {(["continuous", "motion"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={recording === mode}
+              onClick={() => setAnswers({ recording: mode })}
+              className={chip(recording === mode)}
+            >
+              {t(`recording_${mode}`)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-h3 text-fg-primary">{t("daysQuestion")}</legend>
+        <div className="flex flex-wrap gap-2">
+          {TARGET_DAYS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={days === d}
+              onClick={() => setAnswers({ target_days: d })}
+              className={chip(days === d)}
+            >
+              {t("daysChip", { days: formatNumber(d) })}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <OptionList
+        step="disk"
+        state={state}
+        current={state.picks.disk?.variant_id ?? inPackage(result, "disk")}
+        legend={t("diskQuestion")}
+        onChoose={(id) => setPick("disk", id ? one(id) : undefined)}
+        disks={result?.storage?.disks ?? []}
+      />
+      <p className="text-caption text-fg-secondary">{t("estimateNote")}</p>
+    </div>
+  );
+}
+
+function Counter({
+  label,
+  value,
+  max,
+  step = 1,
+  onChange,
+  testId,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  step?: number;
+  onChange: (v: number) => void;
+  testId: string;
+}) {
+  const t = useTranslations("builder");
+  const btn = cx(
+    "inline-flex size-11 items-center justify-center rounded-md border border-line-strong disabled:opacity-40 md:size-9",
+    focus,
+  );
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-body text-fg-primary">{label}</span>
+      <span className="inline-flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={t("less", { what: label })}
+          disabled={value <= 0}
+          onClick={() => onChange(Math.max(0, value - step))}
+          className={btn}
+        >
+          <IconMinus size={16} />
+        </button>
+        <output data-testid={testId} className="min-w-10 text-center text-h3 tabular-nums">
+          {formatNumber(value)}
+        </output>
+        <button
+          type="button"
+          aria-label={t("more", { what: label })}
+          disabled={value >= max}
+          onClick={() => onChange(Math.min(max, value + step))}
+          className={btn}
+        >
+          <IconPlus size={16} />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** Step 6: PoE switch (IP), cable type (analog), the accessories the engine adds, installation. */
+export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProps) {
+  const t = useTranslations("builder");
+  const system = result?.answers.system ?? state.answers.system ?? "analog";
+  const cameras = state.answers.cameras.indoor + state.answers.cameras.outdoor;
+  const extras = (result?.lines ?? []).filter((l) =>
+    (["balun", "power_adapter", "cable", "conduit"] as LineRole[]).includes(l.role),
+  );
+  const install = state.answers.installation ?? result?.answers.installation;
+  const choice = install?.choice ?? "install";
+  const setInstall = (next: Partial<NonNullable<CctvAnswers["installation"]>>) =>
+    setAnswers({ installation: { ...(install ?? { choice: "install" }), ...next } });
+  const cable = result?.answers.analog_cable ?? state.answers.analog_cable ?? "cat6";
+  const shopInstalls = result?.installation.mode !== "off";
+
+  return (
+    <div className="flex flex-col gap-5">
+      {system !== "analog" ? (
+        <OptionList
+          step="poe_switch"
+          state={state}
+          current={
+            state.picks.poe_switch === null
+              ? null
+              : (state.picks.poe_switch?.variant_id ?? inPackage(result, "poe_switch"))
+          }
+          legend={t("poeQuestion")}
+          none={t("poeNone")}
+          onChoose={(id) => setPick("poe_switch", id ? one(id) : null)}
+        />
+      ) : null}
+      {system !== "ip" ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-h3 text-fg-primary">{t("cableQuestion")}</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["cat6", "coax"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={cable === c}
+                onClick={() => setAnswers({ analog_cable: c })}
+                className={chip(cable === c)}
+              >
+                {t(`cable_${c}`)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+      <section aria-labelledby="extras-title" className="flex flex-col gap-2">
+        <h2 id="extras-title" className="text-h3 text-fg-primary">
+          {t("extrasTitle")}
+        </h2>
+        {extras.length ? (
+          <ul className="flex flex-col gap-2" data-testid="step-lines">
+            {extras.map((l) => (
+              <li
+                key={`${l.role}-${l.variant_id}`}
+                className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
+              >
+                <span lang="en">
+                  {formatNumber(l.quantity)} × {l.title}
+                  <span className="text-fg-muted"> · {t("auto")}</span>
+                </span>
+                <span className="font-semibold tabular-nums">{formatPrice(l.total)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-body text-fg-secondary">{t("nothingNeeded")}</p>
+        )}
+      </section>
+      {shopInstalls ? (
+        <fieldset className="flex flex-col gap-3" data-testid="installation">
+          <legend className="mb-1 text-h3 text-fg-primary">{t("installQuestion")}</legend>
+          <div className="flex flex-wrap gap-2">
+            {(["install", "self"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={choice === c}
+                onClick={() => setInstall({ choice: c })}
+                className={chip(choice === c)}
+              >
+                {t(c === "install" ? "installYes" : "installSelf")}
+              </button>
+            ))}
+          </div>
+          {choice === "install" ? (
+            <div className="flex flex-col gap-3 rounded-card border border-line-default p-4">
+              <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
+                <input
+                  type="checkbox"
+                  checked={install?.outside_dhaka === true}
+                  onChange={(e) => setInstall({ outside_dhaka: e.target.checked })}
+                  className="size-4 accent-brand-primary"
+                />
+                {t("outsideDhaka")}
+              </label>
+              <Counter
+                label={t("above15ft")}
+                value={install?.cameras_above_15ft ?? 0}
+                max={cameras}
+                onChange={(v) => setInstall({ cameras_above_15ft: v })}
+                testId="count-above"
+              />
+              <Counter
+                label={t("conduitM")}
+                value={install?.conduit_m ?? 0}
+                max={MAX_CONDUIT_M}
+                step={5}
+                onChange={(v) => setInstall({ conduit_m: v })}
+                testId="count-conduit"
+              />
+            </div>
+          ) : null}
+        </fieldset>
+      ) : null}
+    </div>
+  );
+}
+
+/** Review table groups (P-04): which roles they hold and the step their Change link opens. */
+const GROUPS: readonly {
+  id: "cameras" | "recording" | "cabling";
+  roles: readonly LineRole[];
+  step: StepId;
+}[] = [
+  { id: "cameras", roles: ["camera"], step: "cameras" },
+  { id: "recording", roles: ["recorder", "disk"], step: "recorder" },
+  {
+    id: "cabling",
+    roles: ["poe_switch", "balun", "power_adapter", "cable", "conduit"],
+    step: "accessories",
+  },
+];
+
+/**
+ * Step 7, Review (P-04 226:7790, issue 595): the checks summary, the package grouped (Cameras,
+ * Recording, Cabling & power, Service) with Change links back to their step (answers kept),
+ * what happens after the order, the totals (delivery at checkout) and the actions. The quotation
+ * box (number, prepared for, BIN/VAT, PDF) waits for the PDF quote (#592).
+ */
+export function ReviewStep({
+  result,
+  go,
+  actions,
+}: {
+  result: BuildResult;
+  go: (step: number) => void;
+  /** Add all to cart, Book a site survey first, WhatsApp. */
+  actions: ReactNode;
+}) {
+  const t = useTranslations("builder");
+  const text = useText();
+  const checks = customerChecks(result.checks);
+  const open = checks.filter((c) => c.level !== "ok");
+  const stepNo = (s: StepId) => STEPS.indexOf(s) + 1;
+  const change = (s: StepId, what: string) => (
+    <button
+      type="button"
+      onClick={() => go(stepNo(s))}
+      aria-label={t("changeWhat", { what })}
+      className={cx(
+        "rounded-xs text-caption font-semibold text-brand-primary-text underline",
+        focus,
+      )}
+    >
+      {t("change")}
+    </button>
+  );
+  const { installation, totals } = result;
+
+  return (
+    <div className="flex flex-col gap-5" data-testid="review">
+      <h2 className="text-h2 text-fg-primary">{t("reviewTitle")}</h2>
+      <p
+        data-testid="review-checks"
+        className={cx(
+          "flex items-center gap-2 rounded-card p-3 text-body font-semibold",
+          open.length
+            ? "bg-status-warning-soft text-fg-primary"
+            : "bg-status-success-soft text-fg-primary",
+        )}
+      >
+        {open.length ? null : <IconCheck size={16} className="text-status-success-text" />}
+        {open.length
+          ? t("checksOpen", { count: open.length, n: formatNumber(open.length) })
+          : t("checksPassed", { n: formatNumber(checks.length) })}
+      </p>
+
+      {GROUPS.map((g) => {
+        const lines = result.lines.filter((l) => g.roles.includes(l.role));
+        if (!lines.length) return null;
+        const title = t(`group_${g.id}`);
+        return (
+          <section key={g.id} aria-labelledby={`group-${g.id}`} data-group={g.id}>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h3 id={`group-${g.id}`} className="text-h3 text-fg-primary">
+                {title}
+              </h3>
+              {change(g.step, title)}
+            </div>
+            <table className="w-full text-body">
+              <thead className="sr-only">
+                <tr>
+                  <th scope="col">{t("colItem")}</th>
+                  <th scope="col">{t("colQty")}</th>
+                  <th scope="col">{t("colTotal")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={`${l.role}-${l.variant_id}`} className="border-t border-line-default">
+                    <td className="py-2 pe-3" lang="en">
+                      {l.title}
+                      {l.auto ? <span className="text-fg-muted"> · {t("auto")}</span> : null}
+                    </td>
+                    <td className="py-2 pe-3 text-end whitespace-nowrap tabular-nums">
+                      {formatNumber(l.quantity)} × {formatPrice(l.unit_price)}
+                    </td>
+                    <td className="py-2 text-end font-semibold whitespace-nowrap tabular-nums">
+                      {formatPrice(l.total)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        );
+      })}
+
+      <section aria-labelledby="group-service" data-group="service">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h3 id="group-service" className="text-h3 text-fg-primary">
+            {t("group_service")}
+          </h3>
+          {change("accessories", t("group_service"))}
+        </div>
+        <p className="border-t border-line-default py-2 text-body text-fg-primary">
+          {installation.mode === "band" && installation.amount !== null
+            ? `${t("installationBand")}: ${formatPrice(installation.amount)}`
+            : installation.mode === "survey"
+              ? t("installationSurvey")
+              : installation.mode === "self"
+                ? t("installationSelf")
+                : t("installationOff")}
+        </p>
+        {installation.quoted_separately.map((q) => (
+          <p key={q.en} className="text-caption text-fg-secondary">
+            {text(q)}
+          </p>
+        ))}
+      </section>
+
+      <section aria-labelledby="after-order" className="flex flex-col gap-2">
+        <h3 id="after-order" className="text-h3 text-fg-primary">
+          {t("afterTitle")}
+        </h3>
+        <ol className="flex flex-col gap-2">
+          {(["after1", "after2", "after3", "after4"] as const).map((k, i) => (
+            <li key={k} className="flex gap-3 text-body text-fg-secondary">
+              <span
+                aria-hidden
+                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-primary-soft text-caption font-semibold text-brand-primary-text"
+              >
+                {i + 1}
+              </span>
+              {t(k)}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <dl className="flex flex-col gap-1.5 border-t border-line-default pt-3 text-body">
+        <div className="flex justify-between gap-3">
+          <dt className="text-fg-secondary">{t("partsSubtotal")}</dt>
+          <dd className="font-semibold tabular-nums">{formatPrice(totals.items)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-fg-secondary">{t("installation")}</dt>
+          <dd className="font-semibold tabular-nums">
+            {totals.installation !== null && installation.mode === "band"
+              ? formatPrice(totals.installation)
+              : "—"}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-fg-secondary">{t("delivery")}</dt>
+          <dd className="text-fg-secondary">{t("deliveryAtCheckout")}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-3 pt-1">
+          <dt className="text-h3 text-fg-primary">{t("total")}</dt>
+          <dd data-testid="review-total" className="text-h2 text-fg-primary tabular-nums">
+            {formatPrice(totals.total)}
+          </dd>
+        </div>
+      </dl>
+      <div className="flex flex-col gap-2">{actions}</div>
+      <p className="text-caption text-fg-muted">{text(result.quote.note)}</p>
+    </div>
+  );
+}

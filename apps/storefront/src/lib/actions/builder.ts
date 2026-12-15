@@ -1,7 +1,14 @@
 "use server";
 
-import type { BuildResult, EvaluateRequest, Place } from "@technova/clients/builder";
-import { evaluate, quickPackage } from "../builder/server.ts";
+import type {
+  BuildResult,
+  EvaluateRequest,
+  OptionsResult,
+  OptionStep,
+  Place,
+} from "@technova/clients/builder";
+import { evaluate, options, quickPackage } from "../builder/server.ts";
+import { readyPackage } from "../builder/packages.ts";
 import { MAX_CAMERAS, parseState } from "../builder/state.ts";
 import { addLinesToCart, type BundleState } from "./cart.ts";
 
@@ -62,17 +69,43 @@ export async function evaluatePackage(
   return answer(() => evaluate(req));
 }
 
+const OPTION_STEPS = new Set<OptionStep>(["cameras", "recorder", "disk", "poe_switch"]);
+
+/** The choices of one step for the current answers and picks (steps 4-6, P-02). */
+export async function stepOptions(
+  step: OptionStep,
+  state: unknown,
+): Promise<{ result: OptionsResult } | { error: "off" | "unavailable" }> {
+  if (!OPTION_STEPS.has(step)) return { error: "unavailable" };
+  const { answers, picks } = parseState(state);
+  try {
+    const result = await options(step, { answers, picks });
+    return result ? { result } : { error: "off" };
+  } catch (err) {
+    console.error("package builder options failed", err);
+    return { error: "unavailable" };
+  }
+}
+
 /**
  * Add the package to the cart: priced again here (the browser's copy is never trusted), and only
  * a complete package with no blocking check. The cart then uses its own live prices.
  */
 export async function addPackageToCart(
-  source: { kind: "quick"; req: QuickAnswers } | { kind: "full"; state: unknown },
+  source:
+    | { kind: "quick"; req: QuickAnswers }
+    | { kind: "full"; state: unknown }
+    | { kind: "preset"; id: string },
 ): Promise<BundleState> {
+  const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
   const got =
     source?.kind === "quick"
       ? await quickQuotePackage(source.req)
-      : await evaluatePackage(source?.kind === "full" ? source.state : null);
+      : source?.kind === "preset"
+        ? preset
+          ? await answer(() => quickPackage(preset.answers.place, preset.answers.cameras))
+          : ({ error: "unavailable" } as const)
+        : await evaluatePackage(source?.kind === "full" ? source.state : null);
   if (!("result" in got) || got.result.status !== "ok") return { status: "error" };
   return addLinesToCart(
     got.result.lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity })),

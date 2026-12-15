@@ -1,6 +1,12 @@
 import "server-only";
 import { FetchError } from "@medusajs/js-sdk";
-import type { BuildResult, EvaluateRequest, Place } from "@technova/clients/builder";
+import type {
+  BuildResult,
+  EvaluateRequest,
+  OptionsResult,
+  OptionStep,
+  Place,
+} from "@technova/clients/builder";
 import { getStorefrontSettings } from "../data/settings.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { medusa } from "../medusa.ts";
@@ -30,6 +36,26 @@ async function post<T>(path: string, body: object): Promise<T | null> {
     if (err instanceof TypeError || (err instanceof FetchError && (err.status ?? 500) >= 500)) {
       throw new MedusaUnavailableError(`Medusa ${path}: ${(err as Error).message}`, { cause: err });
     }
+    throw err;
+  }
+}
+
+/** The choosable products of one step (disabled ones carry their reason). null = off. */
+export async function options(
+  step: OptionStep,
+  req: Pick<EvaluateRequest, "answers" | "picks">,
+): Promise<OptionsResult | null> {
+  try {
+    return await medusa().client.fetch<OptionsResult>(`/store/builder/cctv/options/${step}`, {
+      method: "GET",
+      query: {
+        answers: JSON.stringify(req.answers),
+        ...(req.picks && Object.keys(req.picks).length ? { picks: JSON.stringify(req.picks) } : {}),
+      },
+      cache: "no-store",
+    });
+  } catch (err) {
+    if (err instanceof FetchError && err.status === 404) return null;
     throw err;
   }
 }

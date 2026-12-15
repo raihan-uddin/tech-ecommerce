@@ -1,4 +1,5 @@
 import type { BuildResult, CctvAnswers, Check, Picks, Place } from "@technova/clients/builder";
+import { formatPrice } from "@technova/ui";
 
 // CCTV Package Builder state in the browser (issues 582, 578; docs/package-builder-spec.md §1-2):
 // the customer's answers and picks, kept in the URL (`?p=`) and in localStorage so a refresh or a
@@ -32,6 +33,10 @@ export const DEFAULT_SPOTS: readonly Spot[] = ["main_gate", "front_door", "parki
 
 /** Most cameras the builder plans (spec: above this a site survey). */
 export const MAX_CAMERAS = 64;
+/** Days of recording a customer can ask for on the Storage step (default 30, settings). */
+export const TARGET_DAYS: readonly number[] = [15, 30, 60, 90];
+/** Most PVC conduit one package may ask for, metres. */
+export const MAX_CONDUIT_M = 1000;
 
 /** Cameras indoors and outdoors from the ticked spots plus any extra places. */
 export function spotCounts(
@@ -124,8 +129,29 @@ export function parseState(raw: unknown): BuilderState {
   if (a.system === "analog" || a.system === "ip" || a.system === "hybrid")
     answers.system = a.system;
   if (a.recording === "continuous" || a.recording === "motion") answers.recording = a.recording;
-  const days = count(a.target_days);
-  if (days) answers.target_days = days;
+  const days = a.target_days;
+  if (typeof days === "number" && TARGET_DAYS.includes(days)) answers.target_days = days;
+  if (a.analog_cable === "cat6" || a.analog_cable === "coax") answers.analog_cable = a.analog_cable;
+  const inst = (
+    a.installation && typeof a.installation === "object" ? a.installation : null
+  ) as Record<string, unknown> | null;
+  if (inst && (inst.choice === "install" || inst.choice === "self")) {
+    const above = inst.cameras_above_15ft;
+    const conduit = inst.conduit_m;
+    answers.installation = {
+      choice: inst.choice,
+      ...(inst.outside_dhaka === true ? { outside_dhaka: true } : {}),
+      ...(typeof above === "number" && Number.isInteger(above) && above > 0 && above <= MAX_CAMERAS
+        ? { cameras_above_15ft: above }
+        : {}),
+      ...(typeof conduit === "number" &&
+      Number.isInteger(conduit) &&
+      conduit > 0 &&
+      conduit <= MAX_CONDUIT_M
+        ? { conduit_m: conduit }
+        : {}),
+    };
+  }
   const p = (s.picks && typeof s.picks === "object" ? s.picks : {}) as Record<string, unknown>;
   const picks: Picks = {};
   if (Array.isArray(p.cameras)) {
@@ -194,4 +220,10 @@ export function applyFix(picks: Picks, fix: NonNullable<Check["fix"]>): Picks {
   if (fix.role === "poe_switch") return { ...picks, poe_switch: one };
   // Accessories and cameras are the engine's to size: asking again with no pick takes the fix.
   return picks;
+}
+
+/** "+৳1,200" / "−৳300" / "Same price": the change to the package total (from the API). */
+export function priceDifference(diff: number, same: string): string {
+  if (!diff) return same;
+  return `${diff > 0 ? "+" : "−"}${formatPrice(Math.abs(diff))}`;
 }
