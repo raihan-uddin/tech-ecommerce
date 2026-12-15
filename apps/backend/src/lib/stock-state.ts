@@ -43,6 +43,15 @@ type VariantRow = {
   }[];
 };
 
+const VARIANT_STOCK_FIELDS = [
+  "id",
+  "product_id",
+  "manage_inventory",
+  "inventory_items.required_quantity",
+  "inventory_items.inventory.location_levels.stocked_quantity",
+  "inventory_items.inventory.location_levels.reserved_quantity",
+];
+
 /** Units a variant can sell now; null when its stock is not tracked. */
 function variantQty(v: VariantRow): number | null {
   if (v.manage_inventory === false) return null;
@@ -61,6 +70,20 @@ function variantQty(v: VariantRow): number | null {
 
 export type ProductStock = Stock & { variants: Record<string, Stock> };
 
+/** Units each variant of these products can sell now (null = not tracked), by variant id. */
+export async function variantAvailability(
+  container: MedusaContainer,
+  productIds: string[],
+): Promise<Record<string, number | null>> {
+  if (!productIds.length) return {};
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product_variant",
+    fields: VARIANT_STOCK_FIELDS,
+    filters: { product_id: productIds },
+  });
+  return Object.fromEntries((data as VariantRow[]).map((v) => [v.id, variantQty(v)]));
+}
+
 /** Stock state of each product (variants summed) and of each of its variants. */
 export async function getStockState(
   container: MedusaContainer,
@@ -71,14 +94,7 @@ export async function getStockState(
     inStockMin(container),
     container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
-      fields: [
-        "id",
-        "product_id",
-        "manage_inventory",
-        "inventory_items.required_quantity",
-        "inventory_items.inventory.location_levels.stocked_quantity",
-        "inventory_items.inventory.location_levels.reserved_quantity",
-      ],
+      fields: VARIANT_STOCK_FIELDS,
       filters: { product_id: productIds },
     }),
   ]);
