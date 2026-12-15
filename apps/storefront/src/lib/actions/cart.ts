@@ -183,26 +183,55 @@ export async function addBundleToCart(_prev: BundleState, form: FormData): Promi
     ...new Set(form.getAll("variant_id").filter((v): v is string => typeof v === "string" && !!v)),
   ];
   if (!ids.length || ids.length > BUNDLE_MAX) return { status: "error" };
+  return addLines(ids.map((variant_id) => ({ variant_id, quantity: 1 })));
+}
+
+/** Most lines one package may add (the package builder's lines, issue 582). */
+const PACKAGE_MAX = 40;
+const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Several lines at once, each with its quantity: the package builder's package (issue 582). The
+ * same as adding each one: Medusa prices and checks every line; a refused line is skipped and
+ * counted. Nothing added at all is an error.
+ */
+export async function addLinesToCart(
+  lines: readonly { variant_id: string; quantity: number }[],
+): Promise<BundleState> {
+  const ok =
+    Array.isArray(lines) &&
+    lines.length > 0 &&
+    lines.length <= PACKAGE_MAX &&
+    lines.every(
+      (l) =>
+        typeof l?.variant_id === "string" &&
+        SAFE_ID.test(l.variant_id) &&
+        Number.isInteger(l.quantity) &&
+        l.quantity > 0 &&
+        l.quantity <= MAX_QUANTITY,
+    );
+  if (!ok) return { status: "error" };
+  return addLines(lines.map(({ variant_id, quantity }) => ({ variant_id, quantity })));
+}
+
+async function addLines(
+  lines: readonly { variant_id: string; quantity: number }[],
+): Promise<BundleState> {
   try {
     const headers = await backendClientHeaders();
     const cartId = await usableCart(headers);
     let cart: HttpTypes.StoreCart | undefined;
     let added = 0;
-    for (const variant_id of ids) {
+    for (const line of lines) {
       try {
-        ({ cart } = await medusa().store.cart.createLineItem(
-          cartId,
-          { variant_id, quantity: 1 },
-          {},
-          headers,
-        ));
+        ({ cart } = await medusa().store.cart.createLineItem(cartId, line, {}, headers));
         added++;
       } catch (err) {
         console.error("bundle line skipped", err);
       }
     }
     if (!cart) return { status: "error" };
-    const skipped = ids.length - added;
+    const skipped = lines.length - added;
     return {
       status: "added",
       cart: toCartView(cart),
