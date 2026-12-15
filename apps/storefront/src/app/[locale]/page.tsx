@@ -535,6 +535,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           {
             id: `${n.category}-${n.title.en}`,
             title: l10n(n.title),
+            subtitle: n.subtitle ? l10n(n.subtitle) : undefined,
             href: href(c.path, locale),
             photo: data?.hero.get(n.category)?.photo ?? null,
             art: <CategoryIcon name={n.icon ?? c.icon} />,
