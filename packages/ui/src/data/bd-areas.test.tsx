@@ -111,7 +111,7 @@ describe("BD_AREAS data", () => {
     }
   });
 
-  it("lists Dhaka (DMP) and Chattogram (CMP) city thanas", () => {
+  it("lists metropolitan city thanas for all 8 active metropolitan police areas", () => {
     const dhaka = cities("dhaka").map((a) => a.en);
     expect(dhaka).toHaveLength(50);
     expect(dhaka).toEqual(
@@ -128,6 +128,22 @@ describe("BD_AREAS data", () => {
       expect.arrayContaining(["Panchlaish", "Double Mooring", "Kotwali", "Patenga"]),
     );
     expect(cities("chattogram")).toHaveLength(15);
+
+    const metro: [string, number, string][] = [
+      ["khulna", 8, "Sonadanga"],
+      ["rajshahi", 11, "Boalia"],
+      ["sylhet", 5, "Jalalabad"],
+      ["barishal", 4, "Kotwali Model"],
+      ["rangpur", 6, "Tajhat"],
+      ["gazipur", 8, "Tongi East"],
+    ];
+    for (const [id, count, sample] of metro) {
+      const list = cities(id);
+      expect([id, list.length]).toEqual([id, count]);
+      expect(list.map((a) => a.en)).toContain(sample);
+    }
+    expect(all.filter((a) => a.kind === "city")).toHaveLength(107);
+    expect(cities("mymensingh")).toHaveLength(0);
     expect(cities("barguna")).toHaveLength(0);
   });
 
