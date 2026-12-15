@@ -4,6 +4,24 @@ import { axeViolations } from "./helpers.ts";
 // Search results page (#163) on the mock Store API (E2E_MOCK=1): core `q` matches titles.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
+// Issue 1275: the suggestions are the same for everyone, so the edge may keep them; the query is
+// the only thing that varies, whatever its spacing or case.
+test("search suggest: edge-cacheable headers, no cookie, one answer per normalised query", async ({
+  request,
+}) => {
+  const a = await request.get("/api/search/suggest?q=dahua&locale=en");
+  expect(a.status()).toBe(200);
+  expect(a.headers()["cache-control"]).toBe(
+    "public, max-age=30, s-maxage=60, stale-while-revalidate=120",
+  );
+  expect(a.headers()["set-cookie"]).toBeUndefined();
+  expect(a.headers()["vary"] ?? "").not.toMatch(/cookie|authorization/i);
+  const b = await request.get("/api/search/suggest?q=%20%20DAHUA%20&locale=en", {
+    headers: { cookie: "medusa_cart_id=cart_x; tn_consent=granted" },
+  });
+  expect(await b.json()).toEqual(await a.json());
+});
+
 test("header search lands on results: noindex, count, in stock first", async ({ page }) => {
   await page.goto("/");
   // Desktop and mobile headers each have a search box; use the one on screen.

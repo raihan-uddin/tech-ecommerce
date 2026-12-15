@@ -11,6 +11,7 @@ import {
 import Image from "next/image";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { normaliseSuggestQuery } from "../../lib/suggest-query.ts";
 import type { SearchSuggestions } from "../../app/api/search/suggest/route.ts";
 
 export interface SearchSuggestLabels {
@@ -220,9 +221,12 @@ export function SearchSuggest({
     }
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
-      fetch(`/api/search/suggest?${new URLSearchParams({ q: term, locale })}`, {
-        signal: abort.signal,
-      })
+      fetch(
+        `/api/search/suggest?${new URLSearchParams({ q: normaliseSuggestQuery(term), locale })}`,
+        {
+          signal: abort.signal,
+        },
+      )
         .then((res) => (res.ok ? (res.json() as Promise<SearchSuggestions>) : null))
         .then((body) => {
           if (body) setData({ ...body, q: term });

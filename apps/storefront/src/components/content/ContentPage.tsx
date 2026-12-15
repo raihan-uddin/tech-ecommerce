@@ -132,7 +132,7 @@ export function contentRoute(slug: ContentSlug) {
             // JSON.stringify output with "<" escaped cannot close the script element.
             dangerouslySetInnerHTML={{
               __html: JSON.stringify(
-                localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name),
+                localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name, locale),
               ).replace(/</g, "\\u003c"),
             }}
           />

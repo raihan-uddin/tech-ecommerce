@@ -108,6 +108,38 @@ describe("localBusiness", () => {
     });
   });
 
+  it("uses the Bangla address on /bn and the English one on /en (issue 1278)", () => {
+    const settings = {
+      address: {
+        en: { shop: "Shop 202", building: "Anamika Concord", city: "Dhaka", postcode: "1000" },
+        bn: { shop: "শপ-২০২", building: "অনামিকা কনকর্ড", city: "ঢাকা", postcode: "1000" },
+        country: "BD",
+      },
+    };
+    const bn = localBusiness(settings, url, "Shop", "bn");
+    expect(bn.address).toMatchObject({
+      streetAddress: "শপ-২০২, অনামিকা কনকর্ড, ঢাকা",
+      addressLocality: "ঢাকা",
+      postalCode: "1000",
+    });
+    const en = localBusiness(settings, url, "Shop", "en");
+    expect(en.address).toMatchObject({
+      streetAddress: "Shop 202, Anamika Concord, Dhaka",
+      addressLocality: "Dhaka",
+    });
+    expect(localBusiness(settings, url, "Shop").address).toEqual(en.address);
+  });
+
+  it("falls back to the English address on /bn when there are no Bangla lines", () => {
+    const ld = localBusiness(
+      { address: { en: { shop: "Shop 1", city: "Dhaka" } } },
+      url,
+      "Shop",
+      "bn",
+    );
+    expect(ld.address).toMatchObject({ streetAddress: "Shop 1, Dhaka", addressLocality: "Dhaka" });
+  });
+
   it("names no country when settings have none, and falls back to the display name", () => {
     const ld = localBusiness({ address: { en: { city: "Dhaka" } } }, url, "Shop");
     expect(ld.name).toBe("Shop");

@@ -85,7 +85,12 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(
-              localBusiness(settings, localeUrl(routes.contact, locale, siteUrl()), site.name),
+              localBusiness(
+                settings,
+                localeUrl(routes.contact, locale, siteUrl()),
+                site.name,
+                locale,
+              ),
             ).replace(/</g, "\\u003c"),
           }}
         />

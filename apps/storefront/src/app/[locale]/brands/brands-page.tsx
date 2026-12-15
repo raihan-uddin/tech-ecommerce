@@ -1,8 +1,10 @@
 import { Breadcrumb, cx, formatNumber } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { cache } from "react";
+import { BrandSearchInput } from "../../../components/brands/BrandSearchInput.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
@@ -80,10 +82,11 @@ function jsonLd(data: unknown) {
 export default async function BrandsPage({ params, searchParams }: Props) {
   const { locale, query, total, groups } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon] = await Promise.all([
+  const [t, tCategory, tCommon, messages] = await Promise.all([
     getTranslations({ locale, namespace: "brand" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "common" }),
+    getMessages({ locale }),
   ]);
   const origin = siteUrl();
   const basePath = href(brandsPath, locale);
@@ -139,17 +142,17 @@ export default async function BrandsPage({ params, searchParams }: Props) {
           <label htmlFor="brand-search" className="sr-only">
             {t("searchBrands")}
           </label>
-          <input
-            id="brand-search"
-            name="q"
-            type="search"
-            defaultValue={query}
-            placeholder={t("searchBrands")}
-            className={cx(
-              "h-11 min-w-0 flex-1 rounded-l-lg border border-line-default bg-surface-card px-4 text-body text-fg-primary",
-              focusRing,
-            )}
-          />
+          {/* Only the two strings the field writes (issue 1279) go to the browser. */}
+          <NextIntlClientProvider
+            messages={{
+              brand: {
+                noBrandMatch: messages.brand.noBrandMatch,
+                brandsFound: messages.brand.brandsFound,
+              },
+            }}
+          >
+            <BrandSearchInput defaultValue={query} label={t("searchBrands")} />
+          </NextIntlClientProvider>
           <button
             type="submit"
             className={cx(
@@ -180,7 +183,7 @@ export default async function BrandsPage({ params, searchParams }: Props) {
               const on = active.has(letter);
               const label = letter === "#" ? t("otherLetter") : t("letterGroup", { letter });
               return (
-                <li key={letter}>
+                <li key={letter} data-brand-letter={letter}>
                   {on ? (
                     <a
                       href={`#${brandLetterId(letter)}`}
@@ -205,6 +208,9 @@ export default async function BrandsPage({ params, searchParams }: Props) {
         </nav>
       ) : null}
 
+      {/* Filled in by BrandSearchInput when typing matches nothing (issue 1279). */}
+      <p id="brand-empty" hidden className="text-body text-fg-secondary" />
+
       {shown.length ? (
         <div className="flex flex-col gap-8">
           {groups.map((group) => {
@@ -212,7 +218,12 @@ export default async function BrandsPage({ params, searchParams }: Props) {
             const label =
               group.letter === "#" ? t("otherLetter") : t("letterGroup", { letter: group.letter });
             return (
-              <section key={group.letter} aria-labelledby={id} className="scroll-mt-40">
+              <section
+                key={group.letter}
+                aria-labelledby={id}
+                data-brand-group={group.letter}
+                className="scroll-mt-40"
+              >
                 <div className="flex flex-col gap-4 md:flex-row md:items-start">
                   <h2
                     id={id}
@@ -223,7 +234,7 @@ export default async function BrandsPage({ params, searchParams }: Props) {
                   </h2>
                   <ul className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
                     {group.brands.map((b) => (
-                      <li key={b.handle}>
+                      <li key={b.handle} data-brand-name={b.name}>
                         <a
                           href={href(brandPath(b.handle), locale)}
                           className={cx(

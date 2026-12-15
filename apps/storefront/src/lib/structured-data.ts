@@ -104,14 +104,24 @@ const DAY: Record<string, string> = {
 
 /**
  * Showroom and contact pages: LocalBusiness (ElectronicsStore), technical-seo-spec §4. The one
- * place this record is built. `fallbackName` is the shop's display name.
+ * place this record is built. `fallbackName` is the shop's display name. The address is the one
+ * the page shows in `locale` (issue 1278: the Bangla lines on /bn, English when there are none),
+ * so the schema and the visible address say the same thing.
  */
-export function localBusiness(s: BusinessSettings, url: string, fallbackName: string) {
-  const a = s.address?.en;
+export function localBusiness(
+  s: BusinessSettings,
+  url: string,
+  fallbackName: string,
+  locale: Locale = "en",
+) {
+  // The Bangla address only when it has lines (addressLine falls back to English otherwise).
+  const bn = s.address?.bn;
+  const bnLines = locale === "bn" && !!bn && !!addressLine({ address: { bn } }, "bn");
+  const a = bnLines ? bn : s.address?.en;
   // Search engines reject empty strings and null coordinates (issue 247): a field with no real
   // value is left out, never written as "" or null.
   const text = (v: string | null | undefined) => (v && v.trim() ? v : undefined);
-  const street = text(addressLine(s, "en"));
+  const street = text(addressLine(s, locale));
   const city = text(a?.city);
   const postcode = text(a?.postcode);
   const country = text(s.address?.country);

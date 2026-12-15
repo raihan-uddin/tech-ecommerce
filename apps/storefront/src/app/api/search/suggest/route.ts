@@ -12,7 +12,8 @@ import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../../lib/data/products.ts";
 import { routes } from "../../../../lib/routes.ts";
-import { parseQuery, searchProducts } from "../../../../lib/search.ts";
+import { searchProducts } from "../../../../lib/search.ts";
+import { normaliseSuggestQuery } from "../../../../lib/suggest-query.ts";
 
 // GET /api/search/suggest?q=…&locale=… (issue 876): what the header's search panel shows while
 // the shopper types. The same search as the results page (the index with the server-side key,
@@ -26,8 +27,15 @@ const PRODUCTS = 4;
 const CATEGORIES = 4;
 const BRANDS = 4;
 const POPULAR = 6;
-// The same answer for everyone and safe to keep briefly (prices and stock change rarely).
-const HEADERS = { "Cache-Control": "public, max-age=30" };
+// The same answer for everyone: nothing here reads a cookie, a header or a session, so the only
+// thing that varies is the query string (`q`, `locale`). Safe for the edge to keep a minute
+// (prices and stock change rarely). Issue 1275.
+const HEADERS = { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=120" };
+
+/** How long a computed answer is reused in this process, and how many are kept. */
+const MEMO_MS = 10_000;
+const MEMO_MAX = 200;
+const memo = new Map<string, { at: number; body: Promise<SearchSuggestions> }>();
 
 export interface SearchSuggestions {
   total: number;
@@ -73,57 +81,70 @@ async function popularCategories(locale: Locale): Promise<SearchSuggestions["pop
     .map((c) => ({ name: c.name, href: href(c.path, locale) }));
 }
 
+/** One answer per (locale, query) for a few seconds; concurrent identical requests share it. */
+function memoised(locale: Locale, q: string): Promise<SearchSuggestions> {
+  const key = `${locale}\n${q}`;
+  const now = Date.now();
+  const hit = memo.get(key);
+  if (hit && now - hit.at < MEMO_MS) return hit.body;
+  const body = suggestions(locale, q);
+  // A failed answer is not kept.
+  body.catch(() => memo.delete(key));
+  memo.delete(key);
+  memo.set(key, { at: now, body });
+  if (memo.size > MEMO_MAX) memo.delete(memo.keys().next().value!);
+  return body;
+}
+
+async function suggestions(locale: Locale, q: string): Promise<SearchSuggestions> {
+  if (q.length < MIN_QUERY) return { ...EMPTY, popular: await popularCategories(locale) };
+  const [result, all, brands] = await Promise.all([
+    searchProducts(q, DEFAULT_STATE),
+    listCategories(),
+    listBrands(),
+  ]);
+  const counts = result.indexed ? (result.facets[CATEGORY_FACET] ?? {}) : {};
+  const brandCounts = result.indexed ? (result.facets.brand_handle ?? {}) : {};
+  const search = href(routes.search, locale);
+  return {
+    total: result.total,
+    products: result.items.slice(0, PRODUCTS).map((p) => ({
+      id: p.id,
+      title: p.title,
+      href: href(p.path, locale),
+      image: p.image,
+      price: p.price,
+      perMetre: p.perMetre,
+    })),
+    categories: buildCategoryTree(all, locale)
+      .filter((c) => (counts[c.handle] ?? 0) > 0)
+      .sort((a, b) => counts[b.handle]! - counts[a.handle]!)
+      .slice(0, CATEGORIES)
+      .map((c) => ({
+        name: c.name,
+        href: `${search}?${new URLSearchParams({ category: c.handle, q })}`,
+        count: counts[c.handle]!,
+      })),
+    brands: brands
+      .filter((b) => (brandCounts[b.handle] ?? 0) > 0)
+      .sort((a, b) => brandCounts[b.handle]! - brandCounts[a.handle]!)
+      .slice(0, BRANDS)
+      .map((b) => ({
+        name: b.name,
+        href: `${search}?${new URLSearchParams({ q, brand: b.handle })}`,
+        count: brandCounts[b.handle]!,
+      })),
+    popular: [],
+  };
+}
+
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const q = parseQuery(params.get("q") ?? undefined);
+  const q = normaliseSuggestQuery(params.get("q"));
   const locale = routing.locales.find((l) => l === params.get("locale")) as Locale | undefined;
   if (!locale) return NextResponse.json(EMPTY, { headers: HEADERS });
   try {
-    if (q.length < MIN_QUERY) {
-      return NextResponse.json(
-        { ...EMPTY, popular: await popularCategories(locale) },
-        { headers: HEADERS },
-      );
-    }
-    const [result, all, brands] = await Promise.all([
-      searchProducts(q, DEFAULT_STATE),
-      listCategories(),
-      listBrands(),
-    ]);
-    const counts = result.indexed ? (result.facets[CATEGORY_FACET] ?? {}) : {};
-    const brandCounts = result.indexed ? (result.facets.brand_handle ?? {}) : {};
-    const search = href(routes.search, locale);
-    const body: SearchSuggestions = {
-      total: result.total,
-      products: result.items.slice(0, PRODUCTS).map((p) => ({
-        id: p.id,
-        title: p.title,
-        href: href(p.path, locale),
-        image: p.image,
-        price: p.price,
-        perMetre: p.perMetre,
-      })),
-      categories: buildCategoryTree(all, locale)
-        .filter((c) => (counts[c.handle] ?? 0) > 0)
-        .sort((a, b) => counts[b.handle]! - counts[a.handle]!)
-        .slice(0, CATEGORIES)
-        .map((c) => ({
-          name: c.name,
-          href: `${search}?${new URLSearchParams({ category: c.handle, q })}`,
-          count: counts[c.handle]!,
-        })),
-      brands: brands
-        .filter((b) => (brandCounts[b.handle] ?? 0) > 0)
-        .sort((a, b) => brandCounts[b.handle]! - brandCounts[a.handle]!)
-        .slice(0, BRANDS)
-        .map((b) => ({
-          name: b.name,
-          href: `${search}?${new URLSearchParams({ q, brand: b.handle })}`,
-          count: brandCounts[b.handle]!,
-        })),
-      popular: [],
-    };
-    return NextResponse.json(body, { headers: HEADERS });
+    return NextResponse.json(await memoised(locale, q), { headers: HEADERS });
   } catch (err) {
     // Backend down: the panel shows nothing; the search form itself still works.
     console.error("search suggestions failed", err);
