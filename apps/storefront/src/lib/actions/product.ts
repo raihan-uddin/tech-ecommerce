@@ -17,6 +17,9 @@ export interface QuickViewFacts {
    * language. Absent when no approved review has a rating.
    */
   rating?: { average: number; count: number; label: string };
+  /** The brand's name and the SKU, as the product page shows them (F-11 chip and SKU line). */
+  brand?: string;
+  sku?: string;
 }
 
 /**
@@ -50,6 +53,8 @@ export async function productPhotos(handle: string, locale?: string): Promise<Qu
       images: detail.images,
       ...(detail.quantity !== undefined ? { max: detail.quantity } : {}),
       ...(rating ? { rating } : {}),
+      ...(detail.brand?.name ? { brand: detail.brand.name } : {}),
+      ...(detail.sku ? { sku: detail.sku } : {}),
     };
   } catch {
     // Backend down or erroring: the quick view keeps the card's photo and cap.
