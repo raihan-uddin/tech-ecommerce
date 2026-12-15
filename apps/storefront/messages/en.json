@@ -201,9 +201,6 @@
     "freeDeliveryText": "On orders over {amount}",
     "genuineTitle": "Genuine Products",
     "genuineText": "Official brand warranty",
-    "replacementTitle": "Easy Replacement",
-    "replacementDaysTitle": "{days}-Day Replacement",
-    "replacementText": "Hassle-free returns",
     "surveyTitle": "Free site survey"
   },
   "product": {

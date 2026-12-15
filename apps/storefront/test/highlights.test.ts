@@ -74,7 +74,7 @@ describe("serviceHighlights", () => {
       expect(titles(trust(null, none))[0]).toBe("t:deliveryTitle");
   });
 
-  it("trust strip: replacement only with a return policy, days and survey area from settings", () => {
+  it("trust strip: no replacement promise even with a return policy (issue 1281); survey area from settings", () => {
     const full = {
       support: {
         return_policy_summary: policy,
@@ -86,15 +86,13 @@ describe("serviceHighlights", () => {
       "t:freeDeliveryTitle",
       "t:genuineTitle",
       "t:installTitle",
-      "t:replacementDaysTitle",
       "t:surveyTitle",
     ]);
-    expect(trust(full)[4]!.text).toBe("Dhaka city & nearby");
-    // Policy without days or area: no number, no area.
+    expect(trust(full)[3]!.text).toBe("Dhaka city & nearby");
+    // No area: no area text.
     const bare = trust({ support: { return_policy_summary: policy } });
-    expect(titles(bare)).toContain("t:replacementTitle");
     expect(bare.find((h) => h.title === "t:surveyTitle")!.text).toBeUndefined();
-    // No policy: no replacement promise. A client that does not install: no install or survey.
+    // A client that does not install: no install or survey.
     expect(titles(trust(null, undefined, false))).toEqual(["t:deliveryTitle", "t:genuineTitle"]);
   });
 });

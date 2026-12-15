@@ -1,7 +1,7 @@
 import type { serviceHighlights } from "../highlights.ts";
 
 /**
- * Trust strip (T-01 198:91): five service highlights in one card under the category
+ * Trust strip (T-01 198:91): the service highlights (four by default) in one card under the category
  * strip, 28 px icons; two columns on phones (no mobile frame: built from desktop). The claims come from admin
  * settings (components/highlights.ts), never from the design's sample copy.
  */

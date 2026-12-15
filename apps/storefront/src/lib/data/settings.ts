@@ -67,7 +67,7 @@ export interface BusinessSettings {
   support?: {
     hours?: string;
     return_policy_summary?: L10n;
-    /** Days in "7-Day Replacement" (trust strip); null = no number. */
+    /** The return period in days (admin Support); null = no number. Not shown while returns are parked. */
     return_period_days?: number | null;
     /** Where the free site survey is offered; blank = no area. */
     survey_area?: L10n;
@@ -89,7 +89,6 @@ export interface ServiceHighlight {
     | "genuine"
     | "warrantySupport"
     | "returns"
-    | "replacement"
     | "installation"
     | "survey"
     | "support";
