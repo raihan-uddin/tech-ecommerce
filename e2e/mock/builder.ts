@@ -17,6 +17,13 @@ import { products } from "./fixtures.ts";
 
 const msg = (en: string, bn = "") => ({ en, bn });
 
+/**
+ * Test hook: the shop's site survey (admin, off | free | paid). POST /__mock/builder-survey with
+ * `{ mode, fee? }`; an empty body goes back to free.
+ */
+const SURVEY_FREE = { mode: "free", fee: null as number | null };
+let surveyNow = SURVEY_FREE;
+
 function part(i: number) {
   const p = products[i]!;
   const v = p.variants[0]!;
@@ -241,7 +248,10 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       installation: incomplete || self ? null : INSTALL_BAND,
       total: items + (incomplete || self ? 0 : INSTALL_BAND),
     },
-    actions: incomplete ? ["request_product", "ask_engineer"] : [],
+    actions: incomplete
+      ? ["request_product", "ask_engineer", ...(surveyNow.mode === "off" ? [] : ["site_survey"])]
+      : [],
+    survey: surveyNow,
     quote: {
       priced_at: new Date().toISOString(),
       note: msg(
@@ -315,6 +325,18 @@ export function handleBuilder(
   on: boolean,
   json: (res: ServerResponse, status: number, body: unknown) => void,
 ): boolean {
+  if (url.pathname === "/__mock/builder-survey" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { mode?: string; fee?: number }) : null;
+      surveyNow = body?.mode
+        ? { mode: body.mode, fee: body.mode === "paid" ? (body.fee ?? null) : null }
+        : SURVEY_FREE;
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
   if (!url.pathname.startsWith("/store/builder/")) return false;
   if (!on) {
     json(res, 404, { type: "not_found", message: "not found" });

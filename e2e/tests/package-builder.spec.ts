@@ -18,9 +18,8 @@ test.describe.configure({ mode: "serial" });
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const PAGES = ["/package-builder", "/package-builder/quick-quote", "/package-builder/cctv"];
 
-async function publish(request: APIRequestContext, theme: object | null) {
-  await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
-  const body = JSON.stringify({ tags: ["settings"] });
+async function revalidate(request: APIRequestContext, tags: string[]) {
+  const body = JSON.stringify({ tags });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const res = await request.post("/api/revalidate", {
     headers: {
@@ -34,6 +33,11 @@ async function publish(request: APIRequestContext, theme: object | null) {
   expect(res.status()).toBe(200);
 }
 
+async function publish(request: APIRequestContext, theme: object | null) {
+  await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
+  await revalidate(request, ["settings"]);
+}
+
 /** The ?p= value of a builder state (same encoding as the storefront). */
 const p = (state: object) => Buffer.from(JSON.stringify(state)).toString("base64url");
 
@@ -45,7 +49,11 @@ async function noForbiddenText(page: Page) {
   expect(text).not.toMatch(/\bvalid\b|validity|7-day quote|মেয়াদ/i);
 }
 
+const survey = (request: APIRequestContext, body?: object) =>
+  request.post(`${MOCK}/__mock/builder-survey`, body ? { data: body } : {});
+
 test.afterAll(async ({ request }) => {
+  await survey(request);
   await publish(request, null);
 });
 
@@ -64,6 +72,8 @@ test("off: every builder page is a 404 and nothing links to it", async ({ reques
 test.describe("on", () => {
   test.beforeAll(async ({ request }) => {
     await publish(request, { flags: { package_builder: true } });
+    // Ready-made prices are cached for a minute: start from the mock's current answers.
+    await revalidate(request, ["builder"]);
   });
 
   test("hub: H1, breadcrumbs, live package prices and the quote note", async ({ page }) => {
@@ -305,6 +315,45 @@ test.describe("on", () => {
       "aria-pressed",
       "true",
     );
+  });
+
+  test("site survey follows the shop's setting: free, paid with its fee, or off", async ({
+    page,
+    request,
+  }) => {
+    const review = `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 7 })}`;
+    try {
+      await survey(request, { mode: "free" });
+      await page.goto(review);
+      await expect(page.getByTestId("survey-button")).toHaveText("Book a free site survey first");
+      await page.goto("/bn" + review);
+      await expect(page.getByTestId("survey-button")).toHaveText("বিনামূল্যে সাইট সার্ভে বুক করুন");
+
+      await survey(request, { mode: "paid", fee: 1500 });
+      await page.goto(review);
+      await expect(page.getByTestId("survey-button")).toHaveText(
+        /^Book a site survey first \(৳\s?1,500\)$/,
+      );
+      await revalidate(request, ["builder"]);
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("package-factory")).toContainText(/৳\s?1,500/);
+
+      await survey(request, { mode: "off" });
+      await page.goto(review);
+      await expect(page.getByTestId("survey-button")).toHaveCount(0);
+      await page.goto(
+        `/package-builder/cctv?p=${p({ answers: { place: "other", cameras: { indoor: 2, outdoor: 0 } }, picks: {}, step: 1 })}`,
+      );
+      await expect(page.locator("aside")).not.toContainText("site survey");
+      // Off: no factory / project survey card on the hub either.
+      await revalidate(request, ["builder"]);
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("package-home")).toBeVisible();
+      await expect(page.getByTestId("package-factory")).toHaveCount(0);
+    } finally {
+      await survey(request);
+      await revalidate(request, ["builder"]);
+    }
   });
 
   test("বাংলা Quick quote at 360 px: Bangla, no sideways scroll, package sheet", async ({
