@@ -1,7 +1,8 @@
 import { Breadcrumb, cx, formatNumber } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { cache } from "react";
 import { BrandSearchInput } from "../../../components/brands/BrandSearchInput.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
@@ -81,10 +82,11 @@ function jsonLd(data: unknown) {
 export default async function BrandsPage({ params, searchParams }: Props) {
   const { locale, query, total, groups } = await load(params, searchParams);
   setRequestLocale(locale);
-  const [t, tCategory, tCommon] = await Promise.all([
+  const [t, tCategory, tCommon, messages] = await Promise.all([
     getTranslations({ locale, namespace: "brand" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "common" }),
+    getMessages({ locale }),
   ]);
   const origin = siteUrl();
   const basePath = href(brandsPath, locale);
@@ -140,7 +142,17 @@ export default async function BrandsPage({ params, searchParams }: Props) {
           <label htmlFor="brand-search" className="sr-only">
             {t("searchBrands")}
           </label>
-          <BrandSearchInput defaultValue={query} label={t("searchBrands")} />
+          {/* Only the two strings the field writes (issue 1279) go to the browser. */}
+          <NextIntlClientProvider
+            messages={{
+              brand: {
+                noBrandMatch: messages.brand.noBrandMatch,
+                brandsFound: messages.brand.brandsFound,
+              },
+            }}
+          >
+            <BrandSearchInput defaultValue={query} label={t("searchBrands")} />
+          </NextIntlClientProvider>
           <button
             type="submit"
             className={cx(
