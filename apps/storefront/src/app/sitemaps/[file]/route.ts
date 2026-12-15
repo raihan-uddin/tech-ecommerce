@@ -5,6 +5,8 @@ import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
+import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
+import { getCampaigns } from "../../../lib/data/campaigns.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
 import { listPricedCategoryIds, listProductsForSitemap } from "../../../lib/data/products.ts";
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
@@ -19,10 +21,12 @@ import { builderOn } from "../../../lib/builder/server.ts";
 import {
   brandUrls,
   builderUrls,
+  campaignUrls,
   categoryUrls,
   comparisonUrls,
   dealsUrls,
   filterPageUrls,
+  offersUrls,
   pageUrls,
   priceListUrls,
   productUrls,
@@ -61,16 +65,21 @@ async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
   // The deals page is listed only while a flash deal is live (issue 1073).
   // "X vs Y" pages (issue 194): only those whose two products are indexable.
   // The package builder hub only while the builder is on (issue 575).
-  const [deal, comparisons, products, builder] = await Promise.all([
+  // Campaign pages while live and 30 days after; the offers hub while anything runs (243, 244).
+  const now = Date.now();
+  const [deal, comparisons, products, builder, campaigns] = await Promise.all([
     getFlashDeal(),
     getComparisons(),
     listProductsForSitemap(),
     builderOn(),
+    getCampaigns(),
   ]);
   return [
     ...pageUrls(origin, locales, content),
     ...storeUrls(slugs, origin, locales),
     ...dealsUrls(origin, locales, deal !== null),
+    ...offersUrls(origin, locales, deal !== null || liveCampaigns(campaigns, now).length > 0),
+    ...campaignUrls(campaigns, origin, locales, now),
     ...builderUrls(origin, locales, builder),
     ...comparisonUrls(comparisons, products, origin, locales),
   ];

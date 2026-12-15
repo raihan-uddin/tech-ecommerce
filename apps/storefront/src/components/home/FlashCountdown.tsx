@@ -20,7 +20,7 @@ function subscribe(listener: () => void) {
   };
 }
 const second = () => Math.floor(Date.now() / 1000);
-const useSecond = () => useSyncExternalStore(subscribe, second, () => null);
+export const useSecond = () => useSyncExternalStore(subscribe, second, () => null);
 
 /**
  * Hides the deal the moment its end is reached (issue 1073), in case the shopper keeps the page

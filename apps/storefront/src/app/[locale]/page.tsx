@@ -48,6 +48,7 @@ import {
   slideLinkExists,
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
+import { toCampaigns } from "../../lib/catalog/campaigns.ts";
 import {
   contentPaths,
   contentValues,
@@ -349,12 +350,19 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
   const categoryPaths = new Set(nodes.map((c) => c.path));
   const categoryHandles = new Set(nodes.map((c) => c.handle));
+  // Published campaign pages (issue 244) are link targets too.
+  const campaignSlugs = new Set(toCampaigns(storefront?.campaign_pages).map((c) => c.slug));
   const ctaHref = (b: object, categoryPath: string) => {
     const link = "link" in b && typeof b.link === "string" ? b.link : undefined;
     const ok =
       link &&
-      bannerLinkAllowed(link, categoryPaths, categoryHandles, contentPaths, (slug) =>
-        hasContentPage(slug as ContentSlug, locale),
+      bannerLinkAllowed(
+        link,
+        categoryPaths,
+        categoryHandles,
+        contentPaths,
+        (slug) => hasContentPage(slug as ContentSlug, locale),
+        campaignSlugs,
       );
     return href(ok ? link : categoryPath, locale);
   };

@@ -1,3 +1,5 @@
+import { campaignInSitemap } from "@technova/clients/campaign-pages";
+import { campaignPath, type Campaign } from "./catalog/campaigns.ts";
 import { comparisonIndexable, type Comparison } from "./catalog/comparisons.ts";
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
@@ -121,6 +123,33 @@ export function pageUrls(
  */
 export function dealsUrls(origin: string, locales: readonly Locale[], live: boolean): SitemapUrl[] {
   return live ? inEveryLocale(routes.deals, origin, locales) : [];
+}
+
+/**
+ * The offers hub (issue 243), in every locale, only while something runs (a live campaign or
+ * flash deal): empty, it is noindex.
+ */
+export function offersUrls(
+  origin: string,
+  locales: readonly Locale[],
+  live: boolean,
+): SitemapUrl[] {
+  return live ? inEveryLocale(routes.offers, origin, locales) : [];
+}
+
+/**
+ * Campaign pages (issue 244), in every locale, while live and for a while after the end
+ * (`campaignInSitemap`): an upcoming page is noindex; an ended one stays up but leaves the list.
+ */
+export function campaignUrls(
+  campaigns: readonly Pick<Campaign, "slug" | "startsAt" | "endsAt">[],
+  origin: string,
+  locales: readonly Locale[],
+  now: number,
+): SitemapUrl[] {
+  return campaigns
+    .filter((c) => campaignInSitemap(c, now))
+    .flatMap((c) => inEveryLocale(campaignPath(c.slug), origin, locales));
 }
 
 /**
