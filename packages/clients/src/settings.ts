@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { homeBannersSchema } from "./home-banners.ts";
+import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
+import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
 import {
@@ -435,6 +437,8 @@ export const SETTINGS_SCHEMAS = {
   seo: seoSettingsSchema,
   robots: robotsSettingsSchema,
   seo_templates: seoTemplatesSettingsSchema,
+  /** The CCTV Package Builder's rules (issue 566, Admin → Builder rules). */
+  builder: builderSettingsSchema,
   /** Home hero slides, side banners and promo banners (issue 1081); {} = client.json's. */
   home_banners: homeBannersSchema,
 } as const;
@@ -520,6 +524,9 @@ export function defaultSettings(client: Client): ShopSettings {
     robots: { blocked: [] },
     seo_templates: emptySeoTemplates(),
     home_banners: {},
+    // The spec's starting values; the owner confirms the real installation bands before the
+    // customer builder is switched on.
+    builder: structuredClone(DEFAULT_BUILDER_SETTINGS),
   };
 }
 
