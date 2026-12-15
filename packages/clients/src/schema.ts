@@ -211,6 +211,8 @@ export const clientSchema = z.strictObject({
           z.strictObject({
             category: z.string().regex(/^[a-z0-9-]+$/),
             title: l10nText,
+            /** One short line under the title on the colour tile (a true fact, no offer). */
+            subtitle: l10nText.optional(),
             icon: z.string().min(1).optional(),
           }),
         )

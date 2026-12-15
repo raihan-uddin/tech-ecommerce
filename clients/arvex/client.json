@@ -80,6 +80,10 @@
           "en": "Watch from your phone",
           "bn": "ফোন থেকেই দেখুন"
         },
+        "subtitle": {
+          "en": "Live view and alerts on your mobile",
+          "bn": "মোবাইলে লাইভ ভিউ ও অ্যালার্ট"
+        },
         "icon": "smartphone"
       },
       {
@@ -87,6 +91,10 @@
         "title": {
           "en": "Clear HD IP cameras",
           "bn": "পরিষ্কার HD আইপি ক্যামেরা"
+        },
+        "subtitle": {
+          "en": "Network cameras for home and shop",
+          "bn": "বাসা ও দোকানের নেটওয়ার্ক ক্যামেরা"
         },
         "icon": "camera"
       },
@@ -96,6 +104,7 @@
           "en": "Record every camera",
           "bn": "সব ক্যামেরার রেকর্ডিং"
         },
+        "subtitle": { "en": "NVR and DVR recorders", "bn": "NVR ও DVR রেকর্ডার" },
         "icon": "film"
       },
       {
@@ -104,6 +113,7 @@
           "en": "Single-cable PoE power",
           "bn": "এক ক্যাবলে PoE পাওয়ার"
         },
+        "subtitle": { "en": "Power and data in one cable", "bn": "এক ক্যাবলে পাওয়ার ও ডেটা" },
         "icon": "bolt"
       },
       {
@@ -111,6 +121,10 @@
         "title": {
           "en": "Door & office access",
           "bn": "দরজা ও অফিস অ্যাক্সেস"
+        },
+        "subtitle": {
+          "en": "Fingerprint, door access and intercom",
+          "bn": "ফিঙ্গারপ্রিন্ট, ডোর অ্যাক্সেস ও ইন্টারকম"
         },
         "icon": "door"
       }
