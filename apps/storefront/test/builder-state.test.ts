@@ -12,6 +12,7 @@ import {
   priceDifference,
   seenPrices,
   spotCounts,
+  togglePriority,
 } from "../src/lib/builder/state.ts";
 import { packageHref, placeTileTarget, readyPackage } from "../src/lib/builder/packages.ts";
 import { builderUrls } from "../src/lib/sitemap.ts";
@@ -186,5 +187,51 @@ describe("builder steps 4-7 and ready-made packages", () => {
     expect(placeTileTarget({}, "/cctv-camera", true)).toBe("/cctv-camera");
     expect(placeTileTarget({ package: "shop" }, null, false)).toBeNull();
     expect(placeTileTarget({ package: "shop" }, null, true)).toBe("/package-builder#package-shop");
+  });
+});
+
+describe("contract wishes (P-00 Q3, P-02 What matters most)", () => {
+  it("keeps own recorder, wishes and ordered priorities; drops odd ones", () => {
+    const base = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    expect(
+      parseState({
+        answers: {
+          ...base,
+          has_recorder: true,
+          recorder_channels: 8,
+          colour_at_night: true,
+          audio: true,
+          priorities: ["quality", "budget", "quality", "speed"],
+        },
+      }).answers,
+    ).toEqual({
+      ...base,
+      has_recorder: true,
+      recorder_channels: 8,
+      colour_at_night: true,
+      audio: true,
+      priorities: ["quality", "budget"],
+    });
+    expect(
+      parseState({
+        answers: {
+          ...base,
+          has_recorder: "yes",
+          recorder_channels: 8,
+          audio: 1,
+          priorities: "budget",
+        },
+      }).answers,
+    ).toEqual(base);
+    // Channels only count with an own recorder, and only real sizes.
+    expect(
+      parseState({ answers: { ...base, has_recorder: true, recorder_channels: 7 } }).answers,
+    ).toEqual({ ...base, has_recorder: true });
+  });
+
+  it("orders priorities by tap and takes one out on a second tap", () => {
+    expect(togglePriority([], "quality")).toEqual(["quality"]);
+    expect(togglePriority(["quality"], "budget")).toEqual(["quality", "budget"]);
+    expect(togglePriority(["quality", "budget"], "quality")).toEqual(["budget"]);
   });
 });

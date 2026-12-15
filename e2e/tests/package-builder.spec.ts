@@ -268,6 +268,45 @@ test.describe("on", () => {
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
 
+  test("Quick quote wishes: own recorder leaves it out; a wish no camera meets is said", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-lines")).toContainText("Network Video Recorder");
+    await page.getByRole("button", { name: "I already have a recorder" }).click();
+    await page.getByRole("button", { name: "8 channels" }).click();
+    await expect(summary.getByTestId("package-lines")).not.toContainText("Network Video Recorder");
+    await page.getByRole("button", { name: "Colour picture at night" }).click();
+    await expect(summary.locator('[data-check="preference"]')).toContainText("colour at night");
+    // The full builder opens with the same wishes.
+    await summary.getByRole("link", { name: "Customise in full builder" }).click();
+    await page.getByRole("button", { name: "Recorder", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "I already have a recorder" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "8 channels" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("What matters most: chips keep the order they were tapped in", async ({ page }) => {
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 3 })}`,
+    );
+    const field = page.getByTestId("priorities");
+    await field.getByRole("button", { name: /Best picture/ }).click();
+    await field.getByRole("button", { name: /Lowest price/ }).click();
+    await expect(field.getByRole("button", { name: /Best picture/ })).toContainText("1");
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("2");
+    await field.getByRole("button", { name: /Best picture/ }).click();
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("1");
+    await page.reload();
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
   test("বাংলা Quick quote at 360 px: Bangla, no sideways scroll, package sheet", async ({
     page,
   }) => {

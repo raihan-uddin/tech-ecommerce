@@ -48,6 +48,11 @@ interface Answers {
   recording?: string;
   target_days?: number;
   installation?: { choice?: string; outside_dhaka?: boolean };
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  colour_at_night?: boolean;
+  audio?: boolean;
+  priorities?: string[];
 }
 interface Picks {
   recorder?: { variant_id?: string };
@@ -108,16 +113,29 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       : total > 8
         ? NVR_16
         : NVR_8;
-  if (!incomplete) line("recorder", recorder, 1, !picks.recorder);
+  const own = answers.has_recorder === true;
+  if (!incomplete && !own) line("recorder", recorder, 1, !picks.recorder);
   const disk = fixtureOf(picks.disk?.variant_id, [DISK_1, DISK_2]) ?? DISK_1;
-  if (!incomplete) line("disk", disk, 1, !picks.disk);
+  if (!incomplete && !own) line("disk", disk, 1, !picks.disk);
   const system = answers.system ?? "ip";
   if (!incomplete && system !== "analog" && picks.poe_switch !== null) {
     line("poe_switch", POE, 1, !picks.poe_switch);
   }
   const self = answers.installation?.choice === "self";
   const targetDays = answers.target_days ?? 30;
-  if (!incomplete && recorder === NVR_8 && total > 8) {
+  // Wishes no fixture camera can answer (none has night colour data): a `preference` warning.
+  if (answers.colour_at_night) {
+    checks.push({
+      id: "preference",
+      level: "warn",
+      message: msg(
+        "No camera in stock says it shows colour at night, so we could not pick one for it.",
+        "স্টকে রাতে রঙিন ছবির তথ্যসহ কোনো ক্যামেরা নেই, তাই এ জন্য বেছে দেওয়া যায়নি।",
+      ),
+    });
+  }
+  // An own recorder (no recorder line) is not checked here.
+  if (!own && !incomplete && recorder === NVR_8 && total > 8) {
     checks.push({
       id: "recorder_channels",
       level: "block",
@@ -133,7 +151,7 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
         label: msg("Switch to the 16-port recorder", "16 পোর্টের রেকর্ডারে বদলান"),
       },
     });
-  } else if (!incomplete) {
+  } else if (!own && !incomplete) {
     checks.push({
       id: "recorder_channels",
       level: "ok",
@@ -180,27 +198,29 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
               ),
             },
           ],
-    storage: incomplete
-      ? null
-      : {
-          estimate: true,
-          gb_per_day: 40,
-          disk_tb: DISK_TB[disk],
-          days_continuous: diskDays(disk, total, "continuous"),
-          days_motion: diskDays(disk, total, "motion"),
-          target_days: targetDays,
-          disks: [DISK_1, DISK_2].map((i) => {
-            const days = diskDays(i, total, answers.recording);
-            return {
-              variant_id: part(i).id,
-              title: `${DISK_TB[i]} TB Surveillance Hard Disk`,
-              storage_tb: DISK_TB[i],
-              price: part(i).price,
-              days,
-              label: days < targetDays ? "too_small" : i === DISK_2 ? "recommended" : "just_enough",
-            };
-          }),
-        },
+    storage:
+      incomplete || own
+        ? null
+        : {
+            estimate: true,
+            gb_per_day: 40,
+            disk_tb: DISK_TB[disk],
+            days_continuous: diskDays(disk, total, "continuous"),
+            days_motion: diskDays(disk, total, "motion"),
+            target_days: targetDays,
+            disks: [DISK_1, DISK_2].map((i) => {
+              const days = diskDays(i, total, answers.recording);
+              return {
+                variant_id: part(i).id,
+                title: `${DISK_TB[i]} TB Surveillance Hard Disk`,
+                storage_tb: DISK_TB[i],
+                price: part(i).price,
+                days,
+                label:
+                  days < targetDays ? "too_small" : i === DISK_2 ? "recommended" : "just_enough",
+              };
+            }),
+          },
     installation: {
       mode: incomplete ? "survey" : self ? "self" : "band",
       amount: incomplete || self ? null : INSTALL_BAND,
@@ -327,13 +347,32 @@ export function handleBuilder(
       );
     }
     if (url.pathname === "/store/builder/cctv/quick-quote") {
+      // The exact split wins over the old count + mount form.
+      const split = body.indoor !== undefined || body.outdoor !== undefined;
       const n = Number(body.cameras);
       const mount = body.mount;
-      const indoor = mount === "outdoor" ? 0 : mount === "indoor" ? n : Math.ceil(n / 2);
+      const indoor = split
+        ? Number(body.indoor ?? 0)
+        : mount === "outdoor"
+          ? 0
+          : mount === "indoor"
+            ? n
+            : Math.ceil(n / 2);
+      const outdoor = split ? Number(body.outdoor ?? 0) : n - indoor;
+      const { place, has_recorder, recorder_channels, colour_at_night, audio, priorities } =
+        body as Answers;
       return json(
         res,
         200,
-        build({ place: String(body.place), cameras: { indoor, outdoor: n - indoor } }),
+        build({
+          place: String(place),
+          cameras: { indoor, outdoor },
+          has_recorder,
+          recorder_channels,
+          colour_at_night,
+          audio,
+          priorities,
+        }),
       );
     }
     json(res, 404, { type: "not_found", message: "not found" });
