@@ -1,0 +1,12 @@
+handle,reasons,note,draft
+ts-500,product_unclear,"What is the TS-500 intercom set? (brand/model unknown; possibly a Panasonic KX-TS500 phone)",yes
+uniview-cat-6-cable,unit_unclear,"Priced 7,100: how many metres is one unit (roll)?",yes
+safenet-cat-7-s-ftp-lszh-solid-cable-23awg,unit_unclear,"Priced 31,500: how many metres is one unit (roll)?",yes
+utp-cat-6-cable-per-metre,no_price,"No price on file: price per metre?",yes
+d-link-cable-cat-6-gray-network-cable-5-m,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
+ugreen-nw102-20164,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
+d-tech-3-m-cable,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
+1-m-utp-cat-6-patch-cable,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
+3-m-utp-cat-6-patch-cable,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
+hikvision-ds-1ln6uu-cca,duplicate,"Listed twice (28 and 29): keep one",no
+hikvision-ds-1ln6uu-cca-2,duplicate,"Listed twice (28 and 29): keep one",no

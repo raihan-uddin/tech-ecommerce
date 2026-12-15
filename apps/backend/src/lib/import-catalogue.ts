@@ -429,7 +429,8 @@ export async function importCatalogue(
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
 
   // 3b. Category facets (#759): link each configured (category, attribute) pair once. Existing
-  //     links are left as they are, so a re-run adds nothing and staff changes are kept.
+  //     links are left as they are, so a re-run adds nothing and staff changes are kept. A pair
+  //     staff took off a category (soft-deleted, issue 1125) counts as existing: never re-added.
   const facets = input.facets ?? [];
   if (facets.length) {
     const attrs = await attributes.listAttributes(
@@ -439,7 +440,7 @@ export async function importCatalogue(
     const attrId = new Map(attrs.map((a) => [a.key, a.id]));
     const linked = await attributes.listCategoryAttributes(
       { category_id: [...categoryId.values()].filter((id) => !id.startsWith("dry:")) },
-      { take: null },
+      { withDeleted: true, take: null },
     );
     const has = new Set(linked.map((l) => `${l.category_id}/${l.attribute_id}`));
     const newFacets = facets.filter((f) => {

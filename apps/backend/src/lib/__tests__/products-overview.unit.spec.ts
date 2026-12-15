@@ -35,6 +35,8 @@ describe("products overview flags (issue 306)", () => {
       missing_content: false,
       needs_photo: false,
       noindex: false,
+      needs_check: false,
+      possible_duplicates: false,
     });
     expect(overviewRow(product(), { stock_state: "low", low_stock_qty: 2 })).toMatchObject({
       stock_state: "low",
@@ -94,6 +96,8 @@ describe("products overview tabs and search", () => {
       missing_content: 1,
       needs_photo: 1,
       noindex: 1,
+      needs_check: 0,
+      possible_duplicates: 0,
     });
     expect(rows.filter((r) => inTab(r, "out_of_stock")).map((r) => r.id)).toEqual(["prod_2"]);
   });

@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { reasonLabel } from "../../lib/checks";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
@@ -22,7 +23,9 @@ type Tab =
   | "missing_seo"
   | "missing_content"
   | "needs_photo"
-  | "noindex";
+  | "noindex"
+  | "needs_check"
+  | "possible_duplicates";
 
 const TABS: { tab: Tab; label: Pair }[] = [
   { tab: "all", label: { en: "All", bn: "সব" } },
@@ -34,6 +37,8 @@ const TABS: { tab: Tab; label: Pair }[] = [
   { tab: "missing_content", label: { en: "No description", bn: "বিবরণ নেই" } },
   { tab: "needs_photo", label: { en: "Needs photo", bn: "ছবি দরকার" } },
   { tab: "noindex", label: { en: "Hidden from Google", bn: "Google থেকে লুকানো" } },
+  { tab: "needs_check", label: { en: "Needs check", bn: "যাচাই দরকার" } },
+  { tab: "possible_duplicates", label: { en: "Possible duplicates", bn: "সম্ভাব্য একই পণ্য" } },
 ];
 
 type Row = {
@@ -47,6 +52,8 @@ type Row = {
   missing_content: boolean;
   needs_photo: boolean;
   noindex: boolean;
+  check?: { reasons: string[]; note: string | null };
+  twins?: { id: string; title: string; handle: string }[];
   stock_state?: "in" | "low" | "out";
   low_stock_qty?: number;
 };
@@ -215,6 +222,34 @@ const ProductsOverviewPage = () => {
                       </Badge>
                     ))}
                   </div>
+                  {r.check && (
+                    <div className="mt-1 flex flex-col gap-y-1">
+                      <div className="flex flex-wrap gap-1">
+                        {r.check.reasons.map((code) => (
+                          <Badge key={code} size="2xsmall" color="red">
+                            {t(reasonLabel(code))}
+                          </Badge>
+                        ))}
+                      </div>
+                      {r.check.note && (
+                        <Text size="small" className="max-w-80 whitespace-normal text-ui-fg-subtle">
+                          {r.check.note}
+                        </Text>
+                      )}
+                    </div>
+                  )}
+                  {r.twins && (
+                    <div className="mt-1 flex flex-col gap-y-0.5">
+                      <Text size="small" className="text-ui-fg-subtle">
+                        {t({ en: "Same as:", bn: "একই পণ্য:" })}
+                      </Text>
+                      {r.twins.map((w) => (
+                        <Link key={w.id} to={`/products/${w.id}`} className={LINK}>
+                          {w.title}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                 </Table.Cell>
                 <Table.Cell>
                   <Badge size="2xsmall" color={r.status === "published" ? "green" : "grey"}>

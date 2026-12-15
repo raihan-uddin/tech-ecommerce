@@ -22,6 +22,7 @@ import {
   priceListItemList,
   priceListPicks,
   priceStats,
+  shortSpecs,
 } from "../../../../lib/catalog/price-list.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../../lib/data/facets.ts";
@@ -398,7 +399,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
             </thead>
             <tbody role="rowgroup">
               {listing.items.map((p, i) => {
-                const specs = p.specs.join(" · ");
+                const specs = shortSpecs(p.specs).join(" · ");
                 const status = p.stock ? stockLabel[p.stock] : "";
                 return (
                   <tr role="row" key={p.id} className={bodyRow}>

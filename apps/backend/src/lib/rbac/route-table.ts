@@ -244,6 +244,8 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
+  // The login page's shop name and logo: public before sign-in (PUBLIC_ADMIN_PATHS), any staff after.
+  { methods: ["GET"], path: "/admin/login-brand", need: SIGNED_IN },
   // Private file download link: the route checks fileNeed() for the requested id itself.
   { methods: ["GET"], path: "/admin/files/download", need: SIGNED_IN },
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },
@@ -331,6 +333,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
   { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
+  // An attribute's labels, unit and options (issue 1125): the shop's filter vocabulary.
+  { methods: ["POST"], path: "/admin/attributes/:id", need: key("catalogue.edit") },
   { methods: ["GET"], path: "/admin/products/:id/attributes", need: key("catalogue.view") },
   {
     methods: ["POST"],
@@ -365,6 +369,24 @@ export const ROUTE_TABLE: Rule[] = [
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
   { methods: ["POST"], path: "/admin/products/:id/details", need: productDetails },
+  // Staff-only data checks on products (never on the Store API). Setting the product to draft
+  // changes what the shop sells, so that needs `catalogue.edit`.
+  { methods: ["GET"], path: "/admin/product-checks", need: key("catalogue.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/check",
+    need: {
+      check: ({ body }) =>
+        body && typeof body === "object" && (body as { draft?: unknown }).draft === true
+          ? key("catalogue.edit")
+          : any("catalogue.edit_content", "catalogue.edit"),
+    },
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/check/resolve",
+    need: any("catalogue.edit_content", "catalogue.edit"),
+  },
   {
     methods: ["POST"],
     path: "/admin/categories/:id/content",

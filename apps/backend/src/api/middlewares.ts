@@ -9,6 +9,7 @@ import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
+import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { DismissBody } from "./admin/redirects/not-found/route";
 import { NotFoundBody } from "./store/not-found/route";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
@@ -16,6 +17,7 @@ import { ImportRedirectsBody } from "./admin/redirects/import/route";
 import { CreateRedirectBody } from "./admin/redirects/route";
 import { UpdateCategoryFacetBody } from "./admin/categories/[id]/attributes/route";
 import { SetProductAttributesBody } from "./admin/products/[id]/attributes/route";
+import { UpdateAttributeBody } from "./admin/attributes/[id]/route";
 import { SpecImportBody } from "./admin/spec-import/route";
 import { CreateStaffInviteBody } from "./admin/staff/invites/route";
 import { AssignRoleBody } from "./admin/users/[id]/role/route";
@@ -474,6 +476,16 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(CreateBrandBody)],
     },
     {
+      matcher: "/admin/products/:id/check",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(FlagBody)],
+    },
+    {
+      matcher: "/admin/products/:id/check/resolve",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ResolveBody)],
+    },
+    {
       matcher: "/admin/brands/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateBrandBody)],
@@ -534,6 +546,11 @@ export default defineMiddlewares({
       matcher: "/admin/categories/:id/attributes",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateCategoryFacetBody)],
+    },
+    {
+      matcher: "/admin/attributes/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateAttributeBody)],
     },
     // The product's brand (#299): POST /admin/products/:id {additional_data: {brand_id}}.
     {
