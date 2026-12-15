@@ -101,6 +101,13 @@ function withFlashPrice<P extends (typeof products)[number]>(p: P): P {
  */
 let campaignsNow: unknown[] = [];
 
+/**
+ * Test hook (campaigns.spec.ts): the public coupon codes (GET /store/offers/coupons, issue 243),
+ * as the backend lists them. POST /__mock/coupons with `{ coupons: [...] }`; an empty body goes
+ * back to none (the default).
+ */
+let couponsNow: unknown[] = [];
+
 const notFoundReports: unknown[] = [];
 
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
@@ -227,6 +234,17 @@ createServer((req, res) => {
           ...paymentMarks(gatewaysNow),
         },
       });
+    case "/store/offers/coupons":
+      return json(res, 200, { coupons: couponsNow });
+    case "/__mock/coupons": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        couponsNow = raw ? (JSON.parse(raw) as { coupons: unknown[] }).coupons : [];
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/campaigns": {
       let raw = "";
       req.on("data", (c) => (raw += c));

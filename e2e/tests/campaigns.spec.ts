@@ -67,13 +67,38 @@ async function revalidate(request: APIRequestContext) {
   expect(res.status()).toBe(200);
 }
 
-/** Sets the mock shop's campaigns and flash deal (none by default). */
+/** A public coupon as GET /store/offers/coupons sends it. */
+type Coupon = {
+  code: string;
+  type: "fixed" | "percentage";
+  value: number;
+  selected_products: boolean;
+  minimum: number | null;
+  ends_at: string | null;
+};
+const EID500: Coupon = {
+  code: "EID500",
+  type: "fixed",
+  value: 500,
+  selected_products: false,
+  minimum: 11000,
+  ends_at: null,
+};
+
+/** The header's "Offers & Deals" link (desktop top row) and the phone menu's row. */
+const headerOffers = (page: Page) =>
+  page.getByRole("banner").getByRole("link", { name: "Offers & Deals" });
+const drawerOffers = (page: Page) => page.locator('dialog a[href="/offers"]');
+
+/** Sets the mock shop's campaigns, flash deal and public coupons (none by default). */
 async function setShop(
   request: APIRequestContext,
   campaigns: Row[],
   deal: { ends_in: number; products: { id: string }[] } | null = null,
+  coupons: Coupon[] = [],
 ) {
   await request.post(`${MOCK}/__mock/campaigns`, campaigns.length ? { data: { campaigns } } : {});
+  await request.post(`${MOCK}/__mock/coupons`, coupons.length ? { data: { coupons } } : {});
   await request.post(`${MOCK}/__mock/flash-deal`, deal ? { data: deal } : {});
   await revalidate(request);
 }
@@ -158,6 +183,42 @@ test("nothing running: the hub says so, is noindex and out of the sitemap; an un
   expect(sitemap).not.toContain("/offers");
   expect(sitemap).not.toContain("/campaign/");
   expect((await request.get("/campaign/no-such-campaign")).status()).toBe(404);
+  // No coupon area at all, and no header link while nothing runs.
+  await expect(page.getByTestId("offers-coupons")).toHaveCount(0);
+  await page.goto("/");
+  await expect(headerOffers(page)).toHaveCount(0);
+  await expect(drawerOffers(page)).toHaveCount(0);
+});
+
+test("a public coupon alone: the hub lists it with Copy (copies and toasts), the header links to /offers", async ({
+  request,
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await setShop(request, [], null, [EID500]);
+  await page.goto("/");
+  await expect(headerOffers(page)).toBeVisible();
+  await expect(drawerOffers(page)).toHaveCount(1);
+
+  await headerOffers(page).click();
+  await expect(page).toHaveURL(/\/offers$/);
+  await expect(page.getByTestId("offers-empty")).toHaveCount(0);
+  await expect(page.getByTestId("offers-banner")).toHaveCount(0);
+  await expect(page.locator(NOINDEX)).toHaveCount(0);
+  const card = page.getByTestId("coupon-card");
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText("EID500");
+  await expect(card).toContainText("৳500 off · on orders of ৳11,000 or more");
+  await card.getByRole("button", { name: "Copy code EID500" }).click();
+  await expect(page.getByText("Code EID500 copied. Enter it in the cart.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("EID500");
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.goto("/bn/offers");
+  await expect(page.getByTestId("coupon-card")).toContainText("৳500 ছাড়");
+  const sitemap = await (await request.get("/sitemaps/pages.xml")).text();
+  expect(sitemap).toContain("/offers");
 });
 
 test("live campaign: hero with countdown, real products, Offer markup with priceValidUntil only on a sale price", async ({
@@ -221,6 +282,9 @@ test("the hub lists what runs: banner with countdown, offer cards, type tabs, ho
   await expect(panel.getByTestId("offer-card")).toHaveCount(2);
   await expect(page.getByText(ENDED.title.en)).toHaveCount(0);
   await expect(page.getByText(UPCOMING.title.en)).toHaveCount(0);
+  // No public coupon: no coupon area. A live campaign or deal shows the header link.
+  await expect(page.getByTestId("offers-coupons")).toHaveCount(0);
+  await expect(headerOffers(page)).toBeVisible();
 
   await page.getByRole("tab", { name: "Campaigns" }).click();
   await expect(page.getByRole("tabpanel").getByTestId("offer-card")).toHaveCount(1);
@@ -256,6 +320,8 @@ test("ended campaign keeps its URL: ended banner, no countdown, link to current 
   await ended.getByRole("link", { name: "See current offers" }).click();
   await expect(page).toHaveURL(/\/offers$/);
   await expect(page.getByTestId("offers-empty")).toBeVisible();
+  // An ended campaign is not running: no header link.
+  await expect(headerOffers(page)).toHaveCount(0);
 });
 
 test("upcoming campaign: noindex, says when it starts, no countdown, not in the sitemap", async ({
