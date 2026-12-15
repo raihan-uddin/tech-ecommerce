@@ -8,7 +8,7 @@ import { AddPackage } from "../../../components/builder/AddPackage.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
-import { quickPackage } from "../../../lib/builder/server.ts";
+import { sharedQuickPackage } from "../../../lib/builder/server.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -78,7 +78,7 @@ export default async function PackageBuilderHub({ params }: Props) {
     builderContact(locale),
     Promise.all(
       PACKAGES.map((p) =>
-        quickPackage(p.place, { indoor: p.indoor, outdoor: p.outdoor }).catch(
+        sharedQuickPackage(p.place, { indoor: p.indoor, outdoor: p.outdoor }).catch(
           (): BuildResult | null => null,
         ),
       ),
