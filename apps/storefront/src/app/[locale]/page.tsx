@@ -558,6 +558,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     carousel: {
       pause: t("heroPause"),
       play: t("heroPlay"),
+      choose: t("heroChoose"),
       goTo: (n: number, total: number) =>
         t("heroSlideOf", { n: formatNumber(n), total: formatNumber(total) }),
     },

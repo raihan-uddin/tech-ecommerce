@@ -176,6 +176,7 @@ export function Hero({
           labels.carousel && {
             pause: labels.carousel.pause,
             play: labels.carousel.play,
+            choose: labels.carousel.choose,
             slides: slides.map((_, i) => labels.carousel!.goTo(i + 1, slides.length)),
           }
         }

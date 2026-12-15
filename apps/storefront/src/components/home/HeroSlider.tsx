@@ -19,6 +19,8 @@ export interface SliderControls {
   play: string;
   /** One label per slide, "Slide 2 of 4" (plain strings: this is a client component). */
   slides: string[];
+  /** Name of the desktop tab list, unlike the carousel's own name ("Choose a slide"). */
+  choose: string;
 }
 
 /** How long each artwork slide shows before the next one (ms). */
@@ -39,7 +41,8 @@ const SWIPE_PX = 40;
  * and for good once the shopper presses Pause (WCAG 2.2.2). With "reduce motion" there is no
  * rotation and no animation. Desktop keeps the tab bar under the slide (the slide's words are
  * drawn in, so nothing may cover them) with Pause at its end; below lg, dots and Pause sit under
- * the slide and a swipe changes the slide. Slides off screen are `inert`.
+ * the slide and a swipe changes the slide. Slides off screen are `inert`; a
+ * change of slide by the shopper is announced in a status line.
  */
 export function HeroSlider({
   label,
@@ -65,34 +68,44 @@ export function HeroSlider({
   const many = slides.length > 1;
   const carousel = !!tabsBelow && many && !!controls;
 
-  // `stopped`: the shopper pressed Pause (until Play). `held`: pointer or focus inside, or the tab
-  // is hidden. `still`: reduce motion.
+  // `stopped`: the shopper pressed Pause (until Play). `hover`: a mouse over the slider. `keyboard`:
+  // keyboard focus inside (a tap or click does not count, or a tapped dot would hold rotation with
+  // no sign of it). `hidden`: the browser tab is in the background. `still`: reduce motion.
   const [stopped, setStopped] = useState(false);
-  const [held, setHeld] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [still, setStill] = useState(false);
+  // What a screen reader hears after the shopper changes the slide (never on rotation).
+  const [said, setSaid] = useState("");
   useEffect(() => {
     if (!carousel) return;
     const m = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => setStill(m.matches);
     sync();
     m.addEventListener("change", sync);
-    const vis = () => setHeld(document.visibilityState === "hidden");
+    const vis = () => setHidden(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", vis);
     return () => {
       m.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", vis);
     };
   }, [carousel]);
-  const playing = carousel && !stopped && !held && !still;
+  const playing = carousel && !stopped && !hover && !keyboard && !hidden && !still;
   useEffect(() => {
     if (!playing) return;
     const t = window.setTimeout(() => setActive((a) => (a + 1) % slides.length), ROTATE_MS);
     return () => window.clearTimeout(t);
   }, [playing, active, slides.length]);
 
-  const go = useCallback(
-    (to: number) => setActive(((to % slides.length) + slides.length) % slides.length),
-    [slides.length],
+  /** The shopper picks a slide (tab, dot, arrow key or swipe): show it and announce it. */
+  const pick = useCallback(
+    (to: number) => {
+      const n = ((to % slides.length) + slides.length) % slides.length;
+      setActive(n);
+      if (controls) setSaid(controls.slides[n] ?? "");
+    },
+    [slides.length, controls],
   );
 
   function onKey(e: KeyboardEvent) {
@@ -107,12 +120,14 @@ export function HeroSlider({
             : null;
     if (to === null) return;
     e.preventDefault();
-    setActive(to);
+    pick(to);
     refs.current[to]?.focus();
   }
 
-  // Swipe: touch and pen only (a mouse drag selects text as usual).
+  // Swipe: touch and pen only (a mouse drag selects text as usual). The click a touch browser may
+  // still send after a swipe is swallowed, so a swipe never also opens the slide's link.
   const start = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   function onDown(e: PointerEvent) {
     if (e.pointerType !== "mouse") start.current = { x: e.clientX, y: e.clientY };
   }
@@ -122,7 +137,8 @@ export function HeroSlider({
     if (!s) return;
     const dx = e.clientX - s.x;
     if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(e.clientY - s.y)) {
-      go(active + (dx < 0 ? 1 : -1));
+      swiped.current = true;
+      pick(active + (dx < 0 ? 1 : -1));
     }
   }
 
@@ -154,7 +170,7 @@ export function HeroSlider({
       aria-selected={i === active}
       aria-controls={`${id}-panel-${i}`}
       tabIndex={i === active ? 0 : -1}
-      onClick={() => setActive(i)}
+      onClick={() => pick(i)}
       className={cx(
         "min-w-0 flex-1 border-t-3 px-2 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
         i === active
@@ -168,17 +184,20 @@ export function HeroSlider({
 
   const hold = carousel
     ? {
+        role: "region",
         "aria-roledescription": "carousel",
         "aria-label": label,
         onPointerEnter: (e: PointerEvent) => {
-          if (e.pointerType === "mouse") setHeld(true);
+          if (e.pointerType === "mouse") setHover(true);
         },
         onPointerLeave: (e: PointerEvent) => {
-          if (e.pointerType === "mouse") setHeld(false);
+          if (e.pointerType === "mouse") setHover(false);
         },
-        onFocus: () => setHeld(true),
+        onFocus: (e: FocusEvent) => {
+          if ((e.target as Element).matches(":focus-visible")) setKeyboard(true);
+        },
         onBlur: (e: FocusEvent) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false);
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeyboard(false);
         },
       }
     : {};
@@ -188,6 +207,12 @@ export function HeroSlider({
       {carousel ? (
         <div
           className="touch-pan-y overflow-hidden"
+          onClickCapture={(e) => {
+            if (!swiped.current) return;
+            swiped.current = false;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onPointerDown={onDown}
           onPointerUp={onUp}
           onPointerCancel={() => {
@@ -196,8 +221,6 @@ export function HeroSlider({
         >
           <div
             data-carousel-track
-            // Announced politely only when the shopper changes the slide, not on rotation.
-            aria-live={playing ? "off" : "polite"}
             className="flex transition-transform duration-500 ease-out motion-reduce:transition-none"
             style={{ transform: `translateX(-${active * 100}%)` }}
           >
@@ -205,9 +228,9 @@ export function HeroSlider({
               <div
                 key={i}
                 id={`${id}-panel-${i}`}
-                role="group"
+                role="tabpanel"
                 aria-roledescription="slide"
-                aria-label={controls.slides[i]}
+                aria-labelledby={`${id}-tab-${i}`}
                 inert={i !== active}
                 className="w-full shrink-0"
               >
@@ -242,7 +265,7 @@ export function HeroSlider({
           <div className="flex h-13 bg-overlay max-lg:hidden">
             <div
               role="tablist"
-              aria-label={label}
+              aria-label={controls.choose}
               onKeyDown={onKey}
               className="flex min-w-0 flex-1"
             >
@@ -271,7 +294,7 @@ export function HeroSlider({
             <button
               key={i}
               type="button"
-              onClick={() => go(i)}
+              onClick={() => pick(i)}
               aria-label={controls.slides[i]}
               aria-current={i === active ? "true" : undefined}
               className="flex size-11 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
@@ -287,6 +310,11 @@ export function HeroSlider({
           ))}
           {pauseButton}
         </div>
+      ) : null}
+      {carousel ? (
+        <p role="status" className="sr-only">
+          {said}
+        </p>
       ) : null}
     </div>
   );

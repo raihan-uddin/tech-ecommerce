@@ -8,6 +8,7 @@ const controls = {
   pause: "Pause the slides",
   play: "Play the slides",
   slides: [1, 2, 3].map((n) => `Slide ${n} of 3`),
+  choose: "Choose a slide",
 };
 const slides = ["A", "B", "C"].map((s) => <a href={`/${s}`}>{s}</a>);
 const render = (props: Partial<Parameters<typeof HeroSlider>[0]> = {}) =>
@@ -18,7 +19,13 @@ const render = (props: Partial<Parameters<typeof HeroSlider>[0]> = {}) =>
 describe("hero carousel (artwork slides)", () => {
   it("is a labelled carousel whose slides are all in one track; only the first is live", () => {
     const html = render({ tabsBelow: true, controls });
-    expect(html).toContain('aria-roledescription="carousel"');
+    expect(html).toMatch(/role="region" aria-roledescription="carousel" aria-label="Hero slides"/);
+    // The tab list has its own name, and each slide is the tab panel of its tab.
+    expect(html).toContain('aria-label="Choose a slide"');
+    expect(
+      html.match(/role="tabpanel" aria-roledescription="slide" aria-labelledby=/g),
+    ).toHaveLength(3);
+    expect(html).toContain('role="status"');
     expect(html).toContain("data-carousel-track");
     expect(html).toContain("translateX(-0%)");
     expect(html.match(/aria-roledescription="slide"/g)).toHaveLength(3);
