@@ -10,7 +10,7 @@ import type {
 import { evaluate, options, quickPackage } from "../builder/server.ts";
 import { readyPackage } from "../builder/packages.ts";
 import { MAX_CAMERAS, parseState } from "../builder/state.ts";
-import { addLinesToCart, type BundleState } from "./cart.ts";
+import { addLinesToCart, type PackageState } from "./cart.ts";
 
 // CCTV Package Builder actions (issues 578, 582). The browser sends answers and picks only; the
 // Store API prices them. `seen_prices` (what the customer was shown) only adds `price_changed`
@@ -96,7 +96,7 @@ export async function addPackageToCart(
     | { kind: "quick"; req: QuickAnswers }
     | { kind: "full"; state: unknown }
     | { kind: "preset"; id: string },
-): Promise<BundleState> {
+): Promise<PackageState> {
   const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
   const got =
     source?.kind === "quick"

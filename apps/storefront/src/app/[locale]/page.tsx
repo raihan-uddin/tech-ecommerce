@@ -10,7 +10,11 @@ import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
 import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
 import { FlashDeals } from "../../components/home/FlashDeals.tsx";
-import type { HeroBanner, HeroSlide } from "../../components/home/HeroParts.tsx";
+import {
+  localisedImages,
+  type HeroBanner,
+  type HeroSlide,
+} from "../../components/home/HeroParts.tsx";
 import { PromoBanners, type PromoBanner } from "../../components/home/PromoBanners.tsx";
 import { ShopByNeed, ShopByPlace } from "../../components/home/ShopByGuided.tsx";
 import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
@@ -369,8 +373,10 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         priceNote: opt(s.priceNote),
         photo: pick?.photo,
         // The shop's banner photo (client.json, issue 848), shown instead of the product photo.
-        image: s.image,
-        imageMobile: s.imageMobile,
+        // Artwork (issue: banners with the words drawn in): the Bangla files on /bn when the
+        // shop has them, each falling back to its English one.
+        ...localisedImages(s, locale),
+        artwork: s.artwork,
         cta: { label: l10n(s.cta), href: ctaHref(s, c.path) },
         // Only to a page this client has (an info page without text has no route).
         secondary:
@@ -404,7 +410,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
             eyebrow: opt(b.eyebrow),
             title: l10n(b.title),
             photo: data?.hero.get(b.category)?.photo,
-            image: b.image,
+            image: localisedImages(b, locale).image,
+            artwork: b.artwork,
             art: <CategoryIcon name={c.icon} />,
             cta: { label: l10n(b.cta), href: ctaHref(b, c.path) },
           },

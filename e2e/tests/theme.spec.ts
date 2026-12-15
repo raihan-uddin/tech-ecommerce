@@ -192,7 +192,7 @@ const read = (path: string) =>
 const firstSlide = () =>
   (
     read(`clients/${process.env.CLIENT}/client.json`) as {
-      home: { heroSlides: { title: L10n; cta: L10n }[] };
+      home: { heroSlides: { title: L10n; cta: L10n; artwork?: boolean }[] };
     }
   ).home.heroSlides[0]!;
 const message = (locale: "en" | "bn", key: string) =>
@@ -243,7 +243,10 @@ test("hero B: the scene with the real search, shortcuts and the trust row", asyn
       await expect(hero.getByRole("heading", { level: 1 }), at).toHaveText(
         firstSlide().title[locale],
       );
-      await expect(hero.getByRole("link", { name: firstSlide().cta[locale] }), at).toBeVisible();
+      // An artwork slide is one link named by its title (the words are in the image); otherwise
+      // the slide's button.
+      const linkName = firstSlide().artwork ? firstSlide().title[locale] : firstSlide().cta[locale];
+      await expect(hero.getByRole("link", { name: linkName }).first(), at).toBeVisible();
       // Hero A's slide tabs are not in the page; the other slides are shortcut links.
       await expect(hero.getByRole("tab"), at).toHaveCount(0);
       await expect(
@@ -283,14 +286,26 @@ test("hero C: the story card with hero A's content and no Quick quote form", asy
       await expect(hero.getByRole("heading", { level: 1 }), at).toHaveText(
         firstSlide().title[locale],
       );
-      await expect(hero.getByRole("link", { name: firstSlide().cta[locale] }), at).toBeVisible();
+      // An artwork slide is one link named by its title (the words are in the image); otherwise
+      // the slide's button.
+      const linkName = firstSlide().artwork ? firstSlide().title[locale] : firstSlide().cta[locale];
+      await expect(hero.getByRole("link", { name: linkName }).first(), at).toBeVisible();
       await expect(hero.getByRole("tab"), at).toHaveCount(0);
       // The Quick quote needs the Package Builder: no place picker, stepper or form until then.
       await expect(hero.locator("form, input, select, button, [role=radio]"), at).toHaveCount(0);
-      // Hero A's side banners take the widget's column on desktop.
+      // Hero A's side banners take the widget's column on desktop: an h2 each, or for artwork
+      // banners (no heading: the words are in the image) a link named by the banner's title.
+      const shown = vp.name === "desktop" ? banners : [];
+      const artwork = banners.some((b) => b.artwork);
       await expect(hero.getByRole("heading", { level: 2 }), at).toHaveCount(
-        vp.name === "desktop" ? banners.length : 0,
+        artwork ? 0 : shown.length,
       );
+      if (artwork)
+        for (const b of shown)
+          await expect(
+            hero.getByRole("link", { name: b.title[locale] ?? b.title.en }),
+            at,
+          ).toBeVisible();
       expect([at, await axeViolations(page)]).toEqual([at, []]);
     }
   }

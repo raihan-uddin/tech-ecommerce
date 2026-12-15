@@ -73,6 +73,19 @@ test.describe("on", () => {
     expect(ld.some((s) => s.includes('"BreadcrumbList"'))).toBe(true);
     await expect(page).not.toHaveTitle(/^$/);
     await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+    // Canonical and hreflang on the shop's own origin (site URL), EN and বাংলা.
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/package-builder$/,
+    );
+    await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/bn\/package-builder$/,
+    );
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute(
+      "href",
+      /^https?:\/\/[^/]+\/package-builder$/,
+    );
     for (const place of ["home", "shop", "office"]) {
       await expect(page.getByTestId(`package-${place}`).getByTestId("package-price")).toContainText(
         "৳",
@@ -240,6 +253,19 @@ test.describe("on", () => {
       "true",
     );
     await noForbiddenText(page);
+  });
+
+  test("a package is all or nothing: one refused part, nothing added", async ({ page }) => {
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "warehouse", cameras: { indoor: 2, outdoor: 1 } }, picks: {}, step: 1 })}`,
+    );
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side).toHaveAttribute("data-status", "ok");
+    await side.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(side.getByText("Could not add the full package")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goto("/cart");
+    await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
 
   test("বাংলা Quick quote at 360 px: Bangla, no sideways scroll, package sheet", async ({

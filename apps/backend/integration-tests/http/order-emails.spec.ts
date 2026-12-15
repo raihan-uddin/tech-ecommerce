@@ -120,7 +120,12 @@ medusaIntegrationTestRunner({
         const customer = sent.find((s) => s.to === "shopper@example.test")!;
         expect(customer.subject).toBe(`অর্ডার #${order.display_id} গ্রহণ করা হয়েছে`);
         expect(customer.text).toContain("আমরা আপনাকে কল করব");
-        expect(customer.text).toContain("৳5,060"); // 5000 + 60 delivery inside Dhaka
+        // 5000 + the delivery fee inside Dhaka from the seeded client (placeOrder uses the first).
+        const [seeded] = loadAllClients() as unknown as {
+          seed: { delivery: { insideDhaka: number } };
+        }[];
+        const total = 5000 + seeded!.seed.delivery.insideDhaka;
+        expect(customer.text).toContain(`৳${total.toLocaleString("en-US")}`);
         expect(customer.sandbox).toBe(true);
         expect(sent.find((s) => s.to === "staff@example.test")!.subject).toContain("COD");
 

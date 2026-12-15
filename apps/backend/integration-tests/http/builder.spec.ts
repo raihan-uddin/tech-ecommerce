@@ -1,9 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { builderCatalogue, builderSettings, engine, engineInput } from "../../src/lib/builder";
 import { seedStore } from "../../src/lib/seed-store";
-import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
-import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
-import { seedBuilderCatalogue } from "../helpers/builder";
+import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 
 jest.setTimeout(180 * 1000);
@@ -89,12 +87,7 @@ medusaIntegrationTestRunner({
       });
 
       it("the theme's package_builder switch turns the Store API on, as it does the pages", async () => {
-        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
-        const [row] = await settings.listShopSettings({ key: "theme" });
-        const theme = (row?.value ?? {}) as { flags?: Record<string, boolean> };
-        const value = { ...theme, flags: { ...theme.flags, package_builder: true } };
-        if (row) await settings.updateShopSettings({ id: row.id, value });
-        else await settings.createShopSettings({ key: "theme", value });
+        await setPackageBuilderSwitch(getContainer(), true);
         const res = await api.post(
           "/store/builder/cctv/quick-quote",
           { place: "home", cameras: 2, mount: "indoor" },

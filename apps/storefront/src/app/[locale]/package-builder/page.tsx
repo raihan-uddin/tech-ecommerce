@@ -8,8 +8,8 @@ import { AddPackage } from "../../../components/builder/AddPackage.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
-import { quickPackage } from "../../../lib/builder/server.ts";
 import { READY_PACKAGES } from "../../../lib/builder/packages.ts";
+import { sharedQuickPackage } from "../../../lib/builder/server.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -68,7 +68,9 @@ export default async function PackageBuilderHub({ params }: Props) {
     builderContact(locale),
     Promise.all(
       READY_PACKAGES.map((p) =>
-        quickPackage(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
+        sharedQuickPackage(p.answers.place, p.answers.cameras).catch(
+          (): BuildResult | null => null,
+        ),
       ),
     ),
   ]);

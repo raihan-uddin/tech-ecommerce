@@ -1396,7 +1396,7 @@
     "surveyNote": "More than 64 cameras or several buildings? It becomes a project: talk to an engineer.",
     "quoteTitle": "Your instant quote",
     "withinBudget": "Within your budget",
-    "overBudget": "Above your budget: these are already the lowest-priced parts in stock for this many cameras.",
+    "overBudget": "Above your budget",
     "customiseFull": "Customise in full builder",
     "builderTitle": "CCTV Package Builder",
     "contextLine": "{place} · {count, plural, one {{n} camera} other {{n} cameras}} · answers saved automatically",
@@ -1517,6 +1517,7 @@
     "deliveryAtCheckout": "Calculated at checkout",
     "addAll": "Add all to cart",
     "surveyFirst": "Book a site survey first",
-    "pkgHighlight": "About {days} days of 24/7 recording (estimate)"
+    "pkgHighlight": "About {days} days of 24/7 recording (estimate)",
+    "addPartial": "Could not add the full package: one of its parts can't be ordered right now. Nothing was added."
   }
 }
