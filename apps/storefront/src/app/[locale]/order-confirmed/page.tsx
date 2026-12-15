@@ -7,6 +7,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 import { currentCustomer } from "../../../lib/account.ts";
 import { storedAddressText } from "../../../lib/addresses.ts";
+import { areaName } from "../../../lib/area-names.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { addressLine, getBusinessSettings, type Weekday } from "../../../lib/data/settings.ts";
 import { getPlacedOrder, onlinePayment } from "../../../lib/order.ts";
@@ -83,7 +84,7 @@ export default async function OrderConfirmedPage({ params }: Props) {
   const showroom = settings ? addressLine(settings, locale) : undefined;
   const hours = settings?.opening_hours ?? [];
   const hotline = settings?.hotline;
-  const address = a ? storedAddressText(a, locale) : "";
+  const address = a ? storedAddressText(a, locale, areaName) : "";
   // Just placed: nothing is shipped, ready or delivered yet.
   const steps = timeline(
     {

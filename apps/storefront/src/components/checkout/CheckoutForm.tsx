@@ -54,6 +54,7 @@ import { routes } from "../../lib/routes.ts";
 import { CartThumb } from "../cart/CartThumb.tsx";
 import { cartParams } from "../../lib/analytics.ts";
 import { track } from "../analytics/track.ts";
+import { useAreas } from "./useAreas.ts";
 
 export interface CheckoutFormProps {
   locale: "en" | "bn";
@@ -206,6 +207,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
     }
   }, [method]);
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
+  const areas = useAreas(p.locale);
   /**
    * M08 (#914): signed-in shoppers with a default saved address start collapsed on phones, and
    * so does anyone back from a refused payment, whose details the cart already holds.
@@ -308,6 +310,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           areaNotListed: t("areaNotListed"),
         }}
         linePlaceholder={t("linePlaceholder")}
+        {...(areas ? { areas } : {})}
         tabletDense
         {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
         errors={{
@@ -489,7 +492,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
               <span className="text-caption text-fg-secondary">
                 {[
                   saved.address.line,
-                  saved.address.area,
+                  areas?.(saved.address.district).find((o) => o.value === saved.address.area)
+                    ?.label ?? saved.address.area,
                   findPlace(saved.address.division, saved.address.district)?.district[p.locale],
                 ]
                   .filter(Boolean)

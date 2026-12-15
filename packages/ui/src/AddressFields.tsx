@@ -67,16 +67,9 @@ export function AddressFields({
   onChange,
 }: AddressFieldsProps) {
   const [v, setV] = useState<AddressValue>(defaultValue);
-  // Free text instead of the area list: chosen with "My area isn't listed", or a saved area
-  // that is not on the list. A new district goes back to the list.
-  const [typedArea, setTypedArea] = useState(() => {
-    const listed = defaultValue.district ? areas?.(defaultValue.district) : undefined;
-    return !!(
-      defaultValue.area &&
-      listed?.length &&
-      !listed.some((o) => o.value === defaultValue.area)
-    );
-  });
+  // Free text instead of the area list once "My area isn't listed" is chosen. A new district goes
+  // back to the list.
+  const [typedArea, setTypedArea] = useState(false);
   const [focusArea, setFocusArea] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -104,15 +97,8 @@ export function AddressFields({
     const district = districtsOf(division).some((d) => d.id === districtRaw) ? districtRaw : "";
     const areaRaw = read("area");
     const sameDistrict = district === (defaultValue.district ?? "");
-    const listed = district && sameDistrict ? areas?.(district) : undefined;
-    const area =
-      !district || !sameDistrict
-        ? ""
-        : listed && listed.length && !typedArea
-          ? listed.some((o) => o.value === areaRaw)
-            ? areaRaw
-            : ""
-          : areaRaw;
+    // An area that is not on the district's list stays as typed (shown as free text).
+    const area = !district || !sameDistrict ? "" : areaRaw;
     const line = read("line");
     const next = { division, district, area, line };
     const prev = {
@@ -139,7 +125,11 @@ export function AddressFields({
     setV(next);
     onChange?.(next);
   };
-  const areaOptions = v.district && !typedArea ? areas?.(v.district) : undefined;
+  const listed = v.district && !typedArea ? areas?.(v.district) : undefined;
+  // An area typed before (a saved address, or before the list loaded) that is not on the list
+  // stays as typed, in the text field.
+  const areaOptions =
+    listed?.length && (!v.area || listed.some((o) => o.value === v.area)) ? listed : undefined;
   return (
     <div ref={rootRef} className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <Select

@@ -233,6 +233,19 @@ describe("AddressFields", () => {
     await user.selectOptions(screen.getByLabelText(/District/), "gazipur");
     expect(screen.getByLabelText(/Upazila/).tagName).toBe("SELECT");
   });
+  it("keeps a saved area that is not on the list as typed", () => {
+    render(
+      <AddressFields
+        locale="en"
+        labels={labels}
+        defaultValue={{ division: "dhaka", district: "gazipur", area: "Board Bazar", line: "x" }}
+        areas={() => [{ value: "Tongi", label: "Tongi" }]}
+      />,
+    );
+    const area = screen.getByLabelText(/Upazila/);
+    expect(area.tagName).toBe("INPUT");
+    expect(area).toHaveValue("Board Bazar");
+  });
   it("shows Bangla place names", () => {
     render(<AddressFields locale="bn" labels={{ ...labels, division: "বিভাগ" }} />);
     expect(screen.getByRole("option", { name: "চট্টগ্রাম" })).toBeInTheDocument();

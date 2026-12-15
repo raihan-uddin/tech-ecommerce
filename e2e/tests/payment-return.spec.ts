@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, axeViolations } from "./helpers.ts";
+import { addFromProductPage, axeViolations, typeArea } from "./helpers.ts";
 
 // Where a payment gateway sends the shopper back to (issues 210 and 512), on the mock Store API,
 // which like every installation has no online gateway switched on. The page must never place an
@@ -141,7 +141,7 @@ async function toGateway(page: Page, isMobile: boolean, provider: Provider = "ss
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await page.getByLabel("Division").selectOption("dhaka");
   await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
 
   // Cash on delivery stays the default; the gateway is a second choice.
@@ -374,7 +374,7 @@ test("paid but not confirmed, then ordering again another way: the paid order, n
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await page.getByLabel("Division").selectOption("dhaka");
   await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
   await expect(page.getByRole("radio", { name: /Cash on Delivery/ })).toBeChecked();
   await page.getByLabel(/I agree to the/).check();
@@ -417,7 +417,7 @@ test("ordering again while the first payment is being confirmed waits for it, no
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await page.getByLabel("Division").selectOption("dhaka");
   await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
   await page.getByLabel(/I agree to the/).check();
   await page.getByRole("button", { name: "Place Order" }).click();

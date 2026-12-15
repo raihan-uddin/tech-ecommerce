@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { addFromProductPage, typeArea } from "./helpers.ts";
 
 // The customer's online-payment fee (issues 494 and 512) on the mock Store API (E2E_MOCK=1):
 // Admin → Payments sets a percent per online method; the checkout summary shows a "Payment fee"
@@ -69,7 +69,7 @@ async function checkoutWithFee(page: Page, isMobile: boolean, provider: Provider
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await page.getByLabel("Division").selectOption("dhaka");
   await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
   return cartId;
 }

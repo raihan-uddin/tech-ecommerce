@@ -139,6 +139,13 @@ export function toSavedAddress(a: SavedAddressSource): SavedAddress {
   };
 }
 
+/** Shows a stored upazila / thana (English) in the page's language: `areaName` in area-names.ts. */
+type AreaName = (
+  districtEn: string | null | undefined,
+  area: string,
+  locale: "en" | "bn",
+) => string;
+
 /**
  * A stored order or address-book address as one line. District and division are stored in
  * English (`city`, `province`); known ones are shown in the page's language, as the checkout
@@ -147,12 +154,14 @@ export function toSavedAddress(a: SavedAddressSource): SavedAddress {
 export function storedAddressText(
   a: Pick<SavedAddressSource, "address_1" | "address_2" | "city" | "province">,
   locale: "en" | "bn",
+  /** The area in the page's language (`area-names.ts`, server only); as stored without it. */
+  area: AreaName = (_, stored) => stored,
 ): string {
   const division = BD_DIVISIONS.find((d) => d.en === a.province);
   const district = BD_DIVISIONS.flatMap((d) => d.districts).find((d) => d.en === a.city);
   const parts = [
     a.address_1,
-    a.address_2,
+    a.address_2 ? area(a.city, a.address_2, locale) : a.address_2,
     district ? district[locale] : a.city,
     division ? division[locale] : a.province,
   ];
@@ -161,10 +170,14 @@ export function storedAddressText(
 }
 
 /** "House 12, Road 4, Mirpur, Dhaka" with place names in the page's language. */
-export function addressText(a: SavedAddress, locale: "en" | "bn"): string {
+export function addressText(
+  a: SavedAddress,
+  locale: "en" | "bn",
+  area: AreaName = (_, stored) => stored,
+): string {
   const place = a.division && a.district ? findPlace(a.division, a.district) : null;
   const parts = place
-    ? [a.line, a.area, place.district[locale], place.division[locale]]
+    ? [a.line, area(a.city, a.area, locale), place.district[locale], place.division[locale]]
     : [a.line, a.area, a.city, a.province];
   // Dhaka is both a district and a division: say it once.
   return [...new Set(parts)].filter(Boolean).join(", ");

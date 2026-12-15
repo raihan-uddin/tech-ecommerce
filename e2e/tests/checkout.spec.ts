@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, holdScripts, newCustomer, signIn } from "./helpers.ts";
+import { addFromProductPage, holdScripts, newCustomer, signIn, typeArea } from "./helpers.ts";
 
 // Checkout + confirmation (#204-#209, #233) on the mock Store API (E2E_MOCK=1): delivery inside
 // Dhaka, outside Dhaka and store pickup, EN and BN, desktop and mobile. Product: i=2 Hikvision
@@ -41,7 +41,7 @@ async function address(page: Page, district: string, division = "dhaka") {
   const districtField = page.getByLabel("District");
   await expect(districtField).toBeEnabled();
   await districtField.selectOption(district);
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
 }
 
@@ -155,9 +155,12 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   await expect(area).toBeEnabled();
   await expect(page.getByText("Choose a district first")).toHaveCount(0);
   await expect(summary.getByText("৳60", { exact: true })).toBeVisible();
+  // The district's upazilas and city thanas are a list (issue 1285).
+  await expect(area).toHaveJSProperty("tagName", "SELECT");
+  await expect(area.locator("option", { hasText: "Mirpur Model" })).toHaveCount(1);
   await page.getByLabel("District").selectOption("gazipur");
   await expect(summary.getByText("৳120", { exact: true })).toBeVisible();
-  await area.fill("Tongi");
+  await area.selectOption({ label: "Kaliakair" });
   await page.getByLabel("Full address").fill("House 12, Road 4");
 
   // Store Pickup: the address folds away and the card stays where it was on screen.
@@ -175,7 +178,7 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   // Back to Home delivery: what was typed is still there, and so is its fee.
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await expect(page.getByLabel("District")).toHaveValue("gazipur");
-  await expect(area).toHaveValue("Tongi");
+  await expect(area).toHaveValue("Kaliakair");
   await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4");
   await expect(summary.getByText("৳120", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -202,6 +205,37 @@ test("issue 1283: the mobile number takes digits only and is checked when left",
   await expect(phone).toHaveValue("01712345678");
   await expect(page.getByText("Please enter a valid 11-digit mobile number")).toHaveCount(0);
   await expect(phone).not.toHaveAttribute("aria-invalid");
+});
+
+test("/bn upazila list: Barguna's six in Bangla, not-listed is free text, the order names it", async ({
+  page,
+  isMobile,
+}) => {
+  const phone = newPhone();
+  await toCheckout(page, isMobile, "/bn");
+  await contact(page, phone, { name: "পুরো নাম", phone: "মোবাইল নম্বর" });
+  await page.getByLabel("বিভাগ", { exact: true }).selectOption("barishal");
+  await page.getByLabel("জেলা", { exact: true }).selectOption("barguna");
+  const area = page.getByLabel("উপজেলা / থানা");
+  await expect(area).toHaveJSProperty("tagName", "SELECT");
+  // "Select", the six upazilas, then "My area isn't listed".
+  await expect(area.locator("option")).toHaveCount(8);
+  await expect(area.locator("option").last()).toHaveText("আমার এলাকা তালিকায় নেই");
+  await area.selectOption({ label: "আমার এলাকা তালিকায় নেই" });
+  await expect(area).toHaveJSProperty("tagName", "INPUT");
+  await expect(area).toBeFocused();
+  // A new district brings the list back; this order picks from it.
+  await page.getByLabel("জেলা", { exact: true }).selectOption("barishal");
+  await page.getByLabel("জেলা", { exact: true }).selectOption("barguna");
+  await area.selectOption({ label: "আমতলী" });
+  await page.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12");
+  await page.getByLabel(/মেনে নিচ্ছি/).check();
+  await page.getByRole("button", { name: "অর্ডার করুন" }).click();
+  await expect(page).toHaveURL(/\/bn\/order-confirmed$/);
+  await expect(page.locator("main")).toContainText("বাড়ি 12, আমতলী, বরগুনা, বরিশাল");
+  // Stored in English, like the district, for staff and couriers.
+  const orders = (await ordersFor(page, phone)) as { shipping_address?: { address_2?: string } }[];
+  expect(orders[0]!.shipping_address?.address_2).toBe("Amtali");
 });
 
 test("issue 1283: a name of digits only is questioned when left", async ({ page, isMobile }) => {
@@ -558,7 +592,7 @@ test("/bn checkout: Bangla UI, confirmation in Bangla, order locale bn", async (
   await page.getByRole("radio", { name: /হোম ডেলিভারি/ }).check();
   await page.getByLabel("বিভাগ", { exact: true }).selectOption("dhaka");
   await page.getByLabel("জেলা", { exact: true }).selectOption("dhaka");
-  await page.getByLabel("উপজেলা / থানা").fill("মিরপুর");
+  await typeArea(page, "উপজেলা / থানা", "মিরপুর");
   await page.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12, রোড 4");
   await expect(page.getByRole("radio", { name: /ক্যাশ অন ডেলিভারি/ })).toBeChecked();
   await page.getByLabel(/মেনে নিচ্ছি/).check();
@@ -704,7 +738,7 @@ for (const locale of [
       await expect(district.locator("option[value='coxs-bazar']")).toHaveCount(1);
       await expect(district.locator("option[value='gazipur']")).toHaveCount(0);
       await district.selectOption("coxs-bazar");
-      await page.getByLabel(locale.area).fill(locale.areaValue);
+      await typeArea(page, locale.area, locale.areaValue);
       await page.getByLabel(locale.line).fill(locale.lineValue);
       await page.getByLabel(locale.terms).check();
       const placed = page.waitForResponse((res) => {
