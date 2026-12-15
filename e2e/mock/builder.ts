@@ -3,6 +3,7 @@
 // fixture products the cart mock sells, so the pages and their cart add can be tested.
 // - cameras: prod_2 indoors, prod_3 outdoors; recorder: prod_31 (8 ports) up to 8 cameras, else
 //   prod_30 (16 ports). A recorder pick that is too small gives a blocking check with its fix.
+// - place "warehouse": an `ok` package with one sold-out camera, so the cart refuses that line.
 // - place "other": `incomplete` (no camera in stock), with Request product / Ask an engineer.
 // - `seen_prices` that differ from today's give a `price_changed` warning.
 // - Always a `margin` warning, which the storefront must never show.
@@ -27,6 +28,8 @@ const CAM_IN = 2;
 const CAM_OUT = 3;
 const NVR_8 = 31;
 const NVR_16 = 30;
+/** Out of stock in the cart mock (prod_0). */
+const SOLD_OUT = 0;
 const INSTALL_BAND = 2500;
 
 interface Answers {
@@ -64,6 +67,8 @@ function build(
   if (!incomplete) {
     if (indoor) line("camera", CAM_IN, indoor, false);
     if (outdoor) line("camera", CAM_OUT, outdoor, false);
+    // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
+    if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
   } else {
     checks.push({
       id: "missing_part",
