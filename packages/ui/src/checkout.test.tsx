@@ -9,6 +9,7 @@ import {
   PaymentFailedCard,
   PaymentMethodGroup,
   PhoneInput,
+  filterPhoneChars,
   RadioCardGroup,
   OrderSummary,
 } from "./checkout.tsx";
@@ -70,6 +71,90 @@ describe("PhoneInput", () => {
   });
 });
 
+describe("PhoneInput typing and blur (issue 1283)", () => {
+  const invalid = "Please enter a valid 11-digit mobile number";
+  const setup = () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <PhoneInput
+          label="Mobile number"
+          name="phone"
+          invalidMessage={invalid}
+          helper="11 digits"
+        />
+        <button type="button">next</button>
+      </>,
+    );
+    return { user, input: screen.getByLabelText("Mobile number") as HTMLInputElement };
+  };
+
+  it("drops letters as typed and keeps digits, Bangla digits, +, spaces and dashes", async () => {
+    const { user, input } = setup();
+    await user.type(input, "sss");
+    expect(input.value).toBe("");
+    await user.type(input, "+880 17a1-2b");
+    expect(input.value).toBe("+880 171-2");
+    expect(filterPhoneChars("০১৭x১২")).toBe("০১৭১২");
+  });
+
+  it("filters a paste the same way", async () => {
+    const { user, input } = setup();
+    input.focus();
+    await user.paste("call 01712-345678 now");
+    expect(input.value).toBe(" 01712-345678 ");
+  });
+
+  it("normalises +880 and Bangla digits on blur", async () => {
+    const { user, input } = setup();
+    await user.type(input, "+880 1712-345678");
+    await user.click(screen.getByRole("button"));
+    expect(input.value).toBe("01712345678");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    await user.clear(input);
+    await user.type(input, "০১৭১২৩৪৫৬৭৮");
+    await user.click(screen.getByRole("button"));
+    expect(input.value).toBe("01712345678");
+  });
+
+  it("shows the message for a 10-digit number on blur and clears it once valid", async () => {
+    const { user, input } = setup();
+    await user.type(input, "0160000000");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button"));
+    expect(screen.getByRole("alert")).toHaveTextContent(invalid);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input.getAttribute("aria-describedby")).toContain(screen.getByRole("alert").id);
+    await user.type(input, "1");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("says nothing on blur when empty", async () => {
+    const { user, input } = setup();
+    input.focus();
+    await user.click(screen.getByRole("button"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("RadioCardGroup panel", () => {
+  it("renders an option's panel under its card, outside the label", () => {
+    render(
+      <RadioCardGroup
+        legend="Delivery"
+        name="method"
+        options={[
+          { value: "delivery", title: "Home delivery", panel: <input aria-label="Line" /> },
+          { value: "pickup", title: "Store pickup" },
+        ]}
+      />,
+    );
+    expect(screen.getByLabelText("Line").closest("label")).toBeNull();
+    expect(screen.getByLabelText(/Home delivery/)).toHaveAttribute("value", "delivery");
+  });
+});
+
 const labels = {
   division: "Division",
   district: "District",
@@ -104,6 +189,49 @@ describe("AddressFields", () => {
     await user.selectOptions(district, "sylhet");
     expect(screen.getByLabelText(/Upazila/).tagName).toBe("INPUT");
     expect(await axeViolations(container)).toEqual([]);
+  });
+  it("keeps the area disabled with a hint until a district is chosen", async () => {
+    const user = userEvent.setup();
+    render(
+      <AddressFields locale="en" labels={{ ...labels, areaHint: "Choose a district first" }} />,
+    );
+    const area = screen.getByLabelText(/Upazila/);
+    expect(area).toBeDisabled();
+    expect(area).toHaveAccessibleDescription("Choose a district first");
+    await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
+    await user.selectOptions(screen.getByLabelText(/District/), "gazipur");
+    expect(screen.getByLabelText(/Upazila/)).toBeEnabled();
+    expect(screen.queryByText("Choose a district first")).toBeNull();
+  });
+  it('switches the area list to free text with "My area isn\'t listed"', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <AddressFields
+        locale="en"
+        labels={{ ...labels, areaNotListed: "My area isn't listed" }}
+        onChange={onChange}
+        areas={(d) => (d === "gazipur" ? [{ value: "tongi", label: "Tongi" }] : undefined)}
+      />,
+    );
+    await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
+    await user.selectOptions(screen.getByLabelText(/District/), "gazipur");
+    const list = screen.getByLabelText(/Upazila/);
+    expect(list.tagName).toBe("SELECT");
+    expect(within(list).getAllByRole("option").at(-1)).toHaveTextContent("My area isn't listed");
+    await user.selectOptions(list, "My area isn't listed");
+    const text = screen.getByLabelText(/Upazila/);
+    expect(text.tagName).toBe("INPUT");
+    expect(text).toHaveFocus();
+    await user.type(text, "Board Bazar");
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ district: "gazipur", area: "Board Bazar" }),
+    );
+    // A new district goes back to its list.
+    await user.selectOptions(screen.getByLabelText(/District/), "dhaka");
+    expect(screen.getByLabelText(/Upazila/).tagName).toBe("INPUT");
+    await user.selectOptions(screen.getByLabelText(/District/), "gazipur");
+    expect(screen.getByLabelText(/Upazila/).tagName).toBe("SELECT");
   });
   it("shows Bangla place names", () => {
     render(<AddressFields locale="bn" labels={{ ...labels, division: "বিভাগ" }} />);
