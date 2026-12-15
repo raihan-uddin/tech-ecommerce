@@ -1,4 +1,4 @@
-import { ButtonLink, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
+import { ButtonLink, formatNumber, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
 import type { Metadata } from "next";
 import type { GaList } from "../../lib/analytics.ts";
 import type { Locale } from "next-intl";
@@ -72,12 +72,19 @@ import {
   pickL10n,
   type Weekday,
 } from "../../lib/data/settings.ts";
-import { extractAboutSummary, HOME_FAQ_LIMIT, topBrandsForHome } from "../../lib/home-sections.ts";
+import {
+  extractAboutSummary,
+  HOME_FAQ_LIMIT,
+  shopByNeedTiles,
+  topBrandsForHome,
+} from "../../lib/home-sections.ts";
 import { brandPath, routes } from "../../lib/routes.ts";
 import { lowestPrices } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
+import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
+import { readyPackagesPriced } from "../../lib/builder/server.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -201,7 +208,7 @@ async function categoryPicks(
       (c) => c.handle,
     ),
     ...home.promoBanners.map((b) => b.category),
-    ...site.shopByNeed.map((n) => n.category),
+    ...home.shopByNeed.map((n) => n.category),
   ]);
   const picks = await Promise.all(
     categories
@@ -255,8 +262,9 @@ async function loadContentPlaceholders(locale: Locale) {
 /**
  * The banners on the home page now: those saved in admin → Home banners (issue 1081) where the
  * setting holds that list and they are switched on and in their dates, else client.json `home`.
+ * Also the Shop by need tiles (admin → Shop by need, issue 1271, else client.json).
  */
-function homeBanners(setting: unknown) {
+function homeBanners(setting: unknown, needSetting: unknown) {
   const home = effectiveHomeBanners(
     setting,
     {
@@ -267,7 +275,7 @@ function homeBanners(setting: unknown) {
     Date.now(),
   );
   if (!home.valid) console.error("home_banners setting is invalid: client.json banners used");
-  return home;
+  return { ...home, shopByNeed: shopByNeedTiles(needSetting, site.shopByNeed) };
 }
 type HomeBanners = ReturnType<typeof homeBanners>;
 
@@ -319,7 +327,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   setRequestLocale(locale);
   // The banners decide which categories' photos and prices to load, so `load` follows them.
   const storefrontRead = getStorefrontSettings().catch(uncached);
-  const home = storefrontRead.then((s) => homeBanners(s?.home_banners));
+  const home = storefrontRead.then((s) => homeBanners(s?.home_banners, s?.shop_by_need));
   const [t, tProduct, tFooter, tDays, data, settings, storefront, homeLists, placeholders, deal] =
     await Promise.all([
       getTranslations({ locale, namespace: "home" }),
@@ -503,27 +511,37 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   });
   // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
   // exists in this catalogue render (never a dead link).
+  // A tile that names a ready-made package opens it on the builder hub while the builder is on.
+  const builderOn = siteTheme(storefront?.theme).flags.package_builder;
+  // A "factory" tile opens the survey card only while the hub shows it (surveys not off). The
+  // ready-made prices are shared and cached, so this asks the builder at most once a minute.
+  const factoryShown =
+    builderOn && site.shopByPlace.some((p) => p.package === "factory")
+      ? surveyOffered(await readyPackagesPriced().catch(() => [])) !== null
+      : false;
   const placeTiles = site.shopByPlace.flatMap((p) => {
     const c = node(p.category);
-    return c
+    const target = placeTileTarget(p, c?.path ?? null, builderOn, factoryShown);
+    return target
       ? [
           {
             id: `${p.category}-${p.title.en}`,
             title: l10n(p.title),
             subtitle: opt(p.subtitle),
-            href: href(c.path, locale),
-            icon: <CategoryIcon name={p.icon ?? c.icon} />,
+            href: href(target, locale),
+            icon: <CategoryIcon name={p.icon ?? c?.icon} />,
           },
         ]
       : [];
   });
-  const needTiles = site.shopByNeed.flatMap((n) => {
+  const needTiles = homeLists.shopByNeed.flatMap((n) => {
     const c = node(n.category);
     return c
       ? [
           {
             id: `${n.category}-${n.title.en}`,
             title: l10n(n.title),
+            subtitle: n.subtitle ? l10n(n.subtitle) : undefined,
             href: href(c.path, locale),
             photo: data?.hero.get(n.category)?.photo ?? null,
             art: <CategoryIcon name={n.icon ?? c.icon} />,
@@ -555,6 +573,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     starting: (price: string) => t("heroStarting", { price }),
     from: (price: string, note?: string) =>
       note ? t("heroFromNote", { price, note }) : t("heroFrom", { price }),
+    carousel: {
+      pause: t("heroPause"),
+      play: t("heroPlay"),
+      choose: t("heroChoose"),
+      goTo: (n: number, total: number) =>
+        t("heroSlideOf", { n: formatNumber(n), total: formatNumber(total) }),
+    },
   };
   // The hero version the shop published (Admin → Theme & layout, issue 138). Each one is imported
   // only when chosen, so the client code of the others (hero A's slide tabs) is not sent.

@@ -1,3 +1,4 @@
+import { effectiveShopByNeed } from "@technova/clients/shop-by-need";
 import { normalizeBdMobile } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { fillMarkdown, type Placeholders } from "./content-doc.ts";
@@ -9,6 +10,17 @@ import { addressLine, type BusinessSettings } from "./data/settings.ts";
 
 export const MAX_HOME_BRANDS = 8;
 export const HOME_FAQ_LIMIT = 4;
+
+/**
+ * The home "Shop by need" tiles (issue 1271): those saved in admin → Shop by need when the
+ * setting holds tiles (an empty list hides the section), else client.json's. An invalid setting
+ * is logged and ignored.
+ */
+export function shopByNeedTiles<T extends object>(setting: unknown, fromClient: readonly T[]) {
+  const { tiles, valid } = effectiveShopByNeed(setting, fromClient);
+  if (!valid) console.error("shop_by_need setting is invalid: client.json tiles used");
+  return tiles;
+}
 
 export interface HomeBrand {
   handle: string;

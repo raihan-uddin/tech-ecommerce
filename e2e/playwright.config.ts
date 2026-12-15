@@ -7,7 +7,8 @@ const THEME = /theme\.spec\.ts$/;
 const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
-const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF, FOOTER_SETTINGS, FLASH_DEALS];
+const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
+const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF, FOOTER_SETTINGS, FLASH_DEALS, PACKAGE_BUILDER];
 
 export default defineConfig({
   testDir: "./tests",
@@ -66,6 +67,13 @@ export default defineConfig({
       name: "flash-deals",
       testMatch: FLASH_DEALS,
       dependencies: ["footer-settings"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // The package builder switch adds links to the header, help and sitemap, so it runs last.
+    {
+      name: "package-builder",
+      testMatch: PACKAGE_BUILDER,
+      dependencies: ["flash-deals"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

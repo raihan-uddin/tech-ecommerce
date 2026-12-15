@@ -644,6 +644,15 @@
                 "type": "string",
                 "pattern": "^[a-z0-9-]+$"
               },
+              "package": {
+                "type": "string",
+                "enum": [
+                  "home",
+                  "shop",
+                  "office",
+                  "factory"
+                ]
+              },
               "title": {
                 "type": "object",
                 "properties": {
@@ -702,6 +711,23 @@
                 "pattern": "^[a-z0-9-]+$"
               },
               "title": {
+                "type": "object",
+                "properties": {
+                  "en": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "bn": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "en"
+                ],
+                "additionalProperties": false
+              },
+              "subtitle": {
                 "type": "object",
                 "properties": {
                   "en": {

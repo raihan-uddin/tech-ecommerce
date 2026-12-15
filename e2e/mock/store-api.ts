@@ -5,6 +5,7 @@
 // Fixture values are sample data (not a client's real details).
 import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
+import { handleBuilder } from "./builder.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
@@ -407,6 +408,10 @@ createServer((req, res) => {
       req.on("end", () => resolve(JSON.parse(raw || "{}") as Record<string, unknown>));
     });
   if (handleWishlist(req, res, url, readJson)) return;
+  // The package builder (builder.ts, issue 582): on only while the published theme switches it on.
+  const builderOn =
+    (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
+  if (handleBuilder(req, res, url, builderOn, json)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.

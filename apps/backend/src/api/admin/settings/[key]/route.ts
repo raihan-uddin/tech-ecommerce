@@ -2,7 +2,9 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
+import { builderVariantProblem } from "../../../../lib/builder-settings";
 import { bannerImageProblem } from "../../../../lib/home-banners";
+import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
 import { refreshStockStates } from "../../../../lib/stock-refresh";
@@ -22,6 +24,7 @@ const STOREFRONT_KEYS = new Set([
   "robots",
   "seo_templates",
   "home_banners",
+  "shop_by_need",
 ]);
 
 function settingKey(req: MedusaRequest): string {
@@ -47,6 +50,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * Medusa's VAT rate in sync; `business` highlights may also be changed by Content & SEO.
  * `theme` (issue 353) needs `theme.edit` + `theme.publish` and is live on the shop at once.
  * `home_banners` (issue 1081): uploaded photos must be on the media host, images, ≤ 2 MB.
+ * `shop_by_need` (issue 1271): every tile's category must exist.
+ * `builder` (issue 566): the Builder rules; every accessory must be an existing product variant.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
   const key = settingKey(req);
@@ -62,6 +67,26 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   }
   if (key === "home_banners") {
     const problem = await bannerImageProblem(check.value, process.env.S3_FILE_URL);
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
+  }
+  if (key === "shop_by_need") {
+    const problem = await needTileCategoryProblem(
+      req.scope,
+      (check.value as { tiles?: { category: string }[] }).tiles,
+    );
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
+  }
+  if (key === "builder") {
+    const problem = await builderVariantProblem(
+      req.scope,
+      (check.value as { accessories: Record<string, string | null> }).accessories,
+    );
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });
       return;

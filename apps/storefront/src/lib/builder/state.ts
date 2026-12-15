@@ -1,0 +1,258 @@
+import type {
+  BuildResult,
+  CctvAnswers,
+  Check,
+  Picks,
+  Place,
+  Priority,
+} from "@technova/clients/builder";
+import { formatPrice } from "@technova/ui";
+
+// CCTV Package Builder state in the browser (issues 582, 578; docs/package-builder-spec.md §1-2):
+// the customer's answers and picks, kept in the URL (`?p=`) and in localStorage so a refresh or a
+// shared link keeps them. Prices are never kept here: every change asks the server again.
+
+export const PLACES: readonly Place[] = ["home", "shop", "office", "factory"];
+/** Cameras each place usually needs (Quick quote Q1, P-00): shown under the place's name. */
+export const PLACE_RANGE: Record<Place, string> = {
+  home: "2–6",
+  shop: "4–8",
+  office: "8–16",
+  factory: "16+",
+  warehouse: "16+",
+  other: "",
+};
+
+/** The spots of Quick quote Q2 (P-00) and whether a camera there sits indoors or outdoors. */
+export const SPOTS = [
+  ["main_gate", "outdoor"],
+  ["front_door", "outdoor"],
+  ["parking", "outdoor"],
+  ["living_room", "indoor"],
+  ["stairs", "indoor"],
+  ["roof", "outdoor"],
+  ["kitchen", "indoor"],
+  ["cash", "indoor"],
+] as const;
+export type Spot = (typeof SPOTS)[number][0];
+/** What P-00 has ticked to start: four spots, the usual home kit. */
+export const DEFAULT_SPOTS: readonly Spot[] = ["main_gate", "front_door", "parking", "living_room"];
+
+/** Most cameras the builder plans (spec: above this a site survey). */
+export const MAX_CAMERAS = 64;
+/** Days of recording a customer can ask for on the Storage step (default 30, settings). */
+export const TARGET_DAYS: readonly number[] = [15, 30, 60, 90];
+/** Channel sizes a customer can say their own recorder has. */
+export const RECORDER_CHANNELS: readonly number[] = [4, 8, 16, 32];
+/** "What matters most" (P-02), in the order the customer taps them. */
+export const PRIORITIES: readonly Priority[] = ["budget", "quality", "brand_match"];
+/** Most PVC conduit one package may ask for, metres. */
+export const MAX_CONDUIT_M = 1000;
+
+/** Cameras indoors and outdoors from the ticked spots plus any extra places. */
+export function spotCounts(
+  spots: readonly Spot[],
+  extra: { indoor: number; outdoor: number } = { indoor: 0, outdoor: 0 },
+) {
+  const where = new Map<string, "indoor" | "outdoor">(SPOTS);
+  const indoor = spots.filter((s) => where.get(s) === "indoor").length + extra.indoor;
+  const outdoor = spots.filter((s) => where.get(s) === "outdoor").length + extra.outdoor;
+  return { indoor, outdoor, total: indoor + outdoor };
+}
+
+/** Budget choices of Quick quote Q3: a ceiling in taka, or none. */
+export const BUDGETS = [20_000, 30_000, null] as const;
+export type Budget = (typeof BUDGETS)[number];
+
+/**
+ * How the quote stands against the chosen budget: `within`, `over` (the engine already picked the
+ * cheapest in-stock parts, so the page says that instead of a smaller package), or `none`.
+ */
+export function budgetStatus(total: number, budget: Budget): "within" | "over" | "none" {
+  if (budget === null) return "none";
+  return total <= budget ? "within" : "over";
+}
+
+// ---- Full builder ----------------------------------------------------------------------------
+
+export interface BuilderState {
+  answers: CctvAnswers;
+  picks: Picks;
+  /** 1-7: Place, Cameras, System, Recorder, Storage, Accessories, Review (P-02 stepper). */
+  step: number;
+}
+
+export const STEPS = [
+  "place",
+  "cameras",
+  "system",
+  "recorder",
+  "storage",
+  "accessories",
+  "review",
+] as const;
+export type StepId = (typeof STEPS)[number];
+
+export const DEFAULT_STATE: BuilderState = {
+  answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+  picks: {},
+  step: 1,
+};
+
+const PLACE_SET = new Set<string>(["home", "shop", "office", "factory", "warehouse", "other"]);
+const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const count = (v: unknown) =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_CAMERAS ? v : null;
+
+function pick(v: unknown): { variant_id: string; quantity: number } | null {
+  const p = (v ?? {}) as Record<string, unknown>;
+  const q = p.quantity;
+  return typeof p.variant_id === "string" &&
+    SAFE_ID.test(p.variant_id) &&
+    typeof q === "number" &&
+    Number.isInteger(q) &&
+    q > 0 &&
+    q <= 999
+    ? { variant_id: p.variant_id, quantity: q }
+    : null;
+}
+
+/**
+ * A saved or shared state, checked field by field: anything unknown or out of range is left out
+ * (the engine fills it), so a hand-edited link can never send the server something odd.
+ */
+export function parseState(raw: unknown): BuilderState {
+  const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const a = (s.answers && typeof s.answers === "object" ? s.answers : {}) as Record<
+    string,
+    unknown
+  >;
+  const cams = (a.cameras ?? {}) as Record<string, unknown>;
+  const indoor = count(cams.indoor);
+  const outdoor = count(cams.outdoor);
+  const answers: CctvAnswers = {
+    place: typeof a.place === "string" && PLACE_SET.has(a.place) ? (a.place as Place) : "home",
+    cameras:
+      indoor !== null && outdoor !== null && indoor + outdoor <= MAX_CAMERAS
+        ? { indoor, outdoor }
+        : DEFAULT_STATE.answers.cameras,
+  };
+  if (a.system === "analog" || a.system === "ip" || a.system === "hybrid")
+    answers.system = a.system;
+  if (a.recording === "continuous" || a.recording === "motion") answers.recording = a.recording;
+  const days = a.target_days;
+  if (typeof days === "number" && TARGET_DAYS.includes(days)) answers.target_days = days;
+  if (a.analog_cable === "cat6" || a.analog_cable === "coax") answers.analog_cable = a.analog_cable;
+  if (a.has_recorder === true) {
+    answers.has_recorder = true;
+    const ch = a.recorder_channels;
+    if (typeof ch === "number" && RECORDER_CHANNELS.includes(ch)) answers.recorder_channels = ch;
+  }
+  if (a.colour_at_night === true) answers.colour_at_night = true;
+  if (a.audio === true) answers.audio = true;
+  if (Array.isArray(a.priorities)) {
+    const list = [
+      ...new Set(a.priorities.filter((x): x is Priority => PRIORITIES.includes(x as Priority))),
+    ];
+    if (list.length) answers.priorities = list;
+  }
+  const inst = (
+    a.installation && typeof a.installation === "object" ? a.installation : null
+  ) as Record<string, unknown> | null;
+  if (inst && (inst.choice === "install" || inst.choice === "self")) {
+    const above = inst.cameras_above_15ft;
+    const conduit = inst.conduit_m;
+    answers.installation = {
+      choice: inst.choice,
+      ...(inst.outside_dhaka === true ? { outside_dhaka: true } : {}),
+      ...(typeof above === "number" && Number.isInteger(above) && above > 0 && above <= MAX_CAMERAS
+        ? { cameras_above_15ft: above }
+        : {}),
+      ...(typeof conduit === "number" &&
+      Number.isInteger(conduit) &&
+      conduit > 0 &&
+      conduit <= MAX_CONDUIT_M
+        ? { conduit_m: conduit }
+        : {}),
+    };
+  }
+  const p = (s.picks && typeof s.picks === "object" ? s.picks : {}) as Record<string, unknown>;
+  const picks: Picks = {};
+  if (Array.isArray(p.cameras)) {
+    const list = p.cameras.map(pick).filter((x): x is NonNullable<typeof x> => !!x);
+    if (list.length) picks.cameras = list;
+  }
+  for (const role of ["recorder", "disk"] as const) {
+    const one = pick(p[role]);
+    if (one) picks[role] = one;
+  }
+  if (p.poe_switch === null) picks.poe_switch = null;
+  else {
+    const one = pick(p.poe_switch);
+    if (one) picks.poe_switch = one;
+  }
+  const step = typeof s.step === "number" && s.step >= 1 && s.step <= STEPS.length ? s.step : 1;
+  return { answers, picks, step: Math.floor(step) };
+}
+
+/** The `?p=` value for a state (URL-safe base64 of its JSON). */
+export function encodeState(state: BuilderState): string {
+  const json = JSON.stringify(state);
+  const bytes = new TextEncoder().encode(json);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** The state in a `?p=` value; the default state when it is missing or not ours. */
+export function decodeState(value: string | null | undefined): BuilderState {
+  if (!value || value.length > 4000) return DEFAULT_STATE;
+  try {
+    const b64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return parseState(JSON.parse(new TextDecoder().decode(bytes)));
+  } catch {
+    return DEFAULT_STATE;
+  }
+}
+
+/** The unit prices the customer saw, for `seen_prices` when the package is asked again. */
+export function seenPrices(result: BuildResult | null): Record<string, number> | undefined {
+  if (!result?.lines.length) return undefined;
+  return Object.fromEntries(result.lines.map((l) => [l.variant_id, l.unit_price]));
+}
+
+/**
+ * The checks a customer sees: never the margin guard (staff only, #560), `ok` ticks after the
+ * warnings and blocks so problems come first.
+ */
+export function customerChecks(checks: readonly Check[]): Check[] {
+  const rank = { block: 0, warn: 1, ok: 2 } as const;
+  return checks
+    .filter((c) => c.id !== "margin")
+    .map((c, i) => ({ c, i }))
+    .sort((x, y) => rank[x.c.level] - rank[y.c.level] || x.i - y.i)
+    .map((x) => x.c);
+}
+
+/** Apply a check's fix to the picks (one tap: "Switch to 8-channel"). */
+export function applyFix(picks: Picks, fix: NonNullable<Check["fix"]>): Picks {
+  const one = { variant_id: fix.variant_id, quantity: 1 };
+  if (fix.role === "recorder") return { ...picks, recorder: one };
+  if (fix.role === "disk") return { ...picks, disk: one };
+  if (fix.role === "poe_switch") return { ...picks, poe_switch: one };
+  // Accessories and cameras are the engine's to size: asking again with no pick takes the fix.
+  return picks;
+}
+
+/** "+৳1,200" / "−৳300" / "Same price": the change to the package total (from the API). */
+export function priceDifference(diff: number, same: string): string {
+  if (!diff) return same;
+  return `${diff > 0 ? "+" : "−"}${formatPrice(Math.abs(diff))}`;
+}
+
+/** Tap a priority: added at the end (least important so far), or taken out. */
+export function togglePriority(list: readonly Priority[], p: Priority): Priority[] {
+  return list.includes(p) ? list.filter((x) => x !== p) : [...list, p];
+}

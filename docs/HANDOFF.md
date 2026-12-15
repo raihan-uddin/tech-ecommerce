@@ -14,6 +14,7 @@ Same rule as below: no hostnames, addresses, keys, account ids or personal email
 - **v0.2.7:** **Google sign-in for customers** (#1228), admin **Home banners** page (#1230: hero, side and promo banners with photos, links, schedules; save shows within a minute, dates within ~11 min), generated hero and side banners (#1226), optional sign-in panel photo (#1227, #1225), redirects: 410 gone (#1222), CSV import (#1223), 404 log with one-click 301 (#1224), SEO title templates (#1221), LocalBusiness JSON-LD (#1214).
 - **v0.2.8:** search relevance (#1234: category first, `quality_rank`, short queries match word starts, brand counts, "/ m" on per-metre cables, no-photo placeholder in suggestions), home category strip = top-level categories only and fuller showroom cards (#1233: "Every day except Sunday", Open now and Today line in Dhaka time, map placeholder, Call and WhatsApp), Bangla summary on `/bn` only (#1231), Notify-me focus race fixed (#1236), photo source log (#1235). **Search was reindexed after this deploy** (1,121 products).
 - **v0.2.9:** listings (#1232): hybrid loading (two automatic loads, then a "Load more" button; `?upto=N` restores what was loaded, capped at 240 products; crawlable `?page=N` links kept, visually hidden), filters/sort/chips keep the scroll position, list view rebuilt (no clipping, small "Quick view" button for mouse users only), Quick View on hover only, clear Compare icon with active state, square card photos (owner decision; the Figma ratios are now out of date).
+- **Admin → Shop by need** (#1271, unreleased): staff edit the home "Shop by need" tiles (up to 5: category, title and short line EN/বাংলা, order) as the `shop_by_need` setting, same permissions as Home banners; unsaved or "Reset to defaults" = client.json `home.shopByNeed`, a saved empty list hides the section; the photo always comes from the category.
 
 **Owner decisions (13 Dec, afternoon and evening):**
 - **Social sign-in:** Google now; **Facebook parked** (#1229 open, built, unmerged). **No auto-link by email** for any provider: a matching email is refused ("sign in with your mobile number, then connect from Profile"); Profile → Security connects or disconnects a provider; disconnect needs another way to sign in left. Security review passed after fixes (phone number fixed once set for Google accounts; 10 s timeouts).
@@ -484,6 +485,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | `design-review.md` | Full design review + status of implemented/open items |
 | `competitor-analysis.md` | Star Tech, Ryans, Tech Land feature comparison |
 | `seo-research.md` | Competitor SEO findings, launch checklist |
+| `campaign-calendar.md` | Seasonal campaigns Dec 2026 – Jun 2027 (Ramadan, Eid, Boishakh, summer UPS): dates, banner lead times, true-offers rule |
 | `technical-seo-spec.md` | URLs, schema, sitemaps, filters, duplicate-content rule, CWV targets |
 | `admin-panel-spec.md` | Admin modules, promotions engine, automations, integrations; §7 business decisions |
 | `package-builder-spec.md` | Builder screens, rules/acceptance, stock states, phases, data work |
