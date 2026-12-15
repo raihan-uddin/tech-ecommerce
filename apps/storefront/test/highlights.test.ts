@@ -14,14 +14,26 @@ describe("serviceHighlights", () => {
     expect(titles(serviceHighlights(policy, "en", true, t))).toEqual([
       "t:deliveryTitle",
       "t:warrantyTitle",
-      "t:returnsTitle",
+      // Returns are parked: warranty support instead (issue 1281), with or without a policy.
+      "t:warrantySupportTitle",
       "t:installTitle",
       "t:supportTitle",
     ]);
-    // No return policy in admin: no returns promise (review of #946).
-    expect(titles(serviceHighlights(null, "en", true, t))).not.toContain("t:returnsTitle");
+    expect(titles(serviceHighlights(null, "en", true, t))).toContain("t:warrantySupportTitle");
+    expect(titles(serviceHighlights(policy, "en", true, t))).not.toContain("t:returnsTitle");
+    // No return policy in admin: no returns promise (review of #946), e.g. saved highlights.
     expect(
-      titles(serviceHighlights({ support: { return_policy_summary: { en: " " } } }, "en", true, t)),
+      titles(
+        serviceHighlights(
+          {
+            support: { return_policy_summary: { en: " " } },
+            highlights: [{ kind: "returns", title: { en: "t:returnsTitle" } }],
+          },
+          "en",
+          true,
+          t,
+        ),
+      ),
     ).not.toContain("t:returnsTitle");
     expect(titles(serviceHighlights({ highlights: [] }, "en", false, t))).not.toContain(
       "t:installTitle",

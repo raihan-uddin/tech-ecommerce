@@ -1,5 +1,6 @@
 import { formatPrice } from "@technova/ui";
 import {
+  IconFileText,
   IconHeadset,
   IconMapPin,
   IconRefresh,
@@ -29,6 +30,7 @@ const ICONS: Record<Kind, typeof IconTruck> = {
   freeDelivery: IconTruck,
   warranty: IconShield,
   genuine: IconShield,
+  warrantySupport: IconFileText,
   returns: IconRefresh,
   replacement: IconRefresh,
   installation: IconWrench,
@@ -42,6 +44,7 @@ const PREFIX = {
   freeDelivery: "freeDelivery",
   warranty: "warranty",
   genuine: "genuine",
+  warrantySupport: "warrantySupport",
   returns: "returns",
   replacement: "replacement",
   installation: "install",
@@ -53,10 +56,11 @@ const PREFIX = {
 const INSTALLER_ONLY: ReadonlySet<Kind> = new Set(["installation", "survey"]);
 
 // The five of the master footer (3:154): delivery, warranty, returns, installation, support.
+// Returns are parked, so the third is warranty support instead (owner, 15 Dec; issue 1281).
 export const FOOTER_KINDS: readonly Kind[] = [
   "delivery",
   "warranty",
-  "returns",
+  "warrantySupport",
   "installation",
   "support",
 ];

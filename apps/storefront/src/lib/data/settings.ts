@@ -87,6 +87,7 @@ export interface ServiceHighlight {
     | "freeDelivery"
     | "warranty"
     | "genuine"
+    | "warrantySupport"
     | "returns"
     | "replacement"
     | "installation"
