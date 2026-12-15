@@ -4,13 +4,20 @@ import { PriceBlock, PriceBoxes } from "../Price.tsx";
 import { StockBadge, type StockState } from "../StockBadge.tsx";
 import { ProductCard, ProductCardSkeleton } from "../ProductCard.tsx";
 import { SectionTitle, CategoryTile } from "../sections.tsx";
-import { IconCamera, IconCompare, IconHeart, IconHdd, IconRouter } from "../icons/generated.tsx";
+import {
+  IconCamera,
+  IconCompare,
+  IconHeart,
+  IconHdd,
+  IconPhone,
+  IconRouter,
+} from "../icons/generated.tsx";
 
 const meta: Meta = { title: "Commerce" };
 export default meta;
 type Story = StoryObj;
 
-/** The app owns every string; stories pass EN or বাংলা explicitly. */
+/** The app owns every string; stories pass EN or বাংলা explicitly. Prices and counts use Latin digits. */
 const text = {
   en: {
     stock: {
@@ -18,6 +25,11 @@ const text = {
       low_stock: "Only 2 left — order soon",
       out_of_stock: "Out of stock",
     },
+    expected: "Expected ~20 Dec",
+    discontinued: "Discontinued model — will not be restocked",
+    noPhoto: "Photo coming soon",
+    callForPrice: "Call for price",
+    callNow: "Call now",
     discount: "-8%",
     previous: "Previous price",
     add: "Add to Cart",
@@ -29,14 +41,19 @@ const text = {
   },
   bn: {
     stock: {
-      in_stock: "স্টকে আছে · অফিসিয়াল ওয়ারেন্টি",
-      low_stock: "মাত্র ২টি বাকি — দ্রুত অর্ডার করুন",
-      out_of_stock: "স্টক নেই",
+      in_stock: "স্টকে আছে · অফিশিয়াল ওয়ারেন্টি",
+      low_stock: "মাত্র 2টি বাকি — দ্রুত অর্ডার করুন",
+      out_of_stock: "স্টকে নেই",
     },
-    discount: "৮% ছাড়",
+    expected: "স্টকে আসছে ~20 Dec",
+    discontinued: "এই মডেলের উৎপাদন বন্ধ — আর স্টকে আসবে না",
+    noPhoto: "ছবি শিগগিরই আসছে",
+    callForPrice: "দাম জানতে কল করুন",
+    callNow: "কল করুন",
+    discount: "8% ছাড়",
     previous: "আগের দাম",
     add: "কার্টে যোগ করুন",
-    notify: "জানান",
+    notify: "স্টকে এলে জানান",
     compare: "তুলনা করুন",
     wishlist: "উইশলিস্ট",
     cash: "নগদ / অনলাইন মূল্য",
@@ -50,6 +67,19 @@ const Placeholder = () => (
     <IconCamera size={24} />
   </div>
 );
+
+/** Missing-photo placeholder matching the storefront's NoPhoto caption. */
+const NoPhotoPlaceholder = ({ label }: { label: string }) => (
+  <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted">
+    <IconCamera size={24} />
+    <span className="text-caption">{label}</span>
+  </span>
+);
+
+const LONG_BN_TITLE =
+  "হিকভিশন ডিএস-২সিই৭০ডিএফ০টি-এলএমএফএস ২ মেগাপিক্সেল স্মার্ট হাইব্রিড লাইট কালারভু অডিও টারেট ক্যামেরা";
+const LONG_EN_TITLE =
+  "Hikvision DS-2CE70DF0T-LMFS 2MP Smart Hybrid Light ColorVu Audio Fixed Turret Camera with Built-in Mic";
 
 const cards: Array<{
   stock: StockState;
@@ -134,6 +164,409 @@ export const ProductCards: Story = {
       </div>
     );
   },
+};
+
+type LocaleStrings = (typeof text)["en"];
+
+const secondaryActions = (t: LocaleStrings) => (
+  <>
+    <IconButton label={t.compare} icon={<IconCompare size={18} />} className="max-md:hidden" />
+    <IconButton label={t.wishlist} icon={<IconHeart size={18} />} className="max-md:hidden" />
+  </>
+);
+
+const singleCardWrap = "max-w-72";
+const responsiveGrid =
+  "grid max-w-page grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+
+function StockStateCards({ locale }: { locale: unknown }) {
+  const t = locale === "bn" ? text.bn : text.en;
+  return (
+    <div className={responsiveGrid}>
+      {/* 1. In stock (4+) */}
+      <ProductCard
+        href="#"
+        title={cards[0]!.title}
+        image={<Placeholder />}
+        specs={cards[0]!.specs}
+        price={2850}
+        stock="in_stock"
+        stockLabel={t.stock.in_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* 2. Low stock (1–3) */}
+      <ProductCard
+        href="#"
+        title={cards[1]!.title}
+        image={<Placeholder />}
+        specs={cards[1]!.specs}
+        price={3600}
+        stock="low_stock"
+        stockLabel={t.stock.low_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* 3. Expected (PO): StockState has 3 launch values (no "expected" token at launch). */}
+      <ProductCard
+        href="#"
+        title={cards[1]!.title}
+        image={<Placeholder />}
+        specs={cards[1]!.specs}
+        price={3600}
+        stock="out_of_stock"
+        stockLabel={t.expected}
+        action={
+          <Button variant="secondary" block>
+            {t.notify}
+          </Button>
+        }
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* 4. Out of stock: muted photo & price, no discount signals, Notify me */}
+      <ProductCard
+        href="#"
+        title={cards[2]!.title}
+        image={<Placeholder />}
+        specs={cards[2]!.specs}
+        price={1550}
+        compareAt={1700}
+        compareAtLabel={t.previous}
+        discountLabel={t.discount}
+        stock="out_of_stock"
+        stockLabel={t.stock.out_of_stock}
+        action={
+          <Button variant="secondary" block>
+            {t.notify}
+          </Button>
+        }
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* 5. Discontinued: out of stock, not restocked, no Notify me button */}
+      <ProductCard
+        href="#"
+        title={cards[2]!.title}
+        image={<Placeholder />}
+        specs={cards[2]!.specs}
+        price={1550}
+        stock="out_of_stock"
+        stockLabel={t.discontinued}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* Call for price: no amount, no discount signals */}
+      <ProductCard
+        href="#"
+        title={cards[0]!.title}
+        image={<Placeholder />}
+        specs={cards[0]!.specs}
+        price={null}
+        priceOnRequestLabel={t.callForPrice}
+        stock="in_stock"
+        stockLabel={t.stock.in_stock}
+        action={
+          <Button variant="secondary" block icon={<IconPhone size={16} />}>
+            {t.callNow}
+          </Button>
+        }
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* Sale price: struck-through regular price + discount badge */}
+      <ProductCard
+        href="#"
+        title={cards[0]!.title}
+        image={<Placeholder />}
+        specs={cards[0]!.specs}
+        price={2850}
+        compareAt={3100}
+        compareAtLabel={t.previous}
+        discountLabel={t.discount}
+        stock="in_stock"
+        stockLabel={t.stock.in_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+    </div>
+  );
+}
+
+/** All five stock states from S-01 (235:9416) plus Call for price and Sale price. Toggle EN/বাংলা & light/dark in the toolbar. */
+export const ProductCardStockStates: Story = {
+  name: "Product cards · all 5 stock states (S-01)",
+  render: (_, { globals }) => <StockStateCards locale={globals.locale} />,
+};
+
+/** Same S-01 stock states set to বাংলা with Latin-digit prices. */
+export const ProductCardStockStatesBangla: Story = {
+  name: "Product cards · all 5 stock states (বাংলা)",
+  globals: { locale: "bn" },
+  render: () => <StockStateCards locale="bn" />,
+};
+
+/** 1. In stock (4+). */
+export const CardInStock: Story = {
+  name: "Product card · 1 In stock",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[0]!.title}
+          image={<Placeholder />}
+          specs={cards[0]!.specs}
+          price={2850}
+          stock="in_stock"
+          stockLabel={t.stock.in_stock}
+          action={<Button block>{t.add}</Button>}
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+/** 2. Low stock (1–3, "Only 2 left"). */
+export const CardLowStock: Story = {
+  name: "Product card · 2 Low stock",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[1]!.title}
+          image={<Placeholder />}
+          specs={cards[1]!.specs}
+          price={3600}
+          stock="low_stock"
+          stockLabel={t.stock.low_stock}
+          action={<Button block>{t.add}</Button>}
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+/** 3. Expected (on a purchase order; rendered via out_of_stock as StockState has 3 launch values). */
+export const CardExpected: Story = {
+  name: "Product card · 3 Expected (PO)",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[1]!.title}
+          image={<Placeholder />}
+          specs={cards[1]!.specs}
+          price={3600}
+          stock="out_of_stock"
+          stockLabel={t.expected}
+          action={
+            <Button variant="secondary" block>
+              {t.notify}
+            </Button>
+          }
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+/** 4. Out of stock: muted photo & price, no discount signals, Notify me. */
+export const CardOutOfStock: Story = {
+  name: "Product card · 4 Out of stock",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[2]!.title}
+          image={<Placeholder />}
+          specs={cards[2]!.specs}
+          price={1550}
+          compareAt={1700}
+          compareAtLabel={t.previous}
+          discountLabel={t.discount}
+          stock="out_of_stock"
+          stockLabel={t.stock.out_of_stock}
+          action={
+            <Button variant="secondary" block>
+              {t.notify}
+            </Button>
+          }
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+/** 5. Discontinued: will not be restocked, no Add to Cart or Notify me button. */
+export const CardDiscontinued: Story = {
+  name: "Product card · 5 Discontinued",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[2]!.title}
+          image={<Placeholder />}
+          specs={cards[2]!.specs}
+          price={1550}
+          stock="out_of_stock"
+          stockLabel={t.discontinued}
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+/** Call for price: no numeric price and no discount signals. */
+export const CardCallForPrice: Story = {
+  name: "Product card · Call for price",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[0]!.title}
+          image={<Placeholder />}
+          specs={cards[0]!.specs}
+          price={null}
+          priceOnRequestLabel={t.callForPrice}
+          stock="in_stock"
+          stockLabel={t.stock.in_stock}
+          action={
+            <Button variant="secondary" block icon={<IconPhone size={16} />}>
+              {t.callNow}
+            </Button>
+          }
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+/** Sale price: real struck-through regular price and discount badge. */
+export const CardSalePrice: Story = {
+  name: "Product card · Sale price",
+  render: (_, { globals }) => {
+    const t = globals.locale === "bn" ? text.bn : text.en;
+    return (
+      <div className={singleCardWrap}>
+        <ProductCard
+          href="#"
+          title={cards[0]!.title}
+          image={<Placeholder />}
+          specs={cards[0]!.specs}
+          price={2850}
+          compareAt={3100}
+          compareAtLabel={t.previous}
+          discountLabel={t.discount}
+          stock="in_stock"
+          stockLabel={t.stock.in_stock}
+          action={<Button block>{t.add}</Button>}
+          secondaryActions={secondaryActions(t)}
+        />
+      </div>
+    );
+  },
+};
+
+function MissingPhotoAndLongTitlesGrid({ locale }: { locale: unknown }) {
+  const t = locale === "bn" ? text.bn : text.en;
+  return (
+    <div className={responsiveGrid} data-testid="edge-case-grid">
+      {/* Baseline with photo + normal title for row-alignment comparison */}
+      <ProductCard
+        href="#"
+        title={cards[0]!.title}
+        image={<Placeholder />}
+        specs={cards[0]!.specs}
+        price={2850}
+        stock="in_stock"
+        stockLabel={t.stock.in_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* No photo: placeholder keeps the same square height */}
+      <ProductCard
+        href="#"
+        title={cards[1]!.title}
+        image={<NoPhotoPlaceholder label={t.noPhoto} />}
+        specs={cards[1]!.specs}
+        price={3600}
+        stock="in_stock"
+        stockLabel={t.stock.in_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* Long Bangla title with photo */}
+      <ProductCard
+        href="#"
+        title={LONG_BN_TITLE}
+        image={<Placeholder />}
+        specs={cards[0]!.specs}
+        price={2450}
+        compareAt={2700}
+        compareAtLabel={t.previous}
+        discountLabel={t.discount}
+        stock="low_stock"
+        stockLabel={t.stock.low_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* Long English title with photo */}
+      <ProductCard
+        href="#"
+        title={LONG_EN_TITLE}
+        image={<Placeholder />}
+        specs={cards[0]!.specs}
+        price={2450}
+        stock="in_stock"
+        stockLabel={t.stock.in_stock}
+        action={<Button block>{t.add}</Button>}
+        secondaryActions={secondaryActions(t)}
+      />
+      {/* Long Bangla title AND no photo */}
+      <ProductCard
+        href="#"
+        title={LONG_BN_TITLE}
+        image={<NoPhotoPlaceholder label={t.noPhoto} />}
+        specs={cards[2]!.specs}
+        price={1550}
+        stock="out_of_stock"
+        stockLabel={t.stock.out_of_stock}
+        action={
+          <Button variant="secondary" block>
+            {t.notify}
+          </Button>
+        }
+        secondaryActions={secondaryActions(t)}
+      />
+    </div>
+  );
+}
+
+/** Missing photo placeholder, long Bangla title, long English title, and both combined (row alignment check). */
+export const CardMissingPhotoAndLongTitles: Story = {
+  name: "Product cards · missing photo & long titles",
+  render: (_, { globals }) => <MissingPhotoAndLongTitlesGrid locale={globals.locale} />,
+};
+
+/** Missing photo & long titles in বাংলা (Hind Siliguri + Latin digits). */
+export const CardMissingPhotoAndLongTitlesBangla: Story = {
+  name: "Product cards · missing photo & long titles (বাংলা)",
+  globals: { locale: "bn" },
+  render: () => <MissingPhotoAndLongTitlesGrid locale="bn" />,
 };
 
 export const PricesAndStock: Story = {

@@ -264,6 +264,141 @@ describe("ProductCard", () => {
     const { container } = render(<ProductCardSkeleton />);
     expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
   });
+  it("missing photo: shows placeholder inside the square image frame with no img element", async () => {
+    const { container } = render(
+      <ProductCard
+        {...base}
+        image={
+          <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted">
+            <IconCamera size={24} />
+            <span className="text-caption">Photo coming soon</span>
+          </span>
+        }
+        stock="in_stock"
+        stockLabel="In stock · official warranty"
+        action={<Button block>Add to Cart</Button>}
+      />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    const placeholder = screen.getByText("Photo coming soon");
+    expect(placeholder).toBeInTheDocument();
+    expect(placeholder.closest(".aspect-square")).not.toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("long Bangla and English titles clamp cleanly and keep price and action in place", async () => {
+    const longBn =
+      "হিকভিশন ডিএস-২সিই৭০ডিএফ০টি-এলএমএফএস ২ মেগাপিক্সেল স্মার্ট হাইব্রিড লাইট কালারভু অডিও টারেট ক্যামেরা";
+    const longEn =
+      "Hikvision DS-2CE70DF0T-LMFS 2MP Smart Hybrid Light ColorVu Audio Fixed Turret Camera with Built-in Mic";
+    const { container } = render(
+      <>
+        <ProductCard
+          {...base}
+          title={longBn}
+          stock="low_stock"
+          stockLabel="মাত্র 2টি বাকি — দ্রুত অর্ডার করুন"
+          action={<Button block>কার্টে যোগ করুন</Button>}
+        />
+        <ProductCard
+          {...base}
+          title={longEn}
+          stock="in_stock"
+          stockLabel="In stock · official warranty"
+          action={<Button block>Add to Cart</Button>}
+        />
+        <ProductCard
+          {...base}
+          title={longBn}
+          image={
+            <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted">
+              <IconCamera size={24} />
+              <span className="text-caption">ছবি শিগগিরই আসছে</span>
+            </span>
+          }
+          price={1550}
+          stock="out_of_stock"
+          stockLabel="স্টকে নেই"
+          action={
+            <Button variant="secondary" block>
+              স্টকে এলে জানান
+            </Button>
+          }
+        />
+      </>,
+    );
+    const headings = screen.getAllByRole("heading", { level: 3 });
+    expect(headings).toHaveLength(3);
+    for (const h of headings) {
+      expect(h.className).toContain("md:line-clamp-3");
+      const link = within(h).getByRole("link");
+      expect(link.className).toContain("max-md:truncate");
+    }
+    expect(screen.getByText("ছবি শিগগিরই আসছে")).toBeInTheDocument();
+    expect(screen.getByText("৳1,550")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "কার্টে যোগ করুন" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to Cart" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "স্টকে এলে জানান" })).toBeInTheDocument();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+  it("renders all five stock states from S-01 with EN and BN labels", () => {
+    const cases: Array<{
+      stock: "in_stock" | "low_stock" | "out_of_stock";
+      en: string;
+      bn: string;
+      hasAction: boolean;
+    }> = [
+      {
+        stock: "in_stock",
+        en: "In stock · official warranty",
+        bn: "স্টকে আছে · অফিশিয়াল ওয়ারেন্টি",
+        hasAction: true,
+      },
+      {
+        stock: "low_stock",
+        en: "Only 2 left — order soon",
+        bn: "মাত্র 2টি বাকি — দ্রুত অর্ডার করুন",
+        hasAction: true,
+      },
+      {
+        stock: "out_of_stock",
+        en: "Expected ~20 Dec",
+        bn: "স্টকে আসছে ~20 Dec",
+        hasAction: true,
+      },
+      {
+        stock: "out_of_stock",
+        en: "Out of stock",
+        bn: "স্টকে নেই",
+        hasAction: true,
+      },
+      {
+        stock: "out_of_stock",
+        en: "Discontinued model — will not be restocked",
+        bn: "এই মডেলের উৎপাদন বন্ধ — আর স্টকে আসবে না",
+        hasAction: false,
+      },
+    ];
+    for (const c of cases) {
+      for (const label of [c.en, c.bn]) {
+        const { unmount } = render(
+          <ProductCard
+            {...base}
+            stock={c.stock}
+            stockLabel={label}
+            {...(c.hasAction ? { action: <Button block>Action</Button> } : {})}
+          />,
+        );
+        expect(screen.getByText(label)).toBeInTheDocument();
+        expect(screen.getByRole("article")).toHaveAttribute("data-stock", c.stock);
+        if (c.hasAction) {
+          expect(screen.getByRole("button", { name: "Action" })).toBeInTheDocument();
+        } else {
+          expect(screen.queryByRole("button")).toBeNull();
+        }
+        unmount();
+      }
+    }
+  });
 });
 
 describe("SectionTitle and CategoryTile", () => {
