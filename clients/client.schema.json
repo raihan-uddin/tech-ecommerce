@@ -429,6 +429,21 @@
               "imageMobile": {
                 "type": "string",
                 "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+              },
+              "artwork": {
+                "type": "boolean"
+              },
+              "imageBn": {
+                "type": "string",
+                "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+              },
+              "imageMobileBn": {
+                "type": "string",
+                "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+              },
+              "link": {
+                "type": "string",
+                "pattern": "^\\/[a-z0-9-]+(?:\\/[a-z0-9-]+)*$"
               }
             },
             "required": [
@@ -505,6 +520,17 @@
               "image": {
                 "type": "string",
                 "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+              },
+              "artwork": {
+                "type": "boolean"
+              },
+              "imageBn": {
+                "type": "string",
+                "pattern": "^\\/brand\\/banners\\/[a-z0-9-]+\\.(?:webp|avif|jpg|png)$"
+              },
+              "link": {
+                "type": "string",
+                "pattern": "^\\/[a-z0-9-]+(?:\\/[a-z0-9-]+)*$"
               }
             },
             "required": [

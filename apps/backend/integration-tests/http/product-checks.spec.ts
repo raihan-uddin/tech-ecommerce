@@ -213,11 +213,13 @@ medusaIntegrationTestRunner({
         const dup = await api.get("/admin/products-overview?tab=possible_duplicates", {
           headers: owner,
         });
-        expect(dup.data.products.map((p: { handle: string }) => p.handle)).toEqual([
-          "cable-cca",
-          "cable-cca-2",
-        ]);
-        expect(dup.data.products[0].twins[0]).toMatchObject({ handle: "cable-cca-2" });
+        // Both products are created in the same instant, so the list order is not fixed.
+        type Dup = { handle: string; twins: { handle: string }[] };
+        const dups = dup.data.products as Dup[];
+        expect(dups.map((p) => p.handle).sort()).toEqual(["cable-cca", "cable-cca-2"]);
+        expect(dups.find((p) => p.handle === "cable-cca")?.twins[0]).toMatchObject({
+          handle: "cable-cca-2",
+        });
       });
 
       it("roles: a writer flags but cannot draft; read-only staff cannot write", async () => {
