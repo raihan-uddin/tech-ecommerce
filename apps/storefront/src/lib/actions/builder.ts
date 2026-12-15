@@ -3,7 +3,7 @@
 import type { BuildResult, EvaluateRequest, Place } from "@technova/clients/builder";
 import { evaluate, quickPackage } from "../builder/server.ts";
 import { MAX_CAMERAS, parseState } from "../builder/state.ts";
-import { addLinesToCart, type BundleState } from "./cart.ts";
+import { addLinesToCart, type PackageState } from "./cart.ts";
 
 // CCTV Package Builder actions (issues 578, 582). The browser sends answers and picks only; the
 // Store API prices them. `seen_prices` (what the customer was shown) only adds `price_changed`
@@ -68,7 +68,7 @@ export async function evaluatePackage(
  */
 export async function addPackageToCart(
   source: { kind: "quick"; req: QuickAnswers } | { kind: "full"; state: unknown },
-): Promise<BundleState> {
+): Promise<PackageState> {
   const got =
     source?.kind === "quick"
       ? await quickQuotePackage(source.req)

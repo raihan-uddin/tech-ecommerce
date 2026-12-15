@@ -1397,7 +1397,7 @@
     "surveyNote": "More than 64 cameras or several buildings? It becomes a project: talk to an engineer.",
     "quoteTitle": "Your instant quote",
     "withinBudget": "Within your budget",
-    "overBudget": "Above your budget: these are already the lowest-priced parts in stock for this many cameras.",
+    "overBudget": "Above your budget",
     "customiseFull": "Customise in full builder",
     "builderTitle": "CCTV Package Builder",
     "contextLine": "{place} · {count, plural, one {{n} camera} other {{n} cameras}} · answers saved automatically",
@@ -1460,6 +1460,7 @@
     "openPackage": "Show your package",
     "close": "Close",
     "added": "Package added to your cart",
-    "addError": "The package couldn't be added. Try again."
+    "addError": "The package couldn't be added. Try again.",
+    "addPartial": "Could not add the full package: one of its parts can't be ordered right now. Nothing was added."
   }
 }

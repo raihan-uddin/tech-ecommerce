@@ -4,7 +4,7 @@ import { Button } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { addPackageToCart } from "../../lib/actions/builder.ts";
-import type { BundleState } from "../../lib/actions/cart.ts";
+import type { PackageState } from "../../lib/actions/cart.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
@@ -25,7 +25,7 @@ export function AddPackage({
 }) {
   const t = useTranslations("builder");
   const [pending, start] = useTransition();
-  const [state, setState] = useState<BundleState>({ status: "idle" });
+  const [state, setState] = useState<PackageState>({ status: "idle" });
   return (
     <>
       <Button
@@ -38,7 +38,7 @@ export function AddPackage({
         {label ?? t("addPackage")}
       </Button>
       <p role="status" className="text-caption text-status-danger-text empty:hidden">
-        {state.status === "error" ? t("addError") : ""}
+        {state.status === "error" ? (state.partial ? t("addPartial") : t("addError")) : ""}
       </p>
       <CartDrawer state={state} />
     </>
