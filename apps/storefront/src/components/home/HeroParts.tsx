@@ -254,7 +254,7 @@ export function ArtworkLink({
   const shape = kind === "slide" ? ARTWORK.slide : ARTWORK.side;
   const { props: img } = getImageProps({
     src,
-    alt: name,
+    alt: "",
     width: shape.width,
     height: shape.height,
     sizes,
@@ -281,8 +281,11 @@ export function ArtworkLink({
         {phone ? (
           <source media="(max-width: 767px)" srcSet={phone.srcSet} sizes={phone.sizes} />
         ) : null}
-        <img {...img} alt={name} className="size-full object-cover" />
+        <img {...img} alt="" className="size-full object-cover" />
       </picture>
+      {/* The words drawn in the image, as text: the link's name, and the heading's text where the
+          banner sits in the h1 or an h2 (search engines and the smoke test read heading text). */}
+      <span className="sr-only">{name}</span>
     </a>
   );
 }
@@ -295,7 +298,7 @@ export function HeroBanners({ banners, className }: { banners: HeroBanner[]; cla
       {banners.map((b, i) =>
         isArtwork(b) ? (
           // No heading on purpose: the words are in the image, and the link's name is its alt
-          // (title and button), so a screen reader does not hear the banner twice.
+          // (title and button, as hidden text), so a screen reader does not hear the banner twice.
           <li key={b.cta.href} className="min-w-0 overflow-hidden rounded-hero">
             <ArtworkLink
               href={b.cta.href}

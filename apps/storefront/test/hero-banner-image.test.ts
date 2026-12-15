@@ -103,8 +103,10 @@ describe("artwork banners", () => {
     expect(html).not.toContain("data-backdrop");
     expect(html).not.toContain("Starting");
     expect(html).not.toContain(">New<");
-    // The only visible content is the image: no text node outside tags.
-    expect(html.replace(/<[^>]*>/g, "")).toBe("");
+    // The only visible content is the image: no text outside tags but the link's hidden name.
+    expect(html.replace(/<span class="sr-only">[^<]*<\/span>/g, "").replace(/<[^>]*>/g, "")).toBe(
+      "",
+    );
     expect(html.match(/<a /g)).toHaveLength(1);
     expect(html).toContain('href="/hard-disk-storage"');
     // Slot shapes: 16:9 on phones, 2:1 from md; the phone file for phones.
@@ -115,8 +117,10 @@ describe("artwork banners", () => {
   it("slide: the accessible name is title, subtitle and button; the first is the eager LCP image", () => {
     const html = hero([art, { ...art, title: "Second" }]);
     const imgs = [...html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
-    expect(imgs[0]).toContain(
-      'alt="Hard disks for every recorder. Up to 30% off. Shop hard disks"',
+    // The name is hidden text in the link (so the h1 has text), the image itself is decorative.
+    expect(imgs[0]).toContain('alt=""');
+    expect(html).toContain(
+      '<span class="sr-only">Hard disks for every recorder. Up to 30% off. Shop hard disks</span>',
     );
     expect(imgs[0]).toContain('fetchPriority="high"');
     expect(imgs[0]).toContain('loading="eager"');
@@ -172,9 +176,12 @@ describe("artwork banners", () => {
     const first = html.slice(0, html.indexOf("</li>"));
     expect(first).toContain("side-ups.webp");
     expect(first).toContain("aspect-5/4");
-    expect(first).toContain('alt="UPS &amp; power. Shop power"');
+    expect(first).toContain('<span class="sr-only">UPS &amp; power. Shop power</span>');
     expect(first).not.toContain("bg-surface-hero/");
-    expect(first.replace(/<[^>]*>/g, "")).toBe("");
+    // No visible text: the only text is the link's hidden name.
+    expect(first.replace(/<span class="sr-only">[^<]*<\/span>/, "").replace(/<[^>]*>/g, "")).toBe(
+      "",
+    );
     // The other, not artwork, banner keeps its shade and text.
     expect(html.slice(html.indexOf("</li>"))).toContain("text-h2");
   });
@@ -186,7 +193,9 @@ describe("artwork banners", () => {
     expect(html).toContain("hero-cctv.webp");
     expect(html).toContain("side-ups.webp");
     expect(html).not.toContain("Shop hard disks</a>");
-    expect(html.replace(/<[^>]*>/g, "")).toBe("");
+    expect(html.replace(/<span class="sr-only">[^<]*<\/span>/g, "").replace(/<[^>]*>/g, "")).toBe(
+      "",
+    );
   });
 
   it("/bn shows the Bangla files, each falling back to its English file", () => {
