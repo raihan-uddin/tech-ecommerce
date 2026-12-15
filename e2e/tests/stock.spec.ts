@@ -166,8 +166,8 @@ test("notify me: validation, then success", async ({ page }) => {
   await main.getByRole("button", { name: "Notify me when available" }).click();
   const form = page.getByRole("form", { name: "Get an email when it's back" });
   await expect(form.getByLabel("Email")).toBeFocused();
-  await form.getByLabel("Email").fill("nope");
   await form.getByLabel("Mobile number (optional)").fill("0171234");
+  await form.getByLabel("Email").fill("nope");
   await form.getByRole("button", { name: "Notify me" }).click();
   await expect(form.getByText("Enter a valid email address")).toBeVisible();
   await expect(form.getByText("Enter a valid mobile number (01XXXXXXXXX)")).toBeVisible();

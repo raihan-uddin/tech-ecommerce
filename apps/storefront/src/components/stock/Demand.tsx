@@ -116,7 +116,12 @@ export function NotifyForm({ variantId }: { variantId: string }) {
         label={t("email")}
         error={err(state, "email")}
       />
-      <PhoneInput name="phone" label={t("phoneOptional")} error={err(state, "phone")} />
+      <PhoneInput
+        name="phone"
+        label={t("phoneOptional")}
+        invalidMessage={t("errorPhone")}
+        error={err(state, "phone")}
+      />
       <Failed state={state} />
       <div>
         <Turnstile reset={state} />
@@ -246,6 +251,7 @@ function RequestForm({
               name="phone"
               required
               label={t("phone")}
+              invalidMessage={t("errorPhone")}
               error={err(state, "phone")}
             />
             <Input
