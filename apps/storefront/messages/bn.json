@@ -219,6 +219,7 @@
     "add": "যোগ করুন",
     "addToCartFor": "কার্টে যোগ করুন: {title}",
     "chooseOptions": "অপশন বেছে নিন",
+    "quickViewSku": "SKU: {sku}",
     "chooseOptionsFor": "অপশন বেছে নিন: {title}",
     "notifyMe": "স্টকে এলে জানান",
     "notifyMeFor": "স্টকে এলে জানান: {title}",

@@ -175,7 +175,14 @@ export const products = Array.from({ length: 38 + BULK }, (_, i) => {
     // The cables are the oldest products; i = 36 is the oldest of all.
     created_at: new Date(Date.UTC(2026, 10, cable ? 0 : 1 + i, coil ? 12 : 0)).toISOString(),
     description: `${brand} ${model}: sample description for the mock Store API.`,
-    images: needsPhoto ? [] : [{ url: "/brand/favicon.svg" }, { url: "/brand/logo-a.svg" }],
+    images: needsPhoto
+      ? []
+      : [
+          { url: "/brand/favicon.svg" },
+          { url: "/brand/logo-a.svg" },
+          // i = 5 has four photos: the quick view's thumbnail row at F-11's size.
+          ...(i === 5 ? [{ url: "/brand/logo-b.svg" }, { url: "/brand/logo-c.svg" }] : []),
+        ],
     brand: { name: brand, handle: brand.toLowerCase() },
     attribute_values:
       i % 3 === 1 && !coil
