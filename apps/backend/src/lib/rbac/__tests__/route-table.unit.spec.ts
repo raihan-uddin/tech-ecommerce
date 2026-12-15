@@ -469,3 +469,43 @@ describe("matrix and route table agree, role by role (#296)", () => {
     }
   });
 });
+
+describe("Builder rules (issue 566)", () => {
+  const can = async (r: string, method: string, path: string, body?: unknown) =>
+    satisfies(role(r), await need(method, path, body));
+
+  it("the builder setting follows the settings keys: view for Manager, edit for Owner and Developer only", async () => {
+    expect(await need("GET", "/admin/settings/builder")).toEqual({ all: ["settings.view"] });
+    expect(await need("POST", "/admin/settings/builder", { value: {} })).toEqual({
+      all: ["settings.edit"],
+    });
+    expect(await can("owner", "POST", "/admin/settings/builder")).toBe(true);
+    expect(await can("developer", "POST", "/admin/settings/builder")).toBe(true);
+    expect(await can("manager", "GET", "/admin/settings/builder")).toBe(true);
+    for (const r of ["manager", "content_seo", "writer", "sales_showroom", "support_readonly"]) {
+      expect([r, await can(r, "POST", "/admin/settings/builder")]).toEqual([r, false]);
+    }
+    for (const r of ["writer", "sales_showroom", "order_manager", "warehouse_stock"]) {
+      expect([r, await can(r, "GET", "/admin/settings/builder")]).toEqual([r, false]);
+    }
+  });
+
+  it("the accessory pickers list the catalogue, so they need settings.view and catalogue.view", async () => {
+    expect(await need("GET", "/admin/builder/variants")).toEqual({
+      all: ["settings.view", "catalogue.view"],
+    });
+    expect(await need("GET", "/admin/builder/status")).toEqual({ all: ["settings.view"] });
+    expect(await can("manager", "GET", "/admin/builder/variants")).toBe(true);
+    expect(await can("writer", "GET", "/admin/builder/variants")).toBe(false);
+    // No write route under /admin/builder: nothing matches a POST.
+    expect(findRule("POST", "/admin/builder/variants")).toBeUndefined();
+  });
+
+  it("the menu link is hidden from roles that cannot open the setting", async () => {
+    const scope = {} as MedusaContainer;
+    expect(await hiddenMenu(role("owner"), scope)).not.toContain("/builder-rules");
+    expect(await hiddenMenu(role("manager"), scope)).not.toContain("/builder-rules");
+    expect(await hiddenMenu(role("writer"), scope)).toContain("/builder-rules");
+    expect(await hiddenMenu(role("sales_showroom"), scope)).toContain("/builder-rules");
+  });
+});
