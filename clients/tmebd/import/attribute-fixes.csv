@@ -905,3 +905,27 @@ erp_id,attribute,value,source
 1680,indoor_outdoor,outdoor,product name: IMOU IPC-PS5E -5V0 FULL-COLOR POE OUTDOOR SMART CAMERA
 1683,indoor_outdoor,indoor,product name: HERO H5AS WI-FI INDOOR SECURITY CAMERA
 1686,indoor_outdoor,outdoor,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs
+36,indoor_outdoor,indoor,https://www.ezviz.com/inter/product/C6N-G1-3K/189684
+304,indoor_outdoor,indoor,https://www.imou.com/en/product/specs/ranger2
+716,indoor_outdoor,indoor,https://www.imou.com/en/product/detail/ranger-dual
+717,indoor_outdoor,outdoor,https://www.imou.com/en/product/specs/cruiser-dual
+777,indoor_outdoor,indoor,https://www.ezviz.com/eu/product/h6c%2B2k%E2%81%BA/67953
+780,indoor_outdoor,indoor,https://www.ezviz.com/eu/product/h6/297543
+827,indoor_outdoor,outdoor,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyStar_Series/IPC2124LE-ADF28KMC-WL/
+887,indoor_outdoor,outdoor,https://global.uniview.com/Products/PTZ_Cameras/Prime_Series/Prime_Series/IPC6424SR-X25-VF/
+927,indoor_outdoor,indoor,https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/5MP/HAC-T1A21-U-IL-A
+1013,indoor_outdoor,indoor,https://www.dahuasecurity.com/products/network-products/network-cameras/Wireless-Series/Indoor-Camera/Hero-Series/H3A
+1051,indoor_outdoor,outdoor,https://www.ezviz.com/in/product/H8c-4G/58381
+1063,indoor_outdoor,outdoor,https://www.ezviz.com/inter/product/h8c-pro-3k/55562
+1140,indoor_outdoor,indoor,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76d0t-exlpf/
+1287,indoor_outdoor,outdoor,https://www.ezviz.com/my/product/CB3/47981
+1289,indoor_outdoor,indoor,https://www.ezviz.com/product/H7c-Dual-2K%E2%81%BA/53812
+1290,indoor_outdoor,outdoor,https://ezviz.com/product/H8c-Pro-2K/55416
+1368,indoor_outdoor,indoor,https://www.ezviz.com/product/ty1+pro+2k/59977
+1369,indoor_outdoor,indoor,https://www.ezviz.com/product/ty1+pro+3k/59863
+1545,indoor_outdoor,indoor,https://www.imou.com/en/product/specs/ranger-mini
+1602,indoor_outdoor,indoor,https://www.imou.com/en/product/detail/ranger2c
+1604,indoor_outdoor,indoor,https://www.dahuasecurity.com/products/wireless-products/indoor-cameras/hero-series/hero-h3as=s2
+1626,indoor_outdoor,outdoor,https://www.ezviz.com/product/h9c-dual-4g/195024
+1645,indoor_outdoor,outdoor,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3612LB-AF28K-DL2/
+1677,indoor_outdoor,indoor,https://www.ezviz.com/inter/product/H6c-G1-2K/293403
