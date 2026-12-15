@@ -11,7 +11,7 @@ Issue #1285. Data for the checkout's "Upazila / Thana" select, keyed by the dist
 | `tools/geo/city_thanas.csv` | Metropolitan thanas (hand list, see sources) |
 | `tools/geo/overrides.csv` | Small corrections to the upazila source, each with a reason |
 
-**Counts:** 64 districts, **495 upazilas**, **65 city thanas** (Dhaka 50, Chattogram 15).
+**Counts:** 64 districts, **495 upazilas**, **107 city thanas** (Dhaka 50, Chattogram 15, Rajshahi 11, Gazipur 8, Khulna 8, Rangpur 6, Sylhet 5, Barishal 4).
 Size: about 10.6 KB gzipped (minified), so it is one static module, not loaded per district.
 
 ## Sources and licences (retrieved 15 Dec 2026)
@@ -23,14 +23,18 @@ Size: about 10.6 KB gzipped (minified), so it is one static module, not loaded p
 | ↳ Bangla names in that dataset | bangladesh.gov.bd district and upazila portals (collected 2019) | public information |
 | Dhaka metropolitan thanas (DNCC + DSCC area) | Dhaka Metropolitan Police, [find your local police](https://dmp.gov.bd/find-your-local-police/) (49 stations) plus Hatirjheel (DMP's 50th thana, 2018; not on that page) | public information; robots.txt allows |
 | Chattogram metropolitan thanas | Chattogram Metropolitan Police, [All Police Stations](https://cmp.gov.bd/old/index.php?cPath=295) | public information; robots.txt has no restrictions |
+| Khulna metropolitan thanas (KMP) | Khulna District Portal, [ভৌগলিক পরিচিতি](https://khulna.gov.bd/pages/static-pages/69812047a31054345f1e0b98) (8 stations), cross-checked with KMP Commissioner Portal [এক নজরে](https://police.khulnadiv.gov.bd/pages/static-pages/6980f684a31054345f1ceb6e) (retrieved 15 Dec 2026; `kmp.police.gov.bd` returned HTTP 500) | public information; robots.txt has no Disallow rules |
+| Rajshahi metropolitan thanas (RMP) | Rajshahi Metropolitan Police, [সকল ইউনিটসমূহ](https://rmp.gov.bd/pages/static-pages/695e3b08c4774958d7b7214e) (12 stations; retrieved 15 Dec 2026) | public information; robots.txt has no Disallow rules |
+| Sylhet metropolitan thanas (SMP) | Sylhet Metropolitan Police Portal (linked from `smp.police.gov.bd`), [এক নজরে](https://police.sylhetdiv.gov.bd/pages/static-pages/696ca219c4774958d7b931b6) (6 stations; retrieved 15 Dec 2026) | public information; robots.txt 404 (no restrictions) |
+| Barishal metropolitan thanas (BMP) | Barishal Metropolitan Police, [ইউনিট](https://bmp.police.gov.bd/unit) (4 stations; retrieved 15 Dec 2026) | public information; robots.txt allows (`Disallow:` empty) |
+| Rangpur metropolitan thanas (RpMP) | Rangpur Metropolitan Police, [ইউনিট সমূহ](https://rpmp.gov.bd/index.php/home/units) (6 stations; retrieved 15 Dec 2026) | public information; robots.txt 404 (no restrictions) |
+| Gazipur metropolitan thanas (GMP) | Gazipur Metropolitan Police, [gmp.gov.bd](https://gmp.gov.bd/) (`range-units/units_details.php?zone_id=1..8`, 8 stations; retrieved 15 Dec 2026) | public information; robots.txt 404 (no restrictions) |
 
 Attribution: the MIT notice and the CC BY-IGO credit ("Bangladesh Bureau of Statistics, via OCHA HDX") are in
 the generated file header and here. No site behind bot protection was used.
 
-**Not included (yet):** metropolitan thanas of Khulna, Rajshahi, Sylhet, Barishal, Rangpur, Gazipur and
-Mymensingh. No official list was checked in this pass; customers there pick their upazila (for example
-"Khulna" district → "Dighalia"), and the city corporation areas fall under the Sadar upazilas.
-CMP's Karnaphuli thana is left out because Karnaphuli is already listed as an upazila of Chattogram.
+**Not included:** Mymensingh Metropolitan Police is not yet officially established by government gazette (the area remains under Mymensingh District Police, so customers pick `Mymensingh Sadar` or another upazila).
+Thanas skipped because an upazila with the same name is already listed for that district: CMP's Karnaphuli (Chattogram), RMP's Paba (Rajshahi), and SMP's South Surma (already listed as `Dakkhin Surma` / `দক্ষিণ সুরমা` in Sylhet).
 
 ## Ids and order
 - Upazila id: `<district>-<slug of English name>` (e.g. `barguna-amtali`); city thana id:
@@ -52,10 +56,16 @@ CMP's Karnaphuli thana is left out because Karnaphuli is already listed as an up
 | Dupchanchia | দুপচাচিঁয়া | দুপচাঁচিয়া | chandrabindu on the wrong letter |
 
 ## Bangla spellings to review (localization specialist)
-**City thanas:** all 65 Bangla names in `tools/geo/city_thanas.csv` are the common forms; no official
-Bangla list was found on the DMP or CMP sites (DMP's Bangla beat PDF has no text layer). Most likely to need a
-look: ভাষানটেক (or ভাসানটেক), কোতোয়ালী (or কোতোয়ালি), কামরাঙ্গীরচর, তেজগাঁও শিল্পাঞ্চল, শেরেবাংলা নগর,
-দারুস সালাম, গেন্ডারিয়া, বায়েজিদ বোস্তামী, আকবরশাহ, ডবলমুরিং.
+**City thanas:** DMP, CMP, SMP and GMP had no official Bangla list on the retrieved pages, so common
+forms were used; KMP, RMP, BMP and RpMP had official Bangla lists (with minor portal typos/variants
+normalized). Most likely to need a look:
+- DMP / CMP: ভাষানটেক (or ভাসানটেক), কোতোয়ালী (or কোতোয়ালি), কামরাঙ্গীরচর, তেজগাঁও শিল্পাঞ্চল, শেরেবাংলা নগর,
+  দারুস সালাম, গেন্ডারিয়া, বায়েজিদ বোস্তামী, আকবরশাহ, ডবলমুরিং.
+- KMP: খানজাহান আলী (portal writes খানজাহানআলী), কোতোয়ালী (portal writes কোতয়ালী), হরিণটানা (portal typo হড়িণটানা), লবণচরা (portal writes লবনচড়া).
+- RMP: কাটাখালি (from `rmp.gov.bd`; also কাটাখালী), শাহমখদুম (or শাহ মখদুম).
+- SMP: বিমানবন্দর (or এয়ারপোর্ট), কোতোয়ালী মডেল, শাহপরাণ.
+- RpMP: কোতয়ালী (from `rpmp.gov.bd`; or কোতোয়ালী).
+- GMP: কোনাবাড়ী (or কোনাবাড়ি), পূবাইল (or পুবাইল), বাসন, গাছা, সদর.
 
 **Upazilas (source form, possible official form):** লক্ষীছড়ি (লক্ষ্মীছড়ি), সীতাকুন্ড (সীতাকুণ্ড),
 হরিণাকুন্ডু (হরিণাকুণ্ডু), গংগাচড়া (গঙ্গাচড়া), টুংগীপাড়া (টুঙ্গিপাড়া), টংগীবাড়ি (টঙ্গীবাড়ি),
