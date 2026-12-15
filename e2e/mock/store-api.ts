@@ -92,6 +92,15 @@ function withFlashPrice<P extends (typeof products)[number]>(p: P): P {
   };
 }
 
+/**
+ * Test hook (campaigns.spec.ts): the campaign pages staff published in admin (issues 243, 244).
+ * POST /__mock/campaigns with `{ campaigns: [{ slug, title, starts_in, ends_in, …rest }] }`,
+ * `starts_in` / `ends_in` in seconds from now (negative = in the past); an empty body goes back
+ * to none (the default). Served as `campaign_pages` of the storefront settings; the storefront
+ * shows it after its `settings` tag is revalidated.
+ */
+let campaignsNow: unknown[] = [];
+
 const notFoundReports: unknown[] = [];
 
 function json(res: import("node:http").ServerResponse, status: number, body: unknown) {
@@ -214,9 +223,26 @@ createServer((req, res) => {
               ? storefront.delivery
               : { ...storefront.delivery, free_over: freeOverNow },
           theme: themeNow,
+          campaign_pages: { campaigns: campaignsNow },
           ...paymentMarks(gatewaysNow),
         },
       });
+    case "/__mock/campaigns": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        type Row = Record<string, unknown> & { starts_in: number; ends_in: number };
+        const rows = raw ? (JSON.parse(raw) as { campaigns: Row[] }).campaigns : [];
+        const at = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+        campaignsNow = rows.map(({ starts_in, ends_in, ...c }) => ({
+          ...c,
+          startsAt: at(starts_in),
+          endsAt: at(ends_in),
+        }));
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/gateways": {
       let raw = "";
       req.on("data", (c) => (raw += c));
