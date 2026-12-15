@@ -107,6 +107,26 @@ export const isPoeSwitch = (p: Part) =>
 const sellable = (p: Part, quantity: number) =>
   p.price !== null && p.stock !== "out" && (p.available === null || p.available >= quantity);
 
+/**
+ * Why `quantity` of a part cannot be sold. Exact counts only when 1–3 are left (spec §3,
+ * "Only N left"); otherwise no count is shown.
+ */
+const notEnough = (p: Part, quantity: number): L10n =>
+  p.stock === "out" || p.available === 0
+    ? { en: "Out of stock", bn: "স্টকে নেই" }
+    : p.available !== null && p.available >= 1 && p.available <= 3
+      ? { en: `Only ${p.available} left`, bn: `মাত্র ${p.available}টি বাকি` }
+      : { en: `Not enough in stock for ${quantity}`, bn: `${quantity}টির জন্য যথেষ্ট স্টক নেই` };
+
+/** "X (Only 2 left): replaced by Y." — why the engine swapped a part. */
+const swapReason = (from: Part, quantity: number, to: Part): L10n => {
+  const why = notEnough(from, quantity);
+  return {
+    en: `${from.title} (${why.en}): replaced by ${to.title}.`,
+    bn: `${from.title} (${why.bn}): এর বদলে ${to.title}।`,
+  };
+};
+
 const mountOk = (p: Part, mount: "indoor" | "outdoor") => {
   const where = str(p, "indoor_outdoor");
   return where === mount || where === "both";
@@ -358,17 +378,14 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
           "stock",
           "block",
           t(
-            `${part.title} is out of stock and has no in-stock match.`,
-            `${part.title} স্টকে নেই, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
+            `${part.title}: ${notEnough(part, pick.quantity).en}, and no in-stock match.`,
+            `${part.title}: ${notEnough(part, pick.quantity).bn}, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
           ),
         );
         s.missing = true;
         continue;
       }
-      const reason = t(
-        `${part.title} is out of stock: replaced by ${to.title}.`,
-        `${part.title} স্টকে নেই: এর বদলে ${to.title}।`,
-      );
+      const reason = swapReason(part, pick.quantity, to);
       s.swaps.push(swapOf("camera", part, to, reason));
       lines.push(lineOf(to, "camera", pick.quantity, true, reason));
     }
@@ -492,10 +509,7 @@ function placeRecorder(s: State, cameraLines: Line[], picks: Picks | undefined):
   if (pick && isRecorder(pick)) {
     if (!sellable(pick, 1)) {
       if (best) {
-        const reason = t(
-          `${pick.title} is out of stock: replaced by ${best.title}.`,
-          `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
-        );
+        const reason = swapReason(pick, 1, best);
         s.swaps.push(swapOf("recorder", pick, best, reason));
         recorder = best;
       }
@@ -674,10 +688,7 @@ function storageFor(
       disk = pick;
       auto = false;
     } else if (best) {
-      const reason = t(
-        `${pick.title} is out of stock: replaced by ${best.title}.`,
-        `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
-      );
+      const reason = swapReason(pick, picks!.disk!.quantity, best);
       s.swaps.push(swapOf("disk", pick, best, reason));
       disk = best;
     }
@@ -831,10 +842,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
       sw = pick;
       auto = false;
     } else if (best) {
-      const reason = t(
-        `${pick.title} is out of stock: replaced by ${best.title}.`,
-        `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
-      );
+      const reason = swapReason(pick, 1, best);
       s.swaps.push(swapOf("poe_switch", pick, best, reason));
       sw = best;
     }
@@ -1078,21 +1086,6 @@ function marginGuard(s: State) {
     cost += c * l.quantity;
     price += l.total;
   }
-  const uncosted = s.lines.some((l) => {
-    const c = s.byVariant.get(l.variant_id)?.cost;
-    return typeof c !== "number" || c <= 0;
-  });
-  if (uncosted) {
-    check(
-      s,
-      "margin",
-      "warn",
-      t(
-        "Some parts have no cost price in admin, so their margin was not checked.",
-        "কিছু পণ্যের ক্রয়মূল্য অ্যাডমিনে নেই, তাই সেগুলোর মার্জিন যাচাই করা হয়নি।",
-      ),
-    );
-  }
   if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
     check(
       s,
@@ -1101,6 +1094,43 @@ function marginGuard(s: State) {
       t(
         "This package cannot be priced online: ask an engineer for a quote.",
         "এই প্যাকেজের দাম অনলাইনে দেওয়া যাচ্ছে না: কোটেশনের জন্য একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+      ),
+    );
+  }
+}
+
+/**
+ * Stock across lines: the same variant can be on several lines (two camera picks of one model,
+ * two accessory settings naming one product, a pick that is also an accessory). Lines of one
+ * variant and role are merged; when the package needs more of a variant than can be sold, the
+ * package is blocked with a `stock` check.
+ */
+function stockAcrossLines(s: State) {
+  const merged: Line[] = [];
+  for (const l of s.lines) {
+    const same = merged.find((m) => m.variant_id === l.variant_id && m.role === l.role);
+    if (!same) {
+      merged.push({ ...l });
+      continue;
+    }
+    same.quantity += l.quantity;
+    same.total = same.quantity * same.unit_price;
+    same.auto = same.auto && l.auto;
+  }
+  s.lines = merged;
+  const need = new Map<string, number>();
+  for (const l of merged) need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + l.quantity);
+  for (const [variant, quantity] of need) {
+    const part = s.byVariant.get(variant)!;
+    if (sellable(part, quantity)) continue;
+    const short = notEnough(part, quantity);
+    check(
+      s,
+      "stock",
+      "block",
+      t(
+        `${part.title}: ${quantity} needed. ${short.en}.`,
+        `${part.title}: ${quantity}টি দরকার। ${short.bn}।`,
       ),
     );
   }
@@ -1161,6 +1191,7 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     a.system = kinds.size > 1 ? "hybrid" : kinds.has("ip") ? "ip" : "analog";
   }
   const installation = placeInstallation(s, a, count);
+  stockAcrossLines(s);
   marginGuard(s);
   priceChanges(s, req.seen_prices);
   const items = s.lines.reduce((n, l) => n + l.total, 0);
@@ -1262,9 +1293,7 @@ export function options(
     const qty = step === "cameras" ? Math.max(1, count) : 1;
     if (p.price === null) return t("Price on request", "দাম জানতে যোগাযোগ করুন");
     if (!sellable(p, qty))
-      return p.stock === "out"
-        ? t("Out of stock", "স্টকে নেই")
-        : t(`Only ${p.available} in stock`, `স্টকে মাত্র ${p.available}টি`);
+      return p.stock === "out" ? t("Out of stock", "স্টকে নেই") : notEnough(p, qty);
     if (step === "recorder") {
       if (!recorderSignals(kinds).includes(signalOf(p)!))
         return t("Does not take these cameras", "এই ক্যামেরাগুলোর সঙ্গে চলে না");
