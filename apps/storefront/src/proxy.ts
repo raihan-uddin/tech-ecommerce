@@ -4,9 +4,10 @@ import { routing } from "./i18n/routing.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
 import { gonePageHtml } from "./lib/gone-page.ts";
-import { isQueryRoutePath, queryRoutePath } from "./lib/query-route.ts";
+import { catalogueRoutePath, isCleanListing, isInternalPath } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
+import { getTopCategoryHandles } from "./lib/top-categories.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
 // the [locale] segment). No Accept-Language redirect.
@@ -47,20 +48,44 @@ async function goneFromList(request: NextRequest): Promise<NextResponse | null> 
   });
 }
 
+/** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */
+const LISTING_CACHE = "public, s-maxage=60";
+
 /**
- * A catalogue page whose query string the page reads (sort, filters, page, `?q=`) goes to its
- * per-request twin; the clean URL stays on the cached route (lib/query-route.ts, issue 1274).
- * The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
+ * A product page's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
+ * twin (lib/query-route.ts, issue 1274). Every method, so a server action re-renders the same
+ * route the page came from. The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
  */
-function queryRoute(request: NextRequest, intlResponse: NextResponse): NextResponse {
+async function catalogueRoute(
+  request: NextRequest,
+  intlResponse: NextResponse,
+): Promise<NextResponse> {
   if (intlResponse.headers.has("location")) return intlResponse;
-  const path = queryRoutePath(
+  const path = catalogueRoutePath(
     request.nextUrl.pathname,
     request.nextUrl.searchParams,
     routing.locales,
     routing.defaultLocale,
+    await getTopCategoryHandles(),
   );
-  if (!path) return intlResponse;
+  if (!path) {
+    // A listing's clean URL is rendered per request (its filters must stay on one route) but is
+    // the same for every visitor: the edge may keep it for the 60 s Edge TTL (ADR 0006 §2). The
+    // backend purges category pages on a price or stock change.
+    const { method } = request;
+    if (
+      (method === "GET" || method === "HEAD") &&
+      isCleanListing(
+        request.nextUrl.pathname,
+        request.nextUrl.searchParams,
+        routing.locales,
+        await getTopCategoryHandles(),
+      )
+    ) {
+      intlResponse.headers.set("Cache-Control", LISTING_CACHE);
+    }
+    return intlResponse;
+  }
   const url = request.nextUrl.clone();
   url.pathname = path;
   // The locale header next-intl sets on its own rewrites (its request config may read it).
@@ -76,14 +101,14 @@ export default async function proxy(request: NextRequest) {
     return new NextResponse(key, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   const plain = NO_LOCALE.test(request.nextUrl.pathname);
-  // The per-request twins of the cached catalogue pages are internal (issue 1274).
-  if (!plain && isQueryRoutePath(request.nextUrl.pathname, routing.locales)) {
+  // The twins of the catalogue routes are internal (issue 1274).
+  if (!plain && isInternalPath(request.nextUrl.pathname, routing.locales)) {
     return new NextResponse(null, { status: 404 });
   }
   const response =
     (plain ? null : await goneFromList(request)) ??
     (plain ? null : await redirectFromList(request)) ??
-    (plain ? NextResponse.next() : queryRoute(request, intl(request)));
+    (plain ? NextResponse.next() : await catalogueRoute(request, intl(request)));
   // Staging and previews must never be indexed (robots.txt also disallows them) until the
   // N5 pre-launch lock (issue 628) takes over.
   if (!production) {
