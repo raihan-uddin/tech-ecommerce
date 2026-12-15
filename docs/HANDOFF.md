@@ -483,6 +483,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | `design-review.md` | Full design review + status of implemented/open items |
 | `competitor-analysis.md` | Star Tech, Ryans, Tech Land feature comparison |
 | `seo-research.md` | Competitor SEO findings, launch checklist |
+| `campaign-calendar.md` | Seasonal campaigns Dec 2026 – Jun 2027 (Ramadan, Eid, Boishakh, summer UPS): dates, banner lead times, true-offers rule |
 | `technical-seo-spec.md` | URLs, schema, sitemaps, filters, duplicate-content rule, CWV targets |
 | `admin-panel-spec.md` | Admin modules, promotions engine, automations, integrations; §7 business decisions |
 | `package-builder-spec.md` | Builder screens, rules/acceptance, stock states, phases, data work |
