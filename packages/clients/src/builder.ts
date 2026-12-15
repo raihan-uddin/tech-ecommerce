@@ -1,0 +1,359 @@
+/**
+ * CCTV Package Builder: the API contract (issues 551, 554, 557, 560; docs/package-builder-spec.md
+ * §2, docs/sprints/package-builder-plan.md). Shared by the backend (which answers), the
+ * storefront (which asks) and the admin (Builder rules, B15). Types only in this first part;
+ * the engine functions follow in the same module. No imports: the backend loads this file at
+ * runtime with Node's type stripping.
+ *
+ * Endpoints (Store API, publishable key; 404 while `features.packageBuilder` is off):
+ *
+ * | Call | Route | Body / query | Answer |
+ * |---|---|---|---|
+ * | Quick quote (3 questions) | `POST /store/builder/cctv/quick-quote` | `QuickQuoteRequest` | `BuildResult` |
+ * | Build a package (engine picks everything) | `POST /store/builder/cctv/evaluate` | `EvaluateRequest` without `picks` | `BuildResult` |
+ * | Check a package (customer's picks) | `POST /store/builder/cctv/evaluate` | `EvaluateRequest` with `picks` | `BuildResult` |
+ * | Options for one step | `GET /store/builder/cctv/options/:step` | `?answers=<JSON CctvAnswers>&picks=<JSON Picks>` | `OptionsResult` |
+ *
+ * Rules every answer keeps (spec §2):
+ * - Prices, stock and totals are worked out on the server from today's store prices and stock;
+ *   nothing priced by the client is trusted. Amounts are whole taka (BDT).
+ * - The engine never picks an out-of-stock part, nor a part whose builder values (signal,
+ *   channels, bays, …) are missing: a product without a value a rule needs is not offered.
+ * - When the engine replaces a part (out of stock, too few channels, …) the answer has a `Swap`
+ *   saying why. A customer pick that breaks a rule is kept and gets a `block` check with a fix.
+ * - `totals.total` = Σ `lines[].total` + installation (when priced).
+ * - Recording days are estimates and are always labelled so.
+ */
+
+/** EN + বাংলা text (Bangla may be empty until translated: show English then). */
+export type L10n = { en: string; bn: string };
+
+/** Builders the engine knows. Only CCTV in phase A. */
+export type BuilderType = "cctv";
+
+// ---------------------------------------------------------------------------------------------
+// Answers (what the customer tells us) and picks (what the customer chose)
+// ---------------------------------------------------------------------------------------------
+
+/** Where the cameras go (step P-02a); sets the default cable length per camera (settings). */
+export type Place = "home" | "shop" | "office" | "factory" | "warehouse" | "other";
+
+/**
+ * The camera system (step P-02b). `analog` = HD analog (HDCVI/AHD/TVI) to an XVR/DVR; `ip` = IP
+ * cameras to an NVR; `hybrid` = both kinds to a hybrid XVR. Wi-Fi cameras are not in phase A.
+ */
+export type SystemType = "analog" | "ip" | "hybrid";
+
+/** How the recorder records: all day, or on motion (≈ 3× the days, settings). */
+export type RecordingMode = "continuous" | "motion";
+
+/** Analog cameras over network cable (one video balun pair each) or over coax (no balun). */
+export type AnalogCable = "cat6" | "coax";
+
+export interface InstallationAnswer {
+  /** `self` = "Delivery only, I'll install myself": no installation line. */
+  choice: "install" | "self";
+  /** Outside Dhaka: travel is quoted separately (a `warn` check, no amount). */
+  outside_dhaka?: boolean;
+  /** Cameras mounted above 15 ft (extra per camera, settings). */
+  cameras_above_15ft?: number;
+  /** PVC conduit in metres (priced from the conduit product in settings). */
+  conduit_m?: number;
+}
+
+export interface CctvAnswers {
+  place: Place;
+  /** How many cameras go indoors and outdoors (0–64 in total). */
+  cameras: { indoor: number; outdoor: number };
+  /** Default: `analog` when every chosen camera is HD analog, else what the picks need. */
+  system?: SystemType;
+  /** Wanted resolution in MP (2, 4, 5, 8 …); default: the cheapest in-stock camera. */
+  resolution_mp?: number;
+  /** Default `continuous`. */
+  recording?: RecordingMode;
+  /** Days of recording wanted; default 30 (settings `target_days`). */
+  target_days?: number;
+  /** Analog only. Default `cat6`. */
+  analog_cable?: AnalogCable;
+  /** Cable per camera in metres; default from `place` (settings). */
+  cable_m_per_camera?: number;
+  /** Default: install (when the shop installs, `features.installation`), else none. */
+  installation?: InstallationAnswer;
+}
+
+/** One chosen product: a variant id and how many. */
+export interface Pick {
+  variant_id: string;
+  quantity: number;
+}
+
+/**
+ * The customer's own choices. Any role left out is filled by the engine; `null` for an optional
+ * role means "none" (for example no PoE switch because the NVR has PoE ports).
+ */
+export interface Picks {
+  /** Cameras; the total quantity must equal `answers.cameras.indoor + outdoor`. */
+  cameras?: Pick[];
+  recorder?: Pick;
+  disk?: Pick;
+  poe_switch?: Pick | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Requests
+// ---------------------------------------------------------------------------------------------
+
+/** Quick quote (P-00 / PM-03): three questions, one complete package. */
+export interface QuickQuoteRequest {
+  place: Place;
+  cameras: number;
+  mount: "indoor" | "outdoor" | "both";
+  /** Bangla or English texts are both always returned; this only orders nothing. Optional. */
+  locale?: "en" | "bn";
+}
+
+export interface EvaluateRequest {
+  answers: CctvAnswers;
+  picks?: Picks;
+}
+
+/** Steps that have options to choose from. */
+export type OptionStep = "cameras" | "recorder" | "disk" | "poe_switch";
+
+// ---------------------------------------------------------------------------------------------
+// Answers from the engine
+// ---------------------------------------------------------------------------------------------
+
+/** What a line is for. Accessories are added by the engine only. */
+export type LineRole =
+  "camera" | "recorder" | "disk" | "poe_switch" | "balun" | "power_adapter" | "cable" | "conduit";
+
+export interface Line {
+  role: LineRole;
+  product_id: string;
+  variant_id: string;
+  title: string;
+  /** Product page path, locale-free ("/{handle}"). */
+  path: string;
+  thumbnail: string | null;
+  sku: string | null;
+  quantity: number;
+  /** Today's price per unit (cable: per metre), whole taka. */
+  unit_price: number;
+  /** quantity × unit_price. */
+  total: number;
+  /** true = added or chosen by the engine; false = the customer's pick. */
+  auto: boolean;
+  /** Why the engine added it ("One balun pair per analog camera over Cat6"). */
+  reason?: L10n;
+}
+
+export type CheckLevel = "ok" | "warn" | "block";
+
+/** A ready fix the storefront can apply with one tap ("Switch to 8-channel: +৳700"). */
+export interface Fix {
+  role: LineRole;
+  variant_id: string;
+  title: string;
+  /** Change to the package total, whole taka (positive = more expensive). */
+  price_difference: number;
+  label: L10n;
+}
+
+/**
+ * One rule's verdict. `block` stops checkout; `warn` is shown but allowed; `ok` is shown as a
+ * tick in the compatibility panel. Stable ids so the UI can place them: see `CheckId`.
+ */
+export interface Check {
+  id: CheckId;
+  level: CheckLevel;
+  message: L10n;
+  fix?: Fix;
+}
+
+export type CheckId =
+  | "stock"
+  | "camera_count"
+  | "recorder_signal"
+  | "recorder_channels"
+  | "channels_full"
+  | "balun"
+  | "power"
+  | "poe_ports"
+  | "poe_budget"
+  | "disk_bays"
+  | "disk_size"
+  | "storage_days"
+  | "installation"
+  | "outside_dhaka"
+  | "missing_part";
+
+/** A part the engine replaced, and why. */
+export interface Swap {
+  role: LineRole;
+  from: { variant_id: string; title: string } | null;
+  to: { variant_id: string; title: string };
+  reason: L10n;
+}
+
+/** One hard-disk choice on the Storage step, with its estimate. */
+export interface DiskOption {
+  variant_id: string;
+  title: string;
+  storage_tb: number;
+  price: number;
+  /** Estimated days at the chosen recording mode. */
+  days: number;
+  label: "too_small" | "just_enough" | "recommended";
+}
+
+/** Recording estimate (P-03). Always an estimate: say so on screen. */
+export interface StorageEstimate {
+  estimate: true;
+  /** Σ cameras, GB per day, 24/7. */
+  gb_per_day: number;
+  disk_tb: number | null;
+  days_continuous: number | null;
+  days_motion: number | null;
+  target_days: number;
+  disks: DiskOption[];
+}
+
+export interface Installation {
+  /** `band`: priced by package value; `survey`: above the top band, quoted after a site survey;
+   *  `self`: the customer installs; `off`: the shop does not install (`features.installation`). */
+  mode: "band" | "survey" | "self" | "off";
+  /** Whole taka, or null when not priced (`survey`, `self`, `off`). */
+  amount: number | null;
+  /** Extras included in `amount` (cameras above 15 ft), shown as sub-lines. */
+  extras: { label: L10n; amount: number }[];
+  /** Not in the amount: outside-Dhaka travel is quoted separately. */
+  quoted_separately: L10n[];
+}
+
+export interface Totals {
+  currency: "BDT";
+  /** Σ lines. */
+  items: number;
+  installation: number | null;
+  /** items + installation (when priced). */
+  total: number;
+}
+
+export interface BuildResult {
+  builder: BuilderType;
+  /**
+   * `ok`: a complete package, checkout allowed; `blocked`: complete but a `block` check stands
+   * (from the customer's picks); `incomplete`: a needed part is not available (see `actions`).
+   */
+  status: "ok" | "blocked" | "incomplete";
+  /** The answers with every default filled in (what the engine used). */
+  answers: Required<Omit<CctvAnswers, "resolution_mp">> & { resolution_mp: number | null };
+  lines: Line[];
+  checks: Check[];
+  swaps: Swap[];
+  storage: StorageEstimate | null;
+  installation: Installation;
+  totals: Totals;
+  /** When `incomplete`: what the customer can do instead (S-06). */
+  actions: ("request_product" | "ask_engineer" | "site_survey")[];
+  /** Quote validity (owner 15 Dec: 7 days, subject to stock); ISO time the prices were read. */
+  quote: { valid_days: number; priced_at: string };
+}
+
+/** One choosable product on a step; out-of-stock or incompatible ones are listed but disabled. */
+export interface Option {
+  product_id: string;
+  variant_id: string;
+  title: string;
+  path: string;
+  thumbnail: string | null;
+  price: number;
+  stock: "in" | "low" | "out";
+  disabled: boolean;
+  /** Why it cannot be chosen ("Out of stock", "4 channels: you have 6 cameras"). */
+  disabled_reason?: L10n;
+  /** Builder values shown on the card (signal, channels, resolution_mp, storage_tb …). */
+  attributes: Record<string, string | number | boolean>;
+  /** Change to the package total if chosen instead of the current pick. */
+  price_difference: number;
+}
+
+export interface OptionsResult {
+  step: OptionStep;
+  options: Option[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Builder settings (Admin → Builder rules, B15; shop setting key `builder`)
+// ---------------------------------------------------------------------------------------------
+
+export interface InstallBand {
+  /** Package value (items) up to and including this amount, whole taka. */
+  up_to: number;
+  price: number;
+}
+
+export interface BuilderSettings {
+  /** H.265 bitrate per resolution (MP → Mbps); a product's `bitrate_mbps_est` overrides it. */
+  bitrate_mbps: Record<string, number>;
+  /** Motion recording lasts this many times longer than 24/7. */
+  motion_multiplier: number;
+  /** Default days of recording wanted. */
+  target_days: number;
+  /** PoE budget per IP camera, W, and the spare on top, percent. */
+  poe_watts_per_camera: number;
+  poe_spare_percent: number;
+  /** Default cable per camera by place, metres. */
+  cable_m: Record<Place, number>;
+  /** Suggest the next channel size when every channel is used. */
+  suggest_next_channel_size: boolean;
+  /** Prefer a recorder of the cameras' brand when one fits. */
+  prefer_same_brand: boolean;
+  /** Accessories the engine adds (variant ids chosen in admin); null = not added (warn). */
+  accessories: {
+    balun_pair: string | null;
+    power_adapter_12v: string | null;
+    cat6_per_m: string | null;
+    coax_per_m: string | null;
+    conduit_per_m: string | null;
+  };
+  installation: {
+    /** Package value bands, ascending; above the last one → site survey. */
+    bands: InstallBand[];
+    /** Extra per camera mounted above 15 ft, whole taka. */
+    above_15ft_per_camera: number;
+  };
+}
+
+/**
+ * Starting values (spec §2.4, §7.1; plan decision 1, 15 Dec 2026): editable in admin, and the
+ * owner confirms the shop's real installation values before the builder is switched on.
+ */
+export const DEFAULT_BUILDER_SETTINGS: BuilderSettings = {
+  bitrate_mbps: { "2": 2, "4": 4, "5": 5, "8": 8 },
+  motion_multiplier: 3,
+  target_days: 30,
+  poe_watts_per_camera: 7,
+  poe_spare_percent: 20,
+  cable_m: { home: 25, shop: 25, office: 30, factory: 50, warehouse: 50, other: 30 },
+  suggest_next_channel_size: true,
+  prefer_same_brand: true,
+  accessories: {
+    balun_pair: null,
+    power_adapter_12v: null,
+    cat6_per_m: null,
+    coax_per_m: null,
+    conduit_per_m: null,
+  },
+  installation: {
+    bands: [
+      { up_to: 15000, price: 1500 },
+      { up_to: 30000, price: 2000 },
+      { up_to: 60000, price: 3500 },
+      { up_to: 120000, price: 6000 },
+    ],
+    // No value in the spec: 0 until the shop sets it in admin.
+    above_15ft_per_camera: 0,
+  },
+};
