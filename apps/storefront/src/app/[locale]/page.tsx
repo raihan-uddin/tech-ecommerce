@@ -72,7 +72,12 @@ import {
   pickL10n,
   type Weekday,
 } from "../../lib/data/settings.ts";
-import { extractAboutSummary, HOME_FAQ_LIMIT, topBrandsForHome } from "../../lib/home-sections.ts";
+import {
+  extractAboutSummary,
+  HOME_FAQ_LIMIT,
+  shopByNeedTiles,
+  topBrandsForHome,
+} from "../../lib/home-sections.ts";
 import { brandPath, routes } from "../../lib/routes.ts";
 import { lowestPrices } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
@@ -203,7 +208,7 @@ async function categoryPicks(
       (c) => c.handle,
     ),
     ...home.promoBanners.map((b) => b.category),
-    ...site.shopByNeed.map((n) => n.category),
+    ...home.shopByNeed.map((n) => n.category),
   ]);
   const picks = await Promise.all(
     categories
@@ -257,8 +262,9 @@ async function loadContentPlaceholders(locale: Locale) {
 /**
  * The banners on the home page now: those saved in admin → Home banners (issue 1081) where the
  * setting holds that list and they are switched on and in their dates, else client.json `home`.
+ * Also the Shop by need tiles (admin → Shop by need, issue 1271, else client.json).
  */
-function homeBanners(setting: unknown) {
+function homeBanners(setting: unknown, needSetting: unknown) {
   const home = effectiveHomeBanners(
     setting,
     {
@@ -269,7 +275,7 @@ function homeBanners(setting: unknown) {
     Date.now(),
   );
   if (!home.valid) console.error("home_banners setting is invalid: client.json banners used");
-  return home;
+  return { ...home, shopByNeed: shopByNeedTiles(needSetting, site.shopByNeed) };
 }
 type HomeBanners = ReturnType<typeof homeBanners>;
 
@@ -321,7 +327,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   setRequestLocale(locale);
   // The banners decide which categories' photos and prices to load, so `load` follows them.
   const storefrontRead = getStorefrontSettings().catch(uncached);
-  const home = storefrontRead.then((s) => homeBanners(s?.home_banners));
+  const home = storefrontRead.then((s) => homeBanners(s?.home_banners, s?.shop_by_need));
   const [t, tProduct, tFooter, tDays, data, settings, storefront, homeLists, placeholders, deal] =
     await Promise.all([
       getTranslations({ locale, namespace: "home" }),
@@ -528,13 +534,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         ]
       : [];
   });
-  const needTiles = site.shopByNeed.flatMap((n) => {
+  const needTiles = homeLists.shopByNeed.flatMap((n) => {
     const c = node(n.category);
     return c
       ? [
           {
             id: `${n.category}-${n.title.en}`,
             title: l10n(n.title),
+            subtitle: n.subtitle ? l10n(n.subtitle) : undefined,
             href: href(c.path, locale),
             photo: data?.hero.get(n.category)?.photo ?? null,
             art: <CategoryIcon name={n.icon ?? c.icon} />,
