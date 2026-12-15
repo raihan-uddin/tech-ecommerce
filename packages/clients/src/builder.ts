@@ -203,9 +203,8 @@ export type CheckId =
   | "price_changed"
   /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
   | "margin";
-// `margin`: `block` = below cost + the shop's minimum margin; `warn` = some parts have no cost
-// in admin, so the guard could not check them (never blocks). Staff-facing: the storefront may
-// leave the warning out of the customer's panel.
+// `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
+// are not reported to the customer; the server logs them for staff.
 
 /** A part the engine replaced, and why. */
 export interface Swap {

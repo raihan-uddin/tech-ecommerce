@@ -210,6 +210,53 @@ export async function builderCatalogue(
   });
 }
 
+/**
+ * The catalogue for the routes, kept per process for a short time: every builder call would
+ * otherwise read every candidate product. Prices and stock are at most this old; cart and
+ * checkout always re-price live (owner, 15 Dec: no price hold).
+ */
+const CATALOGUE_TTL_MS = 20_000;
+let cache: { key: string; at: number; parts: Promise<Part[]> } | null = null;
+
+async function cachedCatalogue(container: MedusaContainer, settings: BuilderSettings) {
+  const key = JSON.stringify(settings.accessories);
+  if (!cache || cache.key !== key || Date.now() - cache.at > CATALOGUE_TTL_MS) {
+    const parts = builderCatalogue(container, settings);
+    cache = { key, at: Date.now(), parts };
+    // A failed read is not kept.
+    parts.catch(() => {
+      if (cache?.parts === parts) cache = null;
+    });
+  }
+  return cache.parts;
+}
+
+/** Drops the cached catalogue (after a catalogue import, or between tests). */
+export function resetBuilderCache() {
+  cache = null;
+}
+
+/**
+ * Lines without a cost price in admin are not checked by the margin guard (#560). The customer
+ * is not told; staff see it in the server log.
+ */
+export function logUncosted(
+  logger: { info(message: string): void },
+  result: BuildResult,
+  catalogue: Part[],
+) {
+  const costed = new Set(
+    catalogue.filter((p) => typeof p.cost === "number" && p.cost > 0).map((p) => p.variant_id),
+  );
+  const missing = result.lines.filter((l) => !costed.has(l.variant_id));
+  if (missing.length) {
+    logger.info(
+      `builder: margin not checked for ${missing.length} line(s) without a cost price: ` +
+        missing.map((l) => l.sku ?? l.variant_id).join(", "),
+    );
+  }
+}
+
 /** Everything the engine needs for one request. */
 export async function engineInput(container: MedusaContainer) {
   const [settings, { installs }, pricing] = await Promise.all([
@@ -221,7 +268,7 @@ export async function engineInput(container: MedusaContainer) {
       )
       .getSetting("pricing"),
   ]);
-  const catalogue = await builderCatalogue(container, settings);
+  const catalogue = await cachedCatalogue(container, settings);
   const ctx: EngineContext = {
     settings,
     installs,
