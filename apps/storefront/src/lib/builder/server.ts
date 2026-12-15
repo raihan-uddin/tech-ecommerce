@@ -13,6 +13,7 @@ import { backendClientHeaders } from "../backend-headers.ts";
 import { getStorefrontSettings } from "../data/settings.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { tags } from "../data/tags.ts";
+import { READY_PACKAGES } from "./packages.ts";
 import { medusa } from "../medusa.ts";
 import { siteTheme } from "../theme.ts";
 
@@ -99,3 +100,11 @@ export const sharedQuickPackage = unstable_cache(
   ["builder-ready-package"],
   { revalidate: 60, tags: [tags.builder, tags.listing] },
 );
+
+/** The hub's ready-made packages, priced (null where the engine could not answer). Shared, cached. */
+export const readyPackagesPriced = () =>
+  Promise.all(
+    READY_PACKAGES.map((p) =>
+      sharedQuickPackage(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
+    ),
+  );

@@ -52,26 +52,37 @@ export function OptionList({
   const name = useId();
   const [list, setList] = useState<Option[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
   const key = JSON.stringify({ answers: state.answers, picks: state.picks });
 
   useEffect(() => {
     let live = true;
+    setLoading(true);
     stepOptions(step, JSON.parse(key))
       .then((got) => {
         if (!live) return;
+        setLoading(false);
         if ("result" in got) {
           setList(got.result.options);
           setFailed(false);
         } else setFailed(true);
       })
-      .catch(() => live && setFailed(true));
+      .catch(() => {
+        if (!live) return;
+        setLoading(false);
+        setFailed(true);
+      });
     return () => {
       live = false;
     };
   }, [step, key]);
 
   return (
-    <fieldset className="flex flex-col gap-3" data-testid={`options-${step}`}>
+    <fieldset
+      className={cx("flex flex-col gap-3 transition-opacity", loading && list && "opacity-60")}
+      aria-busy={loading}
+      data-testid={`options-${step}`}
+    >
       <legend className="mb-1 text-h3 text-fg-primary">{legend}</legend>
       {failed ? (
         <p className="text-body text-fg-secondary">{t("unavailable")}</p>
@@ -171,14 +182,20 @@ export function OptionList({
                       <span className="text-caption text-status-warning-text">{t("stockLow")}</span>
                     ) : null}
                   </span>
-                  <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-                    <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
-                    <span
-                      className={cx("text-caption", chosen ? "text-fg-muted" : "text-fg-secondary")}
-                    >
-                      {chosen ? t("chosen") : priceDifference(o.price_difference, t("samePrice"))}
+                  {/* Price on request (the API sends 0 with the reason): no price, no difference. */}
+                  {o.disabled && o.price === 0 ? null : (
+                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+                      <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
+                      <span
+                        className={cx(
+                          "text-caption",
+                          chosen ? "text-fg-muted" : "text-fg-secondary",
+                        )}
+                      >
+                        {chosen ? t("chosen") : priceDifference(o.price_difference, t("samePrice"))}
+                      </span>
                     </span>
-                  </span>
+                  )}
                 </label>
               </li>
             );

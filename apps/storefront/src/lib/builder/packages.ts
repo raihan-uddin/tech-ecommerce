@@ -1,4 +1,4 @@
-import type { CctvAnswers } from "@technova/clients/builder";
+import type { BuildResult, CctvAnswers } from "@technova/clients/builder";
 import { routes } from "../routes.ts";
 
 // Ready-made CCTV packages (issue 563; P-01 224:6774, spec §5): preset answers the engine turns
@@ -34,7 +34,24 @@ export function placeTileTarget(
   tile: { package?: PackageId | undefined },
   categoryPath: string | null,
   builderOn: boolean,
+  /** The hub shows the factory / survey card (`surveyOffered`). */
+  factoryShown = false,
 ): string | null {
-  if (tile.package && builderOn) return packageHref(tile.package);
-  return categoryPath;
+  if (!tile.package || !builderOn) return categoryPath;
+  // No factory card (surveys off): the hub itself, never an anchor that is not there.
+  if (tile.package === "factory" && !factoryShown) return routes.builder;
+  return packageHref(tile.package);
+}
+
+/**
+ * The shop's site survey from the priced ready-made packages: offered when free, or paid with a
+ * fee. Off, or nothing priced to tell, is not offered (no factory card, no survey promise).
+ */
+export function surveyOffered(
+  priced: readonly (BuildResult | null)[],
+): BuildResult["survey"] | null {
+  const survey = priced.find((r) => r)?.survey;
+  if (survey?.mode === "free") return survey;
+  if (survey?.mode === "paid" && survey.fee !== null) return survey;
+  return null;
 }

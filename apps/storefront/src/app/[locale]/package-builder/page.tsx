@@ -1,4 +1,3 @@
-import type { BuildResult } from "@technova/clients/builder";
 import { Badge, Breadcrumb, ButtonLink, cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCamera, IconCheck, IconPackage, IconPhone, IconShield } from "@technova/ui/icons";
 import type { Metadata } from "next";
@@ -8,8 +7,8 @@ import { AddPackage } from "../../../components/builder/AddPackage.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
-import { READY_PACKAGES } from "../../../lib/builder/packages.ts";
-import { sharedQuickPackage } from "../../../lib/builder/server.ts";
+import { READY_PACKAGES, surveyOffered } from "../../../lib/builder/packages.ts";
+import { readyPackagesPriced } from "../../../lib/builder/server.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -66,24 +65,17 @@ export default async function PackageBuilderHub({ params }: Props) {
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
     builderContact(locale),
-    Promise.all(
-      READY_PACKAGES.map((p) =>
-        sharedQuickPackage(p.answers.place, p.answers.cameras).catch(
-          (): BuildResult | null => null,
-        ),
-      ),
-    ),
+    readyPackagesPriced(),
   ]);
   const note = priced.find((r) => r)?.quote.note;
   // The factory / project card offers the shop's site survey: none when the shop has it off
   // (admin), or when no package could be priced to tell.
-  const survey = priced.find((r) => r)?.survey;
-  const surveyLabel =
-    survey?.mode === "free"
-      ? t("surveyFree")
-      : survey?.mode === "paid" && survey.fee !== null
-        ? t("surveyPaid", { fee: formatPrice(survey.fee) })
-        : null;
+  const survey = surveyOffered(priced);
+  const surveyLabel = !survey
+    ? null
+    : survey.mode === "paid" && survey.fee !== null
+      ? t("surveyPaid", { fee: formatPrice(survey.fee) })
+      : t("surveyFree");
   const origin = siteUrl();
   const crumbs = [
     { name: tCommon("home"), path: "/" },
@@ -267,7 +259,9 @@ export default async function PackageBuilderHub({ params }: Props) {
             </li>
           ))}
         </ol>
-        <p className="text-body text-fg-secondary">{t("installNote")}</p>
+        <p className="text-body text-fg-secondary">
+          {t(surveyLabel ? "installNote" : "installNoteQuoted")}
+        </p>
       </section>
     </main>
   );

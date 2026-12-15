@@ -14,7 +14,12 @@ import {
   spotCounts,
   togglePriority,
 } from "../src/lib/builder/state.ts";
-import { packageHref, placeTileTarget, readyPackage } from "../src/lib/builder/packages.ts";
+import {
+  packageHref,
+  placeTileTarget,
+  readyPackage,
+  surveyOffered,
+} from "../src/lib/builder/packages.ts";
 import { builderUrls } from "../src/lib/sitemap.ts";
 
 const msg = (en: string) => ({ en, bn: "" });
@@ -233,5 +238,25 @@ describe("contract wishes (P-00 Q3, P-02 What matters most)", () => {
     expect(togglePriority([], "quality")).toEqual(["quality"]);
     expect(togglePriority(["quality"], "budget")).toEqual(["quality", "budget"]);
     expect(togglePriority(["quality", "budget"], "quality")).toEqual(["budget"]);
+  });
+});
+
+describe("site survey (admin: off | free | paid)", () => {
+  const priced = (survey: BuildResult["survey"]) => ({ survey }) as BuildResult;
+
+  it("is offered when free or paid with a fee; off or nothing priced is not", () => {
+    expect(surveyOffered([null, priced({ mode: "free", fee: null })])?.mode).toBe("free");
+    expect(surveyOffered([priced({ mode: "paid", fee: 1500 })])?.fee).toBe(1500);
+    expect(surveyOffered([priced({ mode: "paid", fee: null })])).toBeNull();
+    expect(surveyOffered([priced({ mode: "off", fee: null })])).toBeNull();
+    expect(surveyOffered([null, null])).toBeNull();
+  });
+
+  it("a factory tile opens the survey card only when the hub shows it", () => {
+    expect(placeTileTarget({ package: "factory" }, "/cctv", true, true)).toBe(
+      "/package-builder#package-factory",
+    );
+    expect(placeTileTarget({ package: "factory" }, "/cctv", true, false)).toBe("/package-builder");
+    expect(placeTileTarget({ package: "factory" }, "/cctv", false, true)).toBe("/cctv");
   });
 });
