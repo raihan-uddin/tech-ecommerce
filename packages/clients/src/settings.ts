@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
 import { campaignPagesSchema } from "./campaign-pages.ts";
 import { homeBannersSchema } from "./home-banners.ts";
+import { shopByNeedSchema } from "./shop-by-need.ts";
 import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
@@ -455,6 +456,8 @@ export const SETTINGS_SCHEMAS = {
   home_banners: homeBannersSchema,
   /** Campaign landing pages and the offers hub (issues 242-244); seeded with none. */
   campaign_pages: campaignPagesSchema,
+  /** Home "Shop by need" tiles (issue 1271); {} = client.json's. */
+  shop_by_need: shopByNeedSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -543,6 +546,7 @@ export function defaultSettings(client: Client): ShopSettings {
     // customer builder is switched on.
     // Read through the schema, so fields added since the contract's defaults get their own.
     builder: builderSettingsSchema.parse(structuredClone(DEFAULT_BUILDER_SETTINGS)),
+    shop_by_need: {},
   };
 }
 

@@ -60,8 +60,11 @@ export function parseQuery(raw: string | string[] | undefined): string {
 
 let warnedNoIndex = false;
 
-/** One index query, or null when Meilisearch is not configured or fails (logged). */
-async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
+/**
+ * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
+ * clean URL of a cached page (one entry per page, tag `listing`, issue 1274).
+ */
+async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResult | null> {
   const {
     MEILISEARCH_HOST: host,
     MEILISEARCH_SEARCH_KEY: key,
@@ -90,7 +93,12 @@ async function queryIndex(query: IndexQuery): Promise<IndexResult | null> {
       headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
       body: JSON.stringify({ queries }),
       // Free text and filter combinations must not grow the data cache.
-      cache: "no-store",
+      ...(cached
+        ? {
+            cache: "force-cache" as const,
+            next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+          }
+        : { cache: "no-store" as const }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -245,15 +253,25 @@ export async function listCategory(input: {
   numericAttrs: ReadonlySet<string>;
   /** Filter landing page (lib/catalog/filter-pages.ts): this brand only, in the fallback too. */
   brand?: string;
+  /** A cached page's own listing (no query string): the index answer is cached too (issue 1274). */
+  cached?: boolean;
 }): Promise<ListingResult> {
   const filters = input.brand ? { ...input.filters, brands: [input.brand] } : input.filters;
-  const hit = await queryIndex({
-    state: input.state,
-    category: input.handle,
-    filters,
-    numericAttrs: input.numericAttrs,
-    facets: ["brand_handle", STOCK_FACET, PRICE_FACET, ...input.attrKeys.map((k) => `attrs.${k}`)],
-  });
+  const hit = await queryIndex(
+    {
+      state: input.state,
+      category: input.handle,
+      filters,
+      numericAttrs: input.numericAttrs,
+      facets: [
+        "brand_handle",
+        STOCK_FACET,
+        PRICE_FACET,
+        ...input.attrKeys.map((k) => `attrs.${k}`),
+      ],
+    },
+    input.cached,
+  );
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(input.categoryIds, undefined, true);
   return {
@@ -279,8 +297,15 @@ export async function listCategoryCards(
 }
 
 /** A brand page (/brand/{handle}): every product of the brand, from the index or Medusa. */
-export async function listBrand(handle: string, state: ListingState): Promise<ListingResult> {
-  const hit = await queryIndex({ state, filters: { brands: [handle], attrs: {} }, facets: [] });
+export async function listBrand(
+  handle: string,
+  state: ListingState,
+  cached = false,
+): Promise<ListingResult> {
+  const hit = await queryIndex(
+    { state, filters: { brands: [handle], attrs: {} }, facets: [] },
+    cached,
+  );
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(undefined, handle);
   return {

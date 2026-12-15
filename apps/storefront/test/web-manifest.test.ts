@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { themeColor } from "../src/lib/brand-image.ts";
 import { site } from "../src/lib/site.ts";
-import { webManifest } from "../src/lib/web-manifest.ts";
+import { viewportThemeColor, webManifest } from "../src/lib/web-manifest.ts";
 
 describe("web manifest (issue 705)", () => {
   const m = webManifest(site, {
@@ -25,11 +25,47 @@ describe("web manifest (issue 705)", () => {
       "/apple-icon",
       "/brand-icon/192.png",
       "/brand-icon/512.png",
+      "/brand-icon/maskable-512.png",
     ]);
     const sizes = m.icons?.filter((i) => i.type === "image/png").map((i) => i.sizes);
     expect(sizes).toContain("192x192");
     expect(sizes).toContain("512x512");
     expect(m.start_url).toBe("/");
     expect(m.display).toBe("standalone");
+  });
+
+  it("has a 512 px maskable icon (issue 1263)", () => {
+    const maskable = m.icons?.filter((i) => i.purpose === "maskable");
+    expect(maskable).toEqual([
+      {
+        src: "/brand-icon/maskable-512.png",
+        type: "image/png",
+        sizes: "512x512",
+        purpose: "maskable",
+      },
+    ]);
+  });
+});
+
+describe("theme-color meta (issue 1263)", () => {
+  // Two different colours of the client's theme (tests use tokens too, never copied hex).
+  const brand = themeColor("brand-primary");
+  const page = themeColor("surface-page");
+
+  it("is the manifest's theme colour when light and dark are the same", () => {
+    expect(viewportThemeColor({ light: brand, dark: brand })).toBe(brand);
+  });
+
+  it("adds a prefers-color-scheme value per appearance when dark differs", () => {
+    expect(viewportThemeColor({ light: brand, dark: page })).toEqual([
+      { media: "(prefers-color-scheme: light)", color: brand },
+      { media: "(prefers-color-scheme: dark)", color: page },
+    ]);
+  });
+
+  it("reads light and dark colours from the client's theme tokens", () => {
+    expect(brand).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(themeColor("brand-primary", "dark")).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(themeColor("surface-page", "dark")).not.toBe(page);
   });
 });

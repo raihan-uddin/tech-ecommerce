@@ -28,7 +28,8 @@ const port = Number(process.argv[2] ?? 9100);
 
 /**
  * Test hook (cart.spec.ts): a product's stock as the cart page's check (`id` query) sees it, after
- * it changed while the product was in a cart. Listings and product pages keep the fixture state.
+ * it changed while the product was in a cart. The product page (`handle` query) sees it too, once
+ * its cached copy is revalidated (catalogue-cache.spec.ts); listings keep the fixture state.
  * POST /__mock/stock?product=<id>&state=out|low[&left=n]; without `state` the override is removed.
  */
 const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }>();
@@ -136,7 +137,12 @@ createServer((req, res) => {
       // The JS SDK sends arrays as category_id[0]=…; accept every category_id key form.
       const catIds = [...q].filter(([k]) => k.startsWith("category_id")).map(([, v]) => v);
       let list = products.map(withFlashPrice);
-      if (handles.length) list = list.filter((p) => handles.includes(p.handle));
+      // The product page reads the stock override too (catalogue-cache.spec.ts, issue 1274).
+      if (handles.length) {
+        list = list
+          .filter((p) => handles.includes(p.handle))
+          .map((p) => ({ ...p, ...stockNow.get(p.id) })) as typeof list;
+      }
       // `id` (one or several, as the SDK sends them): the cart page's stock check.
       const ids = [...q].filter(([k]) => k === "id" || k.startsWith("id[")).map(([, v]) => v);
       if (ids.length) {

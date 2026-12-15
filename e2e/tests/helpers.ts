@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import {
   contentIndexable,
   parseContentDoc,
@@ -295,4 +295,18 @@ export function clientHasContent(slug: string, locale: "en" | "bn" = "en"): bool
   const id = process.env.CLIENT;
   if (!id) return true;
   return existsSync(new URL(`../../clients/${id}/content/${slug}.${locale}.md`, import.meta.url));
+}
+
+/**
+ * Types an upazila / thana that is not on the district's list (issue 1283): waits for the list,
+ * picks "My area isn't listed" and types into the text field it turns into.
+ */
+export async function typeArea(scope: Page | Locator, label: string, value: string) {
+  const field = scope.getByLabel(label);
+  await expect(field).toHaveJSProperty("tagName", "SELECT");
+  await field.selectOption({
+    label: /উপজেলা/.test(label) ? "আমার এলাকা তালিকায় নেই" : "My area isn't listed",
+  });
+  await expect(field).toHaveJSProperty("tagName", "INPUT");
+  await field.fill(value);
 }

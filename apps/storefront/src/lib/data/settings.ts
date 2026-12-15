@@ -160,6 +160,8 @@ export interface StorefrontSettings {
   home_banners?: unknown;
   /** Campaign pages from admin (issues 243, 244); read with `toCampaigns`. */
   campaign_pages?: unknown;
+  /** Shop by need tiles from admin (issue 1271); read with `shopByNeedTiles`. */
+  shop_by_need?: unknown;
 }
 
 export type { PaymentMark };

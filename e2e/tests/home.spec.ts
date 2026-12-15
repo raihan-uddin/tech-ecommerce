@@ -481,7 +481,6 @@ test("phone home (TM-01, issue 893): four featured cards, no chips, trust strip 
 test("home static sections (issue 883): guided shopping, top brands, showroom, about + FAQ, WhatsApp (EN and /bn)", async ({
   page,
   request,
-  isMobile,
 }) => {
   test.skip(!mock, "needs catalogue and business settings (E2E_MOCK=1)");
   for (const [prefix, labels] of [
@@ -495,7 +494,7 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
         faq: "Frequently asked questions",
         whatsapp: "Chat with us on WhatsApp",
         except: "Every day except Friday",
-        map: "Open the showroom on the map",
+        directions: "Get directions",
         callNow: "Call now",
         whatsappCta: "Chat on WhatsApp",
       },
@@ -510,7 +509,7 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
         faq: "সাধারণ জিজ্ঞাসা",
         whatsapp: "হোয়াটসঅ্যাপে যোগাযোগ করুন",
         except: "শুক্রবার ছাড়া প্রতিদিন",
-        map: "শোরুমের ম্যাপ দেখুন",
+        directions: "ম্যাপে দেখুন",
         callNow: "এখনই কল করুন",
         whatsappCta: "হোয়াটসঅ্যাপে চ্যাট করুন",
       },
@@ -535,45 +534,29 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
     // Visit our showroom: business details from settings (no fake ratings).
     const showroom = page.getByRole("region", { name: labels.showroom });
     await expect(showroom).toContainText("01700-000000");
-    const cards = showroom.getByRole("article");
-    await expect(cards).toHaveCount(3);
-    // Address: the postcode, and a map placeholder that links out (no map is loaded).
-    await expect(cards.nth(0)).toContainText("1207");
+    // One wide banner (owner, 15 Dec): address panel with "Get directions" (no drawn map, no
+    // iframe), then the hours and the team.
+    await expect(showroom).toContainText("1207");
     await expect(showroom.locator("iframe")).toHaveCount(0);
-    await expect(cards.nth(0).getByRole("link", { name: labels.map })).toHaveAttribute(
+    await expect(showroom.getByRole("link", { name: labels.directions })).toHaveAttribute(
       "href",
       "https://maps.example.com/sample",
     );
     // Hours: equal days joined, 12-hour times, and the badge (computed in the browser).
-    await expect(cards.nth(1)).toContainText("10:00 AM – 8:00 PM");
-    await expect(cards.nth(1).getByTestId("open-now")).toBeVisible();
+    await expect(showroom).toContainText("10:00 AM – 8:00 PM");
+    await expect(showroom.getByTestId("open-now")).toBeVisible();
     // One day differs (Friday closed): "every day except Friday", then Friday's own line.
-    await expect(cards.nth(1)).toContainText(labels.except);
-    await expect(cards.nth(1).getByTestId("today-line")).toBeVisible();
+    await expect(showroom).toContainText(labels.except);
+    await expect(showroom.getByTestId("today-line")).toBeVisible();
     // Contact: Call now (tel:) and WhatsApp (wa.me).
-    await expect(cards.nth(2).getByRole("link", { name: labels.callNow })).toHaveAttribute(
+    await expect(showroom.getByRole("link", { name: labels.callNow })).toHaveAttribute(
       "href",
       "tel:01700000000",
     );
-    await expect(cards.nth(2).getByRole("link", { name: labels.whatsappCta })).toHaveAttribute(
+    await expect(showroom.getByRole("link", { name: labels.whatsappCta })).toHaveAttribute(
       "href",
       /^https:\/\/wa\.me\/8801700000000/,
     );
-    // The three cards are one height.
-    const heights = await cards.evaluateAll((els) =>
-      els.map((e) => Math.round(e.getBoundingClientRect().height)),
-    );
-    if (!isMobile) expect(new Set(heights).size).toBe(1);
-    // Desktop: the address card's "Get directions" and the contact card's buttons share a line.
-    if (!isMobile) {
-      const mid = async (loc: ReturnType<typeof cards.nth>) => {
-        const box = (await loc.boundingBox())!;
-        return Math.round(box.y + box.height / 2);
-      };
-      const directions = await mid(cards.nth(0).getByRole("link").last());
-      const call = await mid(cards.nth(2).getByRole("link", { name: labels.callNow }));
-      expect(Math.abs(directions - call)).toBeLessThanOrEqual(1);
-    }
 
     // About + FAQ: 4-question accordion that opens on click.
     const faqHeading = page.getByRole("heading", { name: labels.faq });

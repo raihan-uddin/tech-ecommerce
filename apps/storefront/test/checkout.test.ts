@@ -8,10 +8,12 @@ import {
   gatewayPayment,
   groupPayments,
   isPaymentCode,
+  nameError,
   ONLINE_PAYMENTS,
   onlinePaymentCode,
   parseCheckout,
   PAYMENT_GROUP,
+  tidyName,
   toShippingAddress,
   type PaymentCode,
 } from "../src/lib/checkout.ts";
@@ -308,5 +310,33 @@ describe("failedCheckoutDefaults", () => {
         choices,
       ),
     ).toEqual({ name: "Rahim" });
+  });
+});
+
+describe("name checks (issue 1283)", () => {
+  it.each(["রহিম উদ্দিন", "Md Ali", "Rahim", "Md. Ali", "Md.Ali", "O'Brien-Khan"])(
+    "accepts %s",
+    (n) => expect(nameError(tidyName(n))).toBeUndefined(),
+  );
+  it.each([
+    "12345",
+    "a",
+    "visit http://x.com",
+    "www.shop",
+    "buy at deals.com",
+    "x".repeat(61),
+    "1 2",
+  ])("rejects %s", (n) => expect(nameError(tidyName(n))).toBe("invalid"));
+  it("asks for a name when it is blank", () => expect(nameError(tidyName("   "))).toBe("required"));
+  it("collapses repeated spaces, and the server action uses the same rules", () => {
+    expect(tidyName("  Md   Ali  ")).toBe("Md Ali");
+    expect(parseCheckout(form({ ...delivery, name: "Md   Ali" }))).toMatchObject({
+      ok: true,
+      value: { name: "Md Ali" },
+    });
+    expect(parseCheckout(form({ ...delivery, name: "12345" }))).toMatchObject({
+      ok: false,
+      errors: { name: "invalid" },
+    });
   });
 });

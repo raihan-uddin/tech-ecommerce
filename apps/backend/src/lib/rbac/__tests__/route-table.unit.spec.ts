@@ -516,3 +516,35 @@ describe("Builder rules (issue 566)", () => {
     expect(await hiddenMenu(role("sales_showroom"), scope)).toContain("/builder-rules");
   });
 });
+
+describe("Shop by need (issue 1271)", () => {
+  // With the path's params, so the `:key` rule sees which setting it is.
+  const need = (method: string, path: string, body?: unknown) => {
+    const rule = findRule(method, path)!;
+    return resolveNeed(rule.need, ctx(body, paramsOf(rule.path, path)));
+  };
+  const can = async (r: string, method: string, path: string, body?: unknown) =>
+    satisfies(role(r), await need(method, path, body));
+
+  it("follows Home banners: read with content.view or settings.view, save with content.publish or settings.edit", async () => {
+    expect(await need("GET", "/admin/settings/shop_by_need")).toEqual({
+      any: ["settings.view", "content.view"],
+    });
+    expect(await need("POST", "/admin/settings/shop_by_need", { value: {} })).toEqual({
+      any: ["settings.edit", "content.publish"],
+    });
+    expect(await need("GET", "/admin/shop-by-need/defaults")).toEqual({ all: ["content.view"] });
+    for (const r of ["owner", "content_seo"]) {
+      expect([r, await can(r, "POST", "/admin/settings/shop_by_need")]).toEqual([r, true]);
+    }
+    expect(await can("writer", "GET", "/admin/settings/shop_by_need")).toBe(true);
+    expect(await can("writer", "POST", "/admin/settings/shop_by_need")).toBe(false);
+    expect(await can("warehouse_stock", "GET", "/admin/settings/shop_by_need")).toBe(false);
+  });
+
+  it("the menu link follows the page's defaults request", async () => {
+    const scope = {} as MedusaContainer;
+    expect(await hiddenMenu(role("content_seo"), scope)).not.toContain("/shop-by-need");
+    expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/shop-by-need");
+  });
+});

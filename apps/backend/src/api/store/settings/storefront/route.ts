@@ -57,6 +57,8 @@ type Option = {
  * `campaign_pages {campaigns}` (issues 243, 244): the campaign landing pages staff switched on,
  * upcoming, live and ended (the storefront works out which from the dates); drafts stay in the
  * admin.
+ * `shop_by_need` (issue 1271): the home Shop by need tiles edited in admin, or {} / null; without
+ * `tiles` the storefront shows client.json's.
  *
  * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
@@ -104,6 +106,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       seo_templates: await settings.getSetting("seo_templates"),
       home_banners: publicHomeBanners(await settings.getSetting("home_banners"), Date.now()),
       campaign_pages: publicCampaignPages(await settings.getSetting("campaign_pages")),
+      shop_by_need: await settings.getSetting("shop_by_need"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,

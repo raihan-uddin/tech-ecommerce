@@ -23,6 +23,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/redirects": "/admin/redirects",
   "/home-banners": "/admin/home-banners/defaults",
   "/campaign-pages": "/admin/settings/campaign_pages",
+  "/shop-by-need": "/admin/shop-by-need/defaults",
   "/builder-rules": ["/admin/settings/builder", "/admin/builder/variants"],
   "/seo": "/admin/seo/indexnow",
   "/inventory": "/admin/inventory-items",

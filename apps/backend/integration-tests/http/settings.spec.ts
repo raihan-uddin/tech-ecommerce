@@ -102,6 +102,7 @@ medusaIntegrationTestRunner({
             "home_banners",
             "builder",
             "campaign_pages",
+            "shop_by_need",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -154,6 +155,8 @@ medusaIntegrationTestRunner({
             home_banners: {},
             // Seeded with none (issue 244).
             campaign_pages: { campaigns: [] },
+            // Seeded {}: the Shop by need tiles come from client.json (issue 1271).
+            shop_by_need: {},
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
@@ -690,6 +693,47 @@ medusaIntegrationTestRunner({
         expect(entry).toMatchObject({ actor_user_id: seo.user.id });
         const front = await api.get("/store/settings/storefront", { headers: store });
         expect(front.data.storefront.campaign_pages).toEqual({ campaigns: [live] });
+      });
+
+      it("shop_by_need (issue 1271): Content & SEO saves, unknown categories refused, audited, on the store API", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        const [category] = await container
+          .resolve(Modules.PRODUCT)
+          .createProductCategories([{ name: "Need tile", handle: "need-tile-1271" }]);
+        const value = {
+          tiles: [
+            {
+              category: category!.handle,
+              title: { en: "Watch from your phone", bn: "ফোনে দেখুন" },
+              subtitle: { en: "Live view anywhere" },
+            },
+          ],
+        };
+        expect((await getSetting("shop_by_need", writer.headers)).status).toBe(200);
+        expect((await postSetting("shop_by_need", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("shop_by_need", value, seo.headers)).status).toBe(200);
+        expect(await settings.getSetting("shop_by_need")).toEqual(value);
+        const unknown = { tiles: [{ ...value.tiles[0]!, category: "no-such-category" }] };
+        const refused = await postSetting("shop_by_need", unknown, seo.headers);
+        expect(refused.status).toBe(400);
+        expect(JSON.stringify(refused.data)).toContain("tiles.0.category");
+        expect(
+          (await postSetting("shop_by_need", { tiles: [{ category: "x" }] }, seo.headers)).status,
+        ).toBe(400);
+        expect(await settings.getSetting("shop_by_need")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.shop_by_need.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.shop_by_need).toEqual(value);
+        // An empty list hides the section; it needs no category lookup.
+        expect((await postSetting("shop_by_need", { tiles: [] }, seo.headers)).status).toBe(200);
+        const defaults = await api.get("/admin/shop-by-need/defaults", opts(writer.headers));
+        expect(defaults.status).toBe(200);
+        expect(Array.isArray(defaults.data.tiles)).toBe(true);
       });
 
       it("builder rules (issue 566): seeded with the starting values; Owner and Developer save, others read or not; accessories checked; audited; not public", async () => {

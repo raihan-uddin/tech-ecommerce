@@ -1,12 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { listClients } from "@technova/clients";
+import { describe, expect, it, vi } from "vitest";
 import {
   extractAboutSummary,
   hasShowroomInfo,
   MAX_HOME_BRANDS,
+  shopByNeedTiles,
   topBrandsForHome,
   whatsappFloatHref,
   whatsappHref,
 } from "../src/lib/home-sections.ts";
+import { loadSite } from "../src/lib/site-load.ts";
 
 describe("topBrandsForHome (issue 883)", () => {
   it("ranks active brands by product count, drops zero-product brands and caps at 8", () => {
@@ -125,5 +128,32 @@ describe("hasShowroomInfo (issue 883)", () => {
   it("is true with an address (the English one also serves /bn)", () => {
     expect(hasShowroomInfo({ address: { en: { city: "Dhaka" } } }, "en")).toBe(true);
     expect(hasShowroomInfo({ address: { en: { city: "Dhaka" } } }, "bn")).toBe(true);
+  });
+});
+
+describe("shopByNeedTiles (issue 1271)", () => {
+  const saved = [
+    {
+      category: "ups-power",
+      title: { en: "Keep recording in a power cut", bn: "বিদ্যুৎ গেলেও রেকর্ডিং" },
+      subtitle: { en: "Backup power" },
+    },
+  ];
+
+  it.each(listClients())("%s: the tiles saved in admin win over client.json", (id) => {
+    const fromClient = loadSite(id).shopByNeed;
+    expect(shopByNeedTiles({ tiles: saved }, fromClient)).toEqual(saved);
+    // Unsaved or reset: client.json's tiles, unchanged.
+    expect(shopByNeedTiles(null, fromClient)).toBe(fromClient);
+    expect(shopByNeedTiles({}, fromClient)).toBe(fromClient);
+  });
+
+  it("a saved empty list hides the section; an invalid value falls back and is logged", () => {
+    const fromClient = [{ category: "ip-camera", title: { en: "IP" } }];
+    expect(shopByNeedTiles({ tiles: [] }, fromClient)).toEqual([]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(shopByNeedTiles({ tiles: [{ category: "Bad Handle" }] }, fromClient)).toBe(fromClient);
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });

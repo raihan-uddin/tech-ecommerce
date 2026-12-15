@@ -9,6 +9,7 @@ import { AddressForm } from "../../../../components/account/AddressForm.tsx";
 import { listAddresses, requireCustomer } from "../../../../lib/account.ts";
 import { deleteAddress, setDefaultAddress } from "../../../../lib/actions/account.ts";
 import { addressText } from "../../../../lib/addresses.ts";
+import { areaName } from "../../../../lib/area-names.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { routes } from "../../../../lib/routes.ts";
@@ -72,7 +73,7 @@ export default async function AddressesPage({ params, searchParams }: Props) {
 
       <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {addresses.map((a) => {
-          const text = addressText(a, locale);
+          const text = addressText(a, locale, areaName);
           return (
             <li
               key={a.id}

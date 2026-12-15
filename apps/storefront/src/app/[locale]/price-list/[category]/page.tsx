@@ -26,6 +26,7 @@ import {
 } from "../../../../lib/catalog/price-list.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../../lib/data/facets.ts";
+import { isCleanQuery } from "../../../../lib/query-route.ts";
 import { priceListPath } from "../../../../lib/routes.ts";
 import { listCategory, listCategoryCards } from "../../../../lib/search.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
@@ -76,6 +77,7 @@ const loadPriceList = cache(async (locale: Locale, key: string) => {
     filters: asked,
     attrKeys: definitions.map((d) => d.key),
     numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
+    cached: isCleanQuery(query),
   });
   if (state.page > listing.totalPages) notFound();
   // Without the index a spec filter in the URL was not applied: it is not a filter here.

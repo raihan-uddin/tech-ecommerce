@@ -1,0 +1,66 @@
+district_id,slug,en,bn,source
+dhaka,adabor,Adabor,আদাবর,DMP
+dhaka,badda,Badda,বাড্ডা,DMP
+dhaka,banani,Banani,বনানী,DMP
+dhaka,bangshal,Bangshal,বংশাল,DMP
+dhaka,bhashantek,Bhashantek,ভাষানটেক,DMP
+dhaka,bimanbandar,Bimanbandar,বিমানবন্দর,DMP
+dhaka,cantonment,Cantonment,ক্যান্টনমেন্ট,DMP
+dhaka,chawkbazar,Chawkbazar,চকবাজার,DMP
+dhaka,dakshinkhan,Dakshinkhan,দক্ষিণখান,DMP
+dhaka,darus-salam,Darus Salam,দারুস সালাম,DMP
+dhaka,demra,Demra,ডেমরা,DMP
+dhaka,dhanmondi,Dhanmondi,ধানমন্ডি,DMP
+dhaka,gendaria,Gendaria,গেন্ডারিয়া,DMP
+dhaka,gulshan,Gulshan,গুলশান,DMP
+dhaka,hatirjheel,Hatirjheel,হাতিরঝিল,DMP (50th thana; not on the find-your-local-police page)
+dhaka,hazaribagh,Hazaribagh,হাজারীবাগ,DMP
+dhaka,jatrabari,Jatrabari,যাত্রাবাড়ী,DMP
+dhaka,kadamtali,Kadamtali,কদমতলী,DMP
+dhaka,kafrul,Kafrul,কাফরুল,DMP
+dhaka,kalabagan,Kalabagan,কলাবাগান,DMP
+dhaka,kamrangirchar,Kamrangirchar,কামরাঙ্গীরচর,DMP
+dhaka,khilgaon,Khilgaon,খিলগাঁও,DMP
+dhaka,khilkhet,Khilkhet,খিলক্ষেত,DMP
+dhaka,kotwali,Kotwali,কোতোয়ালী,DMP
+dhaka,lalbagh,Lalbagh,লালবাগ,DMP
+dhaka,mirpur-model,Mirpur Model,মিরপুর মডেল,DMP
+dhaka,mohammadpur,Mohammadpur,মোহাম্মদপুর,DMP
+dhaka,motijheel,Motijheel,মতিঝিল,DMP
+dhaka,mugda,Mugda,মুগদা,DMP
+dhaka,new-market,New Market,নিউমার্কেট,DMP
+dhaka,pallabi,Pallabi,পল্লবী,DMP
+dhaka,paltan,Paltan,পল্টন,DMP
+dhaka,ramna,Ramna,রমনা,DMP
+dhaka,rampura,Rampura,রামপুরা,DMP
+dhaka,rupnagar,Rupnagar,রূপনগর,DMP
+dhaka,sabujbagh,Sabujbagh,সবুজবাগ,DMP
+dhaka,shah-ali,Shah Ali,শাহ আলী,DMP
+dhaka,shahbagh,Shahbagh,শাহবাগ,DMP
+dhaka,shahjahanpur,Shahjahanpur,শাহজাহানপুর,DMP
+dhaka,sher-e-bangla-nagar,Sher-e-Bangla Nagar,শেরেবাংলা নগর,DMP
+dhaka,shyampur,Shyampur,শ্যামপুর,DMP
+dhaka,sutrapur,Sutrapur,সূত্রাপুর,DMP
+dhaka,tejgaon,Tejgaon,তেজগাঁও,DMP
+dhaka,tejgaon-industrial-area,Tejgaon Industrial Area,তেজগাঁও শিল্পাঞ্চল,DMP
+dhaka,turag,Turag,তুরাগ,DMP
+dhaka,uttara-east,Uttara East,উত্তরা পূর্ব,DMP
+dhaka,uttara-west,Uttara West,উত্তরা পশ্চিম,DMP
+dhaka,uttarkhan,Uttarkhan,উত্তরখান,DMP
+dhaka,vatara,Vatara,ভাটারা,DMP
+dhaka,wari,Wari,ওয়ারী,DMP
+chattogram,akbar-shah,Akbar Shah,আকবরশাহ,CMP
+chattogram,bakalia,Bakalia,বাকলিয়া,CMP
+chattogram,bayazid-bostami,Bayazid Bostami,বায়েজিদ বোস্তামী,CMP
+chattogram,chandgaon,Chandgaon,চান্দগাঁও,CMP
+chattogram,chawkbazar,Chawkbazar,চকবাজার,CMP
+chattogram,double-mooring,Double Mooring,ডবলমুরিং,CMP
+chattogram,epz,EPZ,ইপিজেড,CMP
+chattogram,halishahar,Halishahar,হালিশহর,CMP
+chattogram,khulshi,Khulshi,খুলশী,CMP
+chattogram,kotwali,Kotwali,কোতোয়ালী,CMP
+chattogram,pahartali,Pahartali,পাহাড়তলী,CMP
+chattogram,panchlaish,Panchlaish,পাঁচলাইশ,CMP
+chattogram,patenga,Patenga,পতেঙ্গা,CMP
+chattogram,port,Port (Bandar),বন্দর,CMP
+chattogram,sadarghat,Sadarghat,সদরঘাট,CMP

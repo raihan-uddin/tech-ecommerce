@@ -46,6 +46,11 @@ Cache Rules per zone (#20):
 
 So the worst case after a change is: origin fresh within seconds (tag revalidation), edge fresh within 60 s. That meets #23 with no list of affected URLs.
 
+**As built (15 Dec 2026, #1274; supersedes the "override origin, 60 s" rows above):** the live rule on arvexit.com is "Shop pages (respect origin s-maxage)". It matches the host, GET, not `/api/`, `/_next/`, `/account`, `/cart`, `/checkout`, `/track` (and their `/bn/` twins), and no `rsc` or `next-router-prefetch` request header. Settings: eligible for cache; Edge TTL **uses the origin's Cache-Control when present and bypasses when not**, so `no-store` pages stay uncached; status ≥ 500 is not stored; Browser TTL bypass. Respecting the origin is safer while some HTML is still rendered per request. What the origin sends:
+- All Brands and showrooms: ISR, `s-maxage=600` (the 10-minute safety net), revalidated by tag.
+- Catalogue documents (product, category, landing, brand page, price list, in every locale): `public, s-maxage=60` from `next.config.ts` headers (`edgeCacheRules` in `lib/query-route.ts`), never on router requests (`RSC`, prefetch, `_rsc`). Product pages are also ISR at the origin and purged by URL. Category, landing, brand and price-list pages are rendered per request (their filters must stay on one route, #1232). Category pages are purged by URL; brand pages and price lists expire within 60 s.
+- Any URL with a query the page reads (sort, filters, page, search), and every personal page: `no-store`.
+
 On top of that, for the one page where a stale price hurts most, the revalidate route **purges by URL**: the product page and its `/bn` twin, after a price, stock or content change. A theme publish or a business-settings change (header and footer on every page) triggers **one purge-everything**.
 
 ### 3. Batching (CSV imports and bulk edits)
