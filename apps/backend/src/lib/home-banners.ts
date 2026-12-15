@@ -14,6 +14,8 @@ const TYPES = new Set(["image/webp", "image/avif", "image/jpeg", "image/png"]);
 type Banner = {
   image?: string;
   imageMobile?: string;
+  imageBn?: string;
+  imageMobileBn?: string;
   enabled?: boolean;
   startsAt?: string;
   endsAt?: string;
@@ -25,7 +27,7 @@ export function bannerImageUrls(value: Value): { where: string; url: string }[] 
   const out: { where: string; url: string }[] = [];
   for (const list of ["heroSlides", "heroBanners", "promoBanners"] as const) {
     (value[list] ?? []).forEach((b, i) => {
-      for (const field of ["image", "imageMobile"] as const) {
+      for (const field of ["image", "imageMobile", "imageBn", "imageMobileBn"] as const) {
         const url = b[field];
         if (url?.startsWith("https://")) out.push({ where: `${list}.${i}.${field}`, url });
       }
