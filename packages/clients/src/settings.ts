@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
 import { homeBannersSchema } from "./home-banners.ts";
+import { shopByNeedSchema } from "./shop-by-need.ts";
 import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
@@ -452,6 +453,8 @@ export const SETTINGS_SCHEMAS = {
   builder: builderSettingsSchema,
   /** Home hero slides, side banners and promo banners (issue 1081); {} = client.json's. */
   home_banners: homeBannersSchema,
+  /** Home "Shop by need" tiles (issue 1271); {} = client.json's. */
+  shop_by_need: shopByNeedSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -539,6 +542,7 @@ export function defaultSettings(client: Client): ShopSettings {
     // customer builder is switched on.
     // Read through the schema, so fields added since the contract's defaults get their own.
     builder: builderSettingsSchema.parse(structuredClone(DEFAULT_BUILDER_SETTINGS)),
+    shop_by_need: {},
   };
 }
 

@@ -191,8 +191,10 @@ const settingsRead: Need = {
     if (k === "theme") return key("theme.view");
     // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
     if (k === "seo" || k === "robots") return any("settings.view", "content.view");
-    // Title and description templates (SEO Center, issue 514): Content & SEO too.
-    if (k === "seo_templates" || k === "home_banners") return any("settings.view", "content.view");
+    // Title and description templates (SEO Center, issue 514), home banners and Shop by need
+    // tiles (issues 1081, 1271): Content & SEO too.
+    if (k === "seo_templates" || k === "home_banners" || k === "shop_by_need")
+      return any("settings.view", "content.view");
     return k === "business" ? any("settings.view", "content.publish") : key("settings.view");
   },
 };
@@ -210,7 +212,7 @@ const settingsWrite: Need = {
     // Verification tags and robots.txt are live on the shop at once: saving = publishing.
     if (k === "seo" || k === "robots") return any("settings.edit", "content.publish");
     // Templates change every page's title on the shop at once: saving = publishing.
-    if (k === "seo_templates" || k === "home_banners")
+    if (k === "seo_templates" || k === "home_banners" || k === "shop_by_need")
       return any("settings.edit", "content.publish");
     if (k === "business") {
       const stored = await scope
@@ -330,6 +332,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
   // Home banners (issue 1081): the client.json banners the admin starts from.
   { methods: ["GET"], path: "/admin/home-banners/defaults", need: key("content.view") },
+  // Shop by need (issue 1271): the client.json tiles the admin starts from.
+  { methods: ["GET"], path: "/admin/shop-by-need/defaults", need: key("content.view") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },

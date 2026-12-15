@@ -53,6 +53,9 @@ type Option = {
  * null; a list it does not hold comes from client.json. Only the entries shown now: switched-off
  * and scheduled ones stay in the admin.
  *
+ * `shop_by_need` (issue 1271): the home Shop by need tiles edited in admin, or {} / null; without
+ * `tiles` the storefront shows client.json's.
+ *
  * `payment_marks`, `payment_gateway` (issue 945): the online payment marks the footer may show
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
  * step offers (`paymentMarks`), so a gateway switched off in admin is gone from both.
@@ -98,6 +101,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       theme: await settings.getSetting("theme"),
       seo_templates: await settings.getSetting("seo_templates"),
       home_banners: publicHomeBanners(await settings.getSetting("home_banners"), Date.now()),
+      shop_by_need: await settings.getSetting("shop_by_need"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,
         prices_include_tax: tax?.prices_include_tax !== false,
