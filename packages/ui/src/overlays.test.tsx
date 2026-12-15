@@ -76,6 +76,26 @@ describe("Modal fullscreen (issue 1035)", () => {
   });
 });
 
+describe("Modal with its title in the content (Quick view F-11)", () => {
+  it("passes the title id to the content, which names the dialog", () => {
+    render(
+      <Modal
+        open
+        onClose={() => {}}
+        title="Camera"
+        closeLabel="Close"
+        header={() => <button aria-label="Close">x</button>}
+      >
+        {(titleId) => <h2 id={titleId}>Camera</h2>}
+      </Modal>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Camera" });
+    expect(dialog).toContainElement(screen.getByRole("heading", { name: "Camera" }));
+    // The header is only the close button: one heading, no title row.
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
+  });
+});
+
 describe("Drawer header (F-15 252:45155)", () => {
   it("72 px bar with the 24 px title and a named close button that is focused and closes", async () => {
     const user = userEvent.setup();

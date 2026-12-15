@@ -223,6 +223,7 @@
     "add": "Add",
     "addToCartFor": "Add to Cart: {title}",
     "chooseOptions": "Choose Options",
+    "quickViewSku": "SKU: {sku}",
     "chooseOptionsFor": "Choose Options: {title}",
     "notifyMe": "Notify me",
     "notifyMeFor": "Notify me: {title}",
