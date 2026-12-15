@@ -191,9 +191,14 @@ const settingsRead: Need = {
     if (k === "theme") return key("theme.view");
     // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
     if (k === "seo" || k === "robots") return any("settings.view", "content.view");
-    // Title and description templates (SEO Center, issue 514), home banners and Shop by need
-    // tiles (issues 1081, 1271): Content & SEO too.
-    if (k === "seo_templates" || k === "home_banners" || k === "shop_by_need")
+    // Title and description templates (SEO Center, issue 514), home banners, Shop by need tiles
+    // and campaign pages (issues 1081, 1271, 244): Content & SEO too.
+    if (
+      k === "seo_templates" ||
+      k === "home_banners" ||
+      k === "shop_by_need" ||
+      k === "campaign_pages"
+    )
       return any("settings.view", "content.view");
     return k === "business" ? any("settings.view", "content.publish") : key("settings.view");
   },
@@ -212,7 +217,12 @@ const settingsWrite: Need = {
     // Verification tags and robots.txt are live on the shop at once: saving = publishing.
     if (k === "seo" || k === "robots") return any("settings.edit", "content.publish");
     // Templates change every page's title on the shop at once: saving = publishing.
-    if (k === "seo_templates" || k === "home_banners" || k === "shop_by_need")
+    if (
+      k === "seo_templates" ||
+      k === "home_banners" ||
+      k === "shop_by_need" ||
+      k === "campaign_pages"
+    )
       return any("settings.edit", "content.publish");
     if (k === "business") {
       const stored = await scope

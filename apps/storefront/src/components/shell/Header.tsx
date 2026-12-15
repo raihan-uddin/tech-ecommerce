@@ -5,6 +5,7 @@ import {
   IconChevronRight,
   IconCompare,
   IconCpu,
+  IconGift,
   IconHeadset,
   IconHeart,
   IconMapPin,
@@ -51,6 +52,8 @@ export interface HeaderProps {
   tagline?: string | undefined;
   /** Settings publish a showroom address in this locale: the Store Locator link shows. */
   stores: boolean;
+  /** Something runs on /offers (a live campaign, flash deal or public coupon): its link shows. */
+  offers: boolean;
   builder: boolean;
   menuDialogId: string;
   /** The EN | বাং switch (client component). */
@@ -375,8 +378,9 @@ export function Header(p: HeaderProps) {
     </a>
   ) : null;
 
-  // Utility links (45:16723). Store Locator is the showroom page, shown when an address is
-  // published. Offers & Deals, EMI and Corporate join this list with their pages.
+  // Utility links (45:16723). Offers & Deals only while something runs there (issue 243); Store
+  // Locator is the showroom page, shown when an address is published. EMI and Corporate join
+  // this list with their pages.
   const pageLinks = (
     [
       ["track-order", routes.trackOrder, t("trackOrder"), IconTruck],
@@ -384,6 +388,7 @@ export function Header(p: HeaderProps) {
     ] as const
   ).filter(([slug]) => hasContentPage(slug, locale));
   const utility = [
+    ...(p.offers ? [["offers", routes.offers, t("offersDeals"), IconGift] as const] : []),
     ...(p.stores ? [["stores", routes.stores, t("storeLocator"), IconMapPin] as const] : []),
     ...pageLinks,
   ];

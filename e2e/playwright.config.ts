@@ -8,7 +8,15 @@ const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
-const SHOP_SETTINGS = [THEME, FREE_DELIVERY_OFF, FOOTER_SETTINGS, FLASH_DEALS, PACKAGE_BUILDER];
+const CAMPAIGNS = /campaigns\.spec\.ts$/;
+const SHOP_SETTINGS = [
+  THEME,
+  FREE_DELIVERY_OFF,
+  FOOTER_SETTINGS,
+  FLASH_DEALS,
+  PACKAGE_BUILDER,
+  CAMPAIGNS,
+];
 
 export default defineConfig({
   testDir: "./tests",
@@ -74,6 +82,13 @@ export default defineConfig({
       name: "package-builder",
       testMatch: PACKAGE_BUILDER,
       dependencies: ["flash-deals"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // Campaigns and a flash deal change the offers hub and the sitemap, so they run last.
+    {
+      name: "campaigns",
+      testMatch: CAMPAIGNS,
+      dependencies: ["package-builder"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

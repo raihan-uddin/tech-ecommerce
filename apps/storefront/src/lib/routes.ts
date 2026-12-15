@@ -46,6 +46,8 @@ export const routes = {
   stores: "/stores",
   /** Every product of the flash deal that is live now (issue 1073). */
   deals: "/deals",
+  /** Offers hub (issue 243): the live campaigns and the flash deal. */
+  offers: "/offers",
 } as const;
 
 /** Showroom detail: /stores/{slug}. The slug is Latin (English area or city). */

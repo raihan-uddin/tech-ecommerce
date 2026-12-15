@@ -158,6 +158,8 @@ export interface StorefrontSettings {
   seo_templates?: unknown;
   /** Home banners from admin (issue 1081); read with `effectiveHomeBanners`. */
   home_banners?: unknown;
+  /** Campaign pages from admin (issues 243, 244); read with `toCampaigns`. */
+  campaign_pages?: unknown;
   /** Shop by need tiles from admin (issue 1271); read with `shopByNeedTiles`. */
   shop_by_need?: unknown;
 }

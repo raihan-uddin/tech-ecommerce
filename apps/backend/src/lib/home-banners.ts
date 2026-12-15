@@ -45,7 +45,18 @@ export async function bannerImageProblem(
   mediaUrl: string | undefined,
   fetchFn: typeof fetch = fetch,
 ): Promise<string | null> {
-  const urls = bannerImageUrls(value);
+  return imageUrlsProblem(bannerImageUrls(value), mediaUrl, fetchFn);
+}
+
+/**
+ * The same checks for any list of photos (`where` names the field in the message); the campaign
+ * pages' hero photos use them too (issue 244).
+ */
+export async function imageUrlsProblem(
+  urls: readonly { where: string; url: string }[],
+  mediaUrl: string | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
   if (!urls.length) return null;
   let host: string;
   try {

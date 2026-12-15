@@ -6,6 +6,7 @@ import {
   DELIVERY_OUTSIDE,
   STORE_PICKUP,
 } from "../../../../lib/seed-store";
+import { publicCampaignPages } from "../../../../lib/campaign-pages";
 import { publicHomeBanners } from "../../../../lib/home-banners";
 import { demandSettings } from "../../../../lib/demand-settings";
 import { readFreeDelivery } from "../../../../lib/free-delivery";
@@ -53,6 +54,9 @@ type Option = {
  * null; a list it does not hold comes from client.json. Only the entries shown now: switched-off
  * and scheduled ones stay in the admin.
  *
+ * `campaign_pages {campaigns}` (issues 243, 244): the campaign landing pages staff switched on,
+ * upcoming, live and ended (the storefront works out which from the dates); drafts stay in the
+ * admin.
  * `shop_by_need` (issue 1271): the home Shop by need tiles edited in admin, or {} / null; without
  * `tiles` the storefront shows client.json's.
  *
@@ -101,6 +105,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       theme: await settings.getSetting("theme"),
       seo_templates: await settings.getSetting("seo_templates"),
       home_banners: publicHomeBanners(await settings.getSetting("home_banners"), Date.now()),
+      campaign_pages: publicCampaignPages(await settings.getSetting("campaign_pages")),
       shop_by_need: await settings.getSetting("shop_by_need"),
       tax: {
         vat_rate_pct: tax?.vat_rate_pct ?? 0,

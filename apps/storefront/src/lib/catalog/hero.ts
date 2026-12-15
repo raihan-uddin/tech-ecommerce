@@ -29,11 +29,18 @@ export function heroPick(cards: readonly CardProduct[], complete = true): HeroPi
  * slug -> path) only when the client has its text (`hasPage`); any other app route always.
  */
 /** Public pages a home banner's button may point to besides categories and info pages. */
-export const BANNER_LINK_ROUTES: readonly string[] = ["/", "/deals", "/brands", "/stores"];
+export const BANNER_LINK_ROUTES: readonly string[] = [
+  "/",
+  "/deals",
+  "/offers",
+  "/brands",
+  "/stores",
+];
 
 /**
  * Whether an admin banner's own `link` (issue 1081) leads to a page this shop has: a category
- * page, the price list of a category, one of BANNER_LINK_ROUTES, or an info page that has text.
+ * page, the price list of a category, one of BANNER_LINK_ROUTES, a published campaign page
+ * (issue 244: `campaignSlugs`) or an info page that has text.
  * Anything else (a typo, a product or page that does not exist) is not used: the banner's button
  * then goes to its category.
  */
@@ -43,11 +50,14 @@ export function bannerLinkAllowed(
   categoryHandles: ReadonlySet<string>,
   contentPaths: Readonly<Record<string, string>>,
   hasPage: (slug: string) => boolean,
+  campaignSlugs: ReadonlySet<string> = new Set(),
 ): boolean {
   if (!/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(link)) return false;
   if (categoryPaths.has(link) || BANNER_LINK_ROUTES.includes(link)) return true;
   const list = /^\/price-list\/([a-z0-9-]+)$/.exec(link);
   if (list) return categoryHandles.has(list[1]!);
+  const campaign = /^\/campaign\/([a-z0-9-]+)$/.exec(link);
+  if (campaign) return campaignSlugs.has(campaign[1]!);
   const slug = Object.keys(contentPaths).find((k) => contentPaths[k] === link);
   return slug !== undefined && hasPage(slug);
 }

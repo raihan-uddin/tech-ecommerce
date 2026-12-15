@@ -2,6 +2,13 @@
 
 **Last updated:** 13 Dec 2026 (evening, v0.2.9 live). Read this first in any new session. **Start with §0-dec13-evening, then §0-dec13-postlaunch, then §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
+## 0-dec15-campaigns. Campaign pages and the offers hub (issues 242-244, 15 Dec 2026)
+
+- **Admin → Campaign pages** (setting `campaign_pages`, same pattern as Home banners; Content & SEO can save): slug, title EN+BN, optional intro/terms, start and end in **Dhaka time**, optional hero photo (desktop + phone), a category and/or product handles. New campaigns start switched off (draft = 404). Pages: `/campaign/{slug}` (noindex before the start; after the end 200 with an "ended, see current offers" notice, still indexable) and `/offers` (live campaigns + the live flash deal; empty state and noindex when nothing runs). Sitemap: live campaigns and those ended in the last 30 days. `priceValidUntil` only on a product with a real sale price while live. A home banner may link to `/offers` or a published `/campaign/{slug}`.
+- **Coupons on `/offers` (owner, 15 Dec):** only real codes from `GET /store/offers/coupons`: Medusa promotions with a code that staff **published on purpose**, active, inside their campaign dates, budget not used up, no condition but the minimum order. **Opt-in:** a code is private until staff switch on "Publish this code on the Offers & Deals page" in the promotion's **Offers page** card (metadata `show_on_offers: true`). Each card shows the code, the discount from the rule (৳ or %, "selected products", minimum order), the end date and Copy. No codes = no coupon block. Promotion changes reach the hub within the 10-minute safety net (no revalidation hook).
+- **Header "Offers & Deals"** (top row and phone menu) shows only while a campaign, the flash deal or a public coupon is live, decided in the layout from the cached reads (same tags, no shorter expiry).
+- Owner decisions: one product set per campaign (no category tabs). Left out as unbacked: bank/wallet offers and Figma's other offer types.
+
 ## 0-dec13-evening. Arvex is public; releases v0.2.5 to v0.2.9 (13 Dec 2026)
 
 Same rule as below: no hostnames, addresses, keys, account ids or personal emails here.

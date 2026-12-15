@@ -14,6 +14,7 @@
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",
+    "./campaign-pages": "./src/campaign-pages.ts",
     "./shop-by-need": "./src/shop-by-need.ts",
     "./seo-templates": "./src/seo-templates.ts",
     "./builder": "./src/builder.ts",

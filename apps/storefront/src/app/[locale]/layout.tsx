@@ -31,6 +31,7 @@ import {
   getStorefrontSettings,
   ownL10n,
 } from "../../lib/data/settings.ts";
+import { offersLive } from "../../lib/data/offers.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
@@ -186,6 +187,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     loadRedirectRules(),
     loadFilterPages(),
   ]);
+  // The header's "Offers & Deals" link, only while something runs there (issue 243).
+  const offers = await offersLive(storefront?.campaign_pages);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
   const theme = siteTheme(storefront?.theme);
@@ -315,6 +318,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
                 stores={!!settings && !!addressLine(settings, locale)}
+                offers={offers}
                 builder={theme.flags.package_builder}
                 menuDialogId={MENU_ID}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
@@ -343,6 +347,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 logo={logo}
                 name={site.name}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
+                offers={offers}
               />
               <BottomNav
                 locale={locale}
