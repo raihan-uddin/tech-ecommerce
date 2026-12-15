@@ -20,7 +20,8 @@ describe("builder setting", () => {
     expect(ok(DEFAULT_BUILDER_SETTINGS)).toBe(true);
     for (const id of listClients()) {
       const seeded = defaultSettings(loadClient(id)).builder;
-      expect(seeded).toEqual(DEFAULT_BUILDER_SETTINGS);
+      expect(seeded).toMatchObject(DEFAULT_BUILDER_SETTINGS);
+      expect(seeded.site_survey).toBeDefined();
       expect(validateSetting("builder", seeded).ok).toBe(true);
       // A copy: editing the seeded value never changes the shared defaults.
       expect(seeded).not.toBe(DEFAULT_BUILDER_SETTINGS);
@@ -104,6 +105,27 @@ describe("builder setting", () => {
       ]),
     );
     expect(JSON.stringify(err.error?.issues)).toContain("each band must end above");
+  });
+
+  it("site survey: Off, Free or Paid; the fee is required for Paid and only for Paid; Off when absent", () => {
+    const survey = (site_survey: unknown) => ({ ...base(), site_survey });
+    expect(builderSettingsSchema.parse(base()).site_survey).toEqual({ mode: "off" });
+    for (const good of [{ mode: "off" }, { mode: "free" }, { mode: "paid", fee: 1500 }]) {
+      expect([good, ok(survey(good))]).toEqual([good, true]);
+    }
+    for (const bad of [
+      { mode: "paid" },
+      { mode: "paid", fee: 0 },
+      { mode: "paid", fee: 99.5 },
+      { mode: "paid", fee: -10 },
+      { mode: "free", fee: 500 },
+      { mode: "off", fee: 500 },
+      { mode: "maybe" },
+      { fee: 500 },
+      { mode: "paid", fee: 500, extra: 1 },
+    ]) {
+      expect([bad, ok(survey(bad))]).toEqual([bad, false]);
+    }
   });
 
   it("resolutions sort by MP, not as text", () => {

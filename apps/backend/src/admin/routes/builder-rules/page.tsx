@@ -1,6 +1,17 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Adjustments } from "@medusajs/icons";
-import { Badge, Button, Container, Input, Label, Select, Switch, Text, toast } from "@medusajs/ui";
+import {
+  Badge,
+  Button,
+  Container,
+  Input,
+  Label,
+  RadioGroup,
+  Select,
+  Switch,
+  Text,
+  toast,
+} from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
@@ -12,6 +23,7 @@ import {
   builderSettingsSchema,
   MAX_BANDS,
   sortedResolutions,
+  type SiteSurvey,
 } from "@technova/clients/builder-settings";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { useLang, type Text as Pair } from "../../lib/i18n";
@@ -250,7 +262,7 @@ const BuilderRulesPage = () => {
   const qc = useQueryClient();
   const canView = can("settings.view");
   const canEdit = can("settings.edit");
-  const [draft, setDraft] = useState<BuilderSettings | null>(null);
+  const [draft, setDraft] = useState<(BuilderSettings & { site_survey?: SiteSurvey }) | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
 
   const stored = useQuery({
@@ -263,7 +275,8 @@ const BuilderRulesPage = () => {
     queryFn: () => apiGet<{ customer_builder: boolean }>("/admin/builder/status"),
     enabled: canView,
   });
-  const value: BuilderSettings = draft ?? stored.data?.value ?? DEFAULT_BUILDER_SETTINGS;
+  const value: BuilderSettings & { site_survey?: SiteSurvey } =
+    draft ?? stored.data?.value ?? DEFAULT_BUILDER_SETTINGS;
   const savedIds = Object.values(value.accessories).filter((v): v is string => !!v);
   const saved = useQuery({
     queryKey: ["builder-variants", "ids", savedIds.join(",")],
@@ -296,10 +309,12 @@ const BuilderRulesPage = () => {
   if (isLoading) return null;
   if (!canView) return <NoAccess />;
 
-  const set = (patch: Partial<BuilderSettings>) => setDraft({ ...value, ...patch });
+  const set = (patch: Partial<BuilderSettings & { site_survey: SiteSurvey }>) =>
+    setDraft({ ...value, ...patch });
   const check = builderSettingsSchema.safeParse(value);
   const first = check.success ? null : check.error.issues[0];
   const resolutions = sortedResolutions(value.bitrate_mbps);
+  const survey: SiteSurvey = value.site_survey ?? { mode: "off" };
   const bands = value.installation.bands;
   const setBands = (next: typeof bands) =>
     set({ installation: { ...value.installation, bands: next } });
@@ -639,6 +654,57 @@ const BuilderRulesPage = () => {
           en="Outside Dhaka: travel is not priced here; the quote says it is quoted separately. Conduit: priced per metre from the conduit product above."
           bn="ঢাকার বাইরে: যাতায়াত খরচ এখানে ধরা হয় না; কোটে আলাদাভাবে জানানো হবে বলা থাকে। কনডুইট: ওপরের কনডুইট পণ্যের দাম প্রতি মিটারে ধরা হয়।"
         />
+      </Section>
+
+      <Section
+        title={{ en: "Site survey", bn: "সাইট সার্ভে" }}
+        help={{
+          en: "Free: the builder offers a free site survey. Paid: it shows your fee. Off: no survey button.",
+          bn: "ফ্রি: বিল্ডার বিনামূল্যে সাইট সার্ভের সুযোগ দেয়। পেইড: আপনার ফি দেখায়। বন্ধ: সার্ভের বাটন থাকে না।",
+        }}
+      >
+        <RadioGroup
+          aria-label={t({ en: "Site survey", bn: "সাইট সার্ভে" })}
+          value={survey.mode}
+          disabled={!canEdit}
+          onValueChange={(mode) =>
+            set({
+              site_survey:
+                mode === "paid"
+                  ? { mode, fee: survey.fee ?? 500 }
+                  : { mode: mode as "off" | "free" },
+            })
+          }
+          className="flex flex-col gap-y-2"
+        >
+          {(
+            [
+              ["off", { en: "Off", bn: "বন্ধ" }],
+              ["free", { en: "Free", bn: "ফ্রি" }],
+              ["paid", { en: "Paid", bn: "পেইড" }],
+            ] as const
+          ).map(([mode, l]) => (
+            <div key={mode} className="flex items-center gap-x-2">
+              <RadioGroup.Item value={mode} id={`survey-${mode}`} />
+              <Label htmlFor={`survey-${mode}`} size="small">
+                {t(l)}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+        {survey.mode === "paid" && (
+          <NumberField
+            id="survey-fee"
+            label={{ en: "Survey fee (৳)", bn: "সার্ভে ফি (৳)" }}
+            help={{
+              en: "A whole amount above 0. Shown to the customer.",
+              bn: "০-র বেশি পূর্ণসংখ্যা। গ্রাহককে দেখানো হয়।",
+            }}
+            value={survey.fee ?? Number.NaN}
+            disabled={!canEdit}
+            onChange={(n) => set({ site_survey: { mode: "paid", fee: n } })}
+          />
+        )}
       </Section>
 
       {canEdit && (

@@ -79,7 +79,34 @@ export interface CctvAnswers {
   cable_m_per_camera?: number;
   /** Default: install (when the shop installs, `features.installation`), else none. */
   installation?: InstallationAnswer;
+  /**
+   * The customer already owns a recorder: no recorder and no disk line, no storage estimate.
+   * `recorder_channels`, when given, is checked against the cameras (else not checked).
+   */
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  /**
+   * Camera wishes, met only from the cameras' own attributes (`night_colour`, `audio`): a camera
+   * without the value is not chosen for it. When no camera has the attribute at all, a `warn`
+   * check (`preference`) says the wish could not be applied; nothing is guessed.
+   */
+  colour_at_night?: boolean;
+  audio?: boolean;
+  /**
+   * "What matters most" (P-02), most important first: breaks ties between parts that all fit.
+   * `budget` = cheapest; `quality` = higher resolution; `brand_match` = the recorder of the
+   * cameras' brand. Default: budget only.
+   */
+  priorities?: Priority[];
 }
+
+export type Priority = "budget" | "quality" | "brand_match";
+
+/** `CctvAnswers` with every default filled in, as the engine used them. */
+export type ResolvedAnswers = Required<Omit<CctvAnswers, "resolution_mp" | "recorder_channels">> & {
+  resolution_mp: number | null;
+  recorder_channels: number | null;
+};
 
 /** One chosen product: a variant id and how many. */
 export interface Pick {
@@ -106,8 +133,18 @@ export interface Picks {
 /** Quick quote (P-00 / PM-03): three questions, one complete package. */
 export interface QuickQuoteRequest {
   place: Place;
-  cameras: number;
-  mount: "indoor" | "outdoor" | "both";
+  /** Old form: a count and where they go (`both` = split half and half). */
+  cameras?: number;
+  mount?: "indoor" | "outdoor" | "both";
+  /** Exact split (P-00 spot picker); wins over `cameras`/`mount`. 1–64 in total. */
+  indoor?: number;
+  outdoor?: number;
+  /** As in `CctvAnswers`. */
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  colour_at_night?: boolean;
+  audio?: boolean;
+  priorities?: Priority[];
   /** Bangla or English texts are both always returned; this only orders nothing. Optional. */
   locale?: "en" | "bn";
 }
@@ -115,6 +152,11 @@ export interface QuickQuoteRequest {
 export interface EvaluateRequest {
   answers: CctvAnswers;
   picks?: Picks;
+  /**
+   * Re-evaluating a package the customer has seen: the unit price shown per variant id. A line
+   * whose price changed since then gets a `price_changed` warning with the old and new price.
+   */
+  seen_prices?: Record<string, number>;
 }
 
 /** Steps that have options to choose from. */
@@ -169,6 +211,13 @@ export interface Check {
   level: CheckLevel;
   message: L10n;
   fix?: Fix;
+  /**
+   * `missing_part` only: builder values missing from products that would otherwise be
+   * candidates (key → how many products lack it), so the data gaps are visible.
+   */
+  missing_data?: { key: string; products: number }[];
+  /** `price_changed` only: the price the customer saw and today's. */
+  price_change?: { variant_id: string; from: number; to: number };
 }
 
 export type CheckId =
@@ -186,13 +235,22 @@ export type CheckId =
   | "storage_days"
   | "installation"
   | "outside_dhaka"
-  | "missing_part";
+  | "missing_part"
+  /** A camera wish (`colour_at_night`, `audio`) that no camera's data can answer. */
+  | "preference"
+  /** A line's price is not the one the customer saw (`seen_prices`). */
+  | "price_changed"
+  /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
+  | "margin";
+// `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
+// are not reported to the customer; the server logs them for staff.
 
 /** A part the engine replaced, and why. */
 export interface Swap {
   role: LineRole;
-  from: { variant_id: string; title: string } | null;
-  to: { variant_id: string; title: string };
+  /** Unit prices, whole taka (`null` when the old part has no price now). */
+  from: { variant_id: string; title: string; price: number | null } | null;
+  to: { variant_id: string; title: string; price: number };
   reason: L10n;
 }
 
@@ -248,7 +306,7 @@ export interface BuildResult {
    */
   status: "ok" | "blocked" | "incomplete";
   /** The answers with every default filled in (what the engine used). */
-  answers: Required<Omit<CctvAnswers, "resolution_mp">> & { resolution_mp: number | null };
+  answers: ResolvedAnswers;
   lines: Line[];
   checks: Check[];
   swaps: Swap[];
@@ -257,8 +315,11 @@ export interface BuildResult {
   totals: Totals;
   /** When `incomplete`: what the customer can do instead (S-06). */
   actions: ("request_product" | "ask_engineer" | "site_survey")[];
-  /** Quote validity (owner 15 Dec: 7 days, subject to stock); ISO time the prices were read. */
-  quote: { valid_days: number; priced_at: string };
+  /**
+   * When the prices were read (ISO). Not a price promise (owner, 15 Dec 2026): the quote says
+   * "Prices and stock are confirmed when you place the order"; cart and checkout use live prices.
+   */
+  quote: { priced_at: string; note: L10n };
 }
 
 /** One choosable product on a step; out-of-stock or incompatible ones are listed but disabled. */

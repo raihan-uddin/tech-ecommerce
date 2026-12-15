@@ -10,7 +10,9 @@ The loader treats the ERP file as the truth for existing products:
 - **cost** and **call for price**: replaced. A product with no cost in the file keeps its cost in the store (a client that sells another client's catalogue has no cost in its file at all, #113);
 - **attribute values (specs)**: written again for every product in the file (step 8 of `apps/backend/src/lib/import-catalogue.ts`). **Unverified** whether a value staff changed survives; assume it does not.
 
-Kept: names, descriptions, handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.
+Name and copy (title, description, key specs, features): refreshed from the file only while the product still shows the text the loader last wrote; a staff edit is kept (the dry-run report says `copy refreshed` or `kept: staff copy`). Handles are never changed.
+
+Kept: handles, a status staff changed, a brand staff changed, staff-uploaded photos, stock levels.
 
 So the order on the launch timeline is: **final re-import → tell staff the admin is now the source → staff edit prices and specs → stock count → launch.** After that point the ERP and the shop are independent (HANDOFF §2): a later re-import would undo staff price changes. If one is ever needed, take a backup first ([restore.md](restore.md)) and read the dry-run report line by line.
 

@@ -14,12 +14,15 @@ export function HeroSlider({
   tabs,
   slides,
   className,
+  tabsBelow,
 }: {
   /** Accessible name of the tab list. */
   label: string;
   tabs: string[];
   slides: ReactNode[];
   className?: string;
+  /** The tab bar under the slides instead of over their bottom edge (artwork must stay clear). */
+  tabsBelow?: boolean;
 }) {
   const id = useId();
   const [active, setActive] = useState(0);
@@ -50,7 +53,14 @@ export function HeroSlider({
           id={`${id}-panel-${i}`}
           {...(many ? { role: "tabpanel", "aria-labelledby": `${id}-tab-${i}` } : {})}
           // Below lg only the first slide shows; on desktop the picked one.
-          className={cx("h-full", i !== active && "lg:hidden", i > 0 && "max-lg:hidden")}
+          className={cx(
+            // Tabs below: the panel is as tall as its slide. `h-full` would make it as tall as the
+            // whole slider (a grid cell stretched to the row), reserving the tab bar's height
+            // twice: an empty strip under the slide, the bar pushed out of the box.
+            !tabsBelow && "h-full",
+            i !== active && "lg:hidden",
+            i > 0 && "max-lg:hidden",
+          )}
         >
           {slide}
         </div>
@@ -60,7 +70,10 @@ export function HeroSlider({
           role="tablist"
           aria-label={label}
           onKeyDown={onKey}
-          className="absolute inset-x-0 bottom-0 flex h-13 bg-overlay max-lg:hidden"
+          className={cx(
+            "flex h-13 bg-overlay max-lg:hidden",
+            !tabsBelow && "absolute inset-x-0 bottom-0",
+          )}
         >
           {tabs.map((tab, i) => (
             <button

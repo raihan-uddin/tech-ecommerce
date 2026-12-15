@@ -26,6 +26,22 @@ const installBand = z.strictObject({
   price: wholeTaka,
 });
 
+/**
+ * The site survey the builder offers: `off` = no survey button, `free` = a free survey, `paid` =
+ * it shows the shop's fee (whole taka, from 1). The fee belongs to `paid` only.
+ */
+export const SURVEY_MODES = ["off", "free", "paid"] as const;
+export const siteSurveySchema = z
+  .strictObject({
+    mode: z.enum(SURVEY_MODES),
+    fee: z.number().int().min(1).max(10_000_000).optional(),
+  })
+  .refine((s) => (s.mode === "paid") === (s.fee !== undefined), {
+    message: "a fee, and only for a paid survey",
+    path: ["fee"],
+  });
+export type SiteSurvey = z.output<typeof siteSurveySchema>;
+
 export const builderSettingsSchema = z.strictObject({
   bitrate_mbps: z
     .record(
@@ -56,6 +72,8 @@ export const builderSettingsSchema = z.strictObject({
     coax_per_m: variant,
     conduit_per_m: variant,
   }),
+  /** Off when a saved value has none (older than this field). */
+  site_survey: siteSurveySchema.default({ mode: "off" }),
   installation: z.strictObject({
     /** Ascending by `up_to`; above the last one the package is quoted after a site survey. */
     bands: z

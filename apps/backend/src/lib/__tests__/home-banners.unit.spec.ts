@@ -31,6 +31,17 @@ describe("home banner photos (issue 1081)", () => {
     ]);
   });
 
+  it("checks the Bangla artwork photos too", () => {
+    expect(
+      bannerImageUrls({
+        heroSlides: [
+          { imageBn: `${MEDIA}/banners/bn.webp`, imageMobileBn: `${MEDIA}/banners/bn-m.webp` },
+        ],
+        heroBanners: [{ imageBn: `${MEDIA}/banners/side-bn.webp` }],
+      }).map((u) => u.where),
+    ).toEqual(["heroSlides.0.imageBn", "heroSlides.0.imageMobileBn", "heroBanners.0.imageBn"]);
+  });
+
   it("needs nothing for the client's own /brand/banners files", async () => {
     const fetchFn = head(200, "image/webp", 1000);
     expect(

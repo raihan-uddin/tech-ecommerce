@@ -704,7 +704,31 @@ medusaIntegrationTestRunner({
           accessories: { ...value.accessories, cat6_per_m: variant!.id },
         };
         expect((await postSetting("builder", withVariant, developer.headers)).status).toBe(200);
-        expect(await settings.getSetting("builder")).toEqual(withVariant);
+        // Saved as the schema reads it: a survey setting that was not sent is Off.
+        expect(await settings.getSetting("builder")).toEqual({
+          ...withVariant,
+          site_survey: withVariant.site_survey ?? { mode: "off" },
+        });
+        // The site survey: Off / Free / Paid; a fee is required for Paid and only then.
+        for (const survey of [
+          { mode: "paid" },
+          { mode: "paid", fee: 0 },
+          { mode: "free", fee: 500 },
+          { mode: "other" },
+        ]) {
+          expect(
+            (
+              await postSetting(
+                "builder",
+                { ...withVariant, site_survey: survey },
+                developer.headers,
+              )
+            ).status,
+          ).toBe(400);
+        }
+        const paid = { ...withVariant, site_survey: { mode: "paid", fee: 1500 } };
+        expect((await postSetting("builder", paid, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("builder")).toEqual(paid);
         const [entry] = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.builder.update" });

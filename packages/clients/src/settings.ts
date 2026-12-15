@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { homeBannersSchema } from "./home-banners.ts";
 import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
+import { homeBannersSchema } from "./home-banners.ts";
 import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
@@ -526,7 +526,8 @@ export function defaultSettings(client: Client): ShopSettings {
     home_banners: {},
     // The spec's starting values; the owner confirms the real installation bands before the
     // customer builder is switched on.
-    builder: structuredClone(DEFAULT_BUILDER_SETTINGS),
+    // Read through the schema, so fields added since the contract's defaults get their own.
+    builder: builderSettingsSchema.parse(structuredClone(DEFAULT_BUILDER_SETTINGS)),
   };
 }
 
