@@ -1349,8 +1349,6 @@
     "addToCart": "Add to cart",
     "factoryTitle": "Factory / building project",
     "factoryText": "More than 64 cameras, several buildings or long cable runs: an engineer plans it with you.",
-    "callUs": "Call us",
-    "contactUs": "Contact us",
     "howTitle": "How the CCTV builder works",
     "how1": "Place and cameras",
     "how1Text": "Home, shop, office or factory, and how many cameras indoors and outdoors.",
@@ -1516,7 +1514,6 @@
     "delivery": "Delivery",
     "deliveryAtCheckout": "Calculated at checkout",
     "addAll": "Add all to cart",
-    "surveyFirst": "Book a site survey first",
     "pkgHighlight": "About {days} days of 24/7 recording (estimate)",
     "addPartial": "Could not add the full package: one of its parts can't be ordered right now. Nothing was added.",
     "wishes": "Anything the cameras should do?",
@@ -1532,6 +1529,9 @@
     "priority_budget": "Lowest price",
     "priority_quality": "Best picture",
     "priority_brand_match": "Same brand throughout",
-    "rank": "choice {n}"
+    "rank": "choice {n}",
+    "surveyFree": "Book a free site survey first",
+    "surveyPaid": "Book a site survey first ({fee})",
+    "installationQuoted": "Installation: priced separately for a project this size"
   }
 }

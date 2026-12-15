@@ -75,6 +75,15 @@ export default async function PackageBuilderHub({ params }: Props) {
     ),
   ]);
   const note = priced.find((r) => r)?.quote.note;
+  // The factory / project card offers the shop's site survey: none when the shop has it off
+  // (admin), or when no package could be priced to tell.
+  const survey = priced.find((r) => r)?.survey;
+  const surveyLabel =
+    survey?.mode === "free"
+      ? t("surveyFree")
+      : survey?.mode === "paid" && survey.fee !== null
+        ? t("surveyPaid", { fee: formatPrice(survey.fee) })
+        : null;
   const origin = siteUrl();
   const crumbs = [
     { name: tCommon("home"), path: "/" },
@@ -212,23 +221,25 @@ export default async function PackageBuilderHub({ params }: Props) {
                 </li>
               );
             })}
-            <li
-              id="package-factory"
-              className={cx(card, "scroll-mt-24")}
-              data-testid="package-factory"
-            >
-              <h3 className="text-h3 text-fg-primary">{t("factoryTitle")}</h3>
-              <p className="text-body text-fg-secondary">{t("factoryText")}</p>
-              <ButtonLink
-                href={contact.contact}
-                variant="secondary"
-                block
-                icon={<IconPhone size={16} />}
-                className="mt-auto"
+            {surveyLabel ? (
+              <li
+                id="package-factory"
+                className={cx(card, "scroll-mt-24")}
+                data-testid="package-factory"
               >
-                {contact.hotline ? t("callUs") : t("contactUs")}
-              </ButtonLink>
-            </li>
+                <h3 className="text-h3 text-fg-primary">{t("factoryTitle")}</h3>
+                <p className="text-body text-fg-secondary">{t("factoryText")}</p>
+                <ButtonLink
+                  href={contact.contact}
+                  variant="secondary"
+                  block
+                  icon={<IconPhone size={16} />}
+                  className="mt-auto"
+                >
+                  {surveyLabel}
+                </ButtonLink>
+              </li>
+            ) : null}
           </ul>
         </NextIntlClientProvider>
         {note ? (

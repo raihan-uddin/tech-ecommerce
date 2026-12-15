@@ -516,7 +516,7 @@ export function ReviewStep({
           {installation.mode === "band" && installation.amount !== null
             ? `${t("installationBand")}: ${formatPrice(installation.amount)}`
             : installation.mode === "survey"
-              ? t("installationSurvey")
+              ? t(result.survey.mode === "off" ? "installationQuoted" : "installationSurvey")
               : installation.mode === "self"
                 ? t("installationSelf")
                 : t("installationOff")}

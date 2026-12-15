@@ -187,16 +187,28 @@ export function BuilderShell({
           ].join("\n"),
         )}`
       : null;
+  // The shop's site survey (admin: off | free | paid): no button at all when off.
+  const surveyLabel =
+    result?.survey.mode === "free"
+      ? t("surveyFree")
+      : result?.survey.mode === "paid" && result.survey.fee !== null
+        ? t("surveyPaid", { fee: formatPrice(result.survey.fee) })
+        : null;
+  const textLink = cx(
+    "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
+    focus,
+  );
   const incomplete = (
-    <a
-      href={contact}
-      className={cx(
-        "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
-        focus,
-      )}
-    >
-      {result?.actions.includes("request_product") ? t("requestProduct") : t("askEngineer")}
-    </a>
+    <>
+      <a href={contact} className={textLink}>
+        {result?.actions.includes("request_product") ? t("requestProduct") : t("askEngineer")}
+      </a>
+      {surveyLabel && result?.actions.includes("site_survey") ? (
+        <a href={contact} className={textLink}>
+          {surveyLabel}
+        </a>
+      ) : null}
+    </>
   );
   const summary = (id: string) =>
     result && !failed ? (
@@ -431,15 +443,18 @@ export function BuilderShell({
                         disabled={busy || result.status !== "ok"}
                         label={t("addAll")}
                       />
-                      <a
-                        href={contact}
-                        className={cx(
-                          "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
-                          focus,
-                        )}
-                      >
-                        {t("surveyFirst")}
-                      </a>
+                      {surveyLabel ? (
+                        <a
+                          href={contact}
+                          data-testid="survey-button"
+                          className={cx(
+                            "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
+                            focus,
+                          )}
+                        >
+                          {surveyLabel}
+                        </a>
+                      ) : null}
                     </>
                   }
                 />
