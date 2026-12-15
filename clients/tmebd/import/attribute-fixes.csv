@@ -674,7 +674,6 @@ erp_id,attribute,value,source
 1660,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
 1662,max_hdd_tb,24,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/2HDD/NVR302-09B-IQ/
 1662,signal,ip,ERP category recorder/nvr (the product is filed there)
-1667,resolution_mp,2,https://hikvision.az/en/products/turbo-hd-products/turbo-hd-cameras/turbo-hd-cameras-with-colorvu/ds-2ce70df0t-lmfs/
 1667,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
 1672,max_hdd_tb,16,https://www.ezviz.com/inter/product/x6_16-wifi/191131
 1672,signal,ip,ERP category recorder/nvr (the product is filed there)

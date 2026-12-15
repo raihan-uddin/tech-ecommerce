@@ -115,3 +115,4 @@ uniview-nvr301-08s2,other,builder: max_hdd_tb missing,no
 uniview-nvr308-64x,other,builder: max_hdd_tb missing,no
 uniview-nvr508-32,other,builder: max_hdd_tb missing,no
 uniview-nvr516-128,other,builder: max_hdd_tb missing,no
+hikvision-ds-2ce70df0t-lmfs,other,"builder: resolution_mp missing",no
