@@ -2,6 +2,11 @@
 
 **Last updated:** 13 Dec 2026 (evening, v0.2.9 live). Read this first in any new session. **Start with §0-dec13-evening, then §0-dec13-postlaunch, then §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
 
+## 0-dec15-campaigns. Campaign pages and the offers hub (issues 242-244, 15 Dec 2026)
+
+- **Admin → Campaign pages** (setting `campaign_pages`, same pattern as Home banners; Content & SEO can save): slug, title EN+BN, optional intro/terms, start and end in **Dhaka time**, optional hero photo (desktop + phone), a category and/or product handles. New campaigns start switched off (draft = 404). Pages: `/campaign/{slug}` (noindex before the start; after the end 200 with an "ended, see current offers" notice, still indexable) and `/offers` (live campaigns + the live flash deal; empty state and noindex when nothing runs). Sitemap: live campaigns and those ended in the last 30 days. `priceValidUntil` only on a product with a real sale price while live. A home banner may link to `/offers` or a published `/campaign/{slug}`.
+- Left out as unbacked (true offers only): coupon cards, bank/wallet offers, and Figma's other offer types; no header link to `/offers` yet.
+
 ## 0-dec13-evening. Arvex is public; releases v0.2.5 to v0.2.9 (13 Dec 2026)
 
 Same rule as below: no hostnames, addresses, keys, account ids or personal emails here.
