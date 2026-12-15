@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { axeViolations } from "./helpers.ts";
 
 // Stock states UI (#184-#187) on the mock Store API (E2E_MOCK=1). /dahua-ipc2100-2mp is out of
 // stock (i=0) with a card price; the mock's demand routes fail for names/emails starting "fail".
@@ -17,7 +18,7 @@ test("out of stock: panel, no discount signals, similar in stock only, no Add to
   await expect(main.locator("section").first().locator("s")).toHaveCount(0);
   const similar = page.getByRole("region", { name: "Similar & in stock now" });
   await expect(similar.getByRole("listitem")).toHaveCount(3);
-  await expect(similar.getByRole("button", { name: /^Add .* to cart$/ }).first()).toBeVisible();
+  await expect(similar.getByRole("button", { name: /^Add to cart: / }).first()).toBeVisible();
   // Nothing widens the page past the viewport (phones zoom out instead, so compare to the
   // configured width, not innerWidth).
   const width = page.viewportSize()!.width;
@@ -339,3 +340,17 @@ for (const l of sentFocus) {
     await expect(dialog.getByRole("button", { name: l.keep })).toBeFocused();
   });
 }
+
+// Issue 1276: the similar cards' Add buttons show "Add" / "Add to cart" and are named
+// "Add to cart: <title>" (label in name), like the Related Products cards.
+test("out of stock at 834: no axe violations, similar Add buttons keep the visible words", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "one run at 834 is enough");
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await page.goto(OOS);
+  const similar = page.getByRole("region", { name: "Similar & in stock now" });
+  await expect(similar.getByRole("button", { name: /^Add to cart: ./ })).toHaveCount(3);
+  expect(await axeViolations(page)).toEqual([]);
+});

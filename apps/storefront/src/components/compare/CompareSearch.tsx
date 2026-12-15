@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { COMPARE_MAX } from "../../lib/compare.ts";
 import { setCompare } from "../../lib/compare-store.ts";
+import { normaliseSuggestQuery } from "../../lib/suggest-query.ts";
 import type { SearchSuggestions } from "../../app/api/search/suggest/route.ts";
 import { pageHref } from "./CompareView.tsx";
 
@@ -41,7 +42,7 @@ export function CompareSearch({
     }
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/search/suggest?${new URLSearchParams({ q: q.trim(), locale })}`, {
+      fetch(`/api/search/suggest?${new URLSearchParams({ q: normaliseSuggestQuery(q), locale })}`, {
         signal: ctl.signal,
       })
         .then((r) => (r.ok ? (r.json() as Promise<SearchSuggestions>) : null))
