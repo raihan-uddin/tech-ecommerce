@@ -61,8 +61,9 @@ const nextConfig: NextConfig = {
       },
       // Logos and icons (public/brand, copied from the client folder at build) are not hashed:
       // a day fresh, then refreshed in the background, instead of Next's max-age=0 (issue 1098).
+      // Files only (a name with an extension): /brand/{handle} is the brand page (issue 1274).
       {
-        source: "/brand/:path*",
+        source: "/brand/:file(.+\\.[A-Za-z0-9]+)",
         headers: [
           { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
         ],

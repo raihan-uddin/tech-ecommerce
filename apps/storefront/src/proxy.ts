@@ -4,6 +4,7 @@ import { routing } from "./i18n/routing.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
 import { gonePageHtml } from "./lib/gone-page.ts";
+import { isQueryRoutePath, queryRoutePath } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 
@@ -46,6 +47,28 @@ async function goneFromList(request: NextRequest): Promise<NextResponse | null> 
   });
 }
 
+/**
+ * A catalogue page whose query string the page reads (sort, filters, page, `?q=`) goes to its
+ * per-request twin; the clean URL stays on the cached route (lib/query-route.ts, issue 1274).
+ * The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
+ */
+function queryRoute(request: NextRequest, intlResponse: NextResponse): NextResponse {
+  if (intlResponse.headers.has("location")) return intlResponse;
+  const path = queryRoutePath(
+    request.nextUrl.pathname,
+    request.nextUrl.searchParams,
+    routing.locales,
+    routing.defaultLocale,
+  );
+  if (!path) return intlResponse;
+  const url = request.nextUrl.clone();
+  url.pathname = path;
+  // The locale header next-intl sets on its own rewrites (its request config may read it).
+  const headers = new Headers(request.headers);
+  headers.set("X-NEXT-INTL-LOCALE", path.split("/")[1]!);
+  return NextResponse.rewrite(url, { request: { headers } });
+}
+
 export default async function proxy(request: NextRequest) {
   const production = isProductionHost(request.headers.get("host"), site.domains);
   const key = production && indexNowKeyFile(request.nextUrl.pathname, process.env.INDEXNOW_KEY);
@@ -53,10 +76,14 @@ export default async function proxy(request: NextRequest) {
     return new NextResponse(key, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   const plain = NO_LOCALE.test(request.nextUrl.pathname);
+  // The per-request twins of the cached catalogue pages are internal (issue 1274).
+  if (!plain && isQueryRoutePath(request.nextUrl.pathname, routing.locales)) {
+    return new NextResponse(null, { status: 404 });
+  }
   const response =
     (plain ? null : await goneFromList(request)) ??
     (plain ? null : await redirectFromList(request)) ??
-    (plain ? NextResponse.next() : intl(request));
+    (plain ? NextResponse.next() : queryRoute(request, intl(request)));
   // Staging and previews must never be indexed (robots.txt also disallows them) until the
   // N5 pre-launch lock (issue 628) takes over.
   if (!production) {
