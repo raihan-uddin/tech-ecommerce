@@ -1,0 +1,46 @@
+"use client";
+
+import { Button } from "@technova/ui";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { addPackageToCart } from "../../lib/actions/builder.ts";
+import type { BundleState } from "../../lib/actions/cart.ts";
+import { CartDrawer } from "../cart/CartDrawer.tsx";
+
+/**
+ * "Add package to cart": the server prices the package again (the browser's copy is never used)
+ * and adds its lines; the cart drawer opens on the cart as it is. Needs the "builder" and "cart"
+ * messages in a NextIntlClientProvider.
+ */
+export function AddPackage({
+  source,
+  disabled,
+  label,
+  className,
+}: {
+  source: Parameters<typeof addPackageToCart>[0];
+  disabled?: boolean;
+  label?: string;
+  className?: string;
+}) {
+  const t = useTranslations("builder");
+  const [pending, start] = useTransition();
+  const [state, setState] = useState<BundleState>({ status: "idle" });
+  return (
+    <>
+      <Button
+        block
+        disabled={disabled}
+        loading={pending}
+        onClick={() => start(async () => setState(await addPackageToCart(source)))}
+        className={className}
+      >
+        {label ?? t("addPackage")}
+      </Button>
+      <p role="status" className="text-caption text-status-danger-text empty:hidden">
+        {state.status === "error" ? t("addError") : ""}
+      </p>
+      <CartDrawer state={state} />
+    </>
+  );
+}
