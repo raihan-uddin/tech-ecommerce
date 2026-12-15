@@ -15,12 +15,14 @@ export function brandDataUrl(file: string): string {
 
 type Color = "brand-primary" | "brand-primary-dark" | "surface-card" | "surface-page";
 
-/** A colour of the client's light theme, from @technova/tokens (never a copied hex). */
-export function themeColor(name: Color): string {
-  const theme = (tokens.themes as { id: string; colors: { light: Record<string, string> } }[]).find(
-    (t) => t.id === site.theme,
-  );
-  const value = theme?.colors.light[name];
+type Appearance = "light" | "dark";
+
+/** A colour of the client's theme (light unless asked), from @technova/tokens (never a copied hex). */
+export function themeColor(name: Color, appearance: Appearance = "light"): string {
+  const theme = (
+    tokens.themes as { id: string; colors: Record<Appearance, Record<string, string>> }[]
+  ).find((t) => t.id === site.theme);
+  const value = theme?.colors[appearance][name];
   if (!value) throw new Error(`token ${name} missing for theme ${site.theme}`);
   return value;
 }
