@@ -1,6 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { builderCatalogue, builderSettings, engine, engineInput } from "../../src/lib/builder";
 import { seedStore } from "../../src/lib/seed-store";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { seedBuilderCatalogue } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 
