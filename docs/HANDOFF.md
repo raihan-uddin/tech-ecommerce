@@ -492,6 +492,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | `BACKLOG.md` | Every epic → GitHub issue |
 | `architecture/` | System design: overview, ADRs 0001–0008, data model, modules and APIs, environments |
 | `design/design-system.md` | Visual design system: themes (TMEBD = mode 56:0, Arvex = 56:1), tokens, typography, components, contrast |
+| `sprints/package-builder-plan.md` | **CCTV Package Builder build plan** (15 Dec): phases, agents, data gaps, owner decisions |
 | `sprints/launch-plan.md` | **7-day launch plan** (3–10 Dec): day by day, agents, critical path, risks, client inputs |
 
 ### Figma (file `XlHxTqtXj2tf95Hhx6WPWV`)

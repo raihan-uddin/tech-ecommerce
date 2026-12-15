@@ -22,6 +22,7 @@ import { href } from "../../../../lib/catalog/categories.ts";
 import {
   listingQuery,
   listingSeo,
+  pagedSeo,
   parseListing,
   type ListingState,
 } from "../../../../lib/catalog/listing.ts";
@@ -78,8 +79,9 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, state, brand, listing, path } = await load(params, searchParams);
-  const [t, categories, catalogue] = await Promise.all([
+  const [t, tCategory, categories, catalogue] = await Promise.all([
     getTranslations({ locale, namespace: "brand" }),
+    getTranslations({ locale, namespace: "category" }),
     listCategories(),
     listProductsForSitemap(),
   ]);
@@ -88,7 +90,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const overrides = seoOverrides(brand.content, locale, { localizeText: true });
   // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
   const template = await seoTemplates("brand", locale);
-  const title =
+  const page1Title =
     overrides.title ??
     template("title", { brand: brand.name }) ??
     t("title", { brand: brand.name });
@@ -100,7 +102,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     products: catalogue.map(hubProduct),
   });
   const categoriesText = new Intl.ListFormat(locale, { type: "conjunction" }).format(top);
-  const description =
+  const page1Description =
     overrides.description ??
     template("description", {
       brand: brand.name,
@@ -115,6 +117,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       n: formatNumber(listing.total),
       categories: categoriesText,
     });
+  // Page 2+ get their own title and description (issue 547).
+  const { title, description } = pagedSeo(
+    { title: page1Title, description: page1Description },
+    state.page,
+    tCategory("page"),
+  );
   const origin = siteUrl();
   const canonicalUrl =
     localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
