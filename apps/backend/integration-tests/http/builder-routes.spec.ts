@@ -107,6 +107,34 @@ medusaIntegrationTestRunner({
         ).toBe(404);
       });
 
+      it("quick quote with the exact split, an owned recorder and wishes", async () => {
+        const res = await api.post(
+          "/store/builder/cctv/quick-quote",
+          {
+            place: "home",
+            indoor: 2,
+            outdoor: 0,
+            has_recorder: true,
+            recorder_channels: 4,
+            colour_at_night: true,
+            priorities: ["quality", "budget"],
+          },
+          { headers: store, ...ok },
+        );
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
+        const roles = res.data.lines.map((l: { role: string }) => l.role);
+        expect(roles).toContain("camera");
+        expect(roles).not.toContain("recorder");
+        expect(res.data.checks.map((c: { id: string }) => c.id)).toContain("preference");
+        // Neither the split nor cameras + mount: refused.
+        const neither = await api.post(
+          "/store/builder/cctv/quick-quote",
+          { place: "home", cameras: 2 },
+          { headers: store, ...ok },
+        );
+        expect(neither.status).toBe(400);
+      });
+
       it("a bad body or query is a 400", async () => {
         const bad = await api.post(
           "/store/builder/cctv/quick-quote",

@@ -803,3 +803,116 @@ describe("builder settings (B15)", async () => {
     expect(bad({ extra: 1 })).toBe(false);
   });
 });
+
+describe("Figma fields (PR 1260): split, own recorder, wishes, priorities", () => {
+  it("quick quote takes an exact indoor/outdoor split; the old mount form still works", () => {
+    const r = quickQuote({ place: "shop", indoor: 1, outdoor: 3 }, CATALOGUE, ctx());
+    expect(r.answers.cameras).toEqual({ indoor: 1, outdoor: 3 });
+    expect(ids(r, "camera")).toEqual(["var_hac-t1a21×1", "var_hac-b1a21×3"]);
+    const old = quickQuote({ place: "shop", cameras: 4, mount: "indoor" }, CATALOGUE, ctx());
+    expect(old.answers.cameras).toEqual({ indoor: 4, outdoor: 0 });
+  });
+
+  it("has_recorder: cameras and accessories only, no recorder, disk or estimate", () => {
+    const r = quickQuote({ place: "home", indoor: 4, has_recorder: true }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(line(r, "recorder")).toHaveLength(0);
+    expect(line(r, "disk")).toHaveLength(0);
+    expect(r.storage).toBeNull();
+    expect(ids(r, "balun")).toEqual(["var_balun×8"]);
+    // No channel count given: a reminder, not a block.
+    expect(check(r, "recorder_channels")).toMatchObject({ level: "warn" });
+  });
+
+  it("has_recorder with its channels: checked only then", () => {
+    const few = quickQuote(
+      { place: "home", indoor: 4, has_recorder: true, recorder_channels: 2 },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(few, "recorder_channels")).toMatchObject({ level: "block" });
+    expect(few.status).toBe("blocked");
+    const full = quickQuote(
+      { place: "home", indoor: 4, has_recorder: true, recorder_channels: 4 },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(full, "channels_full")).toMatchObject({ level: "warn" });
+    const room = quickQuote(
+      { place: "home", indoor: 4, has_recorder: true, recorder_channels: 8 },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(room, "recorder_channels")).toMatchObject({ level: "ok" });
+  });
+
+  it("colour at night: when no camera has the value, said in a check and not applied", () => {
+    const r = quickQuote({ place: "home", indoor: 2, colour_at_night: true }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(check(r, "preference")).toMatchObject({
+      level: "warn",
+      missing_data: [{ key: "night_colour", products: 0 }],
+    });
+    expect(r.answers.colour_at_night).toBe(false);
+  });
+
+  it("colour at night with data: only cameras that have it; the rest are never assumed", () => {
+    const withNight = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-b2a51"
+        ? { ...p, attributes: { ...p.attributes, night_colour: true } }
+        : p.variant_id === "var_hac-b1a21"
+          ? { ...p, attributes: { ...p.attributes, night_colour: false } }
+          : p,
+    );
+    const out = quickQuote({ place: "home", outdoor: 2, colour_at_night: true }, withNight, ctx());
+    expect(ids(out, "camera")).toEqual(["var_hac-b2a51×2"]);
+    expect(check(out, "preference")).toBeUndefined();
+    // Indoor cameras have no night_colour value: none qualifies, so the package is incomplete.
+    const inside = quickQuote(
+      { place: "home", indoor: 2, colour_at_night: true },
+      withNight,
+      ctx(),
+    );
+    expect(inside.status).toBe("incomplete");
+    expect(check(inside, "missing_part")!.missing_data).toContainEqual({
+      key: "night_colour",
+      products: 4,
+    });
+  });
+
+  it("audio: the same rule", () => {
+    const r = quickQuote({ place: "home", indoor: 2, audio: true }, CATALOGUE, ctx());
+    expect(check(r, "preference")!.missing_data).toEqual([{ key: "audio", products: 0 }]);
+  });
+
+  it("priorities: quality picks the higher resolution, budget the cheaper", () => {
+    const quality = evaluate(
+      { answers: home(0, 2, { priorities: ["quality", "budget"] }) },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(ids(quality, "camera")).toEqual(["var_hac-b2a51×2"]);
+    const budget = evaluate({ answers: home(0, 2, { priorities: ["budget"] }) }, CATALOGUE, ctx());
+    expect(ids(budget, "camera")).toEqual(["var_hac-b1a21×2"]);
+  });
+
+  it("brand_match: the recorder of the cameras' brand, even when the setting is off", () => {
+    const other = part(
+      "ds-7104hqhi",
+      "Hikvision DS-7104HQHI 4-Channel DVR",
+      3000,
+      { signal: "hd_analog", channels: 4, hdd_bays: 1, max_hdd_tb: 6 },
+      { brand: "Hikvision" },
+    );
+    const settings = { ...SETTINGS, prefer_same_brand: false };
+    const catalogue = [...CATALOGUE, other];
+    const cheapest = evaluate({ answers: home(4) }, catalogue, ctx({ settings }));
+    expect(ids(cheapest, "recorder")).toEqual(["var_ds-7104hqhi×1"]);
+    const matched = evaluate(
+      { answers: home(4, 0, { priorities: ["brand_match"] }) },
+      catalogue,
+      ctx({ settings }),
+    );
+    expect(ids(matched, "recorder")).toEqual(["var_xvr1b04×1"]);
+  });
+});
