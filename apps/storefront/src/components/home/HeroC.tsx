@@ -3,7 +3,6 @@ import Image from "next/image";
 import {
   ARTWORK_ROW,
   ArtworkLink,
-  artworkName,
   focus,
   HeroBanners,
   isArtwork,
@@ -40,7 +39,7 @@ export function HeroC({
         <h1 className="min-w-0 overflow-hidden rounded-2xl md:rounded-auth">
           <ArtworkLink
             href={slide.cta.href}
-            name={artworkName(slide.title, slide.subtitle, slide.cta.label)}
+            name={slide.title}
             src={slide.image!}
             mobile={slide.imageMobile}
             kind="slide"

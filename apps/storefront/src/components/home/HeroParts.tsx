@@ -223,8 +223,6 @@ export function localisedImages(
 }
 
 /** What a screen reader says for a banner whose words are in the image: title, subtitle, button. */
-export const artworkName = (...parts: (string | undefined)[]) =>
-  parts.filter((p): p is string => !!p).join(". ");
 
 /**
  * An artwork banner: the whole banner is the link, and its name is `name` (the image's alt).
@@ -283,8 +281,8 @@ export function ArtworkLink({
         ) : null}
         <img {...img} alt="" className="size-full object-cover" />
       </picture>
-      {/* The words drawn in the image, as text: the link's name, and the heading's text where the
-          banner sits in the h1 or an h2 (search engines and the smoke test read heading text). */}
+      {/* The banner's title as text: the link's name, and the heading's whole text where the banner
+          sits in the h1 or an h2 (search engines read heading text; the image is decorative). */}
       <span className="sr-only">{name}</span>
     </a>
   );
@@ -298,11 +296,11 @@ export function HeroBanners({ banners, className }: { banners: HeroBanner[]; cla
       {banners.map((b, i) =>
         isArtwork(b) ? (
           // No heading on purpose: the words are in the image, and the link's name is its alt
-          // (title and button, as hidden text), so a screen reader does not hear the banner twice.
+          // (its title, as hidden text), so a screen reader does not hear the banner twice.
           <li key={b.cta.href} className="min-w-0 overflow-hidden rounded-hero">
             <ArtworkLink
               href={b.cta.href}
-              name={artworkName(b.title, b.cta.label)}
+              name={b.title}
               src={b.image!}
               kind="side"
               sizes="(min-width: 90rem) 340px, 25vw"

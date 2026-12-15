@@ -114,14 +114,12 @@ describe("artwork banners", () => {
     expect(html).toMatch(/<source media="\(max-width: 767px\)" srcSet="[^"]*hero-cctv-m/);
   });
 
-  it("slide: the accessible name is title, subtitle and button; the first is the eager LCP image", () => {
+  it("slide: the accessible name (and the h1's text) is the title; the first is the eager LCP image", () => {
     const html = hero([art, { ...art, title: "Second" }]);
     const imgs = [...html.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
     // The name is hidden text in the link (so the h1 has text), the image itself is decorative.
     expect(imgs[0]).toContain('alt=""');
-    expect(html).toContain(
-      '<span class="sr-only">Hard disks for every recorder. Up to 30% off. Shop hard disks</span>',
-    );
+    expect(html).toContain('<span class="sr-only">Hard disks for every recorder</span>');
     expect(imgs[0]).toContain('fetchPriority="high"');
     expect(imgs[0]).toContain('loading="eager"');
     expect(imgs[1]).toContain('loading="lazy"');
@@ -176,7 +174,7 @@ describe("artwork banners", () => {
     const first = html.slice(0, html.indexOf("</li>"));
     expect(first).toContain("side-ups.webp");
     expect(first).toContain("aspect-5/4");
-    expect(first).toContain('<span class="sr-only">UPS &amp; power. Shop power</span>');
+    expect(first).toContain('<span class="sr-only">UPS &amp; power</span>');
     expect(first).not.toContain("bg-surface-hero/");
     // No visible text: the only text is the link's hidden name.
     expect(first.replace(/<span class="sr-only">[^<]*<\/span>/, "").replace(/<[^>]*>/g, "")).toBe(

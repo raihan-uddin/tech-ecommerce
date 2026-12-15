@@ -5,7 +5,6 @@ import type { serviceHighlights } from "../highlights.ts";
 import { SearchForm, type HeaderT } from "../shell/Header.tsx";
 import {
   ArtworkLink,
-  artworkName,
   focus,
   isArtwork,
   outlined,
@@ -58,7 +57,7 @@ export function HeroB({
           <h1>
             <ArtworkLink
               href={slide.cta.href}
-              name={artworkName(slide.title, slide.subtitle, slide.cta.label)}
+              name={slide.title}
               src={slide.image!}
               mobile={slide.imageMobile}
               kind="slide"

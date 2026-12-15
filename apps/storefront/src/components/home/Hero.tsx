@@ -2,7 +2,6 @@ import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import {
   ARTWORK_ROW,
   ArtworkLink,
-  artworkName,
   Backdrop,
   focus,
   glow,
@@ -38,7 +37,7 @@ export function Slide({
       <Title>
         <ArtworkLink
           href={slide.cta.href}
-          name={artworkName(slide.title, slide.subtitle, slide.cta.label)}
+          name={slide.title}
           src={slide.image!}
           mobile={slide.imageMobile}
           kind="slide"
