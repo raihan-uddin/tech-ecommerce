@@ -158,19 +158,18 @@ export default async function CampaignPage({ params }: Props) {
     seconds: tHome("flashSeconds"),
   };
   const ended = (
-    <Alert
-      variant="info"
-      title={t("endedTitle")}
-      data-testid="campaign-ended"
-      action={
+    <Alert variant="info" title={t("endedTitle")} data-testid="campaign-ended">
+      {/* The button goes under the text: beside it, phones squeeze the text into a column. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p>
+          {t("endedText", {
+            date: campaignDay(campaign.endsAt, locale, { year: true, exclusiveEnd: true }),
+          })}
+        </p>
         <ButtonLink href={href(routes.offers, locale)} variant="secondary" size="md">
           {t("endedCta")}
         </ButtonLink>
-      }
-    >
-      {t("endedText", {
-        date: campaignDay(campaign.endsAt, locale, { year: true, exclusiveEnd: true }),
-      })}
+      </div>
     </Alert>
   );
 
