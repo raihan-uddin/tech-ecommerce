@@ -211,6 +211,11 @@ test.describe("on", () => {
     );
     await expect(recorders.getByRole("radio", { name: /NVR4131/ })).toBeDisabled();
     await expect(recorders.locator('[data-option="variant_32"]')).toContainText("Out of stock");
+    // Price on request: the reason, never "৳0" or a price difference.
+    const onRequest = recorders.locator('[data-option="variant_35"]');
+    await expect(onRequest).toContainText("Price on request");
+    await expect(onRequest).not.toContainText("৳");
+    await expect(recorders).toHaveAttribute("aria-busy", "false");
     await expect(recorders.getByRole("radio", { name: /NVR4130/ })).toBeChecked();
     await expect(recorders.locator('[data-option="variant_30"]')).toContainText("In your package");
 
@@ -325,18 +330,21 @@ test.describe("on", () => {
     try {
       await survey(request, { mode: "free" });
       await page.goto(review);
-      await expect(page.getByTestId("survey-button")).toHaveText("Book a free site survey first");
+      await expect(page.getByTestId("survey-button")).toHaveText("Ask for a free site survey");
       await page.goto("/bn" + review);
-      await expect(page.getByTestId("survey-button")).toHaveText("বিনামূল্যে সাইট সার্ভে বুক করুন");
+      await expect(page.getByTestId("survey-button")).toHaveText("বিনামূল্যে সাইট সার্ভের অনুরোধ করুন");
 
       await survey(request, { mode: "paid", fee: 1500 });
       await page.goto(review);
       await expect(page.getByTestId("survey-button")).toHaveText(
-        /^Book a site survey first \(৳\s?1,500\)$/,
+        /^Ask for a site survey \(৳\s?1,500\)$/,
       );
       await revalidate(request, ["builder"]);
       await page.goto("/package-builder");
       await expect(page.getByTestId("package-factory")).toContainText(/৳\s?1,500/);
+      await expect(page.locator("main")).toContainText(
+        "big projects are quoted after a site survey",
+      );
 
       await survey(request, { mode: "off" });
       await page.goto(review);
@@ -350,6 +358,8 @@ test.describe("on", () => {
       await page.goto("/package-builder");
       await expect(page.getByTestId("package-home")).toBeVisible();
       await expect(page.getByTestId("package-factory")).toHaveCount(0);
+      await expect(page.locator("main")).toContainText("big projects are priced separately");
+      await expect(page.locator("main")).not.toContainText("site survey");
     } finally {
       await survey(request);
       await revalidate(request, ["builder"]);

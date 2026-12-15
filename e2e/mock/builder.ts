@@ -40,6 +40,8 @@ const CAM_OUT = 3;
 const NVR_8 = 31;
 const NVR_16 = 30;
 const NVR_OUT = 32;
+/** A call-for-price recorder (options only). */
+const NVR_ON_REQUEST = 35;
 const DISK_1 = 10;
 const DISK_2 = 11;
 const POE = 14;
@@ -270,7 +272,13 @@ function options(step: string, answers: Answers, picks: Picks) {
   const now = pkg.lines.find((l) => l.role === role) as { unit_price: number } | undefined;
   const card = (
     i: number,
-    extra: { disabled?: boolean; reason?: [string, string]; attrs: object },
+    extra: {
+      disabled?: boolean;
+      reason?: [string, string];
+      attrs: object;
+      /** Call for price: the engine sends price 0 with this reason. */
+      onRequest?: boolean;
+    },
   ) => {
     const p = part(i);
     const fixture = products[i]!;
@@ -281,16 +289,18 @@ function options(step: string, answers: Answers, picks: Picks) {
       title: step === "disk" ? `${DISK_TB[i]} TB Surveillance Hard Disk` : p.title,
       path: p.path,
       thumbnail: null,
-      price: p.price,
+      price: extra.onRequest ? 0 : p.price,
       stock: out ? "out" : "in",
-      disabled: out || !!extra.disabled,
-      ...(out
-        ? { disabled_reason: msg("Out of stock", "স্টকে নেই") }
-        : extra.reason
-          ? { disabled_reason: msg(...extra.reason) }
-          : {}),
+      disabled: out || !!extra.disabled || !!extra.onRequest,
+      ...(extra.onRequest
+        ? { disabled_reason: msg("Price on request", "দাম জানতে যোগাযোগ করুন") }
+        : out
+          ? { disabled_reason: msg("Out of stock", "স্টকে নেই") }
+          : extra.reason
+            ? { disabled_reason: msg(...extra.reason) }
+            : {}),
       attributes: extra.attrs,
-      price_difference: p.price - (now?.unit_price ?? 0),
+      price_difference: (extra.onRequest ? 0 : p.price) - (now?.unit_price ?? 0),
     };
   };
   if (step === "recorder") {
@@ -309,6 +319,7 @@ function options(step: string, answers: Answers, picks: Picks) {
       }),
       card(NVR_16, { attrs: { channels: 16, signal: "ip" } }),
       card(NVR_OUT, { attrs: { channels: 16, signal: "ip" } }),
+      card(NVR_ON_REQUEST, { attrs: { channels: 32, signal: "ip" }, onRequest: true }),
     ];
   }
   if (step === "disk")
