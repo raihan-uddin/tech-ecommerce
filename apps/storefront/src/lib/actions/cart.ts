@@ -183,26 +183,109 @@ export async function addBundleToCart(_prev: BundleState, form: FormData): Promi
     ...new Set(form.getAll("variant_id").filter((v): v is string => typeof v === "string" && !!v)),
   ];
   if (!ids.length || ids.length > BUNDLE_MAX) return { status: "error" };
+  return addLines(ids.map((variant_id) => ({ variant_id, quantity: 1 })));
+}
+
+/** Most lines one package may add (the package builder's lines, issue 582). */
+const PACKAGE_MAX = 40;
+const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+export type PackageState = BundleState & {
+  /** Some lines were refused: nothing of the package was kept (a package is all or nothing). */
+  partial?: boolean;
+};
+
+/**
+ * Several lines at once, each with its quantity: the package builder's package (issue 582).
+ * All or nothing: Medusa prices and checks every line, and when any line is refused the lines
+ * added so far are taken back (a line that was already in the cart gets its old quantity back),
+ * so the cart is as it was and the answer says `partial`.
+ */
+export async function addLinesToCart(
+  lines: readonly { variant_id: string; quantity: number }[],
+): Promise<PackageState> {
+  const ok =
+    Array.isArray(lines) &&
+    lines.length > 0 &&
+    lines.length <= PACKAGE_MAX &&
+    lines.every(
+      (l) =>
+        typeof l?.variant_id === "string" &&
+        SAFE_ID.test(l.variant_id) &&
+        Number.isInteger(l.quantity) &&
+        l.quantity > 0 &&
+        l.quantity <= MAX_QUANTITY,
+    );
+  if (!ok) return { status: "error" };
+  try {
+    const headers = await backendClientHeaders();
+    const cartId = await usableCart(headers);
+    const { cart: start } = await medusa().store.cart.retrieve(cartId, {}, headers);
+    const before = new Map((start.items ?? []).map((l) => [l.variant_id, l.quantity]));
+    let cart: HttpTypes.StoreCart = start;
+    const added: string[] = [];
+    for (const { variant_id, quantity } of lines) {
+      try {
+        ({ cart } = await medusa().store.cart.createLineItem(
+          cartId,
+          { variant_id, quantity },
+          {},
+          headers,
+        ));
+        added.push(variant_id);
+      } catch (err) {
+        console.error("package line refused", err);
+        await takeBack(cartId, added, before, headers);
+        return { status: "error", partial: true };
+      }
+    }
+    return { status: "added", cart: toCartView(cart), at: Date.now() };
+  } catch (err) {
+    console.error("add package failed", err);
+    return { status: "error" };
+  }
+}
+
+/** Undo a package's adds: back to each line's old quantity, or the line removed. */
+async function takeBack(
+  cartId: string,
+  variants: readonly string[],
+  before: ReadonlyMap<string | null | undefined, number>,
+  headers: Record<string, string>,
+) {
+  try {
+    const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
+    for (const variant of new Set(variants)) {
+      const line = cart.items?.find((l) => l.variant_id === variant);
+      if (!line) continue;
+      const was = before.get(variant);
+      if (was)
+        await medusa().store.cart.updateLineItem(cartId, line.id, { quantity: was }, {}, headers);
+      else await medusa().store.cart.deleteLineItem(cartId, line.id, {}, headers);
+    }
+  } catch (err) {
+    console.error("package take-back failed", err);
+  }
+}
+
+async function addLines(
+  lines: readonly { variant_id: string; quantity: number }[],
+): Promise<BundleState> {
   try {
     const headers = await backendClientHeaders();
     const cartId = await usableCart(headers);
     let cart: HttpTypes.StoreCart | undefined;
     let added = 0;
-    for (const variant_id of ids) {
+    for (const line of lines) {
       try {
-        ({ cart } = await medusa().store.cart.createLineItem(
-          cartId,
-          { variant_id, quantity: 1 },
-          {},
-          headers,
-        ));
+        ({ cart } = await medusa().store.cart.createLineItem(cartId, line, {}, headers));
         added++;
       } catch (err) {
         console.error("bundle line skipped", err);
       }
     }
     if (!cart) return { status: "error" };
-    const skipped = ids.length - added;
+    const skipped = lines.length - added;
     return {
       status: "added",
       cart: toCartView(cart),

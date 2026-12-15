@@ -115,7 +115,13 @@ export function Modal({
   size = "md",
   fullscreen = false,
   className,
-}: DialogBaseProps) {
+}: Omit<DialogBaseProps, "children"> & {
+  /**
+   * A function receives the title's id, for a dialog whose visible title sits in its content
+   * (the Quick view, F-11): render it there as the element with that id, and pass `header`.
+   */
+  children: ReactNode | ((titleId: string) => ReactNode);
+}) {
   const panel = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -166,7 +172,7 @@ export function Modal({
             fullscreen && "max-md:my-auto md:flex md:min-h-0 md:flex-col",
           )}
         >
-          {children}
+          {typeof children === "function" ? children(titleId) : children}
         </div>
         {footer ? <div className="flex flex-wrap justify-end gap-2.5">{footer}</div> : null}
       </div>

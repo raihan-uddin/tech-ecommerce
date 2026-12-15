@@ -6,9 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 const getProduct = vi.fn();
 vi.mock("../src/lib/data/products.ts", () => ({ getProduct: (h: string) => getProduct(h) }));
 vi.mock("../src/lib/catalog/product-detail.ts", () => ({
-  toProductDetail: (record: { quantity?: number }) => ({
+  toProductDetail: (record: { quantity?: number; brand?: { name: string }; sku?: string }) => ({
     images: ["/a.jpg", "/b.jpg"],
     ...(typeof record?.quantity === "number" ? { quantity: record.quantity } : {}),
+    brand: record?.brand ?? null,
+    sku: record?.sku ?? null,
   }),
 }));
 
@@ -25,6 +27,15 @@ describe("productPhotos", () => {
     await expect(productPhotos("cam")).resolves.toEqual({
       images: ["/a.jpg", "/b.jpg"],
       max: 2,
+    });
+  });
+
+  it("returns the brand name and the SKU for the chip and the SKU line (F-11)", async () => {
+    getProduct.mockResolvedValueOnce({ brand: { name: "Acme" }, sku: "SKU-1" });
+    await expect(productPhotos("cam")).resolves.toEqual({
+      images: ["/a.jpg", "/b.jpg"],
+      brand: "Acme",
+      sku: "SKU-1",
     });
   });
 

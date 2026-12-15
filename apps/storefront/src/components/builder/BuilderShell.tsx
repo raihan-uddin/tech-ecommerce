@@ -1,0 +1,546 @@
+"use client";
+
+import type { BuildResult, Picks, Place, SystemType } from "@technova/clients/builder";
+import { Button, cx, formatNumber, formatPrice, Modal, useOptionalToast } from "@technova/ui";
+import {
+  IconCheck,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconMinus,
+  IconPlus,
+  IconRefresh,
+  IconShare,
+} from "@technova/ui/icons";
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+import { evaluatePackage } from "../../lib/actions/builder.ts";
+import {
+  applyFix,
+  DEFAULT_STATE,
+  decodeState,
+  encodeState,
+  MAX_CAMERAS,
+  PLACES,
+  PLACE_RANGE,
+  seenPrices,
+  STEPS,
+  type BuilderState,
+} from "../../lib/builder/state.ts";
+import { AddPackage } from "./AddPackage.tsx";
+import {
+  AccessoriesStep,
+  PrioritiesField,
+  RecorderStep,
+  ReviewStep,
+  StorageStep,
+  WishesField,
+} from "./BuilderSteps.tsx";
+import { PackageSummary } from "./PackageSummary.tsx";
+
+const STORAGE_KEY = "tn_builder_cctv";
+const DEBOUNCE_MS = 300;
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const card =
+  "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
+
+function saveLocal(state: BuilderState) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, encodeState(state));
+  } catch {
+    // Private mode or a full store: the URL still holds the answers.
+  }
+}
+
+function readLocal(): BuilderState | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? decodeState(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The CCTV builder's frame (P-02 225:7112, tablet P-12 244:14587, phone sheet PM-02 228:9418;
+ * issue 582): title with the context line, Start over and Save & share link, the 7-step stepper,
+ * Back / Next, and "Your package" beside it (a bar and a bottom sheet below lg). Answers live in
+ * the URL (`?p=`) and in this browser, so a refresh or a shared link keeps them; every change is
+ * priced again by the server with the prices the customer saw (`seen_prices`). Needs the
+ * "builder" and "cart" messages.
+ */
+export function BuilderShell({
+  initialState,
+  initialResult,
+  fromLink,
+  contact,
+  whatsapp,
+}: {
+  initialState: BuilderState;
+  /** The package for `initialState`, priced on the server (null: the API was down). */
+  initialResult: BuildResult | null;
+  /** The page was opened with `?p=`: a shared link wins over what this browser saved. */
+  fromLink: boolean;
+  /** "Ask an engineer" / "Request a product": the hotline (tel:) or the contact page. */
+  contact: string;
+  /** The shop's WhatsApp link (https://wa.me/…), when it has one. */
+  whatsapp: string | null;
+}) {
+  const t = useTranslations("builder");
+  const toast = useOptionalToast();
+  const [state, setState] = useState(initialState);
+  const [result, setResult] = useState(initialResult);
+  const [failed, setFailed] = useState(initialResult === null);
+  const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const priced = useRef(encodeState({ ...initialState, step: 1 }));
+  const shown = useRef(initialResult);
+  shown.current = result;
+
+  // A saved package in this browser comes back when the page has no shared link.
+  useEffect(() => {
+    if (fromLink) return;
+    const saved = readLocal();
+    if (saved) setState(saved);
+  }, [fromLink]);
+
+  // Each change: kept in the URL and this browser, and priced again (not on a step change only).
+  useEffect(() => {
+    const encoded = encodeState(state);
+    const url = new URL(window.location.href);
+    url.searchParams.set("p", encoded);
+    window.history.replaceState(window.history.state, "", url);
+    saveLocal(state);
+    const key = encodeState({ ...state, step: 1 });
+    if (key === priced.current) return;
+    priced.current = key;
+    setBusy(true);
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      const got = await evaluatePackage(
+        { answers: state.answers, picks: state.picks },
+        seenPrices(shown.current),
+      ).catch(() => ({ error: "unavailable" as const }));
+      if (!live) return;
+      setBusy(false);
+      if ("result" in got) {
+        setResult(got.result);
+        setFailed(false);
+      } else setFailed(true);
+    }, DEBOUNCE_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [state]);
+
+  const { answers } = state;
+  const cameras = answers.cameras.indoor + answers.cameras.outdoor;
+  const step = STEPS[state.step - 1]!;
+  const go = (n: number) => setState((s) => ({ ...s, step: n }));
+  const setAnswers = (next: Partial<BuilderState["answers"]>) =>
+    setState((s) => ({ ...s, answers: { ...s.answers, ...next } }));
+  const setPick = <K extends keyof Picks>(role: K, value: Picks[K] | undefined) =>
+    setState((s) => {
+      const picks = { ...s.picks };
+      if (value === undefined) delete picks[role];
+      else picks[role] = value;
+      return { ...s, picks };
+    });
+  const setCount = (where: "indoor" | "outdoor", by: number) =>
+    setState((s) => {
+      const value = Math.max(0, s.answers.cameras[where] + by);
+      const other = s.answers.cameras[where === "indoor" ? "outdoor" : "indoor"];
+      if (value + other > MAX_CAMERAS) return s;
+      // The camera picks were for the old count: the engine picks again.
+      const picks = { ...s.picks };
+      delete picks.cameras;
+      return {
+        ...s,
+        picks,
+        answers: { ...s.answers, cameras: { ...s.answers.cameras, [where]: value } },
+      };
+    });
+  const stepProps = { state, result, setAnswers, setPick };
+  const context = t("contextLine", {
+    place: t(`place_${answers.place}`),
+    count: cameras,
+    n: formatNumber(cameras),
+  });
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast?.({ variant: "success", tone: "dark", message: t("linkCopied") });
+    } catch {
+      // No clipboard: the address bar already holds the link.
+    }
+  };
+  const waText =
+    result && whatsapp
+      ? `${whatsapp}?text=${encodeURIComponent(
+          [
+            t("whatsappText"),
+            ...result.lines.map((l) => `${l.quantity} × ${l.title}`),
+            `${t("total")}: ${formatPrice(result.totals.total)}`,
+            window.location.href,
+          ].join("\n"),
+        )}`
+      : null;
+  // The shop's site survey (admin: off | free | paid): no button at all when off.
+  const surveyLabel =
+    result?.survey.mode === "free"
+      ? t("surveyFree")
+      : result?.survey.mode === "paid" && result.survey.fee !== null
+        ? t("surveyPaid", { fee: formatPrice(result.survey.fee) })
+        : null;
+  const textLink = cx(
+    "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
+    focus,
+  );
+  const incomplete = (
+    <>
+      <a href={contact} className={textLink}>
+        {result?.actions.includes("request_product") ? t("requestProduct") : t("askEngineer")}
+      </a>
+      {surveyLabel && result?.actions.includes("site_survey") ? (
+        <a href={contact} className={textLink}>
+          {surveyLabel}
+        </a>
+      ) : null}
+    </>
+  );
+  const summary = (id: string) =>
+    result && !failed ? (
+      <PackageSummary
+        result={result}
+        title={t("yourPackage")}
+        context={context}
+        busy={busy}
+        onFix={(fix) => setState((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
+        incompleteActions={incomplete}
+      >
+        <AddPackage
+          source={{ kind: "full", state: { answers: state.answers, picks: state.picks } }}
+          disabled={busy || result.status !== "ok"}
+        />
+        {result.status === "blocked" ? (
+          <p className="text-caption text-status-danger-text">{t("blockedText")}</p>
+        ) : null}
+        {waText ? (
+          <a
+            id={`${id}-wa`}
+            href={waText}
+            target="_blank"
+            rel="noopener"
+            className={cx(
+              "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
+              focus,
+            )}
+          >
+            {t("whatsapp")}
+          </a>
+        ) : null}
+      </PackageSummary>
+    ) : (
+      <p className="text-body text-fg-secondary">{busy ? t("updating") : t("unavailable")}</p>
+    );
+
+  return (
+    <div className="flex flex-col gap-5 pb-24 lg:pb-0">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-h1 text-fg-primary">{t("builderTitle")}</h1>
+          <p className="text-body text-fg-secondary">{context}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            icon={<IconRefresh size={16} />}
+            onClick={() => setState(DEFAULT_STATE)}
+          >
+            {t("startOver")}
+          </Button>
+          <Button variant="secondary" icon={<IconShare size={16} />} onClick={share}>
+            {t("share")}
+          </Button>
+        </div>
+      </header>
+
+      <nav
+        aria-label={t("steps")}
+        className="overflow-x-auto rounded-card border border-line-default bg-surface-card p-3"
+      >
+        <ol className="flex min-w-max items-center gap-2">
+          {STEPS.map((s, i) => {
+            const n = i + 1;
+            const done = n < state.step;
+            const current = n === state.step;
+            return (
+              <li key={s} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-current={current ? "step" : undefined}
+                  onClick={() => go(n)}
+                  className={cx(
+                    "inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-body md:min-h-9",
+                    current ? "font-semibold text-fg-primary" : "text-fg-secondary",
+                    focus,
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "flex size-6 items-center justify-center rounded-full text-caption font-semibold",
+                      done || current
+                        ? "bg-brand-primary text-brand-on-primary"
+                        : "border border-line-strong text-fg-secondary",
+                    )}
+                  >
+                    {done ? <IconCheck size={14} /> : n}
+                  </span>
+                  {t(`step_${s}`)}
+                </button>
+                {n < STEPS.length ? <span aria-hidden className="h-px w-6 bg-line-strong" /> : null}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
+        <div className="flex flex-col gap-5">
+          {step === "place" ? (
+            <fieldset className={card}>
+              <legend className="text-h3 text-fg-primary">{t("q1")}</legend>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {PLACES.map((p: Place) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={answers.place === p}
+                    onClick={() => setAnswers({ place: p })}
+                    className={cx(
+                      "flex min-h-20 flex-col items-center justify-center gap-1 rounded-card border p-3 text-center",
+                      answers.place === p
+                        ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+                        : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
+                      focus,
+                    )}
+                  >
+                    <span className="text-body font-semibold">{t(`place_${p}`)}</span>
+                    <span className="text-caption opacity-80">
+                      {t("placeRange", { range: PLACE_RANGE[p] })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ) : step === "cameras" ? (
+            <fieldset className={card}>
+              <legend className="text-h3 text-fg-primary">{t("camerasQuestion")}</legend>
+              <p className="text-body text-fg-secondary">{t("camerasText")}</p>
+              <div className="grid gap-3 md:grid-cols-2">
+                {(["indoor", "outdoor"] as const).map((where) => (
+                  <div
+                    key={where}
+                    className="flex items-center justify-between gap-3 rounded-card border border-line-default p-4"
+                  >
+                    <span className="flex flex-col">
+                      <span className="text-body font-semibold text-fg-primary">{t(where)}</span>
+                      <span className="text-caption text-fg-secondary">
+                        {t(where === "indoor" ? "indoorHint" : "outdoorHint")}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={t("decrease", { where: t(where) })}
+                        disabled={!answers.cameras[where]}
+                        onClick={() => setCount(where, -1)}
+                        className={cx(
+                          "inline-flex size-11 items-center justify-center rounded-md border border-line-strong disabled:opacity-40 md:size-9",
+                          focus,
+                        )}
+                      >
+                        <IconMinus size={16} />
+                      </button>
+                      <output
+                        data-testid={`count-${where}`}
+                        className="min-w-8 text-center text-h3 tabular-nums"
+                      >
+                        {formatNumber(answers.cameras[where])}
+                      </output>
+                      <button
+                        type="button"
+                        aria-label={t("increase", { where: t(where) })}
+                        disabled={cameras >= MAX_CAMERAS}
+                        onClick={() => setCount(where, 1)}
+                        className={cx(
+                          "inline-flex size-11 items-center justify-center rounded-md border border-line-strong disabled:opacity-40 md:size-9",
+                          focus,
+                        )}
+                      >
+                        <IconPlus size={16} />
+                      </button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <WishesField state={state} setAnswers={setAnswers} />
+            </fieldset>
+          ) : step === "system" ? (
+            <fieldset className={card}>
+              <legend className="text-h3 text-fg-primary">{t("step_system")}</legend>
+              <div className="flex flex-col gap-2">
+                {(["analog", "ip", "hybrid"] as const satisfies readonly SystemType[]).map(
+                  (sys) => {
+                    const chosen = (result?.answers.system ?? answers.system) === sys;
+                    return (
+                      <button
+                        key={sys}
+                        type="button"
+                        aria-pressed={chosen}
+                        onClick={() =>
+                          setState((s) => ({
+                            ...s,
+                            picks: {},
+                            answers: { ...s.answers, system: sys },
+                          }))
+                        }
+                        className={cx(
+                          "flex min-h-11 items-center gap-3 rounded-card border p-4 text-start text-body",
+                          chosen
+                            ? "border-brand-primary bg-brand-primary-soft font-semibold text-fg-primary"
+                            : "border-line-default text-fg-primary hover:border-brand-primary",
+                          focus,
+                        )}
+                      >
+                        {chosen ? (
+                          <IconCheck size={16} className="text-brand-primary-text" />
+                        ) : null}
+                        {t(`system_${sys}`)}
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+              <PrioritiesField state={state} setAnswers={setAnswers} />
+            </fieldset>
+          ) : step === "review" ? (
+            <div className={card}>
+              {result && !failed ? (
+                <ReviewStep
+                  result={result}
+                  go={go}
+                  actions={
+                    <>
+                      <AddPackage
+                        source={{
+                          kind: "full",
+                          state: { answers: state.answers, picks: state.picks },
+                        }}
+                        disabled={busy || result.status !== "ok"}
+                        label={t("addAll")}
+                      />
+                      {surveyLabel ? (
+                        <a
+                          href={contact}
+                          data-testid="survey-button"
+                          className={cx(
+                            "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
+                            focus,
+                          )}
+                        >
+                          {surveyLabel}
+                        </a>
+                      ) : null}
+                    </>
+                  }
+                />
+              ) : (
+                <p className="text-body text-fg-secondary">
+                  {busy ? t("updating") : t("unavailable")}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className={card}>
+              {step === "recorder" ? (
+                <RecorderStep {...stepProps} />
+              ) : step === "storage" ? (
+                <StorageStep {...stepProps} />
+              ) : (
+                <AccessoriesStep {...stepProps} />
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3">
+            {state.step > 1 ? (
+              <Button
+                variant="secondary"
+                icon={<IconChevronLeft size={16} />}
+                onClick={() => go(state.step - 1)}
+              >
+                {t("back", { step: t(`step_${STEPS[state.step - 2]!}`) })}
+              </Button>
+            ) : (
+              <span />
+            )}
+            <span className="text-caption text-fg-secondary">
+              {t("stepOf", { n: String(state.step), total: String(STEPS.length) })}
+            </span>
+            {state.step < STEPS.length ? (
+              <Button onClick={() => go(state.step + 1)}>
+                {t("next", { step: t(`step_${STEPS[state.step]!}`) })}
+                <IconChevronRight size={16} />
+              </Button>
+            ) : (
+              <span />
+            )}
+          </div>
+        </div>
+
+        <aside className={cx(card, "max-lg:hidden lg:sticky lg:top-24")} aria-busy={busy}>
+          {summary("side")}
+        </aside>
+      </div>
+
+      {/* Below lg (PM-02, P-12): a bar with the count and total that opens the package sheet. */}
+      <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:bottom-0 lg:hidden">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={t("openPackage")}
+          onClick={() => setSheet(true)}
+          className={cx(
+            "flex min-h-11 w-full items-center justify-between gap-3 rounded-button bg-brand-primary px-4 text-body font-semibold text-brand-on-primary",
+            focus,
+          )}
+        >
+          <span>
+            {t("sheetBar", {
+              cameras,
+              n: formatNumber(cameras),
+              items: result?.lines.length ?? 0,
+              m: formatNumber(result?.lines.length ?? 0),
+            })}
+          </span>
+          <span className="inline-flex items-center gap-1 tabular-nums">
+            <IconChevronDown size={16} className="rotate-180" />
+            {result ? formatPrice(result.totals.total) : ""}
+          </span>
+        </button>
+      </div>
+      <Modal
+        open={sheet}
+        onClose={() => setSheet(false)}
+        title={t("yourPackage")}
+        closeLabel={t("close")}
+      >
+        {summary("sheet")}
+      </Modal>
+    </div>
+  );
+}

@@ -11,7 +11,8 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../../lib/content.ts";
-import { site } from "../../../lib/site.ts";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
+import { siteTheme } from "../../../lib/theme.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -50,7 +51,10 @@ export default async function HelpPage({ params, searchParams }: Props) {
 
   const query = queryOf(sp.q);
   const words = query.toLowerCase().split(" ").filter(Boolean);
-  const { values, settings } = await contentValues(locale);
+  const [{ values, settings }, storefront] = await Promise.all([
+    contentValues(locale),
+    getStorefrontSettings(),
+  ]);
   const faqDoc = getContentDoc("faq", locale) ?? getContentDoc("faq", "en");
   const faq = faqDoc ? renderFaq(faqDoc, values) : { groups: [] };
   const items = faq.groups
@@ -68,7 +72,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
       pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
         hasContentPage(slug, locale),
       )}
-      packageBuilder={site.features.packageBuilder}
+      packageBuilder={siteTheme(storefront?.theme).flags.package_builder}
     />
   );
 }

@@ -186,12 +186,15 @@ export const clientSchema = z.strictObject({
         .default([]),
       /**
        * Shop by place tiles (T-01 198:178): up to 4 cards (e.g. Home, Shop & Office), each linking
-       * to an existing category of the catalogue. Omitted when empty.
+       * to an existing category of the catalogue. Omitted when empty. `package`: while the
+       * package builder is on, the tile opens that ready-made package on the builder hub instead
+       * (issue 563); the category stays the link while it is off.
        */
       shopByPlace: z
         .array(
           z.strictObject({
             category: z.string().regex(/^[a-z0-9-]+$/),
+            package: z.enum(["home", "shop", "office", "factory"]).optional(),
             title: l10nText,
             subtitle: l10nText.optional(),
             icon: z.string().min(1).optional(),
