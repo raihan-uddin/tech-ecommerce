@@ -317,6 +317,34 @@ describe("channels", () => {
     expect(r.actions).toEqual(["request_product", "ask_engineer"]);
   });
 
+  it("an incomplete result names the missing data: recorders without max_hdd_tb", () => {
+    const r = evaluate({ answers: home(9) }, CATALOGUE, ctx());
+    const missing = check(r, "missing_part")!;
+    expect(missing.missing_data).toEqual([{ key: "max_hdd_tb", products: 1 }]);
+    expect(missing.message.en).toContain("1 without max_hdd_tb");
+  });
+
+  it("no disk data at all: 'no product has storage_tb'", () => {
+    const noDisks = CATALOGUE.filter((p) => p.attributes.storage_tb === undefined);
+    const r = evaluate({ answers: home(2) }, noDisks, ctx());
+    expect(check(r, "missing_part")!.missing_data).toEqual([{ key: "storage_tb", products: 0 }]);
+    expect(check(r, "missing_part")!.message.en).toContain("no product has storage_tb");
+  });
+
+  it("cameras without indoor_outdoor are counted as a gap, not guessed", () => {
+    const noMount = CATALOGUE.map((p) => {
+      const rest = { ...p.attributes };
+      delete rest.indoor_outdoor;
+      return { ...p, attributes: rest };
+    });
+    const r = evaluate({ answers: home(2) }, noMount, ctx());
+    expect(r.status).toBe("incomplete");
+    expect(check(r, "missing_part")!.missing_data).toContainEqual({
+      key: "indoor_outdoor",
+      products: 6,
+    });
+  });
+
   it("a 4-channel recorder picked for 6 cameras is blocked, with the 8-channel as the fix", () => {
     const r = evaluate(
       { answers: home(6), picks: { recorder: { variant_id: "var_xvr1b04", quantity: 1 } } },
@@ -434,6 +462,10 @@ describe("stock (spec §2.1)", () => {
     );
     expect(ids(r, "camera")).toEqual(["var_hac-t1a21×2"]);
     expect(r.swaps).toHaveLength(1);
+    expect(r.swaps[0]).toMatchObject({
+      from: { variant_id: "var_ds-2ce56d0t", price: 1300 },
+      to: { variant_id: "var_hac-t1a21", price: 1450 },
+    });
     expect(r.swaps[0]!.reason.en).toContain("out of stock");
     expect(r.swaps[0]!.reason.bn).not.toBe("");
   });
@@ -519,17 +551,59 @@ describe("margin guard (#560)", () => {
   it("a package priced below cost + the minimum margin is blocked, with an engineer offered", () => {
     // The XVR sells at ৳3,300; a cost of ৳3,200 + 8% = ৳3,456 is more than that.
     const r = evaluate({ answers: home(4) }, withCost("var_xvr1b04", 3200), ctx());
-    expect(check(r, "margin")!.level).toBe("block");
+    // Other parts have no cost: a warning for those, and the block for the XVR.
+    expect(r.checks.filter((c) => c.id === "margin").map((c) => c.level)).toEqual([
+      "warn",
+      "block",
+    ]);
     expect(r.status).toBe("blocked");
     expect(r.actions).toEqual(["ask_engineer"]);
     expect(JSON.stringify(r)).not.toContain("3200");
   });
 
-  it("enough margin, or no cost known: no margin check", () => {
-    expect(
-      check(evaluate({ answers: home(4) }, withCost("var_xvr1b04", 2000), ctx()), "margin"),
-    ).toBeUndefined();
-    expect(check(evaluate({ answers: home(4) }, CATALOGUE, ctx()), "margin")).toBeUndefined();
+  it("parts without a cost only warn, never block", () => {
+    const none = evaluate({ answers: home(4) }, CATALOGUE, ctx());
+    expect(check(none, "margin")!.level).toBe("warn");
+    expect(none.status).toBe("ok");
+    const some = evaluate({ answers: home(4) }, withCost("var_xvr1b04", 2000), ctx());
+    expect(some.checks.filter((c) => c.id === "margin").map((c) => c.level)).toEqual(["warn"]);
+  });
+
+  it("every part costed with enough margin: no margin check at all", () => {
+    const all = CATALOGUE.map((p) => ({
+      ...p,
+      cost: p.price === null ? null : Math.floor(p.price * 0.5),
+    }));
+    expect(check(evaluate({ answers: home(4) }, all, ctx()), "margin")).toBeUndefined();
+  });
+});
+
+describe("quote and price changes (owner, 15 Dec: no price hold)", () => {
+  it("the quote says prices and stock are confirmed at order time, in both languages", () => {
+    const r = evaluate({ answers: home(2) }, CATALOGUE, ctx());
+    expect(r.quote).toEqual({
+      priced_at: "2026-12-15T10:00:00.000Z",
+      note: {
+        en: "Prices and stock are confirmed when you place the order.",
+        bn: expect.stringMatching(/\S/),
+      },
+    });
+  });
+
+  it("re-evaluating with the prices the customer saw: a change is a warning with old → new", () => {
+    const r = evaluate(
+      { answers: home(4), seen_prices: { "var_hac-t1a21": 1400, var_xvr1b04: 3300 } },
+      CATALOGUE,
+      ctx(),
+    );
+    const changed = r.checks.filter((c) => c.id === "price_changed");
+    expect(changed).toHaveLength(1);
+    expect(changed[0]).toMatchObject({
+      level: "warn",
+      price_change: { variant_id: "var_hac-t1a21", from: 1400, to: 1450 },
+    });
+    expect(changed[0]!.message.en).toContain("৳1,400 → ৳1,450");
+    expect(r.status).toBe("ok");
   });
 });
 

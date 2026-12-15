@@ -115,6 +115,11 @@ export interface QuickQuoteRequest {
 export interface EvaluateRequest {
   answers: CctvAnswers;
   picks?: Picks;
+  /**
+   * Re-evaluating a package the customer has seen: the unit price shown per variant id. A line
+   * whose price changed since then gets a `price_changed` warning with the old and new price.
+   */
+  seen_prices?: Record<string, number>;
 }
 
 /** Steps that have options to choose from. */
@@ -169,6 +174,13 @@ export interface Check {
   level: CheckLevel;
   message: L10n;
   fix?: Fix;
+  /**
+   * `missing_part` only: builder values missing from products that would otherwise be
+   * candidates (key → how many products lack it), so the data gaps are visible.
+   */
+  missing_data?: { key: string; products: number }[];
+  /** `price_changed` only: the price the customer saw and today's. */
+  price_change?: { variant_id: string; from: number; to: number };
 }
 
 export type CheckId =
@@ -187,14 +199,20 @@ export type CheckId =
   | "installation"
   | "outside_dhaka"
   | "missing_part"
+  /** A line's price is not the one the customer saw (`seen_prices`). */
+  | "price_changed"
   /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
   | "margin";
+// `margin`: `block` = below cost + the shop's minimum margin; `warn` = some parts have no cost
+// in admin, so the guard could not check them (never blocks). Staff-facing: the storefront may
+// leave the warning out of the customer's panel.
 
 /** A part the engine replaced, and why. */
 export interface Swap {
   role: LineRole;
-  from: { variant_id: string; title: string } | null;
-  to: { variant_id: string; title: string };
+  /** Unit prices, whole taka (`null` when the old part has no price now). */
+  from: { variant_id: string; title: string; price: number | null } | null;
+  to: { variant_id: string; title: string; price: number };
   reason: L10n;
 }
 
@@ -263,7 +281,7 @@ export interface BuildResult {
    * When the prices were read (ISO). Not a price promise (owner, 15 Dec 2026): the quote says
    * "Prices and stock are confirmed when you place the order"; cart and checkout use live prices.
    */
-  quote: { priced_at: string };
+  quote: { priced_at: string; note: L10n };
 }
 
 /** One choosable product on a step; out-of-stock or incompatible ones are listed but disabled. */

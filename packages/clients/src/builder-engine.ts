@@ -217,10 +217,73 @@ interface State {
   missing: boolean;
 }
 
-const check = (s: State, id: CheckId, level: Check["level"], message: L10n, fix?: Fix) => {
-  s.checks.push({ id, level, message, ...(fix ? { fix } : {}) });
+const check = (
+  s: State,
+  id: CheckId,
+  level: Check["level"],
+  message: L10n,
+  fix?: Fix,
+  extra?: Pick<Check, "missing_data" | "price_change">,
+) => {
+  s.checks.push({ id, level, message, ...(fix ? { fix } : {}), ...extra });
   if (id === "missing_part" && level === "block") s.missing = true;
 };
+
+/** Builder values a role needs, and how a product that is probably of that role looks. */
+const NEEDS: Record<
+  "camera" | "recorder" | "disk" | "poe_switch",
+  { keys: string[]; like: (p: Part) => boolean }
+> = {
+  camera: {
+    keys: ["signal", "resolution_mp", "indoor_outdoor"],
+    like: (p) =>
+      num(p, "channels") === null &&
+      (str(p, "signal") !== null || num(p, "resolution_mp") !== null),
+  },
+  recorder: {
+    keys: ["signal", "channels", "hdd_bays", "max_hdd_tb"],
+    like: (p) => num(p, "channels") !== null,
+  },
+  disk: { keys: ["storage_tb"], like: (p) => num(p, "storage_tb") !== null },
+  poe_switch: {
+    keys: ["poe_ports", "poe_budget_w"],
+    like: (p) => num(p, "poe_ports") !== null && num(p, "channels") === null,
+  },
+};
+
+/** How many likely products of `role` lack each value the rules need (data gaps). */
+function dataGaps(
+  s: State,
+  role: keyof typeof NEEDS,
+): { missing_data: { key: string; products: number }[] } {
+  const { keys, like } = NEEDS[role];
+  const products = new Map<string, Part>();
+  for (const p of s.catalogue) if (like(p)) products.set(p.product_id, p);
+  const gaps = keys
+    .map((key) => ({
+      key,
+      products: [...products.values()].filter((p) => p.attributes[key] === undefined).length,
+    }))
+    .filter((g) => g.products > 0);
+  return {
+    missing_data: gaps.length ? gaps : products.size ? [] : [{ key: keys[0]!, products: 0 }],
+  };
+}
+
+/** "(data missing: 12 products without max_hdd_tb)" for a message, or "". */
+const gapText = (g: { missing_data: { key: string; products: number }[] }) => {
+  const parts = g.missing_data.map((m) =>
+    m.products ? `${m.products} without ${m.key}` : `no product has ${m.key}`,
+  );
+  return parts.length ? ` (data missing: ${parts.join(", ")})` : "";
+};
+
+const swapOf = (role: LineRole, from: Part, to: Part, reason: L10n): Swap => ({
+  role,
+  from: { variant_id: from.variant_id, title: from.title, price: from.price },
+  to: { variant_id: to.variant_id, title: to.title, price: to.price! },
+  reason,
+});
 
 /** The signal a recorder needs for these cameras. */
 function recorderSignals(kinds: Set<Signal>): Signal[] {
@@ -306,12 +369,7 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
         `${part.title} is out of stock: replaced by ${to.title}.`,
         `${part.title} স্টকে নেই: এর বদলে ${to.title}।`,
       );
-      s.swaps.push({
-        role: "camera",
-        from: { variant_id: part.variant_id, title: part.title },
-        to: { variant_id: to.variant_id, title: to.title },
-        reason,
-      });
+      s.swaps.push(swapOf("camera", part, to, reason));
       lines.push(lineOf(to, "camera", pick.quantity, true, reason));
     }
     const picked = lines.reduce((n, l) => n + l.quantity, 0);
@@ -335,19 +393,22 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
     if (!count) continue;
     const part = chooseCamera(s, signal, mount, count, a.resolution_mp);
     if (!part) {
+      const gaps = dataGaps(s, "camera");
       check(
         s,
         "missing_part",
         "block",
         mount === "indoor"
           ? t(
-              `No ${count} matching indoor cameras are in stock.`,
+              `No ${count} matching indoor cameras are in stock${gapText(gaps)}.`,
               `মিল আছে এমন ${count}টি ইনডোর ক্যামেরা স্টকে নেই।`,
             )
           : t(
-              `No ${count} matching outdoor cameras are in stock.`,
+              `No ${count} matching outdoor cameras are in stock${gapText(gaps)}.`,
               `মিল আছে এমন ${count}টি আউটডোর ক্যামেরা স্টকে নেই।`,
             ),
+        undefined,
+        gaps,
       );
       continue;
     }
@@ -435,12 +496,7 @@ function placeRecorder(s: State, cameraLines: Line[], picks: Picks | undefined):
           `${pick.title} is out of stock: replaced by ${best.title}.`,
           `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
         );
-        s.swaps.push({
-          role: "recorder",
-          from: { variant_id: pick.variant_id, title: pick.title },
-          to: { variant_id: best.variant_id, title: best.title },
-          reason,
-        });
+        s.swaps.push(swapOf("recorder", pick, best, reason));
         recorder = best;
       }
     } else {
@@ -451,14 +507,17 @@ function placeRecorder(s: State, cameraLines: Line[], picks: Picks | undefined):
     recorder = best;
   }
   if (!recorder) {
+    const gaps = dataGaps(s, "recorder");
     check(
       s,
       "missing_part",
       "block",
       t(
-        `No recorder in stock fits ${count} cameras: it needs ${kindText.en}.`,
+        `No recorder in stock fits ${count} cameras: it needs ${kindText.en}${gapText(gaps)}.`,
         `${count}টি ক্যামেরার জন্য স্টকে কোনো রেকর্ডার নেই: দরকার ${kindText.bn}।`,
       ),
+      undefined,
+      gaps,
     );
     return null;
   }
@@ -619,12 +678,7 @@ function storageFor(
         `${pick.title} is out of stock: replaced by ${best.title}.`,
         `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
       );
-      s.swaps.push({
-        role: "disk",
-        from: { variant_id: pick.variant_id, title: pick.title },
-        to: { variant_id: best.variant_id, title: best.title },
-        reason,
-      });
+      s.swaps.push(swapOf("disk", pick, best, reason));
       disk = best;
     }
   } else {
@@ -639,9 +693,11 @@ function storageFor(
         "missing_part",
         "block",
         t(
-          "No hard disk in stock fits this recorder.",
+          `No hard disk in stock fits this recorder${gapText(dataGaps(s, "disk"))}.`,
           "এই রেকর্ডারের উপযুক্ত কোনো হার্ড ডিস্ক স্টকে নেই।",
         ),
+        undefined,
+        dataGaps(s, "disk"),
       );
   } else if (recorder) {
     const tb = num(disk, "storage_tb")!;
@@ -779,12 +835,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
         `${pick.title} is out of stock: replaced by ${best.title}.`,
         `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
       );
-      s.swaps.push({
-        role: "poe_switch",
-        from: { variant_id: pick.variant_id, title: pick.title },
-        to: { variant_id: best.variant_id, title: best.title },
-        reason,
-      });
+      s.swaps.push(swapOf("poe_switch", pick, best, reason));
       sw = best;
     }
   } else {
@@ -796,7 +847,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
       "missing_part",
       "block",
       t(
-        `No PoE switch in stock powers ${ip} cameras (${need} W).`,
+        `No PoE switch in stock powers ${ip} cameras (${need} W)${gapText(dataGaps(s, "poe_switch"))}.`,
         `${ip}টি ক্যামেরা (${need} W) চালাতে পারে এমন কোনো PoE সুইচ স্টকে নেই।`,
       ),
     );
@@ -1027,6 +1078,21 @@ function marginGuard(s: State) {
     cost += c * l.quantity;
     price += l.total;
   }
+  const uncosted = s.lines.some((l) => {
+    const c = s.byVariant.get(l.variant_id)?.cost;
+    return typeof c !== "number" || c <= 0;
+  });
+  if (uncosted) {
+    check(
+      s,
+      "margin",
+      "warn",
+      t(
+        "Some parts have no cost price in admin, so their margin was not checked.",
+        "কিছু পণ্যের ক্রয়মূল্য অ্যাডমিনে নেই, তাই সেগুলোর মার্জিন যাচাই করা হয়নি।",
+      ),
+    );
+  }
   if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
     check(
       s,
@@ -1036,6 +1102,26 @@ function marginGuard(s: State) {
         "This package cannot be priced online: ask an engineer for a quote.",
         "এই প্যাকেজের দাম অনলাইনে দেওয়া যাচ্ছে না: কোটেশনের জন্য একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
       ),
+    );
+  }
+}
+
+/** Lines whose price is not the one the customer saw: the old and new price, and why. */
+function priceChanges(s: State, seen: Record<string, number> | undefined) {
+  if (!seen) return;
+  for (const l of s.lines) {
+    const was = seen[l.variant_id];
+    if (typeof was !== "number" || was === l.unit_price) continue;
+    check(
+      s,
+      "price_changed",
+      "warn",
+      t(
+        `${l.title}: ${taka(was)} → ${taka(l.unit_price)} (today's price; prices are confirmed when you order).`,
+        `${l.title}: ${taka(was)} → ${taka(l.unit_price)} (আজকের দাম; অর্ডারের সময় দাম নিশ্চিত হয়)।`,
+      ),
+      undefined,
+      { price_change: { variant_id: l.variant_id, from: was, to: l.unit_price } },
     );
   }
 }
@@ -1076,6 +1162,7 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
   }
   const installation = placeInstallation(s, a, count);
   marginGuard(s);
+  priceChanges(s, req.seen_prices);
   const items = s.lines.reduce((n, l) => n + l.total, 0);
   const blocked = s.checks.some((c) => c.level === "block");
   return {
@@ -1095,12 +1182,18 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     },
     actions: s.missing
       ? ["request_product", "ask_engineer"]
-      : s.checks.some((c) => c.id === "margin")
+      : s.checks.some((c) => c.id === "margin" && c.level === "block")
         ? ["ask_engineer"]
         : installation.mode === "survey"
           ? ["site_survey"]
           : [],
-    quote: { priced_at: ctx.now },
+    quote: {
+      priced_at: ctx.now,
+      note: t(
+        "Prices and stock are confirmed when you place the order.",
+        "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
+      ),
+    },
   };
 }
 
