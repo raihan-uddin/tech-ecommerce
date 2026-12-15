@@ -306,13 +306,16 @@ export interface BuilderSettings {
   poe_spare_percent: number;
   /** Default cable per camera by place, metres. */
   cable_m: Record<Place, number>;
+  /** Baluns per analog camera over Cat6: 2 when the product is one balun, 1 when it is a pair. */
+  balun_units_per_camera: number;
   /** Suggest the next channel size when every channel is used. */
   suggest_next_channel_size: boolean;
   /** Prefer a recorder of the cameras' brand when one fits. */
   prefer_same_brand: boolean;
   /** Accessories the engine adds (variant ids chosen in admin); null = not added (warn). */
   accessories: {
-    balun_pair: string | null;
+    /** A video balun; `balun_units_per_camera` of them per analog camera over Cat6. */
+    balun: string | null;
     power_adapter_12v: string | null;
     cat6_per_m: string | null;
     coax_per_m: string | null;
@@ -339,8 +342,9 @@ export const DEFAULT_BUILDER_SETTINGS: BuilderSettings = {
   cable_m: { home: 25, shop: 25, office: 30, factory: 50, warehouse: 50, other: 30 },
   suggest_next_channel_size: true,
   prefer_same_brand: true,
+  balun_units_per_camera: 2,
   accessories: {
-    balun_pair: null,
+    balun: null,
     power_adapter_12v: null,
     cat6_per_m: null,
     coax_per_m: null,

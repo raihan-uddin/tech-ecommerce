@@ -1,0 +1,595 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_BUILDER_SETTINGS,
+  type BuilderSettings,
+  type CctvAnswers,
+} from "../src/builder.ts";
+import {
+  cameraMbps,
+  daysOn,
+  evaluate,
+  gbPerDay,
+  installBand,
+  options,
+  poeNeedW,
+  quickQuote,
+  type EngineContext,
+  type Part,
+} from "../src/builder-engine.ts";
+
+// CCTV Package Builder engine (issues 551, 554, 557, 560; spec §2). The fixture catalogue has
+// real-shaped products: the attribute keys and values the import writes, today's taka prices.
+
+const part = (
+  id: string,
+  title: string,
+  price: number | null,
+  attributes: Part["attributes"],
+  extra: Partial<Part> = {},
+): Part => ({
+  product_id: `prod_${id}`,
+  variant_id: `var_${id}`,
+  title,
+  path: `/${id}`,
+  thumbnail: null,
+  sku: id.toUpperCase(),
+  brand: "Dahua",
+  price,
+  stock: "in",
+  available: 50,
+  attributes,
+  ...extra,
+});
+
+const analogIn = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "indoor" };
+const analogOut = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "outdoor" };
+
+const CATALOGUE: Part[] = [
+  // HD analog cameras
+  part("hac-t1a21", "Dahua HAC-T1A21 2MP HDCVI Dome", 1450, analogIn),
+  part("hac-b1a21", "Dahua HAC-B1A21 2MP HDCVI Bullet", 1650, analogOut),
+  part("hac-b2a51", "Dahua HAC-B2A51 5MP HDCVI Bullet", 2900, { ...analogOut, resolution_mp: 5 }),
+  // Cheaper, but out of stock: never picked.
+  part("ds-2ce56d0t", "Hikvision DS-2CE56D0T 2MP Turbo HD Dome", 1300, analogIn, {
+    brand: "Hikvision",
+    stock: "out",
+    available: 0,
+  }),
+  // IP cameras
+  part(
+    "ds-2cd1121",
+    "Hikvision DS-2CD1121 2MP IP Dome",
+    3200,
+    { signal: "ip", resolution_mp: 2, indoor_outdoor: "indoor" },
+    { brand: "Hikvision" },
+  ),
+  part(
+    "ds-2cd1043",
+    "Hikvision DS-2CD1043 4MP IP Bullet",
+    4500,
+    { signal: "ip", resolution_mp: 4, indoor_outdoor: "outdoor" },
+    { brand: "Hikvision" },
+  ),
+  // Recorders
+  part("xvr1b04", "Dahua DH-XVR1B04-I 4-Channel XVR", 3300, {
+    signal: "hd_analog",
+    channels: 4,
+    hdd_bays: 1,
+    max_hdd_tb: 6,
+  }),
+  part("xvr1b08", "Dahua DH-XVR1B08-I 8-Channel XVR", 4000, {
+    signal: "hd_analog",
+    channels: 8,
+    hdd_bays: 1,
+    max_hdd_tb: 10,
+  }),
+  part("xvr5108hs", "Dahua DH-XVR5108HS 8-Channel Hybrid XVR", 6500, {
+    signal: "hybrid",
+    channels: 8,
+    hdd_bays: 1,
+    max_hdd_tb: 10,
+  }),
+  // No max_hdd_tb: the disk rule cannot be checked, so it is never offered.
+  part("xvr-unknown", "Dahua DH-XVR1A04 4-Channel XVR", 2800, {
+    signal: "hd_analog",
+    channels: 4,
+    hdd_bays: 1,
+  }),
+  part(
+    "nvr7104",
+    "Hikvision DS-7104NI-Q1/4P 4-Channel PoE NVR",
+    7000,
+    { signal: "ip", channels: 4, poe_ports: 4, poe_budget_w: 36, hdd_bays: 1, max_hdd_tb: 8 },
+    { brand: "Hikvision" },
+  ),
+  part(
+    "nvr7608",
+    "Hikvision DS-7608NI-Q1 8-Channel NVR",
+    6500,
+    { signal: "ip", channels: 8, hdd_bays: 1, max_hdd_tb: 10 },
+    { brand: "Hikvision" },
+  ),
+  // Disks
+  part("hdd-1tb", "Seagate SkyHawk 1TB", 3500, { storage_tb: 1 }, { brand: "Seagate" }),
+  part("hdd-2tb", "Seagate SkyHawk 2TB", 5200, { storage_tb: 2 }, { brand: "Seagate" }),
+  part("hdd-4tb", "Seagate SkyHawk 4TB", 8900, { storage_tb: 4 }, { brand: "Seagate" }),
+  part("hdd-8tb", "Seagate SkyHawk 8TB", 18000, { storage_tb: 8 }, { brand: "Seagate" }),
+  // PoE switches
+  part(
+    "poe4",
+    "TP-Link TL-SF1005P 4-Port PoE Switch",
+    2600,
+    { poe_ports: 4, poe_budget_w: 30 },
+    { brand: "TP-Link" },
+  ),
+  part(
+    "poe8",
+    "TP-Link TL-SG1210P 8-Port PoE Switch",
+    4800,
+    { poe_ports: 8, poe_budget_w: 120 },
+    { brand: "TP-Link" },
+  ),
+  // Accessories (chosen in settings)
+  part("balun", "Video Balun (one)", 150, {}, { brand: null }),
+  part("adapter", "12V 1A Power Adapter", 250, {}, { brand: null }),
+  part("cat6", "Cat6 UTP Cable (per metre)", 35, {}, { brand: null, available: 1000 }),
+  part("coax", "RG59 Coaxial Cable (per metre)", 25, {}, { brand: null, available: 1000 }),
+  part("conduit", "PVC Conduit 20 mm (per metre)", 20, {}, { brand: null, available: 1000 }),
+];
+
+const SETTINGS: BuilderSettings = {
+  ...DEFAULT_BUILDER_SETTINGS,
+  accessories: {
+    balun: "var_balun",
+    power_adapter_12v: "var_adapter",
+    cat6_per_m: "var_cat6",
+    coax_per_m: "var_coax",
+    conduit_per_m: "var_conduit",
+  },
+};
+const ctx = (over: Partial<EngineContext> = {}): EngineContext => ({
+  settings: SETTINGS,
+  installs: true,
+  now: "2026-12-15T10:00:00.000Z",
+  ...over,
+});
+const home = (indoor: number, outdoor = 0, extra: Partial<CctvAnswers> = {}): CctvAnswers => ({
+  place: "home",
+  cameras: { indoor, outdoor },
+  ...extra,
+});
+const line = (r: ReturnType<typeof evaluate>, role: string) =>
+  r.lines.filter((l) => l.role === role);
+const ids = (r: ReturnType<typeof evaluate>, role: string) =>
+  line(r, role).map((l) => `${l.variant_id}×${l.quantity}`);
+const check = (r: ReturnType<typeof evaluate>, id: string) => r.checks.find((c) => c.id === id);
+
+describe("analog only (spec §2.3; the Figma sample)", () => {
+  it("4 analog cameras: the smallest XVR, then 'every channel used' with the 8-channel at +৳700", () => {
+    const r = evaluate({ answers: home(4) }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(ids(r, "camera")).toEqual(["var_hac-t1a21×4"]);
+    expect(ids(r, "recorder")).toEqual(["var_xvr1b04×1"]);
+    const full = check(r, "channels_full")!;
+    expect(full.level).toBe("warn");
+    expect(full.fix).toMatchObject({ variant_id: "var_xvr1b08", price_difference: 700 });
+    expect(full.fix!.label.en).toContain("+৳700");
+  });
+
+  it("taking that fix reproduces the Figma package: XVR1B08-I, 8 baluns, 4 adapters, 100 m", () => {
+    const r = evaluate(
+      {
+        answers: home(4),
+        picks: {
+          cameras: [{ variant_id: "var_hac-t1a21", quantity: 4 }],
+          recorder: { variant_id: "var_xvr1b08", quantity: 1 },
+        },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(ids(r, "recorder")).toEqual(["var_xvr1b08×1"]);
+    expect(ids(r, "balun")).toEqual(["var_balun×8"]);
+    expect(ids(r, "power_adapter")).toEqual(["var_adapter×4"]);
+    expect(ids(r, "cable")).toEqual(["var_cat6×100"]);
+    expect(check(r, "channels_full")).toBeUndefined();
+  });
+
+  it("coax instead of Cat6: no baluns, coax cable", () => {
+    const r = evaluate({ answers: home(2, 0, { analog_cable: "coax" }) }, CATALOGUE, ctx());
+    expect(line(r, "balun")).toHaveLength(0);
+    expect(ids(r, "cable")).toEqual(["var_coax×50"]);
+    expect(ids(r, "power_adapter")).toEqual(["var_adapter×2"]);
+  });
+
+  it("indoor and outdoor cameras: one line each, the outdoor model for outside", () => {
+    const r = evaluate({ answers: home(2, 2) }, CATALOGUE, ctx());
+    expect(ids(r, "camera")).toEqual(["var_hac-t1a21×2", "var_hac-b1a21×2"]);
+  });
+
+  it("no balun or adapter product set: warnings, never a guessed part", () => {
+    const settings = {
+      ...SETTINGS,
+      accessories: { ...SETTINGS.accessories, balun: null, power_adapter_12v: null },
+    };
+    const r = evaluate({ answers: home(4) }, CATALOGUE, ctx({ settings }));
+    expect(check(r, "balun")!.level).toBe("warn");
+    expect(check(r, "power")!.level).toBe("warn");
+    expect(line(r, "balun")).toHaveLength(0);
+  });
+});
+
+describe("IP only", () => {
+  it("4 IP cameras: the PoE NVR powers them (34 W of 36 W), no switch", () => {
+    const r = evaluate({ answers: home(4, 0, { system: "ip" }) }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(ids(r, "recorder")).toEqual(["var_nvr7104×1"]);
+    expect(line(r, "poe_switch")).toHaveLength(0);
+    expect(ids(r, "cable")).toEqual(["var_cat6×100"]);
+    expect(line(r, "balun")).toHaveLength(0);
+  });
+
+  it("6 IP cameras: an 8-channel NVR without PoE gets the PoE switch that fits", () => {
+    const r = evaluate({ answers: home(6, 0, { system: "ip" }) }, CATALOGUE, ctx());
+    expect(ids(r, "recorder")).toEqual(["var_nvr7608×1"]);
+    expect(ids(r, "poe_switch")).toEqual(["var_poe8×1"]);
+    expect(check(r, "poe_budget")!.level).toBe("ok");
+  });
+
+  it("PoE over budget: the customer's 30 W switch for 4 cameras is blocked, with the fix", () => {
+    const r = evaluate(
+      {
+        answers: home(4, 0, { system: "ip" }),
+        picks: {
+          recorder: { variant_id: "var_nvr7608", quantity: 1 },
+          poe_switch: { variant_id: "var_poe4", quantity: 1 },
+        },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(r.status).toBe("blocked");
+    const budget = check(r, "poe_budget")!;
+    expect(budget.level).toBe("block");
+    expect(budget.message.en).toContain("34 W");
+    expect(budget.fix).toMatchObject({ variant_id: "var_poe8", price_difference: 2200 });
+  });
+});
+
+describe("mixed (hybrid)", () => {
+  it("2 analog + 2 IP cameras need the hybrid XVR, and the IP ones a PoE switch", () => {
+    const r = evaluate(
+      {
+        answers: home(4),
+        picks: {
+          cameras: [
+            { variant_id: "var_hac-t1a21", quantity: 2 },
+            { variant_id: "var_ds-2cd1121", quantity: 2 },
+          ],
+        },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(r.answers.system).toBe("hybrid");
+    expect(ids(r, "recorder")).toEqual(["var_xvr5108hs×1"]);
+    expect(ids(r, "poe_switch")).toEqual(["var_poe4×1"]);
+    expect(ids(r, "balun")).toEqual(["var_balun×4"]);
+    expect(ids(r, "power_adapter")).toEqual(["var_adapter×2"]);
+  });
+
+  it("an analog-only XVR chosen for mixed cameras is blocked, with the hybrid as the fix", () => {
+    const r = evaluate(
+      {
+        answers: home(2),
+        picks: {
+          cameras: [
+            { variant_id: "var_hac-t1a21", quantity: 1 },
+            { variant_id: "var_ds-2cd1121", quantity: 1 },
+          ],
+          recorder: { variant_id: "var_xvr1b04", quantity: 1 },
+        },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    const sig = check(r, "recorder_signal")!;
+    expect(sig.level).toBe("block");
+    expect(sig.fix!.variant_id).toBe("var_xvr5108hs");
+  });
+});
+
+describe("channels", () => {
+  it("8 analog cameras fill the 8-channel XVR: a warning, no bigger size to offer", () => {
+    const r = evaluate({ answers: home(8) }, CATALOGUE, ctx());
+    expect(ids(r, "recorder")).toEqual(["var_xvr1b08×1"]);
+    expect(check(r, "channels_full")).toMatchObject({ level: "warn" });
+    expect(check(r, "channels_full")!.fix).toBeUndefined();
+  });
+
+  it("9 analog cameras: no recorder fits, so the package is incomplete with request / engineer", () => {
+    const r = evaluate({ answers: home(9) }, CATALOGUE, ctx());
+    expect(r.status).toBe("incomplete");
+    expect(check(r, "missing_part")!.level).toBe("block");
+    expect(r.actions).toEqual(["request_product", "ask_engineer"]);
+  });
+
+  it("a 4-channel recorder picked for 6 cameras is blocked, with the 8-channel as the fix", () => {
+    const r = evaluate(
+      { answers: home(6), picks: { recorder: { variant_id: "var_xvr1b04", quantity: 1 } } },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(r, "recorder_channels")).toMatchObject({
+      level: "block",
+      fix: { variant_id: "var_xvr1b08", price_difference: 700 },
+    });
+  });
+
+  it("a recorder without its largest-disk value is never offered", () => {
+    const r = options("recorder", { answers: home(2) }, CATALOGUE, ctx());
+    expect(r.options.map((o) => o.variant_id)).not.toContain("var_xvr-unknown");
+    expect(
+      evaluate({ answers: home(2) }, CATALOGUE, ctx()).lines.map((l) => l.variant_id),
+    ).not.toContain("var_xvr-unknown");
+  });
+});
+
+describe("disk", () => {
+  it("a disk larger than the recorder takes is blocked, with one that fits", () => {
+    const r = evaluate(
+      {
+        answers: home(4),
+        picks: {
+          recorder: { variant_id: "var_xvr1b04", quantity: 1 },
+          disk: { variant_id: "var_hdd-8tb", quantity: 1 },
+        },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    const size = check(r, "disk_size")!;
+    expect(size.level).toBe("block");
+    expect(size.message.en).toContain("6 TB");
+    expect(size.fix!.variant_id).not.toBe("var_hdd-8tb");
+  });
+
+  it("more disks than bays is blocked", () => {
+    const r = evaluate(
+      { answers: home(4), picks: { disk: { variant_id: "var_hdd-1tb", quantity: 2 } } },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(r, "disk_bays")!.level).toBe("block");
+  });
+
+  it("the disk options of the 4-channel XVR leave out nothing but say the 8 TB is too large", () => {
+    const r = options("disk", { answers: home(4) }, CATALOGUE, ctx());
+    const big = r.options.find((o) => o.variant_id === "var_hdd-8tb")!;
+    expect(big.disabled).toBe(true);
+    expect(big.disabled_reason!.en).toContain("up to 6 TB");
+  });
+});
+
+describe("storage estimate (spec §2.4)", () => {
+  it("2MP = 2 Mbps = 21.6 GB/day; 4 × 2MP on 1 TB ≈ 11 days 24/7, ≈ 34 days on motion", () => {
+    expect(gbPerDay(2)).toBeCloseTo(21.6);
+    expect(daysOn(1, 4 * gbPerDay(2))).toBe(11);
+    const r = evaluate({ answers: home(4, 0, { target_days: 8 }) }, CATALOGUE, ctx());
+    expect(r.storage).toMatchObject({
+      estimate: true,
+      gb_per_day: 86.4,
+      disk_tb: 1,
+      days_continuous: 11,
+      days_motion: 34,
+    });
+    expect(check(r, "storage_days")!.message.en).toContain("estimate");
+  });
+
+  it("the default 30 days picks the smallest disk that lasts with margin, and labels every disk", () => {
+    const r = evaluate({ answers: home(4) }, CATALOGUE, ctx());
+    // 1 TB 11 d, 2 TB 23 d, 4 TB 46 d: 4 TB is the first "recommended" (≥ 30 × 1.25).
+    expect(ids(r, "disk")).toEqual(["var_hdd-4tb×1"]);
+    expect(r.storage!.disks.map((d) => [d.storage_tb, d.days, d.label])).toEqual([
+      [1, 11, "too_small"],
+      [2, 23, "too_small"],
+      [4, 46, "recommended"],
+    ]);
+  });
+
+  it("motion recording needs a smaller disk", () => {
+    const r = evaluate({ answers: home(4, 0, { recording: "motion" }) }, CATALOGUE, ctx());
+    expect(ids(r, "disk")).toEqual(["var_hdd-2tb×1"]);
+  });
+
+  it("changing a bitrate in settings changes the estimate; a model's own bitrate wins", () => {
+    const settings = { ...SETTINGS, bitrate_mbps: { ...SETTINGS.bitrate_mbps, "2": 4 } };
+    const r = evaluate({ answers: home(4, 0, { target_days: 1 }) }, CATALOGUE, ctx({ settings }));
+    expect(r.storage!.gb_per_day).toBe(172.8);
+    const cam = CATALOGUE.find((p) => p.variant_id === "var_hac-t1a21")!;
+    expect(
+      cameraMbps({ ...cam, attributes: { ...cam.attributes, bitrate_mbps_est: 1.5 } }, SETTINGS),
+    ).toBe(1.5);
+    // 3MP is not in the table: the next larger row (4MP) is used.
+    expect(
+      cameraMbps({ ...cam, attributes: { ...cam.attributes, resolution_mp: 3 } }, SETTINGS),
+    ).toBe(4);
+  });
+});
+
+describe("stock (spec §2.1)", () => {
+  it("the cheaper out-of-stock camera is never picked", () => {
+    const r = evaluate({ answers: home(4) }, CATALOGUE, ctx());
+    expect(ids(r, "camera")).toEqual(["var_hac-t1a21×4"]);
+  });
+
+  it("a picked camera that ran out is swapped, and the swap says why", () => {
+    const r = evaluate(
+      { answers: home(2), picks: { cameras: [{ variant_id: "var_ds-2ce56d0t", quantity: 2 }] } },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(ids(r, "camera")).toEqual(["var_hac-t1a21×2"]);
+    expect(r.swaps).toHaveLength(1);
+    expect(r.swaps[0]!.reason.en).toContain("out of stock");
+    expect(r.swaps[0]!.reason.bn).not.toBe("");
+  });
+
+  it("not enough units of a camera: the next model with enough is chosen", () => {
+    const few = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21" ? { ...p, stock: "low" as const, available: 3 } : p,
+    );
+    const r = evaluate({ answers: home(4) }, few, ctx());
+    expect(ids(r, "camera")).not.toContain("var_hac-t1a21×4");
+    expect(r.status).toBe("incomplete"); // no other indoor analog camera in stock
+  });
+
+  it("options list out-of-stock products as disabled", () => {
+    const r = options("cameras", { answers: home(2) }, CATALOGUE, ctx());
+    const oos = r.options.find((o) => o.variant_id === "var_ds-2ce56d0t")!;
+    expect(oos).toMatchObject({ disabled: true, disabled_reason: { en: "Out of stock" } });
+  });
+});
+
+describe("installation (spec §7.1, plan decision 1)", () => {
+  it("bands: up to ৳15k → ৳1,500; ৳15–30k → ৳2,000; above ৳1.2 lakh → site survey", () => {
+    expect(installBand(15000, SETTINGS)).toBe(1500);
+    expect(installBand(15001, SETTINGS)).toBe(2000);
+    expect(installBand(60000, SETTINGS)).toBe(3500);
+    expect(installBand(120000, SETTINGS)).toBe(6000);
+    expect(installBand(120001, SETTINGS)).toBeNull();
+  });
+
+  it("a shop that does not install shows none; 'I'll install myself' shows none", () => {
+    expect(
+      evaluate({ answers: home(2) }, CATALOGUE, ctx({ installs: false })).installation.mode,
+    ).toBe("off");
+    const self = evaluate(
+      { answers: home(2, 0, { installation: { choice: "self" } }) },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(self.installation).toMatchObject({ mode: "self", amount: null });
+    expect(self.totals.total).toBe(self.totals.items);
+  });
+
+  it("outside Dhaka is quoted separately; cameras above 15 ft and conduit are added", () => {
+    const settings = {
+      ...SETTINGS,
+      installation: { ...SETTINGS.installation, above_15ft_per_camera: 300 },
+    };
+    const r = evaluate(
+      {
+        answers: home(4, 0, {
+          installation: {
+            choice: "install",
+            outside_dhaka: true,
+            cameras_above_15ft: 2,
+            conduit_m: 10,
+          },
+        }),
+      },
+      CATALOGUE,
+      ctx({ settings }),
+    );
+    expect(check(r, "outside_dhaka")!.level).toBe("warn");
+    expect(r.installation.quoted_separately).toHaveLength(1);
+    expect(ids(r, "conduit")).toEqual(["var_conduit×10"]);
+    expect(r.installation.extras).toEqual([{ label: expect.any(Object), amount: 600 }]);
+    expect(r.installation.amount).toBe(installBand(r.totals.items, settings)! + 600);
+  });
+
+  it("a package above the top band gets a site survey, not a price", () => {
+    const pricey = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21" ? { ...p, price: 40000 } : p,
+    );
+    const r = evaluate({ answers: home(4) }, pricey, ctx());
+    expect(r.installation).toMatchObject({ mode: "survey", amount: null });
+    expect(r.actions).toEqual(["site_survey"]);
+  });
+});
+
+describe("quick quote (P-00)", () => {
+  it("home, 4 cameras, indoor: a complete package in one call", () => {
+    const r = quickQuote({ place: "home", cameras: 4, mount: "indoor" }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(r.lines.map((l) => l.role)).toEqual(
+      expect.arrayContaining(["camera", "recorder", "disk", "cable"]),
+    );
+  });
+
+  it("both: cameras split indoor and outdoor", () => {
+    const r = quickQuote({ place: "shop", cameras: 3, mount: "both" }, CATALOGUE, ctx());
+    expect(r.answers.cameras).toEqual({ indoor: 1, outdoor: 2 });
+  });
+});
+
+describe("every package (property check over many answers and picks)", () => {
+  const variants = CATALOGUE.map((p) => p.variant_id);
+  let seed = 7;
+  const rand = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed % n;
+  };
+  const results = Array.from({ length: 400 }, () => {
+    const indoor = rand(10);
+    const outdoor = rand(6);
+    const pickAny = () => ({ variant_id: variants[rand(variants.length)]!, quantity: 1 + rand(3) });
+    const req = {
+      answers: home(indoor, outdoor, {
+        system: (["analog", "ip"] as const)[rand(2)],
+        recording: (["continuous", "motion"] as const)[rand(2)],
+        installation: {
+          choice: (["install", "self"] as const)[rand(2)]!,
+          cameras_above_15ft: rand(3),
+        },
+      }),
+      picks: rand(2)
+        ? { recorder: pickAny(), disk: pickAny(), poe_switch: rand(2) ? pickAny() : undefined }
+        : undefined,
+    };
+    return evaluate(req, CATALOGUE, ctx());
+  });
+
+  it("never contains an out-of-stock part or more units than are available", () => {
+    for (const r of results) {
+      for (const l of r.lines) {
+        const p = CATALOGUE.find((c) => c.variant_id === l.variant_id)!;
+        expect(p.stock).not.toBe("out");
+        expect(l.quantity).toBeLessThanOrEqual(p.available ?? Infinity);
+      }
+    }
+  });
+
+  it("totals = Σ lines + installation; every line total = quantity × unit price", () => {
+    for (const r of results) {
+      for (const l of r.lines) expect(l.total).toBe(l.quantity * l.unit_price);
+      const sum = r.lines.reduce((n, l) => n + l.total, 0);
+      expect(r.totals.items).toBe(sum);
+      expect(r.totals.total).toBe(sum + (r.installation.amount ?? 0));
+    }
+  });
+
+  it("every swap has a reason in English and Bangla; a block means not ok", () => {
+    for (const r of results) {
+      for (const s of r.swaps) expect(s.reason.en && s.reason.bn).toBeTruthy();
+      if (r.checks.some((c) => c.level === "block")) expect(r.status).not.toBe("ok");
+    }
+  });
+
+  it("an automatic recorder always takes every camera", () => {
+    for (const r of results.filter((x) => x.status === "ok")) {
+      const rec = r.lines.find((l) => l.role === "recorder");
+      if (!rec || !rec.auto) continue;
+      const p = CATALOGUE.find((c) => c.variant_id === rec.variant_id)!;
+      const cams = r.lines.filter((l) => l.role === "camera").reduce((n, l) => n + l.quantity, 0);
+      expect(p.attributes.channels as number).toBeGreaterThanOrEqual(cams);
+    }
+  });
+
+  it("poeNeedW: 4 cameras × 7 W + 20% = 34 W", () => {
+    expect(poeNeedW(4, SETTINGS)).toBe(34);
+  });
+});

@@ -15,7 +15,8 @@
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",
     "./seo-templates": "./src/seo-templates.ts",
-    "./builder": "./src/builder.ts"
+    "./builder": "./src/builder.ts",
+    "./builder-engine": "./src/builder-engine.ts"
   },
   "scripts": {
     "build": "node scripts/build.ts",
