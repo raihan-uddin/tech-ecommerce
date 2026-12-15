@@ -388,14 +388,14 @@ test("trust strip: the store's service highlights, in Bangla on /bn (issue 140)"
     await expect(strip.getByText("Free site survey", { exact: true })).toHaveCount(0);
   }
   if (mock) {
-    // Figma 198:91 (issue 880): five items; free delivery from the shop's threshold (৳5,000 in
+    // Figma 198:91 (issue 880) without its "7-Day Replacement" (returns are parked, issue 1281):
+    // four items, even with the return policy the mock has; free delivery from the shop's threshold (৳5,000 in
     // the mock, issue 964). A shop without one gets the plain delivery claim (unit-tested).
     // Without installation, that claim and the site survey are left out.
     const items = [
       "Free DeliveryOn orders over ৳5,000",
       "Genuine ProductsOfficial brand warranty",
       ...(installs ? ["InstallationBy trained technicians"] : []),
-      "7-Day ReplacementHassle-free returns",
       ...(installs ? ["Free site surveyDhaka city & nearby"] : []),
     ];
     await expect(strip.getByRole("listitem")).toHaveText(items);

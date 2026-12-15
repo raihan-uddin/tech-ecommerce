@@ -189,6 +189,8 @@
     "deliveryText": "Courier delivery to every district",
     "warrantyTitle": "Official Warranty",
     "warrantyText": "Genuine products only",
+    "warrantySupportTitle": "Warranty support",
+    "warrantySupportText": "Help with your maker's warranty",
     "returnsTitle": "Easy Replacement",
     "returnsText": "Hassle-free replacement",
     "installTitle": "Installation",
@@ -199,9 +201,6 @@
     "freeDeliveryText": "On orders over {amount}",
     "genuineTitle": "Genuine Products",
     "genuineText": "Official brand warranty",
-    "replacementTitle": "Easy Replacement",
-    "replacementDaysTitle": "{days}-Day Replacement",
-    "replacementText": "Hassle-free returns",
     "surveyTitle": "Free site survey"
   },
   "product": {

@@ -1,5 +1,6 @@
 import { formatPrice } from "@technova/ui";
 import {
+  IconFileText,
   IconHeadset,
   IconMapPin,
   IconRefresh,
@@ -29,8 +30,8 @@ const ICONS: Record<Kind, typeof IconTruck> = {
   freeDelivery: IconTruck,
   warranty: IconShield,
   genuine: IconShield,
+  warrantySupport: IconFileText,
   returns: IconRefresh,
-  replacement: IconRefresh,
   installation: IconWrench,
   survey: IconMapPin,
   support: IconHeadset,
@@ -42,8 +43,8 @@ const PREFIX = {
   freeDelivery: "freeDelivery",
   warranty: "warranty",
   genuine: "genuine",
+  warrantySupport: "warrantySupport",
   returns: "returns",
-  replacement: "replacement",
   installation: "install",
   survey: "survey",
   support: "support",
@@ -53,29 +54,24 @@ const PREFIX = {
 const INSTALLER_ONLY: ReadonlySet<Kind> = new Set(["installation", "survey"]);
 
 // The five of the master footer (3:154): delivery, warranty, returns, installation, support.
+// Returns are parked, so the third is warranty support instead (owner, 15 Dec; issue 1281).
 export const FOOTER_KINDS: readonly Kind[] = [
   "delivery",
   "warranty",
-  "returns",
+  "warrantySupport",
   "installation",
   "support",
 ];
-// The five of the home trust strip (198:91).
-export const TRUST_KINDS: readonly Kind[] = [
-  "freeDelivery",
-  "genuine",
-  "installation",
-  "replacement",
-  "survey",
-];
+// The home trust strip (198:91). Figma's fifth item, "7-Day Replacement", is left out: returns
+// are parked (owner, 15 Dec; issue 1281). The remaining four re-flow.
+export const TRUST_KINDS: readonly Kind[] = ["freeDelivery", "genuine", "installation", "survey"];
 
 /**
  * The highlights to show in `locale`. Admin saves each claim as `{ en, bn }` (settings schema):
  * a title only, used by both strips. Until it saves any, `kinds` picks the default copy: the
  * footer's five or the trust strip's. Every promise follows the shop's own settings:
  * - "Free delivery over ৳X" only with a threshold above 0 (`freeOver`), else the delivery claim;
- * - returns and replacement only with a return policy summary, the number of days only from
- *   `support.return_period_days`;
+ * - returns only with a return policy summary;
  * - the site survey area only from `support.survey_area`;
  * - installation and survey only for clients that install.
  */
@@ -88,17 +84,13 @@ export function serviceHighlights(
 ) {
   const offer = typeof freeOver === "number" && freeOver > 0 ? freeOver : null;
   const support = settings?.support;
-  const days = support?.return_period_days;
   const text = (kind: Kind): L10n | undefined => {
     if (kind === "freeDelivery" && offer)
       return { [locale]: t("freeDeliveryText", { amount: formatPrice(offer) }) };
     if (kind === "survey") return support?.survey_area;
     return { [locale]: t(`${PREFIX[kind]}Text`) };
   };
-  const title = (kind: Kind): string =>
-    kind === "replacement" && days
-      ? t("replacementDaysTitle", { days })
-      : t(`${PREFIX[kind]}Title`);
+  const title = (kind: Kind): string => t(`${PREFIX[kind]}Title`);
   const source: readonly (ServiceHighlight | L10n)[] = settings?.highlights?.length
     ? settings.highlights
     : kinds
@@ -112,7 +104,7 @@ export function serviceHighlights(
   return source
     .map((h): ServiceHighlight => ("title" in h ? h : { title: h }))
     .filter((h) => installation || !h.kind || !INSTALLER_ONLY.has(h.kind))
-    .filter((h) => returns || (h.kind !== "returns" && h.kind !== "replacement"))
+    .filter((h) => returns || h.kind !== "returns")
     .map((h) => ({
       Icon: ICONS[h.kind ?? "warranty"],
       title: pickL10n(h.title, locale) ?? "",

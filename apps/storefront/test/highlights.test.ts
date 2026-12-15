@@ -14,14 +14,26 @@ describe("serviceHighlights", () => {
     expect(titles(serviceHighlights(policy, "en", true, t))).toEqual([
       "t:deliveryTitle",
       "t:warrantyTitle",
-      "t:returnsTitle",
+      // Returns are parked: warranty support instead (issue 1281), with or without a policy.
+      "t:warrantySupportTitle",
       "t:installTitle",
       "t:supportTitle",
     ]);
-    // No return policy in admin: no returns promise (review of #946).
-    expect(titles(serviceHighlights(null, "en", true, t))).not.toContain("t:returnsTitle");
+    expect(titles(serviceHighlights(null, "en", true, t))).toContain("t:warrantySupportTitle");
+    expect(titles(serviceHighlights(policy, "en", true, t))).not.toContain("t:returnsTitle");
+    // No return policy in admin: no returns promise (review of #946), e.g. saved highlights.
     expect(
-      titles(serviceHighlights({ support: { return_policy_summary: { en: " " } } }, "en", true, t)),
+      titles(
+        serviceHighlights(
+          {
+            support: { return_policy_summary: { en: " " } },
+            highlights: [{ kind: "returns", title: { en: "t:returnsTitle" } }],
+          },
+          "en",
+          true,
+          t,
+        ),
+      ),
     ).not.toContain("t:returnsTitle");
     expect(titles(serviceHighlights({ highlights: [] }, "en", false, t))).not.toContain(
       "t:installTitle",
@@ -62,7 +74,7 @@ describe("serviceHighlights", () => {
       expect(titles(trust(null, none))[0]).toBe("t:deliveryTitle");
   });
 
-  it("trust strip: replacement only with a return policy, days and survey area from settings", () => {
+  it("trust strip: no replacement promise even with a return policy (issue 1281); survey area from settings", () => {
     const full = {
       support: {
         return_policy_summary: policy,
@@ -74,15 +86,13 @@ describe("serviceHighlights", () => {
       "t:freeDeliveryTitle",
       "t:genuineTitle",
       "t:installTitle",
-      "t:replacementDaysTitle",
       "t:surveyTitle",
     ]);
-    expect(trust(full)[4]!.text).toBe("Dhaka city & nearby");
-    // Policy without days or area: no number, no area.
+    expect(trust(full)[3]!.text).toBe("Dhaka city & nearby");
+    // No area: no area text.
     const bare = trust({ support: { return_policy_summary: policy } });
-    expect(titles(bare)).toContain("t:replacementTitle");
     expect(bare.find((h) => h.title === "t:surveyTitle")!.text).toBeUndefined();
-    // No policy: no replacement promise. A client that does not install: no install or survey.
+    // A client that does not install: no install or survey.
     expect(titles(trust(null, undefined, false))).toEqual(["t:deliveryTitle", "t:genuineTitle"]);
   });
 });
