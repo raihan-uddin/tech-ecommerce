@@ -6,6 +6,7 @@ import {
   DEFAULT_STATE,
   listingQuery,
   listingSeo,
+  pagedSeo,
   parseListing,
   SORTS,
   type Sort,
@@ -222,5 +223,23 @@ describe("applyFacetedListing", () => {
       facets: { brand_handle: {} },
       priceBounds: null,
     });
+  });
+});
+
+describe("paginated listing titles (issue 547)", () => {
+  const text = { title: "IP Camera in Bangladesh", description: "Buy IP cameras." };
+
+  it("keeps page 1 as it is", () => {
+    expect(pagedSeo(text, 1, "Page")).toBe(text);
+  });
+
+  it("gives page 2+ its own title and description, in the page's language", () => {
+    expect(pagedSeo(text, 2, "Page")).toEqual({
+      title: "IP Camera in Bangladesh – Page 2",
+      description: "Buy IP cameras. (Page 2)",
+    });
+    expect(pagedSeo(text, 12, "পেজ").title).toBe("IP Camera in Bangladesh – পেজ 12");
+    const titles = [1, 2, 3].map((n) => pagedSeo(text, n, "Page").title);
+    expect(new Set(titles).size).toBe(3);
   });
 });

@@ -19,7 +19,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: "stores" });
   const title = t("title");
   const description = outlet
-    ? t("metaOne", { name: outlet.name || site.name, address: outlet.address })
+    ? // Its own sentence, not the showroom page's (issue 547: the two had the same description).
+      t("metaLocator", { name: outlet.name || site.name, address: outlet.address })
     : t("emptyMeta");
   const origin = siteUrl();
   return {
