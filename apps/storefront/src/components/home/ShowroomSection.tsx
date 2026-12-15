@@ -1,6 +1,7 @@
 import { buttonClasses, cx, SectionTitle } from "@technova/ui";
 import { IconCalendar, IconChat, IconMail, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
+import type { ReactNode } from "react";
 import {
   addressLine,
   ownL10n,
@@ -22,6 +23,47 @@ const CARD_COLS: Record<number, string> = {
   2: "md:grid-cols-2",
   3: "md:grid-cols-3",
 };
+
+const CARD =
+  "flex flex-col gap-3 overflow-hidden rounded-card border border-line-default bg-surface-card p-6";
+
+// The home promo gradients (theme tokens): one colour per card, like the promo banners. Only the
+// icon sits on the band; every text stays on the white card (white on the orange is below AA).
+type Tone = "teal" | "orange" | "purple";
+const TONES: Record<Tone, string> = {
+  teal: "from-promo-teal-from to-promo-teal-to",
+  orange: "from-promo-orange-from to-promo-orange-to",
+  purple: "from-promo-purple-from to-promo-purple-to",
+};
+const ICON_TEXT: Record<Tone, string> = {
+  teal: "text-promo-teal-from",
+  orange: "text-promo-orange-to",
+  purple: "text-promo-purple-from",
+};
+
+/** The coloured top band of a card, with the icon in a white disc (decorative). */
+function CardBand({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cx(
+        "relative -mx-6 -mt-6 mb-1 flex h-20 items-center overflow-hidden bg-linear-to-r/srgb px-6",
+        TONES[tone],
+      )}
+    >
+      <span className="absolute -top-8 -right-6 size-28 rounded-full bg-fg-inverse/10" />
+      <span className="absolute right-20 -bottom-10 size-20 rounded-full bg-fg-inverse/10" />
+      <span
+        className={cx(
+          "relative flex size-12 items-center justify-center rounded-full bg-surface-card shadow-promo",
+          ICON_TEXT[tone],
+        )}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
 
 export interface ShowroomLabels {
   title: string;
@@ -94,10 +136,10 @@ export function ShowroomSection({
       />
       <div className={cx("grid grid-cols-1 gap-4", CARD_COLS[cardCount] ?? "md:grid-cols-3")}>
         {address ? (
-          <article className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-6">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary-text">
-              <IconMapPin size={20} />
-            </span>
+          <article className={CARD}>
+            <CardBand tone="teal">
+              <IconMapPin size={22} />
+            </CardBand>
             <h3 className="text-h3 text-fg-primary">{labels.locationTitle}</h3>
             <p className="text-body text-fg-secondary">
               {address}
@@ -119,34 +161,37 @@ export function ShowroomSection({
                   rel="noopener noreferrer"
                   aria-label={labels.mapPreview}
                   className={cx(
-                    "relative flex h-28 items-center justify-center overflow-hidden rounded-lg border border-line-default bg-brand-primary-soft text-brand-primary-text",
+                    "relative flex h-28 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br/srgb text-fg-inverse",
+                    TONES.teal,
                     focus,
                   )}
                 >
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 top-1/3 h-px bg-line-default"
+                    className="absolute inset-x-0 top-1/3 h-px bg-fg-inverse/20"
                   />
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 top-2/3 h-px bg-line-default"
+                    className="absolute inset-x-0 top-2/3 h-px bg-fg-inverse/20"
                   />
                   <span
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-1/4 w-px bg-line-default"
+                    className="absolute inset-y-0 left-1/4 w-px bg-fg-inverse/20"
                   />
                   <span
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-3/4 w-px bg-line-default"
+                    className="absolute inset-y-0 left-3/4 w-px bg-fg-inverse/20"
                   />
-                  <IconMapPin size={36} className="relative" />
+                  <span className="relative flex size-14 items-center justify-center rounded-full bg-fg-inverse/20 ring-4 ring-fg-inverse/10">
+                    <IconMapPin size={28} />
+                  </span>
                 </a>
                 <a
                   href={mapUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={cx(
-                    "inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-body font-semibold text-brand-primary-text hover:underline",
+                    "inline-flex min-h-11 w-fit items-center gap-1.5 rounded-xs text-body font-semibold text-promo-teal-from hover:underline",
                     focus,
                   )}
                 >
@@ -159,10 +204,10 @@ export function ShowroomSection({
         ) : null}
 
         {rows.length ? (
-          <article className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-6">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary-text">
-              <IconCalendar size={20} />
-            </span>
+          <article className={CARD}>
+            <CardBand tone="orange">
+              <IconCalendar size={22} />
+            </CardBand>
             <h3 className="text-h3 text-fg-primary">{labels.hoursTitle}</h3>
             <OpenNowStatus
               hours={hours}
@@ -207,10 +252,10 @@ export function ShowroomSection({
         ) : null}
 
         {hasContact ? (
-          <article className="flex flex-col gap-3 rounded-card border border-line-default bg-surface-card p-6">
-            <span className="flex size-10 items-center justify-center rounded-lg bg-brand-primary-soft text-brand-primary-text">
-              <IconPhone size={20} />
-            </span>
+          <article className={CARD}>
+            <CardBand tone="purple">
+              <IconPhone size={22} />
+            </CardBand>
             <h3 className="text-h3 text-fg-primary">{labels.talkTitle}</h3>
             {phone ? (
               <p className="text-body font-semibold text-fg-primary tabular-nums">{phone}</p>
@@ -223,7 +268,7 @@ export function ShowroomSection({
                   focus,
                 )}
               >
-                <IconMail size={16} className="shrink-0 text-brand-primary-text" />
+                <IconMail size={16} className="shrink-0 text-promo-purple-from" />
                 <span className="truncate">{email}</span>
               </a>
             ) : null}
