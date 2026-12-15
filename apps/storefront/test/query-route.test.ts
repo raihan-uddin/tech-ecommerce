@@ -1,16 +1,23 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { pathToRegexp } from "next/dist/compiled/path-to-regexp";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   catalogueRoutePath,
+  edgeCacheRules,
   hasPageQuery,
   isCleanQuery,
   isInternalPath,
+  isProductHandle,
   OWN_ROUTES,
   PRODUCT_SEGMENT,
   QUERY_SEGMENT,
 } from "../src/lib/query-route.ts";
-import { topCategoryHandles } from "../src/lib/top-categories.ts";
+import {
+  forgetTopCategories,
+  getTopCategoryHandles,
+  topCategoryHandles,
+} from "../src/lib/top-categories.ts";
 
 const locales = ["en", "bn"];
 const top = new Set(["cctv-camera", "network"]);
@@ -48,6 +55,22 @@ describe("catalogueRoutePath (issue 1274)", () => {
     }
     // A product with a query the page may read is rendered per request on the catch-all.
     expect(route("/hikvision-ipc2102-4mp", "page=2")).toBeNull();
+  });
+
+  it("sends only handle-shaped segments to the cached twin (scanners get an uncached 404)", () => {
+    for (const path of [
+      "/wp-login.php",
+      "/Admin",
+      "/a--b",
+      "/-x",
+      "/x_y",
+      "/%E0%A6%95",
+      `/${"a".repeat(151)}`,
+    ]) {
+      expect(route(path), path).toBeNull();
+    }
+    expect(isProductHandle("a".repeat(150))).toBe(true);
+    expect(isProductHandle("dahua-dh-bp3ew-4g")).toBe(true);
   });
 
   it("sends All Brands with a search to its per-request twin", () => {
@@ -88,6 +111,9 @@ describe("hasPageQuery, isCleanQuery, isInternalPath, topCategoryHandles", () =>
     expect(isInternalPath(`/${PRODUCT_SEGMENT}/x`, locales)).toBe(true);
     expect(isInternalPath(`/bn/${QUERY_SEGMENT}/brands`, locales)).toBe(true);
     expect(isInternalPath(`/en/${QUERY_SEGMENT}`, locales)).toBe(true);
+    expect(isInternalPath("/%5Fp/x", locales)).toBe(true);
+    expect(isInternalPath("/bn/%5fp/x", locales)).toBe(true);
+    expect(isInternalPath("/%E0%A4%A", locales)).toBe(false);
     expect(isInternalPath("/cctv-camera", locales)).toBe(false);
   });
 
@@ -102,5 +128,74 @@ describe("hasPageQuery, isCleanQuery, isInternalPath, topCategoryHandles", () =>
     };
     expect([...topCategoryHandles(feed)]).toEqual(["cctv-camera", "network"]);
     expect(topCategoryHandles(null).size).toBe(0);
+  });
+});
+
+describe("getTopCategoryHandles", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the list a minute, and reloads it at once after forgetTopCategories", async () => {
+    const answer = (handles: string[]) =>
+      vi.fn(async () =>
+        Response.json({ product_categories: handles.map((handle) => ({ handle })) }),
+      );
+    const first = answer(["cctv-camera"]);
+    vi.stubGlobal("fetch", first);
+    forgetTopCategories();
+    expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera"]);
+    const second = answer(["cctv-camera", "solar"]);
+    vi.stubGlobal("fetch", second);
+    expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera"]);
+    expect(second).not.toHaveBeenCalled();
+    forgetTopCategories();
+    expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera", "solar"]);
+  });
+});
+
+describe("edgeCacheRules (next.config.ts headers)", () => {
+  const rules = edgeCacheRules(["en", "bn"], "en");
+  const matches = (path: string) => rules.some((r) => pathToRegexp(r.source).test(path));
+
+  it("covers catalogue documents in every locale", () => {
+    for (const path of [
+      "/cctv-camera",
+      "/bn/cctv-camera",
+      "/cctv-camera/ip-camera",
+      "/cctv-camera/ip-camera/dahua",
+      "/hikvision-ipc2102-4mp",
+      "/brand/dahua",
+      "/bn/price-list/cctv-camera",
+    ]) {
+      expect(matches(path), path).toBe(true);
+    }
+  });
+
+  it("leaves the shop's own and personal routes alone", () => {
+    for (const path of [
+      "/",
+      "/bn",
+      "/brands",
+      "/stores/dhaka",
+      "/search",
+      "/cart",
+      "/account/login",
+      "/checkout",
+      "/api/cart/summary",
+      "/sitemaps/pages.xml",
+      "/brand/logo-a.svg",
+      "/_p/x",
+      "/one/two/three/four",
+    ]) {
+      expect(matches(path), path).toBe(false);
+    }
+  });
+
+  it("never applies to the router's own requests", () => {
+    for (const rule of rules) {
+      expect(rule.missing.map((m) => m.key)).toEqual(
+        expect.arrayContaining(["rsc", "next-router-prefetch", "_rsc"]),
+      );
+      expect(rule.headers).toEqual([{ key: "Cache-Control", value: "public, s-maxage=60" }]);
+    }
   });
 });

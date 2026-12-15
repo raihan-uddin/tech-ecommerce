@@ -4,7 +4,7 @@ import { routing } from "./i18n/routing.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
 import { gonePageHtml } from "./lib/gone-page.ts";
-import { catalogueRoutePath, isCleanListing, isInternalPath } from "./lib/query-route.ts";
+import { catalogueRoutePath, hasPageQuery, isInternalPath } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
@@ -48,8 +48,8 @@ async function goneFromList(request: NextRequest): Promise<NextResponse | null> 
   });
 }
 
-/** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */
-const LISTING_CACHE = "public, s-maxage=60";
+/** Next's own header for a per-request page. */
+const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 /**
  * A product page's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
@@ -69,20 +69,10 @@ async function catalogueRoute(
     await getTopCategoryHandles(),
   );
   if (!path) {
-    // A listing's clean URL is rendered per request (its filters must stay on one route) but is
-    // the same for every visitor: the edge may keep it for the 60 s Edge TTL (ADR 0006 §2). The
-    // backend purges category pages on a price or stock change.
-    const { method } = request;
-    if (
-      (method === "GET" || method === "HEAD") &&
-      isCleanListing(
-        request.nextUrl.pathname,
-        request.nextUrl.searchParams,
-        routing.locales,
-        await getTopCategoryHandles(),
-      )
-    ) {
-      intlResponse.headers.set("Cache-Control", LISTING_CACHE);
+    // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
+    // the page reads is never shared. This header wins over next.config's.
+    if (hasPageQuery(request.nextUrl.searchParams)) {
+      intlResponse.headers.set("Cache-Control", NO_STORE);
     }
     return intlResponse;
   }

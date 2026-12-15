@@ -9,6 +9,8 @@ import {
   verifySignature,
 } from "../../../lib/revalidate.ts";
 import { siteUrl } from "../../../lib/site.ts";
+import { tags as cacheTags } from "../../../lib/data/tags.ts";
+import { forgetTopCategories } from "../../../lib/top-categories.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -52,6 +54,8 @@ export async function POST(request: Request) {
   for (const { tag, stale } of tagRevalidations(tags)) {
     revalidateTag(tag, stale ? "max" : { expire: 0 });
   }
+  // The proxy's top-level category list (product vs listing URLs, issue 1274).
+  if (tags.includes(cacheTags.listing) || tags.includes(cacheTags.catalog)) forgetTopCategories();
 
   return NextResponse.json({
     revalidated: tags,

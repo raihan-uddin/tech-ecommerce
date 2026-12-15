@@ -10,8 +10,14 @@ const TTL_MS = 60_000;
 const TIMEOUT_MS = 2000;
 const NONE: ReadonlySet<string> = new Set();
 
-let cached: { at: number; handles: ReadonlySet<string> } | undefined;
-let loading: Promise<void> | undefined;
+// On globalThis: the proxy and the route handlers are separate bundles in one process, and the
+// revalidate route must be able to drop the proxy's copy (`forgetTopCategories`).
+const store = ((globalThis as { __tnTopCategories?: State }).__tnTopCategories ??= {});
+interface State {
+  cached?: { at: number; handles: ReadonlySet<string> };
+  loading?: Promise<void>;
+  forgotten?: boolean;
+}
 
 /** The top-level handles from a Store API category list. */
 export function topCategoryHandles(feed: unknown): ReadonlySet<string> {
@@ -38,20 +44,31 @@ async function load(): Promise<void> {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    cached = { at: Date.now(), handles: topCategoryHandles(await res.json()) };
+    store.cached = { at: Date.now(), handles: topCategoryHandles(await res.json()) };
   } catch (err) {
     console.error("top categories: could not load the list", err);
-    cached = { at: Date.now(), handles: cached?.handles ?? NONE };
+    store.cached = { at: Date.now(), handles: store.cached?.handles ?? NONE };
   }
 }
 
 /** The current handles. Only the very first request waits for the backend (at most 2 s). */
 export async function getTopCategoryHandles(): Promise<ReadonlySet<string>> {
-  if (!cached || Date.now() - cached.at >= TTL_MS) {
-    loading ??= load().finally(() => {
-      loading = undefined;
+  const { cached } = store;
+  if (!cached || store.forgotten || Date.now() - cached.at >= TTL_MS) {
+    const wait = !cached || store.forgotten;
+    store.forgotten = false;
+    store.loading ??= load().finally(() => {
+      store.loading = undefined;
     });
-    if (!cached) await loading;
+    if (wait) await store.loading;
   }
-  return cached?.handles ?? NONE;
+  return store.cached?.handles ?? NONE;
+}
+
+/**
+ * Drops the list after a `listing` or `catalog` revalidation (api/revalidate): the next request
+ * waits for a fresh one, so a new top-level category is never sent to the product twin.
+ */
+export function forgetTopCategories(): void {
+  store.forgotten = true;
 }

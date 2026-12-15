@@ -4,7 +4,8 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 // Catalogue pages are cached and never per visitor (issue 1274, ADR 0006; lib/query-route.ts).
 // Product, All Brands and showroom pages are ISR (`x-nextjs-cache`, s-maxage). Listings
 // (category, brand page, price list) read their query, so they are rendered per request, but
-// their clean URL may be kept at the edge (s-maxage). A query the page reads is never cached.
+// their clean URL may be kept at the edge (s-maxage=60, as products). A query the page reads is
+// never cached, nor is a router (RSC) request: an `RSC: 1` call without `_rsc` gets a 307.
 // Needs the production build (`next start`): `next dev` caches nothing.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
@@ -59,6 +60,21 @@ test.describe("cache headers", () => {
     });
   }
 
+  test("a router (RSC) request is never marked shareable", async ({ request }) => {
+    const routerHeaders: Record<string, string>[] = [
+      { RSC: "1" },
+      { RSC: "1", Accept: "text/html" },
+      { "Next-Router-Prefetch": "1" },
+    ];
+    for (const path of ["/cctv-camera", "/hikvision-ipc2102-4mp"]) {
+      for (const headers of routerHeaders) {
+        const res = await request.get(path, { headers, maxRedirects: 0 });
+        const label = `${path} ${JSON.stringify(headers)} ${res.status()}`;
+        expect(res.headers()["cache-control"] ?? "", label).not.toMatch(/public/);
+      }
+    }
+  });
+
   test("ad tags keep the cached page; a query the page reads is never cached", async ({
     request,
   }) => {
@@ -78,9 +94,20 @@ test.describe("cache headers", () => {
   });
 
   test("the internal twin routes cannot be requested directly", async ({ request }) => {
-    for (const path of ["/_p/hikvision-ipc2102-4mp", "/bn/_q/brands", "/en/_q/brands?q=da"]) {
+    for (const path of [
+      "/_p/hikvision-ipc2102-4mp",
+      "/%5Fp/hikvision-ipc2102-4mp",
+      "/en/_p/hikvision-ipc2102-4mp",
+      "/bn/%5Fp/hikvision-ipc2102-4mp",
+      "/bn/_q/brands",
+      "/en/_q/brands?q=da",
+    ]) {
       expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
     }
+    // A path that cannot be a product handle is an uncached 404 (scanners cannot fill the disk).
+    const scanner = await twice(request, "/wp_admin_x");
+    expect(scanner.status()).toBe(404);
+    expect(scanner.headers()["x-nextjs-cache"]).toBeUndefined();
   });
 
   test("a signed-in visitor with a cart gets the same HTML as a guest", async ({ request }) => {

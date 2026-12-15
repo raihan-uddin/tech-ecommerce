@@ -79,35 +79,68 @@ export function catalogueRoutePath(
   const [first, ...rest] = segments;
   if (!first || rest.length) return null;
   if (first === "brands") return query ? `/${locale}/${QUERY_SEGMENT}/brands` : null;
-  if (query || own.has(first) || topCategories.has(first)) return null;
+  if (query || own.has(first) || topCategories.has(first) || !isProductHandle(first)) return null;
   return `/${locale}/${PRODUCT_SEGMENT}/${first}`;
 }
 
+/** A product handle's shape. Anything else stays on the per-request catch-all (an uncached 404). */
+const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_HANDLE = 150;
+
+/** Whether a path segment can be a product handle, so scanners cannot fill the cache with 404s. */
+export function isProductHandle(segment: string): boolean {
+  return segment.length <= MAX_HANDLE && HANDLE.test(segment);
+}
+
+/** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */
+export const EDGE_CACHE = "public, s-maxage=60";
+
 /**
- * Whether the request is a listing's clean URL (category, landing, brand page, price list, no
- * query the page reads). Those are rendered per request but are the same for every visitor, so
- * the edge may keep them briefly (proxy.ts).
+ * next.config.ts `headers()` rules: the catalogue's documents (category, landing, product, brand
+ * page, price list, every locale) may be kept at the edge for 60 s; their HTML is the same for
+ * every visitor. Listings are rendered per request (their filters must stay on one route, issue
+ * 1232), so this is their only shared cache. Never on the App Router's own requests (`RSC`,
+ * prefetch, `_rsc`): an `RSC: 1` call without `_rsc` is answered with a 307. These rules see the
+ * original request; the proxy cannot (Next strips router headers before it runs). The proxy marks
+ * a query the page reads `no-store`, and its header wins over these.
  */
-export function isCleanListing(
-  pathname: string,
-  search: URLSearchParams,
-  locales: readonly string[],
-  topCategories: ReadonlySet<string>,
-): boolean {
-  if (hasPageQuery(search)) return false;
-  const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] && locales.includes(segments[0])) segments.shift();
-  const [first, ...rest] = segments;
-  if (!first) return false;
-  if (first === "brand" || first === "price-list") return rest.length === 1;
-  return !own.has(first) && (rest.length > 0 || topCategories.has(first));
+export function edgeCacheRules(locales: readonly string[], defaultLocale: string) {
+  const handle = "[a-z0-9][a-z0-9-]*";
+  const reserved = [...OWN_ROUTES, ...locales, "api", "feeds", "sitemaps", "brand-icon"];
+  const first = `(?!(?:${reserved.join("|")})(?![a-z0-9-]))${handle}`;
+  const prefixes = ["", ...locales.filter((l) => l !== defaultLocale).map((l) => `/${l}`)];
+  return prefixes
+    .flatMap((p) => [
+      `${p}/brand/:handle(${handle})`,
+      `${p}/price-list/:category(${handle})`,
+      `${p}/:first(${first})`,
+      `${p}/:first(${first})/:sub(${handle})`,
+      `${p}/:first(${first})/:sub(${handle})/:brand(${handle})`,
+    ])
+    .map((source) => ({
+      source,
+      missing: [
+        { type: "header" as const, key: "rsc" },
+        { type: "header" as const, key: "next-router-prefetch" },
+        { type: "header" as const, key: "next-router-state-tree" },
+        { type: "query" as const, key: "_rsc" },
+      ],
+      headers: [{ key: "Cache-Control", value: EDGE_CACHE }],
+    }));
 }
 
 /** Whether an external request asks for a twin path directly (only the proxy may rewrite to it). */
 export function isInternalPath(pathname: string, locales: readonly string[]): boolean {
   const segments = pathname.split("/").filter(Boolean);
   if (segments[0] && locales.includes(segments[0])) segments.shift();
-  return segments[0] === QUERY_SEGMENT || segments[0] === PRODUCT_SEGMENT;
+  // `%5Fp` is the folder name: an encoded underscore must not reach the twin either.
+  let first = segments[0] ?? "";
+  try {
+    first = decodeURIComponent(first);
+  } catch {
+    // Malformed escapes: not a twin path.
+  }
+  return first === QUERY_SEGMENT || first === PRODUCT_SEGMENT;
 }
 
 const NO_QUERY: Promise<Query> = Promise.resolve({});
