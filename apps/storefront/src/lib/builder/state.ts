@@ -1,4 +1,11 @@
-import type { BuildResult, CctvAnswers, Check, Picks, Place } from "@technova/clients/builder";
+import type {
+  BuildResult,
+  CctvAnswers,
+  Check,
+  Picks,
+  Place,
+  Priority,
+} from "@technova/clients/builder";
 import { formatPrice } from "@technova/ui";
 
 // CCTV Package Builder state in the browser (issues 582, 578; docs/package-builder-spec.md §1-2):
@@ -35,6 +42,10 @@ export const DEFAULT_SPOTS: readonly Spot[] = ["main_gate", "front_door", "parki
 export const MAX_CAMERAS = 64;
 /** Days of recording a customer can ask for on the Storage step (default 30, settings). */
 export const TARGET_DAYS: readonly number[] = [15, 30, 60, 90];
+/** Channel sizes a customer can say their own recorder has. */
+export const RECORDER_CHANNELS: readonly number[] = [4, 8, 16, 32];
+/** "What matters most" (P-02), in the order the customer taps them. */
+export const PRIORITIES: readonly Priority[] = ["budget", "quality", "brand_match"];
 /** Most PVC conduit one package may ask for, metres. */
 export const MAX_CONDUIT_M = 1000;
 
@@ -132,6 +143,19 @@ export function parseState(raw: unknown): BuilderState {
   const days = a.target_days;
   if (typeof days === "number" && TARGET_DAYS.includes(days)) answers.target_days = days;
   if (a.analog_cable === "cat6" || a.analog_cable === "coax") answers.analog_cable = a.analog_cable;
+  if (a.has_recorder === true) {
+    answers.has_recorder = true;
+    const ch = a.recorder_channels;
+    if (typeof ch === "number" && RECORDER_CHANNELS.includes(ch)) answers.recorder_channels = ch;
+  }
+  if (a.colour_at_night === true) answers.colour_at_night = true;
+  if (a.audio === true) answers.audio = true;
+  if (Array.isArray(a.priorities)) {
+    const list = [
+      ...new Set(a.priorities.filter((x): x is Priority => PRIORITIES.includes(x as Priority))),
+    ];
+    if (list.length) answers.priorities = list;
+  }
   const inst = (
     a.installation && typeof a.installation === "object" ? a.installation : null
   ) as Record<string, unknown> | null;
@@ -226,4 +250,9 @@ export function applyFix(picks: Picks, fix: NonNullable<Check["fix"]>): Picks {
 export function priceDifference(diff: number, same: string): string {
   if (!diff) return same;
   return `${diff > 0 ? "+" : "−"}${formatPrice(Math.abs(diff))}`;
+}
+
+/** Tap a priority: added at the end (least important so far), or taken out. */
+export function togglePriority(list: readonly Priority[], p: Priority): Priority[] {
+  return list.includes(p) ? list.filter((x) => x !== p) : [...list, p];
 }

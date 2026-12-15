@@ -6,6 +6,7 @@ import type {
   OptionsResult,
   OptionStep,
   Place,
+  QuickQuoteRequest,
 } from "@technova/clients/builder";
 import { unstable_cache } from "next/cache";
 import { backendClientHeaders } from "../backend-headers.ts";
@@ -79,28 +80,13 @@ export async function options(
 export const evaluate = async (req: EvaluateRequest) =>
   evaluateWith(req, await backendClientHeaders());
 
-/**
- * A package for a place and an exact indoor / outdoor split: the engine picks every part, HD
- * analog first, then IP, as its own quick quote does.
- */
-async function quickPackageWith(
-  place: Place,
-  cameras: { indoor: number; outdoor: number },
-  headers: Record<string, string>,
-): Promise<BuildResult | null> {
-  let first: BuildResult | null = null;
-  for (const system of ["analog", "ip"] as const) {
-    const result = await evaluateWith({ answers: { place, cameras, system } }, headers);
-    if (!result) return null;
-    if (result.status === "ok") return result;
-    first ??= result;
-  }
-  return first;
-}
+/** Quick quote (P-00): place, the exact indoor / outdoor split and the customer's wishes. */
+const quickPackageWith = (req: QuickQuoteRequest, headers: Record<string, string>) =>
+  post<BuildResult>("/store/builder/cctv/quick-quote", req, headers);
 
 /** Quick quote for one shopper (their answers, their IP). */
-export const quickPackage = async (place: Place, cameras: { indoor: number; outdoor: number }) =>
-  quickPackageWith(place, cameras, await backendClientHeaders());
+export const quickPackage = async (req: QuickQuoteRequest) =>
+  quickPackageWith(req, await backendClientHeaders());
 
 /**
  * A ready-made package (hub): the same for every viewer, so asked without a viewer's IP and
@@ -109,7 +95,7 @@ export const quickPackage = async (place: Place, cameras: { indoor: number; outd
  */
 export const sharedQuickPackage = unstable_cache(
   (place: Place, cameras: { indoor: number; outdoor: number }) =>
-    quickPackageWith(place, cameras, {}),
+    quickPackageWith({ place, ...cameras }, {}),
   ["builder-ready-package"],
   { revalidate: 60, tags: [tags.builder, tags.listing] },
 );

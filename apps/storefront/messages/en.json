@@ -1518,6 +1518,20 @@
     "addAll": "Add all to cart",
     "surveyFirst": "Book a site survey first",
     "pkgHighlight": "About {days} days of 24/7 recording (estimate)",
-    "addPartial": "Could not add the full package: one of its parts can't be ordered right now. Nothing was added."
+    "addPartial": "Could not add the full package: one of its parts can't be ordered right now. Nothing was added.",
+    "wishes": "Anything the cameras should do?",
+    "wish_colour_at_night": "Colour picture at night",
+    "wish_audio": "Record sound",
+    "wish_has_recorder": "I already have a recorder",
+    "ownChannels": "How many channels does it have?",
+    "notSure": "Not sure",
+    "channelsChip": "{n} channels",
+    "ownRecorderNote": "We leave out the recorder and its hard disk. If you tell us its channels, we check that your cameras fit; recording days depend on your own disk.",
+    "mattersMost": "What matters most?",
+    "mattersMostText": "Tap in order of importance. It only decides between parts that all fit.",
+    "priority_budget": "Lowest price",
+    "priority_quality": "Best picture",
+    "priority_brand_match": "Same brand throughout",
+    "rank": "choice {n}"
   }
 }

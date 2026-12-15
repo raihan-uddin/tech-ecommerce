@@ -28,7 +28,14 @@ import {
   type BuilderState,
 } from "../../lib/builder/state.ts";
 import { AddPackage } from "./AddPackage.tsx";
-import { AccessoriesStep, RecorderStep, ReviewStep, StorageStep } from "./BuilderSteps.tsx";
+import {
+  AccessoriesStep,
+  PrioritiesField,
+  RecorderStep,
+  ReviewStep,
+  StorageStep,
+  WishesField,
+} from "./BuilderSteps.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
 
 const STORAGE_KEY = "tn_builder_cctv";
@@ -368,6 +375,7 @@ export function BuilderShell({
                   </div>
                 ))}
               </div>
+              <WishesField state={state} setAnswers={setAnswers} />
             </fieldset>
           ) : step === "system" ? (
             <fieldset className={card}>
@@ -405,6 +413,7 @@ export function BuilderShell({
                   },
                 )}
               </div>
+              <PrioritiesField state={state} setAnswers={setAnswers} />
             </fieldset>
           ) : step === "review" ? (
             <div className={card}>

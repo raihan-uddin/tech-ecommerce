@@ -8,6 +8,9 @@ import type { ReactNode } from "react";
 import {
   customerChecks,
   MAX_CONDUIT_M,
+  PRIORITIES,
+  RECORDER_CHANNELS,
+  togglePriority,
   STEPS,
   TARGET_DAYS,
   type BuilderState,
@@ -40,17 +43,127 @@ const inPackage = (result: BuildResult | null, role: LineRole) =>
 
 const one = (variant_id: string) => ({ variant_id, quantity: 1 });
 
-/** Step 4 (P-02): the recorder. */
-export function RecorderStep({ state, result, setPick }: StepProps) {
+/** Camera wishes (Cameras step): met from the cameras' own data, or a check says it could not. */
+export function WishesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
   const t = useTranslations("builder");
   return (
-    <OptionList
-      step="recorder"
-      state={state}
-      current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
-      legend={t("recorderQuestion")}
-      onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
-    />
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-body font-semibold text-fg-primary">{t("wishes")}</legend>
+      <div className="flex flex-wrap gap-2">
+        {(["colour_at_night", "audio"] as const).map((k) => {
+          const on = state.answers[k] === true;
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setAnswers({ [k]: on ? undefined : true })}
+              className={chip(on)}
+            >
+              {on ? <IconCheck size={16} /> : null}
+              {t(`wish_${k}`)}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** "What matters most" (P-02): ordered by tap, first = most important; breaks ties only. */
+export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
+  const t = useTranslations("builder");
+  const list = state.answers.priorities ?? [];
+  return (
+    <fieldset className="flex flex-col gap-2" data-testid="priorities">
+      <legend className="mb-1 text-body font-semibold text-fg-primary">{t("mattersMost")}</legend>
+      <p className="text-caption text-fg-secondary">{t("mattersMostText")}</p>
+      <div className="flex flex-wrap gap-2">
+        {PRIORITIES.map((p) => {
+          const at = list.indexOf(p);
+          return (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={at >= 0}
+              onClick={() => {
+                const next = togglePriority(list, p);
+                setAnswers({ priorities: next.length ? next : undefined });
+              }}
+              className={chip(at >= 0)}
+            >
+              {at >= 0 ? (
+                <span
+                  aria-hidden
+                  className="flex size-5 items-center justify-center rounded-full bg-surface-card text-caption text-brand-primary-text"
+                >
+                  {at + 1}
+                </span>
+              ) : null}
+              {t(`priority_${p}`)}
+              {at >= 0 ? <span className="sr-only"> ({t("rank", { n: at + 1 })})</span> : null}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Step 4 (P-02): the recorder, or the customer's own. */
+export function RecorderStep({ state, result, setAnswers, setPick }: StepProps) {
+  const t = useTranslations("builder");
+  const own = state.answers.has_recorder === true;
+  return (
+    <div className="flex flex-col gap-5">
+      <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
+        <input
+          type="checkbox"
+          checked={own}
+          onChange={(e) =>
+            setAnswers(
+              e.target.checked
+                ? { has_recorder: true }
+                : { has_recorder: undefined, recorder_channels: undefined },
+            )
+          }
+          className="size-4 accent-brand-primary"
+        />
+        {t("wish_has_recorder")}
+      </label>
+      {own ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-body font-semibold text-fg-primary">
+            {t("ownChannels")}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {[...RECORDER_CHANNELS, null].map((ch) => {
+              const on = (state.answers.recorder_channels ?? null) === ch;
+              return (
+                <button
+                  key={String(ch)}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setAnswers({ recorder_channels: ch ?? undefined })}
+                  className={chip(on)}
+                >
+                  {ch === null ? t("notSure") : t("channelsChip", { n: formatNumber(ch) })}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-caption text-fg-secondary">{t("ownRecorderNote")}</p>
+        </fieldset>
+      ) : (
+        <OptionList
+          step="recorder"
+          state={state}
+          current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
+          legend={t("recorderQuestion")}
+          onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -93,14 +206,18 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
           ))}
         </div>
       </fieldset>
-      <OptionList
-        step="disk"
-        state={state}
-        current={state.picks.disk?.variant_id ?? inPackage(result, "disk")}
-        legend={t("diskQuestion")}
-        onChoose={(id) => setPick("disk", id ? one(id) : undefined)}
-        disks={result?.storage?.disks ?? []}
-      />
+      {state.answers.has_recorder ? (
+        <p className="text-body text-fg-secondary">{t("ownRecorderNote")}</p>
+      ) : (
+        <OptionList
+          step="disk"
+          state={state}
+          current={state.picks.disk?.variant_id ?? inPackage(result, "disk")}
+          legend={t("diskQuestion")}
+          onChoose={(id) => setPick("disk", id ? one(id) : undefined)}
+          disks={result?.storage?.disks ?? []}
+        />
+      )}
       <p className="text-caption text-fg-secondary">{t("estimateNote")}</p>
     </div>
   );

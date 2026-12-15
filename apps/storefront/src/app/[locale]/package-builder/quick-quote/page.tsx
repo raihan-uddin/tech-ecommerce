@@ -53,7 +53,9 @@ export default async function QuickQuotePage({ params }: Props) {
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
     builderContact(locale),
-    quickPackage("home", counts).catch(() => null),
+    quickPackage({ place: "home", indoor: counts.indoor, outdoor: counts.outdoor }).catch(
+      () => null,
+    ),
   ]);
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter py-5 md:gap-6">

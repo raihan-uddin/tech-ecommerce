@@ -6,6 +6,7 @@ import type {
   OptionsResult,
   OptionStep,
   Place,
+  QuickQuoteRequest,
 } from "@technova/clients/builder";
 import { evaluate, options, quickPackage } from "../builder/server.ts";
 import { readyPackage } from "../builder/packages.ts";
@@ -35,16 +36,39 @@ export interface QuickAnswers {
   place: Place;
   indoor: number;
   outdoor: number;
+  /** Quick quote Q3 (P-00): the customer keeps their recorder (its channels, when known). */
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  colour_at_night?: boolean;
+  audio?: boolean;
 }
 
-/** Quick quote (P-00): the place and how many cameras go indoors and outdoors. */
-export async function quickQuotePackage(req: QuickAnswers): Promise<BuilderAnswer> {
+/** The Quick quote request from the browser's answers, checked field by field; null if odd. */
+function quickRequest(req: QuickAnswers): QuickQuoteRequest | null {
   const indoor = count(req?.indoor);
   const outdoor = count(req?.outdoor);
-  if (!PLACES.has(req?.place) || indoor < 0 || outdoor < 0) return { error: "unavailable" };
+  if (!PLACES.has(req?.place) || indoor < 0 || outdoor < 0) return null;
   const total = indoor + outdoor;
-  if (total < 1 || total > MAX_CAMERAS) return { error: "unavailable" };
-  return answer(() => quickPackage(req.place, { indoor, outdoor }));
+  if (total < 1 || total > MAX_CAMERAS) return null;
+  const channels = req.recorder_channels;
+  return {
+    place: req.place,
+    indoor,
+    outdoor,
+    ...(req.has_recorder === true ? { has_recorder: true } : {}),
+    ...(req.has_recorder === true && Number.isInteger(channels) && channels! > 0 && channels! <= 128
+      ? { recorder_channels: channels }
+      : {}),
+    ...(req.colour_at_night === true ? { colour_at_night: true } : {}),
+    ...(req.audio === true ? { audio: true } : {}),
+  };
+}
+
+/** Quick quote (P-00): the place, how many cameras go indoors and outdoors, and Q3's wishes. */
+export async function quickQuotePackage(req: QuickAnswers): Promise<BuilderAnswer> {
+  const checked = quickRequest(req);
+  if (!checked) return { error: "unavailable" };
+  return answer(() => quickPackage(checked));
 }
 
 /** The full builder (P-02): the answers and picks, checked field by field, then priced. */
@@ -103,7 +127,9 @@ export async function addPackageToCart(
       ? await quickQuotePackage(source.req)
       : source?.kind === "preset"
         ? preset
-          ? await answer(() => quickPackage(preset.answers.place, preset.answers.cameras))
+          ? await answer(() =>
+              quickPackage({ place: preset.answers.place, ...preset.answers.cameras }),
+            )
           : ({ error: "unavailable" } as const)
         : await evaluatePackage(source?.kind === "full" ? source.state : null);
   if (!("result" in got) || got.result.status !== "ok") return { status: "error" };
