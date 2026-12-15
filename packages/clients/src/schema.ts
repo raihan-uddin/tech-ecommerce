@@ -129,6 +129,11 @@ export const clientSchema = z.strictObject({
               /** The Bangla artwork for /bn (and its phone crop); `image` / `imageMobile` when absent. */
               imageBn: bannerImage.optional(),
               imageMobileBn: bannerImage.optional(),
+              /** The banner's target when it is not its category: a page path, like the admin's `link`. */
+              link: z
+                .string()
+                .regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/, "a path on this site, like /delivery")
+                .optional(),
             })
             .refine(...ARTWORK_NEEDS_IMAGE)
             .refine(...SLIDE_ARTWORK_NEEDS_PHONE)
@@ -152,6 +157,11 @@ export const clientSchema = z.strictObject({
               image: bannerImage.optional(),
               artwork: z.boolean().optional(),
               imageBn: bannerImage.optional(),
+              /** The banner's target when it is not its category: a page path, like the admin's `link`. */
+              link: z
+                .string()
+                .regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/, "a path on this site, like /delivery")
+                .optional(),
             })
             .refine(...ARTWORK_NEEDS_IMAGE),
         )
