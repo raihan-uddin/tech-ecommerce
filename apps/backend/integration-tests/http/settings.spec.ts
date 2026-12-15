@@ -101,6 +101,7 @@ medusaIntegrationTestRunner({
             "seo_templates",
             "home_banners",
             "builder",
+            "campaign_pages",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -151,6 +152,8 @@ medusaIntegrationTestRunner({
             seo_templates: await settings.getSetting("seo_templates"),
             // Seeded {}: every banner list comes from client.json (issue 1081).
             home_banners: {},
+            // Seeded with none (issue 244).
+            campaign_pages: { campaigns: [] },
             delivery: {
               inside_dhaka: delivery.insideDhaka,
               outside_dhaka: delivery.outsideDhaka,
@@ -633,6 +636,60 @@ medusaIntegrationTestRunner({
         const defaults = await api.get("/admin/home-banners/defaults", opts(writer.headers));
         expect(defaults.status).toBe(200);
         expect(Array.isArray(defaults.data.heroSlides)).toBe(true);
+      });
+
+      it("campaign_pages (issue 244): Content & SEO saves, handles and photos checked, audited, drafts not public", async () => {
+        const container = getContainer();
+        const seo = await staffUser(container, "content_seo");
+        const writer = await staffUser(container, "writer");
+        await container
+          .resolve(Modules.PRODUCT)
+          .createProductCategories([{ name: "Wi-Fi cameras", handle: "campaign-wifi" }]);
+        await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Campaign camera",
+                handle: "campaign-camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
+              },
+            ],
+          },
+        });
+        const live = {
+          slug: "eid-2027",
+          enabled: true,
+          title: { en: "Secure your home before Eid", bn: "ঈদের আগে বাড়ি সুরক্ষিত করুন" },
+          startsAt: "2027-02-17T00:00:00+06:00",
+          endsAt: "2027-03-07T00:00:00+06:00",
+          category: "campaign-wifi",
+          products: ["campaign-camera"],
+        };
+        const draft = { ...live, slug: "draft", enabled: false, products: [] };
+        const value = { campaigns: [live, draft] };
+        expect((await getSetting("campaign_pages", writer.headers)).status).toBe(200);
+        expect((await postSetting("campaign_pages", value, writer.headers)).status).toBe(403);
+        expect((await postSetting("campaign_pages", value, seo.headers)).status).toBe(200);
+        expect(await settings.getSetting("campaign_pages")).toEqual(value);
+        // A mistyped handle or a foreign photo is refused with the field it is in.
+        for (const [bad, field] of [
+          [{ ...live, category: "no-such-category" }, "campaigns.0.category"],
+          [{ ...live, products: ["no-such-product"] }, "campaigns.0.products.0"],
+          [{ ...live, image: "https://images.example.org/hero.webp" }, "campaigns.0.image"],
+        ] as const) {
+          const refused = await postSetting("campaign_pages", { campaigns: [bad] }, seo.headers);
+          expect(refused.status).toBe(400);
+          expect(JSON.stringify(refused.data)).toContain(field);
+        }
+        expect(await settings.getSetting("campaign_pages")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.campaign_pages.update" });
+        expect(entry).toMatchObject({ actor_user_id: seo.user.id });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.campaign_pages).toEqual({ campaigns: [live] });
       });
 
       it("builder rules (issue 566): seeded with the starting values; Owner and Developer save, others read or not; accessories checked; audited; not public", async () => {

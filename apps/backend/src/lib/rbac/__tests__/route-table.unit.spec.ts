@@ -355,6 +355,13 @@ describe("menu links hidden per role", () => {
     for (const open of ["/orders", "/products", "/customers"]) expect(hidden).not.toContain(open);
   });
 
+  it("Campaign pages (issue 244): Content & SEO see the link; a role without content.view does not", async () => {
+    expect(await hiddenMenu(role("content_seo"), scope)).not.toContain("/campaign-pages");
+    expect(
+      await hiddenMenu({ role: "sales_showroom", permissions: [], disabled: false }, scope),
+    ).toContain("/campaign-pages");
+  });
+
   it("every default role's Settings link leads to a page that role can open", async () => {
     const landings: Record<string, string> = {};
     for (const id of Object.keys(MATRIX.roles)) {

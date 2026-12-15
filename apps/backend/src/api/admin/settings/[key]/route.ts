@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
 import { builderVariantProblem } from "../../../../lib/builder-settings";
+import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem } from "../../../../lib/home-banners";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
@@ -23,6 +24,7 @@ const STOREFRONT_KEYS = new Set([
   "robots",
   "seo_templates",
   "home_banners",
+  "campaign_pages",
 ]);
 
 function settingKey(req: MedusaRequest): string {
@@ -49,6 +51,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * `theme` (issue 353) needs `theme.edit` + `theme.publish` and is live on the shop at once.
  * `home_banners` (issue 1081): uploaded photos must be on the media host, images, ≤ 2 MB.
  * `builder` (issue 566): the Builder rules; every accessory must be an existing product variant.
+ * `campaign_pages` (issue 244): photos as home banners; categories and products must exist.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
   const key = settingKey(req);
@@ -64,6 +67,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   }
   if (key === "home_banners") {
     const problem = await bannerImageProblem(check.value, process.env.S3_FILE_URL);
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
+  }
+  if (key === "campaign_pages") {
+    const problem = await campaignPagesProblem(req.scope, check.value, process.env.S3_FILE_URL);
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });
       return;
