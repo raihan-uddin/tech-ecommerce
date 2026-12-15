@@ -120,12 +120,12 @@ for (const c of [
     const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
     const json = blocks.map((text) => JSON.parse(text) as { [key: string]: unknown });
     const store = json.find((block) => block["@type"] === "ElectronicsStore");
-    // The same record as the contact page (one builder): English name and address.
+    // The same record as the contact page (one builder): the shop name, and the address the page shows (issue 1278).
     expect(store).toMatchObject({
       name: "Sample Store",
       telephone: "01700-000000",
       url: expect.stringMatching(new RegExp(`${c.prefix}/stores/dhaka$`)),
-      address: { streetAddress: "Shop 1, 1st floor, Sample Tower, Dhaka", addressCountry: "BD" },
+      address: { streetAddress: c.address, addressCountry: "BD" },
     });
     expect(store).not.toHaveProperty("aggregateRating");
     expect(JSON.stringify(store)).not.toMatch(/review/i);
