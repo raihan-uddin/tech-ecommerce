@@ -41,7 +41,8 @@ const p = (state: object) => Buffer.from(JSON.stringify(state)).toString("base64
 async function noForbiddenText(page: Page) {
   const text = await page.locator("main").innerText();
   expect(text).not.toMatch(/STAFF ONLY|margin/i);
-  expect(text).not.toMatch(/7[- ]day|7 দিন|valid for/i);
+  // The quote is never promised for a period (owner, 15 Dec): no "valid 7 days" or similar.
+  expect(text).not.toMatch(/\bvalid\b|validity|7-day quote|মেয়াদ/i);
 }
 
 test.afterAll(async ({ request }) => {
@@ -78,6 +79,10 @@ test.describe("on", () => {
       );
     }
     await expect(page.getByTestId("package-factory")).toBeVisible();
+    // Ready-made packages (issue 563): the engine's recording estimate as the highlight.
+    await expect(page.getByTestId("package-home").getByTestId("package-highlight")).toContainText(
+      "days of 24/7 recording (estimate)",
+    );
     await expect(page.getByTestId("quote-note")).toContainText(
       "confirmed when you place the order",
     );
@@ -166,6 +171,77 @@ test.describe("on", () => {
     await expect(side).not.toContainText(/within \d|hours|24 ?h/i);
   });
 
+  test("steps 4-6: choices from the API, disabled with a reason, priced again", async ({
+    page,
+  }) => {
+    const state = {
+      answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } },
+      picks: {},
+      step: 4,
+    };
+    await page.goto(`/package-builder/cctv?p=${p(state)}`);
+    const side = page.locator("aside").getByTestId("package-summary");
+    const recorders = page.getByTestId("options-recorder");
+    // Too small and out of stock: listed, disabled, with the API's reason.
+    await expect(recorders.locator('[data-option="variant_31"]')).toContainText(
+      "8 channels: you have 10 cameras",
+    );
+    await expect(recorders.getByRole("radio", { name: /NVR4131/ })).toBeDisabled();
+    await expect(recorders.locator('[data-option="variant_32"]')).toContainText("Out of stock");
+    await expect(recorders.getByRole("radio", { name: /NVR4130/ })).toBeChecked();
+    await expect(recorders.locator('[data-option="variant_30"]')).toContainText("In your package");
+
+    // Storage: recording mode and a bigger disk, with its estimate.
+    await page.getByRole("button", { name: /Next: Storage/ }).click();
+    const disks = page.getByTestId("options-disk");
+    await expect(disks.locator('[data-option="variant_11"]')).toContainText(/^.*\+৳/);
+    const before = await side.getByTestId("package-total").innerText();
+    await disks.getByRole("radio", { name: /2 TB/ }).check();
+    await expect(side.getByTestId("package-total")).not.toHaveText(before);
+    await expect(disks.getByRole("radio", { name: /2 TB/ })).toBeChecked();
+    await page.getByRole("button", { name: "On motion only" }).click();
+    await expect(page.getByRole("button", { name: "On motion only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(disks.locator('[data-option="variant_11"]')).toContainText("(estimate)");
+
+    // Accessories: no PoE switch, delivery only.
+    await page.getByRole("button", { name: /Next: Accessories/ }).click();
+    const poe = page.getByTestId("options-poe_switch");
+    await poe.getByRole("radio", { name: /None/ }).check();
+    await expect(poe.getByRole("radio", { name: /None/ })).toBeChecked();
+    await page.getByRole("button", { name: "Delivery only, I'll install" }).click();
+    await expect(side).toContainText("Delivery only: you install");
+
+    // Review (issue 595): grouped, checks summary, totals match; Change keeps the answers.
+    await page.getByRole("button", { name: /Next: Review/ }).click();
+    const review = page.getByTestId("review");
+    await expect(review.getByTestId("review-checks")).toContainText("All checks passed");
+    for (const g of ["cameras", "recording", "service"]) {
+      await expect(review.locator(`[data-group="${g}"]`)).toBeVisible();
+    }
+    await expect(review.locator('[data-group="cabling"]')).toHaveCount(0);
+    await expect(review.getByTestId("review-total")).toHaveText(
+      await side.getByTestId("package-total").innerText(),
+    );
+    await expect(review).toContainText("Calculated at checkout");
+    await review.getByRole("button", { name: "Change Recording" }).click();
+    await expect(page.getByRole("button", { name: "Recorder", exact: true })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await page.getByRole("button", { name: /Next: Storage/ }).click();
+    await expect(
+      page.getByTestId("options-disk").getByRole("radio", { name: /2 TB/ }),
+    ).toBeChecked();
+    await expect(page.getByRole("button", { name: "On motion only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await noForbiddenText(page);
+  });
+
   test("বাংলা Quick quote at 360 px: Bangla, no sideways scroll, package sheet", async ({
     page,
   }) => {
@@ -190,7 +266,11 @@ test.describe("on", () => {
   });
 
   test("no axe violations, EN and বাংলা", async ({ page }) => {
-    for (const path of [...PAGES, ...PAGES.map((x) => `/bn${x}`)]) {
+    const steps = [4, 5, 6, 7].map(
+      (step) =>
+        `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } }, picks: {}, step })}`,
+    );
+    for (const path of [...PAGES, ...PAGES.map((x) => `/bn${x}`), ...steps]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByTestId("quote-note").first()).toBeVisible();

@@ -9,9 +9,11 @@ import {
   DEFAULT_STATE,
   encodeState,
   parseState,
+  priceDifference,
   seenPrices,
   spotCounts,
 } from "../src/lib/builder/state.ts";
+import { packageHref, placeTileTarget, readyPackage } from "../src/lib/builder/packages.ts";
 import { builderUrls } from "../src/lib/sitemap.ts";
 
 const msg = (en: string) => ({ en, bn: "" });
@@ -111,5 +113,78 @@ describe("builderUrls (sitemap)", () => {
       "https://shop.test/package-builder",
       "https://shop.test/bn/package-builder",
     ]);
+  });
+});
+
+describe("builder steps 4-7 and ready-made packages", () => {
+  it("keeps recording, days, cable and installation answers; drops odd ones", () => {
+    const ok = parseState({
+      answers: {
+        place: "office",
+        cameras: { indoor: 4, outdoor: 4 },
+        recording: "motion",
+        target_days: 60,
+        analog_cable: "coax",
+        installation: {
+          choice: "install",
+          outside_dhaka: true,
+          cameras_above_15ft: 2,
+          conduit_m: 40,
+        },
+      },
+    });
+    expect(ok.answers).toMatchObject({
+      recording: "motion",
+      target_days: 60,
+      analog_cable: "coax",
+      installation: {
+        choice: "install",
+        outside_dhaka: true,
+        cameras_above_15ft: 2,
+        conduit_m: 40,
+      },
+    });
+    const odd = parseState({
+      answers: {
+        place: "home",
+        cameras: { indoor: 1, outdoor: 1 },
+        target_days: 7,
+        analog_cable: "fibre",
+        installation: { choice: "drone", conduit_m: 99999 },
+      },
+    });
+    expect(odd.answers).toEqual({ place: "home", cameras: { indoor: 1, outdoor: 1 } });
+    expect(
+      parseState({
+        answers: {
+          place: "home",
+          cameras: { indoor: 1, outdoor: 1 },
+          installation: { choice: "self", cameras_above_15ft: -1, conduit_m: 2.5 },
+        },
+      }).answers.installation,
+    ).toEqual({ choice: "self" });
+  });
+
+  it("shows the API's price difference with its sign", () => {
+    expect(priceDifference(0, "Same price")).toBe("Same price");
+    expect(priceDifference(1200, "")).toMatch(/^\+৳\s?1,200$/);
+    expect(priceDifference(-300, "")).toMatch(/^−৳\s?300$/);
+  });
+
+  it("knows its presets and the hub card of each", () => {
+    expect(readyPackage("shop")?.answers.cameras).toEqual({ indoor: 3, outdoor: 1 });
+    expect(readyPackage("factory")).toBeNull();
+    expect(readyPackage("../x")).toBeNull();
+    expect(packageHref("office")).toBe("/package-builder#package-office");
+  });
+
+  it("home place tiles open their package only while the builder is on", () => {
+    expect(placeTileTarget({ package: "home" }, "/cctv-camera", true)).toBe(
+      "/package-builder#package-home",
+    );
+    expect(placeTileTarget({ package: "home" }, "/cctv-camera", false)).toBe("/cctv-camera");
+    expect(placeTileTarget({}, "/cctv-camera", true)).toBe("/cctv-camera");
+    expect(placeTileTarget({ package: "shop" }, null, false)).toBeNull();
+    expect(placeTileTarget({ package: "shop" }, null, true)).toBe("/package-builder#package-shop");
   });
 });
