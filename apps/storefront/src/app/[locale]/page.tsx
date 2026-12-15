@@ -1,4 +1,4 @@
-import { ButtonLink, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
+import { ButtonLink, formatNumber, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
 import type { Metadata } from "next";
 import type { GaList } from "../../lib/analytics.ts";
 import type { Locale } from "next-intl";
@@ -566,6 +566,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     starting: (price: string) => t("heroStarting", { price }),
     from: (price: string, note?: string) =>
       note ? t("heroFromNote", { price, note }) : t("heroFrom", { price }),
+    carousel: {
+      pause: t("heroPause"),
+      play: t("heroPlay"),
+      choose: t("heroChoose"),
+      goTo: (n: number, total: number) =>
+        t("heroSlideOf", { n: formatNumber(n), total: formatNumber(total) }),
+    },
   };
   // The hero version the shop published (Admin → Theme & layout, issue 138). Each one is imported
   // only when chosen, so the client code of the others (hero A's slide tabs) is not sent.
