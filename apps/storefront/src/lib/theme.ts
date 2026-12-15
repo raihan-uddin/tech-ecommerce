@@ -17,7 +17,7 @@ export interface SiteTheme {
   /** Home hero version (issue 138); hero A unless the shop published B or C. */
   hero: HeroVariant;
   /** Feature flags (registry: `FEATURE_FLAGS` in @technova/clients). */
-  flags: ThemeSettings["flags"];
+  flags: Required<ThemeSettings["flags"]>;
 }
 
 /**
@@ -27,7 +27,11 @@ export interface SiteTheme {
 export function siteTheme(
   saved: unknown,
   palettes: Record<string, string> = PALETTES,
-  defaults = { palette: site.theme, installation: site.features.installation },
+  defaults = {
+    palette: site.theme,
+    installation: site.features.installation,
+    packageBuilder: site.features.packageBuilder,
+  },
 ): SiteTheme {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<ThemeSettings>;
   const palette =
@@ -43,6 +47,7 @@ export function siteTheme(
     flags: {
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),
+      package_builder: flag(s.flags?.package_builder, defaults.packageBuilder),
     },
   };
 }

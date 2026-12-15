@@ -10,6 +10,13 @@ export type Palette = { id: string; label: string; figmaMode: string };
 export type ThemeOptions = { palettes: Palette[]; defaults: ThemeSettings };
 
 export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; help: Text }> = {
+  package_builder: {
+    label: { en: "Package Builder", bn: "প্যাকেজ বিল্ডার" },
+    help: {
+      en: "Shows the CCTV Package Builder, its menu links and its prices. Switch on once the builder rules and product data are ready.",
+      bn: "সিসিটিভি প্যাকেজ বিল্ডার, এর মেনু লিংক ও দাম দেখায়। বিল্ডারের নিয়ম ও পণ্যের তথ্য তৈরি হলে চালু করুন।",
+    },
+  },
   installation: {
     label: { en: "Installation service", bn: "ইনস্টলেশন সার্ভিস" },
     help: {

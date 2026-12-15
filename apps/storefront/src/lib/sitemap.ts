@@ -124,6 +124,14 @@ export function dealsUrls(origin: string, locales: readonly Locale[], live: bool
 }
 
 /**
+ * The package builder hub (issue 575), in every locale, only while the builder is switched on:
+ * off, the page is a 404. Its tool pages (quick quote, the builder itself) are noindex.
+ */
+export function builderUrls(origin: string, locales: readonly Locale[], on: boolean): SitemapUrl[] {
+  return on ? inEveryLocale(routes.builder, origin, locales) : [];
+}
+
+/**
  * Every category and sub-category that has products (`withProducts`: its id is in the set), in
  * every locale (/bn category pages are indexable). An empty category page is noindex, so it is
  * left out (issue 798).

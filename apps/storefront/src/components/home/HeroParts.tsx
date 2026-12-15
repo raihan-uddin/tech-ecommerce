@@ -59,6 +59,13 @@ export interface HeroLabels {
   /** "Starting {price}" (desktop) and "From {price} {note}" (phone), price already formatted. */
   starting: (price: string) => string;
   from: (price: string, note?: string) => string;
+  /** The artwork carousel's Pause / Play and "Slide n of N" labels. */
+  carousel?: {
+    pause: string;
+    play: string;
+    choose: string;
+    goTo: (n: number, total: number) => string;
+  };
 }
 
 export const focus =

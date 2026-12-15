@@ -15,8 +15,10 @@ import type { RedirectRules } from "../../../lib/redirects.ts";
 import { MedusaUnavailableError } from "../../../lib/data/store.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { showroomFromSettings } from "../../../lib/showrooms.ts";
+import { builderOn } from "../../../lib/builder/server.ts";
 import {
   brandUrls,
+  builderUrls,
   categoryUrls,
   comparisonUrls,
   dealsUrls,
@@ -58,15 +60,18 @@ async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
   );
   // The deals page is listed only while a flash deal is live (issue 1073).
   // "X vs Y" pages (issue 194): only those whose two products are indexable.
-  const [deal, comparisons, products] = await Promise.all([
+  // The package builder hub only while the builder is on (issue 575).
+  const [deal, comparisons, products, builder] = await Promise.all([
     getFlashDeal(),
     getComparisons(),
     listProductsForSitemap(),
+    builderOn(),
   ]);
   return [
     ...pageUrls(origin, locales, content),
     ...storeUrls(slugs, origin, locales),
     ...dealsUrls(origin, locales, deal !== null),
+    ...builderUrls(origin, locales, builder),
     ...comparisonUrls(comparisons, products, origin, locales),
   ];
 }
