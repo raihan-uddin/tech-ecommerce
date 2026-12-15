@@ -186,7 +186,9 @@ export type CheckId =
   | "storage_days"
   | "installation"
   | "outside_dhaka"
-  | "missing_part";
+  | "missing_part"
+  /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
+  | "margin";
 
 /** A part the engine replaced, and why. */
 export interface Swap {
@@ -257,8 +259,11 @@ export interface BuildResult {
   totals: Totals;
   /** When `incomplete`: what the customer can do instead (S-06). */
   actions: ("request_product" | "ask_engineer" | "site_survey")[];
-  /** Quote validity (owner 15 Dec: 7 days, subject to stock); ISO time the prices were read. */
-  quote: { valid_days: number; priced_at: string };
+  /**
+   * When the prices were read (ISO). Not a price promise (owner, 15 Dec 2026): the quote says
+   * "Prices and stock are confirmed when you place the order"; cart and checkout use live prices.
+   */
+  quote: { priced_at: string };
 }
 
 /** One choosable product on a step; out-of-stock or incompatible ones are listed but disabled. */

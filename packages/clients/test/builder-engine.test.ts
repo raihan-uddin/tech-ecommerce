@@ -150,6 +150,7 @@ const SETTINGS: BuilderSettings = {
 const ctx = (over: Partial<EngineContext> = {}): EngineContext => ({
   settings: SETTINGS,
   installs: true,
+  min_margin_pct: 8,
   now: "2026-12-15T10:00:00.000Z",
   ...over,
 });
@@ -508,6 +509,27 @@ describe("installation (spec §7.1, plan decision 1)", () => {
     const r = evaluate({ answers: home(4) }, pricey, ctx());
     expect(r.installation).toMatchObject({ mode: "survey", amount: null });
     expect(r.actions).toEqual(["site_survey"]);
+  });
+});
+
+describe("margin guard (#560)", () => {
+  const withCost = (variant: string, cost: number) =>
+    CATALOGUE.map((p) => (p.variant_id === variant ? { ...p, cost } : p));
+
+  it("a package priced below cost + the minimum margin is blocked, with an engineer offered", () => {
+    // The XVR sells at ৳3,300; a cost of ৳3,200 + 8% = ৳3,456 is more than that.
+    const r = evaluate({ answers: home(4) }, withCost("var_xvr1b04", 3200), ctx());
+    expect(check(r, "margin")!.level).toBe("block");
+    expect(r.status).toBe("blocked");
+    expect(r.actions).toEqual(["ask_engineer"]);
+    expect(JSON.stringify(r)).not.toContain("3200");
+  });
+
+  it("enough margin, or no cost known: no margin check", () => {
+    expect(
+      check(evaluate({ answers: home(4) }, withCost("var_xvr1b04", 2000), ctx()), "margin"),
+    ).toBeUndefined();
+    expect(check(evaluate({ answers: home(4) }, CATALOGUE, ctx()), "margin")).toBeUndefined();
   });
 });
 

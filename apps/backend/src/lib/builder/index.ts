@@ -12,6 +12,8 @@ import type { EngineContext, Part } from "@technova/clients/builder-engine" with
   "resolution-mode": "import",
 };
 import { ATTRIBUTE_MODULE } from "../../modules/attribute";
+import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
+import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 import type AttributeModuleService from "../../modules/attribute/service";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import { loadClient } from "../client";
@@ -152,13 +154,19 @@ export async function builderCatalogue(
     context: { variants: { calculated_price: QueryContext(pricing) } },
   });
   const published = (data as Row[]).filter((p) => p.status === "published");
-  const [available, min] = await Promise.all([
+  const variantIds = published.flatMap((p) => (p.variants ?? []).map((v) => v.id));
+  const [available, min, costs] = await Promise.all([
     variantAvailability(
       container,
       published.map((p) => p.id),
     ),
     inStockMin(container),
+    // Cost stays on the server: the engine uses it for the margin guard only (#560).
+    container
+      .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+      .listVariantCosts({ variant_id: variantIds }, { take: null }),
   ]);
+  const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
   return published.flatMap((p) => {
     const attributes: Part["attributes"] = {};
     for (const v of p.attribute_values ?? []) {
@@ -184,6 +192,7 @@ export async function builderCatalogue(
         stock: qty === null ? "in" : stockOf(qty, min).stock_state,
         available: qty,
         attributes,
+        cost: costOf.get(v.id) ?? null,
       };
     });
   });
@@ -191,8 +200,21 @@ export async function builderCatalogue(
 
 /** Everything the engine needs for one request. */
 export async function engineInput(container: MedusaContainer) {
-  const [settings, { installs }] = await Promise.all([builderSettings(container), builderFlags()]);
+  const [settings, { installs }, pricing] = await Promise.all([
+    builderSettings(container),
+    builderFlags(),
+    container
+      .resolve<{ getSetting(key: string): Promise<{ min_margin_pct?: number } | null> }>(
+        SHOP_SETTINGS_MODULE,
+      )
+      .getSetting("pricing"),
+  ]);
   const catalogue = await builderCatalogue(container, settings);
-  const ctx: EngineContext = { settings, installs, now: new Date().toISOString() };
+  const ctx: EngineContext = {
+    settings,
+    installs,
+    min_margin_pct: pricing?.min_margin_pct ?? 0,
+    now: new Date().toISOString(),
+  };
   return { catalogue, ctx };
 }

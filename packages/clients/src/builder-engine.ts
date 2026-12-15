@@ -49,12 +49,16 @@ export interface Part {
   available: number | null;
   /** Builder attributes by key (`signal`, `channels`, `storage_tb` …). */
   attributes: Record<string, string | number | boolean | string[] | undefined>;
+  /** Cost price, whole taka (server only: never in an answer); null/absent = unknown. */
+  cost?: number | null;
 }
 
 export interface EngineContext {
   settings: BuilderSettings;
   /** `features.installation`: the shop installs. */
   installs: boolean;
+  /** `pricing.min_margin_pct`: the least margin a package may have over cost (0 = at cost). */
+  min_margin_pct: number;
   /** When prices were read (ISO). */
   now: string;
 }
@@ -1009,6 +1013,33 @@ function placeInstallation(s: State, a: Resolved, cameraCount: number): Installa
   return { mode: "band", amount, extras, quoted_separately: quoted };
 }
 
+/**
+ * Margin guard (#560): the lines whose cost is known must sell for at least cost + the shop's
+ * minimum margin. Lines without a cost are left out (a shop may have none yet). The message never
+ * shows a cost: the customer is offered an engineer instead.
+ */
+function marginGuard(s: State) {
+  let cost = 0;
+  let price = 0;
+  for (const l of s.lines) {
+    const c = s.byVariant.get(l.variant_id)?.cost;
+    if (typeof c !== "number" || c <= 0) continue;
+    cost += c * l.quantity;
+    price += l.total;
+  }
+  if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
+    check(
+      s,
+      "margin",
+      "block",
+      t(
+        "This package cannot be priced online: ask an engineer for a quote.",
+        "এই প্যাকেজের দাম অনলাইনে দেওয়া যাচ্ছে না: কোটেশনের জন্য একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+      ),
+    );
+  }
+}
+
 /** Build or check a CCTV package. */
 export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineContext): BuildResult {
   const a = resolveAnswers(req.answers, ctx.settings, ctx.installs);
@@ -1044,6 +1075,7 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     a.system = kinds.size > 1 ? "hybrid" : kinds.has("ip") ? "ip" : "analog";
   }
   const installation = placeInstallation(s, a, count);
+  marginGuard(s);
   const items = s.lines.reduce((n, l) => n + l.total, 0);
   const blocked = s.checks.some((c) => c.level === "block");
   return {
@@ -1063,10 +1095,12 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     },
     actions: s.missing
       ? ["request_product", "ask_engineer"]
-      : installation.mode === "survey"
-        ? ["site_survey"]
-        : [],
-    quote: { valid_days: 7, priced_at: ctx.now },
+      : s.checks.some((c) => c.id === "margin")
+        ? ["ask_engineer"]
+        : installation.mode === "survey"
+          ? ["site_survey"]
+          : [],
+    quote: { priced_at: ctx.now },
   };
 }
 
