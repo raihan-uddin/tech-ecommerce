@@ -107,7 +107,16 @@
     "hotDealsText": "ফ্ল্যাশ ডিলের দাম, ডিল চলা পর্যন্ত",
     "emptyTitle": "এখন কোনো অফার নেই",
     "emptyText": "এই মুহূর্তে কোনো ক্যাম্পেইন বা ফ্ল্যাশ ডিল চলছে না। নতুন অফার শুরু হলে এখানে দেখা যাবে।",
-    "emptyCta": "শপ ঘুরে দেখুন"
+    "emptyCta": "শপ ঘুরে দেখুন",
+    "couponsTitle": "কুপন কোড",
+    "couponOffAmount": "{amount} ছাড়",
+    "couponOffPercent": "{n}% ছাড়",
+    "couponSelected": "নির্বাচিত পণ্যে {off}",
+    "couponMinimum": "{amount} বা তার বেশি অর্ডারে",
+    "copy": "কপি",
+    "copyLabel": "কোড {code} কপি করুন",
+    "copied": "কোড {code} কপি হয়েছে। কার্টে কোডটি লিখুন।",
+    "copyFailed": "কপি করা যায়নি। কোডটি হলো {code}।"
   },
   "campaign": {
     "metaDescription": "{title}: {store}-এর পণ্য, আজকের দামে।",
@@ -184,7 +193,8 @@
     "compareCountMany": "তুলনা, {n}টি পণ্য",
     "suggestBrands": "ব্র্যান্ড",
     "suggestPopular": "জনপ্রিয় ক্যাটাগরি",
-    "suggestPerMetre": "/ মিটার"
+    "suggestPerMetre": "/ মিটার",
+    "offersDeals": "অফার ও ডিল"
   },
   "footer": {
     "customerCare": "গ্রাহক সেবা",

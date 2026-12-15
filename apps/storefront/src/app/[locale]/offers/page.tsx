@@ -18,38 +18,47 @@ import { href } from "../../../lib/catalog/categories.ts";
 import { formatDealEnd } from "../../../lib/catalog/flash-deal.ts";
 import { getCampaigns } from "../../../lib/data/campaigns.ts";
 import { getFlashDeal } from "../../../lib/data/flash-deal.ts";
+import { getCoupons } from "../../../lib/data/offers.ts";
+import { couponDescription } from "../../../lib/catalog/coupons.ts";
+import { CopyCode } from "../../../components/offers/CopyCode.tsx";
+import { cache } from "react";
 import { routes } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
 // Offers hub /offers (issue 243; F-08 252:43475, no phone frame: one column). Only what is
-// running now: the live campaigns (admin → Campaign pages) and the live flash deal (issue 1073).
-// The first to end is the banner with its countdown; the cards can be filtered by type when
-// there is more than one type; the flash deal's first products are "Today's Hot Deals".
-// Nothing running: an empty state, noindex, and out of the sitemap.
+// running now: the live campaigns (admin → Campaign pages), the live flash deal (issue 1073) and
+// the public coupon codes (Medusa promotions with a code; owner, 15 Dec). The first campaign or
+// deal to end is the banner with its countdown; the cards can be filtered by type when there is
+// more than one type; then the coupon codes with Copy (no coupon, no block); the flash deal's
+// first products are "Today's Hot Deals". Nothing running: an empty state, noindex, and out of
+// the sitemap.
 //
 // Left out as unbacked (owner rule: true offers only): Figma's bank, bundle, exchange, student
-// and corporate offer types and the coupon codes block (the shop has no public coupon list).
-// They come back when the shop really has them.
+// and corporate offer types. They come back when the shop really has them.
 
 type Props = PageProps<"/[locale]/offers">;
 
 const HOT_DEALS = 5;
 
-async function load() {
+const load = cache(async () => {
   const now = Date.now();
-  const [campaigns, deal] = await Promise.all([getCampaigns(), getFlashDeal(new Date(now))]);
-  return { live: liveCampaigns(campaigns, now), deal };
-}
+  const [campaigns, deal, coupons] = await Promise.all([
+    getCampaigns(),
+    getFlashDeal(new Date(now)),
+    getCoupons(now),
+  ]);
+  const live = liveCampaigns(campaigns, now);
+  return { live, deal, coupons, any: live.length > 0 || deal !== null || coupons.length > 0 };
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = (await params).locale as Locale;
-  const [t, { live, deal }] = await Promise.all([
+  const [t, { any }] = await Promise.all([
     getTranslations({ locale, namespace: "offers" }),
     load(),
   ]);
-  const any = live.length > 0 || deal !== null;
   const title = t("metaTitle");
   const description = t("metaDescription", { store: site.name });
   const origin = siteUrl();
@@ -82,15 +91,16 @@ function jsonLd(data: unknown) {
 export default async function OffersPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const [t, tHome, tCommon, tCategory, tProduct, messages, { live, deal }] = await Promise.all([
-    getTranslations({ locale, namespace: "offers" }),
-    getTranslations({ locale, namespace: "home" }),
-    getTranslations({ locale, namespace: "common" }),
-    getTranslations({ locale, namespace: "category" }),
-    getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
-    load(),
-  ]);
+  const [t, tHome, tCommon, tCategory, tProduct, messages, { live, deal, coupons, any }] =
+    await Promise.all([
+      getTranslations({ locale, namespace: "offers" }),
+      getTranslations({ locale, namespace: "home" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "category" }),
+      getTranslations({ locale, namespace: "product" }),
+      getMessages({ locale }),
+      load(),
+    ]);
   const origin = siteUrl();
   const crumbs = [
     { name: tCommon("home"), path: "/" },
@@ -164,7 +174,7 @@ export default async function OffersPage({ params }: Props) {
         items={[{ label: tCommon("home"), href: href("/", locale) }, { label: t("title") }]}
       />
       <h1 className="text-h2 text-fg-primary">{t("title")}</h1>
-      {!banner ? (
+      {!any ? (
         <div data-testid="offers-empty" className="flex flex-col items-start gap-4">
           <h2 className="text-h3 text-fg-primary">{t("emptyTitle")}</h2>
           <p className="text-body-lg text-fg-secondary">{t("emptyText")}</p>
@@ -174,36 +184,38 @@ export default async function OffersPage({ params }: Props) {
         </div>
       ) : (
         <>
-          <section
-            data-testid="offers-banner"
-            aria-labelledby="offers-banner-title"
-            className="relative flex flex-col gap-4 rounded-2xl bg-linear-to-r/srgb from-promo-orange-from to-promo-orange-to p-5 text-fg-inverse md:flex-row md:items-center md:justify-between md:p-7"
-          >
-            <div className="flex min-w-0 flex-col gap-2">
-              <p className="text-caption font-semibold uppercase">{banner.eyebrow}</p>
-              <h2 id="offers-banner-title" className="text-h2 md:text-h1">
-                <a
-                  href={banner.href}
-                  className="rounded-xs outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring"
-                >
-                  {banner.title}
-                </a>
-              </h2>
-              {banner.text ? <p className="line-clamp-2 text-body">{banner.text}</p> : null}
-            </div>
-            <div className="flex shrink-0 flex-col gap-2 md:items-center">
-              <p className="text-body-sm font-medium">
-                {t("endsIn")}
-                <span className="sr-only">
-                  {" "}
-                  <time dateTime={banner.endsAt}>{formatDealEnd(banner.endsAt, locale)}</time>
-                </span>
-              </p>
-              <FlashDealGate endsAt={banner.endsAt}>
-                <CampaignCountdown endsAt={banner.endsAt} labels={labels} tone="banner" />
-              </FlashDealGate>
-            </div>
-          </section>
+          {banner ? (
+            <section
+              data-testid="offers-banner"
+              aria-labelledby="offers-banner-title"
+              className="relative flex flex-col gap-4 rounded-2xl bg-linear-to-r/srgb from-promo-orange-from to-promo-orange-to p-5 text-fg-inverse md:flex-row md:items-center md:justify-between md:p-7"
+            >
+              <div className="flex min-w-0 flex-col gap-2">
+                <p className="text-caption font-semibold uppercase">{banner.eyebrow}</p>
+                <h2 id="offers-banner-title" className="text-h2 md:text-h1">
+                  <a
+                    href={banner.href}
+                    className="rounded-xs outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring"
+                  >
+                    {banner.title}
+                  </a>
+                </h2>
+                {banner.text ? <p className="line-clamp-2 text-body">{banner.text}</p> : null}
+              </div>
+              <div className="flex shrink-0 flex-col gap-2 md:items-center">
+                <p className="text-body-sm font-medium">
+                  {t("endsIn")}
+                  <span className="sr-only">
+                    {" "}
+                    <time dateTime={banner.endsAt}>{formatDealEnd(banner.endsAt, locale)}</time>
+                  </span>
+                </p>
+                <FlashDealGate endsAt={banner.endsAt}>
+                  <CampaignCountdown endsAt={banner.endsAt} labels={labels} tone="banner" />
+                </FlashDealGate>
+              </div>
+            </section>
+          ) : null}
           {flashOffer && campaignOffers.length ? (
             <Tabs
               variant="pill"
@@ -219,9 +231,52 @@ export default async function OffersPage({ params }: Props) {
                 { id: "campaigns", label: t("tabCampaigns"), panel: grid(campaignOffers) },
               ]}
             />
-          ) : (
+          ) : offers.length ? (
             grid(offers)
-          )}
+          ) : null}
+          {coupons.length ? (
+            <section
+              data-testid="offers-coupons"
+              aria-labelledby="offers-coupons"
+              className="flex flex-col gap-4 rounded-2xl border border-line-default bg-surface-card p-4 md:p-6"
+            >
+              <h2 id="offers-coupons" className="text-h2 text-fg-primary">
+                {t("couponsTitle")}
+              </h2>
+              <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {coupons.map((c) => (
+                  <li
+                    key={c.code}
+                    data-testid="coupon-card"
+                    className="flex items-center justify-between gap-3 rounded-lg border-2 border-dashed border-line-strong bg-surface-page p-4"
+                  >
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <p className="text-h4 font-bold break-all text-fg-primary">{c.code}</p>
+                      <p className="text-caption text-fg-secondary">
+                        {couponDescription(c, (key, values) =>
+                          t(key as Parameters<typeof t>[0], values),
+                        )}
+                      </p>
+                      {c.endsAt ? (
+                        <p className="text-caption text-fg-secondary">
+                          {t("validTill", { date: formatDealEnd(c.endsAt, locale) })}
+                        </p>
+                      ) : null}
+                    </div>
+                    <CopyCode
+                      code={c.code}
+                      labels={{
+                        copy: t("copy"),
+                        copyLabel: t("copyLabel", { code: c.code }),
+                        copied: t("copied", { code: c.code }),
+                        failed: t("copyFailed", { code: c.code }),
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {deal ? (
             // The hot deals leave with the deal at its end time (the server stops rendering them).
             <FlashDealGate endsAt={deal.endsAt}>

@@ -107,7 +107,16 @@
     "hotDealsText": "Flash deal prices, while the deal lasts",
     "emptyTitle": "No offers right now",
     "emptyText": "No campaign or flash deal is running at the moment. New offers appear here when they start.",
-    "emptyCta": "Browse the shop"
+    "emptyCta": "Browse the shop",
+    "couponsTitle": "Coupon Codes",
+    "couponOffAmount": "{amount} off",
+    "couponOffPercent": "{n}% off",
+    "couponSelected": "{off} selected products",
+    "couponMinimum": "on orders of {amount} or more",
+    "copy": "Copy",
+    "copyLabel": "Copy code {code}",
+    "copied": "Code {code} copied. Enter it in the cart.",
+    "copyFailed": "Could not copy. The code is {code}."
   },
   "campaign": {
     "metaDescription": "{title}: products at {store}, at today's prices.",
@@ -184,7 +193,8 @@
     "compareCountMany": "Compare, {n} products",
     "suggestBrands": "Brands",
     "suggestPopular": "Popular categories",
-    "suggestPerMetre": "/ m"
+    "suggestPerMetre": "/ m",
+    "offersDeals": "Offers & Deals"
   },
   "footer": {
     "customerCare": "Customer Care",
