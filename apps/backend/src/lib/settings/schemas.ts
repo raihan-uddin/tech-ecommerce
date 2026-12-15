@@ -19,6 +19,7 @@ export const SETTING_KEYS = [
   "robots",
   "seo_templates",
   "home_banners",
+  "builder",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 

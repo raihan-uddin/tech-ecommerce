@@ -10,6 +10,7 @@ import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
+import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
 import { DismissBody } from "./admin/redirects/not-found/route";
 import { NotFoundBody } from "./store/not-found/route";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
@@ -398,8 +399,27 @@ const invoiceLimit = (name: string) =>
     ],
   });
 
+/** Package builder (#551): every call reads the catalogue, so a per-IP cap first. */
+const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
+
 export default defineMiddlewares({
   routes: [
+    // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
+    {
+      matcher: "/store/builder/cctv/evaluate",
+      methods: ["POST"],
+      middlewares: [builderOn, builderLimit, validateAndTransformBody(EvaluateBody)],
+    },
+    {
+      matcher: "/store/builder/cctv/quick-quote",
+      methods: ["POST"],
+      middlewares: [builderOn, builderLimit, validateAndTransformBody(QuickQuoteBody)],
+    },
+    {
+      matcher: "/store/builder/cctv/options/:step",
+      methods: ["GET"],
+      middlewares: [builderOn, builderLimit],
+    },
     // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
     // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).

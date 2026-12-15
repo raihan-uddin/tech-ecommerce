@@ -1,0 +1,198 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, QueryContext } from "@medusajs/framework/utils";
+import type {
+  BuilderSettings,
+  BuildResult,
+  EvaluateRequest,
+  OptionsResult,
+  OptionStep,
+  QuickQuoteRequest,
+} from "@technova/clients/builder" with { "resolution-mode": "import" };
+import type { EngineContext, Part } from "@technova/clients/builder-engine" with {
+  "resolution-mode": "import",
+};
+import { ATTRIBUTE_MODULE } from "../../modules/attribute";
+import type AttributeModuleService from "../../modules/attribute/service";
+import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
+import { loadClient } from "../client";
+import { attrValue, pricingContext } from "../search/documents";
+import { inStockMin, stockOf, variantAvailability } from "../stock-state";
+
+/**
+ * The CCTV Package Builder on the server (issues 551–560): today's catalogue (published products
+ * with builder attributes, Medusa's calculated price, sellable units) and the shop's `builder`
+ * settings, handed to the shared engine (`@technova/clients/builder-engine`). Nothing priced by
+ * the client is used: the routes take answers and variant ids only.
+ */
+
+type Engine = {
+  evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineContext): BuildResult;
+  quickQuote(req: QuickQuoteRequest, catalogue: Part[], ctx: EngineContext): BuildResult;
+  options(
+    step: OptionStep,
+    req: EvaluateRequest,
+    catalogue: Part[],
+    ctx: EngineContext,
+  ): OptionsResult;
+};
+type Defaults = { DEFAULT_BUILDER_SETTINGS: BuilderSettings };
+
+// TypeScript ESM, loaded by Node's type stripping (a non-literal specifier keeps tsc out).
+const engineSpecifier: string = "@technova/clients/builder-engine";
+const contractSpecifier: string = "@technova/clients/builder";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+export const engine = require(engineSpecifier) as Engine;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { DEFAULT_BUILDER_SETTINGS } = require(contractSpecifier) as Defaults;
+
+/** Attributes that make a product a builder part (camera, recorder, disk, PoE switch). */
+const ROLE_KEYS = ["signal", "channels", "storage_tb", "poe_ports"];
+
+/** `features.packageBuilder` and `features.installation` of this installation's client. */
+const flags = new Map<string, Promise<{ builder: boolean; installs: boolean }>>();
+export function builderFlags(id = process.env.CLIENT ?? "") {
+  let pending = flags.get(id);
+  if (!pending) {
+    pending = loadClient(id).then(
+      (c) => {
+        const f = (c as unknown as { features?: Record<string, unknown> }).features ?? {};
+        return { builder: f.packageBuilder === true, installs: f.installation === true };
+      },
+      () => ({ builder: false, installs: false }),
+    );
+    flags.set(id, pending);
+  }
+  return pending;
+}
+
+/** The shop's `builder` settings (B15) over the defaults. */
+export async function builderSettings(container: MedusaContainer): Promise<BuilderSettings> {
+  const saved = (await container
+    .resolve<{ getSetting(key: string): Promise<unknown> }>(SHOP_SETTINGS_MODULE)
+    .getSetting("builder")) as Partial<BuilderSettings> | null;
+  const d = DEFAULT_BUILDER_SETTINGS;
+  return {
+    ...d,
+    ...saved,
+    cable_m: { ...d.cable_m, ...saved?.cable_m },
+    accessories: { ...d.accessories, ...saved?.accessories },
+    installation: { ...d.installation, ...saved?.installation },
+  };
+}
+
+type Row = {
+  id: string;
+  handle: string;
+  title: string;
+  status: string;
+  thumbnail?: string | null;
+  brand?: { name?: string | null } | null;
+  attribute_values?: Parameters<typeof attrValue>[0][];
+  variants?: {
+    id: string;
+    sku?: string | null;
+    calculated_price?: { calculated_amount?: unknown } | null;
+    price_info?: { call_for_price?: boolean | null } | null;
+  }[];
+};
+
+/** Product ids with a builder role attribute, plus the products of the settings' accessories. */
+async function candidateProductIds(container: MedusaContainer, accessoryVariants: string[]) {
+  const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+  const keys = await attributes.listAttributes({ key: ROLE_KEYS }, { select: ["id"] });
+  const values = keys.length
+    ? await attributes.listProductAttributeValues(
+        { attribute_id: keys.map((k) => k.id) },
+        { select: ["product_id"], take: null },
+      )
+    : [];
+  const ids = new Set(values.map((v) => v.product_id));
+  if (accessoryVariants.length) {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "product_variant",
+      fields: ["id", "product_id"],
+      filters: { id: accessoryVariants },
+    });
+    for (const v of data as { product_id: string }[]) ids.add(v.product_id);
+  }
+  return [...ids];
+}
+
+/** Today's builder catalogue: one part per variant of a published product. */
+export async function builderCatalogue(
+  container: MedusaContainer,
+  settings: BuilderSettings,
+): Promise<Part[]> {
+  const accessories = Object.values(settings.accessories).filter((v): v is string => !!v);
+  const ids = await candidateProductIds(container, accessories);
+  if (!ids.length) return [];
+  const pricing = await pricingContext(container);
+  if (!pricing) return [];
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "product",
+    fields: [
+      "id",
+      "handle",
+      "title",
+      "status",
+      "thumbnail",
+      "brand.name",
+      "attribute_values.value_text",
+      "attribute_values.value_list",
+      "attribute_values.value_number",
+      "attribute_values.value_bool",
+      "attribute_values.attribute.key",
+      "attribute_values.attribute.type",
+      "variants.id",
+      "variants.sku",
+      "variants.price_info.call_for_price",
+      "variants.calculated_price.*",
+    ],
+    filters: { id: ids },
+    context: { variants: { calculated_price: QueryContext(pricing) } },
+  });
+  const published = (data as Row[]).filter((p) => p.status === "published");
+  const [available, min] = await Promise.all([
+    variantAvailability(
+      container,
+      published.map((p) => p.id),
+    ),
+    inStockMin(container),
+  ]);
+  return published.flatMap((p) => {
+    const attributes: Part["attributes"] = {};
+    for (const v of p.attribute_values ?? []) {
+      const key = v.attribute?.key;
+      const value = attrValue(v);
+      if (key && value !== null) attributes[key] = value;
+    }
+    return (p.variants ?? []).map((v): Part => {
+      const amount = Number(v.calculated_price?.calculated_amount);
+      const qty = available[v.id] ?? null;
+      return {
+        product_id: p.id,
+        variant_id: v.id,
+        title: p.title,
+        path: `/${p.handle}`,
+        thumbnail: p.thumbnail ?? null,
+        sku: v.sku ?? null,
+        brand: p.brand?.name ?? null,
+        price:
+          v.price_info?.call_for_price === true || !Number.isFinite(amount) || amount <= 0
+            ? null
+            : Math.round(amount),
+        stock: qty === null ? "in" : stockOf(qty, min).stock_state,
+        available: qty,
+        attributes,
+      };
+    });
+  });
+}
+
+/** Everything the engine needs for one request. */
+export async function engineInput(container: MedusaContainer) {
+  const [settings, { installs }] = await Promise.all([builderSettings(container), builderFlags()]);
+  const catalogue = await builderCatalogue(container, settings);
+  const ctx: EngineContext = { settings, installs, now: new Date().toISOString() };
+  return { catalogue, ctx };
+}

@@ -593,3 +593,27 @@ describe("every package (property check over many answers and picks)", () => {
     expect(poeNeedW(4, SETTINGS)).toBe(34);
   });
 });
+
+describe("builder settings (B15)", async () => {
+  const { validateSetting } = await import("../src/settings.ts");
+  it("the defaults are valid", () => {
+    expect(validateSetting("builder", DEFAULT_BUILDER_SETTINGS).ok).toBe(true);
+  });
+  it("bands must go up; unknown keys and negative values are refused", () => {
+    const bad = (over: object) =>
+      validateSetting("builder", { ...DEFAULT_BUILDER_SETTINGS, ...over }).ok;
+    expect(
+      bad({
+        installation: {
+          bands: [
+            { up_to: 30000, price: 2000 },
+            { up_to: 15000, price: 1500 },
+          ],
+          above_15ft_per_camera: 0,
+        },
+      }),
+    ).toBe(false);
+    expect(bad({ poe_watts_per_camera: -1 })).toBe(false);
+    expect(bad({ extra: 1 })).toBe(false);
+  });
+});
