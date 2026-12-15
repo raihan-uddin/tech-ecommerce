@@ -1,5 +1,5 @@
 import type { BuildResult } from "@technova/clients/builder";
-import { Badge, Breadcrumb, ButtonLink, formatNumber, formatPrice } from "@technova/ui";
+import { Badge, Breadcrumb, ButtonLink, cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCamera, IconCheck, IconPackage, IconPhone, IconShield } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
@@ -9,6 +9,7 @@ import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
 import { quickPackage } from "../../../lib/builder/server.ts";
+import { READY_PACKAGES } from "../../../lib/builder/packages.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -23,17 +24,6 @@ type Props = PageProps<"/[locale]/package-builder">;
 
 // Prices and stock are today's: rendered per request, never cached.
 export const dynamic = "force-dynamic";
-
-/** The ready-made packages: a place and its usual cameras indoors and outdoors. */
-const PACKAGES: readonly {
-  place: "home" | "shop" | "office";
-  indoor: number;
-  outdoor: number;
-}[] = [
-  { place: "home", indoor: 2, outdoor: 2 },
-  { place: "shop", indoor: 3, outdoor: 1 },
-  { place: "office", indoor: 6, outdoor: 2 },
-];
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = (await params).locale as Locale;
@@ -77,10 +67,8 @@ export default async function PackageBuilderHub({ params }: Props) {
     getMessages({ locale }),
     builderContact(locale),
     Promise.all(
-      PACKAGES.map((p) =>
-        quickPackage(p.place, { indoor: p.indoor, outdoor: p.outdoor }).catch(
-          (): BuildResult | null => null,
-        ),
+      READY_PACKAGES.map((p) =>
+        quickPackage(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
       ),
     ),
   ]);
@@ -166,54 +154,51 @@ export default async function PackageBuilderHub({ params }: Props) {
         </div>
         <NextIntlClientProvider messages={{ builder: messages.builder }}>
           <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {PACKAGES.map((p, i) => {
+            {READY_PACKAGES.map((p, i) => {
               const result = priced[i];
-              const cameras = p.indoor + p.outdoor;
-              const ok = result?.status === "ok";
+              // Only a complete package from today's stock (never an out-of-stock part).
+              if (result?.status !== "ok") return null;
+              const cameras = p.answers.cameras.indoor + p.answers.cameras.outdoor;
+              const days = result.storage?.days_continuous;
               return (
-                <li key={p.place} className={card} data-testid={`package-${p.place}`}>
-                  <h3 className="text-h3 text-fg-primary">{t(`pkg_${p.place}`)}</h3>
+                <li
+                  key={p.id}
+                  id={`package-${p.id}`}
+                  className={cx(card, "scroll-mt-24")}
+                  data-testid={`package-${p.id}`}
+                >
+                  <h3 className="text-h3 text-fg-primary">{t(`pkg_${p.id}`)}</h3>
                   <p className="text-body text-fg-secondary">
                     {t("camerasCount", { count: cameras, n: formatNumber(cameras) })}
                   </p>
-                  {ok ? (
-                    <>
-                      <ul className="flex flex-col gap-1 text-caption text-fg-secondary">
-                        {result.lines.slice(0, 4).map((l) => (
-                          <li key={`${l.role}-${l.variant_id}`} className="flex gap-1.5">
-                            <IconCheck
-                              size={14}
-                              className="mt-0.5 shrink-0 text-status-success-text"
-                            />
-                            <span lang="en">
-                              {formatNumber(l.quantity)} × {l.title}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      <p
-                        className="text-h2 text-fg-primary tabular-nums"
-                        data-testid="package-price"
-                      >
-                        {formatPrice(result.totals.total)}
-                      </p>
-                      <AddPackage
-                        source={{
-                          kind: "quick",
-                          req: { place: p.place, indoor: p.indoor, outdoor: p.outdoor },
-                        }}
-                        label={t("addToCart")}
-                      />
-                    </>
-                  ) : (
-                    <p className="text-body text-fg-secondary">{t("packageUnavailable")}</p>
-                  )}
+                  {days ? (
+                    <p
+                      className="text-caption font-semibold text-brand-primary-text"
+                      data-testid="package-highlight"
+                    >
+                      {t("pkgHighlight", { days: formatNumber(days) })}
+                    </p>
+                  ) : null}
+                  <ul className="flex flex-col gap-1 text-caption text-fg-secondary">
+                    {result.lines.slice(0, 4).map((l) => (
+                      <li key={`${l.role}-${l.variant_id}`} className="flex gap-1.5">
+                        <IconCheck size={14} className="mt-0.5 shrink-0 text-status-success-text" />
+                        <span lang="en">
+                          {formatNumber(l.quantity)} × {l.title}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p
+                    className="mt-auto text-h2 text-fg-primary tabular-nums"
+                    data-testid="package-price"
+                  >
+                    {formatPrice(result.totals.total)}
+                  </p>
+                  <AddPackage source={{ kind: "preset", id: p.id }} label={t("addToCart")} />
                   <ButtonLink
                     href={`${localePath(builderPaths.cctv, locale)}?p=${encodeState({
-                      answers: {
-                        place: p.place,
-                        cameras: { indoor: p.indoor, outdoor: p.outdoor },
-                      },
+                      answers: p.answers,
                       picks: {},
                       step: 2,
                     })}`}
@@ -225,7 +210,11 @@ export default async function PackageBuilderHub({ params }: Props) {
                 </li>
               );
             })}
-            <li className={card} data-testid="package-factory">
+            <li
+              id="package-factory"
+              className={cx(card, "scroll-mt-24")}
+              data-testid="package-factory"
+            >
               <h3 className="text-h3 text-fg-primary">{t("factoryTitle")}</h3>
               <p className="text-body text-fg-secondary">{t("factoryText")}</p>
               <ButtonLink
