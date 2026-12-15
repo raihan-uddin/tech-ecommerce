@@ -55,7 +55,8 @@ import { NO_FILTERS } from "../../../lib/catalog/meili.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { getCategoryMeta, listBrands } from "../../../lib/data/facets.ts";
 import { getFilterPages } from "../../../lib/data/filter-pages.ts";
-import { getRedirectRules } from "../../../lib/redirects.ts";
+import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
+import { isCleanQuery } from "../../../lib/query-route.ts";
 import { priceListPath } from "../../../lib/routes.ts";
 import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
@@ -69,6 +70,10 @@ import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 // (/{product}) resolve here too, after the category check (components/product/ProductPage.tsx).
 // A curated filter landing page /{category path}/{brand} (§5, lib/catalog/filter-pages.ts) is the
 // category listing with that brand applied: indexable, self-canonical, with its own intro.
+// Listings read the query (sort, filters, page), so this route is rendered per request: a filter
+// change is a client-side navigation within this one route, which keeps the sidebar, focus and
+// scroll (issue 1232). A product's clean URL is served by the cached twin _p/[...rest] instead
+// (lib/query-route.ts, issue 1274).
 
 type Props = PageProps<"/[locale]/[...rest]">;
 
@@ -120,15 +125,15 @@ function resolveLanding(
   return base && findFilterPage(base.node.id, brand, pages) ? { ...base, brand } : null;
 }
 
-// One load per request: generateMetadata and the page share the result, so the index (never in
-// the data cache) is queried once instead of twice (issue 750). cache() compares arguments by
+// One load per request: generateMetadata and the page share the result, so the index (cached for
+// the clean URL only) is queried once instead of twice (issue 750). cache() compares arguments by
 // identity, hence the string key.
 const loadListing = cache(async (locale: Locale, key: string) => {
   const [rest, query] = JSON.parse(key) as [string[], Awaited<Props["searchParams"]>];
   const state = parseListing(query);
   const [categories, rules, filterPages] = await Promise.all([
     listCategories(),
-    getRedirectRules(),
+    getCachedRedirectRules(),
     getFilterPages(),
   ]);
   const landingPages = resolveFilterPages(
@@ -170,6 +175,7 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     attrKeys: definitions.map((d) => d.key),
     numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
     ...(landing ? { brand: landing.brand.handle } : {}),
+    cached: isCleanQuery(query),
   });
   // Out-of-range page: 404 (page 1 of an empty category is fine).
   if (state.page > listing.totalPages) notFound();
@@ -410,6 +416,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     attrKeys: [],
     numericAttrs: new Set(),
     ...(landing ? { brand: landing.brand.handle } : {}),
+    // The same table for every query string: one cached entry per page.
+    cached: true,
   });
   const priceRows = categoryPriceRows(priced.items);
   const priceName = landing ? `${landing.brand.name} ${node.name}` : node.name;

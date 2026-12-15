@@ -4,8 +4,10 @@ import { routing } from "./i18n/routing.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
 import { gonePageHtml } from "./lib/gone-page.ts";
+import { catalogueRoutePath, hasPageQuery, isInternalPath } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
+import { getTopCategoryHandles } from "./lib/top-categories.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
 // the [locale] segment). No Accept-Language redirect.
@@ -46,6 +48,42 @@ async function goneFromList(request: NextRequest): Promise<NextResponse | null> 
   });
 }
 
+/** Next's own header for a per-request page. */
+const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
+
+/**
+ * A product page's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
+ * twin (lib/query-route.ts, issue 1274). Every method, so a server action re-renders the same
+ * route the page came from. The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
+ */
+async function catalogueRoute(
+  request: NextRequest,
+  intlResponse: NextResponse,
+): Promise<NextResponse> {
+  if (intlResponse.headers.has("location")) return intlResponse;
+  const path = catalogueRoutePath(
+    request.nextUrl.pathname,
+    request.nextUrl.searchParams,
+    routing.locales,
+    routing.defaultLocale,
+    await getTopCategoryHandles(),
+  );
+  if (!path) {
+    // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
+    // the page reads is never shared. This header wins over next.config's.
+    if (hasPageQuery(request.nextUrl.searchParams)) {
+      intlResponse.headers.set("Cache-Control", NO_STORE);
+    }
+    return intlResponse;
+  }
+  const url = request.nextUrl.clone();
+  url.pathname = path;
+  // The locale header next-intl sets on its own rewrites (its request config may read it).
+  const headers = new Headers(request.headers);
+  headers.set("X-NEXT-INTL-LOCALE", path.split("/")[1]!);
+  return NextResponse.rewrite(url, { request: { headers } });
+}
+
 export default async function proxy(request: NextRequest) {
   const production = isProductionHost(request.headers.get("host"), site.domains);
   const key = production && indexNowKeyFile(request.nextUrl.pathname, process.env.INDEXNOW_KEY);
@@ -53,10 +91,14 @@ export default async function proxy(request: NextRequest) {
     return new NextResponse(key, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   const plain = NO_LOCALE.test(request.nextUrl.pathname);
+  // The twins of the catalogue routes are internal (issue 1274).
+  if (!plain && isInternalPath(request.nextUrl.pathname, routing.locales)) {
+    return new NextResponse(null, { status: 404 });
+  }
   const response =
     (plain ? null : await goneFromList(request)) ??
     (plain ? null : await redirectFromList(request)) ??
-    (plain ? NextResponse.next() : intl(request));
+    (plain ? NextResponse.next() : await catalogueRoute(request, intl(request)));
   // Staging and previews must never be indexed (robots.txt also disallows them) until the
   // N5 pre-launch lock (issue 628) takes over.
   if (!production) {

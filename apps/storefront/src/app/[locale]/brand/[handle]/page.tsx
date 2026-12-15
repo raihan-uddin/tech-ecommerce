@@ -30,7 +30,8 @@ import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../../../lib/data/products.ts";
 import { getFilterPages } from "../../../../lib/data/filter-pages.ts";
-import { getRedirectRules } from "../../../../lib/redirects.ts";
+import { getCachedRedirectRules } from "../../../../lib/data/redirects.ts";
+import { isCleanQuery } from "../../../../lib/query-route.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
 import { listBrand } from "../../../../lib/search.ts";
 import type { SitemapProduct } from "../../../../lib/sitemap.ts";
@@ -66,7 +67,7 @@ const loadBrand = cache(async (locale: Locale, key: string) => {
   const state = parseListing(query);
   const brand = (await listBrands()).find((b) => b.handle === handle);
   if (!state || !brand) notFound();
-  const listing = await listBrand(handle, state);
+  const listing = await listBrand(handle, state, isCleanQuery(query));
   // No products at all: no page. "In stock only" with none in stock keeps the page.
   if (state.page > listing.totalPages || (listing.total === 0 && !state.inStock)) notFound();
   return { locale, state, brand, listing, path: brandPath(handle) };
@@ -171,7 +172,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
       getMessages({ locale }),
       listCategories(),
       listProductsForSitemap(),
-      getRedirectRules(),
+      getCachedRedirectRules(),
       getFilterPages(),
     ]);
   const origin = siteUrl();

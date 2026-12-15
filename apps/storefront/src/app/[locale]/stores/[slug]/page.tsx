@@ -17,6 +17,11 @@ import { site, siteUrl } from "../../../../lib/site.ts";
 
 type Props = PageProps<"/[locale]/stores/[slug]">;
 
+/** Nothing at build: the page is cached (ISR) on its first visit, like /stores (issue 1274). */
+export function generateStaticParams() {
+  return [];
+}
+
 async function load(params: Props["params"]) {
   const { locale: raw, slug } = await params;
   const locale = raw as Locale;
