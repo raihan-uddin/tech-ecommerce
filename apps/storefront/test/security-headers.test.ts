@@ -23,11 +23,11 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toBe(
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com",
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com",
         "font-src 'self' data:",
-        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com",
+        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://cloudflareinsights.com",
         "frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com",
         "frame-ancestors 'none'",
         "object-src 'none'",
@@ -38,6 +38,11 @@ describe("contentSecurityPolicy", () => {
     // No YouTube or other Google host joins the script or connect lists: the player runs in
     // its own origin.
     expect(csp.replace(directive(csp, "frame-src"), "")).not.toMatch(/youtube|ytimg/);
+  });
+
+  it("allows Cloudflare Web Analytics: beacon from static.cloudflareinsights.com", () => {
+    expect(directive(csp, "script-src")).toContain("https://static.cloudflareinsights.com");
+    expect(directive(csp, "connect-src")).toContain("https://cloudflareinsights.com");
   });
 
   it("allows GA4: gtag.js from googletagmanager.com, hits to google-analytics.com", () => {
