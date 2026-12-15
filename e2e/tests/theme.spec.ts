@@ -293,10 +293,19 @@ test("hero C: the story card with hero A's content and no Quick quote form", asy
       await expect(hero.getByRole("tab"), at).toHaveCount(0);
       // The Quick quote needs the Package Builder: no place picker, stepper or form until then.
       await expect(hero.locator("form, input, select, button, [role=radio]"), at).toHaveCount(0);
-      // Hero A's side banners take the widget's column on desktop.
+      // Hero A's side banners take the widget's column on desktop: an h2 each, or for artwork
+      // banners (no heading: the words are in the image) a link named by the banner's title.
+      const shown = vp.name === "desktop" ? banners : [];
+      const artwork = banners.some((b) => b.artwork);
       await expect(hero.getByRole("heading", { level: 2 }), at).toHaveCount(
-        vp.name === "desktop" ? banners.length : 0,
+        artwork ? 0 : shown.length,
       );
+      if (artwork)
+        for (const b of shown)
+          await expect(
+            hero.getByRole("link", { name: b.title[locale] ?? b.title.en }),
+            at,
+          ).toBeVisible();
       expect([at, await axeViolations(page)]).toEqual([at, []]);
     }
   }
