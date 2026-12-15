@@ -127,14 +127,27 @@ describe("flag CSV", () => {
   });
 
   it.each(checkFiles)(
-    "%s is valid: known reasons; a row left published is only a duplicate",
+    "%s is valid: known reasons; a row left published is a duplicate or a builder data gap",
     (file) => {
       const { rows, errors } = parseCheckCsv(readFileSync(file, "utf8"));
       expect(errors).toEqual([]);
       expect(rows.length).toBeGreaterThan(0);
       for (const r of rows) expect(r.reasons.every((x) => CHECK_REASONS.includes(x))).toBe(true);
-      // An unclear product is hidden while staff check it; a possible duplicate stays on sale.
-      for (const r of rows.filter((x) => !x.draft)) expect(r.reasons).toEqual(["duplicate"]);
+      // An unclear product is hidden while staff check it. Two kinds of row stay on sale: a possible
+      // duplicate, and a missing package-builder attribute (reason `other`, note "builder: ...").
+      // Anything else left published fails.
+      const bad = rows
+        .filter((x) => !x.draft)
+        .filter((r) => {
+          const duplicate = r.reasons.length === 1 && r.reasons[0] === "duplicate";
+          const builderGap =
+            r.reasons.length === 1 &&
+            r.reasons[0] === "other" &&
+            (r.note ?? "").startsWith("builder:");
+          return !duplicate && !builderGap;
+        })
+        .map((r) => `${r.handle}: ${r.reasons.join("|")}`);
+      expect(bad).toEqual([]);
     },
   );
 });

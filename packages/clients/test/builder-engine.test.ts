@@ -598,7 +598,9 @@ describe("installation (spec §7.1, plan decision 1)", () => {
     );
     const r = evaluate({ answers: home(4) }, pricey, ctx());
     expect(r.installation).toMatchObject({ mode: "survey", amount: null });
-    expect(r.actions).toEqual(["site_survey"]);
+    // Surveys are off by default: nothing promised, no survey button.
+    expect(r.survey).toEqual({ mode: "off", fee: null });
+    expect(r.actions).toEqual([]);
   });
 });
 
@@ -658,6 +660,32 @@ describe("quote and price changes (owner, 15 Dec: no price hold)", () => {
     });
     expect(changed[0]!.message.en).toContain("৳1,400 → ৳1,450");
     expect(r.status).toBe("ok");
+  });
+});
+
+describe("site survey setting (owner, 15 Dec: off | free | paid)", () => {
+  const pricey = CATALOGUE.map((p) =>
+    p.variant_id === "var_hac-t1a21" ? { ...p, price: 40000 } : p,
+  );
+  const withSurvey = (site_survey: BuilderSettings["site_survey"]) =>
+    ctx({ settings: { ...SETTINGS, site_survey } });
+
+  it("free: the survey action above the top band, no fee", () => {
+    const r = evaluate({ answers: home(4) }, pricey, withSurvey({ mode: "free" }));
+    expect(r.survey).toEqual({ mode: "free", fee: null });
+    expect(r.actions).toEqual(["site_survey"]);
+  });
+
+  it("paid: the fee is shown with the action", () => {
+    const r = evaluate({ answers: home(4) }, pricey, withSurvey({ mode: "paid", fee: 1500 }));
+    expect(r.survey).toEqual({ mode: "paid", fee: 1500 });
+    expect(r.actions).toEqual(["site_survey"]);
+  });
+
+  it("every answer carries the survey offer, also for a small package", () => {
+    const r = evaluate({ answers: home(2) }, CATALOGUE, withSurvey({ mode: "free" }));
+    expect(r.survey.mode).toBe("free");
+    expect(r.actions).toEqual([]);
   });
 });
 

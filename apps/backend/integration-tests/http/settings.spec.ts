@@ -635,6 +635,133 @@ medusaIntegrationTestRunner({
         expect(Array.isArray(defaults.data.heroSlides)).toBe(true);
       });
 
+      it("builder rules (issue 566): seeded with the starting values; Owner and Developer save, others read or not; accessories checked; audited; not public", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const developer = await staffUser(container, "developer");
+        const manager = await staffUser(container, "manager");
+        const writer = await staffUser(container, "writer");
+        const none = (await staffUser(container)).headers;
+        const seeded = (await getSetting("builder", owner.headers)).data.value;
+        expect(seeded).toMatchObject({ motion_multiplier: 3, target_days: 30 });
+        expect(seeded.accessories).toEqual({
+          balun: null,
+          power_adapter_12v: null,
+          cat6_per_m: null,
+          coax_per_m: null,
+          conduit_per_m: null,
+        });
+
+        // Reading: settings.view (Manager yes, Writer no). Writing: settings.edit only.
+        expect((await getSetting("builder", manager.headers)).status).toBe(200);
+        expect((await getSetting("builder", writer.headers)).status).toBe(403);
+        expect((await getSetting("builder", none)).status).toBe(403);
+        const value = {
+          ...seeded,
+          target_days: 45,
+          installation: { ...seeded.installation, above_15ft_per_camera: 500 },
+        };
+        expect((await postSetting("builder", value, manager.headers)).status).toBe(403);
+        expect((await postSetting("builder", value, writer.headers)).status).toBe(403);
+        expect(await settings.getSetting("builder")).toEqual(seeded);
+
+        // The shape is checked on the server with the shared schema.
+        for (const bad of [
+          { ...value, target_days: 0 },
+          { ...value, installation: { ...value.installation, bands: [] } },
+          {
+            ...value,
+            installation: {
+              ...value.installation,
+              bands: [
+                { up_to: 9, price: 1 },
+                { up_to: 5, price: 1 },
+              ],
+            },
+          },
+          { ...value, accessories: { ...value.accessories, balun: "not-a-variant" } },
+          { ...value, extra: true },
+        ]) {
+          expect((await postSetting("builder", bad, developer.headers)).status).toBe(400);
+        }
+        // An accessory must be a variant that exists.
+        const missing = await postSetting(
+          "builder",
+          {
+            ...value,
+            accessories: { ...value.accessories, balun: "variant_01JZZZZZZZZZZZZZZZZZ" },
+          },
+          developer.headers,
+        );
+        expect(missing.status).toBe(400);
+        expect(JSON.stringify(missing.data)).toContain("accessories.balun");
+        expect(await settings.getSetting("builder")).toEqual(seeded);
+
+        await cartWithItem(100);
+        const [variant] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductVariants({}, { take: 1 });
+        const withVariant = {
+          ...value,
+          accessories: { ...value.accessories, cat6_per_m: variant!.id },
+        };
+        expect((await postSetting("builder", withVariant, developer.headers)).status).toBe(200);
+        // Saved as the schema reads it: a survey setting that was not sent is Off.
+        expect(await settings.getSetting("builder")).toEqual({
+          ...withVariant,
+          site_survey: withVariant.site_survey ?? { mode: "off" },
+        });
+        // The site survey: Off / Free / Paid; a fee is required for Paid and only then.
+        for (const survey of [
+          { mode: "paid" },
+          { mode: "paid", fee: 0 },
+          { mode: "free", fee: 500 },
+          { mode: "other" },
+        ]) {
+          expect(
+            (
+              await postSetting(
+                "builder",
+                { ...withVariant, site_survey: survey },
+                developer.headers,
+              )
+            ).status,
+          ).toBe(400);
+        }
+        const paid = { ...withVariant, site_survey: { mode: "paid", fee: 1500 } };
+        expect((await postSetting("builder", paid, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("builder")).toEqual(paid);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.builder.update" });
+        expect(entry).toMatchObject({ actor_user_id: developer.user.id });
+
+        // The accessory pickers: settings.view + catalogue.view; the status says the customer builder is off.
+        const picked = await api.get(
+          `/admin/builder/variants?ids=${variant!.id}`,
+          opts(manager.headers),
+        );
+        expect(picked.status).toBe(200);
+        expect(picked.data.variants.map((v: { id: string }) => v.id)).toEqual([variant!.id]);
+        expect((await api.get("/admin/builder/variants?q=VAT", opts(manager.headers))).status).toBe(
+          200,
+        );
+        expect(
+          (await api.get("/admin/builder/variants?ids=bad", opts(manager.headers))).status,
+        ).toBe(400);
+        expect((await api.get("/admin/builder/variants?q=x", opts(writer.headers))).status).toBe(
+          403,
+        );
+        expect((await api.get("/admin/builder/status", opts(manager.headers))).data).toEqual({
+          customer_builder: expect.any(Boolean),
+        });
+        expect((await api.get("/admin/builder/status", opts(writer.headers))).status).toBe(403);
+
+        // Staff only: never on the store API.
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(JSON.stringify(front.data)).not.toContain("motion_multiplier");
+      });
+
       it("couriers: seeded empty; settings.edit sets https tracking templates (#624)", async () => {
         const container = getContainer();
         expect(await settings.getSetting("couriers")).toEqual({ tracking_url_templates: {} });

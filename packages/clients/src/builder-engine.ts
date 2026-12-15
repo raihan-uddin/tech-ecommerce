@@ -1327,6 +1327,11 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
   priceChanges(s, req.seen_prices);
   const items = s.lines.reduce((n, l) => n + l.total, 0);
   const blocked = s.checks.some((c) => c.level === "block");
+  const offer = ctx.settings.site_survey ?? { mode: "off" };
+  const survey = {
+    mode: offer.mode,
+    fee: offer.mode === "paid" && typeof offer.fee === "number" ? offer.fee : null,
+  };
   return {
     builder: "cctv",
     status: s.missing ? "incomplete" : blocked ? "blocked" : "ok",
@@ -1336,6 +1341,7 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     swaps: s.swaps,
     storage,
     installation,
+    survey,
     totals: {
       currency: "BDT",
       items,
@@ -1346,7 +1352,7 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
       ? ["request_product", "ask_engineer"]
       : s.checks.some((c) => c.id === "margin" && c.level === "block")
         ? ["ask_engineer"]
-        : installation.mode === "survey"
+        : installation.mode === "survey" && survey.mode !== "off"
           ? ["site_survey"]
           : [],
     quote: {

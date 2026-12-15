@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { DEFAULT_BUILDER_SETTINGS, type BuilderSettings } from "./builder.ts";
+import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
 import { homeBannersSchema } from "./home-banners.ts";
+import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
 import type { Client } from "./schema.ts";
 import {
@@ -433,51 +434,6 @@ export const seoTemplatesSettingsSchema = z.strictObject(
   },
 );
 
-/**
- * CCTV Package Builder rules (Admin → Builder rules, B15; issues 551–560, builder.ts). Changes
- * are audited like every setting. Variant ids are checked to exist by the admin route.
- */
-const positive = (max: number) => z.number().positive().max(max);
-const variantRef = z.string().trim().min(1).max(100).nullable();
-export const builderSettingsSchema = z.strictObject({
-  bitrate_mbps: z
-    .record(z.string().regex(/^\d{1,2}$/, "Resolution in whole MP"), positive(100))
-    .refine((r) => Object.keys(r).length >= 1 && Object.keys(r).length <= 12, "1–12 rows"),
-  motion_multiplier: positive(20),
-  target_days: z.number().int().min(1).max(365),
-  poe_watts_per_camera: positive(100),
-  poe_spare_percent: z.number().min(0).max(200),
-  balun_units_per_camera: z.number().int().min(1).max(2),
-  cable_m: z.strictObject({
-    home: positive(500),
-    shop: positive(500),
-    office: positive(500),
-    factory: positive(500),
-    warehouse: positive(500),
-    other: positive(500),
-  }),
-  suggest_next_channel_size: z.boolean(),
-  prefer_same_brand: z.boolean(),
-  accessories: z.strictObject({
-    balun: variantRef,
-    power_adapter_12v: variantRef,
-    cat6_per_m: variantRef,
-    coax_per_m: variantRef,
-    conduit_per_m: variantRef,
-  }),
-  installation: z.strictObject({
-    bands: z
-      .array(z.strictObject({ up_to: z.number().int().positive(), price: z.number().int().min(0) }))
-      .min(1)
-      .max(12)
-      .refine(
-        (bands) => bands.every((b, i) => i === 0 || b.up_to > bands[i - 1]!.up_to),
-        "Bands must go up in value",
-      ),
-    above_15ft_per_camera: z.number().int().min(0).max(100_000),
-  }),
-}) satisfies z.ZodType<BuilderSettings>;
-
 export const SETTINGS_SCHEMAS = {
   business: businessSettingsSchema,
   stock: stockSettingsSchema,
@@ -492,10 +448,10 @@ export const SETTINGS_SCHEMAS = {
   seo: seoSettingsSchema,
   robots: robotsSettingsSchema,
   seo_templates: seoTemplatesSettingsSchema,
+  /** The CCTV Package Builder's rules (issue 566, Admin → Builder rules). */
+  builder: builderSettingsSchema,
   /** Home hero slides, side banners and promo banners (issue 1081); {} = client.json's. */
   home_banners: homeBannersSchema,
-  /** CCTV Package Builder rules (B15), used only while `features.packageBuilder` is on. */
-  builder: builderSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -579,7 +535,10 @@ export function defaultSettings(client: Client): ShopSettings {
     robots: { blocked: [] },
     seo_templates: emptySeoTemplates(),
     home_banners: {},
-    builder: DEFAULT_BUILDER_SETTINGS,
+    // The spec's starting values; the owner confirms the real installation bands before the
+    // customer builder is switched on.
+    // Read through the schema, so fields added since the contract's defaults get their own.
+    builder: builderSettingsSchema.parse(structuredClone(DEFAULT_BUILDER_SETTINGS)),
   };
 }
 
