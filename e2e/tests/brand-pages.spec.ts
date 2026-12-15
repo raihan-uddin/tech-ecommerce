@@ -296,7 +296,7 @@ test("all brands: typing filters the list in the browser, empty state, live coun
   await search.fill("zzzz");
   await expect(links).toHaveCount(0);
   await expect(main.getByText("No brand matches “zzzz”.")).toBeVisible();
-  await expect(main.getByRole("status").filter({ hasText: "found" })).toHaveText("No brands found");
+  await expect(main.getByRole("status").filter({ hasText: "found" })).toHaveText("0 brands found");
 
   await search.fill("");
   await expect(links).toHaveCount(5);

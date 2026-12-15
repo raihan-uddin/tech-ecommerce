@@ -316,7 +316,7 @@
     "shopFrom": "Shop from {count, plural, one {{n} brand} other {{n} brands}}",
     "searchBrands": "Search brands",
     "searchBrandsSubmit": "Search",
-    "brandsFound": "{count, plural, =0 {No brands found} one {{n} brand found} other {{n} brands found}}",
+    "brandsFound": "{count, plural, one {{n} brand found} other {{n} brands found}}",
     "clearSearch": "Clear search",
     "letterNav": "Brands by letter",
     "letterGroup": "Brands starting with {letter}",
