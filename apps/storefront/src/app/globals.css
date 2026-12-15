@@ -20,11 +20,12 @@
   }
 }
 
-/* The checkout address block is in the first HTML, with the `hidden` utility until Home
-   delivery is chosen. The radio is a real input, so this shows the block before React
-   hydrates and a division picked in that gap is still in the DOM (issue 1044). */
-#checkout-form:has(input[name="method"][value="delivery"]:checked) .checkout-address {
-  display: block;
+/* The checkout address block sits under the Home delivery card and is always in the HTML, so
+   a division picked before React hydrates is still in the DOM (issue 1044) and what was typed
+   survives a switch to pickup and back (issue 1283). It shows only while Home delivery is
+   checked; the radio is a real input, so this works before hydration too. */
+#checkout-form:not(:has(input[name="method"][value="delivery"]:checked)) .checkout-address {
+  display: none;
 }
 
 /* The product video's 16:9 player (issue 907): no wider than the screen's height allows beside

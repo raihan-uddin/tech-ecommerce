@@ -30,6 +30,7 @@ import {
   startTransition,
   useActionState,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -43,7 +44,9 @@ import {
   DHAKA_DISTRICT,
   findPlace,
   groupPayments,
+  nameError,
   parseCheckout,
+  tidyName,
   type CheckoutErrors,
   type CheckoutField,
 } from "../../lib/checkout.ts";
@@ -66,6 +69,8 @@ export interface CheckoutFormProps {
   pickups: ShippingChoice[];
   /** Showroom address line for the pickup card (from business settings). */
   pickupAddress: string | undefined;
+  /** Opening hours line for the pickup card (from business settings), if published. */
+  pickupHours?: string | undefined;
   /** "Need help ordering?" card under the summary (hotline + hours from business settings). */
   help?: { phone: string; hours?: string | undefined } | undefined;
   /**
@@ -158,11 +163,35 @@ export function CheckoutForm(p: CheckoutFormProps) {
     status: "idle",
   });
   const [clientErrors, setClientErrors] = useState<CheckoutErrors | null>(null);
+  // Home delivery is chosen from the start when the shop offers it (issue 1283), so its address
+  // fields are on screen and nothing opens above the control the shopper uses.
+  const deliveryOffered = !!p.delivery && p.payment.delivery.length > 0;
   const [method, setMethod] = useState(() => {
     const before = p.defaults?.method;
     const offered = before === "delivery" ? !!p.delivery : p.pickups.some((o) => o.id === before);
-    return before && offered ? before : p.pickups.length && !p.delivery ? p.pickups[0]!.id : "";
+    return before && offered
+      ? before
+      : deliveryOffered
+        ? "delivery"
+        : p.pickups.length && !p.delivery
+          ? p.pickups[0]!.id
+          : "";
   });
+  /** Name checked when the field is left (issue 1283); the submit check is `parseCheckout`. */
+  const [nameBad, setNameBad] = useState(false);
+  // The option card the shopper just chose stays where it was on screen while the address above
+  // or below it opens or closes (issue 1283).
+  const anchor = useRef<{ value: string; top: number } | null>(null);
+  const methodInput = (v: string) =>
+    formRef.current?.querySelector<HTMLInputElement>(
+      `input[name="method"][value="${CSS.escape(v)}"]`,
+    );
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    anchor.current = null;
+    const top = a && methodInput(a.value)?.getBoundingClientRect().top;
+    if (a && top !== undefined && top !== null && top !== a.top) window.scrollBy(0, top - a.top);
+  }, [method]);
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
   /**
    * M08 (#914): signed-in shoppers with a default saved address start collapsed on phones, and
@@ -228,13 +257,14 @@ export function CheckoutForm(p: CheckoutFormProps) {
           : t("required");
     }
     return {
+      name: t("nameInvalid"),
       phone: t("phoneInvalid"),
       email: t("emailInvalid"),
       district: t("districtInvalid"),
       note: t("noteInvalid"),
       method: t("methodRequired"),
       payment: t("paymentUnavailable"),
-    }[f as "phone"];
+    }[f as "name"];
   };
 
   const isDelivery = method === "delivery";
@@ -244,6 +274,39 @@ export function CheckoutForm(p: CheckoutFormProps) {
   // for store pickup, where nothing is delivered.
   const collapsed =
     !!saved && !editingAddress && !isPickup && !FIRST_CARD_FIELDS.some((f) => errors[f]);
+
+  // In the first HTML whenever Home delivery is offered, so a division picked before hydration
+  // is in the DOM (issue 1044). Shown only while that radio is checked (globals.css), so a
+  // switch to pickup and back keeps what was typed; the server ignores it for pickup.
+  const addressPanel = (
+    <div
+      data-testid="checkout-address"
+      className={`checkout-address rounded-lg border border-line-default p-4${collapsed ? " max-md:hidden" : ""}`}
+    >
+      <AddressFields
+        locale={p.locale}
+        labels={{
+          division: t("division"),
+          district: t("district"),
+          area: t("area"),
+          line: t("line"),
+          choose: t("choose"),
+          areaHint: t("areaHint"),
+          areaNotListed: t("areaNotListed"),
+        }}
+        linePlaceholder={t("linePlaceholder")}
+        tabletDense
+        {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
+        errors={{
+          division: message("division"),
+          district: message("district"),
+          area: message("area"),
+          line: message("line"),
+        }}
+        onChange={(v) => setDistrict(v.district ?? "")}
+      />
+    </div>
+  );
 
   // Focus the first field with a message once it is on screen (the card above may just have
   // opened, so this cannot happen in the submit handler).
@@ -284,6 +347,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
               outside: fees(p.delivery.outside.amount),
             })}`,
             icon: <IconTruck size={22} />,
+            panel: addressPanel,
           },
         ]
       : []),
@@ -293,7 +357,17 @@ export function CheckoutForm(p: CheckoutFormProps) {
           title: t("pickup"),
           // One showroom: its address (the option name is the admin's English label and only
           // repeats the title). Several: the names tell them apart.
-          description: p.pickups.length === 1 ? p.pickupAddress : o.name,
+          description:
+            p.pickups.length === 1 ? (
+              <>
+                {p.pickupAddress}
+                {p.pickupHours ? (
+                  <span className="block">{t("pickupHours", { hours: p.pickupHours })}</span>
+                ) : null}
+              </>
+            ) : (
+              o.name
+            ),
           meta:
             o.amount === 0 ? (
               <span className="font-semibold text-status-success-text">{t("free")}</span>
@@ -419,7 +493,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           </div>
         ) : null}
         <div className={collapsed ? "max-md:hidden" : undefined}>
-          <Section n={1} title={t("contactAddressTitle")}>
+          <Section n={1} title={t("contactTitle")}>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Input
                 label={t("name")}
@@ -428,7 +502,16 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 required
                 tabletDense
                 defaultValue={p.defaults?.name}
-                error={message("name")}
+                error={message("name") ?? (nameBad ? t("nameInvalid") : undefined)}
+                onChange={(e) => {
+                  if (nameBad && !nameError(tidyName(e.currentTarget.value))) setNameBad(false);
+                }}
+                onBlur={(e) => {
+                  const el = e.currentTarget;
+                  const name = tidyName(el.value);
+                  if (name !== el.value) el.value = name;
+                  setNameBad(nameError(name) === "invalid");
+                }}
               />
               <PhoneInput
                 label={t("phone")}
@@ -436,6 +519,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 required
                 tabletDense
                 defaultValue={p.defaults?.phone}
+                helper={t("phoneHelp")}
+                invalidMessage={t("phoneInvalid")}
                 error={message("phone")}
               />
               <Input
@@ -458,35 +543,6 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 error={message("note")}
               />
             </div>
-            {/* In the first HTML as well as after Home delivery is chosen, so a division
-                picked before hydration is in the DOM. Hidden until that radio is checked
-                (globals.css). Unmounted for store pickup, so those fields are not submitted. */}
-            {method === "" || isDelivery ? (
-              <div
-                className={`checkout-address border-t border-line-default pt-4${method === "delivery" ? "" : " hidden"}`}
-              >
-                <AddressFields
-                  locale={p.locale}
-                  labels={{
-                    division: t("division"),
-                    district: t("district"),
-                    area: t("area"),
-                    line: t("line"),
-                    choose: t("choose"),
-                  }}
-                  linePlaceholder={t("linePlaceholder")}
-                  tabletDense
-                  {...(p.defaults?.address ? { defaultValue: p.defaults.address } : {})}
-                  errors={{
-                    division: message("division"),
-                    district: message("district"),
-                    area: message("area"),
-                    line: message("line"),
-                  }}
-                  onChange={(v) => setDistrict(v.district ?? "")}
-                />
-              </div>
-            ) : null}
           </Section>
         </div>
 
@@ -498,6 +554,8 @@ export function CheckoutForm(p: CheckoutFormProps) {
             options={methods}
             value={method}
             onChange={(v) => {
+              const top = methodInput(v)?.getBoundingClientRect().top;
+              anchor.current = top === undefined ? null : { value: v, top };
               setMethod(v);
               setClientErrors(null);
               reportShipping(v);
@@ -599,7 +657,10 @@ export function CheckoutForm(p: CheckoutFormProps) {
                 ]
               : []),
             fee === null
-              ? { label: t("delivery"), display: t("deliveryPending") }
+              ? {
+                  label: t("delivery"),
+                  display: isDelivery ? t("deliveryAfterDistrict") : t("deliveryPending"),
+                }
               : fee === 0
                 ? {
                     label: t("delivery"),

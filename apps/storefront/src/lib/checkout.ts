@@ -168,6 +168,24 @@ export interface CheckoutInput {
   note?: string;
 }
 
+/** Runs of spaces become one (issue 1283). */
+export const tidyName = (s: string) => s.trim().replace(/\s+/g, " ");
+
+const LINK =
+  /https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|info|biz|io|co|me|bd|xyz|shop|site|online|top|app)\b/i;
+
+/**
+ * Light checks on a full name (issue 1283), never a guess at fake names: 2–60 characters, at
+ * least 2 letters in any script (Bangla vowel signs count), and no link. Expects `tidyName` text.
+ */
+export function nameError(name: string): "required" | "invalid" | undefined {
+  if (!name) return "required";
+  if (name.length < 2 || name.length > 60) return "invalid";
+  if ((name.match(/[\p{L}\p{M}]/gu) ?? []).length < 2) return "invalid";
+  if (LINK.test(name)) return "invalid";
+  return undefined;
+}
+
 /** Inside or outside Dhaka: the district decides the delivery option (and its fee). */
 export const deliveryCodeFor = (districtId: string) =>
   districtId === DHAKA_DISTRICT ? DELIVERY_DHAKA : DELIVERY_OUTSIDE;
@@ -187,8 +205,9 @@ export function parseCheckout(
     return typeof v === "string" ? v.trim().slice(0, max) : "";
   };
   const errors: CheckoutErrors = {};
-  const name = text("name");
-  if (!name) errors.name = "required";
+  const name = tidyName(text("name"));
+  const badName = nameError(name);
+  if (badName) errors.name = badName;
   const rawPhone = text("phone", 40);
   const phone = normalizeBdMobile(rawPhone);
   if (!rawPhone) errors.phone = "required";

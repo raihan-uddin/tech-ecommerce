@@ -21,6 +21,10 @@ export interface AddressFieldsProps {
     line: string;
     /** First, empty option ("Select" / "নির্বাচন করুন"). */
     choose: string;
+    /** Under the area while no district is chosen ("Choose a district first"). */
+    areaHint?: string;
+    /** Last option of the area select; switches it to free text ("My area isn't listed"). */
+    areaNotListed?: string;
   };
   /** Field name prefix: names become `${name}.division` etc. */
   name?: string;
@@ -38,6 +42,9 @@ export interface AddressFieldsProps {
   tabletDense?: boolean;
   onChange?: (value: AddressValue) => void;
 }
+
+/** The value of the "My area isn't listed" option. */
+const NOT_LISTED = "__not-listed";
 
 const toOptions = (list: readonly BdPlace[], locale: "en" | "bn"): SelectOption[] =>
   list.map((p) => ({ value: p.id, label: p[locale] }));
@@ -60,7 +67,25 @@ export function AddressFields({
   onChange,
 }: AddressFieldsProps) {
   const [v, setV] = useState<AddressValue>(defaultValue);
+  // Free text instead of the area list: chosen with "My area isn't listed", or a saved area
+  // that is not on the list. A new district goes back to the list.
+  const [typedArea, setTypedArea] = useState(() => {
+    const listed = defaultValue.district ? areas?.(defaultValue.district) : undefined;
+    return !!(
+      defaultValue.area &&
+      listed?.length &&
+      !listed.some((o) => o.value === defaultValue.area)
+    );
+  });
+  const [focusArea, setFocusArea] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusArea) return;
+    setFocusArea(false);
+    rootRef.current
+      ?.querySelector<HTMLInputElement>(`[name="${CSS.escape(`${name}.area`)}"]`)
+      ?.focus();
+  }, [focusArea, name]);
   // A choice made before hydration is only in the DOM. React leaves that value
   // in place and does not copy it into state, so District stays disabled until
   // the division is picked again (issue 1044). Read the fields once, after
@@ -83,7 +108,7 @@ export function AddressFields({
     const area =
       !district || !sameDistrict
         ? ""
-        : listed && listed.length
+        : listed && listed.length && !typedArea
           ? listed.some((o) => o.value === areaRaw)
             ? areaRaw
             : ""
@@ -114,7 +139,7 @@ export function AddressFields({
     setV(next);
     onChange?.(next);
   };
-  const areaOptions = v.district ? areas?.(v.district) : undefined;
+  const areaOptions = v.district && !typedArea ? areas?.(v.district) : undefined;
   return (
     <div ref={rootRef} className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <Select
@@ -126,7 +151,10 @@ export function AddressFields({
         placeholder={labels.choose}
         options={toOptions(BD_DIVISIONS, locale)}
         value={v.division ?? ""}
-        onChange={(e) => update({ division: e.target.value, district: "", area: "" })}
+        onChange={(e) => {
+          setTypedArea(false);
+          update({ division: e.target.value, district: "", area: "" });
+        }}
         error={errors.division}
       />
       <Select
@@ -139,7 +167,10 @@ export function AddressFields({
         options={toOptions(districtsOf(v.division ?? ""), locale)}
         value={v.district ?? ""}
         disabled={!v.division}
-        onChange={(e) => update({ district: e.target.value, area: "" })}
+        onChange={(e) => {
+          setTypedArea(false);
+          update({ district: e.target.value, area: "" });
+        }}
         error={errors.district}
       />
       {areaOptions && areaOptions.length ? (
@@ -150,9 +181,18 @@ export function AddressFields({
           required={required}
           tabletDense={tabletDense}
           placeholder={labels.choose}
-          options={areaOptions}
+          options={
+            labels.areaNotListed
+              ? [...areaOptions, { value: NOT_LISTED, label: labels.areaNotListed }]
+              : areaOptions
+          }
           value={v.area ?? ""}
-          onChange={(e) => update({ area: e.target.value })}
+          onChange={(e) => {
+            if (e.target.value !== NOT_LISTED) return update({ area: e.target.value });
+            setTypedArea(true);
+            setFocusArea(true);
+            update({ area: "" });
+          }}
           error={errors.area}
         />
       ) : (
@@ -164,6 +204,7 @@ export function AddressFields({
           tabletDense={tabletDense}
           value={v.area ?? ""}
           disabled={!v.district}
+          helper={v.district ? undefined : labels.areaHint}
           onChange={(e) => update({ area: e.target.value })}
           error={errors.area}
         />
