@@ -313,7 +313,12 @@ export interface BuildResult {
   storage: StorageEstimate | null;
   installation: Installation;
   totals: Totals;
-  /** When `incomplete`: what the customer can do instead (S-06). */
+  /** The shop's site survey (settings), for the survey button: fee only when paid. */
+  survey: { mode: SiteSurvey["mode"]; fee: number | null };
+  /**
+   * What the customer can do instead (S-06): when `incomplete`, or `site_survey` when the
+   * package is above the top installation band and the shop offers surveys (never when off).
+   */
   actions: ("request_product" | "ask_engineer" | "site_survey")[];
   /**
    * When the prices were read (ISO). Not a price promise (owner, 15 Dec 2026): the quote says
@@ -355,6 +360,16 @@ export interface InstallBand {
   price: number;
 }
 
+/**
+ * The site survey the shop offers (owner, 15 Dec 2026): `off` = none (nothing promised), `free`,
+ * or `paid` with `fee` in whole taka (only then). Validated by `siteSurveySchema`
+ * (builder-settings.ts).
+ */
+export interface SiteSurvey {
+  mode: "off" | "free" | "paid";
+  fee?: number;
+}
+
 export interface BuilderSettings {
   /** H.265 bitrate per resolution (MP → Mbps); a product's `bitrate_mbps_est` overrides it. */
   bitrate_mbps: Record<string, number>;
@@ -382,6 +397,7 @@ export interface BuilderSettings {
     coax_per_m: string | null;
     conduit_per_m: string | null;
   };
+  site_survey: SiteSurvey;
   installation: {
     /** Package value bands, ascending; above the last one → site survey. */
     bands: InstallBand[];
@@ -411,6 +427,8 @@ export const DEFAULT_BUILDER_SETTINGS: BuilderSettings = {
     coax_per_m: null,
     conduit_per_m: null,
   },
+  // Nothing is promised until staff choose free or paid in admin.
+  site_survey: { mode: "off" },
   installation: {
     bands: [
       { up_to: 15000, price: 1500 },
