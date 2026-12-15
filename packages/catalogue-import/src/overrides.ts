@@ -14,9 +14,8 @@ export type ProductOverride = {
   /**
    * The product name the store shows, instead of the ERP or research name (issue 840: ERP names
    * such as "14/76 FT CABLE"). Without a model number the handle is built from the name too.
-   * It takes effect only when the backend loader first creates the product: the loader never
-   * renames an existing product, so on an installed store rename in admin (the slug-change 301
-   * applies there).
+   * A re-import refreshes the title of an existing product only while it still shows the text the
+   * loader last wrote; a name staff edited is kept. The handle never changes.
    */
   name?: string;
   /** The corrected model number (MPN). The SKU keeps the ERP code. */

@@ -100,6 +100,7 @@ medusaIntegrationTestRunner({
             "robots",
             "seo_templates",
             "home_banners",
+            "builder",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({

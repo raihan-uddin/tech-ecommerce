@@ -1,0 +1,1503 @@
+import type {
+  BuildResult,
+  BuilderSettings,
+  CctvAnswers,
+  Check,
+  CheckId,
+  DiskOption,
+  EvaluateRequest,
+  Fix,
+  Installation,
+  L10n,
+  Line,
+  LineRole,
+  Option,
+  OptionStep,
+  OptionsResult,
+  Priority,
+  Picks,
+  QuickQuoteRequest,
+  StorageEstimate,
+  Swap,
+  SystemType,
+} from "./builder.ts";
+
+/**
+ * The CCTV Package Builder engine (issues 551, 554, 557, 560; docs/package-builder-spec.md §2).
+ * Pure: the backend passes today's catalogue (`Part[]`, prices and stock read on the server),
+ * the shop's `builder` settings and whether the shop installs. Client-agnostic: a part's role
+ * and every rule come from its builder attributes only, never from names or categories.
+ *
+ * A part is offered only when it has a price, is in stock in the quantity needed, and has every
+ * value its rules need. Nothing is guessed: a recorder without `max_hdd_tb` is not offered,
+ * because the disk rule could not be checked.
+ */
+
+/** A product variant as the engine sees it. */
+export interface Part {
+  product_id: string;
+  variant_id: string;
+  title: string;
+  /** Locale-free product path "/{handle}". */
+  path: string;
+  thumbnail: string | null;
+  sku: string | null;
+  brand: string | null;
+  /** Today's price, whole taka; null = call for price (never offered). */
+  price: number | null;
+  stock: "in" | "low" | "out";
+  /** Units that can be sold now; null = unknown (then only `stock` counts). */
+  available: number | null;
+  /** Builder attributes by key (`signal`, `channels`, `storage_tb` …). */
+  attributes: Record<string, string | number | boolean | string[] | undefined>;
+  /** Cost price, whole taka (server only: never in an answer); null/absent = unknown. */
+  cost?: number | null;
+}
+
+export interface EngineContext {
+  settings: BuilderSettings;
+  /** `features.installation`: the shop installs. */
+  installs: boolean;
+  /** `pricing.min_margin_pct`: the least margin a package may have over cost (0 = at cost). */
+  min_margin_pct: number;
+  /** When prices were read (ISO). */
+  now: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Roles from attributes
+// ---------------------------------------------------------------------------------------------
+
+const num = (p: Part, key: string): number | null => {
+  const v = p.attributes[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+};
+const str = (p: Part, key: string): string | null => {
+  const v = p.attributes[key];
+  return typeof v === "string" && v ? v : null;
+};
+
+type Signal = "hd_analog" | "ip" | "hybrid";
+const signalOf = (p: Part): Signal | null => {
+  const s = str(p, "signal");
+  return s === "hd_analog" || s === "ip" || s === "hybrid" ? s : null;
+};
+
+/** A camera: a signal and a resolution, no channels. */
+export const isCamera = (p: Part) =>
+  signalOf(p) !== null &&
+  signalOf(p) !== "hybrid" &&
+  num(p, "resolution_mp") !== null &&
+  num(p, "channels") === null;
+
+/** A recorder with everything the rules need: signal, channels, bays and the largest disk. */
+export const isRecorder = (p: Part) =>
+  signalOf(p) !== null &&
+  (num(p, "channels") ?? 0) > 0 &&
+  (num(p, "hdd_bays") ?? 0) > 0 &&
+  (num(p, "max_hdd_tb") ?? 0) > 0;
+
+export const isDisk = (p: Part) => (num(p, "storage_tb") ?? 0) > 0 && num(p, "channels") === null;
+
+/** A PoE switch: PoE ports and a power budget, no channels. */
+export const isPoeSwitch = (p: Part) =>
+  (num(p, "poe_ports") ?? 0) > 0 &&
+  (num(p, "poe_budget_w") ?? 0) > 0 &&
+  num(p, "channels") === null;
+
+const sellable = (p: Part, quantity: number) =>
+  p.price !== null && p.stock !== "out" && (p.available === null || p.available >= quantity);
+
+/**
+ * Why `quantity` of a part cannot be sold. Exact counts only when 1–3 are left (spec §3,
+ * "Only N left"); otherwise no count is shown.
+ */
+const notEnough = (p: Part, quantity: number): L10n =>
+  p.stock === "out" || p.available === 0
+    ? { en: "Out of stock", bn: "স্টকে নেই" }
+    : p.available !== null && p.available >= 1 && p.available <= 3
+      ? { en: `Only ${p.available} left`, bn: `মাত্র ${p.available}টি বাকি` }
+      : { en: `Not enough in stock for ${quantity}`, bn: `${quantity}টির জন্য যথেষ্ট স্টক নেই` };
+
+/** "X (Only 2 left): replaced by Y." — why the engine swapped a part. */
+const swapReason = (from: Part, quantity: number, to: Part): L10n => {
+  const why = notEnough(from, quantity);
+  return {
+    en: `${from.title} (${why.en}): replaced by ${to.title}.`,
+    bn: `${from.title} (${why.bn}): এর বদলে ${to.title}।`,
+  };
+};
+
+const mountOk = (p: Part, mount: "indoor" | "outdoor") => {
+  const where = str(p, "indoor_outdoor");
+  return where === mount || where === "both";
+};
+
+// ---------------------------------------------------------------------------------------------
+// Texts (EN + বাংলা)
+// ---------------------------------------------------------------------------------------------
+
+const t = (en: string, bn: string): L10n => ({ en, bn });
+const taka = (n: number) => `৳${Math.abs(n).toLocaleString("en-US")}`;
+const signed = (n: number) => `${n >= 0 ? "+" : "−"}${taka(n)}`;
+
+// ---------------------------------------------------------------------------------------------
+// Settings maths
+// ---------------------------------------------------------------------------------------------
+
+/** GB per day for a stream of `mbps`, 24/7: Mbps × 86,400 s ÷ 8 bits ÷ 1,000 MB. */
+export const gbPerDay = (mbps: number) => (mbps * 86_400) / 8 / 1_000;
+
+/**
+ * A camera's bitrate: its own `bitrate_mbps_est`, else the settings' value for its resolution,
+ * else the next larger resolution in the table (an estimate errs on the short side).
+ */
+export function cameraMbps(camera: Part, settings: BuilderSettings): number | null {
+  const own = num(camera, "bitrate_mbps_est");
+  if (own !== null && own > 0) return own;
+  const mp = num(camera, "resolution_mp");
+  if (mp === null) return null;
+  const exact = settings.bitrate_mbps[String(mp)];
+  if (typeof exact === "number" && exact > 0) return exact;
+  const larger = Object.entries(settings.bitrate_mbps)
+    .map(([k, v]) => [Number(k), v] as const)
+    .filter(([k, v]) => k >= mp && v > 0)
+    .sort((a, b) => a[0] - b[0])[0];
+  return larger ? larger[1] : null;
+}
+
+/** Whole days a disk of `tb` lasts at `gbDay`, 24/7 (decimal TB, as disks are sold). */
+export const daysOn = (tb: number, gbDay: number) =>
+  gbDay > 0 ? Math.floor((tb * 1_000) / gbDay) : 0;
+
+/** PoE power needed: cameras × W per camera + spare %. */
+export const poeNeedW = (cameras: number, settings: BuilderSettings) =>
+  Math.ceil(cameras * settings.poe_watts_per_camera * (1 + settings.poe_spare_percent / 100));
+
+/** The installation price for a package worth `items`: the first band it fits, else a survey. */
+export function installBand(items: number, settings: BuilderSettings): number | null {
+  const band = [...settings.installation.bands]
+    .sort((a, b) => a.up_to - b.up_to)
+    .find((b) => items <= b.up_to);
+  return band ? band.price : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------------------------
+
+type Resolved = BuildResult["answers"];
+
+function resolveAnswers(a: CctvAnswers, settings: BuilderSettings, installs: boolean): Resolved {
+  const indoor = Math.max(0, Math.floor(a.cameras.indoor || 0));
+  const outdoor = Math.max(0, Math.floor(a.cameras.outdoor || 0));
+  return {
+    place: a.place,
+    cameras: { indoor, outdoor },
+    system: a.system ?? "analog",
+    resolution_mp: a.resolution_mp ?? null,
+    recording: a.recording ?? "continuous",
+    target_days: a.target_days ?? settings.target_days,
+    analog_cable: a.analog_cable ?? "cat6",
+    cable_m_per_camera: a.cable_m_per_camera ?? settings.cable_m[a.place] ?? 30,
+    installation: a.installation ?? { choice: installs ? "install" : "self" },
+    has_recorder: a.has_recorder ?? false,
+    recorder_channels: a.recorder_channels ?? null,
+    colour_at_night: a.colour_at_night ?? false,
+    audio: a.audio ?? false,
+    priorities: a.priorities?.length ? [...new Set(a.priorities)] : ["budget"],
+  };
+}
+
+/**
+ * Orders parts that all fit by the customer's priorities, most important first: `budget` =
+ * cheaper first, `quality` = higher resolution first. The price, then the title, settle the rest.
+ */
+function byPriorities(priorities: Priority[]) {
+  return (a: Part, b: Part) => {
+    for (const p of priorities) {
+      const d =
+        p === "budget"
+          ? a.price! - b.price!
+          : p === "quality"
+            ? (num(b, "resolution_mp") ?? 0) - (num(a, "resolution_mp") ?? 0)
+            : 0;
+      if (d) return d;
+    }
+    return a.price! - b.price! || a.title.localeCompare(b.title);
+  };
+}
+
+/** Camera wishes met from attributes only; a camera without the value is not chosen for it. */
+const WISHES = [
+  { answer: "colour_at_night", key: "night_colour" },
+  { answer: "audio", key: "audio" },
+] as const;
+
+const wishesOk = (p: Part, a: Resolved) =>
+  WISHES.every((w) => !a[w.answer] || p.attributes[w.key] === true);
+
+const cheapest = (parts: Part[]) =>
+  [...parts].sort((a, b) => a.price! - b.price! || a.title.localeCompare(b.title))[0] ?? null;
+
+const lineOf = (
+  part: Part,
+  role: LineRole,
+  quantity: number,
+  auto: boolean,
+  reason?: L10n,
+): Line => ({
+  role,
+  product_id: part.product_id,
+  variant_id: part.variant_id,
+  title: part.title,
+  path: part.path,
+  thumbnail: part.thumbnail,
+  sku: part.sku,
+  quantity,
+  unit_price: part.price!,
+  total: part.price! * quantity,
+  auto,
+  ...(reason ? { reason } : {}),
+});
+
+interface State {
+  ctx: EngineContext;
+  byVariant: Map<string, Part>;
+  catalogue: Part[];
+  lines: Line[];
+  checks: Check[];
+  swaps: Swap[];
+  missing: boolean;
+}
+
+const check = (
+  s: State,
+  id: CheckId,
+  level: Check["level"],
+  message: L10n,
+  fix?: Fix,
+  extra?: Pick<Check, "missing_data" | "price_change">,
+) => {
+  s.checks.push({ id, level, message, ...(fix ? { fix } : {}), ...extra });
+  if (id === "missing_part" && level === "block") s.missing = true;
+};
+
+/** Builder values a role needs, and how a product that is probably of that role looks. */
+const NEEDS: Record<
+  "camera" | "recorder" | "disk" | "poe_switch",
+  { keys: string[]; like: (p: Part) => boolean }
+> = {
+  camera: {
+    keys: ["signal", "resolution_mp", "indoor_outdoor"],
+    like: (p) =>
+      num(p, "channels") === null &&
+      (str(p, "signal") !== null || num(p, "resolution_mp") !== null),
+  },
+  recorder: {
+    keys: ["signal", "channels", "hdd_bays", "max_hdd_tb"],
+    like: (p) => num(p, "channels") !== null,
+  },
+  disk: { keys: ["storage_tb"], like: (p) => num(p, "storage_tb") !== null },
+  poe_switch: {
+    keys: ["poe_ports", "poe_budget_w"],
+    like: (p) => num(p, "poe_ports") !== null && num(p, "channels") === null,
+  },
+};
+
+/** How many likely products of `role` lack each value the rules need (data gaps). */
+function dataGaps(
+  s: State,
+  role: keyof typeof NEEDS,
+): { missing_data: { key: string; products: number }[] } {
+  const { keys, like } = NEEDS[role];
+  const products = new Map<string, Part>();
+  for (const p of s.catalogue) if (like(p)) products.set(p.product_id, p);
+  const gaps = keys
+    .map((key) => ({
+      key,
+      products: [...products.values()].filter((p) => p.attributes[key] === undefined).length,
+    }))
+    .filter((g) => g.products > 0);
+  return {
+    missing_data: gaps.length ? gaps : products.size ? [] : [{ key: keys[0]!, products: 0 }],
+  };
+}
+
+/** "(data missing: 12 products without max_hdd_tb)" for a message, or "". */
+const gapText = (g: { missing_data: { key: string; products: number }[] }) => {
+  const parts = g.missing_data.map((m) =>
+    m.products ? `${m.products} without ${m.key}` : `no product has ${m.key}`,
+  );
+  return parts.length ? ` (data missing: ${parts.join(", ")})` : "";
+};
+
+const swapOf = (role: LineRole, from: Part, to: Part, reason: L10n): Swap => ({
+  role,
+  from: { variant_id: from.variant_id, title: from.title, price: from.price },
+  to: { variant_id: to.variant_id, title: to.title, price: to.price! },
+  reason,
+});
+
+/** The signal a recorder needs for these cameras. */
+function recorderSignals(kinds: Set<Signal>): Signal[] {
+  if (kinds.has("hd_analog") && kinds.has("ip")) return ["hybrid"];
+  if (kinds.has("ip")) return ["ip"];
+  return ["hd_analog", "hybrid"];
+}
+
+/** Pick cameras for one mount: the cheapest in-stock model of the system, enough units. */
+function chooseCamera(
+  s: State,
+  a: Resolved,
+  signal: Signal,
+  mount: "indoor" | "outdoor",
+  count: number,
+): Part | null {
+  return (
+    s.catalogue
+      .filter(
+        (p) =>
+          isCamera(p) &&
+          signalOf(p) === signal &&
+          mountOk(p, mount) &&
+          (a.resolution_mp === null || (num(p, "resolution_mp") ?? 0) >= a.resolution_mp) &&
+          wishesOk(p, a) &&
+          sellable(p, count),
+      )
+      .sort(byPriorities(a.priorities))[0] ?? null
+  );
+}
+
+/** A like-for-like camera to replace one that cannot be sold. */
+function replacementCamera(s: State, old: Part, quantity: number): Part | null {
+  const sig = signalOf(old);
+  const mp = num(old, "resolution_mp") ?? 0;
+  const where = str(old, "indoor_outdoor");
+  return cheapest(
+    s.catalogue.filter(
+      (p) =>
+        p.variant_id !== old.variant_id &&
+        isCamera(p) &&
+        signalOf(p) === sig &&
+        (num(p, "resolution_mp") ?? 0) >= mp &&
+        (where === null ||
+          str(p, "indoor_outdoor") === where ||
+          str(p, "indoor_outdoor") === "both") &&
+        sellable(p, quantity),
+    ),
+  );
+}
+
+function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
+  const total = a.cameras.indoor + a.cameras.outdoor;
+  const lines: Line[] = [];
+  if (picks?.cameras?.length) {
+    for (const pick of picks.cameras) {
+      const part = s.byVariant.get(pick.variant_id);
+      if (!part || !isCamera(part)) {
+        check(
+          s,
+          "missing_part",
+          "block",
+          t("A chosen camera is no longer sold.", "বেছে নেওয়া একটি ক্যামেরা আর বিক্রি হয় না।"),
+        );
+        continue;
+      }
+      if (sellable(part, pick.quantity)) {
+        lines.push(lineOf(part, "camera", pick.quantity, false));
+        continue;
+      }
+      const to = replacementCamera(s, part, pick.quantity);
+      if (!to) {
+        check(
+          s,
+          "stock",
+          "block",
+          t(
+            `${part.title}: ${notEnough(part, pick.quantity).en}, and no in-stock match.`,
+            `${part.title}: ${notEnough(part, pick.quantity).bn}, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
+          ),
+        );
+        s.missing = true;
+        continue;
+      }
+      const reason = swapReason(part, pick.quantity, to);
+      s.swaps.push(swapOf("camera", part, to, reason));
+      lines.push(lineOf(to, "camera", pick.quantity, true, reason));
+    }
+    const picked = lines.reduce((n, l) => n + l.quantity, 0);
+    if (picked !== total) {
+      check(
+        s,
+        "camera_count",
+        "block",
+        t(
+          `${picked} cameras chosen for ${total} places.`,
+          `${total}টি জায়গার জন্য ${picked}টি ক্যামেরা বেছে নেওয়া হয়েছে।`,
+        ),
+      );
+    }
+    return lines;
+  }
+
+  const signal: Signal = a.system === "ip" ? "ip" : "hd_analog";
+  for (const mount of ["indoor", "outdoor"] as const) {
+    const count = a.cameras[mount];
+    if (!count) continue;
+    const part = chooseCamera(s, a, signal, mount, count);
+    if (!part) {
+      const gaps = dataGaps(s, "camera");
+      // A wish that rules cameras out: how many cameras have no value for it.
+      for (const w of WISHES) {
+        if (!a[w.answer]) continue;
+        const without = s.catalogue.filter((p) => isCamera(p) && p.attributes[w.key] === undefined);
+        if (without.length) gaps.missing_data.push({ key: w.key, products: without.length });
+      }
+      check(
+        s,
+        "missing_part",
+        "block",
+        mount === "indoor"
+          ? t(
+              `No ${count} matching indoor cameras are in stock${gapText(gaps)}.`,
+              `মিল আছে এমন ${count}টি ইনডোর ক্যামেরা স্টকে নেই।`,
+            )
+          : t(
+              `No ${count} matching outdoor cameras are in stock${gapText(gaps)}.`,
+              `মিল আছে এমন ${count}টি আউটডোর ক্যামেরা স্টকে নেই।`,
+            ),
+        undefined,
+        gaps,
+      );
+      continue;
+    }
+    lines.push(
+      lineOf(
+        part,
+        "camera",
+        count,
+        true,
+        mount === "indoor"
+          ? t("Indoor camera", "ইনডোর ক্যামেরা")
+          : t("Outdoor camera", "আউটডোর ক্যামেরা"),
+      ),
+    );
+  }
+  return lines;
+}
+
+/** Recorders that can take these cameras, best first (brand, fewest channels, price). */
+function recorderCandidates(
+  s: State,
+  kinds: Set<Signal>,
+  cameras: number,
+  brand: string | null,
+  priorities: Priority[] = [],
+) {
+  const sameBrand = s.ctx.settings.prefer_same_brand || priorities.includes("brand_match");
+  const signals = recorderSignals(kinds);
+  return s.catalogue
+    .filter(
+      (p) =>
+        isRecorder(p) &&
+        signals.includes(signalOf(p)!) &&
+        num(p, "channels")! >= cameras &&
+        sellable(p, 1),
+    )
+    .sort(
+      (a, b) =>
+        (sameBrand && brand ? Number(b.brand === brand) - Number(a.brand === brand) : 0) ||
+        num(a, "channels")! - num(b, "channels")! ||
+        a.price! - b.price!,
+    );
+}
+
+/** The next channel size up from `recorder` (same signal), cheapest. */
+function nextSize(s: State, recorder: Part): Part | null {
+  const ch = num(recorder, "channels")!;
+  const bigger = s.catalogue.filter(
+    (p) =>
+      isRecorder(p) &&
+      signalOf(p) === signalOf(recorder) &&
+      num(p, "channels")! > ch &&
+      sellable(p, 1),
+  );
+  const size = Math.min(...bigger.map((p) => num(p, "channels")!));
+  return cheapest(bigger.filter((p) => num(p, "channels") === size));
+}
+
+const fixTo = (part: Part, role: LineRole, current: number, label: L10n): Fix => ({
+  role,
+  variant_id: part.variant_id,
+  title: part.title,
+  price_difference: part.price! - current,
+  label,
+});
+
+function placeRecorder(
+  s: State,
+  cameraLines: Line[],
+  picks: Picks | undefined,
+  a: Resolved,
+): Part | null {
+  const parts = cameraLines.map((l) => s.byVariant.get(l.variant_id)!);
+  const kinds = new Set(parts.map((p) => signalOf(p)!));
+  const count = cameraLines.reduce((n, l) => n + l.quantity, 0);
+  if (!count) return null;
+  const brands = new Set(parts.map((p) => p.brand));
+  const brand = brands.size === 1 ? [...brands][0]! : null;
+  const signals = recorderSignals(kinds);
+  const kindText =
+    kinds.size > 1
+      ? t("a hybrid XVR (analog and IP cameras)", "একটি হাইব্রিড XVR (অ্যানালগ ও IP ক্যামেরা)")
+      : kinds.has("ip")
+        ? t("an NVR (IP cameras)", "একটি NVR (IP ক্যামেরা)")
+        : t("an XVR/DVR (HD analog cameras)", "একটি XVR/DVR (HD অ্যানালগ ক্যামেরা)");
+
+  let recorder: Part | null = null;
+  let auto = true;
+  const best = recorderCandidates(s, kinds, count, brand, a.priorities)[0] ?? null;
+  const pick = picks?.recorder ? s.byVariant.get(picks.recorder.variant_id) : undefined;
+  if (pick && isRecorder(pick)) {
+    if (!sellable(pick, 1)) {
+      if (best) {
+        const reason = swapReason(pick, 1, best);
+        s.swaps.push(swapOf("recorder", pick, best, reason));
+        recorder = best;
+      }
+    } else {
+      recorder = pick;
+      auto = false;
+    }
+  } else {
+    recorder = best;
+  }
+  if (!recorder) {
+    const gaps = dataGaps(s, "recorder");
+    check(
+      s,
+      "missing_part",
+      "block",
+      t(
+        `No recorder in stock fits ${count} cameras: it needs ${kindText.en}${gapText(gaps)}.`,
+        `${count}টি ক্যামেরার জন্য স্টকে কোনো রেকর্ডার নেই: দরকার ${kindText.bn}।`,
+      ),
+      undefined,
+      gaps,
+    );
+    return null;
+  }
+
+  const sig = signalOf(recorder)!;
+  if (!signals.includes(sig)) {
+    check(
+      s,
+      "recorder_signal",
+      "block",
+      t(
+        `${recorder.title} does not take these cameras: they need ${kindText.en}.`,
+        `${recorder.title} এই ক্যামেরাগুলোর সঙ্গে চলে না: দরকার ${kindText.bn}।`,
+      ),
+      best
+        ? fixTo(
+            best,
+            "recorder",
+            recorder.price!,
+            t(`Switch to ${best.title}`, `${best.title} নিন`),
+          )
+        : undefined,
+    );
+  } else {
+    check(
+      s,
+      "recorder_signal",
+      "ok",
+      t(
+        `The recorder takes these cameras (${kindText.en}).`,
+        `রেকর্ডারটি এই ক্যামেরাগুলোর সঙ্গে চলে (${kindText.bn})।`,
+      ),
+    );
+  }
+  const channels = num(recorder, "channels")!;
+  if (channels < count) {
+    const bigger = recorderCandidates(s, kinds, count, brand, a.priorities)[0];
+    check(
+      s,
+      "recorder_channels",
+      "block",
+      t(
+        `${count} cameras but ${channels} channels.`,
+        `${count}টি ক্যামেরা, কিন্তু চ্যানেল ${channels}টি।`,
+      ),
+      bigger
+        ? fixTo(
+            bigger,
+            "recorder",
+            recorder.price!,
+            t(
+              `${num(bigger, "channels")}-channel ${bigger.title}: ${signed(bigger.price! - recorder.price!)}`,
+              `${num(bigger, "channels")}-চ্যানেল ${bigger.title}: ${signed(bigger.price! - recorder.price!)}`,
+            ),
+          )
+        : undefined,
+    );
+  } else if (channels === count && s.ctx.settings.suggest_next_channel_size) {
+    const up = nextSize(s, recorder);
+    check(
+      s,
+      "channels_full",
+      "warn",
+      t(
+        `${count} of ${channels} channels used: no room to add a camera later.`,
+        `${channels}টির মধ্যে ${count}টি চ্যানেল ব্যবহার হচ্ছে: পরে ক্যামেরা যোগ করার জায়গা নেই।`,
+      ),
+      up
+        ? fixTo(
+            up,
+            "recorder",
+            recorder.price!,
+            t(
+              `${num(up, "channels")}-channel ${up.title}: ${signed(up.price! - recorder.price!)}`,
+              `${num(up, "channels")}-চ্যানেল ${up.title}: ${signed(up.price! - recorder.price!)}`,
+            ),
+          )
+        : undefined,
+    );
+  } else {
+    check(
+      s,
+      "recorder_channels",
+      "ok",
+      t(
+        `${count} of ${channels} channels used.`,
+        `${channels}টির মধ্যে ${count}টি চ্যানেল ব্যবহার হচ্ছে।`,
+      ),
+    );
+  }
+  s.lines.push(
+    lineOf(
+      recorder,
+      "recorder",
+      1,
+      auto,
+      auto
+        ? t(
+            `${channels}-channel recorder for ${count} cameras`,
+            `${count}টি ক্যামেরার জন্য ${channels}-চ্যানেল রেকর্ডার`,
+          )
+        : undefined,
+    ),
+  );
+  return recorder;
+}
+
+function storageFor(
+  s: State,
+  a: Resolved,
+  cameras: Line[],
+  recorder: Part | null,
+  picks: Picks | undefined,
+): StorageEstimate | null {
+  const settings = s.ctx.settings;
+  let gbDay = 0;
+  for (const l of cameras) {
+    const mbps = cameraMbps(s.byVariant.get(l.variant_id)!, settings);
+    if (mbps === null) return null;
+    gbDay += gbPerDay(mbps) * l.quantity;
+  }
+  if (!gbDay) return null;
+  const factor = a.recording === "motion" ? settings.motion_multiplier : 1;
+  const target = a.target_days;
+  const maxTb = recorder ? num(recorder, "max_hdd_tb")! : Infinity;
+  const daysAt = (tb: number) => daysOn(tb * factor, gbDay);
+  const label = (days: number): DiskOption["label"] =>
+    days < target ? "too_small" : days < target * 1.25 ? "just_enough" : "recommended";
+  const disks = s.catalogue
+    .filter((p) => isDisk(p) && sellable(p, 1) && num(p, "storage_tb")! <= maxTb)
+    .sort((x, y) => num(x, "storage_tb")! - num(y, "storage_tb")! || x.price! - y.price!);
+  const options: DiskOption[] = disks.map((p) => {
+    const days = daysAt(num(p, "storage_tb")!);
+    return {
+      variant_id: p.variant_id,
+      title: p.title,
+      storage_tb: num(p, "storage_tb")!,
+      price: p.price!,
+      days,
+      label: label(days),
+    };
+  });
+
+  let disk: Part | null = null;
+  let auto = true;
+  const pick = picks?.disk ? s.byVariant.get(picks.disk.variant_id) : undefined;
+  const best =
+    disks.find((p) => label(daysAt(num(p, "storage_tb")!)) === "recommended") ??
+    disks.find((p) => label(daysAt(num(p, "storage_tb")!)) === "just_enough") ??
+    disks[disks.length - 1] ??
+    null;
+  if (pick && isDisk(pick)) {
+    if (sellable(pick, picks!.disk!.quantity)) {
+      disk = pick;
+      auto = false;
+    } else if (best) {
+      const reason = swapReason(pick, picks!.disk!.quantity, best);
+      s.swaps.push(swapOf("disk", pick, best, reason));
+      disk = best;
+    }
+  } else {
+    disk = best;
+  }
+
+  const quantity = disk && !auto ? picks!.disk!.quantity : 1;
+  if (!disk) {
+    if (recorder)
+      check(
+        s,
+        "missing_part",
+        "block",
+        t(
+          `No hard disk in stock fits this recorder${gapText(dataGaps(s, "disk"))}.`,
+          "এই রেকর্ডারের উপযুক্ত কোনো হার্ড ডিস্ক স্টকে নেই।",
+        ),
+        undefined,
+        dataGaps(s, "disk"),
+      );
+  } else if (recorder) {
+    const tb = num(disk, "storage_tb")!;
+    const bays = num(recorder, "hdd_bays")!;
+    if (tb > maxTb) {
+      const fit = best && num(best, "storage_tb")! <= maxTb ? best : null;
+      check(
+        s,
+        "disk_size",
+        "block",
+        t(
+          `${recorder.title} takes disks up to ${maxTb} TB; ${disk.title} is ${tb} TB.`,
+          `${recorder.title}-এ সর্বোচ্চ ${maxTb} TB ডিস্ক চলে; ${disk.title} ${tb} TB।`,
+        ),
+        fit
+          ? fixTo(
+              fit,
+              "disk",
+              disk.price! * quantity,
+              t(`Switch to ${fit.title}`, `${fit.title} নিন`),
+            )
+          : undefined,
+      );
+    } else {
+      check(
+        s,
+        "disk_size",
+        "ok",
+        t(
+          `The disk fits (up to ${maxTb} TB per bay).`,
+          `ডিস্কটি চলবে (প্রতি বে-তে সর্বোচ্চ ${maxTb} TB)।`,
+        ),
+      );
+    }
+    if (quantity > bays) {
+      check(
+        s,
+        "disk_bays",
+        "block",
+        t(
+          `${quantity} disks but ${bays} bay${bays === 1 ? "" : "s"}.`,
+          `${quantity}টি ডিস্ক, কিন্তু বে ${bays}টি।`,
+        ),
+      );
+    }
+  }
+  if (disk) {
+    s.lines.push(
+      lineOf(
+        disk,
+        "disk",
+        quantity,
+        auto,
+        auto
+          ? t(`Smallest disk for about ${target} days`, `প্রায় ${target} দিনের জন্য সবচেয়ে ছোট ডিস্ক`)
+          : undefined,
+      ),
+    );
+  }
+  const diskTb = disk ? num(disk, "storage_tb")! * quantity : null;
+  const continuous = diskTb !== null ? daysOn(diskTb, gbDay) : null;
+  const motion = diskTb !== null ? daysOn(diskTb * settings.motion_multiplier, gbDay) : null;
+  const days = a.recording === "motion" ? motion : continuous;
+  if (days !== null) {
+    check(
+      s,
+      "storage_days",
+      days < target ? "warn" : "ok",
+      t(
+        `About ${days} days of recording (estimate); you asked for ${target}.`,
+        `প্রায় ${days} দিনের রেকর্ডিং (আনুমানিক); আপনি চেয়েছেন ${target} দিন।`,
+      ),
+    );
+  }
+  return {
+    estimate: true,
+    gb_per_day: Math.round(gbDay * 10) / 10,
+    disk_tb: diskTb,
+    days_continuous: continuous,
+    days_motion: motion,
+    target_days: target,
+    disks: options,
+  };
+}
+
+function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks | undefined) {
+  const ip = cameras
+    .filter((l) => signalOf(s.byVariant.get(l.variant_id)!) === "ip")
+    .reduce((n, l) => n + l.quantity, 0);
+  if (!ip) return;
+  const need = poeNeedW(ip, s.ctx.settings);
+  const fits = (p: Part) => num(p, "poe_ports")! >= ip && num(p, "poe_budget_w")! >= need;
+  const recorderPoe =
+    recorder &&
+    (num(recorder, "poe_ports") ?? 0) >= ip &&
+    (num(recorder, "poe_budget_w") ?? 0) >= need;
+  const best = cheapest(s.catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1)));
+  const pick = picks?.poe_switch ? s.byVariant.get(picks.poe_switch.variant_id) : undefined;
+
+  if (recorderPoe && picks?.poe_switch === undefined) {
+    check(
+      s,
+      "poe_ports",
+      "ok",
+      t(
+        `The NVR powers ${ip} cameras (${need} W needed).`,
+        `NVR থেকেই ${ip}টি ক্যামেরা পাওয়ার পায় (${need} W দরকার)।`,
+      ),
+    );
+    return;
+  }
+  if (picks?.poe_switch === null && !recorderPoe) {
+    check(
+      s,
+      "poe_ports",
+      "block",
+      t(
+        `${ip} IP cameras need PoE: add a PoE switch.`,
+        `${ip}টি IP ক্যামেরার জন্য PoE লাগবে: একটি PoE সুইচ যোগ করুন।`,
+      ),
+      best
+        ? fixTo(best, "poe_switch", 0, t(`Add ${best.title}`, `${best.title} যোগ করুন`))
+        : undefined,
+    );
+    return;
+  }
+  let sw: Part | null = null;
+  let auto = true;
+  if (pick && isPoeSwitch(pick)) {
+    if (sellable(pick, 1)) {
+      sw = pick;
+      auto = false;
+    } else if (best) {
+      const reason = swapReason(pick, 1, best);
+      s.swaps.push(swapOf("poe_switch", pick, best, reason));
+      sw = best;
+    }
+  } else {
+    sw = best;
+  }
+  if (!sw) {
+    check(
+      s,
+      "missing_part",
+      "block",
+      t(
+        `No PoE switch in stock powers ${ip} cameras (${need} W)${gapText(dataGaps(s, "poe_switch"))}.`,
+        `${ip}টি ক্যামেরা (${need} W) চালাতে পারে এমন কোনো PoE সুইচ স্টকে নেই।`,
+      ),
+    );
+    return;
+  }
+  const ports = num(sw, "poe_ports")!;
+  const budget = num(sw, "poe_budget_w")!;
+  const fix =
+    best && best.variant_id !== sw.variant_id
+      ? fixTo(
+          best,
+          "poe_switch",
+          sw.price!,
+          t(
+            `Switch to ${best.title}: ${signed(best.price! - sw.price!)}`,
+            `${best.title} নিন: ${signed(best.price! - sw.price!)}`,
+          ),
+        )
+      : undefined;
+  check(
+    s,
+    "poe_ports",
+    ports < ip ? "block" : ports === ip ? "warn" : "ok",
+    ports < ip
+      ? t(
+          `${ip} IP cameras but ${ports} PoE ports.`,
+          `${ip}টি IP ক্যামেরা, কিন্তু PoE পোর্ট ${ports}টি।`,
+        )
+      : t(`${ip} of ${ports} PoE ports used.`, `${ports}টির মধ্যে ${ip}টি PoE পোর্ট ব্যবহার হচ্ছে।`),
+    ports < ip ? fix : undefined,
+  );
+  check(
+    s,
+    "poe_budget",
+    budget < need ? "block" : "ok",
+    budget < need
+      ? t(
+          `${ip} cameras need about ${need} W (with ${s.ctx.settings.poe_spare_percent}% spare); this switch gives ${budget} W.`,
+          `${ip}টি ক্যামেরার জন্য প্রায় ${need} W দরকার (${s.ctx.settings.poe_spare_percent}% বাড়তি সহ); এই সুইচ দেয় ${budget} W।`,
+        )
+      : t(
+          `PoE power ${need} of ${budget} W (with spare).`,
+          `PoE পাওয়ার ${budget} W-এর মধ্যে ${need} W (বাড়তি সহ)।`,
+        ),
+    budget < need ? fix : undefined,
+  );
+  s.lines.push(
+    lineOf(
+      sw,
+      "poe_switch",
+      1,
+      auto,
+      auto ? t(`PoE for ${ip} IP cameras`, `${ip}টি IP ক্যামেরার PoE`) : undefined,
+    ),
+  );
+}
+
+/** An accessory from settings, or a warning that it is not added. */
+function accessory(
+  s: State,
+  variantId: string | null,
+  role: LineRole,
+  quantity: number,
+  reason: L10n,
+  id: CheckId,
+  missing: L10n,
+) {
+  if (!quantity) return;
+  const part = variantId ? s.byVariant.get(variantId) : undefined;
+  if (!part || !sellable(part, quantity)) {
+    check(s, id, "warn", missing);
+    return;
+  }
+  s.lines.push(lineOf(part, role, quantity, true, reason));
+  check(s, id, "ok", reason);
+}
+
+function placeAccessories(s: State, a: Resolved, cameras: Line[]) {
+  const acc = s.ctx.settings.accessories;
+  const analog = cameras
+    .filter((l) => signalOf(s.byVariant.get(l.variant_id)!) === "hd_analog")
+    .reduce((n, l) => n + l.quantity, 0);
+  const ip = cameras.reduce((n, l) => n + l.quantity, 0) - analog;
+  if (analog && a.analog_cable === "cat6") {
+    const units = s.ctx.settings.balun_units_per_camera;
+    accessory(
+      s,
+      acc.balun,
+      "balun",
+      analog * units,
+      t(
+        `Video baluns for ${analog} analog cameras over Cat6`,
+        `Cat6-এ ${analog}টি অ্যানালগ ক্যামেরার জন্য ভিডিও বালুন`,
+      ),
+      "balun",
+      t(
+        `Add video baluns: ${analog * units} for ${analog} analog cameras over Cat6 (or use coax).`,
+        `${analog}টি অ্যানালগ ক্যামেরার জন্য ${analog * units}টি ভিডিও বালুন লাগবে (অথবা কোঅ্যাক্স ব্যবহার করুন)।`,
+      ),
+    );
+  }
+  if (analog) {
+    accessory(
+      s,
+      acc.power_adapter_12v,
+      "power_adapter",
+      analog,
+      t(
+        `One 12 V power adapter per analog camera`,
+        `প্রতিটি অ্যানালগ ক্যামেরার জন্য একটি 12 V অ্যাডাপ্টার`,
+      ),
+      "power",
+      t(
+        `Each analog camera needs its own 12 V power: add ${analog} adapters.`,
+        `প্রতিটি অ্যানালগ ক্যামেরার আলাদা 12 V পাওয়ার লাগে: ${analog}টি অ্যাডাপ্টার যোগ করুন।`,
+      ),
+    );
+  }
+  const metres = (n: number) => Math.round(n * a.cable_m_per_camera);
+  const cat6 = ip + (a.analog_cable === "cat6" ? analog : 0);
+  const coax = a.analog_cable === "coax" ? analog : 0;
+  if (cat6)
+    accessory(
+      s,
+      acc.cat6_per_m,
+      "cable",
+      metres(cat6),
+      t(
+        `Cat6 cable, ${a.cable_m_per_camera} m per camera`,
+        `Cat6 ক্যাবল, প্রতি ক্যামেরা ${a.cable_m_per_camera} m`,
+      ),
+      "missing_part",
+      t(
+        `Cable is not included: about ${metres(cat6)} m of Cat6.`,
+        `ক্যাবল যোগ করা নেই: প্রায় ${metres(cat6)} m Cat6।`,
+      ),
+    );
+  if (coax)
+    accessory(
+      s,
+      acc.coax_per_m,
+      "cable",
+      metres(coax),
+      t(
+        `Coax cable, ${a.cable_m_per_camera} m per camera`,
+        `কোঅ্যাক্স ক্যাবল, প্রতি ক্যামেরা ${a.cable_m_per_camera} m`,
+      ),
+      "missing_part",
+      t(
+        `Cable is not included: about ${metres(coax)} m of coax.`,
+        `ক্যাবল যোগ করা নেই: প্রায় ${metres(coax)} m কোঅ্যাক্স।`,
+      ),
+    );
+}
+
+function placeInstallation(s: State, a: Resolved, cameraCount: number): Installation {
+  const settings = s.ctx.settings;
+  if (!s.ctx.installs) return { mode: "off", amount: null, extras: [], quoted_separately: [] };
+  if (a.installation.choice === "self")
+    return { mode: "self", amount: null, extras: [], quoted_separately: [] };
+  const conduit = Math.max(0, Math.round(a.installation.conduit_m ?? 0));
+  if (conduit) {
+    accessory(
+      s,
+      settings.accessories.conduit_per_m,
+      "conduit",
+      conduit,
+      t(`PVC conduit, ${conduit} m`, `PVC কন্ডুইট, ${conduit} m`),
+      "installation",
+      t(
+        `Conduit (${conduit} m) is quoted separately.`,
+        `কন্ডুইট (${conduit} m)-এর দাম আলাদা জানানো হবে।`,
+      ),
+    );
+  }
+  const items = s.lines.reduce((n, l) => n + l.total, 0);
+  const band = installBand(items, settings);
+  const quoted: L10n[] = [];
+  if (a.installation.outside_dhaka) {
+    const msg = t(
+      "Travel outside Dhaka is quoted separately.",
+      "ঢাকার বাইরে যাতায়াতের খরচ আলাদা জানানো হবে।",
+    );
+    quoted.push(msg);
+    check(s, "outside_dhaka", "warn", msg);
+  }
+  if (band === null) {
+    check(
+      s,
+      "installation",
+      "warn",
+      t(
+        "A package this size gets a site-survey quote for installation.",
+        "এত বড় প্যাকেজের ইনস্টলেশনের দাম সাইট সার্ভের পর জানানো হবে।",
+      ),
+    );
+    return { mode: "survey", amount: null, extras: [], quoted_separately: quoted };
+  }
+  const high = Math.min(
+    cameraCount,
+    Math.max(0, Math.round(a.installation.cameras_above_15ft ?? 0)),
+  );
+  const extras =
+    high && settings.installation.above_15ft_per_camera > 0
+      ? [
+          {
+            label: t(`${high} cameras above 15 ft`, `১৫ ফুটের ওপরে ${high}টি ক্যামেরা`),
+            amount: high * settings.installation.above_15ft_per_camera,
+          },
+        ]
+      : [];
+  const amount = band + extras.reduce((n, e) => n + e.amount, 0);
+  check(s, "installation", "ok", t(`Installation ${taka(amount)}.`, `ইনস্টলেশন ${taka(amount)}।`));
+  return { mode: "band", amount, extras, quoted_separately: quoted };
+}
+
+/**
+ * Margin guard (#560): the lines whose cost is known must sell for at least cost + the shop's
+ * minimum margin. Lines without a cost are left out (a shop may have none yet). The message never
+ * shows a cost: the customer is offered an engineer instead.
+ */
+function marginGuard(s: State) {
+  let cost = 0;
+  let price = 0;
+  for (const l of s.lines) {
+    const c = s.byVariant.get(l.variant_id)?.cost;
+    if (typeof c !== "number" || c <= 0) continue;
+    cost += c * l.quantity;
+    price += l.total;
+  }
+  if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
+    check(
+      s,
+      "margin",
+      "block",
+      t(
+        "This package cannot be priced online: ask an engineer for a quote.",
+        "এই প্যাকেজের দাম অনলাইনে দেওয়া যাচ্ছে না: কোটেশনের জন্য একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+      ),
+    );
+  }
+}
+
+/**
+ * Stock across lines: the same variant can be on several lines (two camera picks of one model,
+ * two accessory settings naming one product, a pick that is also an accessory). Lines of one
+ * variant and role are merged; when the package needs more of a variant than can be sold, the
+ * package is blocked with a `stock` check.
+ */
+function stockAcrossLines(s: State) {
+  const merged: Line[] = [];
+  for (const l of s.lines) {
+    const same = merged.find((m) => m.variant_id === l.variant_id && m.role === l.role);
+    if (!same) {
+      merged.push({ ...l });
+      continue;
+    }
+    same.quantity += l.quantity;
+    same.total = same.quantity * same.unit_price;
+    same.auto = same.auto && l.auto;
+  }
+  s.lines = merged;
+  const need = new Map<string, number>();
+  for (const l of merged) need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + l.quantity);
+  for (const [variant, quantity] of need) {
+    const part = s.byVariant.get(variant)!;
+    if (sellable(part, quantity)) continue;
+    const short = notEnough(part, quantity);
+    check(
+      s,
+      "stock",
+      "block",
+      t(
+        `${part.title}: ${quantity} needed. ${short.en}.`,
+        `${part.title}: ${quantity}টি দরকার। ${short.bn}।`,
+      ),
+    );
+  }
+}
+
+/** Lines whose price is not the one the customer saw: the old and new price, and why. */
+function priceChanges(s: State, seen: Record<string, number> | undefined) {
+  if (!seen) return;
+  for (const l of s.lines) {
+    const was = seen[l.variant_id];
+    if (typeof was !== "number" || was === l.unit_price) continue;
+    check(
+      s,
+      "price_changed",
+      "warn",
+      t(
+        `${l.title}: ${taka(was)} → ${taka(l.unit_price)} (today's price; prices are confirmed when you order).`,
+        `${l.title}: ${taka(was)} → ${taka(l.unit_price)} (আজকের দাম; অর্ডারের সময় দাম নিশ্চিত হয়)।`,
+      ),
+      undefined,
+      { price_change: { variant_id: l.variant_id, from: was, to: l.unit_price } },
+    );
+  }
+}
+
+/**
+ * A wish no camera's data can answer: said in a `preference` check, and not applied (applying it
+ * would rule out every camera for a value nobody entered). Never guessed either way.
+ */
+function wishGaps(s: State, a: Resolved) {
+  for (const w of WISHES) {
+    if (!a[w.answer]) continue;
+    if (s.catalogue.some((p) => isCamera(p) && typeof p.attributes[w.key] === "boolean")) continue;
+    a[w.answer] = false;
+    check(
+      s,
+      "preference",
+      "warn",
+      w.answer === "colour_at_night"
+        ? t(
+            "Colour at night could not be checked: no camera has that information yet (data missing: night_colour).",
+            "রাতে রঙিন ছবি যাচাই করা যায়নি: কোনো ক্যামেরায় এই তথ্য এখনো নেই।",
+          )
+        : t(
+            "Audio could not be checked: no camera has that information yet (data missing: audio).",
+            "অডিও যাচাই করা যায়নি: কোনো ক্যামেরায় এই তথ্য এখনো নেই।",
+          ),
+      undefined,
+      { missing_data: [{ key: w.key, products: 0 }] },
+    );
+  }
+}
+
+/** The customer's own recorder: channels checked only when they gave the count. */
+function ownRecorder(s: State, a: Resolved, count: number) {
+  const ch = a.recorder_channels;
+  if (ch === null) {
+    check(
+      s,
+      "recorder_channels",
+      "warn",
+      t(
+        `Using your own recorder: make sure it has at least ${count} free channels for these cameras.`,
+        `আপনার নিজের রেকর্ডার: এই ক্যামেরাগুলোর জন্য অন্তত ${count}টি খালি চ্যানেল আছে কি না দেখে নিন।`,
+      ),
+    );
+  } else if (ch < count) {
+    check(
+      s,
+      "recorder_channels",
+      "block",
+      t(
+        `${count} cameras but your recorder has ${ch} channels.`,
+        `${count}টি ক্যামেরা, কিন্তু আপনার রেকর্ডারে চ্যানেল ${ch}টি।`,
+      ),
+    );
+  } else if (ch === count) {
+    check(
+      s,
+      "channels_full",
+      "warn",
+      t(
+        `${count} of ${ch} channels of your recorder used.`,
+        `আপনার রেকর্ডারের ${ch}টির মধ্যে ${count}টি চ্যানেল ব্যবহার হচ্ছে।`,
+      ),
+    );
+  } else {
+    check(
+      s,
+      "recorder_channels",
+      "ok",
+      t(
+        `${count} of ${ch} channels of your recorder used.`,
+        `আপনার রেকর্ডারের ${ch}টির মধ্যে ${count}টি চ্যানেল ব্যবহার হচ্ছে।`,
+      ),
+    );
+  }
+}
+
+/** Build or check a CCTV package. */
+export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineContext): BuildResult {
+  const a = resolveAnswers(req.answers, ctx.settings, ctx.installs);
+  const s: State = {
+    ctx,
+    catalogue,
+    byVariant: new Map(catalogue.map((p) => [p.variant_id, p])),
+    lines: [],
+    checks: [],
+    swaps: [],
+    missing: false,
+  };
+  const count = a.cameras.indoor + a.cameras.outdoor;
+  if (count < 1 || count > 64) {
+    check(
+      s,
+      "camera_count",
+      "block",
+      t("Choose between 1 and 64 cameras.", "১ থেকে ৬৪টি ক্যামেরা বেছে নিন।"),
+    );
+    s.missing = true;
+  }
+  if (count >= 1 && count <= 64) wishGaps(s, a);
+  const cameras = count >= 1 && count <= 64 ? placeCameras(s, a, req.picks) : [];
+  s.lines.push(...cameras);
+  const owned = a.has_recorder;
+  if (owned && cameras.length) ownRecorder(s, a, count);
+  const recorder =
+    cameras.length && !s.missing && !owned ? placeRecorder(s, cameras, req.picks, a) : null;
+  const storage = cameras.length && !owned ? storageFor(s, a, cameras, recorder, req.picks) : null;
+  if (cameras.length) {
+    placePoe(s, cameras, recorder, req.picks);
+    placeAccessories(s, a, cameras);
+  }
+  if (cameras.length) {
+    const kinds = new Set(cameras.map((l) => signalOf(s.byVariant.get(l.variant_id)!)));
+    a.system = kinds.size > 1 ? "hybrid" : kinds.has("ip") ? "ip" : "analog";
+  }
+  const installation = placeInstallation(s, a, count);
+  stockAcrossLines(s);
+  marginGuard(s);
+  priceChanges(s, req.seen_prices);
+  const items = s.lines.reduce((n, l) => n + l.total, 0);
+  const blocked = s.checks.some((c) => c.level === "block");
+  const offer = ctx.settings.site_survey ?? { mode: "off" };
+  const survey = {
+    mode: offer.mode,
+    fee: offer.mode === "paid" && typeof offer.fee === "number" ? offer.fee : null,
+  };
+  return {
+    builder: "cctv",
+    status: s.missing ? "incomplete" : blocked ? "blocked" : "ok",
+    answers: a,
+    lines: s.lines,
+    checks: s.checks,
+    swaps: s.swaps,
+    storage,
+    installation,
+    survey,
+    totals: {
+      currency: "BDT",
+      items,
+      installation: installation.amount,
+      total: items + (installation.amount ?? 0),
+    },
+    actions: s.missing
+      ? ["request_product", "ask_engineer"]
+      : s.checks.some((c) => c.id === "margin" && c.level === "block")
+        ? ["ask_engineer"]
+        : installation.mode === "survey" && survey.mode !== "off"
+          ? ["site_survey"]
+          : [],
+    quote: {
+      priced_at: ctx.now,
+      note: t(
+        "Prices and stock are confirmed when you place the order.",
+        "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
+      ),
+    },
+  };
+}
+
+/** Quick quote: three answers, the engine picks the rest (analog first, then IP). */
+export function quickQuote(
+  req: QuickQuoteRequest,
+  catalogue: Part[],
+  ctx: EngineContext,
+): BuildResult {
+  const n = Math.max(0, Math.floor(req.cameras ?? 0));
+  const cameras =
+    req.indoor !== undefined || req.outdoor !== undefined
+      ? { indoor: req.indoor ?? 0, outdoor: req.outdoor ?? 0 }
+      : req.mount === "indoor"
+        ? { indoor: n, outdoor: 0 }
+        : req.mount === "outdoor"
+          ? { indoor: 0, outdoor: n }
+          : { indoor: Math.floor(n / 2), outdoor: n - Math.floor(n / 2) };
+  const wishes = {
+    ...(req.has_recorder !== undefined ? { has_recorder: req.has_recorder } : {}),
+    ...(req.recorder_channels !== undefined ? { recorder_channels: req.recorder_channels } : {}),
+    ...(req.colour_at_night !== undefined ? { colour_at_night: req.colour_at_night } : {}),
+    ...(req.audio !== undefined ? { audio: req.audio } : {}),
+    ...(req.priorities !== undefined ? { priorities: req.priorities } : {}),
+  };
+  const tries: SystemType[] = ["analog", "ip"];
+  let first: BuildResult | null = null;
+  for (const system of tries) {
+    const result = evaluate(
+      { answers: { place: req.place, cameras, system, ...wishes } },
+      catalogue,
+      ctx,
+    );
+    if (result.status === "ok") return result;
+    first ??= result;
+  }
+  return first!;
+}
+
+/** The options for one step, with disabled ones explained and the price difference. */
+export function options(
+  step: OptionStep,
+  req: EvaluateRequest,
+  catalogue: Part[],
+  ctx: EngineContext,
+): OptionsResult {
+  const current = evaluate(req, catalogue, ctx);
+  const byVariant = new Map(catalogue.map((p) => [p.variant_id, p]));
+  const cameraLines = current.lines.filter((l) => l.role === "camera");
+  const count = current.answers.cameras.indoor + current.answers.cameras.outdoor;
+  const kinds = new Set(cameraLines.map((l) => signalOf(byVariant.get(l.variant_id)!)!));
+  const recorderLine = current.lines.find((l) => l.role === "recorder");
+  const recorder = recorderLine ? byVariant.get(recorderLine.variant_id)! : null;
+  const role: LineRole =
+    step === "cameras"
+      ? "camera"
+      : step === "recorder"
+        ? "recorder"
+        : step === "disk"
+          ? "disk"
+          : "poe_switch";
+  const currentTotal = current.lines
+    .filter((l) => l.role === role)
+    .reduce((n, l) => n + l.total, 0);
+  const is =
+    step === "cameras"
+      ? isCamera
+      : step === "recorder"
+        ? isRecorder
+        : step === "disk"
+          ? isDisk
+          : isPoeSwitch;
+  const ip = cameraLines
+    .filter((l) => signalOf(byVariant.get(l.variant_id)!) === "ip")
+    .reduce((n, l) => n + l.quantity, 0);
+  const need = poeNeedW(ip, ctx.settings);
+
+  const why = (p: Part): L10n | undefined => {
+    const qty = step === "cameras" ? Math.max(1, count) : 1;
+    if (p.price === null) return t("Price on request", "দাম জানতে যোগাযোগ করুন");
+    if (!sellable(p, qty))
+      return p.stock === "out" ? t("Out of stock", "স্টকে নেই") : notEnough(p, qty);
+    if (step === "recorder") {
+      if (!recorderSignals(kinds).includes(signalOf(p)!))
+        return t("Does not take these cameras", "এই ক্যামেরাগুলোর সঙ্গে চলে না");
+      if (num(p, "channels")! < count)
+        return t(
+          `${num(p, "channels")} channels: you have ${count} cameras`,
+          `${num(p, "channels")}টি চ্যানেল: আপনার ক্যামেরা ${count}টি`,
+        );
+    }
+    if (step === "disk" && recorder && num(p, "storage_tb")! > num(recorder, "max_hdd_tb")!) {
+      return t(
+        `Too large for ${recorder.title} (up to ${num(recorder, "max_hdd_tb")} TB)`,
+        `${recorder.title}-এর জন্য বড় (সর্বোচ্চ ${num(recorder, "max_hdd_tb")} TB)`,
+      );
+    }
+    if (step === "poe_switch" && ip) {
+      if (num(p, "poe_ports")! < ip)
+        return t(
+          `${num(p, "poe_ports")} PoE ports: you have ${ip} IP cameras`,
+          `${num(p, "poe_ports")}টি PoE পোর্ট: আপনার IP ক্যামেরা ${ip}টি`,
+        );
+      if (num(p, "poe_budget_w")! < need)
+        return t(
+          `${num(p, "poe_budget_w")} W: ${need} W needed`,
+          `${num(p, "poe_budget_w")} W: দরকার ${need} W`,
+        );
+    }
+    return undefined;
+  };
+
+  const list: Option[] = catalogue
+    .filter(is)
+    .map((p) => {
+      const reason = why(p);
+      const qty = step === "cameras" ? Math.max(1, count) : 1;
+      const attributes = Object.fromEntries(
+        Object.entries(p.attributes).filter(
+          ([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean",
+        ),
+      ) as Record<string, string | number | boolean>;
+      return {
+        product_id: p.product_id,
+        variant_id: p.variant_id,
+        title: p.title,
+        path: p.path,
+        thumbnail: p.thumbnail,
+        price: p.price ?? 0,
+        stock: p.stock,
+        disabled: reason !== undefined,
+        ...(reason ? { disabled_reason: reason } : {}),
+        attributes,
+        price_difference: (p.price ?? 0) * qty - currentTotal,
+      };
+    })
+    .sort((x, y) => Number(x.disabled) - Number(y.disabled) || x.price - y.price);
+  return { step, options: list };
+}

@@ -14,7 +14,10 @@
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",
     "./home-banners": "./src/home-banners.ts",
-    "./seo-templates": "./src/seo-templates.ts"
+    "./seo-templates": "./src/seo-templates.ts",
+    "./builder": "./src/builder.ts",
+    "./builder-settings": "./src/builder-settings.ts",
+    "./builder-engine": "./src/builder-engine.ts"
   },
   "scripts": {
     "build": "node scripts/build.ts",

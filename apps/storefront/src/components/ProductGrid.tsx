@@ -294,6 +294,7 @@ function ProductItem({
                   photos: t("photos"),
                   showPhoto: t("showPhoto", { n: "{n}" }),
                   chooseOptions: t("chooseOptions"),
+                  sku: t("quickViewSku", { sku: "{sku}" }),
                 }}
               />
             ),
