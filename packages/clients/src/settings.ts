@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
+import { campaignPagesSchema } from "./campaign-pages.ts";
 import { homeBannersSchema } from "./home-banners.ts";
 import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
@@ -452,6 +453,8 @@ export const SETTINGS_SCHEMAS = {
   builder: builderSettingsSchema,
   /** Home hero slides, side banners and promo banners (issue 1081); {} = client.json's. */
   home_banners: homeBannersSchema,
+  /** Campaign landing pages and the offers hub (issues 242-244); seeded with none. */
+  campaign_pages: campaignPagesSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -535,6 +538,7 @@ export function defaultSettings(client: Client): ShopSettings {
     robots: { blocked: [] },
     seo_templates: emptySeoTemplates(),
     home_banners: {},
+    campaign_pages: { campaigns: [] },
     // The spec's starting values; the owner confirms the real installation bands before the
     // customer builder is switched on.
     // Read through the schema, so fields added since the contract's defaults get their own.
