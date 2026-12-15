@@ -4,6 +4,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconCpu,
+  IconGift,
   IconGrid,
   IconHome,
   IconUser,
@@ -41,6 +42,7 @@ export function MobileMenu({
   languageLabel,
   logo,
   name,
+  offers,
 }: {
   id: string;
   locale: Locale;
@@ -51,6 +53,8 @@ export function MobileMenu({
   logo: LogoSet;
   /** Business name (logo alt text). */
   name: string;
+  /** Something runs on /offers: an "Offers & Deals" row under the account row (issue 243). */
+  offers: boolean;
 }) {
   const accountRow = cx(row, "bg-brand-primary-soft font-semibold text-brand-primary-text", focus);
   return (
@@ -95,6 +99,13 @@ export function MobileMenu({
             </a>
           }
         />
+      ) : null}
+      {offers ? (
+        <a href={href(routes.offers, locale)} className={cx(row, focus)}>
+          <IconGift size={18} />
+          <span className="flex-1">{t("offersDeals")}</span>
+          <IconChevronRight size={16} className="text-fg-muted" />
+        </a>
       ) : null}
       <nav aria-label={t("mainNav")}>
         <ul>
