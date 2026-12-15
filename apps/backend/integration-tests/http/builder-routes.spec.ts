@@ -61,6 +61,8 @@ medusaIntegrationTestRunner({
         expect(r.installation.mode).toBe("band");
         expect(r.totals.total).toBe(r.totals.items + r.installation.amount);
         expect(r.quote.note.en).toBe("Prices and stock are confirmed when you place the order.");
+        // Site surveys are off until staff choose free or paid: nothing promised.
+        expect(r.survey).toEqual({ mode: "off", fee: null });
         // Nothing about costs reaches the customer.
         expect(JSON.stringify(r)).not.toMatch(/cost/i);
       });
