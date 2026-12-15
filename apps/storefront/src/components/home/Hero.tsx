@@ -172,6 +172,13 @@ export function Hero({
       <HeroSliderLazy
         label={labels.tabs}
         tabsBelow={tabsBelow}
+        controls={
+          labels.carousel && {
+            pause: labels.carousel.pause,
+            play: labels.carousel.play,
+            slides: slides.map((_, i) => labels.carousel!.goTo(i + 1, slides.length)),
+          }
+        }
         tabs={slides.map((s) => s.tab)}
         slides={slides.map((s, i) => (
           <Slide key={i} slide={s} first={i === 0} labels={labels} />
