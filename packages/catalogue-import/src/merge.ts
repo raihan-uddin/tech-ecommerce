@@ -191,6 +191,7 @@ export const NUMBER_ATTRS = [
   "hdd_bays",
   "max_hdd_tb",
   "bitrate_mbps_est",
+  "storage_tb",
 ];
 /** Text attributes a reviewed fix may set, with the one format the category filters use. */
 export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
@@ -198,6 +199,8 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
   ip_rating: /^IP\d{2}$/,
   /** Builder attribute (#548): a reviewed fix may set the signal type when the research sheet has none. */
   signal: /^(?:ip|hd_analog|hybrid)$/,
+  /** Builder attribute (#548): from the maker page or an explicit IP65+ rating, never from the shape. */
+  indoor_outdoor: /^(?:indoor|outdoor|both)$/,
 };
 const SIGNALS: Record<string, string> = { ip: "ip", "hd analog": "hd_analog", hybrid: "hybrid" };
 

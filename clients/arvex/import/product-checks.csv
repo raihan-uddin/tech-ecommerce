@@ -1,23 +1,23 @@
 handle,reasons,note,draft
-ts-500,product_unclear,"What is the TS-500 intercom set? (brand/model unknown; possibly a Panasonic KX-TS500 phone)",yes
+ts-500,product_unclear,What is the TS-500 intercom set? (brand/model unknown; possibly a Panasonic KX-TS500 phone),yes
 uniview-cat-6-cable,unit_unclear,"Priced 7,100: how many metres is one unit (roll)?",yes
 safenet-cat-7-s-ftp-lszh-solid-cable-23awg,unit_unclear,"Priced 31,500: how many metres is one unit (roll)?",yes
-utp-cat-6-cable-per-metre,no_price,"No price on file: price per metre?",yes
-d-link-cable-cat-6-gray-network-cable-5-m,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
-ugreen-nw102-20164,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
-d-tech-3-m-cable,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
-1-m-utp-cat-6-patch-cable,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
-3-m-utp-cat-6-patch-cable,unit_unclear,"Per metre or per piece? (patch cables look per piece; set it in Sold by)",yes
-hikvision-ds-1ln6uu-cca,duplicate,"Listed twice (28 and 29): keep one",no
-hikvision-ds-1ln6uu-cca-2,duplicate,"Listed twice (28 and 29): keep one",no
+utp-cat-6-cable-per-metre,no_price,No price on file: price per metre?,yes
+d-link-cable-cat-6-gray-network-cable-5-m,unit_unclear,Per metre or per piece? (patch cables look per piece; set it in Sold by),yes
+ugreen-nw102-20164,unit_unclear,Per metre or per piece? (patch cables look per piece; set it in Sold by),yes
+d-tech-3-m-cable,unit_unclear,Per metre or per piece? (patch cables look per piece; set it in Sold by),yes
+1-m-utp-cat-6-patch-cable,unit_unclear,Per metre or per piece? (patch cables look per piece; set it in Sold by),yes
+3-m-utp-cat-6-patch-cable,unit_unclear,Per metre or per piece? (patch cables look per piece; set it in Sold by),yes
+hikvision-ds-1ln6uu-cca,duplicate,Listed twice (28 and 29): keep one,no
+hikvision-ds-1ln6uu-cca-2,duplicate,Listed twice (28 and 29): keep one,no
 24-port-fast-ethernet-unmanaged-poe-switch,other,"builder: poe_ports, poe_budget_w missing",no
 bdcom-s1500-24p2g2s,other,builder: poe_budget_w missing,no
 cudy-gs1010pe,other,builder: poe_budget_w missing,no
-dahua-dh-hac-hdw1200clqp-led,other,builder: resolution_mp missing,no
-dahua-dh-hac-hdw1200rp,other,builder: resolution_mp missing,no
-dahua-dh-hac-hfw1200rp,other,builder: resolution_mp missing,no
-dahua-dh-ipc-hdw1439tl1-pv,other,builder: resolution_mp missing,no
-dahua-dh-ipc1230s1-a-s5,other,builder: resolution_mp missing,no
+dahua-dh-hac-hdw1200clqp-led,other,"builder: resolution_mp, indoor_outdoor missing",no
+dahua-dh-hac-hdw1200rp,other,"builder: resolution_mp, indoor_outdoor missing",no
+dahua-dh-hac-hfw1200rp,other,"builder: resolution_mp, indoor_outdoor missing",no
+dahua-dh-ipc-hdw1439tl1-pv,other,"builder: resolution_mp, indoor_outdoor missing",no
+dahua-dh-ipc1230s1-a-s5,other,"builder: resolution_mp, indoor_outdoor missing",no
 dahua-dh-xvr1b16-i-2,other,builder: max_hdd_tb missing,no
 dahua-dhi-nvr1108hs-8p-s3-h,other,"builder: hdd_bays, max_hdd_tb, poe_ports missing",no
 dahua-dhi-nvr4216-4ks2-l,other,builder: max_hdd_tb missing,no
@@ -58,13 +58,13 @@ giga-link-rr-gv42m,other,builder: poe_budget_w missing,no
 giga-link-rr-gv82m,other,builder: poe_budget_w missing,no
 giga-link-rr-gv82p,other,builder: poe_budget_w missing,no
 hikvision-7104hqhi,other,"builder: hdd_bays, max_hdd_tb missing",no
-hikvision-ds-2cd1027g2h-liu,other,builder: resolution_mp missing,no
-hikvision-ds-2cd1043g2-liu,other,builder: resolution_mp missing,no
-hikvision-ds-2cd1123g2-liu,other,builder: resolution_mp missing,no
-hikvision-ds-2cd1163g2-liu,other,builder: resolution_mp missing,no
-hikvision-ds-2cd1327g2h-liu-ip-camera,other,builder: resolution_mp missing,no
-hikvision-ds-2cd1t27g2h-liu,other,builder: resolution_mp missing,no
-hikvision-ds-2ce76g0t-lpfs-2,other,builder: resolution_mp missing,no
+hikvision-ds-2cd1027g2h-liu,other,"builder: resolution_mp, indoor_outdoor missing",no
+hikvision-ds-2cd1043g2-liu,other,"builder: resolution_mp, indoor_outdoor missing",no
+hikvision-ds-2cd1123g2-liu,other,"builder: resolution_mp, indoor_outdoor missing",no
+hikvision-ds-2cd1163g2-liu,other,"builder: resolution_mp, indoor_outdoor missing",no
+hikvision-ds-2cd1327g2h-liu-ip-camera,other,"builder: resolution_mp, indoor_outdoor missing",no
+hikvision-ds-2cd1t27g2h-liu,other,"builder: resolution_mp, indoor_outdoor missing",no
+hikvision-ds-2ce76g0t-lpfs-2,other,"builder: resolution_mp, indoor_outdoor missing",no
 hikvision-ds-3e0109p-e-m,other,builder: poe_budget_w missing,no
 hikvision-ds-3e0318p-e-m,other,builder: poe_budget_w missing,no
 hikvision-ds-3e0326p-e-m,other,builder: poe_budget_w missing,no
@@ -89,11 +89,11 @@ hikvision-ds-9664ni-m8,other,builder: max_hdd_tb missing,no
 hikvision-ids-7108hqhi-m1-s,other,builder: max_hdd_tb missing,no
 hikvision-ids-7108hqhi-m1-t,other,builder: max_hdd_tb missing,no
 hikvision-ids-7116hqhi-m1-s,other,builder: max_hdd_tb missing,no
-imou-ipc-f22fp,other,builder: resolution_mp missing,no
+imou-ipc-f22fp,other,"builder: resolution_mp, indoor_outdoor missing",no
 imou-ipc-ps5e-5v0,other,builder: resolution_mp missing,no
 imou-nvr-n118-8a0e,other,builder: max_hdd_tb missing,no
 jovision-16ch-1080n-5-in-1-xvr,other,"builder: hdd_bays, max_hdd_tb missing",no
-jovision-jvs-n913-yws-pe,other,builder: resolution_mp missing,no
+jovision-jvs-n913-yws-pe,other,"builder: resolution_mp, indoor_outdoor missing",no
 jovision-jvs-nd6016-d2-r3-up,other,builder: max_hdd_tb missing,no
 jovision-xvr,other,"builder: channels, hdd_bays, max_hdd_tb missing",no
 ls-rt811,other,builder: poe_budget_w missing,no
@@ -107,7 +107,7 @@ onv-h3108ps,other,builder: poe_budget_w missing,no
 tiandy-tc-r3104,other,builder: max_hdd_tb missing,no
 tiandy-tc-r3120,other,builder: max_hdd_tb missing,no
 tiandy-tc-r3120-2,other,builder: max_hdd_tb missing,no
-tvt-ip-camera,other,builder: resolution_mp missing,no
+tvt-ip-camera,other,"builder: resolution_mp, indoor_outdoor missing",no
 tvt-td-2004ns-hl,other,"builder: hdd_bays, max_hdd_tb missing",no
 uniview-nsw2020-16t1gt1gc-poe-inm,other,builder: poe_budget_w missing,no
 uniview-nvr201-04lp,other,builder: poe_budget_w missing,no
@@ -115,4 +115,112 @@ uniview-nvr301-08s2,other,builder: max_hdd_tb missing,no
 uniview-nvr308-64x,other,builder: max_hdd_tb missing,no
 uniview-nvr508-32,other,builder: max_hdd_tb missing,no
 uniview-nvr516-128,other,builder: max_hdd_tb missing,no
-hikvision-ds-2ce70df0t-lmfs,other,"builder: resolution_mp missing",no
+hikvision-ds-2ce70df0t-lmfs,other,builder: resolution_mp missing,no
+dahua-dh-hac-t1a21p,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hfw1230mp-a-i2,other,builder: indoor_outdoor missing,no
+jovision-jvs-a816-hyc,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-hfw1209clp-a-led-2,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-hdw1209tlqp-a-led,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-hdw1200trqp-a,other,builder: indoor_outdoor missing,no
+jovision-jvs-a836-hyc,other,builder: indoor_outdoor missing,no
+jovision-jvs-a815-ywc,other,builder: indoor_outdoor missing,no
+jovision-jvs-h930e,other,builder: indoor_outdoor missing,no
+ezviz-cs-c6n-r200-1q5wfl,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce56d0t-irp-eco,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce16d0t-irp-eco,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hfw1230s1-s5,other,builder: indoor_outdoor missing,no
+tvt-td-7420ts2l,other,builder: indoor_outdoor missing,no
+tvt-td-7520ts2s,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce76d0t-lpfs,other,builder: indoor_outdoor missing,no
+imou-ipc-a22ep,other,builder: indoor_outdoor missing,no
+ezviz-cs-h6c-r101-1g2wf,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-t1a21p-a,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hfw1230m-a-i2-s5,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-hfw1200thp-i8,other,builder: indoor_outdoor missing,no
+imou-ipc-s41fep,other,builder: indoor_outdoor missing,no
+imou-ipc-a23ep,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd1327g0-l,other,builder: indoor_outdoor missing,no
+imou-3mp-wireless-ptz-bulb-camera,other,builder: indoor_outdoor missing,no
+imou-ipc-s2xp-6m0wed,other,builder: indoor_outdoor missing,no
+imou-ipc-s7xp-6m0wed,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce76k0t-lpfs,other,builder: indoor_outdoor missing,no
+ezviz-cs-h6c,other,builder: indoor_outdoor missing,no
+ezviz-cs-h8c-1080p,other,builder: indoor_outdoor missing,no
+ezviz-cs-h6-r100-1j5wf,other,builder: indoor_outdoor missing,no
+uniview-uac-t114-af28g-w,other,builder: indoor_outdoor missing,no
+uniview-ipc2124le-adf28kmc-wl,other,builder: indoor_outdoor missing,no
+tiandy-tc-c320n,other,builder: indoor_outdoor missing,no
+uniview-ipc2122le-adf28kmc-wl,other,builder: indoor_outdoor missing,no
+uniview-ipc3614lb-sf28k-g,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd1347g2-liu,other,builder: indoor_outdoor missing,no
+uniview-ipc3612lb-af28k-wlc,other,builder: indoor_outdoor missing,no
+uniview-2mp-audio-full-color-bullet-network-camera,other,builder: indoor_outdoor missing,no
+uniview-uac-b114-f40g,other,builder: indoor_outdoor missing,no
+uniview-uho-s2e,other,builder: indoor_outdoor missing,no
+uniview-ipc6424sr-x25-vf,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-t1a21p-u-il-a,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce10df0t-fs,other,builder: indoor_outdoor missing,no
+uniview-ipc2122lb-asf40-ezg,other,builder: indoor_outdoor missing,no
+uniview-ipc3612lb-asf28-ezg,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce76d0t-exipf,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd1023g2-liu-f,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd2143g2-iu,other,builder: indoor_outdoor missing,no
+jovision-jvs-n916-kdl-pe,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-b1a21p-u-il,other,builder: indoor_outdoor missing,no
+dahua-dh-hac-t1a21p-u-il,other,builder: indoor_outdoor missing,no
+dahua-dh-h3a,other,builder: indoor_outdoor missing,no
+ezviz-cs-h8c-r100-1k3kf4ga,other,builder: indoor_outdoor missing,no
+ezviz-cs-h8c-pro-3k,other,builder: indoor_outdoor missing,no
+ezviz-cs-h9c-dual-2k,other,builder: indoor_outdoor missing,no
+jovision-jvs-n517-sdl,other,builder: indoor_outdoor missing,no
+jovision-jvs-n537-sdl,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hfw1230v-a-14-b,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce76d0t-exlpf,other,builder: indoor_outdoor missing,no
+jovision-jvs-n935-adl,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce16d0t-irp-eco-2,other,builder: indoor_outdoor missing,no
+imou-ranger-2-5mp-ipc-k2ep,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce18d0t-lfs,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce16d0t-itpf,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd1067g2h-liu,other,builder: indoor_outdoor missing,no
+uniview-ipc2124lr5-dupf40m-f,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce70kf0t-lmfs,other,builder: indoor_outdoor missing,no
+ezviz-cs-cb2-r100-2d2wf,other,builder: indoor_outdoor missing,no
+ezviz-cs-cb3-1080p,other,builder: indoor_outdoor missing,no
+ezviz-cs-h7c-r100-8g44wf,other,builder: indoor_outdoor missing,no
+ezviz-cs-h8c-pro-2k,other,builder: indoor_outdoor missing,no
+dahua-ipc-hfw1439s1-a-il,other,builder: indoor_outdoor missing,no
+uniview-uho-s3e-m3,other,builder: indoor_outdoor missing,no
+uniview-uac-b114-af40g-w,other,builder: indoor_outdoor missing,no
+uniview-uac-b124-af40mg-w,other,builder: indoor_outdoor missing,no
+uniview-uac-d114-f28g,other,builder: indoor_outdoor missing,no
+uniview-uac-t124-af28mg-w,other,builder: indoor_outdoor missing,no
+uniview-uac-t132-f28,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hfw3430s-ss,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce70df0t-lpfs,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce76g0t-lpfs,other,builder: indoor_outdoor missing,no
+ezviz-cs-ty1-r105-1l3wf,other,builder: indoor_outdoor missing,no
+ezviz-cs-ty1-r105-1j5wf,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hdw1239v-pv,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce70d0t-ptlts,other,builder: indoor_outdoor missing,no
+imou-ipc-s2ep-3r1s,other,builder: indoor_outdoor missing,no
+uniview-ipc2314lb-af40-dl-a1,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd1067g2h-liu-2,other,builder: indoor_outdoor missing,no
+ezviz-cp1lite,other,builder: indoor_outdoor missing,no
+uniview-ipc2312lb-af40-dl-a1,other,builder: indoor_outdoor missing,no
+hikvision-ds-2ce10df0t-lfs,other,builder: indoor_outdoor missing,no
+uniview-ipc3612lb-af28-dl-a1,other,builder: indoor_outdoor missing,no
+imou-ipc-ps3ep-5m0,other,builder: indoor_outdoor missing,no
+imou-ipc-ps3dp-3m0,other,builder: indoor_outdoor missing,no
+imou-ipc-k2mp-3h1we,other,builder: indoor_outdoor missing,no
+dahua-dh-ipc-hdw1639t-a-il,other,builder: indoor_outdoor missing,no
+imou-ipc-ps2m-5r1,other,builder: indoor_outdoor missing,no
+imou-ipc-ta22cp,other,builder: indoor_outdoor missing,no
+dahua-dh-h3as,other,builder: indoor_outdoor missing,no
+ezviz-cs-h9c-r105-8h55wfl4ga,other,builder: indoor_outdoor missing,no
+hikvision-ds-2cd1047g3-liu,other,builder: indoor_outdoor missing,no
+uniview-ipc3612lb-af28k-dl2,other,builder: indoor_outdoor missing,no
+ezviz-cs-h6c-r200-1l3wfl,other,builder: indoor_outdoor missing,no
+dahua-dh-bp3ew-4g,other,builder: indoor_outdoor missing,no
+dahua-dh-bp3ew-4g-2,other,builder: indoor_outdoor missing,no
+seagate-16-gb-hdd,other,"builder: storage_tb missing (the ERP says 16GB, the name says 16 TB: which is it?)",no
+western-digital,other,builder: storage_tb missing,no

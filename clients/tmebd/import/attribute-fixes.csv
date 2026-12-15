@@ -685,3 +685,223 @@ erp_id,attribute,value,source
 1686,resolution_mp,2,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs
 1686,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
 1687,max_hdd_tb,20,https://www.dahuasecurity.com/in/products/network-recorders/wizsense-series/nvr-5-ei-series/nvr5464-ei
+7,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+8,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+10,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+11,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+12,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+14,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+15,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+16,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+17,storage_tb,0.5,product name: HARD DISK 500 GB
+21,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+22,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+23,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+26,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+28,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+31,indoor_outdoor,indoor,product name: JOVISION JVS-A835-YWC 2.0MP HD ANALOG INDOOR CAMERA
+39,channels,16,https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/HDCVI-Recorders/XVR1B16-I
+45,indoor_outdoor,indoor,product name: HIKVISION DS-2CE56C0T-IRPF HD 720P INDOOR IR TURRET CAMERA
+47,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+61,storage_tb,1,product name: HARD DISK 1 TB
+63,storage_tb,2,product name: WD HARD DISK 2 TB
+139,storage_tb,4,product name: HDD WESTERN DIGITAL 4 TB
+140,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+141,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+190,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+395,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+517,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+539,storage_tb,0.128,product name: IMOU 128 GB MEMORY CARD
+542,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+546,storage_tb,8,product name: TOSHIBA 8TB HARD DRIVE
+548,storage_tb,1,product name: TOSHIBA 1TB HARD DRIVE
+552,storage_tb,6,product name: 6 TB HARD DISK WD
+557,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+565,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+571,storage_tb,0.128,product name: HIKVISION MICRO SD 128 GB
+590,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+593,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+598,storage_tb,0.064,product name: IMOU 64 GB MEMORY CARD
+601,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+614,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+619,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+620,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+621,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+622,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+623,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+631,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+636,storage_tb,2,product name: TOSHIBA HARD DISK 2 TB
+647,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+648,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+649,storage_tb,4,product name: TOSHIBA 4 TB HDD
+651,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+653,storage_tb,6,product name: 6 TB HARD DISK WD
+654,storage_tb,6,product name: WD 6TB HDD
+657,storage_tb,8,product name: 8TB WD PURPLE SURVEILLANCE
+660,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+661,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+664,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+665,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+691,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+692,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+697,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+701,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+702,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+705,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+707,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+710,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+711,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+712,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+713,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+737,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+741,storage_tb,0.128,product name: 128 GB JOVISION MEMORY CARD
+756,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+762,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+763,storage_tb,10,product name: TOSHIBA 10 TB HARD DRIVE
+773,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+776,storage_tb,0.064,product name: LEXAR HIGH-ENDURANCE 64GB MICROSD UHS-I MEMORY CARD
+779,indoor_outdoor,outdoor,product name: EZVIZ H3C 2MP OUTDOOR WI-FI SMART HOME CAMERA
+781,storage_tb,0.128,product name: LEXAR HIGH-ENDURANCE 128 GB MICROSD UHS-I MEMORY CARD
+788,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+799,storage_tb,1,product name: 1TB HARD DISK WD
+806,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+807,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+809,storage_tb,4,product name: SEAGATE SKYHAWK 4TB SURVEILLANCE HARD DRIVE
+812,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+824,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+825,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+826,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+861,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+862,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+866,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+875,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+884,storage_tb,0.5,product name: TOSHIBA 500 GB HARD DRIVE
+885,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+886,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+890,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+893,indoor_outdoor,indoor,product name: RANGER 2 (3MP) 2K INDOOR SMART SECURITY IP WI-FI CAMERA
+912,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+926,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+932,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+954,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+958,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+962,indoor_outdoor,outdoor,https://www.hikvision.com/vn/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-f/
+974,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+979,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+989,storage_tb,2,product name: SEAGATE 2TB SURVEILLANCE HARD DRIVE
+1012,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1014,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1021,storage_tb,2,product name: TOSHIBA 2 TB HDD SURVEILLANCE S300
+1026,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1027,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1034,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1035,indoor_outdoor,outdoor,product name: IMOU CRUISER 4G 2MP PTZ OUTDOOR IP CAMERA FULL-COLOR NIGHT VISION
+1039,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1042,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1047,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1048,indoor_outdoor,indoor,product name: EZVIZ H6C PRO 2K INDOOR SMART WI-FI CAMERA
+1062,indoor_outdoor,outdoor,product name: EZVIZ H8C POE 2K (4MM) (3.0MP) OUTDOOR WI-FI DOME IP CAMERA
+1072,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1083,storage_tb,0.064,product name: GIGA-LINK 64GB MEMORY CARD
+1084,storage_tb,0.128,product name: GIGA-LINK 128GB MEMORY CARD
+1105,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1106,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1108,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1109,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1110,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1111,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1112,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1115,indoor_outdoor,outdoor,https://www.hikvision.com/fr/products/IP-Products/Network-Cameras/value-series/ds-2cd1t23g2-liu-f-
+1121,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+1124,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1125,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1128,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1141,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1150,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1171,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1172,indoor_outdoor,outdoor,product name: EZVIZ H3C OUTDOOR 3MP WI-FI SMART HOME CAMERA
+1175,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1185,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1189,storage_tb,10,product name: WD 10 TB HARD DRIVE
+1212,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1249,indoor_outdoor,indoor,product name: MEARI S1 3MP INDOOR PAN/TILT PORTABLE WIFI CAMERA
+1250,indoor_outdoor,outdoor,product name: MEARI N1 3MP OUTDOOR SMART WIFI CAMERA WITH BUILT-IN BATTERY
+1251,indoor_outdoor,outdoor,product name: MEARI N2 3MP OUTDOOR SMART PTZ WIFI CAMERA WITH SOLAR PANEL
+1252,indoor_outdoor,outdoor,product name: MEARI V1 3MP OUTDOOR 4G PTZ CAMERA WITH BATTERY & SOLAR PANEL
+1253,indoor_outdoor,outdoor,product name: MEARI S2 PLUS 3MP OUTDOOR SMART PTZ WIFI CAMERA
+1271,storage_tb,0.064,product name: EZVIZ 64 GB SD CARD
+1272,storage_tb,0.128,product name: EZVIZ 128 GB SD CARD
+1277,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1282,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1285,indoor_outdoor,indoor,product name: EZVIZ H6C PRO 3K INDOOR SMART WI-FI CAMERA
+1288,indoor_outdoor,outdoor,IP65 rating in the catalogue (IP65 and above is outdoor)
+1292,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1318,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1319,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1322,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1327,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1328,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1334,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1348,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1359,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1361,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1396,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1407,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1409,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1415,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1416,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1417,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1420,indoor_outdoor,outdoor,product name: HIKVISION DS-2DE2C400MWG-E 4MP FIXED OUTDOOR SMART HYBRID-LIGHT PT IP 
+1423,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1424,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1434,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1437,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1439,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1465,storage_tb,0.128,product name: SANDISK 128 GB MEMORY CADR
+1467,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1470,storage_tb,6,product name: TOSHIBA 6TB HDD
+1475,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1493,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1496,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1498,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1499,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1500,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1501,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+1502,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1512,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1518,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1529,storage_tb,0.064,product name: ALIMOTO 64 GB MICRO SD CARD
+1536,indoor_outdoor,indoor,product name: IPC-PS2MP-3R1 ( RANGER MINI 3MP FULL COLOR POE INDOOR PT CAMERA (TWO W
+1537,indoor_outdoor,outdoor,product name: IPC-PS70FP-6MOWED (CRUISER DUAL LENS 6MP FULL COLOR POE OUTDOOR PT CAM
+1539,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1540,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1542,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1543,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1546,indoor_outdoor,outdoor,product name: IPC-S7UP-11M0WED (CRUISER TRIPLE LENS 11MP FULL COLOR WIFI OUTDOOR PT 
+1552,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1557,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1571,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1572,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1573,indoor_outdoor,outdoor,https://www.dahuasecurity.com/bd/products/HDCVI-Cameras/Lite-Series/1080P/Two-way-Talk/HAC-HDW1200TQ-IL-T
+1574,indoor_outdoor,outdoor,https://www.dahuasecurity.com/br/products/network-products/network-cameras/entry-series/ipc-hfw1639tc-a-il=s6
+1579,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1581,indoor_outdoor,outdoor,IP65 rating in the catalogue (IP65 and above is outdoor)
+1586,storage_tb,0.128,product name: ALIMOTO 128 GB MICRO SD CADR || CL-128
+1600,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1610,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1611,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1612,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1630,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1637,indoor_outdoor,outdoor,product name: IMOU DUAL-LENS 10MP WIFI OUTDOOR SMART CRUISER DUAL 2 CAMERA
+1646,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+1656,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1657,indoor_outdoor,outdoor,IP67 rating in the catalogue (IP65 and above is outdoor)
+1660,indoor_outdoor,outdoor,https://global.uniview.com/pt-br/Products/Network_Cameras/Owlview_Series/Owlview/IPC3622LE-ADF28K-WP/
+1667,indoor_outdoor,outdoor,https://hikvision.az/en/products/turbo-hd-products/turbo-hd-cameras/turbo-hd-cameras-with-colorvu/ds-2ce70df0t-lmfs/
+1670,indoor_outdoor,outdoor,product name: P3I-PV 3MP OUTDOOR FIXED-FOCAL WI-FI PAN & TILT NETWORK CAMERA
+1674,indoor_outdoor,outdoor,product name: P3D-3F-PV 3+3MP OUTDOOR WI-FI DUAL-LENS PAN & TILT CAMERA
+1676,indoor_outdoor,outdoor,IP66 rating in the catalogue (IP65 and above is outdoor)
+1678,indoor_outdoor,outdoor,product name: MEARI S7 DUAL PLUS 2K OUTDOOR DUAL LENS SMART PTZ CAMERA
+1680,indoor_outdoor,outdoor,product name: IMOU IPC-PS5E -5V0 FULL-COLOR POE OUTDOOR SMART CAMERA
+1683,indoor_outdoor,indoor,product name: HERO H5AS WI-FI INDOOR SECURITY CAMERA
+1686,indoor_outdoor,outdoor,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs

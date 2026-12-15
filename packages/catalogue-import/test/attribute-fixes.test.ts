@@ -29,14 +29,18 @@ describe("loadAttributeFixes", () => {
   it("a text attribute takes a value in its filter format", () => {
     const fixes = loadAttributeFixes(
       parseCsv(
-        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page\n2,signal,hd_analog,category",
+        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page\n2,signal,hd_analog,category\n2,indoor_outdoor,outdoor,IP67\n2,storage_tb,0.128,product name",
       ),
       NUMBER_ATTRS,
       new Set([1, 2]),
       TEXT_ATTR_FORMATS,
     );
     expect(fixes.get(1)).toEqual({ lens: "2.8 mm", ip_rating: "IP67" });
-    expect(fixes.get(2)).toEqual({ signal: "hd_analog" });
+    expect(fixes.get(2)).toEqual({
+      signal: "hd_analog",
+      indoor_outdoor: "outdoor",
+      storage_tb: 0.128,
+    });
   });
 
   it.each([
@@ -46,6 +50,8 @@ describe("loadAttributeFixes", () => {
     "1,ip_rating,Weatherproof,x",
     "1,signal,analog,x",
     "1,signal,IP,x",
+    "1,indoor_outdoor,weatherproof,x",
+    "1,indoor_outdoor,Outdoor,x",
   ])("rejects a text value outside the filter format: %s", (csv) => {
     expect(() =>
       loadAttributeFixes(
