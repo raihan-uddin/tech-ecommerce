@@ -242,7 +242,9 @@ export async function ShowroomDetail({
   return (
     <main id="main" className={cx(mainClass, "gap-3.5 md:gap-8")}>
       <JsonLd data={breadcrumbListJsonLd(crumbs, locale, siteUrl())} />
-      <JsonLd data={localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name)} />
+      <JsonLd
+        data={localBusiness(settings, localeUrl(path, locale, siteUrl()), site.name, locale)}
+      />
       <Breadcrumb
         label={tCategory("breadcrumb")}
         items={[
