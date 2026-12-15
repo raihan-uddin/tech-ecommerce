@@ -381,3 +381,308 @@ erp_id,attribute,value,source
 1595,resolution_mp,5,"Visiotech listing (search result): 2880 × 1620"
 1681,resolution_mp,3,"Dahua product page: 2304 × 1296"
 1682,resolution_mp,3,"Dahua product page: 2304 × 1296"
+7,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+8,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+9,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+10,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+11,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+13,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+14,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+15,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+16,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+18,resolution_mp,2,ERP name
+18,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+19,resolution_mp,2,ERP name
+19,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+20,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+22,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+23,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+24,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+25,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+26,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+27,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+28,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+30,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+31,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+32,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+33,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+37,hdd_bays,1,https://www.dahuasecurity.com/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B04-I=V2
+37,max_hdd_tb,6,https://www.dahuasecurity.com/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B04-I=V2
+38,max_hdd_tb,6,https://www.dahuasecurity.com/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B08-I=V2
+39,max_hdd_tb,16,https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/HDCVI-Recorders/XVR1B16-I
+40,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+41,max_hdd_tb,6,https://www.hikvision.com/mena-en/products/Turbo-HD-Products/DVR/Value-Series/DS-7108HGHI-F1-N/
+41,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+42,hdd_bays,1,https://global.uniview.com/id/res/202403/26/20240326_1900638_UNV%20XVR301-G3%20Series%20Digital%20Video%20Recorder_958086_168459_0.pdf
+42,max_hdd_tb,8,https://global.uniview.com/id/res/202403/26/20240326_1900638_UNV%20XVR301-G3%20Series%20Digital%20Video%20Recorder_958086_168459_0.pdf
+43,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+44,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+45,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+46,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+48,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+51,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+52,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+127,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+138,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+188,signal,ip,ERP category recorder/nvr (the product is filed there)
+189,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+393,resolution_mp,2,https://www.ezviz.com/product/h6c/43027
+394,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+395,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+517,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+535,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+537,max_hdd_tb,16,https://www.dahuasecurity.com/in/products/HDCVI-Recorders/1080N720p-Series/XVR4232AN-I
+543,signal,ip,ERP category recorder/nvr (the product is filed there)
+551,signal,ip,ERP category recorder/nvr (the product is filed there)
+557,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+558,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+577,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+590,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+591,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+592,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+593,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+594,max_hdd_tb,8,https://www.hikvision.com/my/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7608ni-q2
+594,signal,ip,ERP category recorder/nvr (the product is filed there)
+595,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+599,max_hdd_tb,8,https://material.dahuasecurity.com/uploads/soft/20220517/DHI-NVR1104HS-S3H_datasheet_20220517.pdf
+600,poe_budget_w,72,https://material.dahuasecurity.com/uploads/soft/20220810/DHI-NVR1108HS-8P-S3H_datasheet.pdf
+600,signal,ip,ERP category recorder/nvr (the product is filed there)
+601,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+603,signal,ip,product name: IMOU 3MP WIRELESS PTZ BULB CAMERA
+612,max_hdd_tb,6,https://www.hikvision.com/my/products/Turbo-HD-Products/DVR/Value-Series/ds-7116hqhi-k1
+612,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+615,max_hdd_tb,6,https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04F/
+616,max_hdd_tb,6,https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04F/
+617,hdd_bays,1,https://www.dahuasecurity.com/products/HDCVI-Recorders/Cooper-I-Series/XVR1B04H-I
+617,max_hdd_tb,16,https://www.dahuasecurity.com/products/HDCVI-Recorders/Cooper-I-Series/XVR1B04H-I
+618,max_hdd_tb,16,https://www.dahuasecurity.com/products/HDCVI-Recorders/Cooper-I-Series/XVR1B08H-I
+619,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+621,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+630,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+631,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+641,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+647,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+648,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+658,hdd_bays,1,https://www.hikvision.com/pt/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7616ni-q1
+658,max_hdd_tb,8,https://www.hikvision.com/pt/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7616ni-q1
+660,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+661,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+662,max_hdd_tb,8,https://global.uniview.com/id/res/202403/26/20240326_1900638_UNV%20XVR301-G3%20Series%20Digital%20Video%20Recorder_958086_168459_0.pdf
+662,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+665,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+666,signal,ip,ERP category recorder/nvr (the product is filed there)
+684,max_hdd_tb,16,https://www.dahuasecurity.com/in/products/HDCVI-Recorders/Cooper-I-Series/XVR1B16H-I
+697,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+700,max_hdd_tb,10,https://www.uniview.com/res/202405/11/20240511_1902295_%E3%80%90Datasheet%E3%80%91UNV%20NVR301-S3%20Series%20Network%20Video%20Recorder20240206%EF%BC%88Public%EF%BC%89_990920_168459_0.pdf
+718,max_hdd_tb,6,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7108ni-q1/
+721,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+726,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+729,max_hdd_tb,10,https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/Network-Recorders/NVR4232-4KS2/L
+731,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+757,max_hdd_tb,6,https://global.uniview.com/res/201602/19/20160219_1606896_NVR201-04LP_788633_168459_0.pdf
+757,poe_ports,4,https://global.uniview.com/res/201602/19/20160219_1606896_NVR201-04LP_788633_168459_0.pdf
+757,signal,ip,ERP category recorder/nvr (the product is filed there)
+762,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+764,max_hdd_tb,20,https://www.dahuasecurity.com/products/network-products/network-recorders/Lite-Series/NVR4-4KS3-Series/1HDD/NVR4116HS-4KS3
+773,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+777,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+778,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+779,resolution_mp,2,https://www.ezviz.com/product/h3c/42661
+779,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+780,resolution_mp,5,https://www.ezviz.com/eu/product/h6/297543
+780,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+782,max_hdd_tb,10,https://www.hikvision.com/en/products/Turbo-HD-Products/DVR/Value-Series/ds-7232hghi-m2/
+782,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+788,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+797,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+798,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+806,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+807,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+808,max_hdd_tb,10,https://www.dahuasecurity.com/products/discontinued-products/network-recorders/nvr5416/5432/5464-4ks2
+808,signal,ip,ERP category recorder/nvr (the product is filed there)
+812,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+820,max_hdd_tb,16,https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04Q3/
+825,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+826,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+829,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+836,max_hdd_tb,20,https://www.dahuasecurity.com/products/network-products/network-recorders/lite-series/nvr4-series/nvr4216-4ks3
+836,signal,ip,ERP category recorder/nvr (the product is filed there)
+837,max_hdd_tb,8,https://www.dahuasecurity.com/in/products/network-products/network-recorders/Lite-Series/DHI-NVR1108HS-S3/H
+844,signal,ip,ERP category recorder/nvr (the product is filed there)
+845,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+849,hdd_bays,1,https://global.uniview.com/Products/NVR/Easy/NVR301-S3/
+849,max_hdd_tb,10,https://global.uniview.com/Products/NVR/Easy/NVR301-S3/
+850,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+852,signal,ip,ERP category recorder/nvr (the product is filed there)
+854,signal,ip,ERP category recorder/nvr (the product is filed there)
+866,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+879,max_hdd_tb,10,https://www.dahuasecurity.com/products/All-Products/Discontinued-Products/Network-Recorders/NVR4832-4KS2/I
+880,max_hdd_tb,8,https://www.uniview.com/id/Products/NVR/Easy/NVR302-32S/
+881,signal,ip,ERP category recorder/nvr (the product is filed there)
+885,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+889,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+920,max_hdd_tb,8,https://global.uniview.com/id/res/202403/26/20240326_1900638_UNV%20XVR301-G3%20Series%20Digital%20Video%20Recorder_958086_168459_0.pdf
+920,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+931,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+932,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+934,max_hdd_tb,16,https://www.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/2HDD/XVR302-32Q3/
+955,signal,ip,ERP category recorder/nvr (the product is filed there)
+956,hdd_bays,1,https://en.tiandy.com/ak-nvr/63692356.html
+956,max_hdd_tb,6,https://en.tiandy.com/ak-nvr/63692356.html
+958,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+959,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+960,max_hdd_tb,6,https://www.hikvision.com/sg/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7108ni-q1-m/
+960,signal,ip,ERP category recorder/nvr (the product is filed there)
+961,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+962,resolution_mp,2,https://www.hikvision.com/vn/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-f/
+962,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+974,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+978,max_hdd_tb,8,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7616ni-q2/
+979,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+981,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+983,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1009,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1018,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1026,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1038,poe_budget_w,250,https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2020-16T1GT1GC-POE-IN/
+1039,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1040,max_hdd_tb,8,https://global.uniview.com/res/202303/23/20230323_1877236_UNV%E3%80%90Datasheet%E3%80%91NVR304-S%20Series%20V1.08-EN_837919_168459_0.pdf
+1047,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1049,signal,ip,ERP category recorder/nvr (the product is filed there)
+1060,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1064,resolution_mp,3,ERP name
+1066,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1067,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1070,max_hdd_tb,6,https://www.uniview.com/vn/res/202104/20/20210420_1790620_UNV%20NVR301-S2%20Series-V1.02%20EN_859911_276412_0.pdf
+1070,signal,ip,ERP category recorder/nvr (the product is filed there)
+1072,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1080,hdd_bays,4,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Ultra-Series/ds-7764ni-m4/
+1080,max_hdd_tb,20,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Ultra-Series/ds-7764ni-m4/
+1087,hdd_bays,2,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7632nxi-k2-d-/
+1087,max_hdd_tb,16,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7632nxi-k2-d-/
+1093,max_hdd_tb,20,https://www.dahuasecurity.com/products/network-products/network-recorders/wizsense-series/nvr-5-ei-series/nvr5864-ei
+1104,max_hdd_tb,10,https://material.dahuasecurity.com/uploads/soft/20220518/DHI-NVR2216-4KS2_datasheet_20220518.pdf
+1107,max_hdd_tb,16,https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Recorders/5MP-Value1080p-Series/XVR5232AN-I3=V2
+1107,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1110,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1111,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1112,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1113,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1119,max_hdd_tb,16,https://www.uniview.com/res/202405/11/20240511_1902277_%E3%80%90Datasheet%E3%80%91UNV%20NVR508-B%20Series%20Network%20Video%20Recorder20240411%EF%BC%88Public%EF%BC%89_990902_168459_0.pdf
+1120,max_hdd_tb,10,https://www.hikvision.com/content/dam/hikvision/pt-br/-/DatasheetofDS-7224_7232HQHI-K2_V4.25.000_20210224.pdf
+1120,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1121,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1123,signal,ip,ERP category recorder/nvr (the product is filed there)
+1125,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1128,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1133,signal,ip,ERP category recorder/nvr (the product is filed there)
+1142,signal,ip,ERP category recorder/nvr (the product is filed there)
+1148,max_hdd_tb,6,https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-04F/
+1149,max_hdd_tb,8,https://global.uniview.com/us/res/202311/20/20231120_1892109_UNV【Datasheet】XVR301-Q3 Series-V1.02 EN_961445_612240_0.pdf
+1149,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1150,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1163,max_hdd_tb,20,https://www.dahuasecurity.com/products/network-products/network-recorders/Lite-Series/NVR4-4KS3-Series/2HDD/NVR4232-4KS3
+1165,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1172,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1174,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1193,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1196,max_hdd_tb,16,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7732nxi-k4-d-/
+1209,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1212,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1222,hdd_bays,16,https://global.uniview.com/Products/NVR/Pro/NVR516_Series/
+1225,hdd_bays,2,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/2HDD/NVR302-09B-IQ/
+1225,max_hdd_tb,24,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/2HDD/NVR302-09B-IQ/
+1240,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1245,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1250,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1251,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1269,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1270,max_hdd_tb,20,https://www.dahuasecurity.com/products/network-products/network-recorders/lite-series/nvr2-4ks3-series/nvr2208-8p-4ks3
+1270,signal,ip,ERP category recorder/nvr (the product is filed there)
+1276,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1277,resolution_mp,5,https://www.hikvision.com/sg/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16k0t-lfs
+1282,resolution_mp,5,https://www.hikvision.com/cz/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10kf0t-lfs/
+1283,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1285,resolution_mp,5,https://www.ezviz.com/inter/product/h6c-pro-3k/58943
+1285,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1286,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1287,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1288,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1289,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1307,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1322,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1333,max_hdd_tb,6,https://global.uniview.com/res/202307/07/20230707_1883706_UNV%E3%80%90Datasheet%E3%80%91NVR301-LS2%20Series%20V1.03-EN_973288_168459_0.pdf
+1349,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1355,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1361,resolution_mp,3,https://assets.hikvision.com/prd/public/all/doc/m000158689/DS-2CE16G0T-LPFS_Datasheet_20250324.pdf
+1362,resolution_mp,3,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76g0t-lpfs/
+1364,hdd_bays,1,https://www.hikvision.com/en/products/Turbo-HD-Products/DVR/Value-Series/ds-7108hghi-m1-t/
+1364,max_hdd_tb,4,https://www.hikvision.com/en/products/Turbo-HD-Products/DVR/Value-Series/ds-7108hghi-m1-t/
+1392,max_hdd_tb,8,https://www.uniview.com/us/res/202402/06/20240206_1898500_UNV%20EK-S31P8T46T2-V3_986983_612240_0.pdf
+1392,poe_budget_w,75,https://global.uniview.com/Products/NVR/Easy/NVR301-S3-P/
+1392,poe_ports,8,https://www.uniview.com/us/res/202402/06/20240206_1898500_UNV%20EK-S31P8T46T2-V3_986983_612240_0.pdf
+1392,signal,ip,ERP category recorder/nvr (the product is filed there)
+1393,max_hdd_tb,16,https://global.uniview.com/Products/Digital_Video_Recorders/Digital_Video_Recorders/1HDD/XVR301-16Q3/
+1396,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1407,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1410,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1411,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1415,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1416,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1423,resolution_mp,5,https://www.hikvision.com/ro/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76k0t-lmfs/
+1440,signal,ip,ERP category recorder/nvr (the product is filed there)
+1441,signal,ip,ERP category recorder/nvr (the product is filed there)
+1467,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1494,max_hdd_tb,20,https://www.dahuasecurity.com/th/products/All-Products/DE-2564/12.--(Network-Video-Recorder)--32-/NVR5432-EI
+1497,hdd_bays,4,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/4HDD/NVR304-16B-IQ/
+1497,max_hdd_tb,24,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/4HDD/NVR304-16B-IQ/
+1519,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1521,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1522,max_hdd_tb,16,https://www.dahuasecurity.com/products/hdcvi-products/hdcvi-recorders/cooper-i-series/xvr1b16-i/t
+1534,hdd_bays,1,https://www.imou.com/en/product/detail/n110-n118
+1534,max_hdd_tb,16,https://www.imou.com/en/product/detail/n110-n118
+1535,signal,ip,ERP category recorder/nvr (the product is filed there)
+1536,signal,ip,product name: IPC-PS2MP-3R1 ( RANGER MINI 3MP FULL COLOR POE INDOOR PT CAM
+1537,resolution_mp,6,ERP name
+1537,signal,ip,product name: IPC-PS70FP-6MOWED (CRUISER DUAL LENS 6MP FULL COLOR POE OUTD
+1538,resolution_mp,5,ERP name
+1538,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1539,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1547,hdd_bays,2,https://global.uniview.com/us/res/202206/10/20220610_1832353_UNV%20NVR302-16S%20V1.06%20EN_934096_168459_0.pdf
+1547,max_hdd_tb,6,https://global.uniview.com/us/res/202206/10/20220610_1832353_UNV%20NVR302-16S%20V1.06%20EN_934096_168459_0.pdf
+1570,max_hdd_tb,16,https://www.dahuasecurity.com/mena/products/All-Products/HDCVI-Recorders/Cooper-I-Series/XVR1B16-I/T
+1572,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1573,resolution_mp,2,https://www.dahuasecurity.com/bd/products/HDCVI-Cameras/Lite-Series/1080P/Two-way-Talk/HAC-HDW1200TQ-IL-T
+1573,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1574,resolution_mp,6,https://www.dahuasecurity.com/br/products/network-products/network-cameras/entry-series/ipc-hfw1639tc-a-il=s6
+1574,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1575,resolution_mp,6,https://www.dahuasecurity.com/bd/products/All-Products/Network-Cameras/Entry-Series/IPC-HDW1639T-A-IL
+1575,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1580,max_hdd_tb,26,https://www.dahuasecurity.com/products/network-products/network-recorders/wizsense-series/nvr5-ei2-series/nvr5232-ei2
+1581,resolution_mp,5,ERP name
+1593,signal,ip,ERP category recorder/nvr (the product is filed there)
+1595,signal,ip,product name: IPC-PS2M-5R1 IMOU RANGER MINI 5MP POE PAN & TILT CAMERA
+1600,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1610,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1628,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1632,max_hdd_tb,24,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/4HDD/NVR304-16B-IQ/
+1635,signal,hd_analog,ERP category recorder/dvr-xvr (the product is filed there)
+1637,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1659,max_hdd_tb,24,https://www.uniview.com/us/Products/Network_Video_Recorders/Prime_Series/1HDD/NVR501-04B-IQ/
+1659,signal,ip,ERP category recorder/nvr (the product is filed there)
+1660,resolution_mp,2,https://global.uniview.com/pt-br/Products/Network_Cameras/Owlview_Series/Owlview/IPC3622LE-ADF28K-WP/
+1660,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1662,max_hdd_tb,24,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/2HDD/NVR302-09B-IQ/
+1662,signal,ip,ERP category recorder/nvr (the product is filed there)
+1667,resolution_mp,2,https://hikvision.az/en/products/turbo-hd-products/turbo-hd-cameras/turbo-hd-cameras-with-colorvu/ds-2ce70df0t-lmfs/
+1667,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1672,max_hdd_tb,16,https://www.ezviz.com/inter/product/x6_16-wifi/191131
+1672,signal,ip,ERP category recorder/nvr (the product is filed there)
+1674,signal,ip,ERP category cctv-camera/wifi-camera (the product is filed there)
+1676,signal,ip,ERP category cctv-camera/4g-solar-camera (the product is filed there)
+1680,signal,ip,ERP category cctv-camera/ip-camera (the product is filed there)
+1681,signal,ip,ERP category cctv-camera/4g-solar-camera (the product is filed there)
+1682,signal,ip,ERP category cctv-camera/4g-solar-camera (the product is filed there)
+1686,resolution_mp,2,https://www.hikvision.com/en/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10df0t-lfs
+1686,signal,hd_analog,ERP category cctv-camera/hd-analog-camera (the product is filed there)
+1687,max_hdd_tb,20,https://www.dahuasecurity.com/in/products/network-recorders/wizsense-series/nvr-5-ei-series/nvr5464-ei

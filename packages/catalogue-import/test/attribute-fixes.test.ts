@@ -29,28 +29,33 @@ describe("loadAttributeFixes", () => {
   it("a text attribute takes a value in its filter format", () => {
     const fixes = loadAttributeFixes(
       parseCsv(
-        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page",
+        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page\n2,signal,hd_analog,category",
       ),
       NUMBER_ATTRS,
-      new Set([1]),
+      new Set([1, 2]),
       TEXT_ATTR_FORMATS,
     );
     expect(fixes.get(1)).toEqual({ lens: "2.8 mm", ip_rating: "IP67" });
+    expect(fixes.get(2)).toEqual({ signal: "hd_analog" });
   });
 
-  it.each(["1,lens,4.0 mm,x", "1,lens,4mm,x", "1,ip_rating,ip67,x", "1,ip_rating,Weatherproof,x"])(
-    "rejects a text value outside the filter format: %s",
-    (csv) => {
-      expect(() =>
-        loadAttributeFixes(
-          parseCsv(`erp_id,attribute,value,source\n${csv}`),
-          NUMBER_ATTRS,
-          new Set([1]),
-          TEXT_ATTR_FORMATS,
-        ),
-      ).toThrow(/is not a valid/);
-    },
-  );
+  it.each([
+    "1,lens,4.0 mm,x",
+    "1,lens,4mm,x",
+    "1,ip_rating,ip67,x",
+    "1,ip_rating,Weatherproof,x",
+    "1,signal,analog,x",
+    "1,signal,IP,x",
+  ])("rejects a text value outside the filter format: %s", (csv) => {
+    expect(() =>
+      loadAttributeFixes(
+        parseCsv(`erp_id,attribute,value,source\n${csv}`),
+        NUMBER_ATTRS,
+        new Set([1]),
+        TEXT_ATTR_FORMATS,
+      ),
+    ).toThrow(/is not a valid/);
+  });
 
   it.each([
     ["9,poe_ports,8,stale", /not in the ERP extract/],

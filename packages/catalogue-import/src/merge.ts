@@ -196,6 +196,8 @@ export const NUMBER_ATTRS = [
 export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
   lens: /^\d+(\.\d*[1-9])?(-\d+(\.\d*[1-9])?)? mm$/,
   ip_rating: /^IP\d{2}$/,
+  /** Builder attribute (#548): a reviewed fix may set the signal type when the research sheet has none. */
+  signal: /^(?:ip|hd_analog|hybrid)$/,
 };
 const SIGNALS: Record<string, string> = { ip: "ip", "hd analog": "hd_analog", hybrid: "hybrid" };
 
