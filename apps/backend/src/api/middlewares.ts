@@ -401,6 +401,8 @@ const invoiceLimit = (name: string) =>
 
 /** Package builder (#551): every call reads the catalogue, so a per-IP cap first. */
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
+/** …and a per-minute cap, so a burst cannot use the 10-minute budget at once. */
+const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
 
 export default defineMiddlewares({
   routes: [
@@ -408,17 +410,22 @@ export default defineMiddlewares({
     {
       matcher: "/store/builder/cctv/evaluate",
       methods: ["POST"],
-      middlewares: [builderOn, builderLimit, validateAndTransformBody(EvaluateBody)],
+      middlewares: [builderOn, builderBurst, builderLimit, validateAndTransformBody(EvaluateBody)],
     },
     {
       matcher: "/store/builder/cctv/quick-quote",
       methods: ["POST"],
-      middlewares: [builderOn, builderLimit, validateAndTransformBody(QuickQuoteBody)],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(QuickQuoteBody),
+      ],
     },
     {
       matcher: "/store/builder/cctv/options/:step",
       methods: ["GET"],
-      middlewares: [builderOn, builderLimit],
+      middlewares: [builderOn, builderBurst, builderLimit],
     },
     // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).

@@ -3,7 +3,14 @@ import Image from "next/image";
 import type { Locale } from "next-intl";
 import type { serviceHighlights } from "../highlights.ts";
 import { SearchForm, type HeaderT } from "../shell/Header.tsx";
-import { focus, outlined, type HeroSlide, type Link } from "./HeroParts.tsx";
+import {
+  ArtworkLink,
+  focus,
+  isArtwork,
+  outlined,
+  type HeroSlide,
+  type Link,
+} from "./HeroParts.tsx";
 
 /**
  * Hero B (Figma 246:14460; desktop frame only, tablet and phone are built from it): one offer on
@@ -39,10 +46,26 @@ export function HeroB({
   const slide = slides[0];
   if (!slide) return null;
   // The shop's banner photo when it has one (issue 848), else the category's product photo.
-  const scene = slide.image ?? slide.photo;
+  // Finished artwork (the words are in the image) is shown as it is, the whole banner a link, in
+  // place of the scene and the text; the search and the shortcuts stay under it.
+  const art = isArtwork(slide);
+  const scene = art ? null : (slide.image ?? slide.photo);
   return (
     <section className="flex flex-col gap-4 lg:gap-5">
       <div className="relative overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth">
+        {art ? (
+          <h1>
+            <ArtworkLink
+              href={slide.cta.href}
+              name={slide.title}
+              src={slide.image!}
+              mobile={slide.imageMobile}
+              kind="slide"
+              sizes="(min-width: 90rem) 1200px, 100vw"
+              priority
+            />
+          </h1>
+        ) : null}
         {scene ? (
           <div
             aria-hidden="true"
@@ -68,19 +91,22 @@ export function HeroB({
         ) : null}
         <div
           className={cx(
-            "relative flex flex-col items-start gap-4 p-4.5 md:gap-4.5 md:p-8 lg:min-h-130 lg:justify-center lg:px-14 lg:py-12",
+            "relative flex flex-col items-start gap-4 p-4.5 md:gap-4.5 md:p-8 lg:justify-center lg:px-14 lg:py-12",
+            art ? null : "lg:min-h-130",
             scene ? "md:w-3/5" : null,
           )}
         >
-          {slide.eyebrow ? (
+          {slide.eyebrow && !art ? (
             <p className="rounded-full bg-brand-primary px-3 py-1.5 text-body-sm font-semibold text-brand-on-primary">
               {slide.eyebrow}
             </p>
           ) : null}
-          <h1 className="text-hero-sm md:text-h1 md:font-extrabold lg:text-hero-lg">
-            {slide.title}
-          </h1>
-          {slide.subtitle ? (
+          {art ? null : (
+            <h1 className="text-hero-sm md:text-h1 md:font-extrabold lg:text-hero-lg">
+              {slide.title}
+            </h1>
+          )}
+          {slide.subtitle && !art ? (
             <p className="max-w-140 text-body-lg text-fg-inverse-muted">{slide.subtitle}</p>
           ) : null}
           {/* The header's own search form: the wide one from tablet up, the phone one (full-screen
@@ -117,9 +143,11 @@ export function HeroB({
             </nav>
           ) : null}
           <p className="flex flex-wrap gap-3">
-            <a href={slide.cta.href} className={buttonClasses({ size: "lg", className: focus })}>
-              {slide.cta.label}
-            </a>
+            {art ? null : (
+              <a href={slide.cta.href} className={buttonClasses({ size: "lg", className: focus })}>
+                {slide.cta.label}
+              </a>
+            )}
             {showroom ? (
               <a
                 href={showroom.href}

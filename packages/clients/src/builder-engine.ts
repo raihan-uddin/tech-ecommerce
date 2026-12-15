@@ -14,6 +14,7 @@ import type {
   Option,
   OptionStep,
   OptionsResult,
+  Priority,
   Picks,
   QuickQuoteRequest,
   StorageEstimate,
@@ -107,6 +108,26 @@ export const isPoeSwitch = (p: Part) =>
 const sellable = (p: Part, quantity: number) =>
   p.price !== null && p.stock !== "out" && (p.available === null || p.available >= quantity);
 
+/**
+ * Why `quantity` of a part cannot be sold. Exact counts only when 1–3 are left (spec §3,
+ * "Only N left"); otherwise no count is shown.
+ */
+const notEnough = (p: Part, quantity: number): L10n =>
+  p.stock === "out" || p.available === 0
+    ? { en: "Out of stock", bn: "স্টকে নেই" }
+    : p.available !== null && p.available >= 1 && p.available <= 3
+      ? { en: `Only ${p.available} left`, bn: `মাত্র ${p.available}টি বাকি` }
+      : { en: `Not enough in stock for ${quantity}`, bn: `${quantity}টির জন্য যথেষ্ট স্টক নেই` };
+
+/** "X (Only 2 left): replaced by Y." — why the engine swapped a part. */
+const swapReason = (from: Part, quantity: number, to: Part): L10n => {
+  const why = notEnough(from, quantity);
+  return {
+    en: `${from.title} (${why.en}): replaced by ${to.title}.`,
+    bn: `${from.title} (${why.bn}): এর বদলে ${to.title}।`,
+  };
+};
+
 const mountOk = (p: Part, mount: "indoor" | "outdoor") => {
   const where = str(p, "indoor_outdoor");
   return where === mount || where === "both";
@@ -180,8 +201,41 @@ function resolveAnswers(a: CctvAnswers, settings: BuilderSettings, installs: boo
     analog_cable: a.analog_cable ?? "cat6",
     cable_m_per_camera: a.cable_m_per_camera ?? settings.cable_m[a.place] ?? 30,
     installation: a.installation ?? { choice: installs ? "install" : "self" },
+    has_recorder: a.has_recorder ?? false,
+    recorder_channels: a.recorder_channels ?? null,
+    colour_at_night: a.colour_at_night ?? false,
+    audio: a.audio ?? false,
+    priorities: a.priorities?.length ? [...new Set(a.priorities)] : ["budget"],
   };
 }
+
+/**
+ * Orders parts that all fit by the customer's priorities, most important first: `budget` =
+ * cheaper first, `quality` = higher resolution first. The price, then the title, settle the rest.
+ */
+function byPriorities(priorities: Priority[]) {
+  return (a: Part, b: Part) => {
+    for (const p of priorities) {
+      const d =
+        p === "budget"
+          ? a.price! - b.price!
+          : p === "quality"
+            ? (num(b, "resolution_mp") ?? 0) - (num(a, "resolution_mp") ?? 0)
+            : 0;
+      if (d) return d;
+    }
+    return a.price! - b.price! || a.title.localeCompare(b.title);
+  };
+}
+
+/** Camera wishes met from attributes only; a camera without the value is not chosen for it. */
+const WISHES = [
+  { answer: "colour_at_night", key: "night_colour" },
+  { answer: "audio", key: "audio" },
+] as const;
+
+const wishesOk = (p: Part, a: Resolved) =>
+  WISHES.every((w) => !a[w.answer] || p.attributes[w.key] === true);
 
 const cheapest = (parts: Part[]) =>
   [...parts].sort((a, b) => a.price! - b.price! || a.title.localeCompare(b.title))[0] ?? null;
@@ -295,20 +349,23 @@ function recorderSignals(kinds: Set<Signal>): Signal[] {
 /** Pick cameras for one mount: the cheapest in-stock model of the system, enough units. */
 function chooseCamera(
   s: State,
+  a: Resolved,
   signal: Signal,
   mount: "indoor" | "outdoor",
   count: number,
-  minMp: number | null,
 ): Part | null {
-  return cheapest(
-    s.catalogue.filter(
-      (p) =>
-        isCamera(p) &&
-        signalOf(p) === signal &&
-        mountOk(p, mount) &&
-        (minMp === null || (num(p, "resolution_mp") ?? 0) >= minMp) &&
-        sellable(p, count),
-    ),
+  return (
+    s.catalogue
+      .filter(
+        (p) =>
+          isCamera(p) &&
+          signalOf(p) === signal &&
+          mountOk(p, mount) &&
+          (a.resolution_mp === null || (num(p, "resolution_mp") ?? 0) >= a.resolution_mp) &&
+          wishesOk(p, a) &&
+          sellable(p, count),
+      )
+      .sort(byPriorities(a.priorities))[0] ?? null
   );
 }
 
@@ -358,17 +415,14 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
           "stock",
           "block",
           t(
-            `${part.title} is out of stock and has no in-stock match.`,
-            `${part.title} স্টকে নেই, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
+            `${part.title}: ${notEnough(part, pick.quantity).en}, and no in-stock match.`,
+            `${part.title}: ${notEnough(part, pick.quantity).bn}, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
           ),
         );
         s.missing = true;
         continue;
       }
-      const reason = t(
-        `${part.title} is out of stock: replaced by ${to.title}.`,
-        `${part.title} স্টকে নেই: এর বদলে ${to.title}।`,
-      );
+      const reason = swapReason(part, pick.quantity, to);
       s.swaps.push(swapOf("camera", part, to, reason));
       lines.push(lineOf(to, "camera", pick.quantity, true, reason));
     }
@@ -391,9 +445,15 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
   for (const mount of ["indoor", "outdoor"] as const) {
     const count = a.cameras[mount];
     if (!count) continue;
-    const part = chooseCamera(s, signal, mount, count, a.resolution_mp);
+    const part = chooseCamera(s, a, signal, mount, count);
     if (!part) {
       const gaps = dataGaps(s, "camera");
+      // A wish that rules cameras out: how many cameras have no value for it.
+      for (const w of WISHES) {
+        if (!a[w.answer]) continue;
+        const without = s.catalogue.filter((p) => isCamera(p) && p.attributes[w.key] === undefined);
+        if (without.length) gaps.missing_data.push({ key: w.key, products: without.length });
+      }
       check(
         s,
         "missing_part",
@@ -428,7 +488,14 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
 }
 
 /** Recorders that can take these cameras, best first (brand, fewest channels, price). */
-function recorderCandidates(s: State, kinds: Set<Signal>, cameras: number, brand: string | null) {
+function recorderCandidates(
+  s: State,
+  kinds: Set<Signal>,
+  cameras: number,
+  brand: string | null,
+  priorities: Priority[] = [],
+) {
+  const sameBrand = s.ctx.settings.prefer_same_brand || priorities.includes("brand_match");
   const signals = recorderSignals(kinds);
   return s.catalogue
     .filter(
@@ -440,9 +507,7 @@ function recorderCandidates(s: State, kinds: Set<Signal>, cameras: number, brand
     )
     .sort(
       (a, b) =>
-        (s.ctx.settings.prefer_same_brand && brand
-          ? Number(b.brand === brand) - Number(a.brand === brand)
-          : 0) ||
+        (sameBrand && brand ? Number(b.brand === brand) - Number(a.brand === brand) : 0) ||
         num(a, "channels")! - num(b, "channels")! ||
         a.price! - b.price!,
     );
@@ -470,7 +535,12 @@ const fixTo = (part: Part, role: LineRole, current: number, label: L10n): Fix =>
   label,
 });
 
-function placeRecorder(s: State, cameraLines: Line[], picks: Picks | undefined): Part | null {
+function placeRecorder(
+  s: State,
+  cameraLines: Line[],
+  picks: Picks | undefined,
+  a: Resolved,
+): Part | null {
   const parts = cameraLines.map((l) => s.byVariant.get(l.variant_id)!);
   const kinds = new Set(parts.map((p) => signalOf(p)!));
   const count = cameraLines.reduce((n, l) => n + l.quantity, 0);
@@ -487,15 +557,12 @@ function placeRecorder(s: State, cameraLines: Line[], picks: Picks | undefined):
 
   let recorder: Part | null = null;
   let auto = true;
-  const best = recorderCandidates(s, kinds, count, brand)[0] ?? null;
+  const best = recorderCandidates(s, kinds, count, brand, a.priorities)[0] ?? null;
   const pick = picks?.recorder ? s.byVariant.get(picks.recorder.variant_id) : undefined;
   if (pick && isRecorder(pick)) {
     if (!sellable(pick, 1)) {
       if (best) {
-        const reason = t(
-          `${pick.title} is out of stock: replaced by ${best.title}.`,
-          `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
-        );
+        const reason = swapReason(pick, 1, best);
         s.swaps.push(swapOf("recorder", pick, best, reason));
         recorder = best;
       }
@@ -554,7 +621,7 @@ function placeRecorder(s: State, cameraLines: Line[], picks: Picks | undefined):
   }
   const channels = num(recorder, "channels")!;
   if (channels < count) {
-    const bigger = recorderCandidates(s, kinds, count, brand)[0];
+    const bigger = recorderCandidates(s, kinds, count, brand, a.priorities)[0];
     check(
       s,
       "recorder_channels",
@@ -674,10 +741,7 @@ function storageFor(
       disk = pick;
       auto = false;
     } else if (best) {
-      const reason = t(
-        `${pick.title} is out of stock: replaced by ${best.title}.`,
-        `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
-      );
+      const reason = swapReason(pick, picks!.disk!.quantity, best);
       s.swaps.push(swapOf("disk", pick, best, reason));
       disk = best;
     }
@@ -831,10 +895,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
       sw = pick;
       auto = false;
     } else if (best) {
-      const reason = t(
-        `${pick.title} is out of stock: replaced by ${best.title}.`,
-        `${pick.title} স্টকে নেই: এর বদলে ${best.title}।`,
-      );
+      const reason = swapReason(pick, 1, best);
       s.swaps.push(swapOf("poe_switch", pick, best, reason));
       sw = best;
     }
@@ -1078,21 +1139,6 @@ function marginGuard(s: State) {
     cost += c * l.quantity;
     price += l.total;
   }
-  const uncosted = s.lines.some((l) => {
-    const c = s.byVariant.get(l.variant_id)?.cost;
-    return typeof c !== "number" || c <= 0;
-  });
-  if (uncosted) {
-    check(
-      s,
-      "margin",
-      "warn",
-      t(
-        "Some parts have no cost price in admin, so their margin was not checked.",
-        "কিছু পণ্যের ক্রয়মূল্য অ্যাডমিনে নেই, তাই সেগুলোর মার্জিন যাচাই করা হয়নি।",
-      ),
-    );
-  }
   if (cost > 0 && price < cost * (1 + s.ctx.min_margin_pct / 100)) {
     check(
       s,
@@ -1101,6 +1147,43 @@ function marginGuard(s: State) {
       t(
         "This package cannot be priced online: ask an engineer for a quote.",
         "এই প্যাকেজের দাম অনলাইনে দেওয়া যাচ্ছে না: কোটেশনের জন্য একজন ইঞ্জিনিয়ারকে জিজ্ঞেস করুন।",
+      ),
+    );
+  }
+}
+
+/**
+ * Stock across lines: the same variant can be on several lines (two camera picks of one model,
+ * two accessory settings naming one product, a pick that is also an accessory). Lines of one
+ * variant and role are merged; when the package needs more of a variant than can be sold, the
+ * package is blocked with a `stock` check.
+ */
+function stockAcrossLines(s: State) {
+  const merged: Line[] = [];
+  for (const l of s.lines) {
+    const same = merged.find((m) => m.variant_id === l.variant_id && m.role === l.role);
+    if (!same) {
+      merged.push({ ...l });
+      continue;
+    }
+    same.quantity += l.quantity;
+    same.total = same.quantity * same.unit_price;
+    same.auto = same.auto && l.auto;
+  }
+  s.lines = merged;
+  const need = new Map<string, number>();
+  for (const l of merged) need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + l.quantity);
+  for (const [variant, quantity] of need) {
+    const part = s.byVariant.get(variant)!;
+    if (sellable(part, quantity)) continue;
+    const short = notEnough(part, quantity);
+    check(
+      s,
+      "stock",
+      "block",
+      t(
+        `${part.title}: ${quantity} needed. ${short.en}.`,
+        `${part.title}: ${quantity}টি দরকার। ${short.bn}।`,
       ),
     );
   }
@@ -1122,6 +1205,80 @@ function priceChanges(s: State, seen: Record<string, number> | undefined) {
       ),
       undefined,
       { price_change: { variant_id: l.variant_id, from: was, to: l.unit_price } },
+    );
+  }
+}
+
+/**
+ * A wish no camera's data can answer: said in a `preference` check, and not applied (applying it
+ * would rule out every camera for a value nobody entered). Never guessed either way.
+ */
+function wishGaps(s: State, a: Resolved) {
+  for (const w of WISHES) {
+    if (!a[w.answer]) continue;
+    if (s.catalogue.some((p) => isCamera(p) && typeof p.attributes[w.key] === "boolean")) continue;
+    a[w.answer] = false;
+    check(
+      s,
+      "preference",
+      "warn",
+      w.answer === "colour_at_night"
+        ? t(
+            "Colour at night could not be checked: no camera has that information yet (data missing: night_colour).",
+            "রাতে রঙিন ছবি যাচাই করা যায়নি: কোনো ক্যামেরায় এই তথ্য এখনো নেই।",
+          )
+        : t(
+            "Audio could not be checked: no camera has that information yet (data missing: audio).",
+            "অডিও যাচাই করা যায়নি: কোনো ক্যামেরায় এই তথ্য এখনো নেই।",
+          ),
+      undefined,
+      { missing_data: [{ key: w.key, products: 0 }] },
+    );
+  }
+}
+
+/** The customer's own recorder: channels checked only when they gave the count. */
+function ownRecorder(s: State, a: Resolved, count: number) {
+  const ch = a.recorder_channels;
+  if (ch === null) {
+    check(
+      s,
+      "recorder_channels",
+      "warn",
+      t(
+        `Using your own recorder: make sure it has at least ${count} free channels for these cameras.`,
+        `আপনার নিজের রেকর্ডার: এই ক্যামেরাগুলোর জন্য অন্তত ${count}টি খালি চ্যানেল আছে কি না দেখে নিন।`,
+      ),
+    );
+  } else if (ch < count) {
+    check(
+      s,
+      "recorder_channels",
+      "block",
+      t(
+        `${count} cameras but your recorder has ${ch} channels.`,
+        `${count}টি ক্যামেরা, কিন্তু আপনার রেকর্ডারে চ্যানেল ${ch}টি।`,
+      ),
+    );
+  } else if (ch === count) {
+    check(
+      s,
+      "channels_full",
+      "warn",
+      t(
+        `${count} of ${ch} channels of your recorder used.`,
+        `আপনার রেকর্ডারের ${ch}টির মধ্যে ${count}টি চ্যানেল ব্যবহার হচ্ছে।`,
+      ),
+    );
+  } else {
+    check(
+      s,
+      "recorder_channels",
+      "ok",
+      t(
+        `${count} of ${ch} channels of your recorder used.`,
+        `আপনার রেকর্ডারের ${ch}টির মধ্যে ${count}টি চ্যানেল ব্যবহার হচ্ছে।`,
+      ),
     );
   }
 }
@@ -1148,10 +1305,14 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     );
     s.missing = true;
   }
+  if (count >= 1 && count <= 64) wishGaps(s, a);
   const cameras = count >= 1 && count <= 64 ? placeCameras(s, a, req.picks) : [];
   s.lines.push(...cameras);
-  const recorder = cameras.length && !s.missing ? placeRecorder(s, cameras, req.picks) : null;
-  const storage = cameras.length ? storageFor(s, a, cameras, recorder, req.picks) : null;
+  const owned = a.has_recorder;
+  if (owned && cameras.length) ownRecorder(s, a, count);
+  const recorder =
+    cameras.length && !s.missing && !owned ? placeRecorder(s, cameras, req.picks, a) : null;
+  const storage = cameras.length && !owned ? storageFor(s, a, cameras, recorder, req.picks) : null;
   if (cameras.length) {
     placePoe(s, cameras, recorder, req.picks);
     placeAccessories(s, a, cameras);
@@ -1161,6 +1322,7 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
     a.system = kinds.size > 1 ? "hybrid" : kinds.has("ip") ? "ip" : "analog";
   }
   const installation = placeInstallation(s, a, count);
+  stockAcrossLines(s);
   marginGuard(s);
   priceChanges(s, req.seen_prices);
   const items = s.lines.reduce((n, l) => n + l.total, 0);
@@ -1203,17 +1365,30 @@ export function quickQuote(
   catalogue: Part[],
   ctx: EngineContext,
 ): BuildResult {
-  const n = Math.max(0, Math.floor(req.cameras));
+  const n = Math.max(0, Math.floor(req.cameras ?? 0));
   const cameras =
-    req.mount === "indoor"
-      ? { indoor: n, outdoor: 0 }
-      : req.mount === "outdoor"
-        ? { indoor: 0, outdoor: n }
-        : { indoor: Math.floor(n / 2), outdoor: n - Math.floor(n / 2) };
+    req.indoor !== undefined || req.outdoor !== undefined
+      ? { indoor: req.indoor ?? 0, outdoor: req.outdoor ?? 0 }
+      : req.mount === "indoor"
+        ? { indoor: n, outdoor: 0 }
+        : req.mount === "outdoor"
+          ? { indoor: 0, outdoor: n }
+          : { indoor: Math.floor(n / 2), outdoor: n - Math.floor(n / 2) };
+  const wishes = {
+    ...(req.has_recorder !== undefined ? { has_recorder: req.has_recorder } : {}),
+    ...(req.recorder_channels !== undefined ? { recorder_channels: req.recorder_channels } : {}),
+    ...(req.colour_at_night !== undefined ? { colour_at_night: req.colour_at_night } : {}),
+    ...(req.audio !== undefined ? { audio: req.audio } : {}),
+    ...(req.priorities !== undefined ? { priorities: req.priorities } : {}),
+  };
   const tries: SystemType[] = ["analog", "ip"];
   let first: BuildResult | null = null;
   for (const system of tries) {
-    const result = evaluate({ answers: { place: req.place, cameras, system } }, catalogue, ctx);
+    const result = evaluate(
+      { answers: { place: req.place, cameras, system, ...wishes } },
+      catalogue,
+      ctx,
+    );
     if (result.status === "ok") return result;
     first ??= result;
   }
@@ -1262,9 +1437,7 @@ export function options(
     const qty = step === "cameras" ? Math.max(1, count) : 1;
     if (p.price === null) return t("Price on request", "দাম জানতে যোগাযোগ করুন");
     if (!sellable(p, qty))
-      return p.stock === "out"
-        ? t("Out of stock", "স্টকে নেই")
-        : t(`Only ${p.available} in stock`, `স্টকে মাত্র ${p.available}টি`);
+      return p.stock === "out" ? t("Out of stock", "স্টকে নেই") : notEnough(p, qty);
     if (step === "recorder") {
       if (!recorderSignals(kinds).includes(signalOf(p)!))
         return t("Does not take these cameras", "এই ক্যামেরাগুলোর সঙ্গে চলে না");

@@ -6,6 +6,17 @@ import { builderEnabled } from "./index";
 
 const PLACES = ["home", "shop", "office", "factory", "warehouse", "other"] as const;
 const count = z.number().int().min(0).max(64);
+const PRIORITIES = ["budget", "quality", "brand_match"] as const;
+
+/** Wishes shared by the full builder and the quick quote (contract: `CctvAnswers`). */
+const WISHES = {
+  has_recorder: z.boolean().optional(),
+  recorder_channels: z.number().int().min(1).max(256).optional(),
+  colour_at_night: z.boolean().optional(),
+  audio: z.boolean().optional(),
+  priorities: z.array(z.enum(PRIORITIES)).max(PRIORITIES.length).optional(),
+};
+
 const pick = z.strictObject({
   variant_id: z.string().trim().min(1).max(100),
   quantity: z.number().int().min(1).max(64),
@@ -28,6 +39,7 @@ export const CctvAnswersBody = z.strictObject({
       conduit_m: z.number().min(0).max(5000).optional(),
     })
     .optional(),
+  ...WISHES,
 });
 
 export const PicksBody = z.strictObject({
@@ -42,12 +54,24 @@ export const EvaluateBody = z.strictObject({
   picks: PicksBody.optional(),
 });
 
-export const QuickQuoteBody = z.strictObject({
-  place: z.enum(PLACES),
-  cameras: z.number().int().min(1).max(64),
-  mount: z.enum(["indoor", "outdoor", "both"]),
-  locale: z.enum(["en", "bn"]).optional(),
-});
+/** Either the exact split (`indoor`/`outdoor`) or the old `cameras` + `mount`. */
+export const QuickQuoteBody = z
+  .strictObject({
+    place: z.enum(PLACES),
+    cameras: z.number().int().min(1).max(64).optional(),
+    mount: z.enum(["indoor", "outdoor", "both"]).optional(),
+    indoor: count.optional(),
+    outdoor: count.optional(),
+    locale: z.enum(["en", "bn"]).optional(),
+    ...WISHES,
+  })
+  .refine(
+    (b) =>
+      b.indoor !== undefined || b.outdoor !== undefined
+        ? (b.indoor ?? 0) + (b.outdoor ?? 0) >= 1 && (b.indoor ?? 0) + (b.outdoor ?? 0) <= 64
+        : b.cameras !== undefined && b.mount !== undefined,
+    "Give indoor/outdoor (1–64 in total), or cameras and mount",
+  );
 
 export const OPTION_STEPS = ["cameras", "recorder", "disk", "poe_switch"] as const;
 

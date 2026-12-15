@@ -466,7 +466,9 @@ describe("stock (spec §2.1)", () => {
       from: { variant_id: "var_ds-2ce56d0t", price: 1300 },
       to: { variant_id: "var_hac-t1a21", price: 1450 },
     });
-    expect(r.swaps[0]!.reason.en).toContain("out of stock");
+    expect(r.swaps[0]!.reason.en).toBe(
+      "Hikvision DS-2CE56D0T 2MP Turbo HD Dome (Out of stock): replaced by Dahua HAC-T1A21 2MP HDCVI Dome.",
+    );
     expect(r.swaps[0]!.reason.bn).not.toBe("");
   });
 
@@ -477,6 +479,62 @@ describe("stock (spec §2.1)", () => {
     const r = evaluate({ answers: home(4) }, few, ctx());
     expect(ids(r, "camera")).not.toContain("var_hac-t1a21×4");
     expect(r.status).toBe("incomplete"); // no other indoor analog camera in stock
+  });
+
+  it("two picks of one camera are merged; together they may not exceed the stock", () => {
+    const picks = {
+      cameras: [
+        { variant_id: "var_hac-t1a21", quantity: 2 },
+        { variant_id: "var_hac-t1a21", quantity: 2 },
+      ],
+    };
+    const ok = evaluate({ answers: home(4), picks }, CATALOGUE, ctx());
+    expect(ids(ok, "camera")).toEqual(["var_hac-t1a21×4"]);
+    expect(ok.status).toBe("ok");
+
+    const three = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21" ? { ...p, stock: "low" as const, available: 3 } : p,
+    );
+    const r = evaluate({ answers: home(4), picks }, three, ctx());
+    expect(r.status).toBe("blocked");
+    expect(check(r, "stock")).toMatchObject({
+      level: "block",
+      message: { en: "Dahua HAC-T1A21 2MP HDCVI Dome: 4 needed. Only 3 left." },
+    });
+  });
+
+  it("two accessory settings naming one product count together against its stock", () => {
+    const settings = {
+      ...SETTINGS,
+      accessories: {
+        ...SETTINGS.accessories,
+        balun: "var_adapter",
+        power_adapter_12v: "var_adapter",
+      },
+    };
+    const ten = CATALOGUE.map((p) =>
+      p.variant_id === "var_adapter" ? { ...p, available: 10 } : p,
+    );
+    // 4 cameras: 8 "baluns" + 4 adapters = 12 of a product with 10.
+    const r = evaluate({ answers: home(4) }, ten, ctx({ settings }));
+    expect(r.status).toBe("blocked");
+    expect(check(r, "stock")!.message.en).toBe(
+      "12V 1A Power Adapter: 12 needed. Not enough in stock for 12.",
+    );
+  });
+
+  it("exact counts only for 1–3 left (spec §3)", () => {
+    const low = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21"
+        ? { ...p, stock: "low" as const, available: 2 }
+        : p.variant_id === "var_hac-b1a21"
+          ? { ...p, available: 10 }
+          : p,
+    );
+    const r = options("cameras", { answers: home(12) }, low, ctx());
+    const by = (v: string) => r.options.find((o) => o.variant_id === v)!.disabled_reason!.en;
+    expect(by("var_hac-t1a21")).toBe("Only 2 left");
+    expect(by("var_hac-b1a21")).toBe("Not enough in stock for 12");
   });
 
   it("options list out-of-stock products as disabled", () => {
@@ -551,22 +609,18 @@ describe("margin guard (#560)", () => {
   it("a package priced below cost + the minimum margin is blocked, with an engineer offered", () => {
     // The XVR sells at ৳3,300; a cost of ৳3,200 + 8% = ৳3,456 is more than that.
     const r = evaluate({ answers: home(4) }, withCost("var_xvr1b04", 3200), ctx());
-    // Other parts have no cost: a warning for those, and the block for the XVR.
-    expect(r.checks.filter((c) => c.id === "margin").map((c) => c.level)).toEqual([
-      "warn",
-      "block",
-    ]);
+    expect(r.checks.filter((c) => c.id === "margin").map((c) => c.level)).toEqual(["block"]);
     expect(r.status).toBe("blocked");
     expect(r.actions).toEqual(["ask_engineer"]);
     expect(JSON.stringify(r)).not.toContain("3200");
   });
 
-  it("parts without a cost only warn, never block", () => {
+  it("parts without a cost: nothing about it in the answer (staff see it in the server log)", () => {
     const none = evaluate({ answers: home(4) }, CATALOGUE, ctx());
-    expect(check(none, "margin")!.level).toBe("warn");
+    expect(check(none, "margin")).toBeUndefined();
     expect(none.status).toBe("ok");
     const some = evaluate({ answers: home(4) }, withCost("var_xvr1b04", 2000), ctx());
-    expect(some.checks.filter((c) => c.id === "margin").map((c) => c.level)).toEqual(["warn"]);
+    expect(check(some, "margin")).toBeUndefined();
   });
 
   it("every part costed with enough margin: no margin check at all", () => {
@@ -633,6 +687,8 @@ describe("every package (property check over many answers and picks)", () => {
     const indoor = rand(10);
     const outdoor = rand(6);
     const pickAny = () => ({ variant_id: variants[rand(variants.length)]!, quantity: 1 + rand(3) });
+    // Duplicates on purpose: one camera model picked twice, and accessories sharing a product.
+    const cam = ["var_hac-t1a21", "var_hac-b1a21", "var_ds-2cd1121"][rand(3)]!;
     const req = {
       answers: home(indoor, outdoor, {
         system: (["analog", "ip"] as const)[rand(2)],
@@ -643,24 +699,58 @@ describe("every package (property check over many answers and picks)", () => {
         },
       }),
       picks: rand(2)
-        ? { recorder: pickAny(), disk: pickAny(), poe_switch: rand(2) ? pickAny() : undefined }
+        ? {
+            ...(rand(2)
+              ? {
+                  cameras: [
+                    { variant_id: cam, quantity: 1 + rand(4) },
+                    { variant_id: cam, quantity: 1 + rand(4) },
+                  ],
+                }
+              : {}),
+            recorder: pickAny(),
+            disk: pickAny(),
+            poe_switch: rand(2) ? pickAny() : undefined,
+          }
         : undefined,
     };
-    return evaluate(req, CATALOGUE, ctx());
+    const shared = rand(3) === 0;
+    const settings = shared
+      ? { ...SETTINGS, accessories: { ...SETTINGS.accessories, balun: "var_adapter" } }
+      : SETTINGS;
+    // Tight stock so that sums across lines matter.
+    const catalogue = CATALOGUE.map((p) =>
+      p.variant_id === "var_adapter" || p.variant_id === cam
+        ? { ...p, available: 2 + rand(10) }
+        : p,
+    );
+    return { r: evaluate(req, catalogue, ctx({ settings })), catalogue };
   });
 
-  it("never contains an out-of-stock part or more units than are available", () => {
-    for (const r of results) {
+  it("never an out-of-stock part; never more of a variant (summed over lines) than available", () => {
+    for (const { r, catalogue } of results) {
+      const need = new Map<string, number>();
       for (const l of r.lines) {
-        const p = CATALOGUE.find((c) => c.variant_id === l.variant_id)!;
+        const p = catalogue.find((c) => c.variant_id === l.variant_id)!;
         expect(p.stock).not.toBe("out");
-        expect(l.quantity).toBeLessThanOrEqual(p.available ?? Infinity);
+        need.set(l.variant_id, (need.get(l.variant_id) ?? 0) + l.quantity);
       }
+      for (const [v, n] of need) {
+        const p = catalogue.find((c) => c.variant_id === v)!;
+        if (n > (p.available ?? Infinity)) {
+          // Only in a blocked package, with the stock check saying so.
+          expect(r.status).not.toBe("ok");
+          expect(r.checks.some((c) => c.id === "stock" && c.level === "block")).toBe(true);
+        }
+      }
+      // One line per variant and role.
+      const keys = r.lines.map((l) => `${l.role}:${l.variant_id}`);
+      expect(new Set(keys).size).toBe(keys.length);
     }
   });
 
   it("totals = Σ lines + installation; every line total = quantity × unit price", () => {
-    for (const r of results) {
+    for (const { r } of results) {
       for (const l of r.lines) expect(l.total).toBe(l.quantity * l.unit_price);
       const sum = r.lines.reduce((n, l) => n + l.total, 0);
       expect(r.totals.items).toBe(sum);
@@ -669,14 +759,14 @@ describe("every package (property check over many answers and picks)", () => {
   });
 
   it("every swap has a reason in English and Bangla; a block means not ok", () => {
-    for (const r of results) {
+    for (const { r } of results) {
       for (const s of r.swaps) expect(s.reason.en && s.reason.bn).toBeTruthy();
       if (r.checks.some((c) => c.level === "block")) expect(r.status).not.toBe("ok");
     }
   });
 
   it("an automatic recorder always takes every camera", () => {
-    for (const r of results.filter((x) => x.status === "ok")) {
+    for (const { r } of results.filter((x) => x.r.status === "ok")) {
       const rec = r.lines.find((l) => l.role === "recorder");
       if (!rec || !rec.auto) continue;
       const p = CATALOGUE.find((c) => c.variant_id === rec.variant_id)!;
@@ -711,5 +801,118 @@ describe("builder settings (B15)", async () => {
     ).toBe(false);
     expect(bad({ poe_watts_per_camera: -1 })).toBe(false);
     expect(bad({ extra: 1 })).toBe(false);
+  });
+});
+
+describe("Figma fields (PR 1260): split, own recorder, wishes, priorities", () => {
+  it("quick quote takes an exact indoor/outdoor split; the old mount form still works", () => {
+    const r = quickQuote({ place: "shop", indoor: 1, outdoor: 3 }, CATALOGUE, ctx());
+    expect(r.answers.cameras).toEqual({ indoor: 1, outdoor: 3 });
+    expect(ids(r, "camera")).toEqual(["var_hac-t1a21×1", "var_hac-b1a21×3"]);
+    const old = quickQuote({ place: "shop", cameras: 4, mount: "indoor" }, CATALOGUE, ctx());
+    expect(old.answers.cameras).toEqual({ indoor: 4, outdoor: 0 });
+  });
+
+  it("has_recorder: cameras and accessories only, no recorder, disk or estimate", () => {
+    const r = quickQuote({ place: "home", indoor: 4, has_recorder: true }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(line(r, "recorder")).toHaveLength(0);
+    expect(line(r, "disk")).toHaveLength(0);
+    expect(r.storage).toBeNull();
+    expect(ids(r, "balun")).toEqual(["var_balun×8"]);
+    // No channel count given: a reminder, not a block.
+    expect(check(r, "recorder_channels")).toMatchObject({ level: "warn" });
+  });
+
+  it("has_recorder with its channels: checked only then", () => {
+    const few = quickQuote(
+      { place: "home", indoor: 4, has_recorder: true, recorder_channels: 2 },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(few, "recorder_channels")).toMatchObject({ level: "block" });
+    expect(few.status).toBe("blocked");
+    const full = quickQuote(
+      { place: "home", indoor: 4, has_recorder: true, recorder_channels: 4 },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(full, "channels_full")).toMatchObject({ level: "warn" });
+    const room = quickQuote(
+      { place: "home", indoor: 4, has_recorder: true, recorder_channels: 8 },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(check(room, "recorder_channels")).toMatchObject({ level: "ok" });
+  });
+
+  it("colour at night: when no camera has the value, said in a check and not applied", () => {
+    const r = quickQuote({ place: "home", indoor: 2, colour_at_night: true }, CATALOGUE, ctx());
+    expect(r.status).toBe("ok");
+    expect(check(r, "preference")).toMatchObject({
+      level: "warn",
+      missing_data: [{ key: "night_colour", products: 0 }],
+    });
+    expect(r.answers.colour_at_night).toBe(false);
+  });
+
+  it("colour at night with data: only cameras that have it; the rest are never assumed", () => {
+    const withNight = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-b2a51"
+        ? { ...p, attributes: { ...p.attributes, night_colour: true } }
+        : p.variant_id === "var_hac-b1a21"
+          ? { ...p, attributes: { ...p.attributes, night_colour: false } }
+          : p,
+    );
+    const out = quickQuote({ place: "home", outdoor: 2, colour_at_night: true }, withNight, ctx());
+    expect(ids(out, "camera")).toEqual(["var_hac-b2a51×2"]);
+    expect(check(out, "preference")).toBeUndefined();
+    // Indoor cameras have no night_colour value: none qualifies, so the package is incomplete.
+    const inside = quickQuote(
+      { place: "home", indoor: 2, colour_at_night: true },
+      withNight,
+      ctx(),
+    );
+    expect(inside.status).toBe("incomplete");
+    expect(check(inside, "missing_part")!.missing_data).toContainEqual({
+      key: "night_colour",
+      products: 4,
+    });
+  });
+
+  it("audio: the same rule", () => {
+    const r = quickQuote({ place: "home", indoor: 2, audio: true }, CATALOGUE, ctx());
+    expect(check(r, "preference")!.missing_data).toEqual([{ key: "audio", products: 0 }]);
+  });
+
+  it("priorities: quality picks the higher resolution, budget the cheaper", () => {
+    const quality = evaluate(
+      { answers: home(0, 2, { priorities: ["quality", "budget"] }) },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(ids(quality, "camera")).toEqual(["var_hac-b2a51×2"]);
+    const budget = evaluate({ answers: home(0, 2, { priorities: ["budget"] }) }, CATALOGUE, ctx());
+    expect(ids(budget, "camera")).toEqual(["var_hac-b1a21×2"]);
+  });
+
+  it("brand_match: the recorder of the cameras' brand, even when the setting is off", () => {
+    const other = part(
+      "ds-7104hqhi",
+      "Hikvision DS-7104HQHI 4-Channel DVR",
+      3000,
+      { signal: "hd_analog", channels: 4, hdd_bays: 1, max_hdd_tb: 6 },
+      { brand: "Hikvision" },
+    );
+    const settings = { ...SETTINGS, prefer_same_brand: false };
+    const catalogue = [...CATALOGUE, other];
+    const cheapest = evaluate({ answers: home(4) }, catalogue, ctx({ settings }));
+    expect(ids(cheapest, "recorder")).toEqual(["var_ds-7104hqhi×1"]);
+    const matched = evaluate(
+      { answers: home(4, 0, { priorities: ["brand_match"] }) },
+      catalogue,
+      ctx({ settings }),
+    );
+    expect(ids(matched, "recorder")).toEqual(["var_xvr1b04×1"]);
   });
 });

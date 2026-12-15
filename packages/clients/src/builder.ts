@@ -79,7 +79,34 @@ export interface CctvAnswers {
   cable_m_per_camera?: number;
   /** Default: install (when the shop installs, `features.installation`), else none. */
   installation?: InstallationAnswer;
+  /**
+   * The customer already owns a recorder: no recorder and no disk line, no storage estimate.
+   * `recorder_channels`, when given, is checked against the cameras (else not checked).
+   */
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  /**
+   * Camera wishes, met only from the cameras' own attributes (`night_colour`, `audio`): a camera
+   * without the value is not chosen for it. When no camera has the attribute at all, a `warn`
+   * check (`preference`) says the wish could not be applied; nothing is guessed.
+   */
+  colour_at_night?: boolean;
+  audio?: boolean;
+  /**
+   * "What matters most" (P-02), most important first: breaks ties between parts that all fit.
+   * `budget` = cheapest; `quality` = higher resolution; `brand_match` = the recorder of the
+   * cameras' brand. Default: budget only.
+   */
+  priorities?: Priority[];
 }
+
+export type Priority = "budget" | "quality" | "brand_match";
+
+/** `CctvAnswers` with every default filled in, as the engine used them. */
+export type ResolvedAnswers = Required<Omit<CctvAnswers, "resolution_mp" | "recorder_channels">> & {
+  resolution_mp: number | null;
+  recorder_channels: number | null;
+};
 
 /** One chosen product: a variant id and how many. */
 export interface Pick {
@@ -106,8 +133,18 @@ export interface Picks {
 /** Quick quote (P-00 / PM-03): three questions, one complete package. */
 export interface QuickQuoteRequest {
   place: Place;
-  cameras: number;
-  mount: "indoor" | "outdoor" | "both";
+  /** Old form: a count and where they go (`both` = split half and half). */
+  cameras?: number;
+  mount?: "indoor" | "outdoor" | "both";
+  /** Exact split (P-00 spot picker); wins over `cameras`/`mount`. 1–64 in total. */
+  indoor?: number;
+  outdoor?: number;
+  /** As in `CctvAnswers`. */
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  colour_at_night?: boolean;
+  audio?: boolean;
+  priorities?: Priority[];
   /** Bangla or English texts are both always returned; this only orders nothing. Optional. */
   locale?: "en" | "bn";
 }
@@ -199,13 +236,14 @@ export type CheckId =
   | "installation"
   | "outside_dhaka"
   | "missing_part"
+  /** A camera wish (`colour_at_night`, `audio`) that no camera's data can answer. */
+  | "preference"
   /** A line's price is not the one the customer saw (`seen_prices`). */
   | "price_changed"
   /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
   | "margin";
-// `margin`: `block` = below cost + the shop's minimum margin; `warn` = some parts have no cost
-// in admin, so the guard could not check them (never blocks). Staff-facing: the storefront may
-// leave the warning out of the customer's panel.
+// `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
+// are not reported to the customer; the server logs them for staff.
 
 /** A part the engine replaced, and why. */
 export interface Swap {
@@ -268,7 +306,7 @@ export interface BuildResult {
    */
   status: "ok" | "blocked" | "incomplete";
   /** The answers with every default filled in (what the engine used). */
-  answers: Required<Omit<CctvAnswers, "resolution_mp">> & { resolution_mp: number | null };
+  answers: ResolvedAnswers;
   lines: Line[];
   checks: Check[];
   swaps: Swap[];
