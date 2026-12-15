@@ -180,17 +180,30 @@ export function CheckoutForm(p: CheckoutFormProps) {
   /** Name checked when the field is left (issue 1283); the submit check is `parseCheckout`. */
   const [nameBad, setNameBad] = useState(false);
   // The option card the shopper just chose stays where it was on screen while the address above
-  // or below it opens or closes (issue 1283).
-  const anchor = useRef<{ value: string; top: number } | null>(null);
-  const methodInput = (v: string) =>
-    formRef.current?.querySelector<HTMLInputElement>(
-      `input[name="method"][value="${CSS.escape(v)}"]`,
-    );
+  // it closes or opens (issue 1283). The browser checks the radio, and the CSS hides the address,
+  // before React hears of it, so the cards' places are read on pointer or key down.
+  const cardTops = useRef<Map<string, number> | null>(null);
+  const methodInputs = () =>
+    Array.from(formRef.current?.querySelectorAll<HTMLInputElement>("input[name='method']") ?? []);
+  const noteCardTops = (e: { target: EventTarget }) => {
+    // Only a press on a card (not typing in the address under one) can change the method.
+    if (
+      !(e.target instanceof Element) ||
+      !e.target.closest("label")?.querySelector("[name='method']")
+    ) {
+      return;
+    }
+    cardTops.current = new Map(methodInputs().map((i) => [i.value, i.getBoundingClientRect().top]));
+  };
   useLayoutEffect(() => {
-    const a = anchor.current;
-    anchor.current = null;
-    const top = a && methodInput(a.value)?.getBoundingClientRect().top;
-    if (a && top !== undefined && top !== null && top !== a.top) window.scrollBy(0, top - a.top);
+    const before = cardTops.current?.get(method);
+    cardTops.current = null;
+    const now = methodInputs()
+      .find((i) => i.value === method)
+      ?.getBoundingClientRect().top;
+    if (before !== undefined && now !== undefined && now !== before) {
+      window.scrollBy(0, now - before);
+    }
   }, [method]);
   const [district, setDistrict] = useState(p.defaults?.address?.district ?? "");
   /**
@@ -547,21 +560,21 @@ export function CheckoutForm(p: CheckoutFormProps) {
         </div>
 
         <Section n={2} title={t("deliveryTitle")}>
-          <RadioCardGroup
-            legend={t("deliveryTitle")}
-            hideLegend
-            name="method"
-            options={methods}
-            value={method}
-            onChange={(v) => {
-              const top = methodInput(v)?.getBoundingClientRect().top;
-              anchor.current = top === undefined ? null : { value: v, top };
-              setMethod(v);
-              setClientErrors(null);
-              reportShipping(v);
-            }}
-            required
-          />
+          <div onPointerDownCapture={noteCardTops} onKeyDownCapture={noteCardTops}>
+            <RadioCardGroup
+              legend={t("deliveryTitle")}
+              hideLegend
+              name="method"
+              options={methods}
+              value={method}
+              onChange={(v) => {
+                setMethod(v);
+                setClientErrors(null);
+                reportShipping(v);
+              }}
+              required
+            />
+          </div>
           {message("method") ? (
             <p role="alert" className="text-caption text-status-danger-text">
               {message("method")}
