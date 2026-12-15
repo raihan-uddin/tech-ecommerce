@@ -8,7 +8,11 @@ const palettes = JSON.parse(process.env.TN_PALETTES!) as Record<string, string>;
 const other = Object.keys(palettes)[0]!;
 const defaults = {
   palette: site.theme,
-  flags: { installation: site.features.installation, shopper_dark_mode: false },
+  flags: {
+    installation: site.features.installation,
+    shopper_dark_mode: false,
+    package_builder: site.features.packageBuilder,
+  },
 };
 
 describe("siteTheme", () => {
@@ -42,7 +46,7 @@ describe("siteTheme", () => {
       palette: "x}body{display:none",
       radius: "99px",
       card_style: "</style>",
-      flags: { installation: "yes", shopper_dark_mode: 1 },
+      flags: { installation: "yes", shopper_dark_mode: 1, package_builder: "on" },
     });
     expect(theme).toEqual({ palette: site.theme, css: "", hero: "a", flags: defaults.flags });
     expect(siteTheme({ palette: "constructor" }).palette).toBe(site.theme);
@@ -56,8 +60,12 @@ describe("siteTheme", () => {
     }
   });
 
-  it("flags: installation and the dark-mode switch follow admin", () => {
-    const flags = { installation: !site.features.installation, shopper_dark_mode: true };
+  it("flags: installation, the dark-mode and package builder switches follow admin", () => {
+    const flags = {
+      installation: !site.features.installation,
+      shopper_dark_mode: true,
+      package_builder: !site.features.packageBuilder,
+    };
     expect(siteTheme({ ...defaults, flags }).flags).toEqual(flags);
   });
 });

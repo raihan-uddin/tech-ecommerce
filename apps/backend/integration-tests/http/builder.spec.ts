@@ -189,6 +189,22 @@ medusaIntegrationTestRunner({
           ).status,
         ).toBe(404);
       });
+
+      it("the theme's package_builder switch turns the Store API on, as it does the pages", async () => {
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const [row] = await settings.listShopSettings({ key: "theme" });
+        const theme = (row?.value ?? {}) as { flags?: Record<string, boolean> };
+        const value = { ...theme, flags: { ...theme.flags, package_builder: true } };
+        if (row) await settings.updateShopSettings({ id: row.id, value });
+        else await settings.createShopSettings({ key: "theme", value });
+        const res = await api.post(
+          "/store/builder/cctv/quick-quote",
+          { place: "home", cameras: 2, mount: "indoor" },
+          { headers: store, ...ok },
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.builder).toBe("cctv");
+      });
     });
   },
 });
