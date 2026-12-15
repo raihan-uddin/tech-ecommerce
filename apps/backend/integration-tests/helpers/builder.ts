@@ -115,3 +115,16 @@ export async function seedBuilderCatalogue(container: MedusaContainer) {
   else await settings.createShopSettings({ key: "builder", value });
   return variant;
 }
+
+/**
+ * The published theme's `package_builder` switch (Theme & Layout), as the admin saves it: the
+ * Store API and the storefront both follow it over client.json `features.packageBuilder`.
+ */
+export async function setPackageBuilderSwitch(container: MedusaContainer, on: boolean) {
+  const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+  const [row] = await settings.listShopSettings({ key: "theme" });
+  const theme = (row?.value ?? {}) as { flags?: Record<string, boolean> };
+  const value = { ...theme, flags: { ...theme.flags, package_builder: on } };
+  if (row) await settings.updateShopSettings({ id: row.id, value });
+  else await settings.createShopSettings({ key: "theme", value });
+}
