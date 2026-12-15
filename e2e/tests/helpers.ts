@@ -175,7 +175,7 @@ interface ClientShape {
     featuredSubtitle?: L10n;
     heroSlides?: { category?: string }[];
     promoBanners?: { category: string }[];
-    heroBanners?: { category: string }[];
+    heroBanners?: { category: string; title: { en: string; bn?: string }; artwork?: boolean }[];
     menuPromos?: { category: string }[];
     shopByNeed?: unknown[];
   };

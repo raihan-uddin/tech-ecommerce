@@ -94,6 +94,23 @@ export function listingSeo(s: ListingState): { canonicalQuery: string; noindex: 
   return { canonicalQuery: s.page > 1 ? `page=${s.page}` : "", noindex: s.inStock };
 }
 
+/**
+ * Title and description of a paginated listing (seo-research §4.7, issue 547): page 1 as is;
+ * from page 2 on "… – Page n" and "… (Page n)", so every self-canonical `?page=n` URL has its own
+ * title and description. `label` is the page word in the page's language; digits stay Latin.
+ */
+export function pagedSeo(
+  text: { title: string; description: string },
+  page: number,
+  label: string,
+): { title: string; description: string } {
+  if (page <= 1) return text;
+  return {
+    title: `${text.title} – ${label} ${page}`,
+    description: `${text.description} (${label} ${page})`,
+  };
+}
+
 const byPrice = (dir: 1 | -1) => (a: CardProduct, b: CardProduct) => {
   // Call-for-price products go after priced ones in both directions.
   if (a.price === null || b.price === null)

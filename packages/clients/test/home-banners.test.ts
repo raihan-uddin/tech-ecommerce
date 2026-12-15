@@ -46,6 +46,54 @@ describe("home banners setting (issue 1081)", () => {
     expect(validateSetting("home_banners", {}).ok).toBe(true);
   });
 
+  it("artwork: needs an image (and a slide its phone image); Bangla images are optional photos", () => {
+    const img = "/brand/banners/hero.webp";
+    const phone = "/brand/banners/hero-m.webp";
+    expect(
+      homeBannersSchema.safeParse({
+        heroSlides: [
+          slide("a", {
+            artwork: true,
+            image: img,
+            imageMobile: phone,
+            imageBn: "/brand/banners/hero-bn.webp",
+            imageMobileBn: "/brand/banners/hero-m-bn.webp",
+          }),
+        ],
+        heroBanners: [banner("b", { artwork: true, image: img, imageBn: img })],
+      }).success,
+    ).toBe(true);
+    const bad = [
+      { heroSlides: [slide("a", { artwork: true })] },
+      { heroSlides: [slide("a", { artwork: true, image: img })] }, // no phone image
+      { heroBanners: [banner("b", { artwork: true })] },
+      // A Bangla image with an English phone image needs the Bangla phone image.
+      { heroSlides: [slide("a", { image: img, imageMobile: phone, imageBn: img })] },
+      { heroSlides: [slide("a", { imageBn: "/brand/logo.svg" })] },
+    ];
+    for (const value of bad)
+      expect(homeBannersSchema.safeParse(value).success, JSON.stringify(value)).toBe(false);
+    expect(
+      homeBannersSchema.safeParse({ heroSlides: [slide("a", { artwork: false })] }).success,
+    ).toBe(true);
+  });
+
+  it("the shown slides are all artwork or none; so are the side banners (switched off ones do not count)", () => {
+    const art = {
+      artwork: true,
+      image: "/brand/banners/h.webp",
+      imageMobile: "/brand/banners/m.webp",
+    };
+    const ok = (v: unknown) => homeBannersSchema.safeParse(v).success;
+    expect(ok({ heroSlides: [slide("a", art), slide("b", art)] })).toBe(true);
+    expect(ok({ heroSlides: [slide("a"), slide("b")] })).toBe(true);
+    expect(ok({ heroSlides: [slide("a", art), slide("b")] })).toBe(false);
+    expect(ok({ heroSlides: [slide("a", art), slide("b", { enabled: false })] })).toBe(true);
+    const side = { artwork: true, image: "/brand/banners/s.webp" };
+    expect(ok({ heroBanners: [banner("a", side), banner("b")] })).toBe(false);
+    expect(ok({ heroBanners: [banner("a", side), banner("b", side)] })).toBe(true);
+  });
+
   it("refuses bad photos, links, dates, tones and too many entries", () => {
     const bad = [
       { heroSlides: [slide("x", { image: "http://media.shop.example/a.webp" })] },
