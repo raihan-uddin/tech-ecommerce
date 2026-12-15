@@ -651,7 +651,7 @@
     "similarTitle": "Similar & in stock now",
     "add": "Add",
     "added": "Added",
-    "addTo": "Add {title} to cart",
+    "addTo": "Add to cart: {title}",
     "sameBrand": "Same brand",
     "sameSpecs": "Same {specs}",
     "addToCart": "Add to cart",

@@ -651,7 +651,7 @@
     "similarTitle": "স্টকে থাকা একই ধরনের পণ্য",
     "add": "যোগ করুন",
     "added": "যোগ হয়েছে",
-    "addTo": "{title} কার্টে যোগ করুন",
+    "addTo": "কার্টে যোগ করুন: {title}",
     "sameBrand": "একই ব্র্যান্ড",
     "sameSpecs": "মিল: {specs}",
     "addToCart": "কার্টে যোগ করুন",
