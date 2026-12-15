@@ -182,6 +182,8 @@ export function LoginForm({ next, phone }: { next: string; phone?: string | unde
           name="identifier"
           defaultValue={phone}
           required
+          helper={t("phoneExample")}
+          invalidMessage={t("phoneInvalid")}
           error={err(f.errors.identifier, "phone")}
         />
       ) : (
@@ -269,6 +271,7 @@ export function RegisterForm({ next }: { next: string }) {
         name="phone"
         required
         helper={t("phoneHelp")}
+        invalidMessage={t("phoneInvalid")}
         error={err(f.errors.phone, "phone")}
       />
       {taken ? (

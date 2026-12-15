@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accountGreeting, axeViolations, holdScripts } from "./helpers.ts";
+import { accountGreeting, axeViolations, holdScripts, typeArea } from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -602,7 +602,7 @@ async function fillAddress(page: Page, division: string, district: string, line:
   const districtField = form.getByLabel("District");
   await expect(districtField).toBeEnabled();
   await districtField.selectOption(district);
-  await form.getByLabel("Upazila / Thana").fill("Sadar");
+  await typeArea(form, "Upazila / Thana", "Sadar");
   await form.getByLabel("Full address").fill(line);
   return form;
 }
@@ -821,7 +821,7 @@ test("/bn address book: Bangla labels and place names; another customer's list i
   const district = form.getByLabel("জেলা", { exact: true });
   await expect(district).toBeEnabled();
   await district.selectOption("chattogram");
-  await form.getByLabel("উপজেলা / থানা").fill("সদর");
+  await typeArea(form, "উপজেলা / থানা", "সদর");
   await form.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12");
   await settleAddress(
     page,
@@ -1005,7 +1005,7 @@ for (const locale of [
       await expect(district.locator("option[value='coxs-bazar']")).toHaveCount(1);
       await expect(district.locator("option[value='gazipur']")).toHaveCount(0);
       await district.selectOption("coxs-bazar");
-      await form.getByLabel(locale.area).fill(locale.areaValue);
+      await typeArea(form, locale.area, locale.areaValue);
       await form.getByLabel(locale.line).fill(locale.lineValue);
       await settleAddress(
         page,

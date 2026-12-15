@@ -34,6 +34,7 @@ import {
   getStorefrontSettings,
 } from "../../../../lib/data/settings.ts";
 import { accountsLive, routes } from "../../../../lib/routes.ts";
+import { hoursSummary } from "../../../../lib/showrooms.ts";
 import { vatNote } from "../../../../lib/vat.ts";
 
 // Checkout /checkout (#204-#209, #913; T-07 198:7688, M08 30:15107, TT-04 259:35018). Guests can
@@ -84,18 +85,31 @@ export default async function CheckoutPage({ params }: Props) {
   const failed = gatewayPayment(loaded) === "failed";
   const raw = await withoutFailedPaymentFee(loaded);
   const cart = toCartView(raw);
-  const [t, tCart, tCommon, tCategory, choices, payment, settings, storefront, account] =
-    await Promise.all([
-      getTranslations({ locale, namespace: "checkout" }),
-      getTranslations({ locale, namespace: "cart" }),
-      getTranslations({ locale, namespace: "common" }),
-      getTranslations({ locale, namespace: "category" }),
-      listShippingChoices(cart.id),
-      getPaymentMethods(cart.id, locale),
-      getBusinessSettings(),
-      getStorefrontSettings(),
-      customerDefaults(locale),
-    ]);
+  const [
+    t,
+    tCart,
+    tCommon,
+    tCategory,
+    tFooter,
+    days,
+    choices,
+    payment,
+    settings,
+    storefront,
+    account,
+  ] = await Promise.all([
+    getTranslations({ locale, namespace: "checkout" }),
+    getTranslations({ locale, namespace: "cart" }),
+    getTranslations({ locale, namespace: "common" }),
+    getTranslations({ locale, namespace: "category" }),
+    getTranslations({ locale, namespace: "footer" }),
+    getTranslations({ locale, namespace: "daysShort" }),
+    listShippingChoices(cart.id),
+    getPaymentMethods(cart.id, locale),
+    getBusinessSettings(),
+    getStorefrontSettings(),
+    customerDefaults(locale),
+  ]);
   const inside = choices.find((c) => c.code === DELIVERY_DHAKA);
   const outside = choices.find((c) => c.code === DELIVERY_OUTSIDE);
   const vat = vatNote(storefront?.tax);
@@ -162,6 +176,11 @@ export default async function CheckoutPage({ params }: Props) {
           delivery={inside && outside ? { inside, outside } : undefined}
           pickups={choices.filter((c) => c.pickup)}
           pickupAddress={settings ? addressLine(settings, locale) : undefined}
+          pickupHours={
+            settings?.opening_hours
+              ? hoursSummary(settings.opening_hours, (day) => days(day), tFooter("closed"))
+              : undefined
+          }
           help={checkoutHelp(settings)}
           payment={{
             delivery: paymentOptions(payment.by_shipping.delivery),

@@ -20,6 +20,7 @@ import {
   type AddressField,
   type SavedAddress,
 } from "../../lib/addresses.ts";
+import { useAreas } from "../checkout/useAreas.ts";
 
 const FIELD_ORDER: AddressField[] = ["name", "phone", "division", "district", "area", "line"];
 /** AddressFields names its inputs `address.<field>`. */
@@ -45,6 +46,7 @@ export function AddressForm({
 }) {
   const t = useTranslations("account");
   const tCheckout = useTranslations("checkout");
+  const areas = useAreas(locale);
   const [state, action, pending] = useActionState<AddressState, FormData>(saveAddress, {
     status: "idle",
   });
@@ -103,8 +105,11 @@ export function AddressForm({
           area: tCheckout("area"),
           line: tCheckout("line"),
           choose: tCheckout("choose"),
+          areaHint: tCheckout("areaHint"),
+          areaNotListed: tCheckout("areaNotListed"),
         }}
         linePlaceholder={tCheckout("linePlaceholder")}
+        {...(areas ? { areas } : {})}
         defaultValue={
           address
             ? {

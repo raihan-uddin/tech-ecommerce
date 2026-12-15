@@ -9,6 +9,7 @@ import { TrackingTimeline } from "../../../../../components/account/TrackingTime
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
+import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
@@ -206,7 +207,7 @@ export default async function OrderPage({ params }: Props) {
             {[a?.first_name, a?.phone].filter(Boolean).join(" · ")}
           </p>
           <p className="text-body text-fg-secondary">
-            {pickup ? showroom : a ? storedAddressText(a, locale) : null}
+            {pickup ? showroom : a ? storedAddressText(a, locale, areaName) : null}
           </p>
         </section>
         <section aria-labelledby="payment" className={cx(card, "flex h-full flex-col gap-2 p-5")}>

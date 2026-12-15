@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
+import { addFromProductPage, newCustomer, signIn, typeArea } from "./helpers.ts";
 
 // Coupons (issue 912) on the mock Store API (E2E_MOCK=1). The mock shop's codes: SAVE10 (10 %
 // off the items), BIG500 (৳500 off from ৳5,000 of items), OLD10 (expired). Product: i=2
@@ -43,7 +43,7 @@ async function checkoutDhaka(page: Page) {
   await page.getByRole("radio", { name: /Home delivery/ }).check();
   await page.getByLabel("Division").selectOption("dhaka");
   await page.getByLabel("District").selectOption("dhaka");
-  await page.getByLabel("Upazila / Thana").fill("Mirpur");
+  await typeArea(page, "Upazila / Thana", "Mirpur");
   await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
   return phone;
 }

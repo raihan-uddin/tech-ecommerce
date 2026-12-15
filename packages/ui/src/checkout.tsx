@@ -1,61 +1,9 @@
 import { useId, type ReactNode } from "react";
 import { cx } from "./cx.ts";
-import { Input, type InputProps } from "./forms.tsx";
 import { formatPrice } from "./format.ts";
 import { IconX } from "./icons/generated.tsx";
 
-export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> & {
-  /** Bangladesh dial prefix inside the field (auth). Checkout leaves this off. */
-  dial?: boolean;
-};
-
-/**
- * Flag and +880. One country at launch, so there is no picker and no chevron that would suggest
- * one (review of #990).
- */
-function BdDialPrefix() {
-  return (
-    <span className="inline-flex items-center gap-2 text-body font-semibold text-fg-primary">
-      <svg
-        width={22}
-        height={16}
-        viewBox="0 0 22 16"
-        aria-hidden
-        focusable="false"
-        className="shrink-0"
-      >
-        <rect width="22" height="16" rx="1" fill="#006A4E" /> {/* tn-allow-hardcoded */}
-        <circle cx="9" cy="8" r="5" fill="#F42A41" /> {/* tn-allow-hardcoded */}
-      </svg>
-      <span>+880</span>
-      <span aria-hidden className="h-6 w-px bg-line-strong" />
-    </span>
-  );
-}
-
-/**
- * BD mobile number field (checkout T-07, login/register): 11 digits
- * "01XXXXXXXXX", phone keypad (inputMode tel, so "+" works), autofill as a national number. Validate
- * with `normalizeBdMobile` / `isValidBdMobile`; pass the translated error
- * ("Please enter a valid 11-digit mobile number"). Server component.
- */
-export function PhoneInput({
-  placeholder = "01XXXXXXXXX",
-  dial = false,
-  ...rest
-}: PhoneInputProps) {
-  return (
-    <Input
-      {...rest}
-      type="tel"
-      inputMode="tel"
-      autoComplete="tel-national"
-      maxLength={20}
-      placeholder={placeholder}
-      prefix={dial ? <BdDialPrefix /> : undefined}
-    />
-  );
-}
+export { PhoneInput, filterPhoneChars, type PhoneInputProps } from "./PhoneInput.tsx";
 
 export interface RadioCardOption {
   value: string;
@@ -65,6 +13,11 @@ export interface RadioCardOption {
   meta?: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;
+  /**
+   * Content right under this card, outside its label (checkout: the delivery address under Home
+   * delivery, issue 1283). The caller decides when it shows.
+   */
+  panel?: ReactNode;
 }
 
 export interface RadioCardGroupProps {
@@ -111,43 +64,53 @@ export function RadioCardGroup({
         {legend}
       </legend>
       <div className={cx("grid grid-cols-1 gap-4", cols[columns])}>
-        {options.map((o) => (
-          <label
-            key={o.value}
-            className={cx(
-              "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-2.5 md:min-h-17 md:py-3.5",
-              "has-checked:border-2 has-checked:border-brand-primary has-checked:bg-brand-primary-soft",
-              "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
-              o.disabled && "cursor-not-allowed opacity-50",
-            )}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={o.value}
-              disabled={o.disabled}
-              required={required}
-              {...(value !== undefined
-                ? { checked: value === o.value, onChange: () => onChange?.(o.value) }
-                : { defaultChecked: defaultValue === o.value })}
-              className="size-4.5 shrink-0 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface-card checked:border-6 checked:border-brand-primary focus-visible:outline-none"
-            />
-            {o.icon ? (
-              <span aria-hidden className="shrink-0 text-fg-secondary">
-                {o.icon}
-              </span>
-            ) : null}
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body font-semibold text-fg-primary">{o.title}</span>
-              {o.description ? (
-                <span className="text-caption text-fg-secondary">{o.description}</span>
+        {options.map((o) => {
+          const card = (
+            <label
+              key={o.value}
+              className={cx(
+                "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-line-default bg-surface-card px-4 py-2.5 md:min-h-17 md:py-3.5",
+                "has-checked:border-2 has-checked:border-brand-primary has-checked:bg-brand-primary-soft",
+                "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring",
+                o.disabled && "cursor-not-allowed opacity-50",
+              )}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={o.value}
+                disabled={o.disabled}
+                required={required}
+                {...(value !== undefined
+                  ? { checked: value === o.value, onChange: () => onChange?.(o.value) }
+                  : { defaultChecked: defaultValue === o.value })}
+                className="size-4.5 shrink-0 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface-card checked:border-6 checked:border-brand-primary focus-visible:outline-none"
+              />
+              {o.icon ? (
+                <span aria-hidden className="shrink-0 text-fg-secondary">
+                  {o.icon}
+                </span>
               ) : null}
-            </span>
-            {o.meta ? (
-              <span className="shrink-0 text-body font-semibold text-fg-primary">{o.meta}</span>
-            ) : null}
-          </label>
-        ))}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-body font-semibold text-fg-primary">{o.title}</span>
+                {o.description ? (
+                  <span className="text-caption text-fg-secondary">{o.description}</span>
+                ) : null}
+              </span>
+              {o.meta ? (
+                <span className="shrink-0 text-body font-semibold text-fg-primary">{o.meta}</span>
+              ) : null}
+            </label>
+          );
+          return o.panel ? (
+            <div key={o.value} className="flex min-w-0 flex-col gap-4">
+              {card}
+              {o.panel}
+            </div>
+          ) : (
+            card
+          );
+        })}
       </div>
     </fieldset>
   );
