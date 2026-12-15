@@ -53,7 +53,14 @@ export function HeroSlider({
           id={`${id}-panel-${i}`}
           {...(many ? { role: "tabpanel", "aria-labelledby": `${id}-tab-${i}` } : {})}
           // Below lg only the first slide shows; on desktop the picked one.
-          className={cx("h-full", i !== active && "lg:hidden", i > 0 && "max-lg:hidden")}
+          className={cx(
+            // Tabs below: the panel is as tall as its slide. `h-full` would make it as tall as the
+            // whole slider (a grid cell stretched to the row), reserving the tab bar's height
+            // twice: an empty strip under the slide, the bar pushed out of the box.
+            !tabsBelow && "h-full",
+            i !== active && "lg:hidden",
+            i > 0 && "max-lg:hidden",
+          )}
         >
           {slide}
         </div>

@@ -148,6 +148,11 @@ describe("artwork banners", () => {
     // The tab bar sits under artwork slides (never over them); over a normal slide as before.
     const tabs = (html: string) => html.match(/<div role="tablist"[^>]*>/)![0];
     expect(tabs(render([side, side], [art, art]))).not.toContain("absolute");
+    // The panels are as tall as their slide (not h-full), so the bar sits right under the image.
+    const panels = (html: string) =>
+      [...html.matchAll(/<div id="[^"]*-panel-\d"[^>]*>/g)].map((m) => m[0]);
+    for (const p of panels(render([side, side], [art, art]))) expect(p).not.toContain("h-full");
+    for (const p of panels(render([], [slide, slide]))) expect(p).toContain("h-full");
     expect(tabs(render([], [slide, slide]))).toContain("absolute inset-x-0 bottom-0");
     // Not artwork: the old flex row, untouched.
     const plain = render([{ title: "UPS", cta: { label: "Shop", href: "/ups" } }], [slide]);
