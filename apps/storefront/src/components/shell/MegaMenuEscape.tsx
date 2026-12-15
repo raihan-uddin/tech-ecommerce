@@ -13,7 +13,9 @@ const CLOSE_DELAY = 150;
  * - Pointer: hover opens after a short delay and leaving the trigger and panel closes; a click
  *   keeps the panel open until the next click, Esc or a click on the scrim.
  * - Keyboard: Enter or Space toggle (the button's click), Tab walks into the panel in DOM order,
- *   Esc closes and returns focus to the trigger, and focus leaving the item closes it.
+ *   Esc closes and returns focus to the trigger, and focus leaving the item closes it. Arrows
+ *   (issue 1277): Left/Right and Home/End move between the top-level items (wrapping), Down on a
+ *   trigger opens its panel and enters the first link, Up/Down walk the panel's links.
  * - One panel at a time. Without JS (no `data-enhanced`) CSS hover and focus-within show the panel.
  */
 export function MegaMenuEscape({ navId, scrimId }: { navId: string; scrimId: string }) {
@@ -50,7 +52,44 @@ export function MegaMenuEscape({ navId, scrimId }: { navId: string; scrimId: str
       scrim?.setAttribute("data-open", "");
     };
 
+    /** The focusable head of each top-level item: a trigger button, or the link of a category without a panel. */
+    const heads = () => [...nav.querySelectorAll<HTMLElement>("li[data-menu] > :is(button, a)")];
+    const panelLinks = (li: HTMLElement) => [
+      ...li.querySelectorAll<HTMLElement>("[data-mega-panel] a[href]"),
+    ];
+    const onArrow = (e: KeyboardEvent): boolean => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !nav.contains(target) || e.altKey || e.ctrlKey || e.metaKey) return false;
+      const li = target.closest<HTMLElement>("li[data-menu]");
+      if (!li) return false;
+      if (!target.closest("[data-mega-panel]")) {
+        const list = heads();
+        const at = list.indexOf(target);
+        if (at < 0) return false;
+        const go = (to: number) => list[(to + list.length) % list.length]?.focus();
+        if (e.key === "ArrowRight") go(at + 1);
+        else if (e.key === "ArrowLeft") go(at - 1);
+        else if (e.key === "Home") go(0);
+        else if (e.key === "End") go(list.length - 1);
+        else if (e.key === "ArrowDown" && li.hasAttribute("data-has-panel")) {
+          open(li, true);
+          panelLinks(li)[0]?.focus();
+        } else return false;
+        return true;
+      }
+      const links = panelLinks(li);
+      const at = links.indexOf(target);
+      if (at < 0) return false;
+      if (e.key === "ArrowDown") links[(at + 1) % links.length]?.focus();
+      else if (e.key === "ArrowUp") (at === 0 ? triggerOf(li) : links[at - 1])?.focus();
+      else return false;
+      return true;
+    };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") {
+        if (onArrow(e)) e.preventDefault();
+        return;
+      }
       if (e.key !== "Escape" || !active) return;
       const li = active;
       close();

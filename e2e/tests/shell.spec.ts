@@ -191,6 +191,48 @@ test.describe("desktop", () => {
     await expect(nav.locator('[aria-expanded="true"]')).toHaveCount(0);
   });
 
+  test("mega menu arrows (issue 1277): left/right wrap, down enters the panel, up/down walk links, Home/End, Esc back", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    const heads = nav.locator("li[data-menu] > :is(button, a)");
+    const count = await heads.count();
+    expect(count).toBeGreaterThan(2);
+    const first = nav.locator("[data-mega-trigger]").first();
+    await first.focus();
+
+    await page.keyboard.press("ArrowRight");
+    await expect(heads.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(heads.nth(0)).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(heads.nth(count - 1)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(heads.nth(0)).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(heads.nth(count - 1)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(heads.nth(0)).toBeFocused();
+
+    const item = nav.locator("li[data-has-panel]").first();
+    const panel = item.locator("[data-mega-panel]");
+    const links = panel.getByRole("link");
+    await page.keyboard.press("ArrowDown");
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await expect(panel).toBeVisible();
+    await expect(links.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(links.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(links.first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(first).toBeFocused();
+  });
+
   test("mega menu counts and brand links (issue 878): names read '<label>, N products'; brand links resolve", async ({
     page,
     request,
