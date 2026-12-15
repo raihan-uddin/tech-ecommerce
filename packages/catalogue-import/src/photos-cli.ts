@@ -1,7 +1,10 @@
 // Photo enrichment CLI (#65 data part).
 //   pnpm --filter @technova/catalogue-import run photos worklist --client <id>
-//   pnpm --filter @technova/catalogue-import run photos fetch --client <id> --id <erp_id> --page <url> [--image <url>] [--retry-blocked-host]
+//   pnpm --filter @technova/catalogue-import run photos fetch --client <id> --id <erp_id> --page <url> [--image <url>] [--retry-blocked-host] [--verified]
 //   pnpm --filter @technova/catalogue-import run photos research-images --client <id> [--limit <n>]
+// --verified (needs --image): the operator read the rendered product page and the model is on it, but
+// the raw HTML has no model text (script-built pages) or the product has no model number. The host
+// guards, the robots check and the photo log still apply.
 // Never the client's own website (client.json domains). Never a host that forbids automated
 // access: `neverFetchHosts` in import.json, hosts logged as blocked, image hosts whose robots.txt
 // disallowed an image. research-images fetches trusted research `image_url`s once each (a logged
@@ -50,6 +53,7 @@ async function main() {
       "photo-dir": { type: "string" },
       limit: { type: "string", default: "50" },
       "retry-blocked-host": { type: "boolean", default: false },
+      verified: { type: "boolean", default: false },
     },
   });
   const [command] = positionals;
@@ -198,7 +202,8 @@ async function main() {
   }
   if (command !== "fetch") throw new Error("Command: worklist | fetch | record | research-images");
   if (!values.page) throw new Error("fetch needs --page <product page url>");
-  if (!p.model_number) throw new Error("Product has no model number");
+  if (values.verified && !values.image) throw new Error("--verified needs --image <url>");
+  if (!p.model_number && !values.verified) throw new Error("Product has no model number");
   const page = new URL(values.page);
   const pageRes = await guarded(p, page.toString(), page.toString(), "");
   if (!pageRes) return;
@@ -208,14 +213,14 @@ async function main() {
     save(p, "blocked", page.toString(), "", `HTTP ${res.status}`);
     return;
   }
-  if (!pageHasModel(html, p.model_number)) {
+  if (!values.verified && !pageHasModel(html, p.model_number!)) {
     save(p, "model_not_on_page", page.toString(), "", values.note);
     return;
   }
   const og = findImage(html, page.toString());
   const imageUrl =
     values.image ??
-    (og && !/logo|share/i.test(og) ? og : findModelImage(html, page.toString(), p.model_number));
+    (og && !/logo|share/i.test(og) ? og : findModelImage(html, page.toString(), p.model_number!));
   // A share/logo image is not a product photo; pass the product image with --image instead.
   if (!imageUrl || /logo|share/i.test(imageUrl)) {
     save(p, "no_image", page.toString(), imageUrl ?? "", "no product image in page metadata");
