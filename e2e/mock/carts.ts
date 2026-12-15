@@ -35,6 +35,8 @@ type Cart = {
   gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
+  /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
+  sold_out?: string[];
   payment_collection_id?: string;
   email?: string;
   shipping_address?: Json;
@@ -438,6 +440,18 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     });
   }
 
+  // Test hook (QA sweep, #198): the last units of these variants (ids) were sold after the cart
+  // was made, so completing it is refused like the backend's "Not enough stock". Body: {variants}.
+  const soldOut = /^\/__mock\/carts\/([^/]+)\/sold-out$/.exec(path);
+  if (soldOut && method === "POST") {
+    return run((body) => {
+      const c = carts.get(soldOut[1]!);
+      if (!c) return json(res, 404, { type: "not_found", message: "cart" });
+      c.sold_out = Array.isArray(body.variants) ? body.variants.map(String) : [];
+      json(res, 200, { sold_out: c.sold_out });
+    });
+  }
+
   // Test hook: Admin → Payments rules (#494) for this cart. Body: {methods: [...]} as saved by
   // POST /admin/settings/payments; an empty body goes back to the defaults.
   const rulesHook = /^\/__mock\/carts\/([^/]+)\/payment-rules$/.exec(path);
@@ -795,7 +809,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       const blocked = code ? ruleBlocks(c, code) : null;
       if (blocked) return json(res, 400, { type: "not_allowed", message: RULE_ERROR[blocked] });
       for (const l of c.items) {
-        if (l.quantity > stockOf(l.variant_id)!.stock) {
+        if (c.sold_out?.includes(l.variant_id) || l.quantity > stockOf(l.variant_id)!.stock) {
           return invalid(res, `Variant ${l.variant_id} does not have the required inventory`);
         }
       }
