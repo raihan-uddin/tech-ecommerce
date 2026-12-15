@@ -9,7 +9,7 @@ import {
 } from "@technova/clients/home-banners";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { NoAccess, PageHeader } from "../../components/notices";
+import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
@@ -292,7 +292,10 @@ function ItemCard({
           value={item.image}
           siteUrl={siteUrl}
           disabled={!canEdit}
-          onChange={(url) => set("image", url)}
+          // Artwork needs its photo: removing the photo switches it off.
+          onChange={(url) =>
+            onChange({ ...item, image: url, ...(url ? {} : { artwork: undefined }) })
+          }
         />
         {list === "heroSlides" && (
           <ImageField
@@ -303,6 +306,62 @@ function ItemCard({
             disabled={!canEdit}
             onChange={(url) => set("imageMobile", url)}
           />
+        )}
+        {list !== "promoBanners" && (
+          <>
+            <ImageField
+              id={`${id}-image-bn`}
+              label={{
+                en: "Bangla photo (for /bn, optional)",
+                bn: "বাংলা ছবি (/bn-এর জন্য, ঐচ্ছিক)",
+              }}
+              value={item.imageBn}
+              siteUrl={siteUrl}
+              disabled={!canEdit}
+              onChange={(url) => set("imageBn", url)}
+            />
+            {list === "heroSlides" && (
+              <ImageField
+                id={`${id}-image-mobile-bn`}
+                label={{
+                  en: "Bangla phone photo (optional)",
+                  bn: "বাংলা ফোনের ছবি (ঐচ্ছিক)",
+                }}
+                value={item.imageMobileBn}
+                siteUrl={siteUrl}
+                disabled={!canEdit}
+                onChange={(url) => set("imageMobileBn", url)}
+              />
+            )}
+            <div className="flex flex-col gap-y-1 md:col-span-2">
+              <div className="flex items-center gap-x-2">
+                <Switch
+                  id={`${id}-artwork`}
+                  checked={item.artwork === true}
+                  disabled={!canEdit || !item.image}
+                  onCheckedChange={(v) => set("artwork", v ? true : undefined)}
+                />
+                <Label htmlFor={`${id}-artwork`} size="small">
+                  {t({
+                    en: "Artwork (text is in the image)",
+                    bn: "আর্টওয়ার্ক (লেখা ছবির ভেতরেই আছে)",
+                  })}
+                </Label>
+              </div>
+              <Help
+                en={
+                  list === "heroSlides"
+                    ? "The photo is shown as it is: no dark shade, no text or price on top. Sizes: 1600 × 800 px, phone photo 1080 × 608 px. The whole banner is the button. Needs a photo."
+                    : "The photo is shown as it is: no dark shade, no text on top. Size: 800 × 640 px. The whole banner is the button. Needs a photo."
+                }
+                bn={
+                  list === "heroSlides"
+                    ? "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা বা দাম নেই। সাইজ: ১৬০০ × ৮০০ px, ফোনের ছবি ১০৮০ × ৬০৮ px। পুরো ব্যানারটিই বাটন। ছবি লাগবে।"
+                    : "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা নেই। সাইজ: ৮০০ × ৬৪০ px। পুরো ব্যানারটিই বাটন। ছবি লাগবে।"
+                }
+              />
+            </div>
+          </>
         )}
         {list === "promoBanners" && (
           <div className="flex flex-col gap-y-1">

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ARTWORK_NEEDS_IMAGE } from "./home-banners.ts";
 
 // Everything that differs per client installation. Business details under `seed` are
 // only the first values written into admin settings (#367); at runtime admin is the source.
@@ -98,26 +99,33 @@ export const clientSchema = z.strictObject({
        */
       heroSlides: z
         .array(
-          z.strictObject({
-            category: z.string().regex(/^[a-z0-9-]+$/),
-            tab: l10nText,
-            eyebrow: l10nText.optional(),
-            title: l10nText,
-            subtitle: l10nText.optional(),
-            /** After the price: "per camera · 2MP and 4MP" (198:15). */
-            priceNote: l10nText.optional(),
-            cta: l10nText,
-            secondary: z
-              .strictObject({ label: l10nText, path: z.string().regex(/^\/[a-z0-9/-]*$/) })
-              .optional(),
-            /**
-             * A banner photo shown full-bleed behind the text instead of the category's product
-             * photo (dark gradient from the left keeps the text readable). `imageMobile`: a
-             * narrower crop for phones (768 wide); the desktop image is used when absent.
-             */
-            image: bannerImage.optional(),
-            imageMobile: bannerImage.optional(),
-          }),
+          z
+            .strictObject({
+              category: z.string().regex(/^[a-z0-9-]+$/),
+              tab: l10nText,
+              eyebrow: l10nText.optional(),
+              title: l10nText,
+              subtitle: l10nText.optional(),
+              /** After the price: "per camera · 2MP and 4MP" (198:15). */
+              priceNote: l10nText.optional(),
+              cta: l10nText,
+              secondary: z
+                .strictObject({ label: l10nText, path: z.string().regex(/^\/[a-z0-9/-]*$/) })
+                .optional(),
+              /**
+               * A banner photo shown full-bleed behind the text instead of the category's product
+               * photo (dark gradient from the left keeps the text readable). `imageMobile`: a
+               * narrower crop for phones (768 wide); the desktop image is used when absent.
+               */
+              image: bannerImage.optional(),
+              imageMobile: bannerImage.optional(),
+              /** The banner's finished artwork with its words drawn in (needs `image`). */
+              artwork: z.boolean().optional(),
+              /** The Bangla artwork for /bn (and its phone crop); `image` / `imageMobile` when absent. */
+              imageBn: bannerImage.optional(),
+              imageMobileBn: bannerImage.optional(),
+            })
+            .refine(...ARTWORK_NEEDS_IMAGE),
         )
         .max(4)
         .default([]),
@@ -127,13 +135,17 @@ export const clientSchema = z.strictObject({
        */
       heroBanners: z
         .array(
-          z.strictObject({
-            category: z.string().regex(/^[a-z0-9-]+$/),
-            eyebrow: l10nText.optional(),
-            title: l10nText,
-            cta: l10nText,
-            image: bannerImage.optional(),
-          }),
+          z
+            .strictObject({
+              category: z.string().regex(/^[a-z0-9-]+$/),
+              eyebrow: l10nText.optional(),
+              title: l10nText,
+              cta: l10nText,
+              image: bannerImage.optional(),
+              artwork: z.boolean().optional(),
+              imageBn: bannerImage.optional(),
+            })
+            .refine(...ARTWORK_NEEDS_IMAGE),
         )
         .max(2)
         .default([]),

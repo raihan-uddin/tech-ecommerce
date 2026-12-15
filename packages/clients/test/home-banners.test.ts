@@ -46,6 +46,38 @@ describe("home banners setting (issue 1081)", () => {
     expect(validateSetting("home_banners", {}).ok).toBe(true);
   });
 
+  it("artwork: needs an image; Bangla images are optional photos", () => {
+    const img = "/brand/banners/hero.webp";
+    expect(
+      homeBannersSchema.safeParse({
+        heroSlides: [
+          slide("a", {
+            artwork: true,
+            image: img,
+            imageMobile: "/brand/banners/hero-m.webp",
+            imageBn: "/brand/banners/hero-bn.webp",
+            imageMobileBn: "/brand/banners/hero-m-bn.webp",
+          }),
+        ],
+        heroBanners: [banner("b", { artwork: true, image: img, imageBn: img })],
+      }).success,
+    ).toBe(true);
+    // Artwork without its image, in either list, is refused; artwork off needs nothing.
+    expect(
+      homeBannersSchema.safeParse({ heroSlides: [slide("a", { artwork: true })] }).success,
+    ).toBe(false);
+    expect(
+      homeBannersSchema.safeParse({ heroBanners: [banner("b", { artwork: true })] }).success,
+    ).toBe(false);
+    expect(
+      homeBannersSchema.safeParse({ heroSlides: [slide("a", { artwork: false })] }).success,
+    ).toBe(true);
+    expect(
+      homeBannersSchema.safeParse({ heroSlides: [slide("a", { imageBn: "/brand/logo.svg" })] })
+        .success,
+    ).toBe(false);
+  });
+
   it("refuses bad photos, links, dates, tones and too many entries", () => {
     const bad = [
       { heroSlides: [slide("x", { image: "http://media.shop.example/a.webp" })] },

@@ -1,9 +1,13 @@
 import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import {
+  ARTWORK_ROW,
+  ArtworkLink,
+  artworkName,
   Backdrop,
   focus,
   glow,
   HeroBanners,
+  isArtwork,
   Photo,
   type HeroBanner,
   type HeroLabels,
@@ -27,6 +31,24 @@ export function Slide({
   labels: HeroLabels;
 }) {
   const Title = first ? "h1" : "h2";
+  if (isArtwork(slide)) {
+    // Finished artwork (the words are in the image): shown as it is, the whole slide a link. The
+    // heading keeps the page's outline and gives the link its name.
+    return (
+      <Title>
+        <ArtworkLink
+          href={slide.cta.href}
+          name={artworkName(slide.title, slide.subtitle, slide.cta.label)}
+          src={slide.image!}
+          mobile={slide.imageMobile}
+          kind="slide"
+          // The slider is the row minus the side banners from lg (about 74 % of 1200 to 1440).
+          sizes="(min-width: 90rem) 1100px, (min-width: 64rem) 75vw, 100vw"
+          priority={first}
+        />
+      </Title>
+    );
+  }
   const price = slide.from ? formatPrice(slide.from) : null;
   return (
     <div
@@ -137,17 +159,30 @@ export function Hero({
   banners: HeroBanner[];
   labels: HeroLabels;
 }) {
+  // With artwork the slide and the two side banners are one row of equal height (ARTWORK_ROW);
+  // the slide tabs then sit under the slide, so they never cover the artwork.
+  const artwork = slides.some(isArtwork) && banners.length > 0;
+  const tabsBelow = slides.some(isArtwork) && slides.length > 1;
   return (
-    <section className="flex flex-col gap-4 lg:flex-row">
+    <section
+      className={cx(
+        "flex flex-col gap-4",
+        artwork ? (tabsBelow ? ARTWORK_ROW.tabs : ARTWORK_ROW.single) : "lg:flex-row",
+      )}
+    >
       <HeroSliderLazy
         label={labels.tabs}
+        tabsBelow={tabsBelow}
         tabs={slides.map((s) => s.tab)}
         slides={slides.map((s, i) => (
           <Slide key={i} slide={s} first={i === 0} labels={labels} />
         ))}
-        className="min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:flex-51 lg:rounded-hero"
+        className={cx(
+          "min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:rounded-hero",
+          !artwork && "lg:flex-51",
+        )}
       />
-      <HeroBanners banners={banners} className="lg:flex-23" />
+      <HeroBanners banners={banners} className={artwork ? "" : "lg:flex-23"} />
     </section>
   );
 }

@@ -14,12 +14,15 @@ export function HeroSlider({
   tabs,
   slides,
   className,
+  tabsBelow,
 }: {
   /** Accessible name of the tab list. */
   label: string;
   tabs: string[];
   slides: ReactNode[];
   className?: string;
+  /** The tab bar under the slides instead of over their bottom edge (artwork must stay clear). */
+  tabsBelow?: boolean;
 }) {
   const id = useId();
   const [active, setActive] = useState(0);
@@ -60,7 +63,10 @@ export function HeroSlider({
           role="tablist"
           aria-label={label}
           onKeyDown={onKey}
-          className="absolute inset-x-0 bottom-0 flex h-13 bg-overlay max-lg:hidden"
+          className={cx(
+            "flex h-13 bg-overlay max-lg:hidden",
+            !tabsBelow && "absolute inset-x-0 bottom-0",
+          )}
         >
           {tabs.map((tab, i) => (
             <button

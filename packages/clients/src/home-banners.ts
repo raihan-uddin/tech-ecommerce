@@ -36,6 +36,19 @@ export const bannerImage = z
     "an uploaded image or a /brand/banners/<name>.webp path",
   );
 
+/**
+ * `artwork`: the image is a finished banner with its words drawn in (shown as it is: no shade, no
+ * text on top, no price tile), so there must be an image. `imageBn` (and `imageMobileBn` on
+ * slides) are the Bangla versions for /bn; the English ones show when they are absent.
+ */
+export const ARTWORK_NEEDS_IMAGE: [
+  (b: { artwork?: boolean | undefined; image?: string | undefined }) => boolean,
+  { message: string; path: string[] },
+] = [
+  (b: { artwork?: boolean | undefined; image?: string | undefined }) => !b.artwork || !!b.image,
+  { message: "artwork needs an image", path: ["image"] },
+];
+
 const iso = z.iso.datetime({ offset: true });
 const schedule = {
   /** Off = kept for later, not shown. */
@@ -52,29 +65,38 @@ const window = <T extends z.ZodType<{ startsAt?: string; endsAt?: string }>>(s: 
   });
 
 export const heroSlideSchema = window(
-  z.strictObject({
-    category: handle,
-    tab: text,
-    eyebrow: text.optional(),
-    title: text,
-    subtitle: text.optional(),
-    priceNote: text.optional(),
-    cta: text,
-    secondary: z.strictObject({ label: text, path }).optional(),
-    image: bannerImage.optional(),
-    imageMobile: bannerImage.optional(),
-    ...schedule,
-  }),
+  z
+    .strictObject({
+      category: handle,
+      tab: text,
+      eyebrow: text.optional(),
+      title: text,
+      subtitle: text.optional(),
+      priceNote: text.optional(),
+      cta: text,
+      secondary: z.strictObject({ label: text, path }).optional(),
+      image: bannerImage.optional(),
+      imageMobile: bannerImage.optional(),
+      artwork: z.boolean().optional(),
+      imageBn: bannerImage.optional(),
+      imageMobileBn: bannerImage.optional(),
+      ...schedule,
+    })
+    .refine(...ARTWORK_NEEDS_IMAGE),
 );
 export const heroBannerSchema = window(
-  z.strictObject({
-    category: handle,
-    eyebrow: text.optional(),
-    title: text,
-    cta: text,
-    image: bannerImage.optional(),
-    ...schedule,
-  }),
+  z
+    .strictObject({
+      category: handle,
+      eyebrow: text.optional(),
+      title: text,
+      cta: text,
+      image: bannerImage.optional(),
+      artwork: z.boolean().optional(),
+      imageBn: bannerImage.optional(),
+      ...schedule,
+    })
+    .refine(...ARTWORK_NEEDS_IMAGE),
 );
 export const PROMO_TONES = ["orange", "teal", "purple"] as const;
 export const promoBannerSchema = window(

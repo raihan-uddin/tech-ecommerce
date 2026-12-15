@@ -28,6 +28,12 @@ export interface HeroSlide {
    */
   image?: string | undefined;
   imageMobile?: string | undefined;
+  /**
+   * `image` is a finished banner with its words drawn in: shown as it is (no shade, no text on
+   * top, no price tile), in the slot of its own shape. `image` and `imageMobile` are already the
+   * Bangla files on /bn when the shop has them.
+   */
+  artwork?: boolean | undefined;
   cta: Link;
   /** The outlined second button (198:18). */
   secondary?: Link | undefined;
@@ -40,6 +46,8 @@ export interface HeroBanner {
   photo?: string | null | undefined;
   /** A banner photo behind the text instead of the product photo (issue 848). */
   image?: string | undefined;
+  /** As on the slides: `image` is finished artwork, shown as it is. */
+  artwork?: boolean | undefined;
   /** Shown in the photo's place when the category has no photo yet (as the promo banners do). */
   art?: ReactNode;
   cta: Link;
@@ -155,64 +163,189 @@ export function Backdrop({
   );
 }
 
+/** A slide or banner that is finished artwork: it needs its image. */
+export const isArtwork = (b: { artwork?: boolean | undefined; image?: string | undefined }) =>
+  b.artwork === true && !!b.image;
+
+/**
+ * Artwork banners (their words are drawn in the image, so they are never cropped or covered).
+ * The slots take the files' own shape: slide 2:1 (files 1600x800) and 16:9 on phones (1080x608),
+ * side banner 5:4 (800x640).
+ */
+export const ARTWORK = {
+  slide: { width: 1600, height: 800, ratio: "aspect-video md:aspect-2/1" },
+  slideMobile: { width: 1080, height: 608 },
+  side: { width: 800, height: 640, ratio: "aspect-5/4" },
+} as const;
+
+/**
+ * From lg the slide and the two stacked 5:4 side banners are one row of equal height. With the
+ * row W wide, a gap g and the slider's tab bar T under the slide: the slide is Ws/2 + T high and
+ * the banners 2 x 0.8 Wb + 16, so Wb = (W - g - 32 + 2T) / 4.2 and the slide gets the rest.
+ * Written out per hero (Tailwind needs whole class names).
+ */
+export const ARTWORK_ROW = {
+  /** Hero A with several slides: gap 16, tab bar 52 under the slide. */
+  tabs: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_+_56px)/4.2)]",
+  /** Hero A with one slide: gap 16, no tab bar. */
+  single: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_-_48px)/4.2)]",
+  /** Hero C: gap 20, no tab bar. */
+  heroC: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_-_52px)/4.2)]",
+} as const;
+
+/**
+ * The files to show: on /bn the Bangla ones when the shop has them, each falling back to its
+ * English file (so a missing Bangla phone crop shows the English phone crop).
+ */
+export function localisedImages(
+  b: {
+    image?: string | undefined;
+    imageMobile?: string | undefined;
+    imageBn?: string | undefined;
+    imageMobileBn?: string | undefined;
+  },
+  locale: string,
+): { image: string | undefined; imageMobile: string | undefined } {
+  return locale === "bn"
+    ? { image: b.imageBn ?? b.image, imageMobile: b.imageMobileBn ?? b.imageMobile }
+    : { image: b.image, imageMobile: b.imageMobile };
+}
+
+/** What a screen reader says for a banner whose words are in the image: title, subtitle, button. */
+export const artworkName = (...parts: (string | undefined)[]) =>
+  parts.filter((p): p is string => !!p).join(". ");
+
+/**
+ * An artwork banner: the whole banner is the link, and its name is `name` (the image's alt).
+ * No shade, no overlaid text. With `mobile`, phones get that file. The first slide is the page's
+ * likely LCP image (eager, high priority), the rest load lazily.
+ */
+export function ArtworkLink({
+  href,
+  name,
+  src,
+  mobile,
+  kind,
+  sizes,
+  priority,
+}: {
+  href: string;
+  name: string;
+  src: string;
+  mobile?: string | undefined;
+  kind: "slide" | "side";
+  sizes: string;
+  priority?: boolean;
+}) {
+  const load = priority
+    ? ({ loading: "eager", fetchPriority: "high" } as const)
+    : ({ loading: "lazy" } as const);
+  const shape = kind === "slide" ? ARTWORK.slide : ARTWORK.side;
+  const { props: img } = getImageProps({
+    src,
+    alt: name,
+    width: shape.width,
+    height: shape.height,
+    sizes,
+    ...load,
+  });
+  const phone =
+    kind === "slide" && mobile
+      ? getImageProps({
+          src: mobile,
+          alt: "",
+          width: ARTWORK.slideMobile.width,
+          height: ARTWORK.slideMobile.height,
+          sizes: "100vw",
+          ...load,
+        }).props
+      : null;
+  return (
+    <a
+      href={href}
+      data-artwork
+      className={cx("relative block overflow-hidden", shape.ratio, focus)}
+    >
+      <picture>
+        {phone ? (
+          <source media="(max-width: 767px)" srcSet={phone.srcSet} sizes={phone.sizes} />
+        ) : null}
+        <img {...img} alt={name} className="size-full object-cover" />
+      </picture>
+    </a>
+  );
+}
+
 /** The two side banners (198:33), desktop only; `className` is their share of the row. */
 export function HeroBanners({ banners, className }: { banners: HeroBanner[]; className: string }) {
   if (!banners.length) return null;
   return (
     <ul className={cx("flex min-w-0 flex-col gap-4 max-lg:hidden", className)}>
-      {banners.map((b, i) => (
-        <li
-          key={b.cta.href}
-          className={cx(
-            glow,
-            i % 2 ? "bg-surface-hero" : "bg-brand-primary-dark",
-            "relative isolate flex flex-1 flex-col justify-center gap-1.5 overflow-hidden rounded-hero px-6 text-fg-inverse",
-          )}
-        >
-          {b.image ? (
-            <Backdrop
-              src={b.image}
-              width={800}
-              height={800}
-              sizes="(min-width: 90rem) 448px, 30vw"
-              evenBelow="xl"
+      {banners.map((b, i) =>
+        isArtwork(b) ? (
+          <li key={b.cta.href} className="min-w-0 overflow-hidden rounded-hero">
+            <ArtworkLink
+              href={b.cta.href}
+              name={artworkName(b.title, b.cta.label)}
+              src={b.image!}
+              kind="side"
+              sizes="(min-width: 90rem) 340px, 25vw"
             />
-          ) : b.photo ? (
-            <Photo
-              src={b.photo}
-              sizes="124px"
-              className="top-1/2 right-4 size-31 max-xl:hidden -translate-y-1/2 rounded-2xl"
-            />
-          ) : b.art ? (
-            <span
-              aria-hidden="true"
-              className={cx(
-                tile,
-                "top-1/2 right-4 flex size-31 max-xl:hidden -translate-y-1/2 items-center justify-center rounded-2xl text-brand-primary-text [&_svg]:size-14",
-              )}
-            >
-              {b.art}
-            </span>
-          ) : null}
-          {b.eyebrow ? <p className="text-caption font-semibold uppercase">{b.eyebrow}</p> : null}
-          {/* Beside the photo (or the icon in its place) the title keeps Figma's 170 px column.
-              With neither, and below 1280 where the tile would cover the text and is hidden,
-              it has the whole banner (issue 963). */}
-          <h2 className={cx("text-h2", b.image || b.photo || b.art ? "xl:w-42.5" : null)}>
-            {b.title}
-          </h2>
-          <a
-            href={b.cta.href}
+          </li>
+        ) : (
+          <li
+            key={b.cta.href}
             className={cx(
-              // The whole banner is the link.
-              "self-start rounded-sm text-body font-semibold after:absolute after:inset-0 after:rounded-hero",
-              focus,
+              glow,
+              i % 2 ? "bg-surface-hero" : "bg-brand-primary-dark",
+              "relative isolate flex flex-1 flex-col justify-center gap-1.5 overflow-hidden rounded-hero px-6 text-fg-inverse",
             )}
           >
-            {b.cta.label} <span aria-hidden="true">→</span>
-          </a>
-        </li>
-      ))}
+            {b.image ? (
+              <Backdrop
+                src={b.image}
+                width={800}
+                height={800}
+                sizes="(min-width: 90rem) 448px, 30vw"
+                evenBelow="xl"
+              />
+            ) : b.photo ? (
+              <Photo
+                src={b.photo}
+                sizes="124px"
+                className="top-1/2 right-4 size-31 max-xl:hidden -translate-y-1/2 rounded-2xl"
+              />
+            ) : b.art ? (
+              <span
+                aria-hidden="true"
+                className={cx(
+                  tile,
+                  "top-1/2 right-4 flex size-31 max-xl:hidden -translate-y-1/2 items-center justify-center rounded-2xl text-brand-primary-text [&_svg]:size-14",
+                )}
+              >
+                {b.art}
+              </span>
+            ) : null}
+            {b.eyebrow ? <p className="text-caption font-semibold uppercase">{b.eyebrow}</p> : null}
+            {/* Beside the photo (or the icon in its place) the title keeps Figma's 170 px column.
+              With neither, and below 1280 where the tile would cover the text and is hidden,
+              it has the whole banner (issue 963). */}
+            <h2 className={cx("text-h2", b.image || b.photo || b.art ? "xl:w-42.5" : null)}>
+              {b.title}
+            </h2>
+            <a
+              href={b.cta.href}
+              className={cx(
+                // The whole banner is the link.
+                "self-start rounded-sm text-body font-semibold after:absolute after:inset-0 after:rounded-hero",
+                focus,
+              )}
+            >
+              {b.cta.label} <span aria-hidden="true">→</span>
+            </a>
+          </li>
+        ),
+      )}
     </ul>
   );
 }

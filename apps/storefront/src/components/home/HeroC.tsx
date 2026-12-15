@@ -1,8 +1,12 @@
 import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import Image from "next/image";
 import {
+  ARTWORK_ROW,
+  ArtworkLink,
+  artworkName,
   focus,
   HeroBanners,
+  isArtwork,
   outlined,
   type HeroBanner,
   type HeroLabels,
@@ -28,6 +32,26 @@ export function HeroC({
 }) {
   const slide = slides[0];
   if (!slide) return null;
+  if (isArtwork(slide)) {
+    // Finished artwork (the words are in the image): the story card is the artwork, the whole
+    // banner a link; from lg it and the two 5:4 side banners are one row of equal height.
+    return (
+      <section className={cx("flex flex-col gap-5", banners.length > 0 && ARTWORK_ROW.heroC)}>
+        <h1 className="min-w-0 overflow-hidden rounded-2xl md:rounded-auth">
+          <ArtworkLink
+            href={slide.cta.href}
+            name={artworkName(slide.title, slide.subtitle, slide.cta.label)}
+            src={slide.image!}
+            mobile={slide.imageMobile}
+            kind="slide"
+            sizes="(min-width: 90rem) 1100px, (min-width: 64rem) 75vw, 100vw"
+            priority
+          />
+        </h1>
+        <HeroBanners banners={banners} className="" />
+      </section>
+    );
+  }
   // The shop's banner photo when it has one (issue 848), else the category's product photo.
   const scene = slide.image ?? slide.photo;
   const price = slide.from ? formatPrice(slide.from) : null;

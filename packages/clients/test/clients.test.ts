@@ -60,8 +60,8 @@ describe("hero banner images (issue 848)", () => {
     for (const id of listClients()) {
       const { heroSlides, heroBanners } = loadClient(id).home;
       const paths = [
-        ...heroSlides.flatMap((s) => [s.image, s.imageMobile]),
-        ...heroBanners.map((b) => b.image),
+        ...heroSlides.flatMap((s) => [s.image, s.imageMobile, s.imageBn, s.imageMobileBn]),
+        ...heroBanners.flatMap((b) => [b.image, b.imageBn]),
       ].filter((p): p is string => !!p);
       for (const path of paths) {
         const file = join(defaultClientsDir, id, "brand", path.replace(/^\/brand\//, ""));
@@ -91,6 +91,35 @@ describe("hero banner images (issue 848)", () => {
     ]) {
       expect(() => withSlide({ image }), image).toThrow();
     }
+  });
+});
+
+describe("artwork banners", () => {
+  const slide = {
+    category: "ip-camera",
+    tab: { en: "IP" },
+    title: { en: "IP cameras" },
+    cta: { en: "Shop" },
+  };
+  const banner = { category: "ip-camera", title: { en: "IP cameras" }, cta: { en: "Shop" } };
+  const home = (s: object, b: object) =>
+    parseClient({
+      ...minimal,
+      home: { heroSlides: [{ ...slide, ...s }], heroBanners: [{ ...banner, ...b }] },
+    });
+
+  it("artwork needs an image, and Bangla images are optional brand banner paths", () => {
+    const image = "/brand/banners/hero-ip.webp";
+    const ok = home(
+      { artwork: true, image, imageBn: "/brand/banners/hero-ip-bn.webp" },
+      { artwork: true, image, imageBn: "/brand/banners/side-bn.webp" },
+    );
+    expect(ok.home.heroSlides[0]).toMatchObject({ artwork: true, imageBn: expect.any(String) });
+    expect(ok.home.heroBanners[0]!.artwork).toBe(true);
+    expect(() => home({ artwork: true }, {})).toThrow();
+    expect(() => home({}, { artwork: true })).toThrow();
+    expect(() => home({ imageBn: "https://cdn.test/a.webp" }, {})).toThrow();
+    expect(home({}, {}).home.heroSlides[0]!.artwork).toBeUndefined();
   });
 });
 
