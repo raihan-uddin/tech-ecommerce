@@ -274,6 +274,41 @@ test("all brands: A–Z index, real counts, search is noindex, /bn", async ({ pa
   expect(await axeViolations(page)).toEqual([]);
 });
 
+// Issue 1279: with JS the list narrows as you type, with no navigation; Enter still submits the
+// noindex `?q=` page.
+test("all brands: typing filters the list in the browser, empty state, live count", async ({
+  page,
+}) => {
+  await page.goto("/brands");
+  const main = page.locator("main");
+  const search = main.getByRole("searchbox", { name: "Search brands" });
+  const links = main.getByRole("link", { name: /products?$/ });
+  await expect(links).toHaveCount(5);
+  await search.pressSequentially("hik");
+  await expect(page).toHaveURL(/\/brands$/);
+  await expect(links).toHaveCount(1);
+  await expect(main.getByRole("link", { name: /^Hikvision/ })).toBeVisible();
+  await expect(main.getByRole("status").filter({ hasText: "found" })).toHaveText("1 brand found");
+  // The letters of hidden groups lose their jump link.
+  await expect(main.getByRole("link", { name: "Brands starting with D" })).toBeHidden();
+  await expect(main.getByRole("link", { name: "Brands starting with H" })).toBeVisible();
+
+  await search.fill("zzzz");
+  await expect(links).toHaveCount(0);
+  await expect(main.getByText("No brand matches “zzzz”.")).toBeVisible();
+  await expect(main.getByRole("status").filter({ hasText: "found" })).toHaveText("No brands found");
+
+  await search.fill("");
+  await expect(links).toHaveCount(5);
+  await expect(main.getByText("No brand matches")).toBeHidden();
+
+  // No-JS fallback: Enter still goes to the server search.
+  await search.fill("dah");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/brands\?q=dah$/);
+  await expect(robots(page)).toHaveAttribute("content", "noindex, follow");
+});
+
 test("sitemaps: brands.xml lists EN brand pages; categories.xml lists EN landing pages; bn.xml lists /bn", async ({
   request,
 }) => {

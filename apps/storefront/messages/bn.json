@@ -316,6 +316,7 @@
     "shopFrom": "{count, plural, one {{n}টি ব্র্যান্ড থেকে কিনুন} other {{n}টি ব্র্যান্ড থেকে কিনুন}}",
     "searchBrands": "ব্র্যান্ড খুঁজুন",
     "searchBrandsSubmit": "খুঁজুন",
+    "brandsFound": "{count, plural, =0 {কোনো ব্র্যান্ড পাওয়া যায়নি} one {{n}টি ব্র্যান্ড পাওয়া গেছে} other {{n}টি ব্র্যান্ড পাওয়া গেছে}}",
     "clearSearch": "খোঁজ মুছুন",
     "letterNav": "অক্ষর অনুযায়ী ব্র্যান্ড",
     "letterGroup": "{letter} দিয়ে শুরু হওয়া ব্র্যান্ড",
