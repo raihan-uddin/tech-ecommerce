@@ -119,10 +119,8 @@
       {
         "category": "wifi-camera",
         "artwork": true,
-        "image": "/brand/banners/hero-winter-en.webp",
-        "imageBn": "/brand/banners/hero-winter-bn.webp",
-        "imageMobile": "/brand/banners/hero-winter-en-mobile.webp",
-        "imageMobileBn": "/brand/banners/hero-winter-bn-mobile.webp",
+        "image": "/brand/banners/hero-winter-bn.webp",
+        "imageMobile": "/brand/banners/hero-winter-bn-mobile.webp",
         "tab": {
           "en": "Wi-Fi cameras",
           "bn": "Wi-Fi ক্যামেরা"
@@ -147,10 +145,8 @@
       {
         "category": "wifi-camera",
         "artwork": true,
-        "image": "/brand/banners/hero-cod-en.webp",
-        "imageBn": "/brand/banners/hero-cod-bn.webp",
-        "imageMobile": "/brand/banners/hero-cod-en-mobile.webp",
-        "imageMobileBn": "/brand/banners/hero-cod-bn-mobile.webp",
+        "image": "/brand/banners/hero-cod-bn.webp",
+        "imageMobile": "/brand/banners/hero-cod-bn-mobile.webp",
         "link": "/delivery",
         "tab": {
           "en": "Cash on delivery",
@@ -176,10 +172,8 @@
       {
         "category": "hard-disk-storage",
         "artwork": true,
-        "image": "/brand/banners/hero-storage-en.webp",
-        "imageBn": "/brand/banners/hero-storage-bn.webp",
-        "imageMobile": "/brand/banners/hero-storage-en-mobile.webp",
-        "imageMobileBn": "/brand/banners/hero-storage-bn-mobile.webp",
+        "image": "/brand/banners/hero-storage-bn.webp",
+        "imageMobile": "/brand/banners/hero-storage-bn-mobile.webp",
         "tab": {
           "en": "Storage",
           "bn": "স্টোরেজ"
@@ -204,10 +198,8 @@
       {
         "category": "poe-switch",
         "artwork": true,
-        "image": "/brand/banners/hero-poe-en.webp",
-        "imageBn": "/brand/banners/hero-poe-bn.webp",
-        "imageMobile": "/brand/banners/hero-poe-en-mobile.webp",
-        "imageMobileBn": "/brand/banners/hero-poe-bn-mobile.webp",
+        "image": "/brand/banners/hero-poe-bn.webp",
+        "imageMobile": "/brand/banners/hero-poe-bn-mobile.webp",
         "tab": {
           "en": "PoE switches",
           "bn": "PoE সুইচ"
@@ -234,8 +226,7 @@
       {
         "category": "ups-power",
         "artwork": true,
-        "image": "/brand/banners/side-power-en.webp",
-        "imageBn": "/brand/banners/side-power-bn.webp",
+        "image": "/brand/banners/side-power-bn.webp",
         "eyebrow": {
           "en": "UPS & power",
           "bn": "ইউপিএস ও পাওয়ার"
@@ -252,8 +243,7 @@
       {
         "category": "poe-switch",
         "artwork": true,
-        "image": "/brand/banners/side-showroom-en.webp",
-        "imageBn": "/brand/banners/side-showroom-bn.webp",
+        "image": "/brand/banners/side-showroom-bn.webp",
         "link": "/stores",
         "eyebrow": {
           "en": "Showroom",
