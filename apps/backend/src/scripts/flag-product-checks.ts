@@ -8,11 +8,11 @@ import { getCheck } from "../lib/product-check-store";
 import { flagProductCheckWorkflow } from "../workflows/product-check/product-check";
 
 /**
- * `CLIENT=<id> medusa exec ./src/scripts/flag-product-checks.ts [--apply] [file=<path>]`
+ * `CLIENT=<id> medusa exec ./src/scripts/flag-product-checks.ts [apply] [file=<path>]`
  *
  * Flags products for a staff data check from a CSV: `handle,reasons,note,draft` (reasons
  * separated by `|`, `draft` yes or no). Defaults to `clients/<id>/import/product-checks.csv`.
- * A dry run unless `--apply` (or `apply`) is given: it prints what would happen and writes
+ * A dry run unless `apply` is given (`medusa exec` rejects `--apply`): it prints what would happen and writes
  * nothing. With `draft` yes the product is set to draft through the core update workflow, so the
  * search index and the storefront cache follow. Safe to run twice: a product that already has
  * the same open check is left alone (a draft product stays draft). Writes the audit log as the

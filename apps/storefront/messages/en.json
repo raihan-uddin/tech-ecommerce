@@ -1018,6 +1018,7 @@
     "title": "Store Locator",
     "heading": "Find a store near you",
     "metaOne": "Visit {name} at {address}.",
+    "metaLocator": "Find the {name} showroom: {address}. Opening hours, phone and directions.",
     "empty": "We have not published a showroom address yet.",
     "emptyMeta": "Showroom addresses are published here when the shop adds them.",
     "view": "Store details",

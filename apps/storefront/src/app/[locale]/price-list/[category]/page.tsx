@@ -11,7 +11,7 @@ import { categoryFaqs } from "../../../../lib/catalog/category-bottom.ts";
 import { descendantIds, href, pricesUpdatedBucket } from "../../../../lib/catalog/categories.ts";
 import { facetGroups } from "../../../../lib/catalog/facet-groups.ts";
 import { filterEntries, hasFilters, parseFilters } from "../../../../lib/catalog/filters.ts";
-import { DEFAULT_STATE, parseListing } from "../../../../lib/catalog/listing.ts";
+import { DEFAULT_STATE, pagedSeo, parseListing } from "../../../../lib/catalog/listing.ts";
 import {
   findPriceListCategory,
   hasPricedProduct,
@@ -115,8 +115,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     store: site.name,
     count: formatNumber(all.length),
   };
-  const title = template("title", vars) ?? t("title", { category: node.name, month });
-  const description =
+  const page1Title = template("title", vars) ?? t("title", { category: node.name, month });
+  const page1Description =
     template("description", vars) ??
     t("metaDescription", {
       category: node.name,
@@ -124,6 +124,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       store: site.name,
       count: tCategory("count", { count: all.length, n: formatNumber(all.length) }),
     });
+  // Page 2+ get their own title and description (issue 547).
+  const { title, description } = pagedSeo(
+    { title: page1Title, description: page1Description },
+    page,
+    tCategory("page"),
+  );
   // Self-canonical, `?page=n` included (§3); a filter chip makes the page noindex,follow (§5).
   const noindex = hasFilters(filters);
   const canonicalQuery = page > 1 ? `page=${page}` : "";

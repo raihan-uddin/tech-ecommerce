@@ -47,6 +47,7 @@ import {
   windowState,
   listingQuery,
   listingSeo,
+  pagedSeo,
   parseListing,
   type ListingState,
 } from "../../../lib/catalog/listing.ts";
@@ -227,13 +228,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     store: site.name,
     count: formatNumber(total),
   };
-  const title =
+  const page1Title =
     overrides.title ??
     template("title", vars) ??
     (landing
       ? t("brandTitle", { brand: landing.brand.name, category: node.name })
       : t("title", { category: node.name }));
-  const description =
+  const page1Description =
     overrides.description ??
     template("description", vars) ??
     (landing
@@ -250,6 +251,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
           count: total,
           n: formatNumber(total),
         }));
+  // Page 2+ get their own title and description (issue 547).
+  const { title, description } = pagedSeo(
+    { title: page1Title, description: page1Description },
+    state.page,
+    t("page"),
+  );
   const origin = siteUrl();
   const path = landing?.path ?? node.path;
   const canonicalUrl =
