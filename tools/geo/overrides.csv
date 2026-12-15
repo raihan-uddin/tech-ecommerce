@@ -1,0 +1,7 @@
+district_id,source_en,field,value,note
+coxs-bazar,Coxs Bazar Sadar,en,Cox's Bazar Sadar,apostrophe as in the district name
+narayanganj,Narayanganj Sadar,bn,নারায়ণগঞ্জ সদর,match the district spelling in bd-geo.ts (ণ)
+munshiganj,Munshiganj Sadar,bn,মুন্সীগঞ্জ সদর,match the district spelling in bd-geo.ts (ী)
+shariatpur,Shariatpur Sadar,bn,শরীয়তপুর সদর,match the district spelling in bd-geo.ts (ী)
+dhaka,Keraniganj,bn,কেরানীগঞ্জ,form used on dhaka.gov.bd upazila list (15 Dec 2026)
+bogura,Dupchachia,bn,দুপচাঁচিয়া,source has the chandrabindu after the wrong letter
