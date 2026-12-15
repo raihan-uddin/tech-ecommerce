@@ -108,18 +108,66 @@ describe("artwork banners", () => {
       home: { heroSlides: [{ ...slide, ...s }], heroBanners: [{ ...banner, ...b }] },
     });
 
-  it("artwork needs an image, and Bangla images are optional brand banner paths", () => {
+  it("artwork needs an image; a slide also needs its phone image", () => {
     const image = "/brand/banners/hero-ip.webp";
+    const imageMobile = "/brand/banners/hero-ip-m.webp";
     const ok = home(
-      { artwork: true, image, imageBn: "/brand/banners/hero-ip-bn.webp" },
+      {
+        artwork: true,
+        image,
+        imageMobile,
+        imageBn: "/brand/banners/hero-ip-bn.webp",
+        imageMobileBn: "/brand/banners/hero-ip-m-bn.webp",
+      },
       { artwork: true, image, imageBn: "/brand/banners/side-bn.webp" },
     );
     expect(ok.home.heroSlides[0]).toMatchObject({ artwork: true, imageBn: expect.any(String) });
     expect(ok.home.heroBanners[0]!.artwork).toBe(true);
     expect(() => home({ artwork: true }, {})).toThrow();
+    expect(() => home({ artwork: true, image }, {})).toThrow(); // no phone image
     expect(() => home({}, { artwork: true })).toThrow();
     expect(() => home({ imageBn: "https://cdn.test/a.webp" }, {})).toThrow();
     expect(home({}, {}).home.heroSlides[0]!.artwork).toBeUndefined();
+  });
+
+  it("a Bangla image with a phone image needs the Bangla phone image", () => {
+    const image = "/brand/banners/hero-ip.webp";
+    const imageMobile = "/brand/banners/hero-ip-m.webp";
+    const imageBn = "/brand/banners/hero-ip-bn.webp";
+    expect(() => home({ artwork: true, image, imageMobile, imageBn }, {})).toThrow();
+    // Without a phone image there is nothing English to hide on a phone.
+    expect(home({ image, imageBn }, {}).home.heroSlides[0]!.imageBn).toBe(imageBn);
+  });
+
+  it("slides are all artwork or none; so are the side banners", () => {
+    const image = "/brand/banners/hero-ip.webp";
+    const art = { artwork: true, image };
+    const two = (a: object, b: object, phone: object = {}) =>
+      parseClient({
+        ...minimal,
+        home: {
+          heroSlides: [
+            { ...slide, ...a, ...phone },
+            { ...slide, category: "nvr", ...b, ...phone },
+          ],
+        },
+      });
+    const sides = (a: object, b: object) =>
+      parseClient({
+        ...minimal,
+        home: {
+          heroBanners: [
+            { ...banner, ...a },
+            { ...banner, category: "nvr", ...b },
+          ],
+        },
+      });
+    const phone = { imageMobile: "/brand/banners/hero-ip-m.webp" };
+    expect(two(art, art, phone).home.heroSlides).toHaveLength(2);
+    expect(two({}, {}).home.heroSlides).toHaveLength(2);
+    expect(() => two(art, { image }, phone)).toThrow();
+    expect(sides(art, art).home.heroBanners).toHaveLength(2);
+    expect(() => sides(art, {})).toThrow();
   });
 });
 

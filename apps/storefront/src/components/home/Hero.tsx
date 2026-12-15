@@ -179,7 +179,8 @@ export function Hero({
         ))}
         className={cx(
           "min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:rounded-hero",
-          !artwork && "lg:flex-51",
+          // Artwork without side banners: the slider takes the whole row (stable width).
+          artwork ? null : slides.some(isArtwork) ? "lg:flex-1" : "lg:flex-51",
         )}
       />
       <HeroBanners banners={banners} className={artwork ? "" : "lg:flex-23"} />

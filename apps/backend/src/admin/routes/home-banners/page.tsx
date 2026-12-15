@@ -304,7 +304,10 @@ function ItemCard({
             value={item.imageMobile}
             siteUrl={siteUrl}
             disabled={!canEdit}
-            onChange={(url) => set("imageMobile", url)}
+            // A slide's artwork needs its phone image: removing it switches artwork off.
+            onChange={(url) =>
+              onChange({ ...item, imageMobile: url, ...(url ? {} : { artwork: undefined }) })
+            }
           />
         )}
         {list !== "promoBanners" && (
@@ -338,7 +341,7 @@ function ItemCard({
                 <Switch
                   id={`${id}-artwork`}
                   checked={item.artwork === true}
-                  disabled={!canEdit || !item.image}
+                  disabled={!canEdit || !item.image || (list === "heroSlides" && !item.imageMobile)}
                   onCheckedChange={(v) => set("artwork", v ? true : undefined)}
                 />
                 <Label htmlFor={`${id}-artwork`} size="small">
@@ -351,13 +354,13 @@ function ItemCard({
               <Help
                 en={
                   list === "heroSlides"
-                    ? "The photo is shown as it is: no dark shade, no text or price on top. Sizes: 1600 × 800 px, phone photo 1080 × 608 px. The whole banner is the button. Needs a photo."
-                    : "The photo is shown as it is: no dark shade, no text on top. Size: 800 × 640 px. The whole banner is the button. Needs a photo."
+                    ? "The photo is shown as it is: no dark shade, no text or price on top. Sizes: 1600 × 800 px, phone photo 1080 × 608 px (both needed; a Bangla photo also needs its Bangla phone photo). The whole banner is the button. All slides, or none, can be artwork (switch the others off)."
+                    : "The photo is shown as it is: no dark shade, no text on top. Size: 800 × 640 px. The whole banner is the button. Both side banners, or none, can be artwork (switch the others off)."
                 }
                 bn={
                   list === "heroSlides"
-                    ? "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা বা দাম নেই। সাইজ: ১৬০০ × ৮০০ px, ফোনের ছবি ১০৮০ × ৬০৮ px। পুরো ব্যানারটিই বাটন। ছবি লাগবে।"
-                    : "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা নেই। সাইজ: ৮০০ × ৬৪০ px। পুরো ব্যানারটিই বাটন। ছবি লাগবে।"
+                    ? "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা বা দাম নেই। সাইজ: ১৬০০ × ৮০০ px, ফোনের ছবি ১০৮০ × ৬০৮ px (দুটোই লাগবে; বাংলা ছবি দিলে বাংলা ফোনের ছবিও লাগবে)। পুরো ব্যানারটিই বাটন। সব স্লাইড আর্টওয়ার্ক হবে, নয়তো একটিও নয় (বাকিগুলো বন্ধ রাখুন)।"
+                    : "ছবিটি যেমন আছে তেমনই দেখানো হবে: কালো শেড নেই, ওপরে লেখা নেই। সাইজ: ৮০০ × ৬৪০ px। পুরো ব্যানারটিই বাটন। দুটি সাইড ব্যানারই আর্টওয়ার্ক হবে, নয়তো একটিও নয় (বাকিগুলো বন্ধ রাখুন)।"
                 }
               />
             </div>

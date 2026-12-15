@@ -2,7 +2,7 @@ import { contrastRatio } from "@technova/tokens";
 import tokens from "@technova/tokens/tokens.json" with { type: "json" };
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Slide } from "../src/components/home/Hero.tsx";
 import { HeroC } from "../src/components/home/HeroC.tsx";
 import {
@@ -12,6 +12,11 @@ import {
   type HeroBanner,
   type HeroSlide,
 } from "../src/components/home/HeroParts.tsx";
+
+// The slider loads in the browser (next/dynamic); render it directly here.
+vi.mock("../src/components/home/HeroSliderLazy.tsx", async () => ({
+  HeroSliderLazy: (await import("../src/components/home/HeroSlider.tsx")).HeroSlider,
+}));
 
 // Banner photos in the home hero (issue 848): with `image`, the slide and the side banner show the
 // photo full-bleed under a navy shade instead of the product photo; without it, as before.
@@ -120,6 +125,34 @@ describe("artwork banners", () => {
     // The first slide keeps the page's h1, the others h2.
     expect(html).toMatch(/^<h1><a /);
     expect(html).toContain("<h2><a ");
+  });
+
+  it("the focus ring is drawn inside the link, not outside the overflow-hidden wrappers", () => {
+    for (const html of [hero([art]), banners([side])]) {
+      const link = html.match(/<a [^>]*data-artwork[^>]*>/)![0];
+      expect(link).toContain("focus-visible:-outline-offset-4");
+      expect(link).toContain("focus-visible:outline-focus-ring");
+      expect(link).not.toMatch(/focus-visible:outline-offset-2/);
+    }
+  });
+
+  it("artwork slides without side banners fill the row; with them the row is a grid of the shapes", async () => {
+    const { Hero } = await import("../src/components/home/Hero.tsx");
+    const render = (b: HeroBanner[], slides = [art]) =>
+      renderToStaticMarkup(createElement(Hero, { slides, banners: b, labels }));
+    const alone = render([]);
+    expect(alone).toContain("lg:flex-1");
+    expect(alone).not.toContain("lg:grid-cols");
+    expect(render([side, side])).toContain("lg:grid-cols-[minmax(0,1fr)_calc((100%_-_3rem)/4.2)]");
+    expect(render([side, side], [art, art])).toContain("calc((100%_+_3.5rem)/4.2)");
+    // The tab bar sits under artwork slides (never over them); over a normal slide as before.
+    const tabs = (html: string) => html.match(/<div role="tablist"[^>]*>/)![0];
+    expect(tabs(render([side, side], [art, art]))).not.toContain("absolute");
+    expect(tabs(render([], [slide, slide]))).toContain("absolute inset-x-0 bottom-0");
+    // Not artwork: the old flex row, untouched.
+    const plain = render([{ title: "UPS", cta: { label: "Shop", href: "/ups" } }], [slide]);
+    expect(plain).toContain("lg:flex-51");
+    expect(plain).not.toContain("lg:grid-cols");
   });
 
   it("a slide without the flag, or an artwork flag without an image, is a normal slide", () => {

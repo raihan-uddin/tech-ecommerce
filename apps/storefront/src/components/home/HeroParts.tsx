@@ -63,6 +63,12 @@ export interface HeroLabels {
 
 export const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+/**
+ * Focus ring for artwork links, drawn inside the box: the banner's wrappers are `overflow-hidden`
+ * (rounded corners), which would clip an outside ring. Same ring token as `focus`.
+ */
+export const focusInset =
+  "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-focus-ring";
 /** The white outlined button of heroes B and C (246:14491, 246:14533), as tall as a large button. */
 export const outlined =
   "inline-flex min-h-12 items-center justify-center rounded-button border border-fg-inverse px-6 text-body font-semibold hover:bg-fg-inverse/10";
@@ -182,15 +188,20 @@ export const ARTWORK = {
  * From lg the slide and the two stacked 5:4 side banners are one row of equal height. With the
  * row W wide, a gap g and the slider's tab bar T under the slide: the slide is Ws/2 + T high and
  * the banners 2 x 0.8 Wb + 16, so Wb = (W - g - 32 + 2T) / 4.2 and the slide gets the rest.
- * Written out per hero (Tailwind needs whole class names).
+ * The lengths are tied to the classes the layout uses (Tailwind needs whole class names, so they
+ * are written out): 32 = twice the 16 gap (`gap-4`) between the stacked banners, T = 3.25rem is
+ * the tab bar's `h-13` (HeroSlider), g = 1rem is hero A's `gap-4`, 1.25rem hero C's `gap-5`.
+ *   tabs   : -g - 32 + 2T = -16 - 32 + 104 =  +56 px = +3.5rem
+ *   single : -g - 32      = -16 - 32       =  -48 px = -3rem
+ *   heroC  : -g - 32      = -20 - 32       =  -52 px = -3.25rem
  */
 export const ARTWORK_ROW = {
-  /** Hero A with several slides: gap 16, tab bar 52 under the slide. */
-  tabs: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_+_56px)/4.2)]",
-  /** Hero A with one slide: gap 16, no tab bar. */
-  single: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_-_48px)/4.2)]",
-  /** Hero C: gap 20, no tab bar. */
-  heroC: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_-_52px)/4.2)]",
+  /** Hero A with several slides: gap 1rem, tab bar 3.25rem under the slide. */
+  tabs: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_+_3.5rem)/4.2)]",
+  /** Hero A with one slide: gap 1rem, no tab bar. */
+  single: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_-_3rem)/4.2)]",
+  /** Hero C: gap 1.25rem, no tab bar. */
+  heroC: "lg:grid lg:grid-cols-[minmax(0,1fr)_calc((100%_-_3.25rem)/4.2)]",
 } as const;
 
 /**
@@ -264,7 +275,7 @@ export function ArtworkLink({
     <a
       href={href}
       data-artwork
-      className={cx("relative block overflow-hidden", shape.ratio, focus)}
+      className={cx("relative block overflow-hidden", shape.ratio, focusInset)}
     >
       <picture>
         {phone ? (
@@ -283,6 +294,8 @@ export function HeroBanners({ banners, className }: { banners: HeroBanner[]; cla
     <ul className={cx("flex min-w-0 flex-col gap-4 max-lg:hidden", className)}>
       {banners.map((b, i) =>
         isArtwork(b) ? (
+          // No heading on purpose: the words are in the image, and the link's name is its alt
+          // (title and button), so a screen reader does not hear the banner twice.
           <li key={b.cta.href} className="min-w-0 overflow-hidden rounded-hero">
             <ArtworkLink
               href={b.cta.href}

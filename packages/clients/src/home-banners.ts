@@ -36,17 +36,49 @@ export const bannerImage = z
     "an uploaded image or a /brand/banners/<name>.webp path",
   );
 
+type Art = {
+  artwork?: boolean | undefined;
+  image?: string | undefined;
+  imageMobile?: string | undefined;
+  imageBn?: string | undefined;
+  imageMobileBn?: string | undefined;
+  enabled?: boolean | undefined;
+};
+type Rule<T> = [(b: T) => boolean, { message: string; path?: string[] }];
+
 /**
- * `artwork`: the image is a finished banner with its words drawn in (shown as it is: no shade, no
- * text on top, no price tile), so there must be an image. `imageBn` (and `imageMobileBn` on
+ * `artwork`: the image is a finished banner with its words drawn in (shown as it is: no shade,
+ * no text on top, no price tile), so there must be an image. `imageBn` (and `imageMobileBn` on
  * slides) are the Bangla versions for /bn; the English ones show when they are absent.
  */
-export const ARTWORK_NEEDS_IMAGE: [
-  (b: { artwork?: boolean | undefined; image?: string | undefined }) => boolean,
-  { message: string; path: string[] },
-] = [
-  (b: { artwork?: boolean | undefined; image?: string | undefined }) => !b.artwork || !!b.image,
+export const ARTWORK_NEEDS_IMAGE: Rule<Art> = [
+  (b) => !b.artwork || !!b.image,
   { message: "artwork needs an image", path: ["image"] },
+];
+/**
+ * A slide's phone shows `imageMobile` (16:9). Without it the phone would get the 2:1 file
+ * cropped, and the drawn text is cut off: artwork slides need their phone image.
+ */
+export const SLIDE_ARTWORK_NEEDS_PHONE: Rule<Art> = [
+  (b) => !b.artwork || !!b.imageMobile,
+  { message: "artwork needs a phone image", path: ["imageMobile"] },
+];
+/** A Bangla slide with a phone image needs its Bangla phone image: /bn never shows English art. */
+export const BN_SLIDE_NEEDS_PHONE_BN: Rule<Art> = [
+  (b) => !(b.imageBn && b.imageMobile) || !!b.imageMobileBn,
+  { message: "a Bangla image needs a Bangla phone image too", path: ["imageMobileBn"] },
+];
+/**
+ * The shown slides (or side banners) are all artwork or none: the layouts differ (artwork has no
+ * overlay text, and its row is sized by the images), so a mix looks broken. Entries switched off
+ * are not counted, so staff can keep a normal banner off while an artwork one runs.
+ */
+export const allOrNoneArtwork = (what: string): Rule<Art[]> => [
+  (list) => {
+    const shown = list.filter((b) => b.enabled !== false);
+    return shown.every((b) => b.artwork === true) || !shown.some((b) => b.artwork === true);
+  },
+  { message: `${what} must be all artwork or none (switch the others off)` },
 ];
 
 const iso = z.iso.datetime({ offset: true });
@@ -82,7 +114,9 @@ export const heroSlideSchema = window(
       imageMobileBn: bannerImage.optional(),
       ...schedule,
     })
-    .refine(...ARTWORK_NEEDS_IMAGE),
+    .refine(...ARTWORK_NEEDS_IMAGE)
+    .refine(...SLIDE_ARTWORK_NEEDS_PHONE)
+    .refine(...BN_SLIDE_NEEDS_PHONE_BN),
 );
 export const heroBannerSchema = window(
   z
@@ -119,8 +153,16 @@ export const SHOWN = { heroSlides: 4, heroBanners: 2, promoBanners: 3 } as const
 export const STORED_MAX = 8;
 
 export const homeBannersSchema = z.strictObject({
-  heroSlides: z.array(heroSlideSchema).max(STORED_MAX).optional(),
-  heroBanners: z.array(heroBannerSchema).max(STORED_MAX).optional(),
+  heroSlides: z
+    .array(heroSlideSchema)
+    .max(STORED_MAX)
+    .refine(...allOrNoneArtwork("The hero slides"))
+    .optional(),
+  heroBanners: z
+    .array(heroBannerSchema)
+    .max(STORED_MAX)
+    .refine(...allOrNoneArtwork("The side banners"))
+    .optional(),
   promoBanners: z.array(promoBannerSchema).max(STORED_MAX).optional(),
 });
 export type HomeBanners = z.output<typeof homeBannersSchema>;

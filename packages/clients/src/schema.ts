@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { ARTWORK_NEEDS_IMAGE } from "./home-banners.ts";
+import {
+  allOrNoneArtwork,
+  ARTWORK_NEEDS_IMAGE,
+  BN_SLIDE_NEEDS_PHONE_BN,
+  SLIDE_ARTWORK_NEEDS_PHONE,
+} from "./home-banners.ts";
 
 // Everything that differs per client installation. Business details under `seed` are
 // only the first values written into admin settings (#367); at runtime admin is the source.
@@ -125,9 +130,12 @@ export const clientSchema = z.strictObject({
               imageBn: bannerImage.optional(),
               imageMobileBn: bannerImage.optional(),
             })
-            .refine(...ARTWORK_NEEDS_IMAGE),
+            .refine(...ARTWORK_NEEDS_IMAGE)
+            .refine(...SLIDE_ARTWORK_NEEDS_PHONE)
+            .refine(...BN_SLIDE_NEEDS_PHONE_BN),
         )
         .max(4)
+        .refine(...allOrNoneArtwork("The hero slides"))
         .default([]),
       /**
        * The two side banners next to the slider (198:33), each with a category's product photo,
@@ -148,6 +156,7 @@ export const clientSchema = z.strictObject({
             .refine(...ARTWORK_NEEDS_IMAGE),
         )
         .max(2)
+        .refine(...allOrNoneArtwork("The side banners"))
         .default([]),
       /**
        * Optional mega menu promo tiles (F-07b 252:44870): one per top-level category handle,
