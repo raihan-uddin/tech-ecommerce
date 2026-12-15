@@ -8,10 +8,10 @@ import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 /**
  * "Offers page" for a coupon code (issue 243): whether the shop's /offers page lists this code
- * with a Copy button. On by default for a live code without conditions; switching it off saves
- * `hide_from_offers: true` in the promotion's metadata (Medusa's own form has no metadata
- * field), so a private code stays private. Saved through Medusa's promotion API like every
- * promotion change.
+ * with a Copy button. Opt-in: off for every code until staff switch it on, which saves
+ * `show_on_offers: true` in the promotion's metadata (Medusa's own form has no metadata field).
+ * So a private code (one customer, staff, a partner) never goes public by accident. Saved
+ * through Medusa's promotion API like every promotion change.
  */
 const PromotionOffersPageWidget = ({ data: promotion }: DetailWidgetProps<AdminPromotion>) => {
   const { t } = useLang();
@@ -26,11 +26,11 @@ const PromotionOffersPageWidget = ({ data: promotion }: DetailWidgetProps<AdminP
       ),
   });
   const metadata = q.data?.promotion.metadata ?? {};
-  const shown = metadata.hide_from_offers !== true;
+  const shown = metadata.show_on_offers === true;
   const save = useMutation({
     mutationFn: (show: boolean) =>
       apiPost(`/admin/promotions/${promotion.id}`, {
-        metadata: { ...metadata, hide_from_offers: !show },
+        metadata: { ...metadata, show_on_offers: show },
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: key });
@@ -53,12 +53,15 @@ const PromotionOffersPageWidget = ({ data: promotion }: DetailWidgetProps<AdminP
               onCheckedChange={(v) => save.mutate(v)}
             />
             <Label htmlFor="promotion_offers_page">
-              {t({ en: "Show this code on /offers", bn: "এই কোডটি /offers-এ দেখান" })}
+              {t({
+                en: "Publish this code on the Offers & Deals page",
+                bn: "এই কোডটি অফার ও ডিল পেজে প্রকাশ করুন",
+              })}
             </Label>
           </div>
           <Help
-            en="While the promotion is active and inside its campaign dates, the code is listed on the shop's Offers & Deals page with a Copy button, its discount and its minimum order. Switch this off for a private code. Codes limited to customer groups or other conditions are never listed."
-            bn="প্রমোশন চালু ও ক্যাম্পেইনের তারিখের মধ্যে থাকলে কোডটি শপের অফার ও ডিল পেজে কপি বাটন, ছাড় ও সর্বনিম্ন অর্ডারসহ দেখায়। গোপন কোডের জন্য এটি বন্ধ করুন। কাস্টমার গ্রুপ বা অন্য শর্তযুক্ত কোড কখনো দেখানো হয় না।"
+            en="Off by default: a code stays private until you switch this on. When it is on and the promotion is active and inside its campaign dates, the shop's Offers & Deals page (/offers) lists the code with a Copy button, its discount and its minimum order. Only publish codes meant for every shopper. Codes limited to customer groups or other conditions are never listed, even when switched on."
+            bn="শুরুতে বন্ধ থাকে: এটি চালু না করা পর্যন্ত কোডটি গোপন থাকে। চালু থাকলে এবং প্রমোশন সক্রিয় ও ক্যাম্পেইনের তারিখের মধ্যে থাকলে শপের অফার ও ডিল পেজে (/offers) কোডটি কপি বাটন, ছাড় ও সর্বনিম্ন অর্ডারসহ দেখায়। কেবল সব ক্রেতার জন্য দেওয়া কোডই প্রকাশ করুন। কাস্টমার গ্রুপ বা অন্য শর্তযুক্ত কোড চালু করলেও দেখানো হয় না।"
           />
         </div>
       )}

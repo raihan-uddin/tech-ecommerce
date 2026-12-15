@@ -1,4 +1,5 @@
-import { publicCoupon, type PromotionRow } from "../public-coupons";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { listPublicCoupons, publicCoupon, type PromotionRow } from "../public-coupons";
 
 const NOW = new Date("2027-01-25T06:00:00Z");
 const promo = (over: Partial<PromotionRow> = {}): PromotionRow => ({
@@ -6,7 +7,7 @@ const promo = (over: Partial<PromotionRow> = {}): PromotionRow => ({
   code: "EID500",
   status: "active",
   is_automatic: false,
-  metadata: null,
+  metadata: { show_on_offers: true },
   campaign: { starts_at: "2027-01-20T00:00:00+06:00", ends_at: "2027-02-05T00:00:00+06:00" },
   application_method: { type: "fixed", value: 500, target_type: "order", currency_code: "bdt" },
   rules: [],
@@ -55,7 +56,11 @@ describe("public coupons on the offers hub (issue 243)", () => {
       { status: "draft" },
       { status: "inactive" },
       { is_automatic: true },
-      { metadata: { hide_from_offers: true } },
+      // Not published by staff: an active code without the flag (the default) stays private.
+      { metadata: null },
+      { metadata: {} },
+      { metadata: { show_on_offers: false } },
+      { metadata: { show_on_offers: "true" } },
       { campaign: { starts_at: "2027-02-01T00:00:00Z" } },
       { campaign: { ends_at: "2027-01-01T00:00:00Z" } },
       { campaign: { budget: { limit: 100, used: 100 } } },
@@ -72,7 +77,26 @@ describe("public coupons on the offers hub (issue 243)", () => {
     for (const over of hidden)
       expect([over, publicCoupon(promo(over), NOW, "bdt")]).toEqual([over, null]);
     expect(
-      publicCoupon(promo({ metadata: { hide_from_offers: false } }), NOW, "bdt"),
+      publicCoupon(promo({ metadata: { show_on_offers: true, note: "x" } }), NOW, "bdt"),
     ).not.toBeNull();
+  });
+});
+
+describe("GET /store/offers/coupons list (issue 243)", () => {
+  it("returns only codes staff published, with only the card's fields", async () => {
+    const rows = [
+      promo({ code: "PUBLIC", metadata: { show_on_offers: true } }),
+      // Active, in date, a code, no conditions, but never published: not returned.
+      promo({ code: "STAFFONLY", metadata: null }),
+      promo({ code: "PARTNER", metadata: { partner: "x" } }),
+    ];
+    const scope = {
+      resolve: () => ({ graph: async () => ({ data: rows }) }),
+    } as unknown as MedusaContainer;
+    const list = await listPublicCoupons(scope, "bdt", NOW);
+    expect(list.map((c) => c.code)).toEqual(["PUBLIC"]);
+    expect(Object.keys(list[0]!).sort()).toEqual(
+      ["code", "ends_at", "minimum", "selected_products", "type", "value"].sort(),
+    );
   });
 });

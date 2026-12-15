@@ -4,8 +4,9 @@ import { couponBlock, MIN_SPEND_ATTRIBUTE, minimumSpend } from "./coupon";
 
 /**
  * The coupon codes the offers hub may show (issue 243): real Medusa promotions with a code that
- * a shopper can use now. Staff keep a code private with the promotion's metadata
- * `hide_from_offers: true`. Codes with any condition other than the minimum order (a customer
+ * a shopper can use now, and only those staff published on purpose: the promotion's metadata
+ * `show_on_offers: true` (admin: the "Offers page" switch on the promotion). Off by default, so
+ * a private code (one customer, staff, a partner) never goes public by accident. Codes with any condition other than the minimum order (a customer
  * group, a currency …) are private by nature and never listed. Only the fields the coupon card
  * needs leave the backend.
  */
@@ -48,7 +49,7 @@ export type PromotionRow = {
 /** The card for `p`, or null when it must not be shown (rules in the file comment). */
 export function publicCoupon(p: PromotionRow, now: Date, currency: string): PublicCoupon | null {
   if (!p.code || couponBlock(p, now) !== null) return null;
-  if (p.metadata?.hide_from_offers === true) return null;
+  if (p.metadata?.show_on_offers !== true) return null;
   // Any condition but the minimum order limits who can use it: not a public code.
   if ((p.rules ?? []).some((r) => r.attribute !== MIN_SPEND_ATTRIBUTE)) return null;
   const budget = p.campaign?.budget;
