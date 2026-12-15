@@ -129,6 +129,7 @@ export function HeroSlider({
   const start = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   function onDown(e: PointerEvent) {
+    swiped.current = false;
     if (e.pointerType !== "mouse") start.current = { x: e.clientX, y: e.clientY };
   }
   function onUp(e: PointerEvent) {
@@ -138,6 +139,10 @@ export function HeroSlider({
     const dx = e.clientX - s.x;
     if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > Math.abs(e.clientY - s.y)) {
       swiped.current = true;
+      // A swipe is not always followed by a click: clear the flag so the next real tap works.
+      window.setTimeout(() => {
+        swiped.current = false;
+      }, 300);
       pick(active + (dx < 0 ? 1 : -1));
     }
   }
