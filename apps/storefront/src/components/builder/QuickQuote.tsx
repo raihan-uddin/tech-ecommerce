@@ -14,6 +14,7 @@ import {
   MAX_CAMERAS,
   PLACE_RANGE,
   PLACES,
+  RECORDER_CHANNELS,
   SPOTS,
   spotCounts,
   type Budget,
@@ -50,12 +51,33 @@ export function QuickQuote({
   const [spots, setSpots] = useState<readonly Spot[]>(DEFAULT_SPOTS);
   const [extra, setExtra] = useState({ indoor: 0, outdoor: 0 });
   const [budget, setBudget] = useState<Budget>(null);
+  // Q3 wishes (P-00): the engine meets them from the products' own data, or says it could not.
+  const [wish, setWish] = useState<{
+    colour_at_night: boolean;
+    audio: boolean;
+    has_recorder: boolean;
+    recorder_channels: number | null;
+  }>({ colour_at_night: false, audio: false, has_recorder: false, recorder_channels: null });
   const [result, setResult] = useState<BuildResult | null>(initial);
   const [failed, setFailed] = useState(initial === null);
   const [busy, setBusy] = useState(false);
   const first = useRef(true);
   const counts = spotCounts(spots, extra);
   const tooMany = counts.total > MAX_CAMERAS;
+  const request = {
+    place,
+    indoor: counts.indoor,
+    outdoor: counts.outdoor,
+    ...(wish.colour_at_night ? { colour_at_night: true } : {}),
+    ...(wish.audio ? { audio: true } : {}),
+    ...(wish.has_recorder
+      ? {
+          has_recorder: true,
+          ...(wish.recorder_channels ? { recorder_channels: wish.recorder_channels } : {}),
+        }
+      : {}),
+  };
+  const requestKey = JSON.stringify(request);
 
   useEffect(() => {
     // The default answers were priced on the server.
@@ -67,11 +89,9 @@ export function QuickQuote({
     setBusy(true);
     let live = true;
     const timer = window.setTimeout(async () => {
-      const got = await quickQuotePackage({
-        place,
-        indoor: counts.indoor,
-        outdoor: counts.outdoor,
-      }).catch(() => ({ error: "unavailable" as const }));
+      const got = await quickQuotePackage(JSON.parse(requestKey)).catch(() => ({
+        error: "unavailable" as const,
+      }));
       if (!live) return;
       setBusy(false);
       if ("result" in got) {
@@ -83,12 +103,23 @@ export function QuickQuote({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [place, counts.indoor, counts.outdoor, counts.total, tooMany]);
+  }, [requestKey, counts.total, tooMany]);
 
   const toggle = (spot: Spot) =>
     setSpots((s) => (s.includes(spot) ? s.filter((x) => x !== spot) : [...s, spot]));
   const fullBuilder = `${builderHref}?p=${encodeState({
-    answers: { place, cameras: { indoor: counts.indoor, outdoor: counts.outdoor } },
+    answers: {
+      place,
+      cameras: { indoor: counts.indoor, outdoor: counts.outdoor },
+      ...(wish.colour_at_night ? { colour_at_night: true } : {}),
+      ...(wish.audio ? { audio: true } : {}),
+      ...(wish.has_recorder
+        ? {
+            has_recorder: true,
+            ...(wish.recorder_channels ? { recorder_channels: wish.recorder_channels } : {}),
+          }
+        : {}),
+    },
     picks: {},
     step: 2,
   })}`;
@@ -208,6 +239,40 @@ export function QuickQuote({
           <p aria-hidden className="text-h3 text-fg-primary">
             3. {t("q3")}
           </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t("wishes")}>
+            {(["colour_at_night", "audio", "has_recorder"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={wish[k]}
+                onClick={() => setWish((w) => ({ ...w, [k]: !w[k] }))}
+                className={chip(wish[k])}
+              >
+                {wish[k] ? <IconCheck size={16} /> : null}
+                {t(`wish_${k}`)}
+              </button>
+            ))}
+          </div>
+          {wish.has_recorder ? (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label={t("ownChannels")}
+            >
+              <span className="text-body text-fg-primary">{t("ownChannels")}:</span>
+              {[...RECORDER_CHANNELS, null].map((ch) => (
+                <button
+                  key={String(ch)}
+                  type="button"
+                  aria-pressed={wish.recorder_channels === ch}
+                  onClick={() => setWish((w) => ({ ...w, recorder_channels: ch }))}
+                  className={chip(wish.recorder_channels === ch)}
+                >
+                  {ch === null ? t("notSure") : t("channelsChip", { n: formatNumber(ch) })}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("budget")}>
             <span className="text-body font-semibold text-fg-primary">{t("budget")}:</span>
             {BUDGETS.map((b) => (
@@ -286,7 +351,7 @@ export function QuickQuote({
             <AddPackage
               source={{
                 kind: "quick",
-                req: { place, indoor: counts.indoor, outdoor: counts.outdoor },
+                req: request,
               }}
               disabled={busy || result.status !== "ok"}
             />

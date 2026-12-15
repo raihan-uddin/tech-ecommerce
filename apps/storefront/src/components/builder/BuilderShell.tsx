@@ -1,6 +1,6 @@
 "use client";
 
-import type { BuildResult, LineRole, Place, SystemType } from "@technova/clients/builder";
+import type { BuildResult, Picks, Place, SystemType } from "@technova/clients/builder";
 import { Button, cx, formatNumber, formatPrice, Modal, useOptionalToast } from "@technova/ui";
 import {
   IconCheck,
@@ -28,6 +28,14 @@ import {
   type BuilderState,
 } from "../../lib/builder/state.ts";
 import { AddPackage } from "./AddPackage.tsx";
+import {
+  AccessoriesStep,
+  PrioritiesField,
+  RecorderStep,
+  ReviewStep,
+  StorageStep,
+  WishesField,
+} from "./BuilderSteps.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
 
 const STORAGE_KEY = "tn_builder_cctv";
@@ -36,13 +44,6 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const card =
   "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
-
-/** The engine's lines a read-only step shows (until that step gets its own choices). */
-const STEP_ROLES: Partial<Record<(typeof STEPS)[number], readonly LineRole[]>> = {
-  recorder: ["recorder"],
-  storage: ["disk"],
-  accessories: ["poe_switch", "balun", "power_adapter", "cable", "conduit"],
-};
 
 function saveLocal(state: BuilderState) {
   try {
@@ -140,6 +141,13 @@ export function BuilderShell({
   const go = (n: number) => setState((s) => ({ ...s, step: n }));
   const setAnswers = (next: Partial<BuilderState["answers"]>) =>
     setState((s) => ({ ...s, answers: { ...s.answers, ...next } }));
+  const setPick = <K extends keyof Picks>(role: K, value: Picks[K] | undefined) =>
+    setState((s) => {
+      const picks = { ...s.picks };
+      if (value === undefined) delete picks[role];
+      else picks[role] = value;
+      return { ...s, picks };
+    });
   const setCount = (where: "indoor" | "outdoor", by: number) =>
     setState((s) => {
       const value = Math.max(0, s.answers.cameras[where] + by);
@@ -154,6 +162,7 @@ export function BuilderShell({
         answers: { ...s.answers, cameras: { ...s.answers.cameras, [where]: value } },
       };
     });
+  const stepProps = { state, result, setAnswers, setPick };
   const context = t("contextLine", {
     place: t(`place_${answers.place}`),
     count: cameras,
@@ -178,16 +187,28 @@ export function BuilderShell({
           ].join("\n"),
         )}`
       : null;
+  // The shop's site survey (admin: off | free | paid): no button at all when off.
+  const surveyLabel =
+    result?.survey.mode === "free"
+      ? t("surveyFree")
+      : result?.survey.mode === "paid" && result.survey.fee !== null
+        ? t("surveyPaid", { fee: formatPrice(result.survey.fee) })
+        : null;
+  const textLink = cx(
+    "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
+    focus,
+  );
   const incomplete = (
-    <a
-      href={contact}
-      className={cx(
-        "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
-        focus,
-      )}
-    >
-      {result?.actions.includes("request_product") ? t("requestProduct") : t("askEngineer")}
-    </a>
+    <>
+      <a href={contact} className={textLink}>
+        {result?.actions.includes("request_product") ? t("requestProduct") : t("askEngineer")}
+      </a>
+      {surveyLabel && result?.actions.includes("site_survey") ? (
+        <a href={contact} className={textLink}>
+          {surveyLabel}
+        </a>
+      ) : null}
+    </>
   );
   const summary = (id: string) =>
     result && !failed ? (
@@ -224,9 +245,6 @@ export function BuilderShell({
     ) : (
       <p className="text-body text-fg-secondary">{busy ? t("updating") : t("unavailable")}</p>
     );
-
-  const lines = (roles: readonly LineRole[]) =>
-    (result?.lines ?? []).filter((l) => roles.includes(l.role));
 
   return (
     <div className="flex flex-col gap-5 pb-24 lg:pb-0">
@@ -369,6 +387,7 @@ export function BuilderShell({
                   </div>
                 ))}
               </div>
+              <WishesField state={state} setAnswers={setAnswers} />
             </fieldset>
           ) : step === "system" ? (
             <fieldset className={card}>
@@ -406,33 +425,55 @@ export function BuilderShell({
                   },
                 )}
               </div>
+              <PrioritiesField state={state} setAnswers={setAnswers} />
             </fieldset>
           ) : step === "review" ? (
-            <div className={card}>{summary("review")}</div>
-          ) : (
-            <section className={card} aria-labelledby="chosen-title">
-              <h2 id="chosen-title" className="text-h3 text-fg-primary">
-                {t("chosenTitle")}
-              </h2>
-              <p className="text-caption text-fg-secondary">{t("chosenText")}</p>
-              {lines(STEP_ROLES[step] ?? []).length ? (
-                <ul className="flex flex-col gap-2" data-testid="step-lines">
-                  {lines(STEP_ROLES[step] ?? []).map((l) => (
-                    <li
-                      key={`${l.role}-${l.variant_id}`}
-                      className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
-                    >
-                      <span lang="en">
-                        {formatNumber(l.quantity)} × {l.title}
-                      </span>
-                      <span className="font-semibold tabular-nums">{formatPrice(l.total)}</span>
-                    </li>
-                  ))}
-                </ul>
+            <div className={card}>
+              {result && !failed ? (
+                <ReviewStep
+                  result={result}
+                  go={go}
+                  actions={
+                    <>
+                      <AddPackage
+                        source={{
+                          kind: "full",
+                          state: { answers: state.answers, picks: state.picks },
+                        }}
+                        disabled={busy || result.status !== "ok"}
+                        label={t("addAll")}
+                      />
+                      {surveyLabel ? (
+                        <a
+                          href={contact}
+                          data-testid="survey-button"
+                          className={cx(
+                            "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
+                            focus,
+                          )}
+                        >
+                          {surveyLabel}
+                        </a>
+                      ) : null}
+                    </>
+                  }
+                />
               ) : (
-                <p className="text-body text-fg-secondary">{t("nothingNeeded")}</p>
+                <p className="text-body text-fg-secondary">
+                  {busy ? t("updating") : t("unavailable")}
+                </p>
               )}
-            </section>
+            </div>
+          ) : (
+            <div className={card}>
+              {step === "recorder" ? (
+                <RecorderStep {...stepProps} />
+              ) : step === "storage" ? (
+                <StorageStep {...stepProps} />
+              ) : (
+                <AccessoriesStep {...stepProps} />
+              )}
+            </div>
           )}
 
           <div className="flex items-center justify-between gap-3">

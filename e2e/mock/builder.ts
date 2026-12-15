@@ -7,11 +7,22 @@
 // - place "other": `incomplete` (no camera in stock), with Request product / Ask an engineer.
 // - `seen_prices` that differ from today's give a `price_changed` warning.
 // - Always a `margin` warning, which the storefront must never show.
+// - Disk: prod_10 (1 TB) by default or prod_11 (2 TB); IP systems (the default) add a PoE switch
+//   (prod_14) unless the pick is `null`. Options (GET …/options/:step): the 8-port recorder is
+//   disabled for more than 8 cameras, prod_32 (out of stock) is always listed disabled.
+// - Installation `self` gives no installation line; outside Dhaka is quoted separately.
 // Off (404) unless the published theme has `flags.package_builder: true`, like the backend.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { products } from "./fixtures.ts";
 
 const msg = (en: string, bn = "") => ({ en, bn });
+
+/**
+ * Test hook: the shop's site survey (admin, off | free | paid). POST /__mock/builder-survey with
+ * `{ mode, fee? }`; an empty body goes back to free.
+ */
+const SURVEY_FREE = { mode: "free", fee: null as number | null };
+let surveyNow = SURVEY_FREE;
 
 function part(i: number) {
   const p = products[i]!;
@@ -28,6 +39,13 @@ const CAM_IN = 2;
 const CAM_OUT = 3;
 const NVR_8 = 31;
 const NVR_16 = 30;
+const NVR_OUT = 32;
+/** A call-for-price recorder (options only). */
+const NVR_ON_REQUEST = 35;
+const DISK_1 = 10;
+const DISK_2 = 11;
+const POE = 14;
+const DISK_TB: Record<number, number> = { [DISK_1]: 1, [DISK_2]: 2 };
 /** Out of stock in the cart mock (prod_0). */
 const SOLD_OUT = 0;
 const INSTALL_BAND = 2500;
@@ -36,13 +54,31 @@ interface Answers {
   place?: string;
   cameras?: { indoor?: number; outdoor?: number };
   system?: string;
+  recording?: string;
+  target_days?: number;
+  installation?: { choice?: string; outside_dhaka?: boolean };
+  has_recorder?: boolean;
+  recorder_channels?: number;
+  colour_at_night?: boolean;
+  audio?: boolean;
+  priorities?: string[];
+}
+interface Picks {
+  recorder?: { variant_id?: string };
+  disk?: { variant_id?: string };
+  poe_switch?: { variant_id?: string } | null;
 }
 
-function build(
-  answers: Answers,
-  picks: { recorder?: { variant_id?: string } } = {},
-  seen: Record<string, number> = {},
-) {
+const fixtureOf = (variantId: string | undefined, among: number[]) =>
+  among.find((i) => part(i).id === variantId);
+
+/** Estimated days of a disk for these cameras (mock: 7 days per TB for 4 cameras, motion ×3). */
+function diskDays(i: number, cameras: number, recording: string | undefined) {
+  const days = Math.max(1, Math.round((DISK_TB[i]! * 7 * 4) / Math.max(1, cameras)));
+  return recording === "motion" ? days * 3 : days;
+}
+
+function build(answers: Answers, picks: Picks = {}, seen: Record<string, number> = {}) {
   const indoor = Math.max(0, Number(answers.cameras?.indoor ?? 0));
   const outdoor = Math.max(0, Number(answers.cameras?.outdoor ?? 0));
   const total = indoor + outdoor;
@@ -86,8 +122,29 @@ function build(
       : total > 8
         ? NVR_16
         : NVR_8;
-  if (!incomplete) line("recorder", recorder, 1, !picks.recorder);
-  if (!incomplete && recorder === NVR_8 && total > 8) {
+  const own = answers.has_recorder === true;
+  if (!incomplete && !own) line("recorder", recorder, 1, !picks.recorder);
+  const disk = fixtureOf(picks.disk?.variant_id, [DISK_1, DISK_2]) ?? DISK_1;
+  if (!incomplete && !own) line("disk", disk, 1, !picks.disk);
+  const system = answers.system ?? "ip";
+  if (!incomplete && system !== "analog" && picks.poe_switch !== null) {
+    line("poe_switch", POE, 1, !picks.poe_switch);
+  }
+  const self = answers.installation?.choice === "self";
+  const targetDays = answers.target_days ?? 30;
+  // Wishes no fixture camera can answer (none has night colour data): a `preference` warning.
+  if (answers.colour_at_night) {
+    checks.push({
+      id: "preference",
+      level: "warn",
+      message: msg(
+        "No camera in stock says it shows colour at night, so we could not pick one for it.",
+        "স্টকে রাতে রঙিন ছবির তথ্যসহ কোনো ক্যামেরা নেই, তাই এ জন্য বেছে দেওয়া যায়নি।",
+      ),
+    });
+  }
+  // An own recorder (no recorder line) is not checked here.
+  if (!own && !incomplete && recorder === NVR_8 && total > 8) {
     checks.push({
       id: "recorder_channels",
       level: "block",
@@ -103,7 +160,7 @@ function build(
         label: msg("Switch to the 16-port recorder", "16 পোর্টের রেকর্ডারে বদলান"),
       },
     });
-  } else if (!incomplete) {
+  } else if (!own && !incomplete) {
     checks.push({
       id: "recorder_channels",
       level: "ok",
@@ -127,7 +184,13 @@ function build(
   return {
     builder: "cctv",
     status: incomplete ? "incomplete" : blocked ? "blocked" : "ok",
-    answers: { ...answers, system: answers.system ?? "ip" },
+    answers: {
+      ...answers,
+      system,
+      recording: answers.recording ?? "continuous",
+      target_days: targetDays,
+      installation: { choice: self ? "self" : "install", ...answers.installation },
+    },
     lines,
     checks,
     swaps:
@@ -144,22 +207,53 @@ function build(
               ),
             },
           ],
-    storage: incomplete
-      ? null
-      : { days_continuous: 14, days_motion: 30, disk_tb: 2, assumed_bitrate_kbps: 2048 },
+    storage:
+      incomplete || own
+        ? null
+        : {
+            estimate: true,
+            gb_per_day: 40,
+            disk_tb: DISK_TB[disk],
+            days_continuous: diskDays(disk, total, "continuous"),
+            days_motion: diskDays(disk, total, "motion"),
+            target_days: targetDays,
+            disks: [DISK_1, DISK_2].map((i) => {
+              const days = diskDays(i, total, answers.recording);
+              return {
+                variant_id: part(i).id,
+                title: `${DISK_TB[i]} TB Surveillance Hard Disk`,
+                storage_tb: DISK_TB[i],
+                price: part(i).price,
+                days,
+                label:
+                  days < targetDays ? "too_small" : i === DISK_2 ? "recommended" : "just_enough",
+              };
+            }),
+          },
     installation: {
-      mode: incomplete ? "survey" : "band",
-      amount: incomplete ? null : INSTALL_BAND,
+      mode: incomplete ? "survey" : self ? "self" : "band",
+      amount: incomplete || self ? null : INSTALL_BAND,
       extras: [],
-      quoted_separately: [],
+      quoted_separately:
+        !self && answers.installation?.outside_dhaka
+          ? [
+              msg(
+                "Travel outside Dhaka is quoted separately.",
+                "ঢাকার বাইরে যাতায়াত খরচ আলাদা জানানো হবে।",
+              ),
+            ]
+          : [],
     },
     totals: {
       currency: "BDT",
       items,
-      installation: incomplete ? 0 : INSTALL_BAND,
-      total: items + (incomplete ? 0 : INSTALL_BAND),
+      installation: incomplete || self ? null : INSTALL_BAND,
+      total: items + (incomplete || self ? 0 : INSTALL_BAND),
     },
-    actions: incomplete ? ["request_product", "ask_engineer"] : [],
+    actions: incomplete
+      ? ["request_product", "ask_engineer", ...(surveyNow.mode === "off" ? [] : ["site_survey"])]
+      : [],
+    survey: surveyNow,
     quote: {
       priced_at: new Date().toISOString(),
       note: msg(
@@ -170,6 +264,70 @@ function build(
   };
 }
 
+/** GET …/options/:step: choosable products with the change to the total. */
+function options(step: string, answers: Answers, picks: Picks) {
+  const pkg = build(answers, picks);
+  const total = Number(answers.cameras?.indoor ?? 0) + Number(answers.cameras?.outdoor ?? 0);
+  const role = step === "disk" ? "disk" : step;
+  const now = pkg.lines.find((l) => l.role === role) as { unit_price: number } | undefined;
+  const card = (
+    i: number,
+    extra: {
+      disabled?: boolean;
+      reason?: [string, string];
+      attrs: object;
+      /** Call for price: the engine sends price 0 with this reason. */
+      onRequest?: boolean;
+    },
+  ) => {
+    const p = part(i);
+    const fixture = products[i]!;
+    const out = (fixture as { stock_state?: string }).stock_state === "out" || i === NVR_OUT;
+    return {
+      product_id: fixture.id,
+      variant_id: p.id,
+      title: step === "disk" ? `${DISK_TB[i]} TB Surveillance Hard Disk` : p.title,
+      path: p.path,
+      thumbnail: null,
+      price: extra.onRequest ? 0 : p.price,
+      stock: out ? "out" : "in",
+      disabled: out || !!extra.disabled || !!extra.onRequest,
+      ...(extra.onRequest
+        ? { disabled_reason: msg("Price on request", "দাম জানতে যোগাযোগ করুন") }
+        : out
+          ? { disabled_reason: msg("Out of stock", "স্টকে নেই") }
+          : extra.reason
+            ? { disabled_reason: msg(...extra.reason) }
+            : {}),
+      attributes: extra.attrs,
+      price_difference: (extra.onRequest ? 0 : p.price) - (now?.unit_price ?? 0),
+    };
+  };
+  if (step === "recorder") {
+    return [
+      card(NVR_8, {
+        disabled: total > 8,
+        ...(total > 8
+          ? {
+              reason: [
+                `8 channels: you have ${total} cameras`,
+                `8 চ্যানেল: আপনার ${total}টি ক্যামেরা`,
+              ] as [string, string],
+            }
+          : {}),
+        attrs: { channels: 8, signal: "ip" },
+      }),
+      card(NVR_16, { attrs: { channels: 16, signal: "ip" } }),
+      card(NVR_OUT, { attrs: { channels: 16, signal: "ip" } }),
+      card(NVR_ON_REQUEST, { attrs: { channels: 32, signal: "ip" }, onRequest: true }),
+    ];
+  }
+  if (step === "disk")
+    return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
+  if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
+  return [];
+}
+
 /** The builder routes; true when it answered. `on`: the published theme's switch. */
 export function handleBuilder(
   req: IncomingMessage,
@@ -178,9 +336,32 @@ export function handleBuilder(
   on: boolean,
   json: (res: ServerResponse, status: number, body: unknown) => void,
 ): boolean {
+  if (url.pathname === "/__mock/builder-survey" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { mode?: string; fee?: number }) : null;
+      surveyNow = body?.mode
+        ? { mode: body.mode, fee: body.mode === "paid" ? (body.fee ?? null) : null }
+        : SURVEY_FREE;
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
   if (!url.pathname.startsWith("/store/builder/")) return false;
   if (!on) {
     json(res, 404, { type: "not_found", message: "not found" });
+    return true;
+  }
+  const step = /^\/store\/builder\/cctv\/options\/([a-z_]+)$/.exec(url.pathname)?.[1];
+  if (req.method === "GET" && step) {
+    if (!["cameras", "recorder", "disk", "poe_switch"].includes(step)) {
+      json(res, 404, { type: "not_found", message: `Unknown step: ${step}` });
+      return true;
+    }
+    const answers = JSON.parse(url.searchParams.get("answers") ?? "{}") as Answers;
+    const picks = JSON.parse(url.searchParams.get("picks") ?? "{}") as Picks;
+    json(res, 200, { step, options: options(step, answers, picks) });
     return true;
   }
   if (req.method !== "POST") {
@@ -199,13 +380,32 @@ export function handleBuilder(
       );
     }
     if (url.pathname === "/store/builder/cctv/quick-quote") {
+      // The exact split wins over the old count + mount form.
+      const split = body.indoor !== undefined || body.outdoor !== undefined;
       const n = Number(body.cameras);
       const mount = body.mount;
-      const indoor = mount === "outdoor" ? 0 : mount === "indoor" ? n : Math.ceil(n / 2);
+      const indoor = split
+        ? Number(body.indoor ?? 0)
+        : mount === "outdoor"
+          ? 0
+          : mount === "indoor"
+            ? n
+            : Math.ceil(n / 2);
+      const outdoor = split ? Number(body.outdoor ?? 0) : n - indoor;
+      const { place, has_recorder, recorder_channels, colour_at_night, audio, priorities } =
+        body as Answers;
       return json(
         res,
         200,
-        build({ place: String(body.place), cameras: { indoor, outdoor: n - indoor } }),
+        build({
+          place: String(place),
+          cameras: { indoor, outdoor },
+          has_recorder,
+          recorder_channels,
+          colour_at_night,
+          audio,
+          priorities,
+        }),
       );
     }
     json(res, 404, { type: "not_found", message: "not found" });

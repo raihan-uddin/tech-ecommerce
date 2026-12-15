@@ -9,9 +9,17 @@ import {
   DEFAULT_STATE,
   encodeState,
   parseState,
+  priceDifference,
   seenPrices,
   spotCounts,
+  togglePriority,
 } from "../src/lib/builder/state.ts";
+import {
+  packageHref,
+  placeTileTarget,
+  readyPackage,
+  surveyOffered,
+} from "../src/lib/builder/packages.ts";
 import { builderUrls } from "../src/lib/sitemap.ts";
 
 const msg = (en: string) => ({ en, bn: "" });
@@ -111,5 +119,144 @@ describe("builderUrls (sitemap)", () => {
       "https://shop.test/package-builder",
       "https://shop.test/bn/package-builder",
     ]);
+  });
+});
+
+describe("builder steps 4-7 and ready-made packages", () => {
+  it("keeps recording, days, cable and installation answers; drops odd ones", () => {
+    const ok = parseState({
+      answers: {
+        place: "office",
+        cameras: { indoor: 4, outdoor: 4 },
+        recording: "motion",
+        target_days: 60,
+        analog_cable: "coax",
+        installation: {
+          choice: "install",
+          outside_dhaka: true,
+          cameras_above_15ft: 2,
+          conduit_m: 40,
+        },
+      },
+    });
+    expect(ok.answers).toMatchObject({
+      recording: "motion",
+      target_days: 60,
+      analog_cable: "coax",
+      installation: {
+        choice: "install",
+        outside_dhaka: true,
+        cameras_above_15ft: 2,
+        conduit_m: 40,
+      },
+    });
+    const odd = parseState({
+      answers: {
+        place: "home",
+        cameras: { indoor: 1, outdoor: 1 },
+        target_days: 7,
+        analog_cable: "fibre",
+        installation: { choice: "drone", conduit_m: 99999 },
+      },
+    });
+    expect(odd.answers).toEqual({ place: "home", cameras: { indoor: 1, outdoor: 1 } });
+    expect(
+      parseState({
+        answers: {
+          place: "home",
+          cameras: { indoor: 1, outdoor: 1 },
+          installation: { choice: "self", cameras_above_15ft: -1, conduit_m: 2.5 },
+        },
+      }).answers.installation,
+    ).toEqual({ choice: "self" });
+  });
+
+  it("shows the API's price difference with its sign", () => {
+    expect(priceDifference(0, "Same price")).toBe("Same price");
+    expect(priceDifference(1200, "")).toMatch(/^\+৳\s?1,200$/);
+    expect(priceDifference(-300, "")).toMatch(/^−৳\s?300$/);
+  });
+
+  it("knows its presets and the hub card of each", () => {
+    expect(readyPackage("shop")?.answers.cameras).toEqual({ indoor: 3, outdoor: 1 });
+    expect(readyPackage("factory")).toBeNull();
+    expect(readyPackage("../x")).toBeNull();
+    expect(packageHref("office")).toBe("/package-builder#package-office");
+  });
+
+  it("home place tiles open their package only while the builder is on", () => {
+    expect(placeTileTarget({ package: "home" }, "/cctv-camera", true)).toBe(
+      "/package-builder#package-home",
+    );
+    expect(placeTileTarget({ package: "home" }, "/cctv-camera", false)).toBe("/cctv-camera");
+    expect(placeTileTarget({}, "/cctv-camera", true)).toBe("/cctv-camera");
+    expect(placeTileTarget({ package: "shop" }, null, false)).toBeNull();
+    expect(placeTileTarget({ package: "shop" }, null, true)).toBe("/package-builder#package-shop");
+  });
+});
+
+describe("contract wishes (P-00 Q3, P-02 What matters most)", () => {
+  it("keeps own recorder, wishes and ordered priorities; drops odd ones", () => {
+    const base = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    expect(
+      parseState({
+        answers: {
+          ...base,
+          has_recorder: true,
+          recorder_channels: 8,
+          colour_at_night: true,
+          audio: true,
+          priorities: ["quality", "budget", "quality", "speed"],
+        },
+      }).answers,
+    ).toEqual({
+      ...base,
+      has_recorder: true,
+      recorder_channels: 8,
+      colour_at_night: true,
+      audio: true,
+      priorities: ["quality", "budget"],
+    });
+    expect(
+      parseState({
+        answers: {
+          ...base,
+          has_recorder: "yes",
+          recorder_channels: 8,
+          audio: 1,
+          priorities: "budget",
+        },
+      }).answers,
+    ).toEqual(base);
+    // Channels only count with an own recorder, and only real sizes.
+    expect(
+      parseState({ answers: { ...base, has_recorder: true, recorder_channels: 7 } }).answers,
+    ).toEqual({ ...base, has_recorder: true });
+  });
+
+  it("orders priorities by tap and takes one out on a second tap", () => {
+    expect(togglePriority([], "quality")).toEqual(["quality"]);
+    expect(togglePriority(["quality"], "budget")).toEqual(["quality", "budget"]);
+    expect(togglePriority(["quality", "budget"], "quality")).toEqual(["budget"]);
+  });
+});
+
+describe("site survey (admin: off | free | paid)", () => {
+  const priced = (survey: BuildResult["survey"]) => ({ survey }) as BuildResult;
+
+  it("is offered when free or paid with a fee; off or nothing priced is not", () => {
+    expect(surveyOffered([null, priced({ mode: "free", fee: null })])?.mode).toBe("free");
+    expect(surveyOffered([priced({ mode: "paid", fee: 1500 })])?.fee).toBe(1500);
+    expect(surveyOffered([priced({ mode: "paid", fee: null })])).toBeNull();
+    expect(surveyOffered([priced({ mode: "off", fee: null })])).toBeNull();
+    expect(surveyOffered([null, null])).toBeNull();
+  });
+
+  it("a factory tile opens the survey card only when the hub shows it", () => {
+    expect(placeTileTarget({ package: "factory" }, "/cctv", true, true)).toBe(
+      "/package-builder#package-factory",
+    );
+    expect(placeTileTarget({ package: "factory" }, "/cctv", true, false)).toBe("/package-builder");
+    expect(placeTileTarget({ package: "factory" }, "/cctv", false, true)).toBe("/cctv");
   });
 });

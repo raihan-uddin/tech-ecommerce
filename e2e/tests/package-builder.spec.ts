@@ -18,9 +18,8 @@ test.describe.configure({ mode: "serial" });
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const PAGES = ["/package-builder", "/package-builder/quick-quote", "/package-builder/cctv"];
 
-async function publish(request: APIRequestContext, theme: object | null) {
-  await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
-  const body = JSON.stringify({ tags: ["settings"] });
+async function revalidate(request: APIRequestContext, tags: string[]) {
+  const body = JSON.stringify({ tags });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const res = await request.post("/api/revalidate", {
     headers: {
@@ -34,6 +33,11 @@ async function publish(request: APIRequestContext, theme: object | null) {
   expect(res.status()).toBe(200);
 }
 
+async function publish(request: APIRequestContext, theme: object | null) {
+  await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
+  await revalidate(request, ["settings"]);
+}
+
 /** The ?p= value of a builder state (same encoding as the storefront). */
 const p = (state: object) => Buffer.from(JSON.stringify(state)).toString("base64url");
 
@@ -41,10 +45,15 @@ const p = (state: object) => Buffer.from(JSON.stringify(state)).toString("base64
 async function noForbiddenText(page: Page) {
   const text = await page.locator("main").innerText();
   expect(text).not.toMatch(/STAFF ONLY|margin/i);
-  expect(text).not.toMatch(/7[- ]day|7 দিন|valid for/i);
+  // The quote is never promised for a period (owner, 15 Dec): no "valid 7 days" or similar.
+  expect(text).not.toMatch(/\bvalid\b|validity|7-day quote|মেয়াদ/i);
 }
 
+const survey = (request: APIRequestContext, body?: object) =>
+  request.post(`${MOCK}/__mock/builder-survey`, body ? { data: body } : {});
+
 test.afterAll(async ({ request }) => {
+  await survey(request);
   await publish(request, null);
 });
 
@@ -63,6 +72,8 @@ test("off: every builder page is a 404 and nothing links to it", async ({ reques
 test.describe("on", () => {
   test.beforeAll(async ({ request }) => {
     await publish(request, { flags: { package_builder: true } });
+    // Ready-made prices are cached for a minute: start from the mock's current answers.
+    await revalidate(request, ["builder"]);
   });
 
   test("hub: H1, breadcrumbs, live package prices and the quote note", async ({ page }) => {
@@ -91,6 +102,10 @@ test.describe("on", () => {
       );
     }
     await expect(page.getByTestId("package-factory")).toBeVisible();
+    // Ready-made packages (issue 563): the engine's recording estimate as the highlight.
+    await expect(page.getByTestId("package-home").getByTestId("package-highlight")).toContainText(
+      "days of 24/7 recording (estimate)",
+    );
     await expect(page.getByTestId("quote-note")).toContainText(
       "confirmed when you place the order",
     );
@@ -179,6 +194,82 @@ test.describe("on", () => {
     await expect(side).not.toContainText(/within \d|hours|24 ?h/i);
   });
 
+  test("steps 4-6: choices from the API, disabled with a reason, priced again", async ({
+    page,
+  }) => {
+    const state = {
+      answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } },
+      picks: {},
+      step: 4,
+    };
+    await page.goto(`/package-builder/cctv?p=${p(state)}`);
+    const side = page.locator("aside").getByTestId("package-summary");
+    const recorders = page.getByTestId("options-recorder");
+    // Too small and out of stock: listed, disabled, with the API's reason.
+    await expect(recorders.locator('[data-option="variant_31"]')).toContainText(
+      "8 channels: you have 10 cameras",
+    );
+    await expect(recorders.getByRole("radio", { name: /NVR4131/ })).toBeDisabled();
+    await expect(recorders.locator('[data-option="variant_32"]')).toContainText("Out of stock");
+    // Price on request: the reason, never "৳0" or a price difference.
+    const onRequest = recorders.locator('[data-option="variant_35"]');
+    await expect(onRequest).toContainText("Price on request");
+    await expect(onRequest).not.toContainText("৳");
+    await expect(recorders).toHaveAttribute("aria-busy", "false");
+    await expect(recorders.getByRole("radio", { name: /NVR4130/ })).toBeChecked();
+    await expect(recorders.locator('[data-option="variant_30"]')).toContainText("In your package");
+
+    // Storage: recording mode and a bigger disk, with its estimate.
+    await page.getByRole("button", { name: /Next: Storage/ }).click();
+    const disks = page.getByTestId("options-disk");
+    await expect(disks.locator('[data-option="variant_11"]')).toContainText(/^.*\+৳/);
+    const before = await side.getByTestId("package-total").innerText();
+    await disks.getByRole("radio", { name: /2 TB/ }).check();
+    await expect(side.getByTestId("package-total")).not.toHaveText(before);
+    await expect(disks.getByRole("radio", { name: /2 TB/ })).toBeChecked();
+    await page.getByRole("button", { name: "On motion only" }).click();
+    await expect(page.getByRole("button", { name: "On motion only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(disks.locator('[data-option="variant_11"]')).toContainText("(estimate)");
+
+    // Accessories: no PoE switch, delivery only.
+    await page.getByRole("button", { name: /Next: Accessories/ }).click();
+    const poe = page.getByTestId("options-poe_switch");
+    await poe.getByRole("radio", { name: /None/ }).check();
+    await expect(poe.getByRole("radio", { name: /None/ })).toBeChecked();
+    await page.getByRole("button", { name: "Delivery only, I'll install" }).click();
+    await expect(side).toContainText("Delivery only: you install");
+
+    // Review (issue 595): grouped, checks summary, totals match; Change keeps the answers.
+    await page.getByRole("button", { name: /Next: Review/ }).click();
+    const review = page.getByTestId("review");
+    await expect(review.getByTestId("review-checks")).toContainText("All checks passed");
+    for (const g of ["cameras", "recording", "service"]) {
+      await expect(review.locator(`[data-group="${g}"]`)).toBeVisible();
+    }
+    await expect(review.locator('[data-group="cabling"]')).toHaveCount(0);
+    await expect(review.getByTestId("review-total")).toHaveText(
+      await side.getByTestId("package-total").innerText(),
+    );
+    await expect(review).toContainText("Calculated at checkout");
+    await review.getByRole("button", { name: "Change Recording" }).click();
+    await expect(page.getByRole("button", { name: "Recorder", exact: true })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await page.getByRole("button", { name: /Next: Storage/ }).click();
+    await expect(
+      page.getByTestId("options-disk").getByRole("radio", { name: /2 TB/ }),
+    ).toBeChecked();
+    await expect(page.getByRole("button", { name: "On motion only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await noForbiddenText(page);
+  });
+
   test("a package is all or nothing: one refused part, nothing added", async ({ page }) => {
     await page.goto(
       `/package-builder/cctv?p=${p({ answers: { place: "warehouse", cameras: { indoor: 2, outdoor: 1 } }, picks: {}, step: 1 })}`,
@@ -190,6 +281,89 @@ test.describe("on", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.goto("/cart");
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
+  test("Quick quote wishes: own recorder leaves it out; a wish no camera meets is said", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-lines")).toContainText("Network Video Recorder");
+    await page.getByRole("button", { name: "I already have a recorder" }).click();
+    await page.getByRole("button", { name: "8 channels" }).click();
+    await expect(summary.getByTestId("package-lines")).not.toContainText("Network Video Recorder");
+    await page.getByRole("button", { name: "Colour picture at night" }).click();
+    await expect(summary.locator('[data-check="preference"]')).toContainText("colour at night");
+    // The full builder opens with the same wishes.
+    await summary.getByRole("link", { name: "Customise in full builder" }).click();
+    await page.getByRole("button", { name: "Recorder", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "I already have a recorder" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "8 channels" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("What matters most: chips keep the order they were tapped in", async ({ page }) => {
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 3 })}`,
+    );
+    const field = page.getByTestId("priorities");
+    await field.getByRole("button", { name: /Best picture/ }).click();
+    await field.getByRole("button", { name: /Lowest price/ }).click();
+    await expect(field.getByRole("button", { name: /Best picture/ })).toContainText("1");
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("2");
+    await field.getByRole("button", { name: /Best picture/ }).click();
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("1");
+    await page.reload();
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("site survey follows the shop's setting: free, paid with its fee, or off", async ({
+    page,
+    request,
+  }) => {
+    const review = `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 7 })}`;
+    try {
+      await survey(request, { mode: "free" });
+      await page.goto(review);
+      await expect(page.getByTestId("survey-button")).toHaveText("Ask for a free site survey");
+      await page.goto("/bn" + review);
+      await expect(page.getByTestId("survey-button")).toHaveText("বিনামূল্যে সাইট সার্ভের অনুরোধ করুন");
+
+      await survey(request, { mode: "paid", fee: 1500 });
+      await page.goto(review);
+      await expect(page.getByTestId("survey-button")).toHaveText(
+        /^Ask for a site survey \(৳\s?1,500\)$/,
+      );
+      await revalidate(request, ["builder"]);
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("package-factory")).toContainText(/৳\s?1,500/);
+      await expect(page.locator("main")).toContainText(
+        "big projects are quoted after a site survey",
+      );
+
+      await survey(request, { mode: "off" });
+      await page.goto(review);
+      await expect(page.getByTestId("survey-button")).toHaveCount(0);
+      await page.goto(
+        `/package-builder/cctv?p=${p({ answers: { place: "other", cameras: { indoor: 2, outdoor: 0 } }, picks: {}, step: 1 })}`,
+      );
+      await expect(page.locator("aside")).not.toContainText("site survey");
+      // Off: no factory / project survey card on the hub either.
+      await revalidate(request, ["builder"]);
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("package-home")).toBeVisible();
+      await expect(page.getByTestId("package-factory")).toHaveCount(0);
+      await expect(page.locator("main")).toContainText("big projects are priced separately");
+      await expect(page.locator("main")).not.toContainText("site survey");
+    } finally {
+      await survey(request);
+      await revalidate(request, ["builder"]);
+    }
   });
 
   test("বাংলা Quick quote at 360 px: Bangla, no sideways scroll, package sheet", async ({
@@ -216,7 +390,11 @@ test.describe("on", () => {
   });
 
   test("no axe violations, EN and বাংলা", async ({ page }) => {
-    for (const path of [...PAGES, ...PAGES.map((x) => `/bn${x}`)]) {
+    const steps = [4, 5, 6, 7].map(
+      (step) =>
+        `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } }, picks: {}, step })}`,
+    );
+    for (const path of [...PAGES, ...PAGES.map((x) => `/bn${x}`), ...steps]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByTestId("quote-note").first()).toBeVisible();

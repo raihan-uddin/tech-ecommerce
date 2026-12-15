@@ -179,7 +179,9 @@ export function PackageSummary({
           </div>
         ) : installation.mode === "survey" ? (
           <div>
-            <dt className="text-fg-secondary">{t("installationSurvey")}</dt>
+            <dt className="text-fg-secondary">
+              {t(result.survey.mode === "off" ? "installationQuoted" : "installationSurvey")}
+            </dt>
           </div>
         ) : installation.mode === "self" ? (
           <div>

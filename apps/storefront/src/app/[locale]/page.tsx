@@ -78,6 +78,8 @@ import { lowestPrices } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
+import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
+import { readyPackagesPriced } from "../../lib/builder/server.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -503,16 +505,25 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   });
   // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
   // exists in this catalogue render (never a dead link).
+  // A tile that names a ready-made package opens it on the builder hub while the builder is on.
+  const builderOn = siteTheme(storefront?.theme).flags.package_builder;
+  // A "factory" tile opens the survey card only while the hub shows it (surveys not off). The
+  // ready-made prices are shared and cached, so this asks the builder at most once a minute.
+  const factoryShown =
+    builderOn && site.shopByPlace.some((p) => p.package === "factory")
+      ? surveyOffered(await readyPackagesPriced().catch(() => [])) !== null
+      : false;
   const placeTiles = site.shopByPlace.flatMap((p) => {
     const c = node(p.category);
-    return c
+    const target = placeTileTarget(p, c?.path ?? null, builderOn, factoryShown);
+    return target
       ? [
           {
             id: `${p.category}-${p.title.en}`,
             title: l10n(p.title),
             subtitle: opt(p.subtitle),
-            href: href(c.path, locale),
-            icon: <CategoryIcon name={p.icon ?? c.icon} />,
+            href: href(target, locale),
+            icon: <CategoryIcon name={p.icon ?? c?.icon} />,
           },
         ]
       : [];

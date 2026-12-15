@@ -644,6 +644,15 @@
                 "type": "string",
                 "pattern": "^[a-z0-9-]+$"
               },
+              "package": {
+                "type": "string",
+                "enum": [
+                  "home",
+                  "shop",
+                  "office",
+                  "factory"
+                ]
+              },
               "title": {
                 "type": "object",
                 "properties": {
