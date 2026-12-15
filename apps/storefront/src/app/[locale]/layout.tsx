@@ -200,7 +200,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     ...helpCandidates
       .filter(([slug]) => hasContentPage(slug, locale))
       .map(([, path, label]) => ({ label, href: href(path, locale) })),
-    ...(site.features.packageBuilder
+    ...(theme.flags.package_builder
       ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
       : []),
   ];
@@ -315,7 +315,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
                 stores={!!settings && !!addressLine(settings, locale)}
-                builder={site.features.packageBuilder}
+                builder={theme.flags.package_builder}
                 menuDialogId={MENU_ID}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
               />
@@ -349,7 +349,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 t={tHeader}
                 homeLabel={t("home")}
                 menuDialogId={MENU_ID}
-                builder={site.features.packageBuilder}
+                builder={theme.flags.package_builder}
               />
             </ToastProvider>
           </NextIntlClientProvider>

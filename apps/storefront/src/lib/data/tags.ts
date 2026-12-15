@@ -12,4 +12,6 @@ export const tags = {
   settings: "settings",
   /** The admin redirect list. Static routes (sitemap, mega menu) cache it under this tag. */
   redirects: "redirects",
+  /** Ready-made package prices of the package builder hub (also dropped with `listing`). */
+  builder: "builder",
 } as const;

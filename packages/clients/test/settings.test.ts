@@ -107,7 +107,11 @@ describe("shop settings schemas (#367)", () => {
     expect(theme).toEqual({
       palette: client.theme.preset,
       hero: "a",
-      flags: { installation: client.features.installation, shopper_dark_mode: false },
+      flags: {
+        installation: client.features.installation,
+        shopper_dark_mode: false,
+        package_builder: client.features.packageBuilder,
+      },
     });
     // The default palette is one of the client's designed palettes, listed first.
     expect(loadPalettes(id)[0]!.id).toBe(theme.palette);

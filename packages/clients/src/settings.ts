@@ -306,6 +306,11 @@ export const FEATURE_FLAGS = {
     areas: ["storefront"],
     seed: (c: Client) => c.features.installation,
   },
+  package_builder: {
+    description: "CCTV Package Builder: its pages, links and Store API (off until it is ready)",
+    areas: ["storefront", "backend"],
+    seed: (c: Client) => c.features.packageBuilder,
+  },
   shopper_dark_mode: {
     description: "Light / dark switch for shoppers in the header",
     areas: ["storefront"],
@@ -325,7 +330,12 @@ export const themeSettingsSchema = z.strictObject({
     .max(60),
   /** A theme saved before the hero switch has no `hero`: it reads as hero A (issue 138). */
   hero: z.enum(HERO_VARIANTS).default("a"),
-  flags: z.strictObject({ installation: z.boolean(), shopper_dark_mode: z.boolean() }),
+  flags: z.strictObject({
+    installation: z.boolean(),
+    shopper_dark_mode: z.boolean(),
+    /** Optional: a theme saved before the builder existed has none (client.json decides). */
+    package_builder: z.boolean().optional(),
+  }),
 });
 export type ThemeSettings = z.output<typeof themeSettingsSchema>;
 
@@ -337,6 +347,7 @@ export function defaultTheme(client: Client): ThemeSettings {
     flags: {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
+      package_builder: FEATURE_FLAGS.package_builder.seed(client),
     },
   };
 }

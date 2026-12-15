@@ -110,6 +110,8 @@ medusaIntegrationTestRunner({
               installation: (c as unknown as { features: { installation: boolean } }).features
                 .installation,
               shopper_dark_mode: false,
+              package_builder: (c as unknown as { features: { packageBuilder: boolean } }).features
+                .packageBuilder,
             },
           });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;

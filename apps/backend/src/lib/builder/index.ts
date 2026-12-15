@@ -67,6 +67,18 @@ export function builderFlags(id = process.env.CLIENT ?? "") {
   return pending;
 }
 
+/**
+ * The builder is on: the published theme's `package_builder` flag when it has one (the storefront
+ * reads the same flag, so pages and API agree), else the client's `features.packageBuilder`.
+ */
+export async function builderEnabled(container: MedusaContainer): Promise<boolean> {
+  const theme = (await container
+    .resolve<{ getSetting(key: string): Promise<unknown> }>(SHOP_SETTINGS_MODULE)
+    .getSetting("theme")) as { flags?: { package_builder?: unknown } } | null;
+  const flag = theme?.flags?.package_builder;
+  return typeof flag === "boolean" ? flag : (await builderFlags()).builder;
+}
+
 /** The shop's `builder` settings (B15) over the defaults. */
 export async function builderSettings(container: MedusaContainer): Promise<BuilderSettings> {
   const saved = (await container

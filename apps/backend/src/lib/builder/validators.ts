@@ -1,6 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
-import { builderFlags } from "./index";
+import { builderEnabled } from "./index";
 
 /** Request bodies of the builder routes (contract: `@technova/clients/builder`). */
 
@@ -103,12 +103,11 @@ export const OptionsQuery = z.object({
     }),
 });
 
-/** 404 while the client's `features.packageBuilder` is off: the builder does not exist then. */
-export async function builderOn(
-  _req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  if ((await builderFlags()).builder) return next();
+/**
+ * 404 while the builder is off: the theme's `package_builder` switch (Admin → Theme & layout,
+ * the same flag the storefront reads), else the client's `features.packageBuilder`.
+ */
+export async function builderOn(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  if (await builderEnabled(req.scope)) return next();
   res.status(404).json({ type: "not_found", message: "The package builder is not available." });
 }

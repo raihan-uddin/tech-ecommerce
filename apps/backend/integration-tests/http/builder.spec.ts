@@ -1,7 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { builderCatalogue, builderSettings, engine, engineInput } from "../../src/lib/builder";
 import { seedStore } from "../../src/lib/seed-store";
-import { seedBuilderCatalogue } from "../helpers/builder";
+import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 
 jest.setTimeout(180 * 1000);
@@ -84,6 +84,17 @@ medusaIntegrationTestRunner({
             })
           ).status,
         ).toBe(404);
+      });
+
+      it("the theme's package_builder switch turns the Store API on, as it does the pages", async () => {
+        await setPackageBuilderSwitch(getContainer(), true);
+        const res = await api.post(
+          "/store/builder/cctv/quick-quote",
+          { place: "home", cameras: 2, mount: "indoor" },
+          { headers: store, ...ok },
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.builder).toBe("cctv");
       });
     });
   },
