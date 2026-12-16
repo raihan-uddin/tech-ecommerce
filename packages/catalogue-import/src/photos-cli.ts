@@ -9,7 +9,7 @@
 // access: `neverFetchHosts` in import.json, hosts logged as blocked, image hosts whose robots.txt
 // disallowed an image. research-images fetches trusted research `image_url`s once each (a logged
 // attempt is never repeated); every download still needs the visual check.
-//   pnpm --filter @technova/catalogue-import run photos record --client <id> --id <erp_id> --status <status> [--page <url>] --note "…"
+//   pnpm --filter @technova/catalogue-import run photos record --client <id> --id <erp_id> --status <status> [--page <url>] [--image <url>] --note "…"
 // The worklist is published products that need a photo and have a brand + model number, ordered by
 // ERP sales (120 days), then category leaders. Images go to the client's git-ignored photo folder;
 // every attempt is logged in clients/<id>/import/photo-sources.csv (no prices).
@@ -197,7 +197,7 @@ async function main() {
   if (!p) throw new Error(`Unknown --id ${values.id}`);
   if (command === "record") {
     if (!values.status) throw new Error("record needs --status");
-    save(p, values.status as PhotoStatus, values.page ?? "", "", values.note);
+    save(p, values.status as PhotoStatus, values.page ?? "", values.image ?? "", values.note);
     return;
   }
   if (command !== "fetch") throw new Error("Command: worklist | fetch | record | research-images");
