@@ -168,15 +168,12 @@ export function checkedVerdict(verdict: { en: string; bn: string }): Verdict {
   return out;
 }
 
-const plain = (text: string, what: string) => {
-  if (/[<>]/.test(text)) throw invalid(`${what} must be plain text.`);
-  return text;
-};
-
+// Written content is shown as text (React escapes it), so "<" and ">" are allowed: "4MP > 2MP"
+// is honest copy. Only the length is limited.
 function checkedText(value: unknown, max: number, what: string): string {
   const text = typeof value === "string" ? value.trim() : "";
   if (text.length > max) throw invalid(`${what} is longer than ${max} characters.`);
-  return plain(text, what);
+  return text;
 }
 
 function checkedList(value: unknown, what: string): string[] {
@@ -197,7 +194,7 @@ const both = <T>(v: unknown, check: (x: unknown, lang: string) => T) => ({
 });
 
 /**
- * The page's written content, checked: plain text only, trimmed, within the limits, empty lines
+ * The page's written content, checked: text, trimmed, within the limits, empty lines
  * dropped, and the two products never carry the same badge. `null` clears it (the page then
  * shows the products' own pros and cons and stays out of search).
  */

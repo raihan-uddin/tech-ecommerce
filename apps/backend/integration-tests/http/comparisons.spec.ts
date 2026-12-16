@@ -204,7 +204,7 @@ medusaIntegrationTestRunner({
         expect((await admin.get("/admin/comparisons")).data.comparisons[0].content.a.badge).toBe(
           "best_value",
         );
-        // Checked: markup, the same badge twice.
+        // Checked: length, the same badge twice. "<" and ">" are text ("4MP > 2MP").
         const bad = (over: object) =>
           admin.post(`/admin/comparisons/${id}`, {
             verdict,
@@ -212,7 +212,8 @@ medusaIntegrationTestRunner({
             published: true,
             content: { ...content, ...over },
           });
-        expect((await bad({ our_verdict: { en: "<script>", bn: "" } })).status).toBe(400);
+        expect((await bad({ our_verdict: { en: "x".repeat(3001), bn: "" } })).status).toBe(400);
+        expect((await bad({ our_verdict: { en: "4MP > 2MP", bn: "" } })).status).toBe(200);
         expect((await bad({ b: { ...content.b, badge: "best_value" } })).status).toBe(400);
         // null clears it.
         await admin.post(`/admin/comparisons/${id}`, {

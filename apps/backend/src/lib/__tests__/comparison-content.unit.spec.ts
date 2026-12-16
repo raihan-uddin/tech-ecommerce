@@ -44,10 +44,10 @@ describe("checkedContent", () => {
     expect(c.our_verdict).toEqual({ en: "", bn: "" });
   });
 
-  it("refuses markup, long text, too many lines, unknown or doubled badges", () => {
-    expect(() => checkedContent(content({ our_verdict: { en: "<b>x</b>", bn: "" } }))).toThrow(
-      /plain text/,
-    );
+  it("keeps < and > (shown as text); refuses long text, too many lines, unknown or doubled badges", () => {
+    expect(
+      checkedContent(content({ our_verdict: { en: "4MP > 2MP", bn: "" } }))!.our_verdict.en,
+    ).toBe("4MP > 2MP");
     expect(() =>
       checkedContent(
         content({ our_verdict: { en: "x".repeat(CONTENT_LIMITS.ourVerdict + 1), bn: "" } }),
