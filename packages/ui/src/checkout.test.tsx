@@ -142,6 +142,23 @@ describe("PhoneInput typing and blur (issue 1283)", () => {
     expect(limitPhoneDigits("00880 1712345678 1")).toBe("00880 1712345678 ");
   });
 
+  it("keeps every number normalizeBdMobile accepts, a 0 after the country code too", () => {
+    for (const ok of [
+      "+880 01712345678",
+      "+880 (0)1712-345678",
+      "0088001712345678",
+      "+8801712345678",
+      "+880 1712-345678",
+      "01712345678",
+      "00880 1712345678",
+    ]) {
+      expect(limitPhoneDigits(ok)).toBe(ok);
+      expect(normalizeBdMobile(limitPhoneDigits(ok))).toBe("01712345678");
+    }
+    expect(limitPhoneDigits("+880 017123456789")).toBe("+880 01712345678");
+    expect(limitPhoneDigits("00880017123456789")).toBe("0088001712345678");
+  });
+
   it("drops the message as soon as the field is emptied (issue 1311)", async () => {
     const { user, input } = setup();
     await user.type(input, "0171234");

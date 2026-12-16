@@ -22,12 +22,15 @@ export function filterPhoneChars(s: string): string {
 
 /**
  * At most as many digits as a BD mobile number can have (issue 1311): 11 ("01XXXXXXXXX"),
- * 13 ("+880 1XXXXXXXXX") or 15 ("00880 1XXXXXXXXX"). Digits past that are dropped as typed or
- * pasted, so a 20-digit number cannot slip in.
+ * 13 ("+880 1XXXXXXXXX") or 15 ("00880 1XXXXXXXXX"), one more when the number keeps its 0 after
+ * the country code ("+880 (0)1712-345678", which `normalizeBdMobile` accepts). Digits past that
+ * are dropped as typed or pasted, so a 20-digit number cannot slip in.
  */
 export function limitPhoneDigits(s: string): string {
   const digits = toLatinDigits(s).replace(/\D/g, "");
-  const max = digits.startsWith("00") ? 15 : digits.startsWith("880") ? 13 : 11;
+  const code = digits.startsWith("00880") ? 5 : digits.startsWith("880") ? 3 : 0;
+  const base = code === 5 ? 15 : code === 3 ? 13 : 11;
+  const max = base + (code && digits.slice(code).startsWith("0") ? 1 : 0);
   let seen = 0;
   let out = "";
   for (const ch of s) {
