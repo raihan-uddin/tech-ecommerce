@@ -366,6 +366,70 @@ test.describe("on", () => {
     }
   });
 
+  const taka = (text: string) => Number(text.replace(/[^0-9]/g, ""));
+  const engineTotal = async (request: APIRequestContext, body: object) =>
+    (
+      (await (
+        await request.post(`${MOCK}/store/builder/cctv/evaluate`, { data: body })
+      ).json()) as {
+        totals: { total: number };
+      }
+    ).totals.total;
+
+  test("hub: each ready-made price equals the engine's total; one builder card (CCTV)", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/package-builder");
+    const ready = {
+      home: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+      shop: { place: "shop", cameras: { indoor: 3, outdoor: 1 } },
+      office: { place: "office", cameras: { indoor: 6, outdoor: 2 } },
+    };
+    for (const [id, answers] of Object.entries(ready)) {
+      const shown = taka(
+        await page.getByTestId(`package-${id}`).getByTestId("package-price").innerText(),
+      );
+      expect([id, shown]).toEqual([id, await engineTotal(request, { answers, picks: {} })]);
+    }
+    // Only the CCTV builder exists: no card for Security, Network or PC builders.
+    await expect(
+      page.locator('main a[href*="/package-builder/"]').filter({ hasText: /Security|Network|PC/i }),
+    ).toHaveCount(0);
+  });
+
+  test("builder: sidebar total equals the engine total after a pick and after a count change", async ({
+    page,
+    request,
+  }) => {
+    const answers = { place: "office", cameras: { indoor: 6, outdoor: 4 } };
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 4 })}`);
+    const total = page.locator("aside").getByTestId("package-total");
+    expect(taka(await total.innerText())).toBe(await engineTotal(request, { answers, picks: {} }));
+    // A different pick, compared again.
+    const picks = { recorder: { variant_id: "variant_30", quantity: 1 } };
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks, step: 4 })}`);
+    expect(taka(await total.innerText())).toBe(await engineTotal(request, { answers, picks }));
+  });
+
+  test("360 px package sheet: focus stays inside while open, Esc closes and returns focus", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.goto("/package-builder/cctv");
+    const opener = page.getByRole("button", { name: "Show your package" });
+    await opener.click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    for (let i = 0; i < 25; i++) {
+      await page.keyboard.press("Tab");
+      expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+
   test("বাংলা Quick quote at 360 px: Bangla, no sideways scroll, package sheet", async ({
     page,
   }) => {
@@ -387,6 +451,76 @@ test.describe("on", () => {
     await expect(sheet.getByTestId("quote-note")).toContainText("অর্ডার");
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
+  });
+
+  test("recorder step (#588): incompatible recorder is visible, disabled, unselectable by click or keyboard, and announces its reason in EN and বাংলা", async ({
+    page,
+  }) => {
+    const state = {
+      answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } },
+      picks: {},
+      step: 4,
+    };
+    const cases = [
+      {
+        prefix: "",
+        reason: "8 channels: you have 10 cameras",
+        viewport: { width: 1440, height: 900 },
+      },
+      {
+        prefix: "/bn",
+        reason: "8 চ্যানেল: আপনার 10টি ক্যামেরা",
+        viewport: { width: 1440, height: 900 },
+      },
+      {
+        prefix: "",
+        reason: "8 channels: you have 10 cameras",
+        viewport: { width: 390, height: 844 },
+      },
+      {
+        prefix: "/bn",
+        reason: "8 চ্যানেল: আপনার 10টি ক্যামেরা",
+        viewport: { width: 390, height: 844 },
+      },
+    ];
+    for (const c of cases) {
+      await page.setViewportSize(c.viewport);
+      await page.goto(`${c.prefix}/package-builder/cctv?p=${p(state)}`);
+      const recorders = page.getByTestId("options-recorder");
+      await expect(recorders).toHaveAttribute("aria-busy", "false");
+
+      const compatibleRadio = recorders.locator('[data-option="variant_30"]').getByRole("radio");
+      const incompatibleCard = recorders.locator('[data-option="variant_31"]');
+      const incompatibleRadio = incompatibleCard.getByRole("radio");
+
+      // Visible, greyed-out/disabled, and announces the reason via aria-describedby.
+      await expect(incompatibleCard).toBeVisible();
+      await expect(incompatibleCard).toContainText(c.reason);
+      await expect(incompatibleRadio).toBeDisabled();
+      await expect(incompatibleRadio).not.toBeChecked();
+      const describedBy = await incompatibleRadio.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      await expect(incompatibleCard.locator(`[id="${describedBy}"]`)).toHaveText(c.reason);
+      await expect(incompatibleRadio).toHaveAccessibleDescription(c.reason);
+
+      // Cannot be selected by clicking the disabled option card.
+      await expect(compatibleRadio).toBeChecked();
+      await incompatibleCard.click({ force: true });
+      await expect(incompatibleRadio).not.toBeChecked();
+      await expect(compatibleRadio).toBeChecked();
+
+      // Cannot be selected by keyboard arrows or Space from the active radio.
+      await compatibleRadio.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Space");
+      await expect(incompatibleRadio).not.toBeChecked();
+      await expect(compatibleRadio).toBeChecked();
+
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        c.viewport.width,
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   test("no axe violations, EN and বাংলা", async ({ page }) => {

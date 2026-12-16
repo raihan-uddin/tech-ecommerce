@@ -4,6 +4,7 @@ import {
   type BuilderSettings,
   type CctvAnswers,
 } from "../src/builder.ts";
+import { builderSettingsSchema } from "../src/builder-settings.ts";
 import {
   cameraMbps,
   daysOn,
@@ -197,6 +198,14 @@ describe("analog only (spec §2.3; the Figma sample)", () => {
     expect(check(r, "channels_full")).toBeUndefined();
   });
 
+  it("cable per camera follows the place (home 25 m, factory 50 m) and 'change length' wins (#554)", () => {
+    const at = (place: CctvAnswers["place"], extra: Partial<CctvAnswers> = {}) =>
+      ids(evaluate({ answers: { ...home(4), place, ...extra } }, CATALOGUE, ctx()), "cable");
+    expect(at("home")).toEqual(["var_cat6×100"]);
+    expect(at("factory")).toEqual(["var_cat6×200"]);
+    expect(at("home", { cable_m_per_camera: 40 })).toEqual(["var_cat6×160"]);
+  });
+
   it("coax instead of Cat6: no baluns, coax cable", () => {
     const r = evaluate({ answers: home(2, 0, { analog_cable: "coax" }) }, CATALOGUE, ctx());
     expect(line(r, "balun")).toHaveLength(0);
@@ -236,6 +245,22 @@ describe("IP only", () => {
     expect(ids(r, "recorder")).toEqual(["var_nvr7608×1"]);
     expect(ids(r, "poe_switch")).toEqual(["var_poe8×1"]);
     expect(check(r, "poe_budget")!.level).toBe("ok");
+  });
+
+  it("removing a required PoE switch (None) on a recorder without PoE ports is a blocking check with the fix (#591)", () => {
+    const r = evaluate(
+      {
+        answers: home(6, 0, { system: "ip" }),
+        picks: { recorder: { variant_id: "var_nvr7608", quantity: 1 }, poe_switch: null },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(ids(r, "poe_switch")).toEqual([]);
+    expect(r.status).toBe("blocked");
+    const c = check(r, "poe_ports")!;
+    expect(c.level).toBe("block");
+    expect(c.fix).toMatchObject({ role: "poe_switch" });
   });
 
   it("PoE over budget: the customer's 30 W switch for 4 cameras is blocked, with the fix", () => {
@@ -445,6 +470,51 @@ describe("storage estimate (spec §2.4)", () => {
     expect(
       cameraMbps({ ...cam, attributes: { ...cam.attributes, resolution_mp: 3 } }, SETTINGS),
     ).toBe(4);
+  });
+
+  it("saving a new bitrate through builderSettingsSchema updates the next storage estimate (#557)", () => {
+    const req = {
+      answers: home(4, 0, { recording: "motion", target_days: 30 }),
+      picks: { disk: { variant_id: "var_hdd-1tb", quantity: 1 } },
+    };
+    const defaultSaved = builderSettingsSchema.parse(DEFAULT_BUILDER_SETTINGS);
+    const before = evaluate(req, CATALOGUE, ctx({ settings: defaultSaved }));
+    // Owner decision (16 Dec 2026): 1 TB ≈ 34 days on motion at default H.265 2MP = 2 Mbps.
+    expect(before.storage).toMatchObject({
+      estimate: true,
+      gb_per_day: 86.4,
+      disk_tb: 1,
+      days_continuous: 11,
+      days_motion: 34,
+    });
+
+    // Admin updates 2MP bitrate from 2 Mbps to 4 Mbps and saves through builderSettingsSchema.
+    const updatedSaved = builderSettingsSchema.parse({
+      ...defaultSaved,
+      bitrate_mbps: { ...defaultSaved.bitrate_mbps, "2": 4 },
+    });
+    const after = evaluate(req, CATALOGUE, ctx({ settings: updatedSaved }));
+    expect(after.storage).toMatchObject({
+      estimate: true,
+      gb_per_day: 172.8,
+      disk_tb: 1,
+      days_continuous: 5,
+      days_motion: 17,
+    });
+    expect(after.storage!.days_motion).toBeLessThan(before.storage!.days_motion!);
+    // Without a pinned disk, the higher bitrate also bumps the auto-recommended disk from 2 TB to 4 TB.
+    const autoBefore = evaluate(
+      { answers: home(4, 0, { recording: "motion", target_days: 30 }) },
+      CATALOGUE,
+      ctx({ settings: defaultSaved }),
+    );
+    const autoAfter = evaluate(
+      { answers: home(4, 0, { recording: "motion", target_days: 30 }) },
+      CATALOGUE,
+      ctx({ settings: updatedSaved }),
+    );
+    expect(ids(autoBefore, "disk")).toEqual(["var_hdd-2tb×1"]);
+    expect(ids(autoAfter, "disk")).toEqual(["var_hdd-4tb×1"]);
   });
 });
 
@@ -800,6 +870,65 @@ describe("every package (property check over many answers and picks)", () => {
       const p = CATALOGUE.find((c) => c.variant_id === rec.variant_id)!;
       const cams = r.lines.filter((l) => l.role === "camera").reduce((n, l) => n + l.quantity, 0);
       expect(p.attributes.channels as number).toBeGreaterThanOrEqual(cams);
+    }
+  });
+
+  it("never returns status=ok with an incompatible recorder, PoE budget, or disk limit; short retention always warns (#551)", () => {
+    for (const { r } of results) {
+      const cams = r.lines.filter((l) => l.role === "camera");
+      const camCount = cams.reduce((n, l) => n + l.quantity, 0);
+      const ipCount = cams
+        .filter(
+          (l) => CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal === "ip",
+        )
+        .reduce((n, l) => n + l.quantity, 0);
+      const recLine = r.lines.find((l) => l.role === "recorder");
+      const rec = recLine ? CATALOGUE.find((c) => c.variant_id === recLine.variant_id)! : null;
+      const diskLine = r.lines.find((l) => l.role === "disk");
+      const disk = diskLine ? CATALOGUE.find((c) => c.variant_id === diskLine.variant_id)! : null;
+      const swLine = r.lines.find((l) => l.role === "poe_switch");
+      const sw = swLine ? CATALOGUE.find((c) => c.variant_id === swLine.variant_id)! : null;
+
+      if (r.status === "ok") {
+        // 1. Recorder channels must cover all cameras (auto or customer-picked).
+        if (rec) {
+          expect(rec.attributes.channels as number).toBeGreaterThanOrEqual(camCount);
+          const recSig = rec.attributes.signal;
+          const hasAnalog = cams.some(
+            (l) => CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal !== "ip",
+          );
+          if (ipCount > 0 && hasAnalog) expect(recSig).toBe("hybrid");
+          else if (ipCount > 0) expect(recSig === "ip" || recSig === "hybrid").toBe(true);
+          else if (hasAnalog) expect(recSig !== "ip").toBe(true);
+        }
+        // 2. PoE ports and watt budget must cover all IP cameras.
+        if (ipCount > 0) {
+          const powerSource = sw ?? rec;
+          expect(powerSource).not.toBeNull();
+          expect(powerSource!.attributes.poe_ports as number).toBeGreaterThanOrEqual(ipCount);
+          expect(powerSource!.attributes.poe_budget_w as number).toBeGreaterThanOrEqual(
+            poeNeedW(ipCount, SETTINGS),
+          );
+        }
+        // 3. Disk size and quantity must fit the recorder's max_hdd_tb and hdd_bays.
+        if (rec && disk && diskLine) {
+          expect(disk.attributes.storage_tb as number).toBeLessThanOrEqual(
+            rec.attributes.max_hdd_tb as number,
+          );
+          expect(diskLine.quantity).toBeLessThanOrEqual(rec.attributes.hdd_bays as number);
+        }
+      }
+
+      // 4. Retention shorter than target_days is allowed by design, but must emit a storage_days warning.
+      if (r.storage) {
+        const days =
+          r.answers.recording === "motion" ? r.storage.days_motion : r.storage.days_continuous;
+        if (days !== null) {
+          const c = check(r, "storage_days");
+          expect(c).toBeDefined();
+          expect(c!.level).toBe(days < r.storage.target_days ? "warn" : "ok");
+        }
+      }
     }
   });
 

@@ -243,7 +243,11 @@ test("live campaign: hero with countdown, real products, Offer markup with price
   const list = await itemList(page);
   expect(list).not.toBeNull();
   const sale = list!.itemListElement.find((e) => e.item.url.endsWith(`/${onSale.handle}`));
-  expect(sale?.item.offers.priceValidUntil).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  // The campaign's last day (Dhaka calendar day of its end, issue 244).
+  const endDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(
+    new Date(Date.now() + LIVE.ends_in * 1000),
+  );
+  expect(sale?.item.offers.priceValidUntil).toBe(endDay);
   // Every other product: an end date only where the Store API prices it under its own price.
   const reduced = await reducedHandles(request);
   const plain = list!.itemListElement.filter(
@@ -302,6 +306,47 @@ test("the hub lists what runs: banner with countdown, offer cards, type tabs, ho
     .getByRole("link", { name: `View details: ${LIVE.title.en}` })
     .click();
   await expect(page).toHaveURL(new RegExp(`/campaign/${LIVE.slug}$`));
+});
+
+test("keyboard: every stop on the offers hub and a campaign page shows a focus indicator", async ({
+  request,
+  page,
+}) => {
+  const onSale = await ipCamera(request);
+  await setShop(request, [LIVE], { ends_in: 2 * DAY, products: [{ id: onSale.id }] }, [EID500]);
+  for (const path of ["/offers", `/campaign/${LIVE.slug}`]) {
+    await page.goto(path);
+    await page.locator("main").waitFor();
+    let seen = 0;
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      const r = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || el === document.body || !el.closest("main")) return null;
+        const cs = getComputedStyle(el);
+        const outline = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0;
+        const ring = cs.boxShadow !== "none";
+        // A stretched card link draws its focus ring on ::after.
+        const after = getComputedStyle(el, "::after");
+        const ringAfter = after.outlineStyle !== "none" && parseFloat(after.outlineWidth) > 0;
+        // A product card draws its ring on the card around the focused link.
+        let ringOuter = false;
+        for (let a = el.parentElement; a && a.tagName !== "MAIN"; a = a.parentElement) {
+          const o = getComputedStyle(a);
+          if (o.outlineStyle !== "none" && parseFloat(o.outlineWidth) > 0) ringOuter = true;
+        }
+        return {
+          tag: el.tagName,
+          label: el.textContent?.trim().slice(0, 40),
+          visible: outline || ring || ringAfter || ringOuter,
+        };
+      });
+      if (!r) continue;
+      seen++;
+      expect([path, r.tag, r.label, r.visible]).toEqual([path, r.tag, r.label, true]);
+    }
+    expect(seen).toBeGreaterThan(3);
+  }
 });
 
 test("ended campaign keeps its URL: ended banner, no countdown, link to current offers", async ({
