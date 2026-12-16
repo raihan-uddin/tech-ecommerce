@@ -4,6 +4,7 @@ import {
   type BuilderSettings,
   type CctvAnswers,
 } from "../src/builder.ts";
+import { builderSettingsSchema } from "../src/builder-settings.ts";
 import {
   cameraMbps,
   daysOn,
@@ -445,6 +446,51 @@ describe("storage estimate (spec §2.4)", () => {
     expect(
       cameraMbps({ ...cam, attributes: { ...cam.attributes, resolution_mp: 3 } }, SETTINGS),
     ).toBe(4);
+  });
+
+  it("saving a new bitrate through builderSettingsSchema updates the next storage estimate (#557)", () => {
+    const req = {
+      answers: home(4, 0, { recording: "motion", target_days: 30 }),
+      picks: { disk: { variant_id: "var_hdd-1tb", quantity: 1 } },
+    };
+    const defaultSaved = builderSettingsSchema.parse(DEFAULT_BUILDER_SETTINGS);
+    const before = evaluate(req, CATALOGUE, ctx({ settings: defaultSaved }));
+    // Owner decision (16 Dec 2026): 1 TB ≈ 34 days on motion at default H.265 2MP = 2 Mbps.
+    expect(before.storage).toMatchObject({
+      estimate: true,
+      gb_per_day: 86.4,
+      disk_tb: 1,
+      days_continuous: 11,
+      days_motion: 34,
+    });
+
+    // Admin updates 2MP bitrate from 2 Mbps to 4 Mbps and saves through builderSettingsSchema.
+    const updatedSaved = builderSettingsSchema.parse({
+      ...defaultSaved,
+      bitrate_mbps: { ...defaultSaved.bitrate_mbps, "2": 4 },
+    });
+    const after = evaluate(req, CATALOGUE, ctx({ settings: updatedSaved }));
+    expect(after.storage).toMatchObject({
+      estimate: true,
+      gb_per_day: 172.8,
+      disk_tb: 1,
+      days_continuous: 5,
+      days_motion: 17,
+    });
+    expect(after.storage!.days_motion).toBeLessThan(before.storage!.days_motion);
+    // Without a pinned disk, the higher bitrate also bumps the auto-recommended disk from 2 TB to 4 TB.
+    const autoBefore = evaluate(
+      { answers: home(4, 0, { recording: "motion", target_days: 30 }) },
+      CATALOGUE,
+      ctx({ settings: defaultSaved }),
+    );
+    const autoAfter = evaluate(
+      { answers: home(4, 0, { recording: "motion", target_days: 30 }) },
+      CATALOGUE,
+      ctx({ settings: updatedSaved }),
+    );
+    expect(ids(autoBefore, "disk")).toEqual(["var_hdd-2tb×1"]);
+    expect(ids(autoAfter, "disk")).toEqual(["var_hdd-4tb×1"]);
   });
 });
 
