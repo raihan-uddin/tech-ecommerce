@@ -461,7 +461,10 @@ createServer((req, res) => {
   // The package builder (builder.ts, issue 582): on only while the published theme switches it on.
   const builderOn =
     (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
-  if (handleBuilder(req, res, url, builderOn, json)) return;
+  if (
+    handleBuilder(req, res, url, builderOn, json, (id) => stockNow.get(id)?.stock_state === "out")
+  )
+    return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.
