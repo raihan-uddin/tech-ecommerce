@@ -44,3 +44,6 @@ erp_id,field,value,reason
 1615,exclude,yes,"Generic name with no real brand or model: hidden until it has one (owner, 13 Dec 2026, #112)"
 1650,exclude,yes,"Generic name with no real brand or model: hidden until it has one (owner, 13 Dec 2026, #112)"
 654,exclude,yes,"Same product as ERP 653 (owner, 16 Dec 2026): one listing only, #1355"
+1189,no_photo,yes,"Photo shows the Purple Pro label; the model is not confirmed (owner, 16 Dec 2026, #1355)"
+1470,no_photo,yes,"Photo shows the S300 label; the model is not confirmed (owner, 16 Dec 2026, #1355)"
+552,exclude,yes,"Same product as ERP 653 (owner, 17 Dec 2026): one listing only, #1355"

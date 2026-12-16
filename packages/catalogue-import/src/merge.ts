@@ -202,6 +202,8 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
   /** Builder attribute (#548): from the maker page or an explicit IP65+ rating, never from the shape. */
   indoor_outdoor: /^(?:indoor|outdoor|both)$/,
 };
+/** Yes/no attributes a reviewed fix may set (`true` / `false`). */
+export const BOOLEAN_FIX_ATTRS: readonly string[] = ["hdd_surveillance"];
 const SIGNALS: Record<string, string> = { ip: "ip", "hd analog": "hd_analog", hybrid: "hybrid" };
 
 /** Typed attribute values from one builder_attributes.csv row (ADR 0008 §5). Unparseable values are flagged, not guessed. */
@@ -322,7 +324,7 @@ export function mergeProduct(
     research: Research | undefined;
     attributes: Record<string, string> | undefined;
     override?: ProductOverride | undefined;
-    attributeFix?: Record<string, number | string | null> | undefined;
+    attributeFix?: Record<string, number | string | boolean | null> | undefined;
     copy?: OwnCopy | undefined;
   },
 ): Omit<MergedProduct, "handle"> {
@@ -442,14 +444,14 @@ export function mergeProduct(
 
   // Photos: our own files first, then the manufacturer image (downloaded and hosted later, #65)
   let local: string | null = null;
-  for (const { dir, files } of inputs.photos) {
+  for (const { dir, files } of o.no_photo ? [] : inputs.photos) {
     const hit = files.find((f) => f.replace(/\.[^.]+$/, "") === String(p.erp_id));
     if (hit) {
       local = `${dir}/${hit}`;
       break;
     }
   }
-  const manufacturerUrl = r?.image_url || null;
+  const manufacturerUrl = o.no_photo ? null : r?.image_url || null;
   // An unparseable URL is unusable (flagged), never a reason to stop the merge.
   const imageHost = manufacturerUrl ? hostOf(manufacturerUrl) : null;
   const imageUrlInvalid = !!manufacturerUrl && imageHost === null;
