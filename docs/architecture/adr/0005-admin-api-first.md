@@ -41,7 +41,7 @@ Facts (ADR 0002):
 | Payments, couriers, integrations | settings routes `Settings → Payments`, `→ Couriers`, `→ Integrations` | #432, #434, #494, #497, #492 |
 | Roles, staff invite, activity log, break-glass | settings routes `Settings → Roles`, `→ Activity log` | #286–#291, #295 |
 | Order notes, stock source, customer card, invoice | widgets on `order.details` | #343–#345 |
-| Content, hero, menus, blog | **Payload admin** at `cms.<domain>`, opened from a Medusa sidebar link; own Payload login at launch, single sign-on after launch (ADR 0003) | #328, #513, #533 |
+| Content, hero, menus, blog | **Payload admin** at `admin.<domain>/cms`, opened from a Medusa sidebar link; own Payload login at launch, single sign-on after launch (ADR 0003) | #328, #513, #533 |
 
 ### 3. Hosting the admin
 - The Medusa admin is served by the Medusa **server** process at `admin.<domain>`. Cloudflare Tunnel and Caddy map the host to the backend, and Cloudflare Access sits in front (#125). The worker has the admin disabled.

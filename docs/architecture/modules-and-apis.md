@@ -382,7 +382,7 @@ Quote filter values with `"` and escape `"` and `\` inside them; take attribute 
 | Collections | `pages`, `posts`, `authors`, `faqs`, `hero_slides`, `media`, `users` (launch: own editor accounts); globals `menus`, `hero_settings` |
 | Hooks       | `afterChange`/`afterDelete` → `revalidateTag` + URL purge; audit to `POST /admin/audit/ingest`                                       |
 | Access      | `users.roles` hold the `content.*` keys from the matrix (Writer: view + edit; Content & SEO: + publish; Owner/Manager: all)          |
-| Routes      | admin `/cms`, REST `/cms-api` on `cms.<domain>` only                                                                                 |
+| Routes      | admin `/cms`, REST `/cms/api` on `admin.<domain>` only                                                                                 |
 
 ## 4. Issue coverage (launch)
 
