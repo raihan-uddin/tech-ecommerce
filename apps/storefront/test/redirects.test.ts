@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isGone,
   MAX_REDIRECT_HOPS,
@@ -167,5 +167,26 @@ describe("gone (410) rules (issue 517)", () => {
     expect(check("/bn")).toBe(false);
     expect(check("/%E0%A4%A")).toBe(false);
     expect(isGone(new Set(), "/discontinued-cam", ["en", "bn"], "en")).toBe(false);
+  });
+});
+
+describe("getRedirectRules on a slow backend (issue 1306)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("the first request waits a moment, then goes on without rules; the list follows", async () => {
+    const { getRedirectRules } = await import("../src/lib/redirects.ts");
+    let answer!: (r: Response) => void;
+    const slow = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+    vi.stubGlobal("fetch", slow);
+    const started = performance.now();
+    expect((await getRedirectRules()).size).toBe(0);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect((await getRedirectRules()).size).toBe(0);
+    expect(slow).toHaveBeenCalledTimes(1);
+    answer(Response.json({ redirects: [{ from_path: "/old", to_path: "/new" }] }));
+    await vi.waitFor(async () => expect((await getRedirectRules()).get("/old")).toBe("/new"));
   });
 });

@@ -1,13 +1,17 @@
 import { serverEnv } from "./env.ts";
+import { waitAtMost } from "./wait-at-most.ts";
 
 // The handles of the top-level categories, for the proxy (lib/query-route.ts, issue 1274): their
 // one-segment paths are listings, every other one-segment path is a product page or a 404. Kept a
 // minute in memory, like the redirect list (lib/redirects.ts). If the backend cannot answer, the
 // last list stays; with none, a category is served by the cached product twin, which still renders
 // it (a filter change then reloads the listing instead of keeping the sidebar state).
+// A request never waits more than WAIT_MS for the list (issue 1306): on a slow backend it goes on
+// with the list in memory while the load finishes in the background.
 
 const TTL_MS = 60_000;
 const TIMEOUT_MS = 2000;
+const WAIT_MS = 300;
 const NONE: ReadonlySet<string> = new Set();
 
 // On globalThis: the proxy and the route handlers are separate bundles in one process, and the
@@ -51,7 +55,7 @@ async function load(): Promise<void> {
   }
 }
 
-/** The current handles. Only the very first request waits for the backend (at most 2 s). */
+/** The current handles. Only the very first request waits for the backend (at most WAIT_MS). */
 export async function getTopCategoryHandles(): Promise<ReadonlySet<string>> {
   const { cached } = store;
   if (!cached || store.forgotten || Date.now() - cached.at >= TTL_MS) {
@@ -60,14 +64,15 @@ export async function getTopCategoryHandles(): Promise<ReadonlySet<string>> {
     store.loading ??= load().finally(() => {
       store.loading = undefined;
     });
-    if (wait) await store.loading;
+    if (wait) await waitAtMost(store.loading, WAIT_MS);
   }
   return store.cached?.handles ?? NONE;
 }
 
 /**
  * Drops the list after a `listing` or `catalog` revalidation (api/revalidate): the next request
- * waits for a fresh one, so a new top-level category is never sent to the product twin.
+ * waits (at most WAIT_MS) for a fresh one, so a new top-level category is not sent to the product
+ * twin.
  */
 export function forgetTopCategories(): void {
   store.forgotten = true;

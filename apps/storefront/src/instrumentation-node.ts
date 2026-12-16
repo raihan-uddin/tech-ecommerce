@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { getHeapStatistics } from "node:v8";
 import { assertSiteUrl } from "./lib/hosts.ts";
 import { site, siteUrl } from "./lib/site.ts";
 
@@ -12,3 +14,59 @@ if (process.env.NODE_ENV === "production") {
     process.exit(1);
   }
 }
+
+// Evidence for the next restart (issue 1306): how the process ended, with memory against its
+// limits. Next.js logs uncaught errors itself and exits with 143 on SIGTERM (its own listeners
+// end the process; these only log). A SIGKILL (Docker's stop timeout, the container's memory
+// limit) leaves no line at all, so a warning is also logged while memory is high.
+const MB = 1024 * 1024;
+const heapLimit = getHeapStatistics().heap_size_limit;
+/** The container's memory limit (cgroup v2), or null outside a container / when unlimited. */
+const containerLimit = (() => {
+  try {
+    const raw = readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
+    return raw === "max" ? null : Number(raw);
+  } catch {
+    return null;
+  }
+})();
+
+function memory(): string {
+  const m = process.memoryUsage();
+  const mb = (n: number) => Math.round(n / MB);
+  return (
+    `rss ${mb(m.rss)} MB${containerLimit ? ` of ${mb(containerLimit)} MB` : ""}, ` +
+    `heap ${mb(m.heapUsed)} of ${mb(heapLimit)} MB, external ${mb(m.external)} MB`
+  );
+}
+
+console.log(`process: started (${memory()})`);
+process.on("exit", (code) => console.error(`process: exit code ${code} (${memory()})`));
+for (const [signal, code] of [
+  ["SIGTERM", 143],
+  ["SIGINT", 130],
+] as const) {
+  process.on(signal, () => {
+    console.error(`process: ${signal} received (${memory()})`);
+    // Without Next's own listener a listener here would keep the process alive: end it as Node would.
+    if (process.listenerCount(signal) === 1) process.exit(code);
+  });
+}
+process.on("uncaughtExceptionMonitor", (err, origin) =>
+  console.error(`process: ${origin} (${memory()})`, err),
+);
+process.on("unhandledRejection", () => console.error(`process: unhandled rejection (${memory()})`));
+
+const HIGH = 0.8;
+const CHECK_MS = 10_000;
+const QUIET_MS = 5 * 60_000;
+let lastWarning = 0;
+setInterval(() => {
+  const { rss, heapUsed } = process.memoryUsage();
+  const high =
+    heapUsed > HIGH * heapLimit || (containerLimit !== null && rss > HIGH * containerLimit);
+  if (high && Date.now() - lastWarning > QUIET_MS) {
+    lastWarning = Date.now();
+    console.warn(`process: memory high (${memory()})`);
+  }
+}, CHECK_MS).unref();

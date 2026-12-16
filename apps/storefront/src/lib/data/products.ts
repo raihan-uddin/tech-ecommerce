@@ -26,6 +26,11 @@ export interface ListProductsInput {
   order?: string;
   /** Also read `brand.handle` (the listing fallback filters a brand in the app). */
   withBrand?: boolean;
+  /**
+   * Read past the data cache: for pages over its 2 MB limit, whose caller caches a slim result
+   * instead (issue 1306).
+   */
+  noStore?: boolean;
 }
 
 export async function listProducts({
@@ -34,6 +39,7 @@ export async function listProducts({
   categoryIds,
   order,
   withBrand,
+  noStore,
 }: ListProductsInput = {}) {
   const region = await getRegion();
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
@@ -45,7 +51,7 @@ export async function listProducts({
       ...(categoryIds?.length ? { category_id: [...categoryIds] } : {}),
       ...(order ? { order } : {}),
     },
-    tags: [tags.listing],
+    ...(noStore ? { noStore } : { tags: [tags.listing] }),
   });
   return { products: res?.products ?? [], count: res?.count ?? 0 };
 }
