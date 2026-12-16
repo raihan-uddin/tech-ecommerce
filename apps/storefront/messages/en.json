@@ -1388,7 +1388,14 @@
     "writtenBy": "Written by",
     "authorLink": "About the author",
     "related": "Related comparisons",
-    "viewProduct": "View product"
+    "viewProduct": "View product",
+    "compare": "Compare",
+    "readTime": "{minutes} min read",
+    "pricesChecked": "Prices checked today",
+    "bestPerformance": "Best performance",
+    "ourVerdict": "Our verdict",
+    "winnerNote": "Winner in each row is highlighted",
+    "better": "Better"
   },
   "builder": {
     "hubTitle": "Build your security system in 3 minutes",

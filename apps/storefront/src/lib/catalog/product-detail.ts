@@ -42,6 +42,8 @@ export interface ProductDetailRecord extends ProductRecord {
           key: string;
           label?: { en?: string; bn?: string } | null;
           unit?: string | null;
+          /** Number attributes: which way wins on "X vs Y" pages (issue 194). */
+          better?: string | null;
           type?: string | null;
           /** enum / enum_multi: the allowed values with their labels (#712 store allowlist). */
           options?: { value: string; label?: { en?: string; bn?: string } | null }[] | null;
@@ -70,6 +72,9 @@ export interface SpecRow {
   label: string;
   value: string | null;
   bool?: boolean;
+  /** A number attribute's value and its rule ("X vs Y" winner, issue 194). */
+  number?: number;
+  better?: "higher" | "lower";
 }
 
 export interface ProductDetail {
@@ -203,7 +208,21 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
         ? String(Number(v.value_number))
         : str(v.value_text) && named(str(v.value_text)!);
     if (!raw) return [];
-    return [{ label, value: a.unit ? `${raw} ${a.unit}` : raw }];
+    const row: SpecRow = { label, value: a.unit ? `${raw} ${a.unit}` : raw };
+    // A number with a rule can win its row on an "X vs Y" page (issue 194).
+    const n = Number(v.value_number);
+    if (
+      a.type === "number" &&
+      (a.better === "higher" || a.better === "lower") &&
+      v.value_number !== null &&
+      v.value_number !== undefined &&
+      v.value_number !== "" &&
+      Number.isFinite(n)
+    ) {
+      row.number = n;
+      row.better = a.better;
+    }
+    return [row];
   });
 }
 
