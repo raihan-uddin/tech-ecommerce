@@ -25,6 +25,14 @@ const msg = (en: string, bn: string) => ({ en, bn });
 const SURVEY_FREE = { mode: "free", fee: null as number | null };
 let surveyNow = SURVEY_FREE;
 
+/**
+ * Test hooks. POST /__mock/builder-price with `{ index, price }` sets one fixture product's price
+ * for the builder (an empty body clears them): "a part's price changed in the store". Stock
+ * overrides are the store mock's own (`/__mock/stock`), passed in by the router.
+ */
+const priceNow = new Map<number, number>();
+let outNow: (productId: string) => boolean = () => false;
+
 function part(i: number) {
   const p = products[i]!;
   const v = p.variants[0]!;
@@ -32,9 +40,16 @@ function part(i: number) {
     id: v.id,
     title: p.title,
     path: `/${p.handle}`,
-    price: v.calculated_price.calculated_amount,
+    price: priceNow.get(i) ?? v.calculated_price.calculated_amount,
   };
 }
+
+/** Sold out in the store mock, by its own stock or by an override. */
+const soldOut = (i: number) =>
+  outNow(products[i]!.id) || (products[i] as { stock_state?: string }).stock_state === "out";
+
+/** Like the engine: the first camera of the list that is in stock (never a sold-out one). */
+const inStock = (among: number[]) => among.find((i) => !soldOut(i));
 
 const CAM_IN = 2;
 const CAM_OUT = 3;
@@ -103,15 +118,23 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       auto,
     });
   };
-  const incomplete = answers.place === "other";
-  // A camera the customer picked (one model for every camera); a sold-out one is never used.
-  const picked = fixtureOf(picks.cameras?.[0]?.variant_id, [CAM_IN, CAM_OUT, CAM_ALT]);
+  // A camera the customer picked (one model for every camera); a sold-out pick is never used.
+  const pickedAny = fixtureOf(picks.cameras?.[0]?.variant_id, [CAM_IN, CAM_OUT, CAM_ALT]);
+  const picked = pickedAny !== undefined && !soldOut(pickedAny) ? pickedAny : undefined;
+  // Otherwise indoor and outdoor models in order of preference; a sold-out one gives way to the
+  // next, and no camera left in stock makes the package incomplete (the hub then shows nothing).
+  const camIn = inStock([CAM_IN, CAM_ALT]);
+  const camOut = inStock([CAM_OUT, CAM_ALT]);
+  const noCamera =
+    picked === undefined &&
+    ((indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined));
+  const incomplete = answers.place === "other" || noCamera;
   if (!incomplete) {
     if (picked !== undefined) {
       if (total) line("camera", picked, total, false);
     } else {
-      if (indoor) line("camera", CAM_IN, indoor, false);
-      if (outdoor) line("camera", CAM_OUT, outdoor, false);
+      if (indoor) line("camera", camIn!, indoor, false);
+      if (outdoor) line("camera", camOut!, outdoor, false);
     }
     // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
     if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
@@ -359,7 +382,21 @@ export function handleBuilder(
   url: URL,
   on: boolean,
   json: (res: ServerResponse, status: number, body: unknown) => void,
+  isOut: (productId: string) => boolean = () => false,
 ): boolean {
+  outNow = isOut;
+  if (url.pathname === "/__mock/builder-price" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { index?: number; price?: number }) : null;
+      if (body?.index !== undefined && body.price !== undefined)
+        priceNow.set(body.index, body.price);
+      else priceNow.clear();
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
   if (url.pathname === "/__mock/builder-survey" && req.method === "POST") {
     let raw = "";
     req.on("data", (c) => (raw += c));

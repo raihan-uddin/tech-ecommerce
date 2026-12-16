@@ -1199,6 +1199,79 @@ describe("Figma fields (PR 1260): split, own recorder, wishes, priorities", () =
   });
 });
 
+// Ready-made packages (issue 563, hub presets): priced live from the store's prices and stock.
+// Each call reads the catalogue it is given, so a changed price or stock is in the next package.
+const PRESETS = [
+  { place: "home", indoor: 2, outdoor: 2 },
+  { place: "shop", indoor: 3, outdoor: 1 },
+  { place: "office", indoor: 6, outdoor: 2 },
+] as const;
+
+describe("ready-made packages: live prices and stock (#563)", () => {
+  const change = (id: string, over: Partial<Part>) =>
+    CATALOGUE.map((p) => (p.variant_id === id ? { ...p, ...over } : p));
+
+  it("a price change reaches the package: the camera line, its total and the package total move together", () => {
+    for (const preset of PRESETS) {
+      const before = quickQuote(preset, CATALOGUE, ctx());
+      const cam = before.lines.find((l) => l.role === "camera")!;
+      const rise = 250;
+      const after = quickQuote(
+        preset,
+        change(cam.variant_id, { price: cam.unit_price + rise }),
+        ctx(),
+      );
+      const now = after.lines.find((l) => l.variant_id === cam.variant_id)!;
+      expect(now.unit_price).toBe(cam.unit_price + rise);
+      expect(now.total).toBe(cam.total + rise * cam.quantity);
+      expect(after.totals.items).toBe(before.totals.items + rise * cam.quantity);
+      // Every total is the sum of its lines (spec §2.2).
+      expect(after.totals.items).toBe(after.lines.reduce((n, l) => n + l.total, 0));
+    }
+  });
+
+  it("a cheaper recorder price lowers the package total by exactly that amount", () => {
+    const before = quickQuote(PRESETS[0], CATALOGUE, ctx());
+    const rec = before.lines.find((l) => l.role === "recorder")!;
+    const after = quickQuote(
+      PRESETS[0],
+      change(rec.variant_id, { price: rec.unit_price - 300 }),
+      ctx(),
+    );
+    expect(after.totals.items).toBe(before.totals.items - 300);
+  });
+
+  it("no preset ever holds a sold-out part, whichever parts are sold out", () => {
+    const sold = ["var_hac-t1a21", "var_hac-b1a21", "var_xvr1b04", "var_hdd-1tb"];
+    for (const out of sold) {
+      const catalogue = change(out, { stock: "out", available: 0 });
+      for (const preset of PRESETS) {
+        const r = quickQuote(preset, catalogue, ctx());
+        // Not vacuous: a preset either has lines or is incomplete (and so not shown).
+        expect(r.lines.length > 0 || r.status === "incomplete").toBe(true);
+        expect([out, r.lines.map((l) => l.variant_id).includes(out)]).toEqual([out, false]);
+      }
+    }
+  });
+
+  it("when every camera of a kind is sold out the package is incomplete, so the hub shows nothing", () => {
+    const catalogue = CATALOGUE.map((p) =>
+      p.attributes.indoor_outdoor === "indoor" ? { ...p, stock: "out" as const, available: 0 } : p,
+    );
+    const r = quickQuote(PRESETS[0], catalogue, ctx());
+    expect(r.status).toBe("incomplete");
+  });
+
+  it("a part that sells out is swapped for an equivalent in stock, never kept", () => {
+    const catalogue = change("var_hac-t1a21", { stock: "out", available: 0 });
+    const r = quickQuote({ place: "home", indoor: 4, outdoor: 0 }, catalogue, ctx());
+    expect(r.status).toBe("ok");
+    expect(
+      r.lines.filter((l) => l.role === "camera").every((l) => l.variant_id !== "var_hac-t1a21"),
+    ).toBe(true);
+  });
+});
+
 describe("options: price on request", () => {
   it("a product without a price has price null and no price difference, and is disabled", () => {
     const onRequest = [
