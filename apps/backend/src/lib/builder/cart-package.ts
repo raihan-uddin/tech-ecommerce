@@ -6,6 +6,7 @@ import { z } from "@medusajs/framework/zod";
 import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/core-flows";
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
 import { engine, engineInput } from "./index";
+import { packageLabel } from "./label";
 import { EvaluateBody, QuickQuoteBody } from "./validators";
 
 /**
@@ -57,30 +58,6 @@ export class PackageNotReady extends Error {
   constructor(readonly result: BuildResult) {
     super(`package is ${result.status}`);
   }
-}
-
-// The group's name, made here from the engine's answers (never shopper text, security review):
-// the storefront's `builder.place_*` words and the cart label of #594.
-const PLACE: Record<string, { en: string; bn: string }> = {
-  home: { en: "Home / flat", bn: "বাসা / ফ্ল্যাট" },
-  shop: { en: "Shop", bn: "দোকান" },
-  office: { en: "Office", bn: "অফিস" },
-  factory: { en: "Factory / building", bn: "কারখানা / ভবন" },
-  warehouse: { en: "Warehouse", bn: "গুদাম" },
-  other: { en: "Other", bn: "অন্যান্য" },
-};
-
-/** "CCTV package · Home / flat · 4 cameras" / "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা". */
-export function packageLabel(answers: {
-  place: string;
-  cameras: { indoor: number; outdoor: number };
-}) {
-  const n = answers.cameras.indoor + answers.cameras.outdoor;
-  const place = PLACE[answers.place] ?? PLACE.other!;
-  return {
-    en: `CCTV package · ${place.en} · ${n} ${n === 1 ? "camera" : "cameras"}`,
-    bn: `সিসিটিভি প্যাকেজ · ${place.bn} · ${n}টি ক্যামেরা`,
-  };
 }
 
 /** The parts the engine priced, as picks: reopening them in the builder gives the same package. */
