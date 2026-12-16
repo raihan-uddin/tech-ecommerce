@@ -446,7 +446,8 @@ export interface SuccessorRef {
   redirectToSuccessor?: boolean;
 }
 
-const SAFE_HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A product handle that is safe to put in a link or a redirect (issue 179). */
+export const SAFE_HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * Target path for a discontinued product's 301/308 redirect (issue 179), or null when the page
