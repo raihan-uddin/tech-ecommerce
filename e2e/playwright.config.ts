@@ -7,7 +7,7 @@ const THEME = /theme\.spec\.ts$/;
 const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
-const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
+const PACKAGE_BUILDER = /package-builder(-bangla)?\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
