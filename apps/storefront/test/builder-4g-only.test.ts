@@ -83,6 +83,7 @@ describe("4G-only package (issue 1350)", () => {
       expect(review).toContain("Solar 4G Camera");
       expect(review).not.toContain('data-group="recording"');
       expect(review).toContain('data-testid="review-total"');
+      expect(review).toContain((locale === "bn" ? bn : en).builder.after4Phone);
       // The summary says where they record.
       expect(summary).toContain("Solar 4G Camera");
       expect(summary).toContain(text);
