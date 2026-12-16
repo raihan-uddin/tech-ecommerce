@@ -93,6 +93,7 @@ export {
   type OrderSummaryProps,
 } from "./checkout.tsx";
 export { AddressFields, type AddressFieldsProps, type AddressValue } from "./AddressFields.tsx";
+export type { AreaChoice } from "./areaMatch.ts";
 export { normalizeBdMobile, isValidBdMobile, toLatinDigits, BD_MOBILE_PATTERN } from "./phone.ts";
 export { BD_DIVISIONS, districtsOf, type BdDivision, type BdPlace } from "./data/bd-geo.ts";
 export { formatPrice, formatNumber, formatDate, TAKA, type Locale } from "./format.ts";

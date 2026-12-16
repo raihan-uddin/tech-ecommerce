@@ -9,10 +9,11 @@ describe("area options", () => {
   it("are the district's areas in the page's language, valued by the English name", () => {
     const bn = areaOptions(areasFor, "barguna", "bn");
     expect(bn).toHaveLength(6);
-    expect(bn).toContainEqual({ value: "Amtali", label: "আমতলী" });
+    expect(bn).toContainEqual({ value: "Amtali", label: "আমতলী", alt: "Amtali" });
     expect(areaOptions(areasFor, "dhaka", "en")).toContainEqual({
       value: "Mirpur Model",
       label: "Mirpur Model",
+      alt: "মিরপুর মডেল",
     });
     expect(areaOptions(areasFor, "nowhere", "en")).toEqual([]);
   });

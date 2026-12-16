@@ -132,6 +132,8 @@ export interface InputProps
   size?: "md" | "lg";
   /** The input element (react-hook-form, or a dialog's first field to focus). */
   ref?: Ref<HTMLInputElement>;
+  /** Drawn inside the field's box and positioned against it (a combobox's listbox). */
+  popup?: ReactNode;
 }
 
 /** Text input with label, helper and error (Figma Input 47:19492). Works with react-hook-form via `ref`. */
@@ -145,6 +147,7 @@ export function Input({
   compact = false,
   tabletDense = false,
   size = "md",
+  popup,
   id,
   className,
   disabled,
@@ -173,7 +176,7 @@ export function Input({
         !(compact && !large) && rest.required,
         hideLabel,
       )}
-      <div className={boxClasses(Boolean(error), disabled, true, compact, large)}>
+      <div className={cx(boxClasses(Boolean(error), disabled, true, compact, large), "relative")}>
         {prefix ? <span className="shrink-0 text-fg-secondary">{prefix}</span> : null}
         <input
           id={ids.fieldId}
@@ -190,6 +193,7 @@ export function Input({
           {...rest}
         />
         {suffix ? <span className="shrink-0 text-fg-secondary">{suffix}</span> : null}
+        {popup}
       </div>
       <FieldText ids={ids} helper={helper} error={error} />
     </div>

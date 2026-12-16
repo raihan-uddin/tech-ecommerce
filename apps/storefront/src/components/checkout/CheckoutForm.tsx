@@ -6,6 +6,7 @@ import {
   Button,
   ButtonLink,
   Checkbox,
+  formatNumber,
   formatPrice,
   Input,
   OrderSummary,
@@ -307,7 +308,9 @@ export function CheckoutForm(p: CheckoutFormProps) {
           line: t("line"),
           choose: t("choose"),
           areaHint: t("areaHint"),
-          areaNotListed: t("areaNotListed"),
+          areaUse: (text) => t("areaUse", { text }),
+          areaResults: (count) => t("areaResults", { count, n: formatNumber(count) }),
+          areaClear: t("areaClear"),
         }}
         linePlaceholder={t("linePlaceholder")}
         {...(areas ? { areas } : {})}

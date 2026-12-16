@@ -186,9 +186,9 @@ describe("areasFor", () => {
     expect(areasFor("constructor", "en")).toEqual([]);
   });
 
-  it("turns the AddressFields area into a select", async () => {
+  it("turns the AddressFields area into a searchable list", async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <AddressFields
         locale="en"
         labels={{
@@ -197,15 +197,21 @@ describe("areasFor", () => {
           area: "Upazila / Thana",
           line: "Address",
           choose: "Select",
+          areaUse: (t) => `Use “${t}” as my area`,
+          areaResults: (n) => `${n} areas found`,
+          areaClear: "Clear",
         }}
         areas={(d) => areasFor(d, "en")}
       />,
     );
     await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
     await user.selectOptions(screen.getByLabelText(/District/), "dhaka");
-    const area = screen.getByLabelText(/Upazila/);
-    expect(area.tagName).toBe("SELECT");
-    await user.selectOptions(area, "dhaka-city-mirpur-model");
-    expect(area).toHaveValue("dhaka-city-mirpur-model");
+    const area = screen.getByRole("combobox", { name: /Upazila/ });
+    await user.type(area, "mirpur m");
+    await user.click(screen.getByRole("option", { name: "Mirpur Model" }));
+    expect(area).toHaveValue("Mirpur Model");
+    expect(container.querySelector('input[name="address.area"]')).toHaveValue(
+      "dhaka-city-mirpur-model",
+    );
   });
 });

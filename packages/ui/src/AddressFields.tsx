@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AreaCombobox } from "./AreaCombobox.tsx";
+import type { AreaChoice } from "./areaMatch.ts";
 import { Input, Select, type SelectOption } from "./forms.tsx";
 import { BD_DIVISIONS, districtsOf, type BdPlace } from "./data/bd-geo.ts";
 
@@ -23,17 +25,21 @@ export interface AddressFieldsProps {
     choose: string;
     /** Under the area while no district is chosen ("Choose a district first"). */
     areaHint?: string;
-    /** Last option of the area select; switches it to free text ("My area isn't listed"). */
-    areaNotListed?: string;
+    /** Last item of the area list for text that names no area: "Use “{text}” as my area". */
+    areaUse: (typed: string) => string;
+    /** Announced while the area list is open: "{count} areas found". */
+    areaResults: (count: number) => string;
+    /** Name of the area's clear button. */
+    areaClear: string;
   };
   /** Field name prefix: names become `${name}.division` etc. */
   name?: string;
   defaultValue?: AddressValue;
   /**
-   * Upazila / thana options for the chosen district (from the backend
-   * dataset). Without options the area is a free-text field.
+   * Upazila / thana options for the chosen district: `value` is stored, `label` shown, and
+   * `alt` (the other language's name) also matched. Without options the area is free text.
    */
-  areas?: (districtId: string) => readonly SelectOption[] | undefined;
+  areas?: (districtId: string) => readonly AreaChoice[] | undefined;
   /** Placeholder for the address line, e.g. "House 12, Road 4, Section 10". */
   linePlaceholder?: string;
   errors?: Partial<Record<keyof AddressValue, string>>;
@@ -42,9 +48,6 @@ export interface AddressFieldsProps {
   tabletDense?: boolean;
   onChange?: (value: AddressValue) => void;
 }
-
-/** The value of the "My area isn't listed" option. */
-const NOT_LISTED = "__not-listed";
 
 const toOptions = (list: readonly BdPlace[], locale: "en" | "bn"): SelectOption[] =>
   list.map((p) => ({ value: p.id, label: p[locale] }));
@@ -67,18 +70,7 @@ export function AddressFields({
   onChange,
 }: AddressFieldsProps) {
   const [v, setV] = useState<AddressValue>(defaultValue);
-  // Free text instead of the area list once "My area isn't listed" is chosen. A new district goes
-  // back to the list.
-  const [typedArea, setTypedArea] = useState(false);
-  const [focusArea, setFocusArea] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!focusArea) return;
-    setFocusArea(false);
-    rootRef.current
-      ?.querySelector<HTMLInputElement>(`[name="${CSS.escape(`${name}.area`)}"]`)
-      ?.focus();
-  }, [focusArea, name]);
   // A choice made before hydration is only in the DOM. React leaves that value
   // in place and does not copy it into state, so District stays disabled until
   // the division is picked again (issue 1044). Read the fields once, after
@@ -125,11 +117,6 @@ export function AddressFields({
     setV(next);
     onChange?.(next);
   };
-  const listed = v.district && !typedArea ? areas?.(v.district) : undefined;
-  // An area typed before (a saved address, or before the list loaded) that is not on the list
-  // stays as typed, in the text field.
-  const areaOptions =
-    listed?.length && (!v.area || listed.some((o) => o.value === v.area)) ? listed : undefined;
   return (
     <div ref={rootRef} className="grid grid-cols-1 gap-4 md:grid-cols-3">
       <Select
@@ -141,10 +128,7 @@ export function AddressFields({
         placeholder={labels.choose}
         options={toOptions(BD_DIVISIONS, locale)}
         value={v.division ?? ""}
-        onChange={(e) => {
-          setTypedArea(false);
-          update({ division: e.target.value, district: "", area: "" });
-        }}
+        onChange={(e) => update({ division: e.target.value, district: "", area: "" })}
         error={errors.division}
       />
       <Select
@@ -157,48 +141,22 @@ export function AddressFields({
         options={toOptions(districtsOf(v.division ?? ""), locale)}
         value={v.district ?? ""}
         disabled={!v.division}
-        onChange={(e) => {
-          setTypedArea(false);
-          update({ district: e.target.value, area: "" });
-        }}
+        onChange={(e) => update({ district: e.target.value, area: "" })}
         error={errors.district}
       />
-      {areaOptions && areaOptions.length ? (
-        <Select
-          label={labels.area}
-          name={`${name}.area`}
-          autoComplete="address-level3"
-          required={required}
-          tabletDense={tabletDense}
-          placeholder={labels.choose}
-          options={
-            labels.areaNotListed
-              ? [...areaOptions, { value: NOT_LISTED, label: labels.areaNotListed }]
-              : areaOptions
-          }
-          value={v.area ?? ""}
-          onChange={(e) => {
-            if (e.target.value !== NOT_LISTED) return update({ area: e.target.value });
-            setTypedArea(true);
-            setFocusArea(true);
-            update({ area: "" });
-          }}
-          error={errors.area}
-        />
-      ) : (
-        <Input
-          label={labels.area}
-          name={`${name}.area`}
-          autoComplete="address-level3"
-          required={required}
-          tabletDense={tabletDense}
-          value={v.area ?? ""}
-          disabled={!v.district}
-          helper={v.district ? undefined : labels.areaHint}
-          onChange={(e) => update({ area: e.target.value })}
-          error={errors.area}
-        />
-      )}
+      <AreaCombobox
+        label={labels.area}
+        name={`${name}.area`}
+        required={required}
+        tabletDense={tabletDense}
+        options={v.district ? areas?.(v.district) : undefined}
+        value={v.area ?? ""}
+        disabled={!v.district}
+        helper={v.district ? undefined : labels.areaHint}
+        onChange={(area) => update({ area })}
+        error={errors.area}
+        labels={{ use: labels.areaUse, results: labels.areaResults, clear: labels.areaClear }}
+      />
       <Input
         className="md:col-span-3"
         label={labels.line}

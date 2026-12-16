@@ -1,7 +1,15 @@
 # Upazila / Thana list (checkout address)
 
-Issue #1285. Data for the checkout's "Upazila / Thana" select, keyed by the district ids in
+Issue #1285. Data for the checkout's "Upazila / Thana" field, keyed by the district ids in
 `packages/ui/src/data/bd-geo.ts`.
+
+**The field (issue #1297):** a searchable combobox (`packages/ui/src/AreaCombobox.tsx`) at checkout and in
+the address book. Typing filters the district's list by the English or Bangla name
+(`packages/ui/src/areaMatch.ts`: case, spaces and punctuation ignored, Bangla digits read as Latin, common
+spelling variants folded, e.g. Kotwali / Kotowali / কোতোয়ালী / কোতয়ালী). Text that names an area exactly
+selects it on Enter or when the field is left; any other text is kept as typed (the list's last item,
+"Use “…” as my area"). A picked area is stored by its English name, as before. Without JavaScript, or
+until the list has loaded, the field is a plain text input.
 
 | File | What |
 |---|---|
@@ -42,8 +50,8 @@ Thanas skipped because an upazila with the same name is already listed for that 
   from the source's English name before overrides, city thana ids from the `slug` column, so fixing a label
   never changes an id.
 - Order: city thanas first, then upazilas, each sorted by English name (also on `/bn`).
-- `areasFor()` returns `{ value, label, group }`; `group` is `"city"` or `"upazila"`. The UI kit `Select` has
-  no option groups, so the labels carry no prefix; a grouped select can use `group` later.
+- `areasFor()` returns `{ value, label, group }`; `group` is `"city"` or `"upazila"`. The combobox lists
+  city thanas then upazilas in this order, without group headings; a grouped list can use `group` later.
 
 ## Corrections applied to the source (`tools/geo/overrides.csv`)
 | Upazila | Source | Used | Why |
