@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { applyFacetedListing, applyListing, type ListingState } from "./catalog/listing.ts";
 import {
   CATEGORY_FACET,
@@ -222,6 +223,7 @@ async function loadProducts(
   categoryIds?: string[],
   brand?: string,
   withBrand = !!brand,
+  noStore = false,
 ): Promise<ProductRecord[]> {
   const all: ProductRecord[] = [];
   for (let offset = 0, seen = 0; ; offset += PAGE) {
@@ -230,6 +232,7 @@ async function loadProducts(
       limit: PAGE,
       offset,
       withBrand,
+      noStore,
     });
     seen += products.length;
     const page: ProductRecord[] = products;
@@ -287,14 +290,18 @@ export async function listCategory(input: {
 /**
  * Every product of the categories as a card, with its brand handle, from the Store API (cached,
  * tag `listing`): the price list's price range and lowest-price picks need the whole category,
- * which a paged index query does not give.
+ * which a paged index query does not give. A page of 200 full products is over the data cache's
+ * 2 MB limit (each product's metadata carries its copy), so the pages are read uncached and only
+ * the cards are cached: before, every price-list render read the whole category again (issue 1306).
  */
-export async function listCategoryCards(
-  categoryIds: string[],
-): Promise<{ card: CardProduct; brand?: string | null | undefined }[]> {
-  const products = await loadProducts(categoryIds, undefined, true);
-  return products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle }));
-}
+export const listCategoryCards = unstable_cache(
+  async (categoryIds: string[]): Promise<{ card: CardProduct; brand: string | null }[]> => {
+    const products = await loadProducts(categoryIds, undefined, true, true);
+    return products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle ?? null }));
+  },
+  ["category-cards"],
+  { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
+);
 
 /** A brand page (/brand/{handle}): every product of the brand, from the index or Medusa. */
 export async function listBrand(
