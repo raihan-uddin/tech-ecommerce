@@ -3,7 +3,12 @@ import { cx } from "./cx.ts";
 import { formatPrice } from "./format.ts";
 import { IconX } from "./icons/generated.tsx";
 
-export { PhoneInput, filterPhoneChars, type PhoneInputProps } from "./PhoneInput.tsx";
+export {
+  PhoneInput,
+  filterPhoneChars,
+  limitPhoneDigits,
+  type PhoneInputProps,
+} from "./PhoneInput.tsx";
 
 export interface RadioCardOption {
   value: string;

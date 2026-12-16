@@ -10,6 +10,7 @@ import {
   PaymentMethodGroup,
   PhoneInput,
   filterPhoneChars,
+  limitPhoneDigits,
   RadioCardGroup,
   OrderSummary,
 } from "./checkout.tsx";
@@ -128,6 +129,43 @@ describe("PhoneInput typing and blur (issue 1283)", () => {
     await user.type(input, "1");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("stops at a BD number's digits: 11, or 13 with +880 (issue 1311)", async () => {
+    const { user, input } = setup();
+    await user.type(input, "01712345678999999999");
+    expect(input.value).toBe("01712345678");
+    await user.clear(input);
+    await user.type(input, "+880 1712-345678 99");
+    expect(input.value).toBe("+880 1712-345678 ");
+    expect(limitPhoneDigits("০১৭১২৩৪৫৬৭৮৯")).toBe("০১৭১২৩৪৫৬৭৮");
+    expect(limitPhoneDigits("00880 1712345678 1")).toBe("00880 1712345678 ");
+  });
+
+  it("keeps every number normalizeBdMobile accepts, a 0 after the country code too", () => {
+    for (const ok of [
+      "+880 01712345678",
+      "+880 (0)1712-345678",
+      "0088001712345678",
+      "+8801712345678",
+      "+880 1712-345678",
+      "01712345678",
+      "00880 1712345678",
+    ]) {
+      expect(limitPhoneDigits(ok)).toBe(ok);
+      expect(normalizeBdMobile(limitPhoneDigits(ok))).toBe("01712345678");
+    }
+    expect(limitPhoneDigits("+880 017123456789")).toBe("+880 01712345678");
+    expect(limitPhoneDigits("00880017123456789")).toBe("0088001712345678");
+  });
+
+  it("drops the message as soon as the field is emptied (issue 1311)", async () => {
+    const { user, input } = setup();
+    await user.type(input, "0171234");
+    await user.click(screen.getByRole("button"));
+    expect(screen.getByRole("alert")).toHaveTextContent(invalid);
+    await user.clear(input);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says nothing on blur when empty", async () => {

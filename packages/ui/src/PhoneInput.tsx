@@ -2,7 +2,7 @@
 
 import { useState, type ChangeEvent, type FocusEvent, type ReactNode } from "react";
 import { Input, type InputProps } from "./forms.tsx";
-import { normalizeBdMobile } from "./phone.ts";
+import { normalizeBdMobile, toLatinDigits } from "./phone.ts";
 
 export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> & {
   /** Bangladesh dial prefix inside the field (auth). Checkout leaves this off. */
@@ -18,6 +18,29 @@ export type PhoneInputProps = Omit<InputProps, "type" | "inputMode" | "prefix"> 
 /** What a phone number may contain: Latin and Bangla digits, "+", spaces and dashes. */
 export function filterPhoneChars(s: string): string {
   return s.replace(/[^0-9০-৯+\s-]/g, "");
+}
+
+/**
+ * At most as many digits as a BD mobile number can have (issue 1311): 11 ("01XXXXXXXXX"),
+ * 13 ("+880 1XXXXXXXXX") or 15 ("00880 1XXXXXXXXX"), one more when the number keeps its 0 after
+ * the country code ("+880 (0)1712-345678", which `normalizeBdMobile` accepts). Digits past that
+ * are dropped as typed or pasted, so a 20-digit number cannot slip in.
+ */
+export function limitPhoneDigits(s: string): string {
+  const digits = toLatinDigits(s).replace(/\D/g, "");
+  const code = digits.startsWith("00880") ? 5 : digits.startsWith("880") ? 3 : 0;
+  const base = code === 5 ? 15 : code === 3 ? 13 : 11;
+  const max = base + (code && digits.slice(code).startsWith("0") ? 1 : 0);
+  let seen = 0;
+  let out = "";
+  for (const ch of s) {
+    if (/[0-9০-৯]/.test(ch)) {
+      if (seen === max) break;
+      seen++;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 /**
@@ -47,7 +70,8 @@ function BdDialPrefix() {
 /**
  * BD mobile number field (checkout T-07, login/register): 11 digits
  * "01XXXXXXXXX", phone keypad (inputMode tel, so "+" works), autofill as a national number.
- * Anything but digits, "+", spaces and dashes is dropped as typed or pasted; on blur a valid
+ * Anything but digits, "+", spaces and dashes is dropped as typed or pasted, and so are digits
+ * past a BD number's length (`limitPhoneDigits`); on blur a valid
  * number is rewritten as "01XXXXXXXXX" and an invalid one shows `invalidMessage` (issue 1283).
  * The form's own validation (`normalizeBdMobile` on the server) stays the rule; a message passed
  * in `error` wins over the blur message. Client component.
@@ -68,15 +92,16 @@ export function PhoneInput({
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
     const raw = el.value;
-    const clean = filterPhoneChars(raw);
+    const clean = limitPhoneDigits(filterPhoneChars(raw));
     if (clean !== raw) {
       // Keep the caret where it was, less the characters dropped before it.
       const caret = el.selectionStart ?? raw.length;
-      const at = filterPhoneChars(raw.slice(0, caret)).length;
+      const at = Math.min(filterPhoneChars(raw.slice(0, caret)).length, clean.length);
       el.value = clean;
       el.setSelectionRange?.(at, at);
     }
-    if (invalid && normalizeBdMobile(clean)) setInvalid(false);
+    // Valid, or emptied (an empty field is not a wrong number): the message goes as typed.
+    if (invalid && (!clean.trim() || normalizeBdMobile(clean))) setInvalid(false);
     onChange?.(e);
   };
 
