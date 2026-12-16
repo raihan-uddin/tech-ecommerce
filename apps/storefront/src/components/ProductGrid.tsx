@@ -1,5 +1,5 @@
 import { Badge, ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
-import { IconCamera, IconPhone } from "@technova/ui/icons";
+import { IconPhone } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
@@ -18,6 +18,7 @@ import { COMPARE_MAX } from "../lib/compare.ts";
 import { routes } from "../lib/routes.ts";
 import { itemFromCard, viewItemListParams, type GaItem, type GaList } from "../lib/analytics.ts";
 import { ListTracker } from "./analytics/TrackEvent.tsx";
+import { NoPhoto } from "./product/NoPhoto.tsx";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -25,16 +26,6 @@ export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 // screens (issue 870), 2 on phones (M01 / M03).
 const SIZES =
   "(min-width: 105rem) 280px, (min-width: 80rem) 232px, (min-width: 64rem) 22vw, (min-width: 48rem) 30vw, 46vw";
-
-/** Placeholder for products without a photo (`needs_photo`); the page is noindex for them. */
-export function NoPhoto({ label }: { label: string }) {
-  return (
-    <span className="flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted">
-      <IconCamera size={24} />
-      <span className="text-caption">{label}</span>
-    </span>
-  );
-}
 
 function ProductItem({
   p,
