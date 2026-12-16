@@ -1,4 +1,5 @@
 import { serverEnv } from "./env.ts";
+import { waitAtMost } from "./wait-at-most.ts";
 
 // 301 redirects from the admin's Redirects list (technical-seo-spec §2; issue 261), applied in
 // the proxy before a page is looked up. The whole list (GET /store/redirects) is kept in this
@@ -175,6 +176,8 @@ export function redirectLocation(
 
 const TTL_MS = 60_000;
 const TIMEOUT_MS = 2000;
+/** The most a request waits for the first list (issue 1306); it then goes on without rules. */
+const WAIT_MS = 300;
 const NONE: RedirectRules = new Map();
 const NO_GONE: ReadonlySet<string> = new Set();
 
@@ -211,7 +214,7 @@ async function load(): Promise<void> {
 }
 
 /**
- * The current rules. Only the very first request waits for the backend (at most 2 s); later
+ * The current rules. Only the very first request waits for the backend (at most WAIT_MS); later
  * refreshes happen in the background while the list in memory keeps answering.
  */
 export async function getRedirectRules(): Promise<RedirectRules> {
@@ -219,7 +222,7 @@ export async function getRedirectRules(): Promise<RedirectRules> {
     loading ??= load().finally(() => {
       loading = undefined;
     });
-    if (!cached) await loading;
+    if (!cached) await waitAtMost(loading, WAIT_MS);
   }
   return cached?.rules ?? NONE;
 }

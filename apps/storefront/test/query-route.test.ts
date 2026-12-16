@@ -150,6 +150,22 @@ describe("getTopCategoryHandles", () => {
     forgetTopCategories();
     expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera", "solar"]);
   });
+
+  it("never holds a request on a slow backend: the old list answers, the new one follows (issue 1306)", async () => {
+    let answer!: (r: Response) => void;
+    const slow = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)));
+    vi.stubGlobal("fetch", slow);
+    forgetTopCategories();
+    const started = performance.now();
+    // The list from the test above, without waiting for the backend's answer.
+    expect([...(await getTopCategoryHandles())]).toEqual(["cctv-camera", "solar"]);
+    expect(performance.now() - started).toBeLessThan(1000);
+    // Requests meanwhile share the one load and do not wait at all.
+    await getTopCategoryHandles();
+    expect(slow).toHaveBeenCalledTimes(1);
+    answer(Response.json({ product_categories: [{ handle: "network" }] }));
+    await vi.waitFor(async () => expect([...(await getTopCategoryHandles())]).toEqual(["network"]));
+  });
 });
 
 describe("edgeCacheRules (next.config.ts headers)", () => {

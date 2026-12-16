@@ -133,6 +133,8 @@ smoke_test() {
   if [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]]; then
     if proxied "$v" "$DOMAIN" /apiary; then log "  ✔ $DOMAIN/apiary → storefront"
     else log "  ✖ $DOMAIN/apiary was blocked by Caddy, expected the storefront"; ok=1; fi
+    # The container healthcheck checks the process only (issue 1306): a page must render too.
+    expect "$v" 200 "$DOMAIN" / || ok=1
   fi
   # Readiness (Postgres + Redis) is internal only: checked inside the medusa-server container.
   if compose "$v" exec -T medusa-server node -e \

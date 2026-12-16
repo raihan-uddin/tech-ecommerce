@@ -209,12 +209,14 @@ services:
     depends_on:
       medusa-server: { condition: service_healthy }
     mem_limit: ${STOREFRONT_MEM_LIMIT:-1536m}
+    # The process only (issue 1306): /api/health never calls the backend or renders a page, so a
+    # slow backend or a crawl cannot mark it unhealthy. smoke_test (deploy.sh) checks real pages.
     healthcheck:
       test:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 15s
       timeout: 5s
       start_period: 60s

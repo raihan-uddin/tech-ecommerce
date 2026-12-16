@@ -45,3 +45,44 @@ describe("index name (MEILISEARCH_INDEX)", () => {
     expect(await queriedIndex("demo_demo_store")).toEqual(["demo_demo_store"]);
   });
 });
+
+// Issue 1306: pages of 200 full products are over the data cache's 2 MB limit, so the price list
+// read the whole category from the backend on every render. The pages are read past the data
+// cache and only the slim cards are cached, under `listing`.
+describe("listCategoryCards", () => {
+  afterEach(() => {
+    vi.doUnmock("next/cache");
+    vi.doUnmock("../src/lib/data/products.ts");
+    vi.resetModules();
+  });
+
+  it("caches the cards under listing and reads the pages uncached", async () => {
+    const cached: { keys?: string[]; options?: { tags?: string[] } }[] = [];
+    vi.doMock("next/cache", () => ({
+      unstable_cache: (fn: unknown, keys?: string[], options?: { tags?: string[] }) => {
+        cached.push({ keys, options });
+        return fn;
+      },
+    }));
+    const listProducts = vi.fn(async (input: { offset?: number }) => ({
+      products: input.offset
+        ? []
+        : [{ id: "p1", handle: "cam", title: "Cam", brand: { handle: "dahua" }, variants: [] }],
+      count: 1,
+    }));
+    vi.doMock("../src/lib/data/products.ts", () => ({
+      listProducts,
+      searchProductsByText: vi.fn(),
+    }));
+    const { listCategoryCards } = await import("../src/lib/search.ts");
+    const cards = await listCategoryCards(["pcat_1"]);
+    expect(cards.map((c) => [c.card.path, c.brand])).toEqual([["/cam", "dahua"]]);
+    expect(listProducts).toHaveBeenCalledWith(
+      expect.objectContaining({ categoryIds: ["pcat_1"], noStore: true, withBrand: true }),
+    );
+    expect(cached).toContainEqual({
+      keys: ["category-cards"],
+      options: expect.objectContaining({ tags: ["listing"] }),
+    });
+  });
+});

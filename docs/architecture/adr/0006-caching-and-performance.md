@@ -99,6 +99,8 @@ ARM notes: official images for Node, PostgreSQL, Redis/Valkey, Meilisearch and C
 
 If Arvex later shares the host (#128 option), the 8 GB column does not fit twice; the 24 GB host fits two stacks at the 8 GB limits.
 
+**As built (16 Dec 2026, #1306, after a crawl restarted the live storefront):** the storefront healthcheck fetches `/api/health`, which answers from the process only (no backend call, no page render); the deploy smoke test checks that the home page renders. Earlier it rendered the whole home page every 15 s, which took up to 4.5 s (local measurement) of its 5 s budget while a crawl kept the server busy. The proxy's redirect and top-category lists never hold a request more than 300 ms on a slow backend; the list in memory answers while the refresh runs. The price list's whole-category read is cached as slim cards, because pages of 200 full products can exceed the 2 MB data-cache limit. The storefront logs `process:` lines (start with limits, memory high, signals, exit code). Keep the V8 heap (`STOREFRONT_HEAP_MB`) well under the container limit (`STOREFRONT_MEM_LIMIT`): buffers outside the heap (fetch bodies, rendered HTML) count against the container. Load test: `perf/crawl/` (sitemap crawl against a local build and a slowed mock Store API).
+
 ### 8. Medusa and Redis
 - Medusa runs as two containers from one image: `server` (HTTP, admin static files) and `worker` (subscribers, scheduled jobs, workflows). This follows #25 and Medusa's worker-mode guidance (ADR 0002).
 - Redis carries the Medusa event bus, the workflow engine, locking and cache modules (ADR 0002 lists which), the batching set from §3 and rate-limit counters. One Redis per installation, with no persistence needs beyond AOF `everysec` for queues.

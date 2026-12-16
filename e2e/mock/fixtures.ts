@@ -130,9 +130,9 @@ export const region = {
 /**
  * E2E_BULK=1 adds Wi-Fi cameras (i >= 38): with the 30 IP cameras, CCTV Camera has more than three
  * pages of 20, for the hybrid Load more spec (load-more-hybrid.spec.ts). Off by default: other
- * specs count products.
+ * specs count products. A larger number adds that many instead (load tests, perf/crawl).
  */
-const BULK = process.env.E2E_BULK ? 45 : 0;
+const BULK = process.env.E2E_BULK ? Math.max(45, Number(process.env.E2E_BULK) || 0) : 0;
 
 const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
 
