@@ -1632,6 +1632,9 @@
     "installationPhone": "Installation: price confirmed over the phone",
     "installationPhoneShort": "Price confirmed over the phone",
     "installNotePhone": "Package prices are today's shop prices. Installation is priced over the phone.",
-    "surveyAsk": "Ask for a site survey"
+    "surveyAsk": "Ask for a site survey",
+    "installationAsk": "Ask about installation",
+    "installationCall": "Call {number}",
+    "installationWhatsapp": "WhatsApp"
   }
 }

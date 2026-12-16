@@ -2,11 +2,17 @@ import type { BuildResult } from "@technova/clients/builder";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ReviewStep } from "../src/components/builder/BuilderSteps.tsx";
 import { PackageSummary } from "../src/components/builder/PackageSummary.tsx";
 import { surveyOffered } from "../src/lib/builder/packages.ts";
 import en from "../messages/en.json" with { type: "json" };
 import bn from "../messages/bn.json" with { type: "json" };
+
+// The business details come from admin settings (#367); a mock stands in for the Store API.
+let business: { hotline?: string; whatsapp?: string } | null = null;
+vi.mock("server-only", () => ({}));
+vi.mock("../src/lib/data/settings.ts", () => ({ getBusinessSettings: async () => business }));
 
 // Installation priced over the phone (issue 1328, owner 16 Dec 2026): the summary says so, shows
 // no installation amount, the total is the parts only, and nothing promises a response time.
@@ -46,13 +52,25 @@ const result = (installation: BuildResult["installation"]): BuildResult =>
     quote: { priced_at: "2026-12-16T00:00:00.000Z", note: { en: "n", bn: "ন" } },
   }) as BuildResult;
 
-const render = (r: BuildResult, locale: "en" | "bn") =>
+type Contact = { call?: { number: string; href: string } | null; whatsapp?: string | null };
+const CONTACT: Contact = {
+  call: { number: "09611-000000", href: "tel:+8809611000000" },
+  whatsapp: "https://wa.me/8801700000000",
+};
+const provide = (locale: "en" | "bn", node: ReturnType<typeof createElement>) =>
   renderToStaticMarkup(
     createElement(NextIntlClientProvider, {
       locale,
       messages: { builder: (locale === "bn" ? bn : en).builder },
-      children: createElement(PackageSummary, { result: r, title: "Your package" }),
+      children: node,
     }),
+  );
+const render = (r: BuildResult, locale: "en" | "bn", contact: Contact = {}) =>
+  provide(locale, createElement(PackageSummary, { result: r, title: "Your package", ...contact }));
+const review = (r: BuildResult, locale: "en" | "bn", contact: Contact = {}) =>
+  provide(
+    locale,
+    createElement(ReviewStep, { result: r, go: () => {}, actions: null, ...contact }),
   );
 
 const PHONE: BuildResult["installation"] = {
@@ -87,6 +105,56 @@ describe("installation priced over the phone", () => {
     expect(html).toContain("Installation (by package value)");
     expect(html).not.toContain("price confirmed over the phone");
     expect(html).toMatch(/data-testid="package-total"[^>]*>[^<]*11,500/);
+  });
+
+  it("the hotline and WhatsApp show next to the installation line, from the settings' values (summary, Quick quote, review)", () => {
+    for (const html of [
+      render(result(PHONE), "en", CONTACT),
+      render(result(PHONE), "en", { ...CONTACT, call: CONTACT.call }), // Quick quote uses the summary
+      review(result(PHONE), "en", CONTACT),
+    ]) {
+      expect(html).toContain('href="tel:+8809611000000"');
+      expect(html).toContain("Call 09611-000000");
+      expect(html).toContain('href="https://wa.me/8801700000000"');
+      expect(html).toContain('rel="noopener"');
+      expect(html).toContain('data-testid="installation-call"');
+    }
+    const bangla = render(result(PHONE), "bn", CONTACT);
+    expect(bangla).toContain("কল করুন 09611-000000");
+    expect(bangla).toContain(bn.builder.installationAsk);
+  });
+
+  it("each one is left out when the shop has none; with neither nothing is drawn", () => {
+    const onlyCall = render(result(PHONE), "en", { call: CONTACT.call });
+    expect(onlyCall).toContain("tel:+8809611000000");
+    expect(onlyCall).not.toContain("wa.me");
+    const onlyWa = render(result(PHONE), "en", { whatsapp: CONTACT.whatsapp });
+    expect(onlyWa).toContain("wa.me");
+    expect(onlyWa).not.toContain("tel:");
+    expect(render(result(PHONE), "en", { call: null, whatsapp: null })).not.toContain(
+      "installation-call",
+    );
+    expect(review(result(PHONE), "en", {})).not.toContain("installation-call");
+  });
+
+  it("by price bands there is no hotline or WhatsApp next to the installation line", () => {
+    for (const html of [render(result(BAND), "en", CONTACT), review(result(BAND), "en", CONTACT)]) {
+      expect(html).not.toContain("installation-call");
+      expect(html).not.toContain("tel:+8809611000000");
+      expect(html).not.toContain("wa.me");
+    }
+  });
+
+  it("the builder pages take the hotline and WhatsApp from the business settings", async () => {
+    const { builderContact } = await import("../src/lib/builder/page.ts");
+    business = { hotline: "09611-123456", whatsapp: "01712345678" };
+    const filled = await builderContact("en");
+    expect(filled.call).toEqual({ number: "09611-123456", href: expect.stringMatching(/^tel:/) });
+    expect(filled.whatsapp).toBe("https://wa.me/8801712345678");
+    business = { hotline: "  ", whatsapp: "" };
+    expect(await builderContact("en")).toMatchObject({ call: null, whatsapp: null });
+    business = null;
+    expect(await builderContact("en")).toMatchObject({ call: null, whatsapp: null });
   });
 
   it("a paid survey is offered without its fee while installation is priced over the phone", () => {

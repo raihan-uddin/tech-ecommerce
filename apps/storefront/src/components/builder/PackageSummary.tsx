@@ -6,6 +6,7 @@ import { IconCheck, IconInfo, IconX } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { customerChecks } from "../../lib/builder/state.ts";
+import { InstallationCall, type InstallCall } from "./InstallationCall.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -93,6 +94,8 @@ export function PackageSummary({
   busy,
   compact,
   incompleteActions,
+  call,
+  whatsapp,
   children,
 }: {
   result: BuildResult;
@@ -106,6 +109,9 @@ export function PackageSummary({
   compact?: boolean;
   /** What an incomplete package offers instead (Request product, Ask an engineer). */
   incompleteActions?: ReactNode;
+  /** The shop's hotline and WhatsApp, shown while installation is priced over the phone. */
+  call?: InstallCall | null;
+  whatsapp?: string | null;
   children?: ReactNode;
 }) {
   const t = useTranslations("builder");
@@ -189,6 +195,9 @@ export function PackageSummary({
             <dt className="text-fg-secondary" data-testid="installation-phone">
               {t("installationPhone")}
             </dt>
+            <dd className="mt-1.5">
+              <InstallationCall call={call} whatsapp={whatsapp} />
+            </dd>
           </div>
         ) : installation.mode === "self" ? (
           <div>

@@ -16,6 +16,7 @@ import {
   type BuilderState,
   type StepId,
 } from "../../lib/builder/state.ts";
+import { InstallationCall, type InstallCall } from "./InstallationCall.tsx";
 import { OptionList } from "./OptionList.tsx";
 import { useText } from "./PackageSummary.tsx";
 
@@ -430,9 +431,14 @@ export function ReviewStep({
   result,
   go,
   actions,
+  call,
+  whatsapp,
 }: {
   result: BuildResult;
   go: (step: number) => void;
+  /** The shop's hotline and WhatsApp, shown while installation is priced over the phone. */
+  call?: InstallCall | null;
+  whatsapp?: string | null;
   /** Add all to cart, Book a site survey first, WhatsApp. */
   actions: ReactNode;
 }) {
@@ -533,6 +539,11 @@ export function ReviewStep({
                   ? t("installationSelf")
                   : t("installationOff")}
         </p>
+        {installation.mode === "phone" ? (
+          <div className="pb-2">
+            <InstallationCall call={call} whatsapp={whatsapp} />
+          </div>
+        ) : null}
         {installation.quoted_separately.map((q) => (
           <p key={q.en} className="text-caption text-fg-secondary">
             {text(q)}

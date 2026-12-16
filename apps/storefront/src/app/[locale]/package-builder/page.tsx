@@ -7,6 +7,7 @@ import { AddPackage } from "../../../components/builder/AddPackage.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
+import { InstallationCall } from "../../../components/builder/InstallationCall.tsx";
 import { READY_PACKAGES, surveyOffered } from "../../../lib/builder/packages.ts";
 import { readyPackagesPriced } from "../../../lib/builder/server.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
@@ -270,6 +271,12 @@ export default async function PackageBuilderHub({ params }: Props) {
                 : "installNoteQuoted",
           )}
         </p>
+        {priced.find((r) => r)?.installation.mode === "phone" ? (
+          // Installation priced over the phone: the customer's way to ask for the call.
+          <NextIntlClientProvider messages={{ builder: messages.builder }}>
+            <InstallationCall call={contact.call} whatsapp={contact.whatsapp} />
+          </NextIntlClientProvider>
+        ) : null}
       </section>
     </main>
   );

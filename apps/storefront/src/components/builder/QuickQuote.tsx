@@ -21,6 +21,7 @@ import {
   type Spot,
 } from "../../lib/builder/state.ts";
 import { AddPackage } from "./AddPackage.tsx";
+import { type InstallCall } from "./InstallationCall.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
 
 const focus =
@@ -38,6 +39,8 @@ export function QuickQuote({
   initial,
   builderHref,
   contact,
+  call,
+  whatsapp,
 }: {
   /** The quote for the default answers, priced on the server (null: the API was down). */
   initial: BuildResult | null;
@@ -45,6 +48,9 @@ export function QuickQuote({
   builderHref: string;
   /** Where "Talk to an engineer" goes: the hotline (tel:) or the contact page. */
   contact: string;
+  /** The hotline and WhatsApp to show for the installation call (priced over the phone). */
+  call?: InstallCall | null;
+  whatsapp?: string | null;
 }) {
   const t = useTranslations("builder");
   const [place, setPlace] = useState<Place>("home");
@@ -325,6 +331,8 @@ export function QuickQuote({
             })}
             compact
             busy={busy}
+            call={call}
+            whatsapp={whatsapp}
             incompleteActions={
               <a
                 href={contact}
