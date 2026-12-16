@@ -36,7 +36,6 @@ export interface FeedItem {
 const TITLE_MAX = 150;
 const DESCRIPTION_MAX = 5000;
 const EXTRA_IMAGES_MAX = 10;
-const GTIN = /^(?:\d{8}|\d{12,14})$/;
 /**
  * The product record a feed item is built from, without what the feed never reads. The Store API
  * answers `*categories` with whole category records (their page text, ~11 KB each) and `*images`
@@ -104,13 +103,14 @@ export function feedItem(
     d.stock === null ||
     d.variants.length ||
     d.perMetre ||
+    // Staff kept it out of Merchant Center and Meta (issue 304).
+    d.merchantFeedOff ||
     categoryHandles.has(p.handle)
   ) {
     return null;
   }
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : origin + src);
   const [image, ...more] = d.images.map(abs);
-  const gtin = p.metadata?.gtin;
   const mpn = d.mpn ?? d.model;
   const cat = productCategory(p, categories);
   const google = googleCategory(cat?.own) ?? googleCategory(cat?.parent);
@@ -125,7 +125,8 @@ export function feedItem(
     ...(d.compareAt ? { salePrice: d.price } : {}),
     inStock: d.stock !== "out_of_stock",
     ...(d.brand ? { brand: clean(d.brand.name) } : {}),
-    ...(typeof gtin === "string" && GTIN.test(gtin.trim()) ? { gtin: gtin.trim() } : {}),
+    // Only a GTIN with a correct check digit (issue 304); Merchant Center refuses a wrong one.
+    ...(d.gtin ? { gtin: d.gtin } : {}),
     ...(mpn ? { mpn: clean(mpn) } : {}),
     ...(google ? { googleCategory: google } : {}),
     ...(cat

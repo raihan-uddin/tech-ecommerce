@@ -1,5 +1,6 @@
 import { reviewJsonLd, type ReviewPage } from "../reviews.ts";
 import type { StockState } from "@technova/ui";
+import { canonicalPath, MPN_MAX, validGtin } from "@technova/clients/content-rules";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
 import { withOverrides } from "../../i18n/message-overrides.ts";
@@ -82,6 +83,12 @@ export interface ProductDetail {
   model: string | null;
   sku: string | null;
   mpn: string | null;
+  /** `metadata.gtin` when it is a valid GTIN (check digit included; issue 304). */
+  gtin: string | null;
+  /** `metadata.canonical_url`: the page's canonical points at this path instead (issue 304). */
+  canonicalPath: string | null;
+  /** `metadata.merchant_feed` is false: left out of the Google and Meta feeds (issue 304). */
+  merchantFeedOff: boolean;
   /** Warranty in months (ERP value), when set. */
   warrantyMonths: number | null;
   /** Product photos; empty when the product has no photo yet (`needs_photo`). */
@@ -359,7 +366,10 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     brand: p.brand ?? null,
     model: str(meta.model_number),
     sku: str(variant?.sku),
-    mpn: str(meta.mpn),
+    mpn: ((m) => (m && m.length <= MPN_MAX ? m : null))(str(meta.mpn)),
+    gtin: validGtin(meta.gtin),
+    canonicalPath: canonicalPath(meta.canonical_url) ?? null,
+    merchantFeedOff: meta.merchant_feed === false,
     warrantyMonths: warranty,
     images,
     features: Array.isArray(meta.features)
@@ -503,6 +513,8 @@ export function productJsonLd(
     // Several variants: each Offer has its own SKU instead.
     ...(p.sku && !variants.length ? { sku: p.sku } : {}),
     ...(p.mpn || p.model ? { mpn: p.mpn ?? p.model } : {}),
+    // GTIN-8/12/13/14 by its length (schema.org's gtin8 … gtin14).
+    ...(p.gtin ? { [`gtin${p.gtin.length}`]: p.gtin } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
     offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
     ...(reviews ? reviewJsonLd(reviews) : {}),

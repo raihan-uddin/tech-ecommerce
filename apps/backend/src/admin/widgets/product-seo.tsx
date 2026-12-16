@@ -3,10 +3,12 @@ import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types"
 import { Button, Container, Label, Switch, Text, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { SeoFields } from "../components/content-fields";
+import { SeoFields, TextField } from "../components/content-fields";
+import { SerpPreview } from "../components/serp-preview";
 import { Help, PageHeader } from "../components/notices";
 import {
   changedKeys,
+  CONTENT_LIMITS,
   contentErrors,
   noindexFromMetadata,
   seoTextFromMetadata,
@@ -16,11 +18,25 @@ import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiPost, errorText } from "../lib/sdk";
 
+/** The product-only SEO fields (issue 304), as the form holds them. */
+type ProductExtra = { canonical_url: string; gtin: string; mpn: string; merchant_feed: boolean };
+
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+const extraFromMetadata = (m: Record<string, unknown> | null | undefined): ProductExtra => ({
+  canonical_url: text(m?.canonical_url),
+  gtin: text(m?.gtin),
+  mpn: text(m?.mpn),
+  // Listed unless staff switched it off.
+  merchant_feed: m?.merchant_feed !== false,
+});
+
 /**
  * The product page's search overrides (issue 304): title, description (English and Bangla) and
- * the sharing image, saved through `POST /admin/products/:id/seo`, which checks them with the
- * storefront's own read rules and records who changed what. "Hide from Google" is the product's
- * `seo_noindex` flag on the product route; it also needs `content.publish` (or `catalogue.edit`).
+ * the sharing image; the canonical page, the Merchant Center / Meta feed switch, GTIN and MPN.
+ * Saved through `POST /admin/products/:id/seo`, which checks them with the storefront's own read
+ * rules and records who changed what. A search result preview shows the title and description
+ * about as Google cuts them. "Hide from Google" is the product's `seo_noindex` flag on the
+ * product route; it also needs `content.publish` (or `catalogue.edit`).
  */
 const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) => {
   const { t } = useLang();
@@ -30,15 +46,22 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
   const savedNoindex = noindexFromMetadata(product.metadata);
   const [form, setForm] = useState<SeoText>(saved);
   const [noindex, setNoindex] = useState(savedNoindex);
+  const savedExtra = extraFromMetadata(product.metadata);
+  const [extra, setExtra] = useState<ProductExtra>(savedExtra);
   useEffect(() => {
     setForm(seoTextFromMetadata(product.metadata));
     setNoindex(noindexFromMetadata(product.metadata));
+    setExtra(extraFromMetadata(product.metadata));
   }, [product.metadata]);
 
   const canEdit = canAny("catalogue.edit_content", "catalogue.edit");
   const canNoindex = can("catalogue.edit") || can("catalogue.edit_content", "content.publish");
-  const patch = changedKeys(saved, form);
+  const textPatch = changedKeys(saved, form);
+  const extraPatch = changedKeys(savedExtra, extra);
+  const patch = textPatch || extraPatch ? { ...textPatch, ...extraPatch } : null;
   const errors = patch ? contentErrors("product_seo", patch) : {};
+  // A full link is checked by the server (is it this shop?) and saved as its path.
+  if (/^https?:\/\//i.test(extra.canonical_url.trim())) delete errors.canonical_url;
   const invalid = Object.keys(errors).length > 0;
   const noindexChanged = noindex !== savedNoindex;
 
@@ -77,6 +100,73 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
           errors={errors}
           disabled={!canEdit}
         />
+        <SerpPreview
+          lang="en"
+          title={form.seo_title || product.title}
+          description={form.seo_description || product.description || ""}
+          path={`/${product.handle}`}
+        />
+        <SerpPreview
+          lang="bn"
+          title={form.seo_title_bn || form.seo_title || product.title}
+          description={form.seo_description_bn || form.seo_description || product.description || ""}
+          path={`/bn/${product.handle}`}
+        />
+        <TextField
+          id="product_canonical_url"
+          label={{ en: "Canonical page", bn: "ক্যানোনিকাল পেজ" }}
+          value={extra.canonical_url}
+          onChange={(canonical_url) => setExtra({ ...extra, canonical_url })}
+          error={errors.canonical_url}
+          disabled={!canEdit}
+          max={CONTENT_LIMITS.url}
+          placeholder={`/${product.handle}`}
+        />
+        <Help
+          en="Leave empty: this page is its own canonical. Only another page of this shop is allowed."
+          bn="ফাঁকা রাখলে এই পেজই ক্যানোনিকাল। শুধু এই দোকানের অন্য পেজ দেওয়া যাবে।"
+        />
+        <div className="grid grid-cols-2 gap-x-3">
+          <TextField
+            id="product_gtin"
+            label={{ en: "GTIN (barcode)", bn: "GTIN (বারকোড)" }}
+            value={extra.gtin}
+            onChange={(gtin) => setExtra({ ...extra, gtin })}
+            error={errors.gtin}
+            disabled={!canEdit}
+            max={20}
+            placeholder="EAN / UPC"
+          />
+          <TextField
+            id="product_mpn"
+            label={{ en: "MPN (maker's part number)", bn: "MPN (নির্মাতার পার্ট নম্বর)" }}
+            value={extra.mpn}
+            onChange={(mpn) => setExtra({ ...extra, mpn })}
+            error={errors.mpn}
+            disabled={!canEdit}
+            max={70}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-x-2">
+          <div>
+            <Label htmlFor="merchant_feed">
+              {t({
+                en: "List in Google Merchant Center and Meta",
+                bn: "Google Merchant Center ও Meta-তে দেখান",
+              })}
+            </Label>
+            <Help
+              en="Off: the product is left out of both product feeds. The page itself is not affected."
+              bn="বন্ধ করলে পণ্যটি দুটি প্রোডাক্ট ফিডেই থাকবে না। পেজটির কোনো পরিবর্তন হবে না।"
+            />
+          </div>
+          <Switch
+            id="merchant_feed"
+            checked={extra.merchant_feed}
+            disabled={!canEdit}
+            onCheckedChange={(merchant_feed) => setExtra({ ...extra, merchant_feed })}
+          />
+        </div>
         <div className="flex items-center justify-between gap-x-2">
           <div>
             <Label htmlFor="seo_noindex">

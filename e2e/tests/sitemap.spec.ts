@@ -146,6 +146,7 @@ test("products: indexable ones only, English only", async ({ request }) => {
         manufacturer_discontinued?: boolean;
         redirect_to_successor?: boolean;
         successor_id?: string;
+        canonical_url?: string;
       } | null;
     }[];
   };
@@ -157,7 +158,8 @@ test("products: indexable ones only, English only", async ({ request }) => {
     .filter((p) => p.metadata?.seo_noindex === true || redirected(p))
     .map((p) => `/${p.handle}`);
   const indexable = products
-    .filter((p) => p.metadata?.seo_noindex !== true && !redirected(p))
+    // A canonical override points at another page: only canonical URLs are listed (issue 304).
+    .filter((p) => p.metadata?.seo_noindex !== true && !redirected(p) && !p.metadata?.canonical_url)
     .map((p) => `/${p.handle}`);
   expect(noindex.length).toBeGreaterThan(0);
   expect(paths.sort()).toEqual(indexable.sort());

@@ -237,6 +237,16 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me, and its
       // PDP shows the discontinued banner + successor link (issue 179).
       ...(i === 24 ? { manufacturer_discontinued: true, successor_id: "prod_2" } : {}),
+      // Issue 304 (product SEO widget): its canonical points at i = 1, it is kept out of the
+      // Merchant Center and Meta feeds, and it has a GTIN and the maker's part number.
+      ...(i === 11
+        ? {
+            canonical_url: "/uniview-ipc2101-3mp",
+            merchant_feed: false,
+            gtin: "4006381333931",
+            mpn: "IPC2111-4MP-OEM",
+          }
+        : {}),
       // Out of stock (20 % 4 = 0) and stopped by the maker, with no newer model set: its card says
       // "Discontinued" and has no button (S-01 235:9416, issue 179).
       ...(i === 20 ? { manufacturer_discontinued: true } : {}),

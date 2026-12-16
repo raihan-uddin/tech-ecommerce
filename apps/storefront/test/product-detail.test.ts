@@ -300,6 +300,40 @@ describe("productJsonLd", () => {
     const p = { ...toProductDetail(base(), "en"), images: ["/brand/a.svg"] };
     expect(productJsonLd(p, opts)?.image).toEqual(["https://shop.test/brand/a.svg"]);
   });
+
+  // Issue 304: GTIN and MPN set in the product SEO widget.
+  it("a valid GTIN as gtin8/12/13/14 by its length; the staff MPN wins over the model", () => {
+    const meta = (extra: Record<string, unknown>) =>
+      toProductDetail(base({ metadata: { ...base().metadata, ...extra } }), "en");
+    expect(productJsonLd(meta({ gtin: "4006381333931", mpn: "DH-X1" }), opts)).toMatchObject({
+      gtin13: "4006381333931",
+      mpn: "DH-X1",
+    });
+    expect(productJsonLd(meta({ gtin: "036000291452" }), opts)).toMatchObject({
+      gtin12: "036000291452",
+    });
+    const wrong = productJsonLd(meta({ gtin: "4006381333932" }), opts)!;
+    expect(Object.keys(wrong).filter((k) => k.startsWith("gtin"))).toEqual([]);
+  });
+});
+
+describe("canonical override and Merchant Center switch (issue 304)", () => {
+  const detail = (extra: Record<string, unknown>) =>
+    toProductDetail(base({ metadata: { ...base().metadata, ...extra } }), "en");
+
+  it("a path on this site is the canonical; anything else is ignored", () => {
+    expect(detail({ canonical_url: "/uniview-ipc3612" }).canonicalPath).toBe("/uniview-ipc3612");
+    for (const v of ["https://evil.example/x", "//evil/x", "/a?x=1", 5]) {
+      expect(detail({ canonical_url: v }).canonicalPath).toBeNull();
+    }
+    expect(detail({}).canonicalPath).toBeNull();
+  });
+
+  it("only an explicit false keeps it out of the feeds", () => {
+    expect(detail({ merchant_feed: false }).merchantFeedOff).toBe(true);
+    expect(detail({ merchant_feed: true }).merchantFeedOff).toBe(false);
+    expect(detail({}).merchantFeedOff).toBe(false);
+  });
 });
 
 describe("seoName", () => {

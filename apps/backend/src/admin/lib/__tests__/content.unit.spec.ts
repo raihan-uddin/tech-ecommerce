@@ -13,6 +13,7 @@ import {
   productDetailsFormFrom,
   productDetailsPatch,
   seoTextFromMetadata,
+  serpCut,
   specsOf,
 } from "../content";
 
@@ -333,5 +334,37 @@ describe("brand page text form (#164)", () => {
   it("checks the patch with the server's brand schema", () => {
     expect(contentErrors("brand", { seo_title: "<b>x</b>" })).toHaveProperty("seo_title");
     expect(contentErrors("brand", { seo_title: "Dahua cameras" })).toEqual({});
+  });
+});
+
+// Issue 304: the product SEO widget's new fields and its search result preview.
+describe("product SEO: canonical, GTIN, MPN, Merchant Center, SERP preview", () => {
+  it("staff wording for each refusal, in both languages", () => {
+    const errors = contentErrors("product_seo", {
+      canonical_url: "dahua",
+      gtin: "4006381333932",
+      mpn: "<b>x</b>",
+    });
+    expect(errors.canonical_url?.en).toContain("page of this shop");
+    expect(errors.gtin?.en).toContain("Not a valid GTIN");
+    expect(errors.gtin?.bn).toContain("GTIN");
+    expect(errors.mpn?.en).toBeTruthy();
+    expect(
+      contentErrors("product_seo", {
+        canonical_url: "/dahua-ipc",
+        gtin: "4006381333931",
+        mpn: "DH-IPC-1",
+        merchant_feed: false,
+      }),
+    ).toEqual({});
+  });
+
+  it("the preview cuts at a word, about where Google does; short text is unchanged", () => {
+    expect(serpCut("Dahua 2MP camera", 60)).toBe("Dahua 2MP camera");
+    const long = "word ".repeat(40).trim();
+    const cut = serpCut(long, 155);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual(155);
+    expect(cut).not.toContain("wor…");
   });
 });
