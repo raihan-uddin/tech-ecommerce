@@ -1629,6 +1629,13 @@
     "surveyPaid": "Ask for a site survey ({fee})",
     "installationQuoted": "Installation: priced separately for a project this size",
     "installNoteQuoted": "Package prices are today's shop prices. Installation is priced by package value; big projects are priced separately.",
-    "quotePdf": "Download PDF quote"
+    "quotePdf": "Download PDF quote",
+    "installationPhone": "Installation: price confirmed over the phone",
+    "installationPhoneShort": "Price confirmed over the phone",
+    "installNotePhone": "Package prices are today's shop prices. Installation is priced over the phone.",
+    "surveyAsk": "Ask for a site survey",
+    "installationAsk": "Ask about installation",
+    "installationCall": "Call {number}",
+    "installationWhatsapp": "WhatsApp"
   }
 }

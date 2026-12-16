@@ -1629,6 +1629,13 @@
     "surveyPaid": "সাইট সার্ভের অনুরোধ করুন ({fee})",
     "installationQuoted": "ইনস্টলেশন: এত বড় প্রকল্পের দাম আলাদা জানানো হবে",
     "installNoteQuoted": "প্যাকেজের দাম আজকের দোকানের দাম। ইনস্টলেশনের দাম প্যাকেজের মূল্য অনুযায়ী; বড় প্রকল্পের দাম আলাদা জানানো হয়।",
-    "quotePdf": "PDF কোটেশন ডাউনলোড করুন"
+    "quotePdf": "PDF কোটেশন ডাউনলোড করুন",
+    "installationPhone": "ইনস্টলেশন: দাম ফোনে নিশ্চিত করা হবে",
+    "installationPhoneShort": "দাম ফোনে নিশ্চিত করা হবে",
+    "installNotePhone": "প্যাকেজের দাম আজকের দোকানের দাম। ইনস্টলেশনের দাম ফোনে ঠিক করা হয়।",
+    "surveyAsk": "সাইট সার্ভের অনুরোধ করুন",
+    "installationAsk": "ইনস্টলেশন সম্পর্কে জানুন",
+    "installationCall": "কল করুন {number}",
+    "installationWhatsapp": "WhatsApp"
   }
 }
