@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import {
   forgetOverview,
   getOverviewRows,
+  OVERVIEW_MAX_AGE_MS,
   OVERVIEW_TABS,
   overviewRow,
   queryOverview,
@@ -64,6 +65,22 @@ describe("products overview cache (issue 1076)", () => {
     expect((await getOverviewRows(container, true, load)).cached).toBe(true);
   });
 
+  it("reads again after the maximum age, even with an unchanged fingerprint", async () => {
+    const { container } = containerWith(() => "a");
+    const load = jest.fn(async () => [row(1)]);
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      await getOverviewRows(container, true, load);
+      now.mockReturnValue(1_000_000 + OVERVIEW_MAX_AGE_MS - 1);
+      expect((await getOverviewRows(container, true, load)).cached).toBe(true);
+      now.mockReturnValue(1_000_000 + OVERVIEW_MAX_AGE_MS);
+      expect((await getOverviewRows(container, true, load)).cached).toBe(false);
+      expect(load).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("keeps the rows with and without stock apart", async () => {
     const { container } = containerWith(() => "a");
     const load = jest.fn(async (_c: unknown, withStock: boolean) => [
@@ -114,6 +131,10 @@ describe("products overview cache (issue 1076)", () => {
     ]) {
       expect(sql).toContain(`from ${table})`);
     }
+    // Count, latest date and the sum of all dates (an edit with an older or equal date).
+    expect(sql).toContain("count(*) filter (where deleted_at is null)");
+    expect(sql).toContain("max(updated_at)");
+    expect(sql).toContain("sum(extract(epoch from updated_at))");
   });
 
   // The "under 1 s" target (live: 1.0-1.2 s for 1,221 products, all of it reading): with the rows

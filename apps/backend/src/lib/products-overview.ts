@@ -211,6 +211,8 @@ export async function loadOverview(
  * read by the server process itself, so it is right whichever process (server or worker) made
  * the change: no event has to reach this process. null when it cannot be read: no caching.
  */
+// Every table `loadOverview` and `getStockState` read. A new table either of them reads must be
+// added here, or a change to it would not refresh the cached rows (review of #1321).
 const STAMP_TABLES = [
   "product",
   "product_variant",
@@ -225,7 +227,9 @@ export async function overviewStamp(container: MedusaContainer): Promise<string 
     const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
     const parts = STAMP_TABLES.map(
       (t) =>
-        `(select count(*) filter (where deleted_at is null) || ':' || coalesce(max(updated_at)::text, '') from ${t})`,
+        // The sum of all dates also catches an edit that does not raise the latest one (an
+        // import with a future date, clock skew, a raw SQL write). The scan is the count's anyway.
+        `(select count(*) filter (where deleted_at is null) || ':' || coalesce(max(updated_at)::text, '') || ':' || coalesce(sum(extract(epoch from updated_at))::text, '') from ${t})`,
     );
     const { rows } = (await pg.raw(`select concat_ws('|', ${parts.join(", ")}) as stamp`)) as {
       rows: { stamp: string }[];
@@ -236,7 +240,10 @@ export async function overviewStamp(container: MedusaContainer): Promise<string 
   }
 }
 
-type Snapshot = { stamp: string; rows: OverviewRow[] };
+type Snapshot = { stamp: string; rows: OverviewRow[]; at: number };
+
+/** Safety net: rows are read again after this long, even with an unchanged fingerprint. */
+export const OVERVIEW_MAX_AGE_MS = 10 * 60_000;
 
 /**
  * The last overview rows per kind (with or without stock), in this process. On globalThis so a
@@ -271,13 +278,15 @@ export async function getOverviewRows(
   const stamp = await overviewStamp(container);
   if (stamp === null) return { rows: await load(container, withStock), cached: false };
   const hit = cache.snapshots.get(withStock);
-  if (hit?.stamp === stamp) return { rows: hit.rows, cached: true };
+  if (hit?.stamp === stamp && Date.now() - hit.at < OVERVIEW_MAX_AGE_MS) {
+    return { rows: hit.rows, cached: true };
+  }
   const key = `${withStock}|${stamp}`;
   let pending = cache.loading.get(key);
   if (!pending) {
     pending = load(container, withStock)
       .then((rows) => {
-        cache.snapshots.set(withStock, { stamp, rows });
+        cache.snapshots.set(withStock, { stamp, rows, at: Date.now() });
         return rows;
       })
       .finally(() => cache.loading.delete(key));
