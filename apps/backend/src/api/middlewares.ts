@@ -11,6 +11,11 @@ import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
+import {
+  AddPackageBody,
+  packageLineGuard,
+  stripPackageMetadata,
+} from "../lib/builder/cart-package";
 import { DismissBody } from "./admin/redirects/not-found/route";
 import { NotFoundBody } from "./store/not-found/route";
 import { CreateComparisonBody, UpdateComparisonBody } from "./admin/comparisons/validators";
@@ -1171,6 +1176,28 @@ export default defineMiddlewares({
       middlewares: [cartMetadataAllowlist, dropPromoCodes],
     },
     { matcher: "/store/carts/:id/promotions", middlewares: [coreCartPromotionsClosed] },
+    // Builder packages in the cart (#594): added priced by the server, removed as a whole; a
+    // package's line cannot be changed or removed alone, nor can a shopper fake one.
+    {
+      matcher: "/store/carts/:id/packages",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(AddPackageBody),
+      ],
+    },
+    {
+      matcher: "/store/carts/:id/line-items",
+      methods: ["POST"],
+      middlewares: [stripPackageMetadata],
+    },
+    {
+      matcher: "/store/carts/:id/line-items/:line_id",
+      methods: ["POST", "DELETE"],
+      middlewares: [packageLineGuard],
+    },
     {
       matcher: "/store/carts/:id/coupon",
       methods: ["POST"],
