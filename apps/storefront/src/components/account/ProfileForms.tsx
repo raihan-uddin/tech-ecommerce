@@ -1,9 +1,8 @@
 "use client";
 
-import { Alert, Button, Input, PhoneInput } from "@technova/ui";
+import { Alert, Button, Input, PhoneInput, useKeptForm } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
-import { useKeptForm } from "../use-kept-form.ts";
 import { updateProfile, type ProfileState } from "../../lib/actions/account.ts";
 import { sendPasswordLink, type ForgotState } from "../../lib/actions/auth.ts";
 import { Turnstile } from "../Turnstile.tsx";

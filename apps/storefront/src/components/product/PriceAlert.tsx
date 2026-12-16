@@ -1,13 +1,12 @@
 "use client";
 
-import { Alert, Button, cx, formatPrice, Input } from "@technova/ui";
+import { Alert, Button, cx, formatPrice, Input, useKeptForm } from "@technova/ui";
 import { IconBell } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect } from "react";
 import { setPriceAlert, type DemandState } from "../../lib/actions/demand.ts";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
-import { useKeptForm } from "../use-kept-form.ts";
 
 const IDLE: DemandState = { status: "idle" };
 

@@ -1,13 +1,12 @@
 "use client";
 
-import { Alert, Button, cx, Input, PhoneInput, Select } from "@technova/ui";
+import { Alert, Button, cx, Input, PhoneInput, Select, useKeptForm } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
 import { CONTACT_LIMITS, type ContactError } from "../../lib/contact.ts";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
-import { useKeptForm } from "../use-kept-form.ts";
 
 // Contact page form (#248, Figma F-42 252:58318, single column on phones). Sends one message to
 // the shop's staff by email through POST /store/contact (server action, rate-limited per IP,
