@@ -1375,9 +1375,14 @@ describe("Wi-Fi and 4G cameras (#1350): no PoE port or budget, no cable, a 12 V 
     expect(check(r, "poe_budget")).toBeUndefined();
     expect(line(r, "cable")).toEqual([]);
     expect(ids(r, "power_adapter")).toEqual(["var_adapter×3"]);
-    // Same brand as the NVR: it records them over the network.
+    // Same brand as the NVR still proves nothing (cloud-only models): the shop confirms.
     expect(ids(r, "recorder")).toEqual(["var_nvr7104×1"]);
-    expect(check(r, "wireless")!.level).toBe("ok");
+    const w = check(r, "wireless")!;
+    expect(w.level).toBe("warn");
+    expect(w.message.en).toContain("can be added to Hikvision DS-7104NI-Q1/4P");
+    expect(w.message.en).not.toContain("ONVIF");
+    expect(w.message.en).toContain("Wi-Fi signal must reach each camera spot");
+    expect(w.message.bn).toContain("Wi-Fi সিগন্যাল পৌঁছাতে হবে");
   });
 
   it("mixed with cabled IP cameras: PoE and cable for the cabled ones only", () => {
@@ -1417,6 +1422,7 @@ describe("Wi-Fi and 4G cameras (#1350): no PoE port or budget, no cable, a 12 V 
     expect(w.level).toBe("warn");
     expect(w.message.en).toContain("ONVIF");
     expect(w.message.bn).toContain("ONVIF");
+    expect(w.message.en).toContain("a router or extender may be needed");
   });
 
   it("4G cameras use no recorder channel or disk; the package says where they record", () => {
@@ -1470,6 +1476,38 @@ describe("Wi-Fi and 4G cameras (#1350): no PoE port or budget, no cable, a 12 V 
       ctx(),
     );
     expect(ids(r, "camera")).toEqual(["var_ranger2c×1"]);
+  });
+
+  it("only 4G cameras: the recorder and disk steps offer nothing and say why", () => {
+    const req = {
+      answers: home(0, 2, { system: "ip" as const }),
+      picks: { cameras: [{ variant_id: "var_cell-4g", quantity: 2 }] },
+    };
+    for (const step of ["recorder", "disk"] as const) {
+      const o = options(step, req, CAT, ctx());
+      expect(o.options).toEqual([]);
+      expect(o.note!.en).toBe(
+        "4G cameras record to their own card or the cloud; no recorder needed.",
+      );
+      expect(o.note!.bn).toBe("4G ক্যামেরা নিজের কার্ড বা ক্লাউডে রেকর্ড করে; রেকর্ডার লাগবে না।");
+    }
+    // With a cabled camera too, the recorder step lists recorders as usual.
+    const mixed = options(
+      "recorder",
+      {
+        answers: home(1, 2, { system: "ip" }),
+        picks: {
+          cameras: [
+            { variant_id: "var_ds-2cd1121", quantity: 1 },
+            { variant_id: "var_cell-4g", quantity: 2 },
+          ],
+        },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(mixed.options.length).toBeGreaterThan(0);
+    expect(mixed.note).toBeUndefined();
   });
 
   it("recorder options count only the cameras that record to it", () => {

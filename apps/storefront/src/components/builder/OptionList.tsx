@@ -1,6 +1,6 @@
 "use client";
 
-import type { DiskOption, Option, OptionStep } from "@technova/clients/builder";
+import type { DiskOption, L10n, Option, OptionStep } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
@@ -51,6 +51,8 @@ export function OptionList({
   const text = useText();
   const name = useId();
   const [list, setList] = useState<Option[] | null>(null);
+  // Why there is nothing to choose, when that is expected (only 4G cameras: no recorder, #1350).
+  const [note, setNote] = useState<L10n | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const key = JSON.stringify({ answers: state.answers, picks: state.picks });
@@ -64,6 +66,7 @@ export function OptionList({
         setLoading(false);
         if ("result" in got) {
           setList(got.result.options);
+          setNote(got.result.note ?? null);
           setFailed(false);
         } else setFailed(true);
       })
@@ -92,6 +95,10 @@ export function OptionList({
       ) : !list ? (
         <p className="text-body text-fg-secondary" aria-live="polite">
           {t("loadingOptions")}
+        </p>
+      ) : !list.length && note ? (
+        <p className="text-body text-fg-secondary" data-testid={`options-${step}-note`}>
+          {text(note)}
         </p>
       ) : !list.length && !none ? (
         <p className="text-body text-fg-secondary">{t("noOptions")}</p>

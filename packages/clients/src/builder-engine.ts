@@ -571,35 +571,33 @@ const fixTo = (part: Part, role: LineRole, current: number, label: L10n): Fix =>
 });
 
 /**
- * Wi-Fi cameras on an NVR (#1350): the NVR records them over the network only when it supports
- * them. Same brand as the NVR: fine; another brand: the shop checks ONVIF support (a warning).
+ * Wi-Fi cameras on an NVR (#1350): one may be cloud-only, whatever its brand, so the package
+ * always says the shop confirms it can be added (ONVIF for another brand), and that the Wi-Fi
+ * signal must reach each camera spot (spec §2.5).
  */
 function wifiOnRecorder(s: State, cameras: Part[], recorder: Part) {
   const wifi = cameras.filter((p) => connectionOf(p) === "wifi");
   if (!wifi.length) return;
-  const other = wifi.filter((p) => !p.brand || p.brand !== recorder.brand);
-  if (other.length) {
-    const names = [...new Set(other.map((p) => p.title))].join(", ");
-    check(
-      s,
-      "wireless",
-      "warn",
-      t(
-        `${names}: a Wi-Fi camera of another brand. It records to ${recorder.title} only if the NVR supports it (ONVIF): we check this before installing.`,
-        `${names}: অন্য ব্র্যান্ডের Wi-Fi ক্যামেরা। NVR সমর্থন করলে (ONVIF) তবেই এটি ${recorder.title}-এ রেকর্ড হবে: ইনস্টলের আগে আমরা তা যাচাই করি।`,
-      ),
-    );
-  } else {
-    check(
-      s,
-      "wireless",
-      "ok",
-      t(
-        `The Wi-Fi cameras record to ${recorder.title} over your network.`,
-        `Wi-Fi ক্যামেরাগুলো আপনার নেটওয়ার্কের মাধ্যমে ${recorder.title}-এ রেকর্ড হবে।`,
-      ),
-    );
-  }
+  const names = [...new Set(wifi.map((p) => p.title))].join(", ");
+  const otherBrand = wifi.some((p) => !p.brand || p.brand !== recorder.brand);
+  const coverage = t(
+    "Wi-Fi signal must reach each camera spot; a router or extender may be needed.",
+    "প্রতিটি ক্যামেরার জায়গায় Wi-Fi সিগন্যাল পৌঁছাতে হবে; রাউটার বা এক্সটেন্ডার লাগতে পারে।",
+  );
+  check(
+    s,
+    "wireless",
+    "warn",
+    otherBrand
+      ? t(
+          `Check ${names} can be added to ${recorder.title} (another brand: it needs ONVIF support); the shop confirms before installing. ${coverage.en}`,
+          `${names} ${recorder.title}-এ যোগ করা যায় কি না যাচাই করুন (অন্য ব্র্যান্ড: ONVIF সমর্থন লাগবে); ইনস্টলের আগে দোকান তা নিশ্চিত করে। ${coverage.bn}`,
+        )
+      : t(
+          `Check ${names} can be added to ${recorder.title}; the shop confirms before installing. ${coverage.en}`,
+          `${names} ${recorder.title}-এ যোগ করা যায় কি না যাচাই করুন; ইনস্টলের আগে দোকান তা নিশ্চিত করে। ${coverage.bn}`,
+        ),
+  );
 }
 
 /** 4G cameras (#1350): no recorder link; they record to their own memory card or the cloud. */
@@ -1544,6 +1542,9 @@ export function options(
   const recordedLines = cameraLines.filter((l) => !cellular(byVariant.get(l.variant_id)!));
   const recorded = recordedLines.reduce((n, l) => n + l.quantity, 0);
   const kinds = new Set(recordedLines.map((l) => signalOf(byVariant.get(l.variant_id)!)!));
+  if ((step === "recorder" || step === "disk") && cameraLines.length && recorded === 0) {
+    return { step, options: [], note: NO_RECORDER_NOTE };
+  }
   const recorderLine = current.lines.find((l) => l.role === "recorder");
   const recorder = recorderLine ? byVariant.get(recorderLine.variant_id)! : null;
   const role: LineRole =
@@ -1653,3 +1654,9 @@ export function options(
     );
   return { step, options: list };
 }
+
+/** Only 4G cameras: the recorder and disk steps have nothing to choose (#1350). */
+export const NO_RECORDER_NOTE = t(
+  "4G cameras record to their own card or the cloud; no recorder needed.",
+  "4G ক্যামেরা নিজের কার্ড বা ক্লাউডে রেকর্ড করে; রেকর্ডার লাগবে না।",
+);

@@ -356,6 +356,11 @@ export interface Option {
 export interface OptionsResult {
   step: OptionStep;
   options: Option[];
+  /**
+   * Why the step has nothing to choose, when that is expected: only 4G cameras (#1350), which
+   * record to their own card or the cloud, so no recorder or disk. Shown in place of the list.
+   */
+  note?: L10n;
 }
 
 // ---------------------------------------------------------------------------------------------
