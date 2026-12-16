@@ -54,5 +54,9 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
   a("night_colour", "Colour at night", "boolean"),
   a("storage_tb", "Storage", "number", { unit: "TB" }),
   // Built for recorders (always-on writing): the builder prefers these disks (#1352).
-  a("hdd_surveillance", "Surveillance disk", "boolean"),
+  // Four disks: no storefront filter; the Bangla label is for the spec table.
+  a("hdd_surveillance", "Surveillance disk", "boolean", {
+    is_filter: false,
+    ...bn("Surveillance disk", "সার্ভেইল্যান্স ডিস্ক"),
+  }),
 ];
