@@ -1,0 +1,5 @@
+# Output and snapshots of a dry run: catalogue data, never committed.
+snapshot*.json
+*-cases.json
+*-rank.md
+run.md

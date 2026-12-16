@@ -2,7 +2,7 @@
 // (packages/clients/src/builder-engine.ts) over a matrix of answers and writes a results table.
 //
 //   node tools/builder-dry-run/run.ts --snapshot <catalogue-snapshot.json> [--after <catalogue_merged.json>]
-//        [--accessories <external-ids.json>] [--out <dir>]
+//        [--accessories <external-ids.json>] [--client <id>] [--out <dir>]
 //
 // The snapshot is catalogue data only (products, builder attributes, prices, stock state): see
 // tools/builder-dry-run/README.md for the read-only query. `--after` replaces the snapshot's
@@ -36,7 +36,6 @@ type Row = {
   price: number | null;
   manage_inventory: boolean | null;
   inv: { req: number | null; avail: number }[];
-  cost: number | null;
   cats: string | null;
   attributes: Record<string, string | number | boolean | string[]>;
 };
@@ -46,7 +45,9 @@ const { values } = parseArgs({
     snapshot: { type: "string" },
     after: { type: "string" },
     accessories: { type: "string" },
-    out: { type: "string", default: "." },
+    client: { type: "string", default: process.env.CLIENT },
+    // Default: data/<client>/.out, which git already ignores.
+    out: { type: "string" },
     label: { type: "string", default: "run" },
     // What-if: take the builder attributes off products filed under these category handles.
     "drop-categories": { type: "string" },
@@ -55,6 +56,7 @@ const { values } = parseArgs({
   },
 });
 if (!values.snapshot) throw new Error("--snapshot <file> is required");
+const outDir = values.out ?? `data/${values.client ?? "client"}/.out`;
 const rows = JSON.parse(readFileSync(values.snapshot, "utf8")) as Row[];
 
 // ---- attributes: live, or those of a catalogue build -------------------------------------------
@@ -98,7 +100,6 @@ const parts: Part[] = rows.map((r) => {
     stock: stockOf(q),
     available: q,
     attributes: a as Part["attributes"],
-    cost: r.cost,
   };
 });
 const byId = new Map(parts.map((p) => [p.variant_id, p]));
@@ -325,7 +326,7 @@ if (values.rank) {
   const byKey = new Map<string, number>();
   for (const f of fills) for (const k of f.missing) byKey.set(k, (byKey.get(k) ?? 0) + 1);
   writeFileSync(
-    join(values.out!, `${values.label}-rank.md`),
+    join(outDir, `${values.label}-rank.md`),
     `Of ${base.length} cases. Products that lack data: ${[...byKey].map(([k, v]) => `${k} ${v}`).join(", ")}\n\n${lines.join("\n")}\n`,
   );
 }
@@ -376,7 +377,7 @@ for (const x of cases) {
     if (x.result.status === "ok") chosen.set(l.title, (chosen.get(l.title) ?? 0) + 1);
   }
 }
-mkdirSync(values.out!, { recursive: true });
+mkdirSync(outDir, { recursive: true });
 const slim = cases.map((x) => ({
   group: x.group,
   name: x.name,
@@ -395,7 +396,7 @@ const slim = cases.map((x) => ({
   lines: x.result.lines.map((l) => `${l.role} x${l.quantity} ${l.title} @${l.unit_price}`),
   missing_data: x.result.checks.flatMap((c) => c.missing_data ?? []),
 }));
-writeFileSync(join(values.out!, `${values.label}-cases.json`), JSON.stringify(slim, null, 1));
+writeFileSync(join(outDir, `${values.label}-cases.json`), JSON.stringify(slim, null, 1));
 const out: string[] = [];
 const m = cases.filter((c) => c.group === "matrix");
 const s = stats(m);
@@ -474,5 +475,5 @@ out.push(
     .slice(0, 25)
     .map(([k, v]) => `- ${v}× ${k}`),
 );
-writeFileSync(join(values.out!, `${values.label}.md`), out.join("\n") + "\n");
+writeFileSync(join(outDir, `${values.label}.md`), out.join("\n") + "\n");
 console.log(out.slice(0, 4).join("\n"));

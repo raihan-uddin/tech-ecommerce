@@ -1069,6 +1069,7 @@ function placeInstallation(s: State, a: Resolved, cameraCount: number): Installa
   if (!s.ctx.installs) return { mode: "off", amount: null, extras: [], quoted_separately: [] };
   if (a.installation.choice === "self")
     return { mode: "self", amount: null, extras: [], quoted_separately: [] };
+  const phone = settings.installation.pricing === "phone";
   const conduit = Math.max(0, Math.round(a.installation.conduit_m ?? 0));
   if (conduit) {
     accessory(
@@ -1084,6 +1085,9 @@ function placeInstallation(s: State, a: Resolved, cameraCount: number): Installa
       ),
     );
   }
+  // Priced over the phone (owner, 16 Dec 2026): no amount, no band, no survey quote; the total is
+  // the parts only. Travel, height and conduit are part of that call.
+  if (phone) return { mode: "phone", amount: null, extras: [], quoted_separately: [] };
   const items = s.lines.reduce((n, l) => n + l.total, 0);
   const band = installBand(items, settings);
   const quoted: L10n[] = [];
@@ -1330,7 +1334,13 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
   const offer = ctx.settings.site_survey ?? { mode: "off" };
   const survey = {
     mode: offer.mode,
-    fee: offer.mode === "paid" && typeof offer.fee === "number" ? offer.fee : null,
+    // No fee is shown when installation is priced over the phone (owner, 16 Dec 2026).
+    fee:
+      offer.mode === "paid" &&
+      typeof offer.fee === "number" &&
+      ctx.settings.installation.pricing !== "phone"
+        ? offer.fee
+        : null,
   };
   return {
     builder: "cctv",
