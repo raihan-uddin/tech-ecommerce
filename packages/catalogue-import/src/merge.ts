@@ -166,6 +166,12 @@ export type StorePolicy = {
    */
   attributesNotFor?: Record<string, string[]>;
   /**
+   * Attribute values a category implies (import.json `attributesByCategory`): category handle →
+   * { key: value }, e.g. `wifi-camera` → `{ connection: "wifi" }` (#1350). Set only where the sheet
+   * has no value; a reviewed fix still wins. Values follow TEXT_ATTR_FORMATS.
+   */
+  attributesByCategory?: Record<string, Record<string, string>>;
+  /**
    * Product type per category (import.json `nameTypes`, issue 765): appended to a name from the
    * ERP that does not say what the product is ("Dahua DH-HAC-HDW1200RP" → "… HD Analog Camera").
    * The nearest category on the product's path wins.
@@ -201,6 +207,8 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
   signal: /^(?:ip|hd_analog|hybrid)$/,
   /** Builder attribute (#548): from the maker page or an explicit IP65+ rating, never from the shape. */
   indoor_outdoor: /^(?:indoor|outdoor|both)$/,
+  /** Builder attribute (#1350): how an IP camera connects: PoE cable, Wi-Fi or 4G. */
+  connection: /^(?:poe|wifi|4g)$/,
 };
 /** Yes/no attributes a reviewed fix may set (`true` / `false`). */
 export const BOOLEAN_FIX_ATTRS: readonly string[] = ["hdd_surveillance"];
@@ -432,6 +440,15 @@ export function mergeProduct(
       if (key in attributes) {
         delete attributes[key];
         flags.push(`attribute_not_for_category:${key}`);
+      }
+    }
+  }
+  // What the category implies, where the sheet says nothing (#1350: Wi-Fi and 4G cameras).
+  for (const handle of category.path.split("/")) {
+    for (const [key, value] of Object.entries(inputs.policy.attributesByCategory?.[handle] ?? {})) {
+      if (!(key in attributes)) {
+        attributes[key] = value;
+        flags.push(`attribute_from_category:${key}`);
       }
     }
   }

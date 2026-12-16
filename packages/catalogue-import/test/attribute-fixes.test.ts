@@ -13,6 +13,15 @@ import { brands, categories, policy, snap } from "./fixtures.ts";
 
 const load = (csv: string, ids = [1, 2]) =>
   loadAttributeFixes(parseCsv(`erp_id,attribute,value,source\n${csv}`), NUMBER_ATTRS, new Set(ids));
+/** As the CLI loads them: text and yes/no attributes too. */
+const loadAll = (csv: string) =>
+  loadAttributeFixes(
+    parseCsv(`erp_id,attribute,value,source\n${csv}`),
+    NUMBER_ATTRS,
+    new Set([1, 2]),
+    TEXT_ATTR_FORMATS,
+    BOOLEAN_FIX_ATTRS,
+  );
 
 const run = (over: Partial<MergeInputs> = {}) =>
   mergeCatalogue({
@@ -181,6 +190,29 @@ describe("attribute rules in the merge", () => {
       expect(m!.flags).toContain("attribute_not_for_category:resolution_mp");
       expect(m!.flags).not.toContain("attribute_not_for_category:lens");
     }
+  });
+
+  it("sets what the category implies (on the category and below); a fix still wins (#1350)", () => {
+    const byCategory = { nvr: { connection: "wifi" } };
+    const [m] = run({ attributes: sheet, policy: { ...policy, attributesByCategory: byCategory } });
+    expect(m!.attributes.connection).toBe("wifi");
+    expect(m!.flags).toContain("attribute_from_category:connection");
+    const [fixed] = run({
+      attributes: sheet,
+      attributeFixes: loadAll("1,connection,4g,maker page"),
+      policy: { ...policy, attributesByCategory: byCategory },
+    });
+    expect(fixed!.attributes.connection).toBe("4g");
+    const [other] = run({
+      attributes: sheet,
+      policy: { ...policy, attributesByCategory: { "cctv-camera": { connection: "wifi" } } },
+    });
+    expect(other!.attributes.connection).toBeUndefined();
+  });
+
+  it("a fix may set the connection only to poe, wifi or 4g", () => {
+    expect(() => loadAll("1,connection,lte,x")).toThrow();
+    expect(loadAll("1,connection,wifi,x").get(1)).toEqual({ connection: "wifi" });
   });
 
   it("keeps the attribute in other categories", () => {

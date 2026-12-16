@@ -51,6 +51,13 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
     options: [opt("12v", "12V DC"), opt("poe", "PoE"), opt("ac", "AC")],
   }),
   a("indoor_outdoor", "Indoor / outdoor", "enum"),
+  // How an IP camera connects (#1350): PoE cable, Wi-Fi or 4G. The builder keeps Wi-Fi and 4G
+  // cameras off PoE ports and cable runs. Not a storefront filter.
+  a("connection", "Connection", "enum", {
+    is_filter: false,
+    options: [opt("poe", "PoE"), opt("wifi", "Wi-Fi"), opt("4g", "4G")],
+    ...bn("Connection", "সংযোগ"),
+  }),
   a("night_colour", "Colour at night", "boolean"),
   a("storage_tb", "Storage", "number", { unit: "TB" }),
   // Built for recorders (always-on writing): the builder prefers these disks (#1352).

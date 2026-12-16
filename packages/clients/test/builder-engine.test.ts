@@ -1319,3 +1319,174 @@ describe("options: price on request", () => {
     expect(r.options.every((x) => x.price !== null || x.disabled)).toBe(true);
   });
 });
+
+describe("Wi-Fi and 4G cameras (#1350): no PoE port or budget, no cable, a 12 V adapter", () => {
+  // A Wi-Fi camera cheaper than every cabled IP camera, of the NVRs' brand, and a 4G camera.
+  const wifi = part(
+    "c6n",
+    "Hikvision Wi-Fi Cube 2MP",
+    2500,
+    { signal: "ip", resolution_mp: 2, indoor_outdoor: "indoor", connection: "wifi" },
+    { brand: "Hikvision" },
+  );
+  const wifiOther = part(
+    "ranger2c",
+    "Imou Ranger 2C 4MP Wi-Fi",
+    2600,
+    { signal: "ip", resolution_mp: 4, indoor_outdoor: "indoor", connection: "wifi" },
+    { brand: "Imou" },
+  );
+  const solar4g = part(
+    "cell-4g",
+    "Imou Cell 4G Solar Camera",
+    9000,
+    {
+      signal: "ip",
+      resolution_mp: 3,
+      indoor_outdoor: "outdoor",
+      connection: "4g",
+      power: ["ac"],
+    },
+    { brand: "Imou" },
+  );
+  const CAT = [...CATALOGUE, wifi, wifiOther, solar4g];
+  const ip = (extra: Partial<CctvAnswers> = {}) => home(2, 1, { system: "ip", ...extra });
+
+  it("the engine never picks a Wi-Fi / 4G camera itself: wired IP packages are as before", () => {
+    const before = evaluate({ answers: ip() }, CATALOGUE, ctx());
+    const after = evaluate({ answers: ip() }, CAT, ctx());
+    expect(after.lines).toEqual(before.lines);
+    expect(after.totals).toEqual(before.totals);
+    expect(check(after, "wireless")).toBeUndefined();
+  });
+
+  it("chosen Wi-Fi cameras take no PoE port or budget and no cable, and get a 12 V adapter each", () => {
+    const r = evaluate(
+      {
+        answers: home(3, 0, { system: "ip" }),
+        picks: { cameras: [{ variant_id: "var_c6n", quantity: 3 }] },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(line(r, "poe_switch")).toEqual([]);
+    expect(check(r, "poe_ports")).toBeUndefined();
+    expect(check(r, "poe_budget")).toBeUndefined();
+    expect(line(r, "cable")).toEqual([]);
+    expect(ids(r, "power_adapter")).toEqual(["var_adapter×3"]);
+    // Same brand as the NVR: it records them over the network.
+    expect(ids(r, "recorder")).toEqual(["var_nvr7104×1"]);
+    expect(check(r, "wireless")!.level).toBe("ok");
+  });
+
+  it("mixed with cabled IP cameras: PoE and cable for the cabled ones only", () => {
+    const r = evaluate(
+      {
+        answers: home(3, 1, { system: "ip" }),
+        picks: {
+          cameras: [
+            { variant_id: "var_c6n", quantity: 3 },
+            { variant_id: "var_ds-2cd1043", quantity: 1 },
+          ],
+          recorder: { variant_id: "var_nvr7608", quantity: 1 },
+        },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(check(r, "poe_ports")!.message.en).toBe("1 of 4 PoE ports used.");
+    expect(check(r, "poe_budget")!.message.en).toContain(`${poeNeedW(1, SETTINGS)} of`);
+    expect(ids(r, "cable")).toEqual([`var_cat6×${SETTINGS.cable_m.home!}`]);
+    expect(ids(r, "power_adapter")).toEqual(["var_adapter×3"]);
+    // Every Wi-Fi and cabled camera uses a recorder channel.
+    expect(check(r, "recorder_channels")!.message.en).toBe("4 of 8 channels used.");
+  });
+
+  it("a Wi-Fi camera of another brand: a warning that the NVR must support it", () => {
+    const r = evaluate(
+      {
+        answers: home(2, 0, { system: "ip" }),
+        picks: { cameras: [{ variant_id: "var_ranger2c", quantity: 2 }] },
+      },
+      CAT,
+      ctx(),
+    );
+    const w = check(r, "wireless")!;
+    expect(w.level).toBe("warn");
+    expect(w.message.en).toContain("ONVIF");
+    expect(w.message.bn).toContain("ONVIF");
+  });
+
+  it("4G cameras use no recorder channel or disk; the package says where they record", () => {
+    const r = evaluate(
+      {
+        answers: home(2, 1, { system: "ip" }),
+        picks: {
+          cameras: [
+            { variant_id: "var_ds-2cd1121", quantity: 2 },
+            { variant_id: "var_cell-4g", quantity: 1 },
+          ],
+        },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(check(r, "recorder_channels")!.message.en).toBe("2 of 4 channels used.");
+    // Two cabled cameras on the PoE NVR; the 4G camera takes no port.
+    expect(check(r, "poe_ports")!.message.en).toMatch(/^The NVR powers 2 cameras/);
+    expect(check(r, "wireless")!.message.en).toContain("own memory card or the cloud");
+    // Its power is AC (solar kit): no 12 V adapter; no cable for it.
+    expect(line(r, "power_adapter")).toEqual([]);
+    expect(ids(r, "cable")).toEqual([`var_cat6×${2 * SETTINGS.cable_m.home!}`]);
+  });
+
+  it("only 4G cameras: no recorder, no disk, nothing on PoE", () => {
+    const r = evaluate(
+      {
+        answers: home(0, 2, { system: "ip" }),
+        picks: { cameras: [{ variant_id: "var_cell-4g", quantity: 2 }] },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(line(r, "recorder")).toEqual([]);
+    expect(line(r, "disk")).toEqual([]);
+    expect(line(r, "poe_switch")).toEqual([]);
+    expect(r.storage).toBeNull();
+  });
+
+  it("a sold-out Wi-Fi camera is swapped for another Wi-Fi camera, never a cabled one", () => {
+    const soldOut = { ...wifi, stock: "out" as const, available: 0 };
+    const r = evaluate(
+      {
+        answers: home(1, 0, { system: "ip" }),
+        picks: { cameras: [{ variant_id: "var_c6n", quantity: 1 }] },
+      },
+      [...CATALOGUE, soldOut, wifiOther],
+      ctx(),
+    );
+    expect(ids(r, "camera")).toEqual(["var_ranger2c×1"]);
+  });
+
+  it("recorder options count only the cameras that record to it", () => {
+    const o = options(
+      "recorder",
+      {
+        answers: home(4, 1, { system: "ip" }),
+        picks: {
+          cameras: [
+            { variant_id: "var_ds-2cd1121", quantity: 4 },
+            { variant_id: "var_cell-4g", quantity: 1 },
+          ],
+        },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(o.options.find((x) => x.variant_id === "var_nvr7104")!.disabled).toBe(false);
+  });
+});
