@@ -13,7 +13,7 @@ Replace these in your head or with find-and-replace before a session. Never writ
 | `{CLIENT}` | Arvex | TMEBD |
 | `{SHOP}` (storefront address) | `https://arvexit.com` | the client's domain |
 | `{ADMIN}` (admin address) | `https://admin.arvexit.com` | `https://admin.<domain>` |
-| `{CMS}` (content admin) | `https://cms.arvexit.com` | `https://cms.<domain>` |
+| `{CMS}` (content admin) | `https://admin.arvexit.com/cms` | `https://admin.<domain>/cms` |
 
 While the shop is locked (before launch), every address asks for a Cloudflare Access code first. See script 03.
 

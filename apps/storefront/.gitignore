@@ -2,3 +2,5 @@ next-env.d.ts
 *.tsbuildinfo
 AGENTS.md
 public/brand/
+# Payload uploads in development (production uses R2, issue 1303)
+/media/

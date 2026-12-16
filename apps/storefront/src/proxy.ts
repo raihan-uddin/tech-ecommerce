@@ -7,14 +7,18 @@ import { gonePageHtml } from "./lib/gone-page.ts";
 import { catalogueRoutePath, hasPageQuery, isInternalPath } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
+import { cmsActionIds } from "./payload/action-ids.ts";
+import { cmsContainerPath } from "./payload/enabled.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
 // the [locale] segment). No Accept-Language redirect.
 const intl = createMiddleware(routing);
 
-/** Paths served as-is, without the locale rewrite (a `.txt` that is not the IndexNow key too). */
-const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$|sitemaps\/|feeds\/|[^/]+\.txt$)/;
+/** Paths served as-is, without the locale rewrite (a `.txt` that is not the IndexNow key too).
+ * /cms is Payload's admin and API (app/(payload), issue 1303; Caddy serves it on admin.<domain>). */
+const NO_LOCALE =
+  /^\/(?:api\/|cms(?:\/|$)|robots\.txt$|sitemap\.xml$|sitemaps\/|feeds\/|[^/]+\.txt$)/;
 
 /** The admin's 301 for this page request, if its path is on the Redirects list (issue 261). */
 async function redirectFromList(request: NextRequest): Promise<NextResponse | null> {
@@ -85,6 +89,17 @@ async function catalogueRoute(
 }
 
 export default async function proxy(request: NextRequest) {
+  // The CMS container serves the CMS only (issue 1303, payload/enabled.ts), and runs Payload's own
+  // server actions only: Next would run a shop action posted to /cms too (payload/action-ids.ts).
+  if (process.env.PAYLOAD_ADMIN === "on") {
+    const action = request.headers.get("next-action");
+    if (
+      !cmsContainerPath(request.nextUrl.pathname) ||
+      (action !== null && !cmsActionIds().has(action))
+    ) {
+      return new NextResponse(null, { status: 404 });
+    }
+  }
   const production = isProductionHost(request.headers.get("host"), site.domains);
   const key = production && indexNowKeyFile(request.nextUrl.pathname, process.env.INDEXNOW_KEY);
   if (key) {
@@ -116,6 +131,8 @@ export const config = {
     "/sitemap.xml",
     "/sitemaps/:path*",
     "/feeds/:path*",
+    // Every CMS path, dotted ones too (/cms/x.y): the CMS container's action check must see them.
+    "/cms/:path*",
     // The IndexNow key file (`/<key>.txt`, issue 523); other .txt paths pass straight through.
     "/:file([A-Za-z0-9-]{8,128}\\.txt)",
   ],

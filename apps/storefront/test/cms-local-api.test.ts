@@ -1,0 +1,398 @@
+import { randomBytes } from "node:crypto";
+import type { Payload } from "payload";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+// Local smoke test of the CMS against a real, throwaway Postgres (issue 1303). Skipped unless
+// PAYLOAD_SMOKE_DATABASE_URL points at an EMPTY database (it runs the migrations and creates
+// the first account). See apps/storefront/README.md "CMS (Payload)".
+const url = process.env.PAYLOAD_SMOKE_DATABASE_URL;
+
+describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
+  let payload: Payload;
+  const run = Date.now().toString(36);
+  // Made up per run: no password or secret is written in the test.
+  const pw = randomBytes(12).toString("base64url");
+
+  beforeAll(async () => {
+    process.env.PAYLOAD_DATABASE_URL = url;
+    process.env.PAYLOAD_SECRET ??= randomBytes(32).toString("hex");
+    process.env.PAYLOAD_OWNER_EMAIL = `owner-${run}@example.test`;
+    const { getPayload } = await import("payload");
+    const { default: config } = await import("../src/payload.config.ts");
+    payload = await getPayload({ config });
+    await payload.db.migrate();
+  }, 120_000);
+
+  afterAll(async () => {
+    await payload?.destroy();
+  });
+
+  const user = (email: string) =>
+    payload
+      .find({ collection: "users", where: { email: { equals: email } }, limit: 1 })
+      .then((r) => r.docs[0]!);
+
+  it("makes the first account the owner, whatever role was asked", async () => {
+    const { totalDocs } = await payload.count({ collection: "users" });
+    expect(totalDocs, "PAYLOAD_SMOKE_DATABASE_URL must be an empty database").toBe(0);
+    // Only the owner's address (PAYLOAD_OWNER_EMAIL) can claim an empty CMS.
+    await expect(
+      payload.create({
+        collection: "users",
+        data: {
+          email: `someone-${run}@example.test`,
+          password: pw,
+          name: "x",
+          role: "owner",
+        },
+      }),
+    ).rejects.toThrow(/owner's address/);
+    const owner = await payload.create({
+      collection: "users",
+      data: {
+        email: `owner-${run}@example.test`,
+        password: pw,
+        name: "Owner",
+        role: "writer",
+      },
+    });
+    expect(owner.role).toBe("owner");
+  });
+
+  it("lets the owner add a writer and a Content & SEO account; a writer cannot add staff", async () => {
+    const owner = await user(`owner-${run}@example.test`);
+    for (const role of ["writer", "content_seo"] as const) {
+      const doc = await payload.create({
+        collection: "users",
+        data: {
+          email: `${role}-${run}@example.test`,
+          password: pw,
+          name: role,
+          role,
+        },
+        user: owner,
+        overrideAccess: false,
+      });
+      expect(doc.role).toBe(role);
+    }
+    const writer = await user(`writer-${run}@example.test`);
+    await expect(
+      payload.create({
+        collection: "users",
+        data: {
+          email: `x-${run}@example.test`,
+          password: pw,
+          name: "x",
+          role: "owner",
+        },
+        user: writer,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/not allowed/i);
+  });
+
+  it("writes an author and a draft article in English and বাংলা, hidden from visitors", async () => {
+    const writer = await user(`writer-${run}@example.test`);
+    const author = await payload.create({
+      collection: "authors",
+      locale: "en",
+      data: { name: "Rafiq Hasan", slug: "", role: "CCTV technician", bio: "Fits cameras." },
+      user: writer,
+      overrideAccess: false,
+    });
+    expect(author.slug).toBe("rafiq-hasan");
+    // A profile on the site is changed by someone who may publish, not by a writer.
+    const bnRole = { role: "সিসিটিভি টেকনিশিয়ান" };
+    await expect(
+      payload.update({
+        collection: "authors",
+        id: author.id,
+        locale: "bn",
+        data: bnRole,
+        user: writer,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/not allowed/i);
+    const editor = await user(`content_seo-${run}@example.test`);
+    await payload.update({
+      collection: "authors",
+      id: author.id,
+      locale: "bn",
+      data: bnRole,
+      user: editor,
+      overrideAccess: false,
+    });
+
+    const post = await payload.create({
+      collection: "posts",
+      locale: "en",
+      draft: true,
+      data: {
+        title: `NVR vs XVR ${run}`,
+        type: "comparison",
+        shortAnswer: "Pick an NVR for IP cameras.",
+      },
+      user: writer,
+      overrideAccess: false,
+    });
+    expect(post._status).toBe("draft");
+    expect(post.slug).toBe(`nvr-vs-xvr-${run}`);
+    await payload.update({
+      collection: "posts",
+      id: post.id,
+      locale: "bn",
+      draft: true,
+      data: { title: `এনভিআর বনাম এক্সভিআর ${run}` },
+      user: writer,
+      overrideAccess: false,
+    });
+
+    const bn = await payload.findByID({
+      collection: "posts",
+      id: post.id,
+      locale: "bn",
+      draft: true,
+      user: writer,
+      overrideAccess: false,
+    });
+    expect(bn.title).toBe(`এনভিআর বনাম এক্সভিআর ${run}`);
+    // No English fallback on /bn.
+    expect(bn.shortAnswer ?? null).toBeNull();
+
+    const visitors = await payload.find({
+      collection: "posts",
+      where: { slug: { equals: post.slug } },
+      overrideAccess: false,
+    });
+    expect(visitors.totalDocs).toBe(0);
+
+    // A writer cannot publish.
+    await expect(
+      payload.update({
+        collection: "posts",
+        id: post.id,
+        data: { _status: "published" },
+        user: writer,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/not allowed/i);
+  });
+
+  it("publishes only with a real author and an Updated date, then visitors see it", async () => {
+    const editor = await user(`content_seo-${run}@example.test`);
+    const { docs } = await payload.find({
+      collection: "posts",
+      where: { slug: { equals: `nvr-vs-xvr-${run}` } },
+      draft: true,
+    });
+    const post = docs[0]!;
+    await expect(
+      payload.update({
+        collection: "posts",
+        id: post.id,
+        data: { _status: "published" },
+        user: editor,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/Author.*Updated|Updated.*Author/s);
+
+    const author = (await payload.find({ collection: "authors", limit: 1 })).docs[0]!;
+    const body = {
+      root: {
+        type: "root",
+        version: 1,
+        direction: null,
+        format: "",
+        indent: 0,
+        children: [
+          {
+            type: "paragraph",
+            version: 1,
+            direction: null,
+            format: "",
+            indent: 0,
+            textFormat: 0,
+            textStyle: "",
+            children: [
+              {
+                type: "text",
+                version: 1,
+                text: Array(450).fill("word").join(" "),
+                detail: 0,
+                format: 0,
+                mode: "normal",
+                style: "",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const published = await payload.update({
+      collection: "posts",
+      id: post.id,
+      locale: "en",
+      data: {
+        _status: "published",
+        author: author.id,
+        contentUpdatedAt: "2026-12-16T00:00:00.000Z",
+        body: body as never,
+      },
+      user: editor,
+      overrideAccess: false,
+    });
+    expect(published._status).toBe("published");
+    expect(published.publishedAt).toBeTruthy();
+    expect(published.readingTime).toBe(2);
+
+    const visitors = await payload.find({
+      collection: "posts",
+      where: { slug: { equals: post.slug } },
+      overrideAccess: false,
+    });
+    expect(visitors.totalDocs).toBe(1);
+  });
+
+  it("a writer cannot change, unpublish or restore the live article; a draft save keeps it live", async () => {
+    const writer = await user(`writer-${run}@example.test`);
+    const post = (
+      await payload.find({ collection: "posts", where: { slug: { equals: `nvr-vs-xvr-${run}` } } })
+    ).docs[0]!;
+    const as = { user: writer, overrideAccess: false as const };
+    await expect(
+      payload.update({ collection: "posts", id: post.id, data: { title: "Hacked" }, ...as }),
+    ).rejects.toThrow(/not allowed/i);
+    await expect(
+      payload.update({ collection: "posts", id: post.id, data: { _status: "draft" }, ...as }),
+    ).rejects.toThrow(/not allowed/i);
+    const { docs: versions } = await payload.findVersions({
+      collection: "posts",
+      limit: 1,
+      sort: "createdAt",
+    });
+    await expect(
+      payload.restoreVersion({ collection: "posts", id: versions[0]!.id, ...as }),
+    ).rejects.toThrow(/not allowed/i);
+
+    await payload.update({
+      collection: "posts",
+      id: post.id,
+      draft: true,
+      data: { title: `Draft ${run}` },
+      ...as,
+    });
+    const live = await payload.find({
+      collection: "posts",
+      where: { id: { equals: post.id } },
+      overrideAccess: false,
+    });
+    expect(live.docs[0]?.title).toBe(`NVR vs XVR ${run}`);
+    expect(live.docs[0]?._status).toBe("published");
+  });
+
+  it("a writer cannot publish by duplicating a published article", async () => {
+    const writer = await user(`writer-${run}@example.test`);
+    const post = (
+      await payload.find({ collection: "posts", where: { slug: { equals: `nvr-vs-xvr-${run}` } } })
+    ).docs[0]!;
+    expect(post._status).toBe("published");
+    const before = (await payload.count({ collection: "posts", overrideAccess: false })).totalDocs;
+    let copy: { _status?: string | null } | undefined;
+    try {
+      copy = await payload.duplicate({
+        collection: "posts",
+        id: post.id,
+        data: { slug: `copy-${run}` },
+        user: writer,
+        overrideAccess: false,
+      });
+    } catch (error) {
+      expect(String(error)).toMatch(/not allowed/i);
+    }
+    if (copy) expect(copy._status).toBe("draft");
+    // Visitors see exactly what they saw before.
+    expect((await payload.count({ collection: "posts", overrideAccess: false })).totalDocs).toBe(
+      before,
+    );
+  });
+
+  it("keeps the owner: passwords of 12+, no last-owner removal or demotion, no reset mail", async () => {
+    const owner = await user(`owner-${run}@example.test`);
+    await expect(
+      payload.create({
+        collection: "users",
+        data: {
+          email: `short-${run}@example.test`,
+          password: "Short-pw-1",
+          name: "s",
+          role: "writer",
+        },
+        user: owner,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/12 characters/);
+    await expect(
+      payload.update({
+        collection: "users",
+        id: owner.id,
+        data: { role: "manager" },
+        user: owner,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/at least one owner/);
+    await expect(
+      payload.delete({ collection: "users", id: owner.id, user: owner, overrideAccess: false }),
+    ).rejects.toThrow(/at least one owner/);
+    await expect(
+      payload.forgotPassword({
+        collection: "users",
+        data: { email: owner.email },
+        disableEmail: true,
+      }),
+    ).rejects.toThrow(/not available/);
+  });
+
+  it("refuses an image over 40 million pixels and re-encodes the others", async () => {
+    const writer = await user(`writer-${run}@example.test`);
+    const big = await sharp({
+      create: { width: 8000, height: 6000, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .png()
+      .toBuffer();
+    await expect(
+      payload.create({
+        collection: "media",
+        locale: "en",
+        data: { alt: "Too big" },
+        file: { data: big, mimetype: "image/png", name: `big-${run}.png`, size: big.length },
+        user: writer,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/problem while uploading/i);
+
+    const small = await sharp({
+      create: { width: 64, height: 48, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .withExif({ IFD0: { Copyright: "secret-gps" } })
+      .jpeg()
+      .toBuffer();
+    expect(small.includes("secret-gps")).toBe(true);
+    const doc = await payload.create({
+      collection: "media",
+      locale: "en",
+      data: { alt: "Small" },
+      file: { data: small, mimetype: "image/jpeg", name: `small-${run}.jpg`, size: small.length },
+      user: writer,
+      overrideAccess: false,
+    });
+    expect(doc.width).toBe(64);
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const stored = readFileSync(
+      join(String(payload.collections.media.config.upload.staticDir), doc.filename!),
+    );
+    expect(stored.includes("secret-gps")).toBe(false);
+    await payload.delete({ collection: "media", id: doc.id });
+  });
+});

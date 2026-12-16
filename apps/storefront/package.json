@@ -9,19 +9,30 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "TN_TYPEGEN=1 next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "payload": "payload",
+    "cms:types": "payload generate:types && payload generate:importmap"
   },
   "dependencies": {
     "@medusajs/js-sdk": "2.23.1",
+    "@payloadcms/db-postgres": "3.96.0",
+    "@payloadcms/next": "3.96.0",
+    "@payloadcms/richtext-lexical": "3.96.0",
+    "@payloadcms/storage-s3": "3.96.0",
+    "@payloadcms/translations": "3.96.0",
     "@technova/clients": "workspace:*",
+    "@technova/permissions": "workspace:*",
     "@technova/tokens": "workspace:*",
     "@technova/ui": "workspace:*",
+    "graphql": "16.12.0",
     "marked": "18.2.1",
     "next": "16.5.0",
     "next-intl": "4.16.2",
+    "payload": "3.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "0.0.1",
+    "sharp": "0.35.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
