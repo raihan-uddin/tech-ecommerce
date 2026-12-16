@@ -649,6 +649,7 @@
     "errorEmail": "Enter a valid email address",
     "errorPhone": "Enter a valid mobile number (01XXXXXXXXX)",
     "errorQuantity": "Enter at least 1",
+    "errorDate": "Choose today or a later date",
     "similarTitle": "Similar & in stock now",
     "add": "Add",
     "added": "Added",
