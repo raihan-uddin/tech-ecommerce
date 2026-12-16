@@ -1337,6 +1337,11 @@
   },
   "compare": {
     "title": "পণ্য তুলনা",
+    "crumb": "তুলনা",
+    "phoneTitle": "তুলনা ({n})",
+    "phoneDifferences": "শুধু পার্থক্য দেখান",
+    "back": "ফিরে যান",
+    "inStock": "স্টকে আছে",
     "intro": "পাশাপাশি সর্বোচ্চ {max}টি পণ্য তুলনা করুন",
     "selected": "{count, plural, one {{n}টি পণ্য বাছাই করা} other {{n}টি পণ্য বাছাই করা}}",
     "differencesOnly": "শুধু পার্থক্য হাইলাইট করুন",
