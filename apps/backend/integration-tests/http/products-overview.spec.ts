@@ -112,7 +112,7 @@ medusaIntegrationTestRunner({
         const all = await get("");
         expect(all.status).toBe(200);
         // The server time for the "under 1 s" check (issue 1076), readable in the browser.
-        expect(all.headers["server-timing"]).toMatch(/^overview;dur=\d+$/);
+        expect(all.headers["server-timing"]).toMatch(/^overview;dur=\d+;desc="(cached|read)"$/);
         expect(all.data).toMatchObject({ count: 4, offset: 0, limit: 50, stock: true });
         expect(all.data.counts).toEqual({
           all: 4,
@@ -172,6 +172,61 @@ medusaIntegrationTestRunner({
 
         expect((await get("?tab=nonsense")).status).toBe(400);
         expect((await get("?limit=1000")).status).toBe(400);
+      });
+
+      // Issue 1076: the rows are kept while their tables are unchanged, and read again after any
+      // change, whichever route made it.
+      it("reuses the rows until a product or its stock changes, then shows the change", async () => {
+        const timing = (res: { headers: Record<string, string> }) =>
+          /desc="(\w+)"/.exec(res.headers["server-timing"] ?? "")?.[1];
+        await get("");
+        const warm = await get("?tab=missing_seo");
+        expect(timing(warm)).toBe("cached");
+        expect(titles(warm)).toEqual(["Charlie recorder"]);
+
+        // A product edit (metadata through the core route).
+        const charlie = (await get("?q=charlie")).data.products[0];
+        const edit = await api.post(
+          `/admin/products/${charlie.id}`,
+          { metadata: { seo_description: "Now written." } },
+          { headers: owner, ...ok },
+        );
+        expect(edit.status).toBe(200);
+        const after = await get("?tab=missing_seo");
+        expect(timing(after)).toBe("read");
+        expect(titles(after)).toEqual([]);
+        expect(after.data.counts.missing_seo).toBe(0);
+
+        // A stock change: Charlie goes from 2 (low) to 0 (out).
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "product_variant",
+            fields: [
+              "inventory_items.inventory_item_id",
+              "inventory_items.inventory.location_levels.location_id",
+            ],
+            filters: { sku: "SKU-C" },
+          });
+        const link = (
+          data as {
+            inventory_items: {
+              inventory_item_id: string;
+              inventory: { location_levels: { location_id: string }[] };
+            }[];
+          }[]
+        )[0]!.inventory_items[0]!;
+        const level = await api.post(
+          `/admin/inventory-items/${link.inventory_item_id}/location-levels/${link.inventory.location_levels[0]!.location_id}`,
+          { stocked_quantity: 0 },
+          { headers: owner, ...ok },
+        );
+        expect(level.status).toBe(200);
+        const out = await get("?tab=out_of_stock");
+        expect(timing(out)).toBe("read");
+        expect(titles(out)).toEqual(["Bravo camera", "Charlie recorder"]);
+        expect(out.data.counts).toMatchObject({ low_stock: 0, out_of_stock: 2 });
+        expect(timing(await get("?tab=out_of_stock"))).toBe("cached");
       });
 
       it("a role without stock.view gets no stock states and no stock tabs", async () => {
