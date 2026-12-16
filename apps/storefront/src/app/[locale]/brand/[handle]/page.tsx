@@ -8,7 +8,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { CategorySupplement } from "../../../../components/category/CategorySupplement.tsx";
 import { ListingControls } from "../../../../components/category/ListingControls.tsx";
-import { NoPhoto, ProductGrid } from "../../../../components/ProductGrid.tsx";
+import { ProductGrid } from "../../../../components/ProductGrid.tsx";
+import { NoPhoto } from "../../../../components/product/NoPhoto.tsx";
 import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import {

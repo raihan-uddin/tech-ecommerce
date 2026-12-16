@@ -62,7 +62,8 @@ import { breadcrumbListJsonLd } from "../../lib/structured-data.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { CardAdd } from "../listing/CardAdd.tsx";
-import { NoPhoto, ProductGrid } from "../ProductGrid.tsx";
+import { ProductGrid } from "../ProductGrid.tsx";
+import { NoPhoto } from "./NoPhoto.tsx";
 import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
@@ -532,27 +533,29 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           unoptimized={p.images[0].endsWith(".svg")}
           className="size-10 shrink-0 rounded-md border border-line-default object-contain"
         />
-      ) : null,
+      ) : (
+        <span className="size-10 shrink-0 overflow-hidden rounded-md border border-line-default">
+          <NoPhoto iconSize={16} />
+        </span>
+      ),
     };
 
     // The product row on top of the request form (S-03 235:10557): name and a 52 px photo.
     const requested = {
       title: p.title,
-      ...(p.images[0]
-        ? {
-            image: (
-              <Image
-                src={p.images[0]}
-                alt=""
-                width={104}
-                height={104}
-                sizes="52px"
-                unoptimized={p.images[0].endsWith(".svg")}
-                className="size-full object-contain"
-              />
-            ),
-          }
-        : {}),
+      image: p.images[0] ? (
+        <Image
+          src={p.images[0]}
+          alt=""
+          width={104}
+          height={104}
+          sizes="52px"
+          unoptimized={p.images[0].endsWith(".svg")}
+          className="size-full object-contain"
+        />
+      ) : (
+        <NoPhoto iconSize={20} />
+      ),
     };
     return {
       // Read out by the selector after a change: the price and the stock state.
@@ -882,7 +885,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                                 className="size-full object-contain"
                               />
                             ) : (
-                              <NoPhoto label="" />
+                              <NoPhoto iconSize={20} />
                             )}
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5 md:max-lg:flex-none md:max-lg:gap-1.5">

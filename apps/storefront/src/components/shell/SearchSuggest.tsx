@@ -1,18 +1,13 @@
 "use client";
 
 import { formatNumber, formatPrice } from "@technova/ui";
-import {
-  IconCamera,
-  IconChevronLeft,
-  IconChevronRight,
-  IconRefresh,
-  IconX,
-} from "@technova/ui/icons";
+import { IconChevronLeft, IconChevronRight, IconRefresh, IconX } from "@technova/ui/icons";
 import Image from "next/image";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { normaliseSuggestQuery } from "../../lib/suggest-query.ts";
 import type { SearchSuggestions } from "../../app/api/search/suggest/route.ts";
+import { NoPhoto } from "../product/NoPhoto.tsx";
 
 export interface SearchSuggestLabels {
   /** Accessible name of the panel. */
@@ -543,8 +538,8 @@ export function SearchSuggest({
                               className="size-full object-contain"
                             />
                           ) : (
-                            // No photo yet: the same camera placeholder as the product cards.
-                            <IconCamera size={20} className="text-fg-muted" />
+                            // No photo yet: the same placeholder as the product cards.
+                            <NoPhoto iconSize={20} />
                           )}
                         </span>
                         <span className="flex min-w-0 flex-col">
