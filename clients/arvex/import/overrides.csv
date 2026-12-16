@@ -43,3 +43,4 @@ erp_id,field,value,reason
 1565,exclude,yes,"Generic name with no real brand or model: hidden until it has one (owner, 13 Dec 2026, #112)"
 1615,exclude,yes,"Generic name with no real brand or model: hidden until it has one (owner, 13 Dec 2026, #112)"
 1650,exclude,yes,"Generic name with no real brand or model: hidden until it has one (owner, 13 Dec 2026, #112)"
+654,exclude,yes,"Same product as ERP 653 (owner, 16 Dec 2026): one listing only, #1355"
