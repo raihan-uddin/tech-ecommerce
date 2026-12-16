@@ -170,11 +170,18 @@ describe("feedItem", () => {
   });
 
   it("GTIN only when it is a real GTIN; MPN falls back to the model number", () => {
-    expect(feedItem(base({ metadata: { gtin: "6941264086712", mpn: "X1" } }), ctx)).toMatchObject({
-      gtin: "6941264086712",
+    expect(feedItem(base({ metadata: { gtin: "6941264086710", mpn: "X1" } }), ctx)).toMatchObject({
+      gtin: "6941264086710",
       mpn: "X1",
     });
     expect(feedItem(base({ metadata: { gtin: "n/a" } }), ctx)!.gtin).toBeUndefined();
+    // A wrong check digit is not a GTIN (issue 304): Merchant Center would refuse the item.
+    expect(feedItem(base({ metadata: { gtin: "6941264086712" } }), ctx)!.gtin).toBeUndefined();
+  });
+
+  it("a product staff kept out of Merchant Center is in neither feed (issue 304)", () => {
+    expect(feedItem(base({ metadata: { merchant_feed: false } }), ctx)).toBeNull();
+    expect(feedItem(base({ metadata: { merchant_feed: true } }), ctx)).not.toBeNull();
   });
 
   it("a category's own Google category wins over its parent's; none set: left out", () => {
