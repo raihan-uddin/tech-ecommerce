@@ -109,6 +109,7 @@ medusaIntegrationTestRunner({
             verdict,
             author_name: "Rahim Uddin",
             author_url: null,
+            content: null,
             updated_at: expect.any(String),
           },
         ]);
@@ -154,6 +155,81 @@ medusaIntegrationTestRunner({
         );
         expect(actions.sort()).toEqual(
           ["comparison.create", "comparison.delete", "comparison.update"].sort(),
+        );
+      });
+
+      it("written content (F-49): saved checked, on the Store API, audited; null clears it", async () => {
+        const id = (await admin.post("/admin/comparisons", { ...body, published: true })).data
+          .comparison.id as string;
+        const content = {
+          a: {
+            pros: { en: ["Cheaper", "  "], bn: ["সস্তা"] },
+            cons: { en: ["Needs an XVR"], bn: [] },
+            best_for: { en: "Homes on a budget", bn: "" },
+            badge: "best_value",
+          },
+          b: {
+            pros: { en: ["One PoE cable"], bn: [] },
+            cons: { en: [], bn: [] },
+            best_for: { en: "Shops", bn: "দোকান" },
+            badge: "best_performance",
+          },
+          our_verdict: {
+            en: "The IP camera is the better long-term buy.",
+            bn: "আইপি ক্যামেরাই ভালো।",
+          },
+          author_role: { en: "Senior technician", bn: "" },
+          author_bio: { en: "Installs cameras every week.", bn: "" },
+        };
+        const saved = await admin.post(`/admin/comparisons/${id}`, {
+          verdict,
+          author_name: "Rahim Uddin",
+          published: true,
+          content,
+        });
+        expect(saved.status).toBe(200);
+        // Empty lines are dropped.
+        expect(saved.data.comparison.content.a.pros.en).toEqual(["Cheaper"]);
+        const [page] = (await api.get("/store/comparisons", { headers: store })).data
+          .comparisons as { content: typeof content }[];
+        expect(page!.content.our_verdict.en).toBe("The IP camera is the better long-term buy.");
+        expect(page!.content.b.badge).toBe("best_performance");
+
+        // Left out = unchanged.
+        await admin.post(`/admin/comparisons/${id}`, {
+          verdict,
+          author_name: "Rahim",
+          published: true,
+        });
+        expect((await admin.get("/admin/comparisons")).data.comparisons[0].content.a.badge).toBe(
+          "best_value",
+        );
+        // Checked: markup, the same badge twice.
+        const bad = (over: object) =>
+          admin.post(`/admin/comparisons/${id}`, {
+            verdict,
+            author_name: "Rahim",
+            published: true,
+            content: { ...content, ...over },
+          });
+        expect((await bad({ our_verdict: { en: "<script>", bn: "" } })).status).toBe(400);
+        expect((await bad({ b: { ...content.b, badge: "best_value" } })).status).toBe(400);
+        // null clears it.
+        await admin.post(`/admin/comparisons/${id}`, {
+          verdict,
+          author_name: "Rahim",
+          published: true,
+          content: null,
+        });
+        expect((await admin.get("/admin/comparisons")).data.comparisons[0].content).toBeNull();
+
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const updates = await audit.listAuditEntries({
+          entity_id: id,
+          action: "comparison.update",
+        });
+        expect(updates.some((e) => JSON.stringify(e.after).includes("best_performance"))).toBe(
+          true,
         );
       });
 

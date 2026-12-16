@@ -11,6 +11,7 @@ import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import {
   listComparisonViews,
   MAX_COMPARISONS,
+  type ComparisonContent,
   type ComparisonView,
   type Verdict,
 } from "../../lib/comparisons";
@@ -35,6 +36,7 @@ const snapshot = (c: ComparisonView) => ({
   verdict: c.verdict,
   author_name: c.author_name,
   author_url: c.author_url,
+  content: c.content,
   published: c.published,
 });
 
@@ -60,6 +62,8 @@ export type ComparisonFields = {
   verdict: Verdict;
   author_name: string;
   author_url: string | null;
+  /** Left out = unchanged (update) or none (create). */
+  content?: ComparisonContent | null;
   published: boolean;
 };
 
@@ -157,6 +161,7 @@ const updateComparisonStep = createStep(
       verdict: before.verdict,
       author_name: before.author_name,
       author_url: before.author_url,
+      content: before.content,
       published: before.published,
     };
     return new StepResponse({ before, after: await viewOf(container, id) }, previous);

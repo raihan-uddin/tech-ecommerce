@@ -16,6 +16,42 @@ export const VERDICT_MAX = 1500;
 
 export type Verdict = { en: string; bn: string };
 
+/** Text in both languages (Bangla may be empty: the storefront then shows nothing on /bn). */
+export type L10nText = { en: string; bn: string };
+export type L10nList = { en: string[]; bn: string[] };
+export const BADGES = ["best_value", "best_performance"] as const;
+export type Badge = (typeof BADGES)[number];
+
+/** One product's side of the page (F-49 252:60422). */
+export type SideContent = {
+  pros: L10nList;
+  cons: L10nList;
+  /** "Best for esports, students …": one line under the price. */
+  best_for: L10nText;
+  badge: Badge | null;
+};
+
+/** The page's written content (issue 194): the staff's own words, not the product's. */
+export type ComparisonContent = {
+  a: SideContent;
+  b: SideContent;
+  /** The "Our verdict" card: the longer answer below the specs. */
+  our_verdict: L10nText;
+  /** The author card: "Senior Hardware Reviewer" and one or two sentences. */
+  author_role: L10nText;
+  author_bio: L10nText;
+};
+
+/** Limits per field (characters, list items). */
+export const CONTENT_LIMITS = {
+  item: 160,
+  items: 8,
+  bestFor: 160,
+  ourVerdict: 3000,
+  role: 80,
+  bio: 300,
+} as const;
+
 type ProductRef = { id: string; handle: string; title: string; status: string };
 
 export type ComparisonView = {
@@ -30,6 +66,7 @@ export type ComparisonView = {
   verdict: Verdict;
   author_name: string;
   author_url: string | null;
+  content: ComparisonContent | null;
   published: boolean;
   /** The shop shows it: published and both products published. */
   live: boolean;
@@ -47,6 +84,8 @@ export type StoreComparison = {
   verdict: Verdict;
   author_name: string;
   author_url: string | null;
+  /** The page's written content, or null (not written yet). */
+  content: ComparisonContent | null;
   updated_at: string;
 };
 
@@ -84,6 +123,7 @@ export async function listComparisonViews(
       verdict: row.verdict as Verdict,
       author_name: row.author_name,
       author_url: row.author_url,
+      content: (row.content as ComparisonContent | null) ?? null,
       published: row.published,
       live:
         row.published &&
@@ -107,6 +147,7 @@ export async function listStoreComparisons(container: MedusaContainer): Promise<
       verdict: c.verdict,
       author_name: c.author_name,
       author_url: c.author_url,
+      content: c.content,
       updated_at: c.updated_at,
     }));
 }
@@ -125,6 +166,76 @@ export function checkedVerdict(verdict: { en: string; bn: string }): Verdict {
     if (/[<>]/.test(text)) throw invalid(`The ${name} verdict must be plain text.`);
   }
   return out;
+}
+
+const plain = (text: string, what: string) => {
+  if (/[<>]/.test(text)) throw invalid(`${what} must be plain text.`);
+  return text;
+};
+
+function checkedText(value: unknown, max: number, what: string): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (text.length > max) throw invalid(`${what} is longer than ${max} characters.`);
+  return plain(text, what);
+}
+
+function checkedList(value: unknown, what: string): string[] {
+  const list = (Array.isArray(value) ? value : [])
+    .map((x) => (typeof x === "string" ? x.trim() : ""))
+    .filter(Boolean);
+  if (list.length > CONTENT_LIMITS.items) {
+    throw invalid(`${what}: at most ${CONTENT_LIMITS.items} lines.`);
+  }
+  return list.map((x, i) => checkedText(x, CONTENT_LIMITS.item, `${what}, line ${i + 1}`));
+}
+
+type Loose = Record<string, unknown>;
+const obj = (v: unknown): Loose => (v && typeof v === "object" ? (v as Loose) : {});
+const both = <T>(v: unknown, check: (x: unknown, lang: string) => T) => ({
+  en: check(obj(v).en, "English"),
+  bn: check(obj(v).bn, "Bangla"),
+});
+
+/**
+ * The page's written content, checked: plain text only, trimmed, within the limits, empty lines
+ * dropped, and the two products never carry the same badge. `null` clears it (the page then
+ * shows the products' own pros and cons and stays out of search).
+ */
+export function checkedContent(raw: unknown): ComparisonContent | null {
+  if (raw === null || raw === undefined) return null;
+  const side = (v: unknown, name: string): SideContent => {
+    const s = obj(v);
+    const badge = s.badge ?? null;
+    if (badge !== null && !BADGES.includes(badge as Badge)) {
+      throw invalid(`${name}: unknown badge.`);
+    }
+    return {
+      pros: both(s.pros, (x, lang) => checkedList(x, `${name} pros (${lang})`)),
+      cons: both(s.cons, (x, lang) => checkedList(x, `${name} cons (${lang})`)),
+      best_for: both(s.best_for, (x, lang) =>
+        checkedText(x, CONTENT_LIMITS.bestFor, `${name} "Best for" (${lang})`),
+      ),
+      badge: badge as Badge | null,
+    };
+  };
+  const c = obj(raw);
+  const content: ComparisonContent = {
+    a: side(c.a, "First product"),
+    b: side(c.b, "Second product"),
+    our_verdict: both(c.our_verdict, (x, lang) =>
+      checkedText(x, CONTENT_LIMITS.ourVerdict, `Our verdict (${lang})`),
+    ),
+    author_role: both(c.author_role, (x, lang) =>
+      checkedText(x, CONTENT_LIMITS.role, `Author role (${lang})`),
+    ),
+    author_bio: both(c.author_bio, (x, lang) =>
+      checkedText(x, CONTENT_LIMITS.bio, `Author description (${lang})`),
+    ),
+  };
+  if (content.a.badge && content.a.badge === content.b.badge) {
+    throw invalid("Give each badge to one product only.");
+  }
+  return content;
 }
 
 /** An author link must be an https address (it is shown on the public page). */
