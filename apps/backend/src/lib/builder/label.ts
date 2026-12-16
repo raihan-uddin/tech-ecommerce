@@ -2,11 +2,11 @@
 // text (security reviews of #594 and #597): the cart group header and the PDF quotation use it.
 // The place words are the storefront's `builder.place_*` strings.
 
-const PLACE: Record<string, { en: string; bn: string }> = {
+export const PLACE: Record<string, { en: string; bn: string }> = {
   home: { en: "Home / flat", bn: "বাসা / ফ্ল্যাট" },
   shop: { en: "Shop", bn: "দোকান" },
   office: { en: "Office", bn: "অফিস" },
-  factory: { en: "Factory / building", bn: "কারখানা / ভবন" },
+  factory: { en: "Factory / building", bn: "কারখানা / গুদাম" },
   warehouse: { en: "Warehouse", bn: "গুদাম" },
   other: { en: "Other", bn: "অন্যান্য" },
 };
