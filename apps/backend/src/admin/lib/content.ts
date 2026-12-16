@@ -40,6 +40,18 @@ export type SeoText = Record<(typeof SEO_TEXT_KEYS)[number], string>;
 /** About what a search result shows before it is cut; longer text is saved, up to the hard limit. */
 export const SEO_SHOWN = { title: 60, description: 155 } as const;
 
+/**
+ * Text as a search result cuts it (the SERP preview, issue 304): whole words up to `max`
+ * characters, then "…". A guide only: nothing is cut on save.
+ */
+export function serpCut(text: string, max: number): string {
+  const s = text.replace(/\s+/g, " ").trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 export function seoTextFromMetadata(metadata: Meta): SeoText {
   const m = metadata ?? {};
   return Object.fromEntries(SEO_TEXT_KEYS.map((k) => [k, str(m[k])])) as SeoText;
@@ -315,6 +327,18 @@ const MESSAGES: Record<string, Text> = {
   [CONTENT_MESSAGES.icon]: {
     en: "Pick an icon from the list",
     bn: "তালিকা থেকে একটি আইকন বেছে নিন",
+  },
+  [CONTENT_MESSAGES.canonical]: {
+    en: "Use a page of this shop: a path such as /dahua-ipc-hfw1230s, or this shop's full link, without ? or #",
+    bn: "এই দোকানের একটি পেজ দিন: যেমন /dahua-ipc-hfw1230s পাথ, বা এই দোকানের পুরো লিংক, ? বা # ছাড়া",
+  },
+  [CONTENT_MESSAGES.gtin]: {
+    en: "Not a valid GTIN: 8, 12, 13 or 14 digits, and the last digit must match (check the barcode)",
+    bn: "সঠিক GTIN নয়: ৮, ১২, ১৩ বা ১৪ অঙ্ক, শেষ অঙ্কটি মিলতে হবে (বারকোড দেখুন)",
+  },
+  [CONTENT_MESSAGES.mpn]: {
+    en: "Use the maker's part number: letters, digits, spaces and - . / _ only",
+    bn: "নির্মাতার পার্ট নম্বর দিন: শুধু অক্ষর, অঙ্ক, স্পেস এবং - . / _",
   },
   [CONTENT_MESSAGES.required]: {
     en: "Write this text: the page needs it in both languages",

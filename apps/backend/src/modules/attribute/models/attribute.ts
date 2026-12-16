@@ -13,6 +13,9 @@ export const Attribute = model.define("attribute", {
   // enum_multi: several allowed values on one product (e.g. power "PoE" + "12V").
   type: model.enum([...ATTRIBUTE_TYPES]),
   unit: model.text().nullable(), // MP, W, TB, ch
+  // number attributes: which way is better on "X vs Y" pages ("higher" | "lower"; issue 194).
+  // null = no winner is shown for this spec.
+  better: model.text().nullable(),
   options: model.json().nullable(), // enum / enum_multi: [{value, label: {en, bn}}]
   is_filter: model.boolean().default(false),
   is_builder_attr: model.boolean().default(false),

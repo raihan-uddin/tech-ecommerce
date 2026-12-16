@@ -227,6 +227,27 @@ medusaIntegrationTestRunner({
         expect(byKey).toEqual({ resolution_mp: 8, power: ["poe"] });
       });
 
+      it("attribute: the store product carries a number attribute's winner rule (issue 194)", async () => {
+        await attributes.createAttributes({
+          key: "night_vision_m",
+          label: { en: "Night vision", bn: "নাইট ভিশন" },
+          type: "number",
+          unit: "m",
+          better: "higher",
+        });
+        await attributes.setProductAttributeValues(productId, { night_vision_m: 30 });
+        // The storefront's own field list (lib/data/products.ts).
+        const res = await api.get(
+          `/store/products/${productId}?fields=+attribute_values.*,+attribute_values.attribute.*`,
+          { headers },
+        );
+        expect(res.data.product.attribute_values[0].attribute).toMatchObject({
+          key: "night_vision_m",
+          type: "number",
+          better: "higher",
+        });
+      });
+
       it("attribute: invalid or unknown values are rejected without writing", async () => {
         await attributes.createAttributes({
           key: "channels",

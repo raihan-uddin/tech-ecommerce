@@ -8,6 +8,8 @@ const fields = {
   verdict: z.object({ en: z.string(), bn: z.string() }).strict(),
   author_name: z.string().trim().min(1).max(100),
   author_url: z.string().max(500).nullable().optional(),
+  // The page's written content (issue 194); its shape and limits are checked by checkedContent.
+  content: z.record(z.string(), z.unknown()).nullable().optional(),
   published: z.boolean().default(false),
 };
 

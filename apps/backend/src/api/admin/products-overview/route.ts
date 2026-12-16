@@ -3,7 +3,7 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import {
   ALSO_FILTERS,
-  loadOverview,
+  getOverviewRows,
   OVERVIEW_TABS,
   queryOverview,
   STOCK_TABS,
@@ -48,7 +48,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     throw new MedusaError(MedusaError.Types.FORBIDDEN, "Your role does not allow this.");
   }
   const started = performance.now();
-  const { products, count, counts } = queryOverview(await loadOverview(req.scope, stock), {
+  // Issue 1076: the rows are reused while the tables they come from are unchanged.
+  const { rows, cached } = await getOverviewRows(req.scope, stock);
+  const { products, count, counts } = queryOverview(rows, {
     tab,
     q,
     also,
@@ -58,6 +60,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   });
   // Issue 1076: the time to read, filter and page the whole catalogue, for the "under 1 s" check
   // (browser dev tools → Network → Timing shows it as "overview").
-  res.setHeader("Server-Timing", `overview;dur=${Math.round(performance.now() - started)}`);
+  res.setHeader(
+    "Server-Timing",
+    `overview;dur=${Math.round(performance.now() - started)};desc="${cached ? "cached" : "read"}"`,
+  );
   res.json({ products, count, offset, limit, counts, stock });
 }

@@ -45,10 +45,44 @@ export function batches(ids: readonly string[], size = MERGE_BATCH): string[][] 
 }
 
 /**
- * How much the price fell since the product was saved, in whole percent (0 when it did not, when
- * either price is missing, or when the fall rounds to nothing): the wishlist's "Price ↓ 10%".
+ * How much the price fell since the product was saved, in whole taka (0 when it did not, or when
+ * either price is missing): the wishlist's "↓ ৳2,000 since added" (M21 136:691).
  */
-export function priceDropPercent(added: number | null, now: number | null): number {
+export function priceDropAmount(added: number | null, now: number | null): number {
   if (!added || now === null || now >= added) return 0;
-  return Math.round((1 - now / added) * 100);
+  return Math.round(added - now);
+}
+
+/** What "Add All to Cart" needs to know of a saved product (a card product, lib/catalog). */
+export interface WishlistCartProduct {
+  id: string;
+  title: string;
+  price: number | null;
+  stock: "in_stock" | "low_stock" | "out_of_stock" | null;
+  minQuantity?: number;
+}
+
+/**
+ * "Add All to Cart" on the wishlist (issue 196, F-29): the saved variant of every product that can
+ * be bought now, one of each (or the least a per-metre product sells), in the list's order. Out
+ * of stock and call-for-price products are named as skipped; a product no longer in the catalogue
+ * has no card on the page either and is left out.
+ */
+export function wishlistCartPlan(
+  saved: readonly { product_id: string; variant_id: string }[],
+  products: readonly WishlistCartProduct[],
+): { lines: { variant_id: string; quantity: number; title: string }[]; skipped: string[] } {
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const lines: { variant_id: string; quantity: number; title: string }[] = [];
+  const skipped: string[] = [];
+  const seen = new Set<string>();
+  for (const item of saved) {
+    if (seen.has(item.product_id)) continue;
+    seen.add(item.product_id);
+    const p = byId.get(item.product_id);
+    if (!p) continue;
+    if (p.price === null || p.stock === "out_of_stock") skipped.push(p.title);
+    else lines.push({ variant_id: item.variant_id, quantity: p.minQuantity ?? 1, title: p.title });
+  }
+  return { lines, skipped };
 }

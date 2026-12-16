@@ -12,6 +12,10 @@ export const Comparison = model
     verdict: model.json(), // {en, bn}: the short answer
     author_name: model.text(),
     author_url: model.text().nullable(),
+    // The page's written content (issue 194, F-49): per product pros, cons, "Best for" and badge,
+    // "Our verdict", and the author's role and description, each {en, bn}. null = not written yet
+    // (the page then stays out of search). Shape checked in lib/comparisons `checkedContent`.
+    content: model.json().nullable(),
     published: model.boolean().default(false),
   })
   .indexes([{ on: ["product_a_id", "product_b_id"], unique: true, where: "deleted_at IS NULL" }]);

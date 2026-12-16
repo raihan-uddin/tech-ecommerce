@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { safeOgImage, specPdfUrl, youtubeVideoId } from "../src/content-rules.ts";
+import {
+  canonicalPath,
+  safeOgImage,
+  specPdfUrl,
+  validGtin,
+  youtubeVideoId,
+} from "../src/content-rules.ts";
 import { CONTENT_LIMITS, validateContent } from "../src/content.ts";
 
 const ok = (kind: Parameters<typeof validateContent>[0], value: unknown) => {
@@ -371,5 +377,59 @@ describe("product details patch (issue 297)", () => {
     expect(bad("product_details", { featured: 1 })).toContain("featured");
     expect(bad("product_details", { is_featured: true })).toContain("is_featured");
     expect(bad("product_details", {})).toContain("at least one");
+  });
+});
+
+// Issue 304: the product SEO widget's canonical, Merchant Center, GTIN and MPN fields.
+describe("product SEO: canonical, Merchant Center, GTIN, MPN (issue 304)", () => {
+  it("canonical: a path on this site only", () => {
+    expect(canonicalPath("/dahua-ipc-hfw1230s")).toBe("/dahua-ipc-hfw1230s");
+    expect(canonicalPath(" /cctv-camera/ip-camera ")).toBe("/cctv-camera/ip-camera");
+    for (const v of [
+      "https://other.example.com/x",
+      "//evil.example/x",
+      "/\\evil",
+      "dahua",
+      "/a?b=1",
+      "/a#top",
+      "/a b",
+      "",
+    ]) {
+      expect([v, canonicalPath(v)]).toEqual([v, undefined]);
+    }
+    expect(ok("product_seo", { canonical_url: "/dahua-ipc" })).toEqual({
+      canonical_url: "/dahua-ipc",
+    });
+    expect(ok("product_seo", { canonical_url: "" })).toEqual({ canonical_url: "" });
+    expect(bad("product_seo", { canonical_url: "https://evil.example/x" })).toContain(
+      "canonical_url",
+    );
+  });
+
+  it("GTIN: 8, 12, 13 or 14 digits with a correct check digit", () => {
+    // Real check digits: EAN-13, UPC-A, EAN-8, GTIN-14.
+    for (const gtin of ["4006381333931", "036000291452", "96385074", "10012345678902"]) {
+      expect(validGtin(gtin)).toBe(gtin);
+    }
+    expect(validGtin("4006-3813 33931")).toBe("4006381333931");
+    for (const v of ["4006381333932", "12345", "40063813339311", "abc", "", null]) {
+      expect(validGtin(v)).toBeNull();
+    }
+    expect(ok("product_seo", { gtin: "4006 3813 33931" })).toEqual({ gtin: "4006381333931" });
+    expect(bad("product_seo", { gtin: "4006381333932" })).toContain("check digit");
+    expect(ok("product_seo", { gtin: "" })).toEqual({ gtin: "" });
+  });
+
+  it("MPN: plain part numbers up to 70 characters", () => {
+    expect(ok("product_seo", { mpn: "DH-IPC-HFW1230S-0280B" })).toEqual({
+      mpn: "DH-IPC-HFW1230S-0280B",
+    });
+    expect(bad("product_seo", { mpn: "x".repeat(71) })).toContain("mpn");
+    expect(bad("product_seo", { mpn: "<b>x</b>" })).toContain("mpn");
+  });
+
+  it("Merchant Center: a yes or no", () => {
+    expect(ok("product_seo", { merchant_feed: false })).toEqual({ merchant_feed: false });
+    expect(bad("product_seo", { merchant_feed: "no" })).toContain("merchant_feed");
   });
 });

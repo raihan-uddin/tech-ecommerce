@@ -9,8 +9,9 @@ import { checkedFields } from "../route";
 import type { UpdateComparisonBody } from "../validators";
 
 /**
- * POST /admin/comparisons/:id {verdict, author_name, author_url?, published?}: the page's text,
- * byline and published flag (the products stay; delete and add another to change them).
+ * POST /admin/comparisons/:id {verdict, author_name, author_url?, content?, published?}: the page's
+ * text (short answer and written content: pros, cons, "Best for", badges, "Our verdict", author
+ * role and description), byline and published flag (the products stay; delete and add another to change them).
  * Audited as `comparison.update`.
  */
 export async function POST(

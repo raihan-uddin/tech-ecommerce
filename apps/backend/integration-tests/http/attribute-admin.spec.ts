@@ -448,6 +448,30 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("issue 194: a number attribute says which way is better; not a list; audited", async () => {
+        const manager = await staffUser(getContainer(), "manager");
+        const edit = (body: object, id: string) =>
+          api.post(`/admin/attributes/${id}`, body, { headers: manager.headers, ...ok });
+        const res = await edit({ better: "higher" }, ids.resolution_mp!);
+        expect(res.status).toBe(200);
+        expect(res.data.attribute.better).toBe("higher");
+        const listed = await api.get("/admin/attributes", { headers: manager.headers, ...ok });
+        expect(
+          listed.data.attributes.find((a: { key: string }) => a.key === "resolution_mp").better,
+        ).toBe("higher");
+        // A list attribute has no direction; an unknown direction is refused.
+        expect((await edit({ better: "lower" }, ids.lens!)).status).toBe(400);
+        expect((await edit({ better: "bigger" }, ids.resolution_mp!)).status).toBe(400);
+        // null switches it off.
+        expect((await edit({ better: null }, ids.resolution_mp!)).data.attribute.better).toBeNull();
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({
+          entity_id: ids.resolution_mp!,
+          action: "attribute.update",
+        });
+        expect(entries).toHaveLength(2);
+      });
+
       it("issue 1125: an attribute's labels, unit and options are edited; an option in use is kept; audited", async () => {
         const container = getContainer();
         const manager = await staffUser(container, "manager");
