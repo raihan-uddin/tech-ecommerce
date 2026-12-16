@@ -1,7 +1,11 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import { unstable_cache } from "next/cache";
-import type { ProductDetailRecord, SuccessorRef } from "../catalog/product-detail.ts";
+import {
+  SAFE_HANDLE,
+  type ProductDetailRecord,
+  type SuccessorRef,
+} from "../catalog/product-detail.ts";
 import {
   isRedirectedToSuccessor,
   toCardProduct,
@@ -218,6 +222,50 @@ export async function getSuccessorProduct(id: string | null): Promise<SuccessorR
     title: found.title,
     redirectToSuccessor: isRedirectedToSuccessor(found),
   };
+}
+
+/**
+ * For the cards of discontinued products (S-01 235:9416, issue 179): each product's published
+ * successor as a locale-free path ("/{handle}"), by product id. Two cached reads for the whole
+ * grid: the products' `successor_id`, then the successors (the Store API returns only published
+ * ones, and a successor that is itself redirected away is not offered). A product without a
+ * published successor is missing from the map.
+ */
+export async function getSuccessorPaths(
+  productIds: readonly string[],
+): Promise<Map<string, string>> {
+  const links = new Map<string, string>();
+  if (!productIds.length) return links;
+  const res = await storeGet<{ products: Pick<ProductRecord, "id" | "metadata">[] }>(
+    "/store/products",
+    {
+      query: { id: [...productIds], fields: "id,metadata", limit: productIds.length },
+      tags: [tags.listing],
+    },
+  );
+  const successorOf = new Map<string, string>();
+  for (const p of res?.products ?? []) {
+    const id = p.metadata?.successor_id;
+    if (typeof id === "string" && id.trim()) successorOf.set(p.id, id.trim());
+  }
+  const ids = [...new Set(successorOf.values())];
+  if (!ids.length) return links;
+  const found = await storeGet<{
+    products: Pick<ProductRecord, "id" | "handle" | "metadata">[];
+  }>("/store/products", {
+    query: { id: ids, fields: "id,handle,metadata", limit: ids.length },
+    tags: [tags.listing],
+  });
+  const handleOf = new Map(
+    (found?.products ?? [])
+      .filter((s) => s.handle && SAFE_HANDLE.test(s.handle) && !isRedirectedToSuccessor(s))
+      .map((s) => [s.id, s.handle]),
+  );
+  for (const [product, successor] of successorOf) {
+    const handle = handleOf.get(successor);
+    if (handle) links.set(product, `/${handle}`);
+  }
+  return links;
 }
 
 export interface ProductCategoryRef {

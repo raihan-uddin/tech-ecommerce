@@ -36,6 +36,8 @@ export type ProductCardProps = CompareAtProps & {
   stock?: StockState;
   /** Translated stock text ("In stock · official warranty", "Only 2 left — order soon"…); required with `stock`. */
   stockLabel?: ReactNode;
+  /** Grey stock line: a discontinued model (S-01 235:9416, "● Discontinued · see newer model"). */
+  stockMuted?: boolean;
   /** Discount badge text, e.g. "-12%" / "১২% ছাড়"; shown only with a higher compareAt and in stock. */
   discountLabel?: string;
   /** Extra badges (New, Accent…) on the image; hidden when out of stock. */
@@ -97,6 +99,7 @@ export function ProductCard({
   compareAtLabel,
   stock,
   stockLabel,
+  stockMuted = false,
   discountLabel,
   badges,
   emi,
@@ -261,6 +264,7 @@ export function ProductCard({
             // Phones: only when there is something to say (the in-stock card has no stock line).
             <StockBadge
               state={stock}
+              muted={stockMuted}
               className={stock === "in_stock" ? "max-md:hidden" : undefined}
             >
               {stockLabel}
