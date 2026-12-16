@@ -9,6 +9,9 @@ export interface DemandProduct {
 
 export interface OwnAlert {
   id: string;
+  /** Product and variant ids from GET /store/demand/alerts (used to look up live stock state). */
+  product_id?: string | null;
+  variant_id?: string;
   /** A stock alert ("Notify me") or a price alert (issue 905). */
   kind: "stock" | "price";
   /** Price alerts: the price the customer asked about, whole taka. */

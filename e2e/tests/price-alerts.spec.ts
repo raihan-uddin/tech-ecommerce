@@ -102,6 +102,10 @@ test("signed in: the alert shows under /account/alerts and can be cancelled", as
   await expect(row.getByTestId("alert-status")).toHaveText("Waiting");
 
   await row.getByRole("button", { name: /^Remove the alert for Uniview/ }).click();
+  await row
+    .getByTestId("alert-cancel-confirm")
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
   await expect(main.getByText("Alert removed.")).toBeVisible();
   await expect(main.getByTestId("alert-row")).toHaveCount(0);
   expect(await priceAlerts(request, token)).toEqual([]);
