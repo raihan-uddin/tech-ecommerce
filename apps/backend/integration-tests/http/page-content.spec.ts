@@ -7,6 +7,7 @@ import {
   createProductCategoriesWorkflow,
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
+import { setProductionDomains } from "../../src/lib/indexnow";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
 import { flushRevalidation } from "../../src/lib/storefront-revalidate";
@@ -359,6 +360,59 @@ medusaIntegrationTestRunner({
             (await post("/admin/products/prod_missing/seo", { seo_title: "x" }, staff.owner))
               .status,
           ).toBe(404);
+        });
+
+        // Issue 304: canonical page, Merchant Center switch, GTIN and MPN.
+        it("canonical, Merchant Center, GTIN and MPN: saved, read back, audited; refused when wrong", async () => {
+          setProductionDomains(["shop.example.com"]);
+          try {
+            const res = await post(
+              path(),
+              {
+                canonical_url: "https://www.shop.example.com/bullet-4mp-v2",
+                merchant_feed: false,
+                gtin: "4006 3813 33931",
+                mpn: "DH-IPC-HFW1230S",
+              },
+              staff.content_seo,
+            );
+            expect(res.status).toBe(200);
+            // A full link of this shop is saved as its path; the GTIN without spaces.
+            expect((await storeProduct()).metadata).toMatchObject({
+              canonical_url: "/bullet-4mp-v2",
+              merchant_feed: false,
+              gtin: "4006381333931",
+              mpn: "DH-IPC-HFW1230S",
+            });
+            const [entry] = await entries("product.seo.update");
+            expect(entry).toMatchObject({
+              before: { canonical_url: null, merchant_feed: null, gtin: null, mpn: null },
+              after: {
+                canonical_url: "/bullet-4mp-v2",
+                merchant_feed: false,
+                gtin: "4006381333931",
+              },
+            });
+
+            const refused: [string, unknown][] = [
+              ["canonical_url", { canonical_url: "https://evil.example/bullet-4mp" }],
+              ["canonical_url", { canonical_url: "https://shop.example.com/x?utm=1" }],
+              ["canonical_url", { canonical_url: "bullet-4mp" }],
+              ["gtin", { gtin: "4006381333932" }],
+              ["mpn", { mpn: "x".repeat(71) }],
+              ["merchant_feed", { merchant_feed: "no" }],
+            ];
+            for (const [word, body] of refused) {
+              const bad = await post(path(), body, staff.owner);
+              expect([word, bad.status]).toEqual([word, 400]);
+              expect(bad.data.message).toContain(word);
+            }
+            expect((await storeProduct()).metadata).toMatchObject({
+              canonical_url: "/bullet-4mp-v2",
+            });
+          } finally {
+            setProductionDomains(null);
+          }
         });
 
         it("only roles that may edit product content can save", async () => {
