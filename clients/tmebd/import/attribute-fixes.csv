@@ -929,3 +929,7 @@ erp_id,attribute,value,source
 1626,indoor_outdoor,outdoor,https://www.ezviz.com/product/h9c-dual-4g/195024
 1645,indoor_outdoor,outdoor,https://global.uniview.com/Products/Network_Cameras/Easy_Series/EasyBasic_Series/IPC3612LB-AF28K-DL2/
 1677,indoor_outdoor,indoor,https://www.ezviz.com/inter/product/H6c-G1-2K/293403
+657,hdd_surveillance,true,https://www.westerndigital.com/products/internal-drives/wd-purple-sata-hdd?sku=WD85PURZ
+809,hdd_surveillance,true,ERP product name: SEAGATE SKYHAWK 4TB SURVEILLANCE HARD DRIVE (Seagate SkyHawk is Seagate's surveillance line)
+989,hdd_surveillance,true,ERP product name: SEAGATE 2TB SURVEILLANCE HARD DRIVE
+1021,hdd_surveillance,true,https://www.toshiba-storage.com/products/s300-surveillance-hard-drive-2020/
