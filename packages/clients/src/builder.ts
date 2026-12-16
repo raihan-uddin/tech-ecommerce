@@ -259,6 +259,8 @@ export interface DiskOption {
   variant_id: string;
   title: string;
   storage_tb: number;
+  /** Built for recorders (`hdd_surveillance`). Absent when the shop has no value. */
+  surveillance?: true;
   price: number;
   /** Estimated days at the chosen recording mode. */
   days: number;
@@ -336,15 +338,16 @@ export interface Option {
   title: string;
   path: string;
   thumbnail: string | null;
-  price: number;
+  /** Today's price, whole taka; null = price on request (the option is disabled). */
+  price: number | null;
   stock: "in" | "low" | "out";
   disabled: boolean;
   /** Why it cannot be chosen ("Out of stock", "4 channels: you have 6 cameras"). */
   disabled_reason?: L10n;
   /** Builder values shown on the card (signal, channels, resolution_mp, storage_tb …). */
   attributes: Record<string, string | number | boolean>;
-  /** Change to the package total if chosen instead of the current pick. */
-  price_difference: number;
+  /** Change to the package total if chosen instead of the current pick; null without a price. */
+  price_difference: number | null;
 }
 
 export interface OptionsResult {

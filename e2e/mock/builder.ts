@@ -15,7 +15,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { products } from "./fixtures.ts";
 
-const msg = (en: string, bn = "") => ({ en, bn });
+// Every text has its Bangla, as the engine sends (package-builder-bangla.spec.ts checks /bn).
+const msg = (en: string, bn: string) => ({ en, bn });
 
 /**
  * Test hook: the shop's site survey (admin, off | free | paid). POST /__mock/builder-survey with
@@ -24,6 +25,14 @@ const msg = (en: string, bn = "") => ({ en, bn });
 const SURVEY_FREE = { mode: "free", fee: null as number | null };
 let surveyNow = SURVEY_FREE;
 
+/**
+ * Test hooks. POST /__mock/builder-price with `{ index, price }` sets one fixture product's price
+ * for the builder (an empty body clears them): "a part's price changed in the store". Stock
+ * overrides are the store mock's own (`/__mock/stock`), passed in by the router.
+ */
+const priceNow = new Map<number, number>();
+let outNow: (productId: string) => boolean = () => false;
+
 function part(i: number) {
   const p = products[i]!;
   const v = p.variants[0]!;
@@ -31,12 +40,21 @@ function part(i: number) {
     id: v.id,
     title: p.title,
     path: `/${p.handle}`,
-    price: v.calculated_price.calculated_amount,
+    price: priceNow.get(i) ?? v.calculated_price.calculated_amount,
   };
 }
 
+/** Sold out in the store mock, by its own stock or by an override. */
+const soldOut = (i: number) =>
+  outNow(products[i]!.id) || (products[i] as { stock_state?: string }).stock_state === "out";
+
+/** Like the engine: the first camera of the list that is in stock (never a sold-out one). */
+const inStock = (among: number[]) => among.find((i) => !soldOut(i));
+
 const CAM_IN = 2;
 const CAM_OUT = 3;
+/** A second in-stock camera (a customer can pick it instead). */
+const CAM_ALT = 6;
 const NVR_8 = 31;
 const NVR_16 = 30;
 const NVR_OUT = 32;
@@ -99,17 +117,22 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       auto,
     });
   };
-  const incomplete = answers.place === "other";
+  // Indoor and outdoor models in order of preference; a sold-out one gives way to the next, and
+  // no camera left in stock makes the package incomplete (the hub then shows nothing).
+  const camIn = inStock([CAM_IN, CAM_ALT]);
+  const camOut = inStock([CAM_OUT, CAM_ALT]);
+  const noCamera = (indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined);
+  const incomplete = answers.place === "other" || noCamera;
   if (!incomplete) {
-    if (indoor) line("camera", CAM_IN, indoor, false);
-    if (outdoor) line("camera", CAM_OUT, outdoor, false);
+    if (indoor) line("camera", camIn!, indoor, false);
+    if (outdoor) line("camera", camOut!, outdoor, false);
     // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
     if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
   } else {
     checks.push({
       id: "missing_part",
       level: "block",
-      message: msg("No camera in stock for this place."),
+      message: msg("No camera in stock for this place.", "এই জায়গার জন্য স্টকে কোনো ক্যামেরা নেই।"),
     });
   }
   const small = part(NVR_8);
@@ -173,12 +196,19 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       checks.push({
         id: "price_changed",
         level: "warn",
-        message: msg(`${l.title as string}: the price changed.`),
+        message: msg(
+          `${l.title as string}: the price changed.`,
+          `${l.title as string}: দাম বদলেছে।`,
+        ),
         price_change: { from: was, to: l.unit_price },
       });
     }
   }
-  checks.push({ id: "margin", level: "warn", message: msg("STAFF ONLY margin below minimum") });
+  checks.push({
+    id: "margin",
+    level: "warn",
+    message: msg("STAFF ONLY margin below minimum", "STAFF ONLY margin"),
+  });
   const items = lines.reduce((n, l) => n + (l.total as number), 0);
   const blocked = checks.some((c) => c.level === "block");
   return {
@@ -289,7 +319,7 @@ function options(step: string, answers: Answers, picks: Picks) {
       title: step === "disk" ? `${DISK_TB[i]} TB Surveillance Hard Disk` : p.title,
       path: p.path,
       thumbnail: null,
-      price: extra.onRequest ? 0 : p.price,
+      price: extra.onRequest ? null : p.price,
       stock: out ? "out" : "in",
       disabled: out || !!extra.disabled || !!extra.onRequest,
       ...(extra.onRequest
@@ -300,7 +330,7 @@ function options(step: string, answers: Answers, picks: Picks) {
             ? { disabled_reason: msg(...extra.reason) }
             : {}),
       attributes: extra.attrs,
-      price_difference: (extra.onRequest ? 0 : p.price) - (now?.unit_price ?? 0),
+      price_difference: extra.onRequest ? null : p.price - (now?.unit_price ?? 0),
     };
   };
   if (step === "recorder") {
@@ -384,7 +414,21 @@ export function handleBuilder(
   url: URL,
   on: boolean,
   json: (res: ServerResponse, status: number, body: unknown) => void,
+  isOut: (productId: string) => boolean = () => false,
 ): boolean {
+  outNow = isOut;
+  if (url.pathname === "/__mock/builder-price" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { index?: number; price?: number }) : null;
+      if (body?.index !== undefined && body.price !== undefined)
+        priceNow.set(body.index, body.price);
+      else priceNow.clear();
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
   if (url.pathname === "/__mock/builder-survey" && req.method === "POST") {
     let raw = "";
     req.on("data", (c) => (raw += c));

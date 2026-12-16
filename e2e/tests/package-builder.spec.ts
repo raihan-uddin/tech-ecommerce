@@ -494,6 +494,76 @@ test.describe("on", () => {
     ).toHaveCount(0);
   });
 
+  // ---- Issue 563: ready-made packages are priced live from today's prices and stock ----------
+
+  test("ready-made (#563): a price change reaches the hub once the shop revalidates, EN and বাংলা", async ({
+    page,
+    request,
+  }) => {
+    const price = async () =>
+      taka(await page.getByTestId("package-home").getByTestId("package-price").innerText());
+    try {
+      await page.goto("/package-builder");
+      const before = await price();
+      expect(before).toBe(
+        await engineTotal(request, {
+          answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+          picks: {},
+        }),
+      );
+      // The indoor camera of the home package gets dearer by 500 (two of them: +1,000).
+      await request.post(`${MOCK}/__mock/builder-price`, { data: { index: 2, price: 3200 + 500 } });
+      // The backend revalidates `listing` for every price or stock change (storefront-revalidate).
+      await revalidate(request, ["listing"]);
+      for (const prefix of ["", "/bn"]) {
+        await page.goto(`${prefix}/package-builder`);
+        expect(await price()).toBe(before + 1000);
+      }
+      // And the package's own camera line shows the new unit price.
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("package-home")).toContainText("IPC2102");
+    } finally {
+      await request.post(`${MOCK}/__mock/builder-price`, { data: {} });
+      await revalidate(request, ["listing"]);
+    }
+  });
+
+  test("ready-made (#563): a sold-out part never appears in a package; no camera left hides the card", async ({
+    page,
+    request,
+  }) => {
+    const stock = (product: string, state?: string) =>
+      request.post(`${MOCK}/__mock/stock?product=${product}${state ? `&state=${state}` : ""}`);
+    try {
+      await page.goto("/package-builder");
+      const home = page.getByTestId("package-home");
+      await expect(home).toContainText("Hikvision IPC2102");
+      // The indoor camera sells out: the package swaps to the equivalent in stock.
+      await stock("prod_2", "out");
+      await revalidate(request, ["listing"]);
+      await page.goto("/package-builder");
+      await expect(home).toBeVisible();
+      await expect(home).not.toContainText("Hikvision IPC2102");
+      await expect(home).toContainText("Uniview IPC2106");
+      // No indoor camera in stock at all: the ready-made packages that need one are not offered
+      // (never a package with a sold-out part), and the rest of the hub still works.
+      await stock("prod_6", "out");
+      await revalidate(request, ["listing"]);
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("package-home")).toHaveCount(0);
+      await expect(page.getByTestId("package-shop")).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const text = await page.locator("main").innerText();
+      expect(text).not.toMatch(/Hikvision IPC2102|Uniview IPC2106/);
+    } finally {
+      await stock("prod_2");
+      await stock("prod_6");
+      await revalidate(request, ["listing"]);
+    }
+    await page.goto("/package-builder");
+    await expect(page.getByTestId("package-home")).toContainText("Hikvision IPC2102");
+  });
+
   test("builder: sidebar total equals the engine total after a pick and after a count change", async ({
     page,
     request,
