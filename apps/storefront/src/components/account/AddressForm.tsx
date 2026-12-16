@@ -94,6 +94,7 @@ export function AddressForm({
           name="phone"
           required
           defaultValue={address?.phone ?? defaults.phone}
+          invalidMessage={tCheckout("phoneInvalid")}
           error={message("phone")}
         />
       </div>

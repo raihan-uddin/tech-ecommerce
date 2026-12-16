@@ -119,6 +119,28 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return (json(res, 200, { token: hit?.[0] ?? null, locale: hit?.[1].locale ?? null }), true);
   }
 
+  // Test hook: a customer without a phone (like a Google sign-up, #920) so /account/profile
+  // renders its editable PhoneInput in e2e (#1292).
+  if (path === "/__mock/customer-without-phone" && method === "POST") {
+    return run((b) => {
+      const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+      const password = typeof b.password === "string" ? b.password : "";
+      if (!email || !strong(password)) {
+        return json(res, 400, { type: "invalid_data", message: "Invalid email or password" });
+      }
+      const c: Customer = {
+        id: nextId("cus"),
+        phone: "",
+        email,
+        first_name: typeof b.first_name === "string" ? b.first_name : "Nadia",
+        last_name: typeof b.last_name === "string" ? b.last_name : "Islam",
+        password,
+      };
+      customers.set(c.id, c);
+      json(res, 200, { customer: publicCustomer(c) });
+    });
+  }
+
   if (path === `${PROVIDER}/register` && method === "POST") {
     return run((b) => {
       const phone = bdMobile(b.phone);

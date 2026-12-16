@@ -76,7 +76,12 @@ export function ContactForm({ hotline }: { hotline?: string }) {
           label={t("name")}
           error={err("name")}
         />
-        <PhoneInput name="phone" label={t("phone")} error={err("phone")} />
+        <PhoneInput
+          name="phone"
+          label={t("phone")}
+          invalidMessage={t("errorPhone")}
+          error={err("phone")}
+        />
         <Input
           name="email"
           type="email"

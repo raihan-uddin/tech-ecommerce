@@ -89,6 +89,7 @@ export function TrackOrderForm() {
               name="phone"
               placeholder={t("phonePlaceholder")}
               required
+              invalidMessage={t("phoneInvalid")}
               error={
                 errors.phone
                   ? t(errors.phone === "required" ? "required" : "phoneInvalid")

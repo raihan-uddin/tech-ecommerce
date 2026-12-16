@@ -75,6 +75,7 @@ export function ProfileForm({
             name="phone"
             required={!!addPhone}
             helper={t("mobileAddHelp")}
+            invalidMessage={tAuth("phoneInvalid")}
             error={
               state.status === "taken"
                 ? t("mobileTaken")
