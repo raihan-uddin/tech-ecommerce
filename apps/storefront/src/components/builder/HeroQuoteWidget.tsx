@@ -103,7 +103,7 @@ export function HeroQuoteWidget({
       <h2 id="hero-quote-title" className="text-h3 text-fg-primary md:text-h2 lg:text-h3">
         {labels.title}
       </h2>
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-body font-medium text-fg-secondary">{labels.where}</legend>
         <div className="grid grid-cols-2 gap-2">
           {PLACES.map((p) => (

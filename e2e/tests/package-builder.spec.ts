@@ -558,7 +558,7 @@ test.describe("on", () => {
       await expect(radio).not.toBeChecked();
       // Notify me goes to the product page's form (the card's link), in this language.
       const link = out.getByTestId("notify-me");
-      await expect(link).toHaveText(notify);
+      await expect(link).toContainText(notify);
       await expect(link).toHaveAttribute("href", new RegExp(`^${prefix}/[a-z0-9-]+#notify$`));
       // In-stock cameras have no Notify me.
       await expect(

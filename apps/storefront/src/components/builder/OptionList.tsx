@@ -191,7 +191,6 @@ export function OptionList({
                     {o.disabled && o.stock === "out" ? (
                       <a
                         href={`${href(o.path, locale)}#notify`}
-                        aria-label={t("notifyMeFor", { title: o.title })}
                         data-testid="notify-me"
                         className={cx(
                           "inline-flex min-h-11 w-fit items-center rounded-xs text-caption font-semibold text-brand-primary-text underline md:min-h-6",
@@ -199,6 +198,11 @@ export function OptionList({
                         )}
                       >
                         {t("notifyMe")}
+                        {/* The product it is for, named in English as everywhere (lang="en"). */}
+                        <span lang="en" className="sr-only">
+                          {" "}
+                          {o.title}
+                        </span>
                       </a>
                     ) : null}
                   </span>

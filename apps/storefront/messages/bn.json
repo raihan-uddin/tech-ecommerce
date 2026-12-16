@@ -1524,7 +1524,6 @@
     "heroCta": "আমার প্যাকেজ দেখুন",
     "camerasPick": "ক্যামেরা বেছে নিন",
     "notifyMe": "স্টকে এলে জানান",
-    "notifyMeFor": "{title} স্টকে এলে জানান",
     "indoorHint": "ঘর, দোকান, সিঁড়ি",
     "outdoorHint": "গেট, ছাদ, পার্কিং",
     "decrease": "একটি ক্যামেরা কম ({where})",

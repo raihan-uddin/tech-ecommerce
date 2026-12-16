@@ -1524,7 +1524,6 @@
     "heroCta": "See my package",
     "camerasPick": "Choose the camera",
     "notifyMe": "Notify me",
-    "notifyMeFor": "Notify me when {title} is back",
     "indoorHint": "rooms, shop floor, stairs",
     "outdoorHint": "gate, roof, parking",
     "decrease": "One camera less ({where})",
