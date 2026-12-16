@@ -84,6 +84,14 @@ for (const prefix of ["", "/bn"] as const) {
         hasText: labels.callForPrice,
       });
       expect(await call.count()).toBeGreaterThan(0);
+      // Discontinued but with stock left (i = 18): still "Call now", never "See newer model".
+      if (path !== "/") {
+        const stocked = call.filter({ hasText: "IPC2118" });
+        await expect(stocked).toHaveCount(1);
+        await expect(
+          stocked.getByRole("link", { name: new RegExp(labels.newer), ...hidden }),
+        ).toHaveCount(0);
+      }
       for (const card of await call.all()) {
         const title = (await card.getByRole("heading", hidden).textContent()) ?? "";
         const link = card.getByRole("link", { name: `${labels.call}: ${title}`, ...hidden });
