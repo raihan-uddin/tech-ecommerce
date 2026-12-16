@@ -16,6 +16,7 @@ import {
   type BuilderState,
   type StepId,
 } from "../../lib/builder/state.ts";
+import { InstallationCall, type InstallCall } from "./InstallationCall.tsx";
 import { OptionList } from "./OptionList.tsx";
 import { useText } from "./PackageSummary.tsx";
 
@@ -74,7 +75,7 @@ export function CameraChoice({
 export function WishesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
   const t = useTranslations("builder");
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-body font-semibold text-fg-primary">{t("wishes")}</legend>
       <div className="flex flex-wrap gap-2">
         {(["colour_at_night", "audio"] as const).map((k) => {
@@ -102,7 +103,7 @@ export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" |
   const t = useTranslations("builder");
   const list = state.answers.priorities ?? [];
   return (
-    <fieldset className="flex flex-col gap-2" data-testid="priorities">
+    <fieldset className="flex min-w-0 flex-col gap-2" data-testid="priorities">
       <legend className="mb-1 text-body font-semibold text-fg-primary">{t("mattersMost")}</legend>
       <p className="text-caption text-fg-secondary">{t("mattersMostText")}</p>
       <div className="flex flex-wrap gap-2">
@@ -159,7 +160,7 @@ export function RecorderStep({ state, result, setAnswers, setPick }: StepProps) 
         {t("wish_has_recorder")}
       </label>
       {own ? (
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-body font-semibold text-fg-primary">
             {t("ownChannels")}
           </legend>
@@ -201,7 +202,7 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
   const days = result?.answers.target_days ?? state.answers.target_days ?? 30;
   return (
     <div className="flex flex-col gap-5">
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-h3 text-fg-primary">{t("recordingQuestion")}</legend>
         <div className="flex flex-wrap gap-2">
           {(["continuous", "motion"] as const).map((mode) => (
@@ -217,7 +218,7 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
           ))}
         </div>
       </fieldset>
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-h3 text-fg-primary">{t("daysQuestion")}</legend>
         <div className="flex flex-wrap gap-2">
           {TARGET_DAYS.map((d) => (
@@ -314,6 +315,8 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
     setAnswers({ installation: { ...(install ?? { choice: "install" }), ...next } });
   const cable = result?.answers.analog_cable ?? state.answers.analog_cable ?? "cat6";
   const shopInstalls = result?.installation.mode !== "off";
+  // Priced over the phone: travel and height are part of that call, so they are not asked here.
+  const byPhone = result?.installation.mode === "phone";
 
   return (
     <div className="flex flex-col gap-5">
@@ -332,7 +335,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         />
       ) : null}
       {system !== "ip" ? (
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1 text-h3 text-fg-primary">{t("cableQuestion")}</legend>
           <div className="flex flex-wrap gap-2">
             {(["cat6", "coax"] as const).map((c) => (
@@ -373,7 +376,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         )}
       </section>
       {shopInstalls ? (
-        <fieldset className="flex flex-col gap-3" data-testid="installation">
+        <fieldset className="flex min-w-0 flex-col gap-3" data-testid="installation">
           <legend className="mb-1 text-h3 text-fg-primary">{t("installQuestion")}</legend>
           <div className="flex flex-wrap gap-2">
             {(["install", "self"] as const).map((c) => (
@@ -390,22 +393,30 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
           </div>
           {choice === "install" ? (
             <div className="flex flex-col gap-3 rounded-card border border-line-default p-4">
-              <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
-                <input
-                  type="checkbox"
-                  checked={install?.outside_dhaka === true}
-                  onChange={(e) => setInstall({ outside_dhaka: e.target.checked })}
-                  className="size-4 accent-brand-primary"
-                />
-                {t("outsideDhaka")}
-              </label>
-              <Counter
-                label={t("above15ft")}
-                value={install?.cameras_above_15ft ?? 0}
-                max={cameras}
-                onChange={(v) => setInstall({ cameras_above_15ft: v })}
-                testId="count-above"
-              />
+              {byPhone ? (
+                <p className="text-body text-fg-secondary" data-testid="installation-phone-note">
+                  {t("installationPhone")}
+                </p>
+              ) : (
+                <>
+                  <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
+                    <input
+                      type="checkbox"
+                      checked={install?.outside_dhaka === true}
+                      onChange={(e) => setInstall({ outside_dhaka: e.target.checked })}
+                      className="size-4 accent-brand-primary"
+                    />
+                    {t("outsideDhaka")}
+                  </label>
+                  <Counter
+                    label={t("above15ft")}
+                    value={install?.cameras_above_15ft ?? 0}
+                    max={cameras}
+                    onChange={(v) => setInstall({ cameras_above_15ft: v })}
+                    testId="count-above"
+                  />
+                </>
+              )}
               <Counter
                 label={t("conduitM")}
                 value={install?.conduit_m ?? 0}
@@ -447,9 +458,14 @@ export function ReviewStep({
   result,
   go,
   actions,
+  call,
+  whatsapp,
 }: {
   result: BuildResult;
   go: (step: number) => void;
+  /** The shop's hotline and WhatsApp, shown while installation is priced over the phone. */
+  call?: InstallCall | null;
+  whatsapp?: string | null;
   /** Add all to cart, Book a site survey first, WhatsApp. */
   actions: ReactNode;
 }) {
@@ -544,10 +560,17 @@ export function ReviewStep({
             ? `${t("installationBand")}: ${formatPrice(installation.amount)}`
             : installation.mode === "survey"
               ? t(result.survey.mode === "off" ? "installationQuoted" : "installationSurvey")
-              : installation.mode === "self"
-                ? t("installationSelf")
-                : t("installationOff")}
+              : installation.mode === "phone"
+                ? t("installationPhone")
+                : installation.mode === "self"
+                  ? t("installationSelf")
+                  : t("installationOff")}
         </p>
+        {installation.mode === "phone" ? (
+          <div className="pb-2">
+            <InstallationCall call={call} whatsapp={whatsapp} />
+          </div>
+        ) : null}
         {installation.quoted_separately.map((q) => (
           <p key={q.en} className="text-caption text-fg-secondary">
             {text(q)}
@@ -584,7 +607,9 @@ export function ReviewStep({
           <dd className="font-semibold tabular-nums">
             {totals.installation !== null && installation.mode === "band"
               ? formatPrice(totals.installation)
-              : "—"}
+              : installation.mode === "phone"
+                ? t("installationPhoneShort")
+                : "—"}
           </dd>
         </div>
         <div className="flex justify-between gap-3">

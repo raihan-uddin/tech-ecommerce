@@ -279,9 +279,11 @@ export interface StorageEstimate {
 
 export interface Installation {
   /** `band`: priced by package value; `survey`: above the top band, quoted after a site survey;
-   *  `self`: the customer installs; `off`: the shop does not install (`features.installation`). */
-  mode: "band" | "survey" | "self" | "off";
-  /** Whole taka, or null when not priced (`survey`, `self`, `off`). */
+   *  `phone`: the shop confirms the price over the phone (settings, no amount here, nothing added
+   *  to the total); `self`: the customer installs; `off`: the shop does not install
+   *  (`features.installation`). */
+  mode: "band" | "survey" | "phone" | "self" | "off";
+  /** Whole taka, or null when not priced (`survey`, `phone`, `self`, `off`). */
   amount: number | null;
   /** Extras included in `amount` (cameras above 15 ft), shown as sub-lines. */
   extras: { label: L10n; amount: number }[];
@@ -334,15 +336,16 @@ export interface Option {
   title: string;
   path: string;
   thumbnail: string | null;
-  price: number;
+  /** Today's price, whole taka; null = price on request (the option is disabled). */
+  price: number | null;
   stock: "in" | "low" | "out";
   disabled: boolean;
   /** Why it cannot be chosen ("Out of stock", "4 channels: you have 6 cameras"). */
   disabled_reason?: L10n;
   /** Builder values shown on the card (signal, channels, resolution_mp, storage_tb …). */
   attributes: Record<string, string | number | boolean>;
-  /** Change to the package total if chosen instead of the current pick. */
-  price_difference: number;
+  /** Change to the package total if chosen instead of the current pick; null without a price. */
+  price_difference: number | null;
 }
 
 export interface OptionsResult {
@@ -369,6 +372,8 @@ export interface SiteSurvey {
   mode: "off" | "free" | "paid";
   fee?: number;
 }
+
+export type InstallationPricing = "bands" | "phone";
 
 export interface BuilderSettings {
   /** H.265 bitrate per resolution (MP → Mbps); a product's `bitrate_mbps_est` overrides it. */
@@ -399,6 +404,12 @@ export interface BuilderSettings {
   };
   site_survey: SiteSurvey;
   installation: {
+    /**
+     * How installation is priced (owner, 16 Dec 2026): `bands` = by package value (the bands
+     * below); `phone` = the shop confirms the price over the phone: no amount, the total is the
+     * parts only, and the bands below are kept but not used.
+     */
+    pricing: InstallationPricing;
     /** Package value bands, ascending; above the last one → site survey. */
     bands: InstallBand[];
     /** Extra per camera mounted above 15 ft, whole taka. */
@@ -430,6 +441,7 @@ export const DEFAULT_BUILDER_SETTINGS: BuilderSettings = {
   // Nothing is promised until staff choose free or paid in admin.
   site_survey: { mode: "off" },
   installation: {
+    pricing: "bands",
     bands: [
       { up_to: 15000, price: 1500 },
       { up_to: 30000, price: 2000 },

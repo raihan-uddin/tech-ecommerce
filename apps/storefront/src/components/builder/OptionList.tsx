@@ -81,7 +81,10 @@ export function OptionList({
 
   return (
     <fieldset
-      className={cx("flex flex-col gap-3 transition-opacity", loading && list && "opacity-60")}
+      className={cx(
+        "flex min-w-0 flex-col gap-3 transition-opacity",
+        loading && list && "opacity-60",
+      )}
       aria-busy={loading}
       data-testid={`options-${step}`}
     >
@@ -199,8 +202,8 @@ export function OptionList({
                       </a>
                     ) : null}
                   </span>
-                  {/* Price on request (the API sends 0 with the reason): no price, no difference. */}
-                  {o.disabled && o.price === 0 ? null : (
+                  {/* Price on request (the API sends null with the reason): no price, no difference. */}
+                  {o.price === null ? null : (
                     <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
                       <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
                       <span
@@ -209,7 +212,9 @@ export function OptionList({
                           chosen ? "text-fg-muted" : "text-fg-secondary",
                         )}
                       >
-                        {chosen ? t("chosen") : priceDifference(o.price_difference, t("samePrice"))}
+                        {chosen
+                          ? t("chosen")
+                          : priceDifference(o.price_difference ?? 0, t("samePrice"))}
                       </span>
                     </span>
                   )}

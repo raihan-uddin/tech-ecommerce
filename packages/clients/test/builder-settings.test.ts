@@ -20,7 +20,11 @@ describe("builder setting", () => {
     expect(ok(DEFAULT_BUILDER_SETTINGS)).toBe(true);
     for (const id of listClients()) {
       const seeded = defaultSettings(loadClient(id)).builder;
-      expect(seeded).toMatchObject(DEFAULT_BUILDER_SETTINGS);
+      // Everything is the contract's default except the client's own installation preset.
+      expect({
+        ...seeded,
+        installation: { ...seeded.installation, pricing: "bands" },
+      }).toMatchObject(DEFAULT_BUILDER_SETTINGS);
       expect(seeded.site_survey).toBeDefined();
       expect(validateSetting("builder", seeded).ok).toBe(true);
       // A copy: editing the seeded value never changes the shared defaults.
@@ -126,6 +130,49 @@ describe("builder setting", () => {
     ]) {
       expect([bad, ok(survey(bad))]).toEqual([bad, false]);
     }
+  });
+
+  it("installation pricing: by bands (default) or by phone; the bands are kept either way", () => {
+    expect(builderSettingsSchema.parse(base()).installation.pricing).toBe("bands");
+    const withPricing = (pricing: unknown) => ({
+      ...base(),
+      installation: { ...base().installation, pricing },
+    });
+    for (const pricing of ["bands", "phone"]) expect(ok(withPricing(pricing))).toBe(true);
+    for (const pricing of ["survey", "", null, 1]) expect(ok(withPricing(pricing))).toBe(false);
+    // A saved value from before the field reads as bands.
+    const old = base() as { installation: { pricing?: string } };
+    delete old.installation.pricing;
+    expect(builderSettingsSchema.parse(old).installation.pricing).toBe("bands");
+    const phone = builderSettingsSchema.parse(withPricing("phone"));
+    expect(phone.installation.bands).toEqual(DEFAULT_BUILDER_SETTINGS.installation.bands);
+    // Invalid bands are still refused while phone is on: the kept values stay valid.
+    expect(
+      ok({
+        ...withPricing("phone"),
+        installation: { ...withPricing("phone").installation, bands: [] },
+      }),
+    ).toBe(false);
+  });
+
+  it("each client seeds its own preset (client.json builder.installationPricing)", () => {
+    for (const id of listClients()) {
+      const client = loadClient(id);
+      expect(["bands", "phone"]).toContain(client.builder.installationPricing);
+      expect(defaultSettings(client).builder.installation.pricing).toBe(
+        client.builder.installationPricing,
+      );
+    }
+    // The shared default is by bands; a client that sets nothing keeps it.
+    const plain = loadClient(listClients()[0]!);
+    expect(
+      defaultSettings({ ...plain, builder: { installationPricing: "bands" } }).builder.installation
+        .pricing,
+    ).toBe("bands");
+    expect(
+      defaultSettings({ ...plain, builder: { installationPricing: "phone" } }).builder.installation
+        .pricing,
+    ).toBe("phone");
   });
 
   it("resolutions sort by MP, not as text", () => {

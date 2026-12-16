@@ -25,6 +25,7 @@
     "dealerMode": false,
     "smsOtp": false
   },
+  "builder": { "installationPricing": "phone" },
   "home": {
     "promoBanners": [
       {

@@ -76,6 +76,8 @@ export default async function QuickQuotePage({ params }: Props) {
           initial={initial}
           builderHref={localePath(builderPaths.cctv, locale)}
           contact={contact.contact}
+          call={contact.call}
+          whatsapp={contact.whatsapp}
         />
       </NextIntlClientProvider>
     </main>

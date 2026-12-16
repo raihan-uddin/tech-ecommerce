@@ -76,6 +76,15 @@ export const clientSchema = z.strictObject({
     cardStyle: z.string().min(1).default("default"),
   }),
   features: featureFlagsSchema.default(featureFlagsSchema.parse({})),
+  /**
+   * Package Builder presets: the first value of the admin setting (Builder rules), and the value
+   * a saved setting that has none falls back to. `installationPricing`: `bands` (by package value,
+   * the default) or `phone` (the shop confirms the installation price over the phone, owner
+   * decision 16 Dec 2026).
+   */
+  builder: z
+    .strictObject({ installationPricing: z.enum(["bands", "phone"]).default("bands") })
+    .default({ installationPricing: "bands" }),
   // Home page content kept in the client config until the CMS (Payload) holds it (issue 140).
   home: z
     .strictObject({
