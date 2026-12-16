@@ -593,8 +593,343 @@ test.describe("on", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  // ---- Issue 585: the Cameras step -----------------------------------------------------------
+
+  const camerasState = (extra: object = {}) =>
+    p({
+      answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+      picks: {},
+      step: 2,
+      ...extra,
+    });
+
+  test("cameras step (#585): a sold-out camera is listed, cannot be chosen and offers Notify me, EN and বাংলা", async ({
+    page,
+  }) => {
+    for (const [prefix, reason, notify] of [
+      ["", "Out of stock", "Notify me"],
+      ["/bn", "স্টকে নেই", "স্টকে এলে জানান"],
+    ] as const) {
+      await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);
+      const cameras = page.getByTestId("options-cameras");
+      await expect(cameras).toHaveAttribute("aria-busy", "false");
+      const out = cameras.locator('[data-option="variant_0"]');
+      await expect(out).toContainText(reason);
+      const radio = out.getByRole("radio");
+      await expect(radio).toBeDisabled();
+      // Not by click, not by keyboard.
+      await out.click({ force: true });
+      await expect(radio).not.toBeChecked();
+      const inStock = cameras.locator('[data-option="variant_2"]').getByRole("radio");
+      await inStock.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(radio).not.toBeChecked();
+      // Notify me goes to the product page's form (the card's link), in this language.
+      const link = out.getByTestId("notify-me");
+      await expect(link).toContainText(notify);
+      await expect(link).toHaveAttribute("href", new RegExp(`^${prefix}/[a-z0-9-]+#notify$`));
+      // In-stock cameras have no Notify me.
+      await expect(
+        cameras.locator('[data-option="variant_6"]').getByTestId("notify-me"),
+      ).toHaveCount(0);
+    }
+  });
+
+  test("cameras step (#585): choosing a camera changes the line and the total", async ({
+    page,
+  }) => {
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
+    const total = side.getByTestId("package-total");
+    const before = await total.innerText();
+    const cameras = page.getByTestId("options-cameras");
+    await expect(cameras).toHaveAttribute("aria-busy", "false");
+    await cameras.locator('[data-option="variant_6"]').getByRole("radio").check();
+    // The camera line is the new model for all four, and the price is the API's for it.
+    await expect(side.getByTestId("package-lines")).toContainText("Uniview IPC2106");
+    await expect(side.getByTestId("package-lines")).not.toContainText("Hikvision IPC2102");
+    await expect(total).not.toHaveText(before);
+    // The recorder check ran again for the new package (it is still there and passes).
+    await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
+      "data-level",
+      "ok",
+    );
+    // A reload keeps the pick (it is in the link).
+    await page.reload();
+    await expect(
+      page.getByTestId("options-cameras").locator('[data-option="variant_6"]').getByRole("radio"),
+    ).toBeChecked();
+    // One more camera: the pick was for four, so the engine picks again.
+    await page.getByRole("button", { name: "One more camera (Indoor)" }).click();
+    await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
+  });
+
+  test("cameras step (#585): more cameras than the picked recorder takes turns the checks to blocked", async ({
+    page,
+  }) => {
+    const state = p({
+      answers: { place: "home", cameras: { indoor: 4, outdoor: 4 } },
+      picks: { recorder: { variant_id: "variant_31", quantity: 1 } },
+      step: 2,
+    });
+    await page.goto(`/package-builder/cctv?p=${state}`);
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side).toHaveAttribute("data-status", "ok");
+    await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
+      "data-level",
+      "ok",
+    );
+    await page.getByRole("button", { name: "One more camera (Indoor)" }).click();
+    await expect(side).toHaveAttribute("data-status", "blocked");
+    await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
+      "data-level",
+      "block",
+    );
+  });
+
+  test("phones (#585, #578): the cameras choices and the Hero C widget fit 390 px, with 44 px targets", async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    const cameras = page.getByTestId("options-cameras");
+    await expect(cameras).toHaveAttribute("aria-busy", "false");
+    const notify = cameras.locator('[data-option="variant_0"]').getByTestId("notify-me");
+    await expect(notify).toBeVisible();
+    expect((await notify.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    try {
+      await publish(request, { hero: "c", flags: { package_builder: true } });
+      await page.goto("/");
+      const widget = page.getByTestId("hero-quote");
+      await expect(widget).toBeVisible();
+      await expect(widget.getByTestId("hero-quote-price")).toContainText("৳");
+      for (const b of await widget.getByRole("button").all())
+        expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      );
+    } finally {
+      await publish(request, { flags: { package_builder: true } });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
+  // ---- Issue 595: Change links on the Review step --------------------------------------------
+
+  test("review (#595): each Change link returns to its step with the answers kept, EN and বাংলা", async ({
+    page,
+  }) => {
+    const stepOf = (url: string) =>
+      (
+        JSON.parse(
+          Buffer.from(new URL(url).searchParams.get("p")!, "base64url").toString("utf8"),
+        ) as { step: number; answers: { cameras: { indoor: number } }; picks: object }
+      ).step;
+    const state = p({
+      answers: {
+        place: "office",
+        cameras: { indoor: 6, outdoor: 4 },
+        recording: "motion",
+        installation: { choice: "self" },
+      },
+      picks: {
+        cameras: [{ variant_id: "variant_6", quantity: 10 }],
+        recorder: { variant_id: "variant_30", quantity: 1 },
+        disk: { variant_id: "variant_11", quantity: 1 },
+      },
+      step: 7,
+    });
+    for (const prefix of ["", "/bn"]) {
+      // Group, the step number it goes back to, then what that step still shows.
+      const cases = [
+        { group: "cameras", step: 2 },
+        { group: "recording", step: 4 },
+        { group: "cabling", step: 6 },
+        { group: "service", step: 6 },
+      ] as const;
+      for (const c of cases) {
+        await page.goto(`${prefix}/package-builder/cctv?p=${state}`);
+        const section = page.getByTestId("review").locator(`[data-group="${c.group}"]`);
+        await section.locator("button").first().click();
+        await expect.poll(() => stepOf(page.url()), { message: c.group }).toBe(c.step);
+        // The answers are still in the link and on the screen.
+        if (c.group === "cameras") {
+          await expect(page.getByTestId("count-indoor")).toHaveText("6");
+          await expect(page.getByTestId("count-outdoor")).toHaveText("4");
+          await expect(
+            page
+              .getByTestId("options-cameras")
+              .locator('[data-option="variant_6"]')
+              .getByRole("radio"),
+          ).toBeChecked();
+        }
+        if (c.group === "recording") {
+          await expect(
+            page
+              .getByTestId("options-recorder")
+              .locator('[data-option="variant_30"]')
+              .getByRole("radio"),
+          ).toBeChecked();
+        }
+        if (c.group === "cabling" || c.group === "service") {
+          // Delivery only was chosen: the review's service line says so again.
+          await expect(page.locator("aside").getByTestId("package-summary")).toContainText(
+            prefix ? /নিজে/ : "you install",
+          );
+        }
+        const decoded = JSON.parse(
+          Buffer.from(new URL(page.url()).searchParams.get("p")!, "base64url").toString("utf8"),
+        ) as {
+          answers: { recording?: string; cameras: { indoor: number } };
+          picks: Record<string, unknown>;
+        };
+        expect(decoded.answers.recording).toBe("motion");
+        expect(decoded.answers.cameras.indoor).toBe(6);
+        expect(Object.keys(decoded.picks).sort()).toEqual(["cameras", "disk", "recorder"]);
+      }
+    }
+  });
+
+  // ---- Issue 578: Quick quote ----------------------------------------------------------------
+
+  test("quick quote (#578): the default answers give a package in three taps: place, budget, add", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    // Zero taps: the default answers are already priced.
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    let taps = 0;
+    const tap = async (l: import("@playwright/test").Locator) => {
+      taps++;
+      await l.click();
+    };
+    await tap(page.getByRole("button", { name: /^Shop/ }));
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await tap(page.getByRole("button", { name: /30,000/ }));
+    await expect(page.getByTestId("budget-status")).toBeVisible();
+    await tap(summary.getByRole("button", { name: "Add package to cart" }));
+    await expect(page.getByRole("dialog")).toContainText("NVR4131");
+    expect(taps).toBeLessThanOrEqual(3);
+    await page.goto("/cart");
+    await expect(page.getByRole("link", { name: /Network Video Recorder/ }).first()).toBeVisible();
+  });
+
+  test("quick quote (#578): the budget is respected when the package fits, and says why when it cannot", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    const total = summary.getByTestId("package-items");
+    const status = page.getByTestId("budget-status");
+    const taka = (t: string) => Number(t.replace(/[^0-9]/g, ""));
+
+    // The parts only (installation is priced by phone): four cameras and a recorder cost more than
+    // 20,000, and the page says why it still shows them.
+    await page.getByRole("button", { name: /20,000/ }).click();
+    await expect(status).toBeVisible();
+    expect(taka(await total.innerText())).toBeGreaterThan(20_000);
+    await expect(status).toContainText("Parts above your budget");
+    await expect(status).toContainText("installation is not counted");
+    await expect(status).toContainText("lowest-priced complete set");
+
+    // Fewer spots and the customer's own recorder bring it under: now it is inside the budget.
+    for (const spot of [/Main gate/, /Front door/, /Parking/])
+      await page.getByRole("button", { name: spot }).click();
+    await page.getByRole("button", { name: "I already have a recorder" }).click();
+    await expect(page.getByTestId("camera-count")).toContainText("1 camera");
+    await expect(async () => {
+      expect(taka(await total.innerText())).toBeLessThanOrEqual(20_000);
+    }).toPass();
+    await expect(status).toContainText("Parts within your budget");
+    // No limit: no verdict at all.
+    await page.getByRole("button", { name: "No limit" }).click();
+    await expect(status).toHaveCount(0);
+  });
+
+  test("quick quote (#578): the compact widget sits in Hero C on the home page, priced by the API, EN and বাংলা", async ({
+    page,
+    request,
+  }) => {
+    const quote = async (place: string, indoor: number, outdoor: number) =>
+      (
+        (await (
+          await request.post(`${MOCK}/store/builder/cctv/quick-quote`, {
+            data: { place, indoor, outdoor },
+          })
+        ).json()) as { totals: { total: number } }
+      ).totals.total;
+    try {
+      await publish(request, { hero: "c", flags: { package_builder: true } });
+      for (const prefix of ["", "/bn"]) {
+        // Server actions are POSTs with a next-action header: a plain visit makes none.
+        let actions = 0;
+        page.on("request", (r) => {
+          if (r.headers()["next-action"]) actions++;
+        });
+        await page.goto(prefix || "/");
+        const widget = page.getByTestId("hero-quote");
+        await expect(widget).toBeVisible();
+        expect([prefix, await axeViolations(page)]).toEqual([prefix, []]);
+        await expect(widget.getByRole("heading", { level: 2 })).toContainText(
+          prefix ? "সিসিটিভির দাম" : "CCTV price",
+        );
+        const price = widget.getByTestId("hero-quote-price");
+        // Default kit: home, four cameras.
+        await expect(price).toContainText(
+          String(await quote("home", 2, 2)).replace(/\B(?=(\d{3})+$)/g, ","),
+        );
+        // The starting kit's price came with the page: nothing was asked yet.
+        await page.waitForTimeout(800);
+        expect(actions).toBe(0);
+        // A different place and one more camera: the API's price for exactly that kit.
+        await widget.getByRole("button", { name: prefix ? "অফিস" : "Office" }).click();
+        await widget
+          .getByRole("button", { name: prefix ? "একটি ক্যামেরা বেশি" : "One more camera" })
+          .click();
+        await expect(widget.getByTestId("hero-quote-count")).toHaveText("5");
+        const want = await quote("office", 3, 2);
+        await expect(async () => {
+          const got = Number((await price.innerText()).replace(/[^0-9]/g, ""));
+          expect(got).toBe(want);
+        }).toPass();
+        // "See my package" opens the builder's review with the same answers.
+        const cta = widget.getByRole("link", {
+          name: prefix ? "আমার প্যাকেজ দেখুন" : "See my package",
+        });
+        const href = (await cta.getAttribute("href"))!;
+        expect(href).toContain(`${prefix}/package-builder/cctv?p=`);
+        const state = JSON.parse(
+          Buffer.from(new URL(href, "http://x").searchParams.get("p")!, "base64url").toString(
+            "utf8",
+          ),
+        ) as { answers: { place: string; cameras: object }; step: number };
+        expect(state.answers).toEqual({ place: "office", cameras: { indoor: 3, outdoor: 2 } });
+        expect(state.step).toBe(7);
+        await cta.click();
+        await expect(page.getByTestId("review")).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          1440,
+        );
+      }
+      // Builder off: Hero C keeps its banners and has no widget.
+      await publish(request, { hero: "c" });
+      await page.goto("/");
+      await expect(page.getByTestId("hero-quote")).toHaveCount(0);
+    } finally {
+      await publish(request, { flags: { package_builder: true } });
+    }
+  });
+
   test("no axe violations, EN and বাংলা", async ({ page }) => {
-    const steps = [4, 5, 6, 7].map(
+    const steps = [2, 4, 5, 6, 7].map(
       (step) =>
         `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } }, picks: {}, step })}`,
     );

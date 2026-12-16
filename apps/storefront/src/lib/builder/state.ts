@@ -65,12 +65,12 @@ export const BUDGETS = [20_000, 30_000, null] as const;
 export type Budget = (typeof BUDGETS)[number];
 
 /**
- * How the quote stands against the chosen budget: `within`, `over` (the engine already picked the
+ * How the parts (items only: installation is priced by phone) stand against the chosen budget: `within`, `over` (the engine already picked the
  * cheapest in-stock parts, so the page says that instead of a smaller package), or `none`.
  */
-export function budgetStatus(total: number, budget: Budget): "within" | "over" | "none" {
+export function budgetStatus(parts: number, budget: Budget): "within" | "over" | "none" {
   if (budget === null) return "none";
-  return total <= budget ? "within" : "over";
+  return parts <= budget ? "within" : "over";
 }
 
 // ---- Full builder ----------------------------------------------------------------------------

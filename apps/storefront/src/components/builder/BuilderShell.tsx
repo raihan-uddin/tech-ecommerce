@@ -31,6 +31,7 @@ import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { AddPackage } from "./AddPackage.tsx";
 import {
   AccessoriesStep,
+  CameraChoice,
   PrioritiesField,
   RecorderStep,
   ReviewStep,
@@ -410,6 +411,7 @@ export function BuilderShell({
                 ))}
               </div>
               <WishesField state={state} setAnswers={setAnswers} />
+              <CameraChoice state={state} result={result} setPick={setPick} />
             </fieldset>
           ) : step === "system" ? (
             <fieldset className={card}>

@@ -176,7 +176,9 @@ export function PackageSummary({
       <dl className="flex flex-col gap-1.5 border-t border-line-default pt-3 text-body">
         <div className="flex justify-between gap-3">
           <dt className="text-fg-secondary">{t("partsSubtotal")}</dt>
-          <dd className="font-semibold tabular-nums">{formatPrice(totals.items)}</dd>
+          <dd data-testid="package-items" className="font-semibold tabular-nums">
+            {formatPrice(totals.items)}
+          </dd>
         </div>
         {installation.mode === "band" && installation.amount !== null ? (
           <div className="flex justify-between gap-3">

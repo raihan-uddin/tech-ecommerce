@@ -82,6 +82,7 @@ interface Answers {
   priorities?: string[];
 }
 interface Picks {
+  cameras?: { variant_id?: string; quantity?: number }[];
   recorder?: { variant_id?: string };
   disk?: { variant_id?: string };
   poe_switch?: { variant_id?: string } | null;
@@ -117,15 +118,24 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       auto,
     });
   };
-  // Indoor and outdoor models in order of preference; a sold-out one gives way to the next, and
-  // no camera left in stock makes the package incomplete (the hub then shows nothing).
+  // A camera the customer picked (one model for every camera); a sold-out pick is never used.
+  const pickedAny = fixtureOf(picks.cameras?.[0]?.variant_id, [CAM_IN, CAM_OUT, CAM_ALT]);
+  const picked = pickedAny !== undefined && !soldOut(pickedAny) ? pickedAny : undefined;
+  // Otherwise indoor and outdoor models in order of preference; a sold-out one gives way to the
+  // next, and no camera left in stock makes the package incomplete (the hub then shows nothing).
   const camIn = inStock([CAM_IN, CAM_ALT]);
   const camOut = inStock([CAM_OUT, CAM_ALT]);
-  const noCamera = (indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined);
+  const noCamera =
+    picked === undefined &&
+    ((indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined));
   const incomplete = answers.place === "other" || noCamera;
   if (!incomplete) {
-    if (indoor) line("camera", camIn!, indoor, false);
-    if (outdoor) line("camera", camOut!, outdoor, false);
+    if (picked !== undefined) {
+      if (total) line("camera", picked, total, false);
+    } else {
+      if (indoor) line("camera", camIn!, indoor, false);
+      if (outdoor) line("camera", camOut!, outdoor, false);
+    }
     // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
     if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
   } else {
@@ -312,7 +322,10 @@ function options(step: string, answers: Answers, picks: Picks) {
   ) => {
     const p = part(i);
     const fixture = products[i]!;
-    const out = (fixture as { stock_state?: string }).stock_state === "out" || i === NVR_OUT;
+    const out =
+      (fixture as { stock_state?: string }).stock_state === "out" ||
+      i === NVR_OUT ||
+      i === SOLD_OUT;
     return {
       product_id: fixture.id,
       variant_id: p.id,
@@ -355,6 +368,10 @@ function options(step: string, answers: Answers, picks: Picks) {
   if (step === "disk")
     return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
   if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
+  if (step === "cameras")
+    return [CAM_IN, CAM_OUT, CAM_ALT, SOLD_OUT].map((i) =>
+      card(i, { attrs: { resolution_mp: 2 + (i % 3), signal: "ip" } }),
+    );
   return [];
 }
 
