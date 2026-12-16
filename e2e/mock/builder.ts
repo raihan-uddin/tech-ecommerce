@@ -37,6 +37,8 @@ function part(i: number) {
 
 const CAM_IN = 2;
 const CAM_OUT = 3;
+/** A second in-stock camera (a customer can pick it instead). */
+const CAM_ALT = 6;
 const NVR_8 = 31;
 const NVR_16 = 30;
 const NVR_OUT = 32;
@@ -64,6 +66,7 @@ interface Answers {
   priorities?: string[];
 }
 interface Picks {
+  cameras?: { variant_id?: string; quantity?: number }[];
   recorder?: { variant_id?: string };
   disk?: { variant_id?: string };
   poe_switch?: { variant_id?: string } | null;
@@ -100,9 +103,15 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
     });
   };
   const incomplete = answers.place === "other";
+  // A camera the customer picked (one model for every camera); a sold-out one is never used.
+  const picked = fixtureOf(picks.cameras?.[0]?.variant_id, [CAM_IN, CAM_OUT, CAM_ALT]);
   if (!incomplete) {
-    if (indoor) line("camera", CAM_IN, indoor, false);
-    if (outdoor) line("camera", CAM_OUT, outdoor, false);
+    if (picked !== undefined) {
+      if (total) line("camera", picked, total, false);
+    } else {
+      if (indoor) line("camera", CAM_IN, indoor, false);
+      if (outdoor) line("camera", CAM_OUT, outdoor, false);
+    }
     // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
     if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
   } else {
@@ -110,6 +119,20 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       id: "missing_part",
       level: "block",
       message: msg("No camera in stock for this place."),
+    });
+  }
+  // The camera check runs on whatever cameras are in the package, so it changes with a pick.
+  if (!incomplete && total) {
+    const names = lines
+      .filter((l) => l.role === "camera" && l.variant_id !== part(SOLD_OUT).id)
+      .map((l) => `${l.quantity as number} × ${l.title as string}`);
+    checks.push({
+      id: "camera_fit",
+      level: "ok",
+      message: msg(
+        `Cameras checked: ${names.join(", ")}.`,
+        `ক্যামেরা যাচাই হয়েছে: ${names.join(", ")}।`,
+      ),
     });
   }
   const small = part(NVR_8);
@@ -282,7 +305,10 @@ function options(step: string, answers: Answers, picks: Picks) {
   ) => {
     const p = part(i);
     const fixture = products[i]!;
-    const out = (fixture as { stock_state?: string }).stock_state === "out" || i === NVR_OUT;
+    const out =
+      (fixture as { stock_state?: string }).stock_state === "out" ||
+      i === NVR_OUT ||
+      i === SOLD_OUT;
     return {
       product_id: fixture.id,
       variant_id: p.id,
@@ -325,6 +351,10 @@ function options(step: string, answers: Answers, picks: Picks) {
   if (step === "disk")
     return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
   if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
+  if (step === "cameras")
+    return [CAM_IN, CAM_OUT, CAM_ALT, SOLD_OUT].map((i) =>
+      card(i, { attrs: { resolution_mp: 2 + (i % 3), signal: "ip" } }),
+    );
   return [];
 }
 

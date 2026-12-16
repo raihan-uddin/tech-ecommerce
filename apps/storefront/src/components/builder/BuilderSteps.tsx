@@ -43,6 +43,33 @@ const inPackage = (result: BuildResult | null, role: LineRole) =>
 
 const one = (variant_id: string) => ({ variant_id, quantity: 1 });
 
+/**
+ * The cameras to choose from (Cameras step, P-02): the API's list, one model for every camera.
+ * Out-of-stock ones are listed disabled with Notify me. A pick changes the package, so the
+ * checks run again. The package's own camera shows as chosen only when it is one model.
+ */
+export function CameraChoice({
+  state,
+  result,
+  setPick,
+}: Pick<StepProps, "state" | "result" | "setPick">) {
+  const t = useTranslations("builder");
+  const total = state.answers.cameras.indoor + state.answers.cameras.outdoor;
+  const models = new Set(result?.lines.filter((l) => l.role === "camera").map((l) => l.variant_id));
+  const current =
+    state.picks.cameras?.[0]?.variant_id ?? (models.size === 1 ? [...models][0]! : null);
+  if (!total) return null;
+  return (
+    <OptionList
+      step="cameras"
+      state={state}
+      current={current}
+      legend={t("camerasPick")}
+      onChoose={(id) => setPick("cameras", id ? [{ variant_id: id, quantity: total }] : undefined)}
+    />
+  );
+}
+
 /** Camera wishes (Cameras step): met from the cameras' own data, or a check says it could not. */
 export function WishesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
   const t = useTranslations("builder");

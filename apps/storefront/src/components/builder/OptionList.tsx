@@ -2,10 +2,11 @@
 
 import type { DiskOption, Option, OptionStep } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import { stepOptions } from "../../lib/actions/builder.ts";
 import { priceDifference, type BuilderState } from "../../lib/builder/state.ts";
+import { href } from "../../lib/catalog/categories.ts";
 import { useText } from "./PackageSummary.tsx";
 
 const focusWithin =
@@ -49,6 +50,7 @@ export function OptionList({
 }) {
   const t = useTranslations("builder");
   const text = useText();
+  const locale = useLocale();
   const name = useId();
   const [list, setList] = useState<Option[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -180,6 +182,21 @@ export function OptionList({
                       </span>
                     ) : o.stock === "low" ? (
                       <span className="text-caption text-status-warning-text">{t("stockLow")}</span>
+                    ) : null}
+                    {/* Out of stock: it cannot be chosen, but the shopper can ask to be told
+                        when it is back (the product page's Notify me form). */}
+                    {o.disabled && o.stock === "out" ? (
+                      <a
+                        href={`${href(o.path, locale)}#notify`}
+                        aria-label={t("notifyMeFor", { title: o.title })}
+                        data-testid="notify-me"
+                        className={cx(
+                          "inline-flex min-h-11 w-fit items-center rounded-xs text-caption font-semibold text-brand-primary-text underline md:min-h-6",
+                          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                        )}
+                      >
+                        {t("notifyMe")}
+                      </a>
                     ) : null}
                   </span>
                   {/* Price on request (the API sends 0 with the reason): no price, no difference. */}
