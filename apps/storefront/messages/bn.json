@@ -1560,7 +1560,7 @@
     "attr_poe_ports": "{value}টি PoE পোর্ট",
     "attr_hdd_bays": "{value}টি ডিস্ক বে",
     "diskDays": "প্রায় {days} দিনের রেকর্ডিং (আনুমানিক)",
-    "diskRecommended": "সাজেস্টেড",
+    "diskRecommended": "প্রস্তাবিত",
     "diskTooSmall": "আপনি যত দিন চেয়েছেন তার চেয়ে কম",
     "stockLow": "অল্প কয়েকটি বাকি",
     "chosen": "আপনার প্যাকেজে আছে",
