@@ -208,25 +208,49 @@ describe("discontinued product validation (issue 179)", () => {
       expect(validateReverseChain(false, ["prod_x"])).toBeNull();
     });
 
-    it("refuses successor_id and redirect_to_successor on core POST /admin/products/:id", () => {
+    it("core POST /admin/products/:id: a full-metadata save goes through without touching the successor keys (L2')", () => {
       const status = jest.fn().mockReturnThis();
       const json = jest.fn();
       const next = jest.fn();
+      // As the admin's "Edit metadata" screen sends it: the whole object, the successor keys
+      // unchanged, one other key edited.
+      const body = {
+        metadata: {
+          manufacturer_discontinued: true,
+          successor_id: "prod_2",
+          redirect_to_successor: true,
+          warranty: 24,
+        } as Record<string, unknown>,
+      };
+      const validatedBody = { metadata: { ...body.metadata } };
+      guardSuccessorMetadata({ body, validatedBody } as never, { status, json } as never, next);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(status).not.toHaveBeenCalled();
+      // Stripped from the write: Medusa merges metadata, so the stored values stay.
+      for (const meta of [body.metadata, validatedBody.metadata]) {
+        expect(meta).toEqual({ manufacturer_discontinued: true, warranty: 24 });
+      }
 
-      guardSuccessorMetadata(
-        { body: { metadata: { successor_id: "prod_2" } } } as never,
-        { status, json } as never,
-        next,
-      );
-      expect(status).toHaveBeenCalledWith(400);
-      expect(next).not.toHaveBeenCalled();
+      // A changed successor is stripped too: only /discontinued can set it.
+      const changed = { metadata: { successor_id: "prod_9" } as Record<string, unknown> };
+      guardSuccessorMetadata({ body: changed } as never, { status, json } as never, next);
+      expect(changed.metadata).toEqual({});
+      expect(status).not.toHaveBeenCalled();
 
       // Turning manufacturer_discontinued off via core route clears redirect_to_successor
-      const body = { metadata: { manufacturer_discontinued: false } as Record<string, unknown> };
+      const off = {
+        metadata: {
+          manufacturer_discontinued: false,
+          redirect_to_successor: true,
+        } as Record<string, unknown>,
+      };
       const next2 = jest.fn();
-      guardSuccessorMetadata({ body } as never, { status, json } as never, next2);
+      guardSuccessorMetadata({ body: off } as never, { status, json } as never, next2);
       expect(next2).toHaveBeenCalledTimes(1);
-      expect(body.metadata.redirect_to_successor).toBe(false);
+      expect(off.metadata).toEqual({
+        manufacturer_discontinued: false,
+        redirect_to_successor: false,
+      });
     });
   });
 });

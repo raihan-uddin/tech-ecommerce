@@ -364,27 +364,23 @@ export function staffOwnsNoindex(
 }
 
 /**
- * Prevent core product writes from bypassing `POST /admin/products/:id/discontinued` validation
- * and audit (issue 179 review L2): refuses `successor_id` / `redirect_to_successor` directly on
- * the core route, and clears `redirect_to_successor` if `manufacturer_discontinued` is turned off.
+ * Keeps core product writes from bypassing `POST /admin/products/:id/discontinued` (its checks and
+ * audit; issue 179 review L2): `successor_id` / `redirect_to_successor` are stripped from the
+ * core route's metadata. Medusa merges product metadata, so the stored values stay as they are;
+ * the admin's "Edit metadata" screen sends the whole object, and refusing it would block every
+ * metadata edit of a product with a successor (review L2'). Turning `manufacturer_discontinued`
+ * off there still switches the redirect off.
  */
 export function guardSuccessorMetadata(
   req: MedusaRequest,
-  res: MedusaResponse,
+  _res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
   for (const b of [req.body, req.validatedBody]) {
     const meta = (b as { metadata?: unknown } | undefined)?.metadata;
     if (!meta || typeof meta !== "object" || Array.isArray(meta)) continue;
     const rec = meta as Record<string, unknown>;
-    if (SUCCESSOR_METADATA_KEYS.some((k) => k in rec)) {
-      res.status(400).json({
-        type: "invalid_data",
-        message:
-          "Use POST /admin/products/:id/discontinued to update successor or redirect settings.",
-      });
-      return;
-    }
+    for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
     if (rec.manufacturer_discontinued === false) {
       rec.redirect_to_successor = false;
     }
