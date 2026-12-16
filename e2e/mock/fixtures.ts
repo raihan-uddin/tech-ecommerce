@@ -231,8 +231,17 @@ export const products = Array.from({ length: 38 + BULK }, (_, i) => {
       ...(cable && !coil ? { unit: "m", sell_by_length: true } : {}),
       ...(needsPhoto ? { needs_photo: true, seo_noindex: true } : {}),
       ...(i === 6 || i === 30 ? { featured: true } : {}),
-      // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me.
-      ...(i === 24 ? { manufacturer_discontinued: true } : {}),
+      // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me, and its
+      // PDP shows the discontinued banner + successor link (issue 179).
+      ...(i === 24 ? { manufacturer_discontinued: true, successor_id: "prod_2" } : {}),
+      // Out of stock (16 % 4 = 0), stopped by the maker, and permanently redirected to prod_2.
+      ...(i === 16
+        ? {
+            manufacturer_discontinued: true,
+            successor_id: "prod_2",
+            redirect_to_successor: true,
+          }
+        : {}),
       key_specs: noContent
         ? {}
         : cable

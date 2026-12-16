@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  availability,
   keySpecs,
   canAddToCart,
   enumDisplay,
@@ -9,6 +10,7 @@ import {
   similarInStock,
   similarReason,
   specRows,
+  successorRedirectPath,
   toProductDetail,
   type ProductDetail,
   type ProductDetailRecord,
@@ -385,5 +387,50 @@ describe("similarReason", () => {
     expect(similarReason(self, other("uniview", { Lens: "4 mm" }), 2, text)).toBeNull();
     // No brand on either side is not "the same brand".
     expect(similarReason({ ...self, brand: null }, { metadata: null }, 2, text)).toBeNull();
+  });
+});
+
+describe("discontinued availability and successor redirect (issue 179)", () => {
+  it("maps discontinued availability to Discontinued only when out of stock", () => {
+    expect(availability("out_of_stock", true)).toBe("https://schema.org/Discontinued");
+    expect(availability("out_of_stock", false)).toBe("https://schema.org/OutOfStock");
+    expect(availability("in_stock", true)).toBe("https://schema.org/InStock");
+    expect(availability("low_stock", true)).toBe("https://schema.org/InStock");
+  });
+
+  it("redirects only when discontinued, flag set, and published non-redirecting successor exists", () => {
+    const prod = {
+      id: "prod_old",
+      discontinued: true,
+      successorId: "prod_new",
+      redirectToSuccessor: true,
+    };
+    const successor = {
+      id: "prod_new",
+      handle: "newer-model",
+      title: "Newer Model",
+      redirectToSuccessor: false,
+    };
+
+    expect(successorRedirectPath(prod, successor, "en")).toBe("/newer-model");
+    expect(successorRedirectPath(prod, successor, "bn")).toBe("/bn/newer-model");
+
+    // Any missing condition suppresses the redirect.
+    expect(successorRedirectPath({ ...prod, discontinued: false }, successor, "en")).toBeNull();
+    expect(
+      successorRedirectPath({ ...prod, redirectToSuccessor: false }, successor, "en"),
+    ).toBeNull();
+    expect(successorRedirectPath({ ...prod, successorId: null }, successor, "en")).toBeNull();
+    expect(successorRedirectPath(prod, null, "en")).toBeNull();
+    expect(
+      successorRedirectPath(
+        { ...prod, successorId: "prod_old" },
+        { ...successor, id: "prod_old" },
+        "en",
+      ),
+    ).toBeNull();
+    expect(
+      successorRedirectPath(prod, { ...successor, redirectToSuccessor: true }, "en"),
+    ).toBeNull();
   });
 });

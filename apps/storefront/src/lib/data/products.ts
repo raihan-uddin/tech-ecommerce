@@ -1,8 +1,12 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import { unstable_cache } from "next/cache";
-import type { ProductDetailRecord } from "../catalog/product-detail.ts";
-import { toCardProduct, type ProductRecord } from "../catalog/products.ts";
+import type { ProductDetailRecord, SuccessorRef } from "../catalog/product-detail.ts";
+import {
+  isRedirectedToSuccessor,
+  toCardProduct,
+  type ProductRecord,
+} from "../catalog/products.ts";
 import { slimFeedProduct } from "../feeds.ts";
 import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
@@ -188,6 +192,28 @@ export async function getProductsByHandles(
   );
   const found = res?.products ?? [];
   return handles.flatMap((h) => found.filter((p) => p.handle === h));
+}
+
+/**
+ * The published successor product for a discontinued model (issue 179), or null when the id is
+ * missing or unpublished (the Store API only returns published products).
+ */
+export async function getSuccessorProduct(id: string | null): Promise<SuccessorRef | null> {
+  if (!id) return null;
+  const res = await storeGet<{
+    products: Pick<ProductRecord, "id" | "handle" | "title" | "metadata">[];
+  }>("/store/products", {
+    query: { id: [id], fields: "id,handle,title,metadata", limit: 1 },
+    tags: [tags.listing],
+  });
+  const found = res?.products[0];
+  if (!found?.handle) return null;
+  return {
+    id: found.id,
+    handle: found.handle,
+    title: found.title,
+    redirectToSuccessor: isRedirectedToSuccessor(found),
+  };
 }
 
 export interface ProductCategoryRef {

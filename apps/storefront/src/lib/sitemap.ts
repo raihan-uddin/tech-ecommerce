@@ -277,8 +277,14 @@ export interface SitemapProduct {
   categories?: { id: string }[] | null;
 }
 
-/** The metadata keys read from a SitemapProduct: the noindex rule (`productNoindex`). */
-const SITEMAP_METADATA = ["seo_noindex", "needs_photo"] as const;
+/** The metadata keys read from a SitemapProduct: the noindex & redirect rules (`productNoindex`). */
+const SITEMAP_METADATA = [
+  "seo_noindex",
+  "needs_photo",
+  "manufacturer_discontinued",
+  "redirect_to_successor",
+  "successor_id",
+] as const;
 
 /**
  * Only the fields a SitemapProduct is read for. The Store API answers `*categories` with whole

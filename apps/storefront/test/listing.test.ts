@@ -243,3 +243,17 @@ describe("paginated listing titles (issue 547)", () => {
     expect(new Set(titles).size).toBe(3);
   });
 });
+
+describe("in-stock filter with discontinued products (issue 179)", () => {
+  it("excludes discontinued products with no stock while keeping discontinued products that still have stock", () => {
+    const discontinuedOut = { ...p("disc-out", 3000, "out_of_stock"), discontinued: true };
+    const discontinuedIn = { ...p("disc-in", 3500, "in_stock"), discontinued: true };
+    const regularIn = p("reg-in", 4000, "in_stock");
+
+    const filtered = applyListing([discontinuedOut, discontinuedIn, regularIn], {
+      ...DEFAULT_STATE,
+      inStock: true,
+    });
+    expect(filtered.items.map((x) => x.id)).toEqual(["disc-in", "reg-in"]);
+  });
+});

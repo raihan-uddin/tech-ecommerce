@@ -4,8 +4,10 @@ import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
 import { withOverrides } from "../../i18n/message-overrides.ts";
 import { seoOverrides } from "../seo-metadata.ts";
+import { href } from "./categories.ts";
 import { productContent, type ProductContent } from "./product-content.ts";
 import {
+  isRedirectedToSuccessor,
   productNoindex,
   productStock,
   toCardProduct,
@@ -110,6 +112,10 @@ export interface ProductDetail {
    * stock lasts, then no "Notify me" because it is not restocked.
    */
   discontinued: boolean;
+  /** Optional replacement product id (`metadata.successor_id`, issue 179). */
+  successorId: string | null;
+  /** Permanently redirect visitors to the successor (`metadata.redirect_to_successor`, issue 179). */
+  redirectToSuccessor: boolean;
   noindex: boolean;
   categoryIds: string[];
   /** Per-entity SEO overrides from Medusa metadata (issue 852 / #262). */
@@ -374,6 +380,8 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     minQuantity: card.minQuantity ?? 1,
     quantityStep: card.quantityStep ?? 1,
     discontinued: meta.manufacturer_discontinued === true,
+    successorId: str(meta.successor_id),
+    redirectToSuccessor: isRedirectedToSuccessor(p),
     noindex: productNoindex(p),
     categoryIds: (p.categories ?? []).map((c) => c.id),
     ...(seo.title ? { seoTitle: seo.title } : {}),
@@ -410,6 +418,30 @@ export function similarInStock(
     .filter((c) => c.id !== self.id && c.stock !== "out_of_stock")
     .sort((a, b) => distance(a) - distance(b))
     .slice(0, limit);
+}
+
+export interface SuccessorRef {
+  id: string;
+  handle: string;
+  title: string;
+  redirectToSuccessor?: boolean;
+}
+
+/**
+ * Target path for a discontinued product's 301/308 redirect (issue 179), or null when the page
+ * should stay up. Redirects only when every condition holds: discontinued, redirect flag on, a
+ * published successor exists, it is not this product itself, and it does not itself redirect.
+ */
+export function successorRedirectPath(
+  p: Pick<ProductDetail, "id" | "discontinued" | "successorId" | "redirectToSuccessor">,
+  successor: SuccessorRef | null,
+  locale: Locale,
+): string | null {
+  if (!p.discontinued || !p.redirectToSuccessor || !p.successorId) return null;
+  if (!successor || !successor.handle) return null;
+  if (successor.id !== p.successorId || successor.id === p.id) return null;
+  if (successor.redirectToSuccessor) return null;
+  return href(`/${successor.handle}`, locale);
 }
 
 /**

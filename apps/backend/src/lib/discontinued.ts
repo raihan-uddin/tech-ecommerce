@@ -1,0 +1,105 @@
+/**
+ * Discontinued product + successor redirect validation (issue 179).
+ * Metadata keys on the product:
+ * - `manufacturer_discontinued`: boolean
+ * - `successor_id`: string | null (another published product's id)
+ * - `redirect_to_successor`: boolean (only valid when discontinued && successor_id is set)
+ */
+
+export interface DiscontinuedInput {
+  manufacturer_discontinued: boolean;
+  successor_id: string | null;
+  redirect_to_successor: boolean;
+}
+
+export type DiscontinuedResult =
+  { ok: true; value: DiscontinuedInput } | { ok: false; error: string };
+
+export interface SuccessorCandidate {
+  id: string;
+  status: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+/** Validate the request payload before touching the database. */
+export function validateDiscontinuedPayload(raw: unknown): DiscontinuedResult {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+  const b = raw as Record<string, unknown>;
+  const allowed = new Set(["manufacturer_discontinued", "successor_id", "redirect_to_successor"]);
+  const extra = Object.keys(b).filter((k) => !allowed.has(k));
+  if (extra.length) {
+    return { ok: false, error: `Unknown field(s): ${extra.join(", ")}.` };
+  }
+  if (typeof b.manufacturer_discontinued !== "boolean") {
+    return { ok: false, error: "manufacturer_discontinued must be a boolean." };
+  }
+  if (
+    b.successor_id !== undefined &&
+    b.successor_id !== null &&
+    typeof b.successor_id !== "string"
+  ) {
+    return { ok: false, error: "successor_id must be a product id or null." };
+  }
+  const successor =
+    typeof b.successor_id === "string" && b.successor_id.trim() ? b.successor_id.trim() : null;
+  const redirect = b.redirect_to_successor ?? false;
+  if (typeof redirect !== "boolean") {
+    return { ok: false, error: "redirect_to_successor must be a boolean." };
+  }
+  if (redirect && (!b.manufacturer_discontinued || !successor)) {
+    return {
+      ok: false,
+      error:
+        "redirect_to_successor can only be enabled when the product is marked discontinued and a successor product is chosen.",
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      manufacturer_discontinued: b.manufacturer_discontinued,
+      successor_id: successor,
+      redirect_to_successor: redirect,
+    },
+  };
+}
+
+/**
+ * Validate the chosen successor against the product itself and the successor record in Medusa.
+ * Returns null when valid, or a readable error message.
+ */
+export function validateSuccessorTarget(
+  productId: string,
+  successorId: string | null,
+  successor: SuccessorCandidate | null,
+): string | null {
+  if (!successorId) return null;
+  if (successorId === productId) {
+    return "A product cannot be its own successor.";
+  }
+  if (!successor || successor.status !== "published") {
+    return "Successor product must exist and be published.";
+  }
+  const meta = (successor.metadata ?? {}) as Record<string, unknown>;
+  if (meta.redirect_to_successor === true) {
+    return "Successor product already redirects to another product; redirect chains are not allowed.";
+  }
+  if (typeof meta.successor_id === "string" && meta.successor_id.trim() === productId) {
+    return "Successor product points back to this product; loops are not allowed.";
+  }
+  return null;
+}
+
+/** Snapshot of the three discontinued metadata keys for the audit log. */
+export function discontinuedSnapshot(
+  metadata: Record<string, unknown> | null | undefined,
+): DiscontinuedInput {
+  const m = metadata ?? {};
+  const raw = typeof m.successor_id === "string" ? m.successor_id.trim() : "";
+  return {
+    manufacturer_discontinued: m.manufacturer_discontinued === true,
+    successor_id: raw || null,
+    redirect_to_successor: m.redirect_to_successor === true,
+  };
+}

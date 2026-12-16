@@ -11,6 +11,7 @@ import {
   SITEMAPS,
   sitemapIndexXml,
   sitemapUrlsForLocale,
+  slimSitemapProduct,
   storeUrls,
   urlsetXml,
 } from "../src/lib/sitemap.ts";
@@ -240,5 +241,41 @@ describe("separate Bangla sitemap split (issue 852)", () => {
     expect(bnOnly.find((u) => u.loc === `${origin}/bn/privacy`)?.alternates).toEqual(
       set("/privacy"),
     );
+  });
+});
+
+describe("discontinued product redirects in sitemap (issue 179)", () => {
+  it("excludes products redirected to a successor while keeping the successor and non-redirected discontinued items", () => {
+    const redirected = slimSitemapProduct({
+      handle: "old-redirected",
+      thumbnail: "/a.webp",
+      metadata: {
+        manufacturer_discontinued: true,
+        successor_id: "prod_new",
+        redirect_to_successor: true,
+        large_unused_field: "dropped",
+      },
+    });
+    const discontinuedOnly = slimSitemapProduct({
+      handle: "old-banner-only",
+      thumbnail: "/a.webp",
+      metadata: {
+        manufacturer_discontinued: true,
+        successor_id: "prod_new",
+        redirect_to_successor: false,
+      },
+    });
+    const successor = slimSitemapProduct({
+      handle: "newer-model",
+      thumbnail: "/a.webp",
+      metadata: {},
+    });
+
+    expect(productNoindex(redirected)).toBe(true);
+    expect(productNoindex(discontinuedOnly)).toBe(false);
+    expect(productNoindex(successor)).toBe(false);
+
+    const urls = productUrls([redirected, discontinuedOnly, successor], origin, both, new Set());
+    expect(urls.map((u) => u.loc)).toEqual([`${origin}/old-banner-only`, `${origin}/newer-model`]);
   });
 });

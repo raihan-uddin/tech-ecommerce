@@ -283,6 +283,8 @@
     "showPhoto": "Show photo {n}",
     "discontinued": "Discontinued model — available while stock lasts",
     "discontinuedOut": "Discontinued model — will not be restocked",
+    "discontinuedHeadline": "Brand stopped this model",
+    "seeNewerModel": "See the newer model:",
     "wishlistAdd": "Add to Wishlist",
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not update your wishlist. Try again.",
