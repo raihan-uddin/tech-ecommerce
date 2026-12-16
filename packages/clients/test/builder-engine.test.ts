@@ -197,6 +197,14 @@ describe("analog only (spec §2.3; the Figma sample)", () => {
     expect(check(r, "channels_full")).toBeUndefined();
   });
 
+  it("cable per camera follows the place (home 25 m, factory 50 m) and 'change length' wins (#554)", () => {
+    const at = (place: CctvAnswers["place"], extra: Partial<CctvAnswers> = {}) =>
+      ids(evaluate({ answers: { ...home(4), place, ...extra } }, CATALOGUE, ctx()), "cable");
+    expect(at("home")).toEqual(["var_cat6×100"]);
+    expect(at("factory")).toEqual(["var_cat6×200"]);
+    expect(at("home", { cable_m_per_camera: 40 })).toEqual(["var_cat6×160"]);
+  });
+
   it("coax instead of Cat6: no baluns, coax cable", () => {
     const r = evaluate({ answers: home(2, 0, { analog_cable: "coax" }) }, CATALOGUE, ctx());
     expect(line(r, "balun")).toHaveLength(0);
@@ -236,6 +244,22 @@ describe("IP only", () => {
     expect(ids(r, "recorder")).toEqual(["var_nvr7608×1"]);
     expect(ids(r, "poe_switch")).toEqual(["var_poe8×1"]);
     expect(check(r, "poe_budget")!.level).toBe("ok");
+  });
+
+  it("removing a required PoE switch (None) on a recorder without PoE ports is a blocking check with the fix (#591)", () => {
+    const r = evaluate(
+      {
+        answers: home(6, 0, { system: "ip" }),
+        picks: { recorder: { variant_id: "var_nvr7608", quantity: 1 }, poe_switch: null },
+      },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(ids(r, "poe_switch")).toEqual([]);
+    expect(r.status).toBe("blocked");
+    const c = check(r, "poe_ports")!;
+    expect(c.level).toBe("block");
+    expect(c.fix).toMatchObject({ role: "poe_switch" });
   });
 
   it("PoE over budget: the customer's 30 W switch for 4 cameras is blocked, with the fix", () => {
