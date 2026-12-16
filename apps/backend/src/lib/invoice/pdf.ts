@@ -100,18 +100,18 @@ const FONT_DIR = path.join(
 const fontFile = (script: "latin" | "bengali", weight: 400 | 600) =>
   path.join(FONT_DIR, `hind-siliguri-${script}-${weight}-normal.woff`);
 
-type Doc = InstanceType<typeof PDFDocument>;
+export type Doc = InstanceType<typeof PDFDocument>;
 type Style = { size?: number; bold?: boolean; width?: number; right?: boolean; muted?: boolean };
 
-const MARGIN = 40;
-const BODY = 9.5;
+export const MARGIN = 40;
+export const BODY = 9.5;
 
 function fontOf(bn: boolean, bold: boolean | undefined) {
   return `${bn ? "bn" : "la"}-${bold ? 600 : 400}`;
 }
 
 /** Draws `text` at (x, y) in script runs and returns the y below it. */
-function write(doc: Doc, text: string, x: number, y: number, s: Style = {}): number {
+export function write(doc: Doc, text: string, x: number, y: number, s: Style = {}): number {
   const parts = runs(text);
   doc.fontSize(s.size ?? BODY).fillOpacity(s.muted ? 0.65 : 1);
   if (!parts.length) return y;
@@ -133,7 +133,7 @@ function write(doc: Doc, text: string, x: number, y: number, s: Style = {}): num
   return doc.y;
 }
 
-function rule(doc: Doc, y: number) {
+export function rule(doc: Doc, y: number) {
   doc
     .strokeOpacity(0.25)
     .lineWidth(0.7)
@@ -281,14 +281,17 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
   write(doc, t.keep, MARGIN, y + 20, { width: full, muted: true });
 }
 
-/** One PDF with every invoice, each starting on a new A4 page. */
-export function renderInvoices(invoices: InvoiceData[], locale: Locale): Promise<Buffer> {
+/**
+ * An A4 document with the Hind Siliguri fonts registered (Latin and Bengali, 400 and 600) and a
+ * promise of its bytes, resolved after `doc.end()`. Shared with the builder quote (#597).
+ */
+export function newPdf(locale: Locale, title: string): { doc: Doc; done: Promise<Buffer> } {
   const doc = new PDFDocument({
     size: "A4",
     margin: MARGIN,
     autoFirstPage: false,
     lang: locale,
-    info: { Title: invoices.map((i) => `${T[locale].invoice} ${i.number}`).join(", ") },
+    info: { Title: title },
   });
   for (const weight of [400, 600] as const) {
     doc.registerFont(`la-${weight}`, fontFile("latin", weight));
@@ -300,6 +303,15 @@ export function renderInvoices(invoices: InvoiceData[], locale: Locale): Promise
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
   });
+  return { doc, done };
+}
+
+/** One PDF with every invoice, each starting on a new A4 page. */
+export function renderInvoices(invoices: InvoiceData[], locale: Locale): Promise<Buffer> {
+  const { doc, done } = newPdf(
+    locale,
+    invoices.map((i) => `${T[locale].invoice} ${i.number}`).join(", "),
+  );
   for (const invoice of invoices) {
     doc.addPage();
     drawInvoice(doc, invoice, locale);

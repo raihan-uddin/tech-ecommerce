@@ -10,6 +10,7 @@ import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
+import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
 import { DismissBody } from "./admin/redirects/not-found/route";
 import { NotFoundBody } from "./store/not-found/route";
@@ -430,6 +431,8 @@ const invoiceLimit = (name: string) =>
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 /** …and a per-minute cap, so a burst cannot use the 10-minute budget at once. */
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
+/** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
+const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
 
 export default defineMiddlewares({
   routes: [
@@ -447,6 +450,17 @@ export default defineMiddlewares({
         builderBurst,
         builderLimit,
         validateAndTransformBody(QuickQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/cctv/quote",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        quoteLimit,
+        validateAndTransformBody(QuoteBody),
       ],
     },
     {
