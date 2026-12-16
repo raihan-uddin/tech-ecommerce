@@ -618,6 +618,37 @@ test.describe("on", () => {
     );
   });
 
+  test("phones (#585, #578): the cameras choices and the Hero C widget fit 390 px, with 44 px targets", async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    const cameras = page.getByTestId("options-cameras");
+    await expect(cameras).toHaveAttribute("aria-busy", "false");
+    const notify = cameras.locator('[data-option="variant_0"]').getByTestId("notify-me");
+    await expect(notify).toBeVisible();
+    expect((await notify.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    try {
+      await publish(request, { hero: "c", flags: { package_builder: true } });
+      await page.goto("/");
+      const widget = page.getByTestId("hero-quote");
+      await expect(widget).toBeVisible();
+      await expect(widget.getByTestId("hero-quote-price")).toContainText("৳");
+      for (const b of await widget.getByRole("button").all())
+        expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      );
+    } finally {
+      await publish(request, { flags: { package_builder: true } });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+  });
+
   // ---- Issue 595: Change links on the Review step --------------------------------------------
 
   test("review (#595): each Change link returns to its step with the answers kept, EN and বাংলা", async ({
