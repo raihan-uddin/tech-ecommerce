@@ -1297,6 +1297,7 @@
     "wishlist": "উইশলিস্ট",
     "wishlistCount": "{count, plural, one {{n}টি সংরক্ষিত পণ্য} other {{n}টি সংরক্ষিত পণ্য}}",
     "wishlistAlertNote": "দাম কমলে আমরা জানাব",
+    "wishlistAlertHint": "প্রতিটি পণ্যে দাম কমার সতর্কতা চালু করুন",
     "wishlistShare": "তালিকা শেয়ার করুন",
     "wishlistShareTitle": "আমার উইশলিস্ট",
     "wishlistShareCopied": "তালিকা কপি হয়েছে। শেয়ার করতে মেসেজে পেস্ট করুন।",

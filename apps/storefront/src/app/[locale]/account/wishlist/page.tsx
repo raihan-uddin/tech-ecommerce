@@ -48,9 +48,13 @@ export default async function WishlistPage({ params }: Props) {
   const saved = new Map<string, WishlistItem>();
   for (const item of items) if (!saved.has(item.product_id)) saved.set(item.product_id, item);
   const products = (await getProductsByIds([...saved.keys()])).map(toCardProduct);
-  // "· we'll alert you on price drops" only while the shop offers price alerts (the switches).
+  // While the shop offers price alerts (the switches): "· we'll alert you on price drops" once at
+  // least one shown item's switch is on, otherwise how to turn them on (no promise not yet made).
   const { notify } = demandFlags(storefront?.demand);
   const count = t("wishlistCount", { count: products.length, n: String(products.length) });
+  const shown = new Set(products.map((p) => p.id));
+  const alerting = [...saved.values()].some((i) => shown.has(i.product_id) && i.price_alert);
+  const alertNote = alerting ? t("wishlistAlertNote") : t("wishlistAlertHint");
 
   return (
     <AccountShell locale={locale} customer={customer} active="wishlist">
@@ -58,7 +62,7 @@ export default async function WishlistPage({ params }: Props) {
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("wishlist")}</h1>
           <p data-testid="wishlist-summary" className="text-body text-fg-secondary">
-            {products.length && notify ? `${count} · ${t("wishlistAlertNote")}` : count}
+            {products.length && notify ? `${count} · ${alertNote}` : count}
           </p>
         </div>
         {products.length ? (

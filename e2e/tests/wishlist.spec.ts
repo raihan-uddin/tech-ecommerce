@@ -55,9 +55,9 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   await signIn(page, phone, "/account/wishlist");
   // The merge runs after the first page load; the list then shows the one product once.
   await page.reload();
-  // F-29: the count, then the price-drop promise (the mock shop offers price alerts).
+  // F-29: the count, then (the mock shop offers price alerts, none switched on yet) how to get them.
   await expect(page.getByTestId("wishlist-summary")).toHaveText(
-    "1 saved item · we’ll alert you on price drops",
+    "1 saved item · turn on price-drop alerts per item",
   );
   if (!isMobile) {
     // The header counts the account's list now (merged, so still one).
@@ -77,6 +77,10 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   await expect(alertSwitch).toBeEnabled();
   await page.reload();
   await expect(alertSwitch).toBeChecked();
+  // A switch is on: now the promise holds.
+  await expect(page.getByTestId("wishlist-summary")).toHaveText(
+    "1 saved item · we’ll alert you on price drops",
+  );
 
   // Saved at a higher price than today's: "↓ ৳X since added" (M21), X = the fall in taka.
   await request.post(
@@ -138,8 +142,9 @@ test("Add All to Cart names what it skipped; Share List copies the list; বা�
   expect(copied).toContain(SOLD_OUT);
 
   await page.goto("/bn/account/wishlist");
+  // No price-drop switch on yet: how to turn them on, not a promise.
   await expect(page.getByTestId("wishlist-summary")).toHaveText(
-    "2টি সংরক্ষিত পণ্য · দাম কমলে আমরা জানাব",
+    "2টি সংরক্ষিত পণ্য · প্রতিটি পণ্যে দাম কমার সতর্কতা চালু করুন",
   );
   await expect(page.getByRole("button", { name: "সব কার্টে যোগ করুন" })).toBeVisible();
   await expect(page.getByRole("button", { name: "তালিকা শেয়ার করুন" })).toBeVisible();

@@ -1297,6 +1297,7 @@
     "wishlist": "Wishlist",
     "wishlistCount": "{count, plural, one {{n} saved item} other {{n} saved items}}",
     "wishlistAlertNote": "we’ll alert you on price drops",
+    "wishlistAlertHint": "turn on price-drop alerts per item",
     "wishlistShare": "Share List",
     "wishlistShareTitle": "My wishlist",
     "wishlistShareCopied": "List copied. Paste it into a message to share it.",
