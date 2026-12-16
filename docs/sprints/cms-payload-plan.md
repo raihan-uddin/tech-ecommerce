@@ -23,7 +23,7 @@ Status: **foundation in PR for #1303** (16 Dec 2026). Owner decision 15 Dec 2026
 - `PAYLOAD_ENABLED=on` lets a process use Payload at all; `PAYLOAD_ADMIN=on` as well makes it serve `/cms` (only `storefront-cms`).
 - The settings must be sound, or the CMS stays off and logs why once: `PAYLOAD_SECRET` at least 32 characters and not a `change-me` placeholder (unique per installation), `PAYLOAD_DATABASE_URL` set, `PAYLOAD_SERVER_URL` exactly `https://admin.<a client domain>` in production (empty or localhost in development).
 - Each admin, API or server-function request must arrive with that host (`Host: admin.<domain>`; localhost in development) and must not carry `x-action-forwarded`.
-- The CMS container answers nothing but `/cms*`, its healthcheck (`/api/health` once #1309 is in, `/robots.txt` until then) and Next's files: every other path is a 404 in its proxy, so shop pages and their server actions cannot be run through it.
+- The CMS container answers nothing but `/cms*`, its healthcheck (`/api/health`, #1309) and Next's files: every other path is a 404 in its proxy, so shop pages and their server actions cannot be run through it.
 - A staging installation (`DOMAIN=staging.<domain>`) may use `https://admin.staging.<domain>`: the check accepts `admin.` + a client domain or any subdomain of one, nothing else.
 - Off = `/cms` and `/cms/api` answer a bare 404 and nothing connects to the `payload` database. Shop pages are unchanged either way (Payload's colour-scheme client hints are kept on `/cms` only: `Critical-CH` would make browsers load shop pages twice).
 

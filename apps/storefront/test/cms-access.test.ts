@@ -194,15 +194,8 @@ describe("cmsAdminRequest", () => {
 });
 
 describe("cmsContainerPath", () => {
-  it("lets the CMS container answer /cms*, its healthcheck and robots.txt only", () => {
-    for (const p of [
-      "/cms",
-      "/cms/",
-      "/cms/login",
-      "/cms/api/users/me",
-      "/api/health",
-      "/robots.txt",
-    ])
+  it("lets the CMS container answer /cms* and its healthcheck only", () => {
+    for (const p of ["/cms", "/cms/", "/cms/login", "/cms/api/users/me", "/api/health"])
       expect([p, cmsContainerPath(p)]).toEqual([p, true]);
     for (const p of [
       "/",
@@ -210,6 +203,7 @@ describe("cmsContainerPath", () => {
       "/cctv-camera",
       "/bn",
       "/api/cart/summary",
+      "/robots.txt",
       "/api/revalidate",
       "/checkout",
     ])

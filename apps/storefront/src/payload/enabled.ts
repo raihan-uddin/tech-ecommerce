@@ -104,15 +104,12 @@ export function cmsAdminRequest(
 }
 
 /**
- * The paths the CMS container (PAYLOAD_ADMIN=on) answers; everything else is a 404 there, so a
- * request cannot reach shop pages or their server actions through it (forwarded actions are
- * fetched again through the proxy). /_next/* never reaches the proxy. /api/health and
- * /robots.txt are for the container healthcheck.
+ * The paths the CMS container (PAYLOAD_ADMIN=on) answers; everything else is a 404 there, so no
+ * shop page can be reached through it. /api/health is the container healthcheck; /_next/* never
+ * reaches the proxy. Server actions are limited separately (payload/action-ids.ts).
  */
 export function cmsContainerPath(pathname: string): boolean {
-  return (
-    /^\/cms(?:\/|$)/.test(pathname) || pathname === "/api/health" || pathname === "/robots.txt"
-  );
+  return /^\/cms(?:\/|$)/.test(pathname) || pathname === "/api/health";
 }
 
 /** The client's domains (client.json), read lazily so this module stays cheap to import. */
