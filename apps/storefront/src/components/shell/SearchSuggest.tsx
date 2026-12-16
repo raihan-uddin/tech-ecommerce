@@ -1,12 +1,7 @@
 "use client";
 
 import { formatNumber, formatPrice } from "@technova/ui";
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconRefresh,
-  IconX,
-} from "@technova/ui/icons";
+import { IconChevronLeft, IconChevronRight, IconRefresh, IconX } from "@technova/ui/icons";
 import Image from "next/image";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
