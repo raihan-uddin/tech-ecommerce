@@ -9,7 +9,7 @@ process.env.MEDUSA_PUBLISHABLE_KEY = "pk_test";
 
 const { storeGet, MedusaUnavailableError } = await import("../src/lib/data/store.ts");
 const { getRegion } = await import("../src/lib/data/regions.ts");
-const { getProduct, listProducts, searchProductsByText } =
+const { getProduct, getSuccessorPaths, listProducts, searchProductsByText } =
   await import("../src/lib/data/products.ts");
 const { getCategory } = await import("../src/lib/data/categories.ts");
 
@@ -135,5 +135,51 @@ describe("configuration", () => {
     const fresh = await import("../src/lib/data/store.ts");
     await expect(fresh.storeGet("/store/x", { tags: [] })).rejects.toThrow(/PUBLISHABLE_KEY/);
     process.env.MEDUSA_PUBLISHABLE_KEY = saved;
+  });
+});
+
+// Issue 179 (S-01 235:9416): the cards of discontinued products link to the newer model.
+describe("getSuccessorPaths", () => {
+  it("maps each product to its published, non-redirected successor; nothing else", async () => {
+    fetchMock.mockImplementation(async (_path: string, init: { query: { id: string[] } }) => {
+      const ids = init.query.id;
+      if (ids.includes("prod_old")) {
+        return {
+          products: [
+            { id: "prod_old", metadata: { successor_id: "prod_new" } },
+            { id: "prod_gone", metadata: { successor_id: "prod_unpublished" } },
+            { id: "prod_none", metadata: {} },
+            { id: "prod_chain", metadata: { successor_id: "prod_moved" } },
+          ],
+        };
+      }
+      // The Store API returns published products only: prod_unpublished is missing.
+      return {
+        products: [
+          { id: "prod_new", handle: "dahua-new-4mp", metadata: {} },
+          {
+            id: "prod_moved",
+            handle: "moved-on",
+            metadata: {
+              manufacturer_discontinued: true,
+              redirect_to_successor: true,
+              successor_id: "prod_x",
+            },
+          },
+        ],
+      };
+    });
+    const links = await getSuccessorPaths(["prod_old", "prod_gone", "prod_none", "prod_chain"]);
+    expect([...links]).toEqual([["prod_old", "/dahua-new-4mp"]]);
+    // Two cached reads for the whole grid, under the listing tag.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init).toMatchObject({ next: { tags: ["listing"] } });
+    }
+  });
+
+  it("no ids: no request", async () => {
+    expect((await getSuccessorPaths([])).size).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
