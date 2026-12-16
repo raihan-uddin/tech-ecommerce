@@ -1122,6 +1122,8 @@ describe("ready-made packages: live prices and stock (#563)", () => {
       const catalogue = change(out, { stock: "out", available: 0 });
       for (const preset of PRESETS) {
         const r = quickQuote(preset, catalogue, ctx());
+        // Not vacuous: a preset either has lines or is incomplete (and so not shown).
+        expect(r.lines.length > 0 || r.status === "incomplete").toBe(true);
         expect([out, r.lines.map((l) => l.variant_id).includes(out)]).toEqual([out, false]);
       }
     }
