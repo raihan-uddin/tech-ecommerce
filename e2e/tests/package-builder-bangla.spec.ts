@@ -68,9 +68,9 @@ async function englishWords(page: Page, root = "main"): Promise<string[]> {
         for (const w of words(n.textContent ?? ""))
           out.push(`${w} ← "${n.textContent!.trim().slice(0, 60)}"`);
       }
-      for (const a of el.querySelectorAll("[aria-label], [title], [placeholder]")) {
+      for (const a of el.querySelectorAll("[aria-label], [title], [placeholder], [alt]")) {
         if (skip(a)) continue;
-        for (const attr of ["aria-label", "title", "placeholder"]) {
+        for (const attr of ["aria-label", "title", "placeholder", "alt"]) {
           const v = a.getAttribute(attr) ?? "";
           for (const w of words(v)) out.push(`${w} ← @${attr}="${v.slice(0, 60)}"`);
         }
@@ -93,6 +93,14 @@ async function renderedFonts(page: Page, selector: string): Promise<string[]> {
   return fonts.map((f) => f.familyName);
 }
 
+/** Every { en, bn } text in an API answer, with where it sits. */
+function texts(value: unknown, path = "$"): { path: string; en: string; bn: string }[] {
+  if (!value || typeof value !== "object") return [];
+  const v = value as Record<string, unknown>;
+  if (typeof v.en === "string" && "bn" in v) return [{ path, en: v.en, bn: String(v.bn ?? "") }];
+  return Object.entries(v).flatMap(([k, x]) => texts(x, `${path}.${k}`));
+}
+
 test.beforeAll(async ({ request }) => {
   await request.post(`${MOCK}/__mock/theme`, { data: { flags: { package_builder: true } } });
   await revalidate(request, ["settings", "builder"]);
@@ -104,6 +112,36 @@ test.afterAll(async ({ request }) => {
 });
 
 const office = { place: "office", cameras: { indoor: 6, outdoor: 4 } };
+
+test("mock fixture: every builder text the API sends has its Bangla", async ({ request }) => {
+  // The engine sends EN + বাংলা for every text; a mock text without Bangla would hide an
+  // English fallback from the tests above.
+  const answers = [
+    office,
+    { place: "other", cameras: { indoor: 2, outdoor: 0 } },
+    { place: "warehouse", cameras: { indoor: 2, outdoor: 1 } },
+    { ...office, colour_at_night: true, installation: { choice: "install", outside_dhaka: true } },
+    { ...office, has_recorder: true },
+  ];
+  const answersSent: unknown[] = [];
+  for (const a of answers) {
+    for (const picks of [{}, { recorder: { variant_id: "variant_31", quantity: 1 } }]) {
+      const res = await request.post(`${MOCK}/store/builder/cctv/evaluate`, {
+        data: { answers: a, picks, seen_prices: { variant_2: 1 } },
+      });
+      answersSent.push(await res.json());
+    }
+    for (const step of ["recorder", "disk", "poe_switch"]) {
+      const res = await request.get(
+        `${MOCK}/store/builder/cctv/options/${step}?answers=${encodeURIComponent(JSON.stringify(a))}`,
+      );
+      answersSent.push(await res.json());
+    }
+  }
+  const all = answersSent.flatMap((x) => texts(x));
+  expect(all.length).toBeGreaterThan(10);
+  expect(all.filter((t) => !t.bn.trim())).toEqual([]);
+});
 const cctv = (state: object) => `/bn/package-builder/cctv?p=${p(state)}`;
 const PAGES: [string, string][] = [
   ["hub", "/bn/package-builder"],
