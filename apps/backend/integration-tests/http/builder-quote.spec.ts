@@ -26,7 +26,6 @@ jest.mock("../../src/lib/client", () => {
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const request = { answers: { place: "home", cameras: { indoor: 2, outdoor: 0 } } };
-const label = { en: "CCTV package · Home · 2 cameras", bn: "সিসিটিভি প্যাকেজ · বাসা · 2টি ক্যামেরা" };
 
 medusaIntegrationTestRunner({
   env: {},
@@ -53,7 +52,7 @@ medusaIntegrationTestRunner({
           const text = jest.spyOn(PDFDocument.prototype, "text");
           const res = await api.post(
             "/store/builder/cctv/quote",
-            { request, locale, label },
+            { request, locale },
             { headers, responseType: "arraybuffer", ...ok },
           );
           const drawn = text.mock.calls.map((c) => String(c[0])).join("");
@@ -73,7 +72,6 @@ medusaIntegrationTestRunner({
           {
             request: { answers: { place: "home", cameras: { indoor: 9, outdoor: 0 } } },
             locale: "en",
-            label,
           },
           { headers, ...ok },
         );
@@ -81,10 +79,10 @@ medusaIntegrationTestRunner({
         expect(res.data).toMatchObject({ code: "package_not_ready", status: "incomplete" });
       });
 
-      it("prices from the browser are refused, and so is an unknown field", async () => {
+      it("a name or prices from the browser are refused", async () => {
         const res = await api.post(
           "/store/builder/cctv/quote",
-          { request, locale: "en", label, total: 1 },
+          { request, locale: "en", label: { en: "FREE", bn: "x" } },
           { headers, ...ok },
         );
         expect(res.status).toBe(400);
@@ -96,7 +94,7 @@ medusaIntegrationTestRunner({
           last = (
             await api.post(
               "/store/builder/cctv/quote",
-              { request, locale: "en", label },
+              { request, locale: "en" },
               { headers, ...ok },
             )
           ).status;

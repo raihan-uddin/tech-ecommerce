@@ -12,6 +12,7 @@ RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "@technova/backend..." \
+ && pnpm --filter @technova/tokens build \
  && pnpm --filter @technova/backend build
 # `medusa build` always writes inline source maps (file paths and line mappings) unless
 # tsconfig asks for .map files. They are never served, and nothing reads them in production
@@ -39,6 +40,9 @@ COPY --from=build /repo/clients ./clients
 COPY --from=build /repo/packages/clients/src ./packages/clients/src
 # formatPrice for order emails (#487)
 COPY --from=build /repo/packages/ui/src/format.ts ./packages/ui/src/format.ts
+# The design tokens' resolved colours (every palette: built without CLIENT), for the builder's
+# PDF quotation (#597): headings in the palette's colours, as in Figma P-10.
+COPY --from=build /repo/packages/tokens/dist/tokens.json ./packages/tokens/dist/tokens.json
 # The district list for payment rules (#494) and the role matrix: without them no medusa
 # command starts in the image ("Cannot find module …/bd-geo.ts", found in #113).
 COPY --from=build /repo/packages/ui/src/data/bd-geo.ts ./packages/ui/src/data/bd-geo.ts

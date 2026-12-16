@@ -11,6 +11,7 @@ import { formatDate, formatPrice } from "../email/format";
 import type { Locale } from "../email/templates";
 import { sellerOf, type BusinessSetting, type InvoiceData } from "../invoice/data";
 import { BODY, MARGIN, NOT_SET, newPdf, rule, write, type Doc } from "../invoice/pdf";
+import { packageLabel } from "./label";
 import { EvaluateBody } from "./validators";
 
 /**
@@ -25,23 +26,14 @@ import { EvaluateBody } from "./validators";
  * and the QR code opens the package in the builder (the shared link, `?p=`).
  */
 
-const text = (max: number) => z.string().trim().min(1).max(max);
+/**
+ * What the storefront sends: the builder's answers and picks, and the PDF's language. Nothing
+ * else is printed from the request: the package's name is made here from the engine's answers
+ * (security review); the "prepared for" details wait for #595's form.
+ */
 export const QuoteBody = z.strictObject({
   request: EvaluateBody,
   locale: z.enum(["en", "bn"]),
-  /** The package's name in both languages ("CCTV package · Home · 4 cameras"), as in the cart. */
-  label: z.strictObject({ en: text(120), bn: text(120) }),
-  /** Printed only, never stored. All optional. */
-  prepared_for: z
-    .strictObject({
-      name: text(120).optional(),
-      company: text(120).optional(),
-      address: text(240).optional(),
-      mobile: text(30).optional(),
-      email: text(120).optional(),
-      bin: text(30).optional(),
-    })
-    .optional(),
 });
 export type QuoteBody = z.infer<typeof QuoteBody>;
 
@@ -51,7 +43,6 @@ const T = {
     no: "No.",
     date: "Date",
     from: "FROM",
-    preparedFor: "PREPARED FOR",
     hotline: "Hotline",
     tradeLicence: "Trade licence",
     built: "Built with Package Builder · all parts checked for compatibility",
@@ -85,7 +76,6 @@ const T = {
     no: "নম্বর",
     date: "তারিখ",
     from: "প্রেরক",
-    preparedFor: "যার জন্য",
     hotline: "হটলাইন",
     tradeLicence: "ট্রেড লাইসেন্স",
     built: "প্যাকেজ বিল্ডারে তৈরি · সব পণ্যের সামঞ্জস্য যাচাই করা হয়েছে",
@@ -213,7 +203,6 @@ export type QuoteData = {
   number: string;
   date: string;
   seller: InvoiceData["seller"] & { whatsapp: string | null };
-  prepared_for: NonNullable<QuoteBody["prepared_for"]> | null;
   label: string;
   /** "Built with Package Builder · … · about 30 days of recording on motion (estimate)". */
   summary: string;
@@ -344,8 +333,7 @@ export function quoteData(
     number: quoteNumber(business?.short_name ?? seller.name, result),
     date: formatDate(result.quote.priced_at, locale),
     seller,
-    prepared_for: body.prepared_for ?? null,
-    label: body.label[locale],
+    label: packageLabel(result.answers)[locale],
     summary: [t.built, ...(days ? [t.days(days)] : [])].join(" · "),
     rows,
     totals,
@@ -370,6 +358,10 @@ const LEGAL_LABEL: Record<string, (t: (typeof T)[Locale]) => string> = {
   bin: () => "BIN",
   dbid: () => "DBID",
 };
+
+/** tokens.json beside the clients folder: `<repo>/packages/tokens/dist/` (in the image: /app). */
+export const tokensFileFor = (clientsDir: string) =>
+  path.resolve(clientsDir, "../packages/tokens/dist/tokens.json");
 
 /** The client's header logo (clients/<id>/brand, light variant of client.json theme.logo). */
 export type Logo = { svg: string; width: number; height: number } | null;
@@ -407,11 +399,20 @@ function drawQr(doc: Doc, link: string, x: number, y: number, size: number) {
   doc.fill();
 }
 
-function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo) {
+function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: Colors) {
   const t = T[locale];
   const full = doc.page.width - MARGIN * 2;
   const half = full / 2 - 10;
   const rightX = MARGIN + full - half;
+  // Text in the theme's text colour; the heading and the link in its brand text colour (P-10).
+  const ink = colors?.text ?? "black";
+  const brand = (draw: () => number) => {
+    if (colors) doc.fillColor(colors.brand);
+    const y = draw();
+    doc.fillColor(ink);
+    return y;
+  };
+  doc.fillColor(ink);
 
   // Logo (or the shop's name) left; QUOTATION, number and date right.
   let y = MARGIN;
@@ -427,17 +428,14 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo) {
   } else {
     y = write(doc, q.seller.name, MARGIN, y, { size: 15, bold: true, width: half });
   }
-  let ry = write(doc, t.quotation, rightX, MARGIN - 2, {
-    size: 20,
-    bold: true,
-    width: half,
-    right: true,
-  });
+  let ry = brand(() =>
+    write(doc, t.quotation, rightX, MARGIN - 2, { size: 20, bold: true, width: half, right: true }),
+  );
   ry = write(doc, `${t.no} ${q.number}`, rightX, ry + 2, { bold: true, width: half, right: true });
   ry = write(doc, `${t.date}: ${q.date}`, rightX, ry, { width: half, right: true, muted: true });
   y = Math.max(y, ry) + 18;
 
-  // From (seller, settings) and prepared for (the customer's own details, all optional).
+  // From: the seller, from Settings → Business.
   let fy = write(doc, t.from, MARGIN, y, { size: 8, bold: true, muted: true, width: half });
   fy = write(doc, q.seller.name, MARGIN, fy + 2, { bold: true, size: 11, width: half });
   for (const line of [
@@ -456,22 +454,7 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo) {
     fy,
     { width: half, muted: true, size: 8.5 },
   );
-  let py = y;
-  const p = q.prepared_for;
-  if (p && Object.values(p).some(Boolean)) {
-    py = write(doc, t.preparedFor, rightX, py, { size: 8, bold: true, muted: true, width: half });
-    const head = p.company ?? p.name;
-    if (head) py = write(doc, head, rightX, py + 2, { bold: true, size: 11, width: half });
-    for (const line of [
-      p.company && p.name ? p.name : null,
-      p.address,
-      [p.mobile, p.email].filter(Boolean).join(" · "),
-      p.bin && `BIN: ${p.bin}`,
-    ]) {
-      if (line) py = write(doc, line, rightX, py, { width: half, muted: true });
-    }
-  }
-  y = Math.max(fy, py) + 16;
+  y = fy + 16;
 
   // The package: its name and what the builder checked.
   const boxTop = y;
@@ -539,7 +522,9 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo) {
   const qr = 88;
   drawQr(doc, q.link, MARGIN, y, qr);
   let qy = write(doc, t.scan, MARGIN, y + qr + 4, { muted: true, size: 8, width: 150 });
-  qy = write(doc, new URL(q.link).host, MARGIN, qy, { bold: true, size: 8.5, width: 150 });
+  qy = brand(() =>
+    write(doc, new URL(q.link).host, MARGIN, qy, { bold: true, size: 8.5, width: 150 }),
+  );
   const labelW = 200;
   const valueW = 170;
   const lx = MARGIN + full - valueW - labelW - 10;
@@ -587,11 +572,55 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo) {
     .strokeOpacity(1);
 }
 
+/** The theme's colours for the PDF (token values); null prints in black. */
+export type Colors = { text: string; brand: string } | null;
+
+/**
+ * The palette's light colours from the design tokens (`packages/tokens/dist/tokens.json`, built
+ * from the Figma variables; the backend image copies it next to `clients/`): `text-primary` and
+ * `brand-primary-text`. null when not found. `tokensFile`: that file's path.
+ */
+export function loadColors(palette: string, tokensFile: string): Colors {
+  try {
+    const tokens = JSON.parse(readFileSync(tokensFile, "utf8")) as {
+      themes: { id: string; colors: { light: Record<string, string> } }[];
+    };
+    const light = tokens.themes.find((t) => t.id === palette)?.colors.light;
+    const hex = /^#[0-9a-f]{6}$/i;
+    const text = light?.["text-primary"];
+    const brand = light?.["brand-primary-text"];
+    return text && brand && hex.test(text) && hex.test(brand) ? { text, brand } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The quote as one A4 PDF. */
-export function renderQuote(q: QuoteData, locale: Locale, logo: Logo): Promise<Buffer> {
+export function renderQuote(
+  q: QuoteData,
+  locale: Locale,
+  logo: Logo,
+  colors: Colors = null,
+): Promise<Buffer> {
   const { doc, done } = newPdf(locale, `${T[locale].quotation} ${q.number}`);
   doc.addPage();
-  drawQuote(doc, q, locale, logo);
+  drawQuote(doc, q, locale, logo, colors);
   doc.end();
   return done;
+}
+
+/**
+ * A PDF takes the CPU for 50–200 ms (Bangla shaping): at most MAX_RENDERS at a time on this
+ * server, whoever asks (security review). `null` = busy: the route answers 503 with Retry-After.
+ */
+export const MAX_RENDERS = 2;
+let rendering = 0;
+export async function inRenderSlot<T>(render: () => Promise<T>): Promise<T | null> {
+  if (rendering >= MAX_RENDERS) return null;
+  rendering += 1;
+  try {
+    return await render();
+  } finally {
+    rendering -= 1;
+  }
 }

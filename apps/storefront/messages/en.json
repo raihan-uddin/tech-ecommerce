@@ -1629,7 +1629,6 @@
     "surveyPaid": "Ask for a site survey ({fee})",
     "installationQuoted": "Installation: priced separately for a project this size",
     "installNoteQuoted": "Package prices are today's shop prices. Installation is priced by package value; big projects are priced separately.",
-    "quotePdf": "Download PDF quote",
-    "quoteLabel": "CCTV package · {place} · {count, plural, one {{n} camera} other {{n} cameras}}"
+    "quotePdf": "Download PDF quote"
   }
 }

@@ -1,15 +1,14 @@
-import { getTranslations } from "next-intl/server";
 import { NextResponse } from "next/server";
 import { routing } from "../../../../i18n/routing.ts";
-import { backendClientHeaders } from "../../../../lib/backend-headers.ts";
+import { ipHeaders } from "../../../../lib/auth-session.ts";
 import { decodeState } from "../../../../lib/builder/state.ts";
 import { serverEnv } from "../../../../lib/env.ts";
 
 // GET /api/builder/quote?p=<builder state>&locale=en|bn (issue 597): the package's PDF
 // quotation. The backend prices the package again from the answers and picks (never prices
-// from here) and draws the PDF; this route adds the shopper's IP (the backend's per-IP limits)
-// and the package's name in both languages, and streams the PDF back as a download.
-// 404 while the builder is off; 409 when the package cannot be ordered as it is.
+// from here), names it and draws the PDF; this route adds the shopper's IP (the backend's per-IP
+// limits) and streams the PDF back as a download. 404 while the builder is off; 409 when the
+// package cannot be ordered as it is; 429 / 503 (busy) are passed on; a timeout is a 504.
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -21,34 +20,40 @@ export async function GET(request: Request) {
     : (routing.defaultLocale as "en" | "bn");
   const { answers, picks } = decodeState(url.searchParams.get("p"));
 
-  const n = answers.cameras.indoor + answers.cameras.outdoor;
-  const [en, bn] = await Promise.all(
-    (["en", "bn"] as const).map(async (l) => {
-      const t = await getTranslations({ locale: l, namespace: "builder" });
-      return t("quoteLabel", { place: t(`place_${answers.place}`), count: n, n: String(n) });
-    }),
-  );
-
   const env = serverEnv();
-  const upstream = await fetch(`${env.MEDUSA_BACKEND_URL}/store/builder/cctv/quote`, {
-    method: "POST",
-    headers: {
-      ...(await backendClientHeaders()),
-      "content-type": "application/json",
-      ...(env.MEDUSA_PUBLISHABLE_KEY
-        ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
-        : {}),
-    },
-    body: JSON.stringify({
-      request: { answers, ...(Object.keys(picks).length ? { picks } : {}) },
-      locale,
-      label: { en, bn },
-    }),
-    cache: "no-store",
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${env.MEDUSA_BACKEND_URL}/store/builder/cctv/quote`, {
+      method: "POST",
+      headers: {
+        // The shopper's IP only (per-IP limits); never their session: a quote is not personal.
+        ...(await ipHeaders()),
+        "content-type": "application/json",
+        ...(env.MEDUSA_PUBLISHABLE_KEY
+          ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+          : {}),
+      },
+      body: JSON.stringify({
+        request: { answers, ...(Object.keys(picks).length ? { picks } : {}) },
+        locale,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    // The backend took longer than 15 s (or is down).
+    return new NextResponse(null, { status: 504, headers: NO_STORE });
+  }
   if (!upstream.ok || !upstream.body) {
-    const status = [404, 409, 429].includes(upstream.status) ? upstream.status : 502;
-    return new NextResponse(null, { status, headers: NO_STORE });
+    const status = [404, 409, 429, 503].includes(upstream.status) ? upstream.status : 502;
+    const retry = upstream.headers.get("retry-after");
+    return new NextResponse(null, {
+      status,
+      headers: {
+        ...NO_STORE,
+        ...(retry && /^\d{1,4}$/.test(retry) ? { "Retry-After": retry } : {}),
+      },
+    });
   }
   const disposition = upstream.headers.get("content-disposition") ?? "";
   return new NextResponse(upstream.body, {

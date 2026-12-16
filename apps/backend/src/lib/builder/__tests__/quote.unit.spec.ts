@@ -1,16 +1,20 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
 import { formatPrice } from "../../email/format";
 import {
   amountInWords,
+  inRenderSlot,
+  loadColors,
   loadLogo,
+  MAX_RENDERS,
   packageLink,
   QuoteBody,
   quoteData,
   quoteNumber,
   renderQuote,
+  tokensFileFor,
 } from "../quote";
 
 // The builder's PDF quotation (#597, P-10). Owner rules: no validity or price hold, installation
@@ -65,7 +69,7 @@ const result = (installation: Partial<BuildResult["installation"]> = {}): BuildR
   return {
     builder: "cctv",
     status: "ok",
-    answers: {} as BuildResult["answers"],
+    answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } } as BuildResult["answers"],
     lines: lines as BuildResult["lines"],
     checks: [],
     swaps: [],
@@ -93,8 +97,6 @@ const body = (locale: "en" | "bn"): QuoteBody =>
   QuoteBody.parse({
     request: { answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } } },
     locale,
-    label: { en: "CCTV package · Home · 4 cameras", bn: "সিসিটিভি প্যাকেজ · বাসা · 4টি ক্যামেরা" },
-    prepared_for: { name: "Buyer", company: "Buyer Ltd", bin: "000111222" },
   });
 
 const SHOP = "https://shop.example";
@@ -180,21 +182,54 @@ describe("quote data", () => {
   });
 
   it("the number: the shop's prefix, year and month in Dhaka, and a code of the package", () => {
-    expect(quoteNumber("TMEBD", result())).toMatch(/^TME-Q-2612-[0-9A-Z]{4}$/);
-    expect(quoteNumber("Arvex", result())).toBe(quoteNumber("Arvex", result()));
+    expect(quoteNumber("Example Shop", result())).toMatch(/^EXA-Q-2612-[0-9A-Z]{4}$/);
+    expect(quoteNumber("Example", result())).toBe(quoteNumber("Example", result()));
   });
 
-  it("refuses unknown fields and over-long details", () => {
+  it("prints nothing a shopper wrote: no label, prices or details from the body", () => {
     const ok = body("en");
-    expect(QuoteBody.safeParse({ ...ok, total: 1 }).success).toBe(false);
-    expect(QuoteBody.safeParse({ ...ok, prepared_for: { name: "x".repeat(121) } }).success).toBe(
-      false,
+    for (const extra of [
+      { total: 1 },
+      { label: { en: "FREE CCTV", bn: "x" } },
+      { prepared_for: { name: "x" } },
+    ]) {
+      expect(QuoteBody.safeParse({ ...ok, ...extra }).success).toBe(false);
+    }
+    // The name comes from the engine's answers.
+    expect(quoteData(result(), ok, business, SHOP).label).toBe(
+      "CCTV package · Home / flat · 4 cameras",
     );
+    expect(quoteData(result(), body("bn"), business, SHOP).label).toBe(
+      "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা",
+    );
+  });
+
+  it("at most two PDFs are drawn at a time; the third is told to come back", async () => {
+    const gates: (() => void)[] = [];
+    const slow = () =>
+      inRenderSlot(() => new Promise<string>((done) => gates.push(() => done("pdf"))));
+    const first = slow();
+    const second = slow();
+    expect(await inRenderSlot(async () => "third")).toBeNull();
+    expect(MAX_RENDERS).toBe(2);
+    gates.forEach((open) => open());
+    expect(await Promise.all([first, second])).toEqual(["pdf", "pdf"]);
+    // Free again, also after a render that failed.
+    await expect(inRenderSlot(() => Promise.reject(new Error("x")))).rejects.toThrow("x");
+    expect(await inRenderSlot(async () => "again")).toBe("again");
   });
 });
 
 describe("the PDF", () => {
   const clients = path.resolve(__dirname, "../../../../../../clients");
+  // Any client folder with a logo manifest: the code never names a client.
+  const withLogo = readdirSync(clients).find((id) =>
+    existsSync(path.join(clients, id, "brand", "logos.json")),
+  )!;
+  // tokens.json holds the palettes of the client it was built for (all of them without CLIENT).
+  const tokensFile = tokensFileFor(clients);
+  const palette = (JSON.parse(readFileSync(tokensFile, "utf8")) as { themes: { id: string }[] })
+    .themes[0]!.id;
 
   it.each(["en", "bn"] as const)(
     "%s: an A4 PDF whose Total line is the screen total",
@@ -206,7 +241,8 @@ describe("the PDF", () => {
       ] as const) {
         const r = result({ mode: mode as never, amount });
         const q = quoteData(r, body(locale), business, SHOP);
-        const pdf = await renderQuote(q, locale, loadLogo(clients, "arvex", "A"));
+        const colors = loadColors(palette, tokensFile);
+        const pdf = await renderQuote(q, locale, loadLogo(clients, withLogo, "A"), colors);
         expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
         const joined = spy.mock.calls.map((c) => String(c[0])).join("");
         const label = locale === "bn" ? "মোট" : "Total";
@@ -223,6 +259,14 @@ describe("the PDF", () => {
 
   it("a client without a brand folder prints its name instead of a logo", () => {
     expect(loadLogo(clients, "no-such-client", "A")).toBeNull();
-    expect(loadLogo(clients, "arvex", "A")).toMatchObject({ width: expect.any(Number) });
+    expect(loadLogo(clients, withLogo, "A")).toMatchObject({ width: expect.any(Number) });
+  });
+
+  it("colours are the palette's tokens; an unknown palette prints in black", () => {
+    expect(loadColors(palette, tokensFile)).toEqual({
+      text: expect.stringMatching(/^#[0-9A-F]{6}$/i),
+      brand: expect.stringMatching(/^#[0-9A-F]{6}$/i),
+    });
+    expect(loadColors("no-such-palette", tokensFile)).toBeNull();
   });
 });
