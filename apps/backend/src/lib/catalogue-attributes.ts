@@ -53,4 +53,6 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
   a("indoor_outdoor", "Indoor / outdoor", "enum"),
   a("night_colour", "Colour at night", "boolean"),
   a("storage_tb", "Storage", "number", { unit: "TB" }),
+  // Built for recorders (always-on writing): the builder prefers these disks (#1352).
+  a("hdd_surveillance", "Surveillance disk", "boolean"),
 ];

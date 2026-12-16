@@ -99,6 +99,15 @@ export const isRecorder = (p: Part) =>
 
 export const isDisk = (p: Part) => (num(p, "storage_tb") ?? 0) > 0 && num(p, "channels") === null;
 
+/** A disk the maker sells for recorders (`hdd_surveillance`); unknown (no value) is not claimed. */
+export const isSurveillance = (p: Part) => p.attributes.hdd_surveillance === true;
+
+/** The surveillance disks of a list when there is at least one, else the list as it is. */
+const surveillanceOnly = (disks: Part[]): Part[] => {
+  const rated = disks.filter(isSurveillance);
+  return rated.length ? rated : disks;
+};
+
 /** A PoE switch: PoE ports and a power budget, no channels. */
 export const isPoeSwitch = (p: Part) =>
   (num(p, "poe_ports") ?? 0) > 0 &&
@@ -713,9 +722,12 @@ function storageFor(
   const daysAt = (tb: number) => daysOn(tb * factor, gbDay);
   const label = (days: number): DiskOption["label"] =>
     days < target ? "too_small" : days < target * 1.25 ? "just_enough" : "recommended";
-  const disks = s.catalogue
+  const fitting = s.catalogue
     .filter((p) => isDisk(p) && sellable(p, 1) && num(p, "storage_tb")! <= maxTb)
     .sort((x, y) => num(x, "storage_tb")! - num(y, "storage_tb")! || x.price! - y.price!);
+  // Surveillance disks (built for always-on writing) are the only ones offered while the shop has
+  // one that fits; desktop disks and memory cards come back only when it has none (#1352).
+  const disks = surveillanceOnly(fitting);
   const options: DiskOption[] = disks.map((p) => {
     const days = daysAt(num(p, "storage_tb")!);
     return {
@@ -725,6 +737,7 @@ function storageFor(
       price: p.price!,
       days,
       label: label(days),
+      ...(isSurveillance(p) ? { surveillance: true } : {}),
     };
   });
 
@@ -1449,6 +1462,17 @@ export function options(
     .reduce((n, l) => n + l.quantity, 0);
   const need = poeNeedW(ip, ctx.settings);
 
+  // A surveillance disk the recorder takes and the shop can sell: other disks are then not offered.
+  const ratedDiskFits =
+    step === "disk" &&
+    catalogue.some(
+      (p) =>
+        isDisk(p) &&
+        isSurveillance(p) &&
+        sellable(p, 1) &&
+        (!recorder || num(p, "storage_tb")! <= num(recorder, "max_hdd_tb")!),
+    );
+
   const why = (p: Part): L10n | undefined => {
     const qty = step === "cameras" ? Math.max(1, count) : 1;
     if (p.price === null) return t("Price on request", "দাম জানতে যোগাযোগ করুন");
@@ -1467,6 +1491,12 @@ export function options(
       return t(
         `Too large for ${recorder.title} (up to ${num(recorder, "max_hdd_tb")} TB)`,
         `${recorder.title}-এর জন্য বড় (সর্বোচ্চ ${num(recorder, "max_hdd_tb")} TB)`,
+      );
+    }
+    if (step === "disk" && !isSurveillance(p) && ratedDiskFits) {
+      return t(
+        "Not made for recorders (a surveillance disk fits)",
+        "রেকর্ডারের জন্য তৈরি নয় (সার্ভেইল্যান্স ডিস্ক চলবে)",
       );
     }
     if (step === "poe_switch" && ip) {

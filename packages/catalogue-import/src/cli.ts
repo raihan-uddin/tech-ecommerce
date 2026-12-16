@@ -23,7 +23,13 @@ import {
   type ErpRow,
   type Snapshot,
 } from "./extract.ts";
-import { mergeCatalogue, NUMBER_ATTRS, TEXT_ATTR_FORMATS, type Research } from "./merge.ts";
+import {
+  BOOLEAN_FIX_ATTRS,
+  mergeCatalogue,
+  NUMBER_ATTRS,
+  TEXT_ATTR_FORMATS,
+  type Research,
+} from "./merge.ts";
 import { layerOverrides, loadOverrides } from "./overrides.ts";
 import { blockedHostsOf, readSources } from "./photos.ts";
 import { renderReport, spotCheckSample, type SpotCheck } from "./report.ts";
@@ -152,7 +158,13 @@ async function main() {
   // Reviewed attribute corrections (optional file), checked as strictly as the overrides.
   const fixesPath = `${importDir}/attribute-fixes.csv`;
   const attributeFixes = existsSync(abs(fixesPath))
-    ? loadAttributeFixes(parseCsv(read(fixesPath)), NUMBER_ATTRS, erpIds, TEXT_ATTR_FORMATS)
+    ? loadAttributeFixes(
+        parseCsv(read(fixesPath)),
+        NUMBER_ATTRS,
+        erpIds,
+        TEXT_ATTR_FORMATS,
+        BOOLEAN_FIX_ATTRS,
+      )
     : new Map();
   for (const [key, map] of [
     ["attributesNotFor", cfg.attributesNotFor],

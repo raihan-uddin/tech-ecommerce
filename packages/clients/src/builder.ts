@@ -259,6 +259,8 @@ export interface DiskOption {
   variant_id: string;
   title: string;
   storage_tb: number;
+  /** Built for recorders (`hdd_surveillance`). Absent when the shop has no value. */
+  surveillance?: true;
   price: number;
   /** Estimated days at the chosen recording mode. */
   days: number;
