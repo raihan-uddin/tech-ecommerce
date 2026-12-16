@@ -21,6 +21,10 @@ export default defineConfig({
   },
   resolve: {
     // "server-only" throws outside a React Server environment; tests run server code in Node.
-    alias: { "server-only": new URL("./test/server-only.ts", import.meta.url).pathname },
+    alias: {
+      "server-only": new URL("./test/server-only.ts", import.meta.url).pathname,
+      // tsconfig.json's path for Payload's config (issue 1303).
+      "@payload-config": new URL("./src/payload.config.ts", import.meta.url).pathname,
+    },
   },
 });

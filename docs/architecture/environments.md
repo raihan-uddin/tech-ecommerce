@@ -9,7 +9,7 @@
 |---|---|---|---|
 | Purpose | build and test | release check on real infrastructure with sandbox data | live shop |
 | Where | Docker Compose for services; apps run with `pnpm dev` (Homebrew Node 26) | a **second Compose project** `tmebd-staging` on the production host. On a 24 GB host it runs all the time. On an 8 GB host it is started only to verify a release, then stopped. | Compose project `tmebd-prod` on the chosen host |
-| Domain | `localhost` ports | `staging.tmebd.com`, `api-staging…`, `admin-staging…`, `cms-staging…`, all behind Cloudflare Access (no public access; `noindex` header) | `tmebd.com` (`www`), `api.`, `admin.`, `cms.`, `media.` |
+| Domain | `localhost` ports | `staging.tmebd.com`, `api-staging…`, `admin-staging…` (CMS at `/cms`), all behind Cloudflare Access (no public access; `noindex` header) | `tmebd.com` (`www`), `api.`, `admin.` (CMS at `/cms`), `media.` |
 | Data | 20 fixture products (`pnpm seed:test`) + optional import from the local MySQL ERP DBs | a copy of the import; test orders; sandbox keys only | real catalogue, real orders |
 | Database | Postgres container, DBs `medusa`, `payload` | own Postgres container and volume (never shares prod's) | own Postgres container and volume |
 | Media | MinIO bucket `media-local` (R2 stand-in) | R2 bucket `tmebd-staging-media` | R2 bucket `tmebd-media` via `media.tmebd.com` |

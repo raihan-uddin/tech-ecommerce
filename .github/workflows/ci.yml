@@ -67,7 +67,7 @@ jobs:
       # variable (#814: a duplicate key once made the file unusable without anyone noticing).
       - name: Production Compose file is valid
         run: >-
-          RELEASE=v0.0.0 COMPOSE_PROFILES=storefront docker compose
+          RELEASE=v0.0.0 COMPOSE_PROFILES=storefront,cms docker compose
           -f infra/compose.prod.yaml --env-file infra/production.env.example config --quiet
 
       - run: pnpm install --frozen-lockfile
@@ -159,6 +159,54 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm --filter @technova/backend test:integration
+
+  cms-smoke:
+    # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,
+    # writers draft-only, last owner kept, password length, image limits. Pull requests only.
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
+    name: CMS smoke (Payload + Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_USER: payload
+          POSTGRES_PASSWORD: payload
+          POSTGRES_DB: payload
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U payload -d payload"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # CI-only throwaway credentials for the service container above; the test makes its own
+      # secret and passwords.
+      PAYLOAD_SMOKE_DATABASE_URL: postgres://payload:payload@localhost:5432/payload
+      CLIENT: tmebd
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The storefront's vitest config reads the built tokens and client packages.
+      - run: pnpm exec turbo run build --filter "@technova/storefront^..."
+
+      # Fails if the suite was skipped (no database): every test must pass, none skipped.
+      - name: CMS Local API smoke
+        working-directory: apps/storefront
+        env:
+          NO_COLOR: "1"
+        run: |
+          pnpm exec vitest run test/cms-local-api.test.ts --reporter=verbose | tee cms-smoke.log
+          grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-smoke.log
 
   e2e:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
