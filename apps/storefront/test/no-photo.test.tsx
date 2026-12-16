@@ -24,7 +24,7 @@ const product = (image: string | null): CardProduct => ({
 describe("NoPhoto", () => {
   it("fills the photo's box with theme tokens and a decorative camera", () => {
     const html = renderToStaticMarkup(<NoPhoto />);
-    expect(html).toContain('data-testid="no-photo"');
+    expect(html).toContain('data-testid="no-photo" aria-hidden="true"');
     expect(html).toMatch(/class="[^"]*size-full[^"]*bg-surface-page[^"]*text-fg-muted/);
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
     // No caption unless asked for, and no colour or size outside the theme classes.

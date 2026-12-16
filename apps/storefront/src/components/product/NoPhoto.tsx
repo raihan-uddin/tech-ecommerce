@@ -5,7 +5,8 @@ import { IconCamera } from "@technova/ui/icons";
  * In place of a missing product photo (`needs_photo`, no thumbnail; issue 1310): the one placeholder
  * for cards, lists, the cart, search, checkout and order pages. It fills the box the photo would
  * have filled (same size and rounding, set by the caller), so nothing shifts when a photo arrives.
- * The camera is decorative; `label` ("Photo coming soon") only where there is room for it.
+ * Hidden from assistive tech as a whole: the product's name next to it already says what it is,
+ * so the "Photo coming soon" caption (`label`, only where there is room) would only be noise.
  */
 export function NoPhoto({
   label,
@@ -19,6 +20,7 @@ export function NoPhoto({
   return (
     <span
       data-testid="no-photo"
+      aria-hidden="true"
       className={cx(
         "flex size-full flex-col items-center justify-center gap-2 bg-surface-page text-fg-muted",
         className,
