@@ -3,10 +3,11 @@
 import { Alert, Button, cx, formatPrice, Input } from "@technova/ui";
 import { IconBell } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useActionState, useEffect } from "react";
+import { useEffect } from "react";
 import { setPriceAlert, type DemandState } from "../../lib/actions/demand.ts";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
+import { useKeptForm } from "../use-kept-form.ts";
 
 const IDLE: DemandState = { status: "idle" };
 
@@ -30,7 +31,7 @@ export function PriceAlert({
   const t = useTranslations("stock");
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
-  const [state, action, pending] = useActionState(setPriceAlert, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(setPriceAlert, IDLE);
   // GA4 generate_lead (issue 552): a price alert was set. Nothing the shopper typed is sent.
   useEffect(() => {
     if (state.status === "sent") track("generate_lead", { lead_source: "price_alert" });
@@ -46,17 +47,19 @@ export function PriceAlert({
       </div>
     );
   }
-  const amountError = state.errors?.target_amount
+  const amountError = errors.target_amount
     ? t("errorAlertPrice", { price: formatPrice(price) })
     : undefined;
-  const emailError = state.errors?.email
-    ? t(state.errors.email === "required" ? "errorRequired" : "errorEmail")
+  const emailError = errors.email
+    ? t(errors.email === "required" ? "errorRequired" : "errorEmail")
     : undefined;
   return (
     <form
       id="price-alert"
       data-testid="price-alert"
-      action={action}
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
       noValidate
       aria-label={t("priceAlertTitle")}
       className={cx(box, "flex flex-wrap items-start gap-3")}

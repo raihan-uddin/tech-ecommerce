@@ -3,6 +3,7 @@
 import { Alert, Button, Input, PhoneInput } from "@technova/ui";
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
+import { useKeptForm } from "../use-kept-form.ts";
 import { updateProfile, type ProfileState } from "../../lib/actions/account.ts";
 import { sendPasswordLink, type ForgotState } from "../../lib/actions/auth.ts";
 import { Turnstile } from "../Turnstile.tsx";
@@ -27,11 +28,18 @@ export function ProfileForm({
 }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
-  const [state, action, pending] = useActionState<ProfileState, FormData>(updateProfile, {
-    status: "idle",
-  });
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<ProfileState>(
+    updateProfile,
+    { status: "idle" },
+  );
   return (
-    <form action={action} noValidate className="flex flex-col gap-4">
+    <form
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
+      noValidate
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="locale" value={locale} />
       {addPhone && !customer.phone ? (
         <>
@@ -47,9 +55,7 @@ export function ProfileForm({
           required
           maxLength={100}
           defaultValue={customer.first_name}
-          error={
-            state.status === "invalid" && state.errors.first_name ? tAuth("required") : undefined
-          }
+          error={errors.first_name ? tAuth("required") : undefined}
         />
         <Input
           label={tAuth("lastName")}
@@ -79,7 +85,7 @@ export function ProfileForm({
             error={
               state.status === "taken"
                 ? t("mobileTaken")
-                : state.status === "invalid" && state.errors.phone
+                : errors.phone
                   ? tAuth("phoneInvalid")
                   : undefined
             }

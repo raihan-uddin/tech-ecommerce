@@ -12,20 +12,13 @@ import {
 } from "@technova/ui";
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  useActionState,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
-import type { FieldError } from "../../lib/demand.ts";
+import { dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
+import { useKeptForm } from "../use-kept-form.ts";
 
 // Stock-state UI (S-02 235:9557, S-03 235:10552, S-05 236:10231, S-06 243:13627): Notify me and
 // Request this product. Strings come from the "stock" messages (passed by StockMessages).
@@ -39,11 +32,21 @@ function useErrorText() {
     email: t("errorEmail"),
     phone: t("errorPhone"),
     quantity: t("errorQuantity"),
+    date: t("errorDate"),
   };
-  return (state: DemandState, field: string) => {
-    const e = state.errors?.[field];
+  return (errors: Partial<Record<string, FieldError>>, field: string) => {
+    const e = errors[field];
     return e ? text[e] : undefined;
   };
+}
+
+/** A click anywhere on a date field opens its picker where the browser can (typing still works). */
+function openPicker(e: { currentTarget: HTMLInputElement }) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    // Not allowed here (e.g. a cross-origin frame) or not supported: the field still takes typing.
+  }
 }
 
 /** The send failed, or the bot check did (#34). */
@@ -84,7 +87,7 @@ export function NotifyForm({ variantId }: { variantId: string }) {
   const t = useTranslations("stock");
   const toast = useOptionalToast();
   const err = useErrorText();
-  const [state, action, pending] = useActionState(notifyMe, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(notifyMe, IDLE);
   const toasted = useRef(false);
   useEffect(() => {
     if (state.status === "sent" && !toasted.current) {
@@ -104,7 +107,14 @@ export function NotifyForm({ variantId }: { variantId: string }) {
     );
   }
   return (
-    <form action={action} noValidate className="flex flex-col gap-3" aria-label={t("notifyTitle")}>
+    <form
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
+      noValidate
+      className="flex flex-col gap-3"
+      aria-label={t("notifyTitle")}
+    >
       <p className="text-body font-semibold text-fg-primary">{t("notifyTitle")}</p>
       <input type="hidden" name="variant_id" value={variantId} />
       <HiddenFields />
@@ -114,13 +124,13 @@ export function NotifyForm({ variantId }: { variantId: string }) {
         autoComplete="email"
         required
         label={t("email")}
-        error={err(state, "email")}
+        error={err(errors, "email")}
       />
       <PhoneInput
         name="phone"
         label={t("phoneOptional")}
         invalidMessage={t("errorPhone")}
-        error={err(state, "phone")}
+        error={err(errors, "phone")}
       />
       <Failed state={state} />
       <div>
@@ -159,7 +169,7 @@ function RequestForm({
 }: RequestProductProps & { firstField: RefObject<HTMLInputElement | null>; onDone: () => void }) {
   const t = useTranslations("stock");
   const err = useErrorText();
-  const [state, action, pending] = useActionState(requestProduct, IDLE);
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(requestProduct, IDLE);
   const sent = state.status === "sent";
   // The form (and its focused submit button) is removed when sent: hand focus to Keep shopping.
   const sentPanel = useRef<HTMLDivElement>(null);
@@ -188,7 +198,13 @@ function RequestForm({
         ) : null}
       </div>
       {sent ? null : (
-        <form action={action} noValidate className="flex flex-col gap-4">
+        <form
+          action={dispatch}
+          onSubmit={onSubmit}
+          onInput={onInput}
+          noValidate
+          className="flex flex-col gap-4"
+        >
           <HiddenFields />
           {product ? (
             <div className="flex items-center gap-3 rounded-xl bg-surface-page p-3">
@@ -220,7 +236,7 @@ function RequestForm({
               required
               defaultValue={productText}
               label={t("productName")}
-              error={err(state, "product_text")}
+              error={err(errors, "product_text")}
             />
           )}
           {/* Two columns, 12 apart; rows 16 apart (235:10570). One column on phones. */}
@@ -235,16 +251,24 @@ function RequestForm({
               defaultValue={1}
               required
               label={t("quantity")}
-              error={err(state, "quantity")}
+              error={err(errors, "quantity")}
             />
-            <Input compact name="needed_by" type="date" label={t("neededBy")} />
+            <Input
+              compact
+              name="needed_by"
+              type="date"
+              min={dhakaToday()}
+              onClick={openPicker}
+              label={t("neededBy")}
+              error={err(errors, "needed_by")}
+            />
             <Input
               compact
               name="name"
               autoComplete="name"
               required
               label={t("name")}
-              error={err(state, "name")}
+              error={err(errors, "name")}
             />
             <PhoneInput
               compact
@@ -252,7 +276,7 @@ function RequestForm({
               required
               label={t("phone")}
               invalidMessage={t("errorPhone")}
-              error={err(state, "phone")}
+              error={err(errors, "phone")}
             />
             <Input
               compact
@@ -261,7 +285,7 @@ function RequestForm({
               autoComplete="email"
               label={t("email")}
               placeholder={t("optional")}
-              error={err(state, "email")}
+              error={err(errors, "email")}
             />
             <Input
               compact
