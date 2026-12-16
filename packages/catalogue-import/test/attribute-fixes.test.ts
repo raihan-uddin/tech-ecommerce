@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { AttributeFixError, loadAttributeFixes } from "../src/attribute-fixes.ts";
 import { parseCsv } from "../src/csv.ts";
-import { mergeCatalogue, NUMBER_ATTRS, TEXT_ATTR_FORMATS, type MergeInputs } from "../src/merge.ts";
+import {
+  mergeCatalogue,
+  NUMBER_ATTRS,
+  parseAttributes,
+  TEXT_ATTR_FORMATS,
+  type MergeInputs,
+} from "../src/merge.ts";
 import { brands, categories, policy, snap } from "./fixtures.ts";
 
 const load = (csv: string, ids = [1, 2]) =>
@@ -70,9 +76,56 @@ describe("loadAttributeFixes", () => {
     ["1,poe_ports,eight,bad", /not a number/],
     ["1,poe_ports,8,", /source is required/],
     ["1,poe_ports,8,a\n1,poe_ports,4,b", /given twice/],
+    ["1,storage_tb,1 TB,wrong unit", /"1 TB" is not a number/],
+    ["1,poe_budget_w,60W,wrong unit", /"60W" is not a number/],
+    ["1,channels,4ch,wrong unit", /"4ch" is not a number/],
+    ["1,resolution_mp,2MP,wrong unit", /"2MP" is not a number/],
   ])("rejects %s", (csv, message) => {
     expect(() => load(csv)).toThrow(AttributeFixError);
     expect(() => load(csv)).toThrow(message);
+  });
+
+  it("rejects unknown builder attribute formats with readable reasons (#548)", () => {
+    const cases: Array<[string, RegExp]> = [
+      ["1,signal,wifi,maker page", /"wifi" is not a valid signal/],
+      ["1,indoor_outdoor,semi-outdoor,maker page", /"semi-outdoor" is not a valid indoor_outdoor/],
+      ["1,ip_rating,IP67K,maker page", /"IP67K" is not a valid ip_rating/],
+      ["1,lens,2.8cm,maker page", /"2\.8cm" is not a valid lens/],
+    ];
+    for (const [csv, reason] of cases) {
+      expect(() =>
+        loadAttributeFixes(
+          parseCsv(`erp_id,attribute,value,source\n${csv}`),
+          NUMBER_ATTRS,
+          new Set([1]),
+          TEXT_ATTR_FORMATS,
+        ),
+      ).toThrow(reason);
+    }
+  });
+});
+
+describe("parseAttributes invalid builder values (#548)", () => {
+  it("flags wrong units and unknown formats instead of silently storing them", () => {
+    const { values, flags } = parseAttributes({
+      signal: "wifi",
+      channels: "4ch",
+      storage_tb: "1 TB",
+      poe_budget_w: "60W",
+      audio: "maybe",
+      power: "24v",
+    });
+    expect(values).toEqual({});
+    expect(flags).toEqual(
+      expect.arrayContaining([
+        "attribute_unparsed:signal",
+        "attribute_unparsed:channels",
+        "attribute_unparsed:storage_tb",
+        "attribute_unparsed:poe_budget_w",
+        "attribute_unparsed:audio",
+        "attribute_unparsed:power",
+      ]),
+    );
   });
 });
 
