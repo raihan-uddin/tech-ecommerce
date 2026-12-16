@@ -42,6 +42,16 @@ describe("hero carousel (artwork slides)", () => {
     expect(html).toContain('aria-current="true"');
   });
 
+  it("shows how long until the next slide: one fill on the active tab and dot, 6 s, running", () => {
+    const html = render({ tabsBelow: true, controls });
+    // Active desktop tab and active phone dot (only one is visible per width).
+    expect(html.match(/data-carousel-progress/g)).toHaveLength(2);
+    expect(html).toContain("animation-duration:6000ms");
+    expect(html).toContain("animation-play-state:running");
+    // The fill is decoration: screen readers get the Pause button and the status line instead.
+    expect(html).toMatch(/aria-hidden="true" data-carousel-progress/);
+  });
+
   it("is not a carousel without controls, for photo slides, or with one slide", () => {
     for (const html of [
       render({ tabsBelow: true }),
@@ -52,6 +62,7 @@ describe("hero carousel (artwork slides)", () => {
     ]) {
       expect(html).not.toContain("aria-roledescription");
       expect(html).not.toContain("data-carousel-pause");
+      expect(html).not.toContain("data-carousel-progress");
     }
   });
 });

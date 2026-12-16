@@ -59,3 +59,13 @@ html[data-consent] [data-consent-banner][data-consent-pending] {
     visibility: visible;
   }
 }
+
+/* Home carousel: the active tab's fill shows the time until the next slide (HeroSlider). */
+@keyframes hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}

@@ -92,11 +92,41 @@ export function HeroSlider({
     };
   }, [carousel]);
   const playing = carousel && !stopped && !hover && !keyboard && !hidden && !still;
+  // Time left on the current slide: a pause (hover, focus, Pause, hidden tab) keeps it, so the
+  // progress bar and the timer resume together instead of starting the 6 s again. A new slide
+  // (rotation or a pick) starts the full time. This effect must stay before the timer below.
+  const remaining = useRef(ROTATE_MS);
+  useEffect(() => {
+    remaining.current = ROTATE_MS;
+  }, [active]);
   useEffect(() => {
     if (!playing) return;
-    const t = window.setTimeout(() => setActive((a) => (a + 1) % slides.length), ROTATE_MS);
-    return () => window.clearTimeout(t);
+    const started = Date.now();
+    const t = window.setTimeout(() => setActive((a) => (a + 1) % slides.length), remaining.current);
+    return () => {
+      window.clearTimeout(t);
+      remaining.current = Math.max(0, remaining.current - (Date.now() - started));
+    };
   }, [playing, active, slides.length]);
+  // The fill that shows how long until the next slide (brand-highlight: the colour made for the
+  // dark bar). Restarted per slide (key), frozen while
+  // rotation is paused, absent with reduced motion (no rotation then).
+  const progress = (i: number, className: string) =>
+    carousel && !still && i === active ? (
+      <span
+        key={`p-${active}`}
+        aria-hidden="true"
+        data-carousel-progress
+        className={cx(
+          "pointer-events-none absolute origin-left animate-[hero-progress_linear_forwards] bg-brand-highlight",
+          className,
+        )}
+        style={{
+          animationDuration: `${ROTATE_MS}ms`,
+          animationPlayState: playing ? "running" : "paused",
+        }}
+      />
+    ) : null;
 
   /** The shopper picks a slide (tab, dot, arrow key or swipe): show it and announce it. */
   const pick = useCallback(
@@ -177,12 +207,20 @@ export function HeroSlider({
       tabIndex={i === active ? 0 : -1}
       onClick={() => pick(i)}
       className={cx(
-        "min-w-0 flex-1 border-t-3 px-2 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+        "relative min-w-0 flex-1 border-t-3 px-2 text-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
         i === active
-          ? "border-brand-accent font-semibold text-fg-inverse"
+          ? cx(
+              "font-semibold text-fg-inverse",
+              carousel && !still
+                ? "border-fg-inverse/25"
+                : carousel
+                  ? "border-brand-highlight"
+                  : "border-brand-accent",
+            )
           : "border-transparent font-medium text-fg-inverse-subtle hover:text-fg-inverse",
       )}
     >
+      {progress(i, "inset-x-0 -top-0.75 h-0.75")}
       {tab}
     </button>
   ));
@@ -307,10 +345,16 @@ export function HeroSlider({
               <span
                 aria-hidden="true"
                 className={cx(
-                  "block h-1.5 rounded-full transition-all motion-reduce:transition-none",
-                  i === active ? "w-6 bg-brand-accent" : "w-1.5 bg-fg-inverse-subtle",
+                  "relative block h-1.5 overflow-hidden rounded-full transition-all motion-reduce:transition-none",
+                  i === active
+                    ? still
+                      ? "w-6 bg-brand-highlight"
+                      : "w-6 bg-fg-inverse/25"
+                    : "w-1.5 bg-fg-inverse-subtle",
                 )}
-              />
+              >
+                {progress(i, "inset-0 rounded-full")}
+              </span>
             </button>
           ))}
           {pauseButton}
