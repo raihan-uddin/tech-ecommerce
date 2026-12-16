@@ -291,6 +291,32 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     expect(live.docs[0]?._status).toBe("published");
   });
 
+  it("a writer cannot publish by duplicating a published article", async () => {
+    const writer = await user(`writer-${run}@example.test`);
+    const post = (
+      await payload.find({ collection: "posts", where: { slug: { equals: `nvr-vs-xvr-${run}` } } })
+    ).docs[0]!;
+    expect(post._status).toBe("published");
+    const before = (await payload.count({ collection: "posts", overrideAccess: false })).totalDocs;
+    let copy: { _status?: string | null } | undefined;
+    try {
+      copy = await payload.duplicate({
+        collection: "posts",
+        id: post.id,
+        data: { slug: `copy-${run}` },
+        user: writer,
+        overrideAccess: false,
+      });
+    } catch (error) {
+      expect(String(error)).toMatch(/not allowed/i);
+    }
+    if (copy) expect(copy._status).toBe("draft");
+    // Visitors see exactly what they saw before.
+    expect((await payload.count({ collection: "posts", overrideAccess: false })).totalDocs).toBe(
+      before,
+    );
+  });
+
   it("keeps the owner: passwords of 12+, no last-owner removal or demotion, no reset mail", async () => {
     const owner = await user(`owner-${run}@example.test`);
     await expect(
