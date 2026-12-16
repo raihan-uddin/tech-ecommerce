@@ -171,6 +171,23 @@
       },
       "additionalProperties": false
     },
+    "builder": {
+      "default": {
+        "installationPricing": "bands"
+      },
+      "type": "object",
+      "properties": {
+        "installationPricing": {
+          "default": "bands",
+          "type": "string",
+          "enum": [
+            "bands",
+            "phone"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "home": {
       "default": {
         "promoBanners": [],

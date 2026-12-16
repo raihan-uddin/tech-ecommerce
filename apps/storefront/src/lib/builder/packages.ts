@@ -50,8 +50,28 @@ export function placeTileTarget(
 export function surveyOffered(
   priced: readonly (BuildResult | null)[],
 ): BuildResult["survey"] | null {
-  const survey = priced.find((r) => r)?.survey;
+  const first = priced.find((r) => r);
+  const survey = first?.survey;
   if (survey?.mode === "free") return survey;
   if (survey?.mode === "paid" && survey.fee !== null) return survey;
+  // Installation priced over the phone: a paid survey is offered without its fee (never shown).
+  if (survey?.mode === "paid" && first?.installation?.mode === "phone") return survey;
+  return null;
+}
+
+/**
+ * The survey button's text for a priced package: which message and its fee, or null when the shop
+ * offers none. Free is free; paid shows its fee; paid while installation is priced over the phone
+ * has no fee to show, so it just asks (owner, 16 Dec 2026).
+ */
+export function surveyLabelKey(
+  result: Pick<BuildResult, "survey" | "installation"> | null | undefined,
+): { key: "surveyFree" | "surveyPaid" | "surveyAsk"; fee: number | null } | null {
+  const survey = result?.survey;
+  if (!survey) return null;
+  if (survey.mode === "free") return { key: "surveyFree", fee: null };
+  if (survey.mode === "paid" && survey.fee !== null) return { key: "surveyPaid", fee: survey.fee };
+  if (survey.mode === "paid" && result.installation?.mode === "phone")
+    return { key: "surveyAsk", fee: null };
   return null;
 }
