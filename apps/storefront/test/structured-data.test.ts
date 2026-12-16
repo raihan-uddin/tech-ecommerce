@@ -108,6 +108,23 @@ describe("localBusiness", () => {
     });
   });
 
+  it("uses the Bangla trading name on /bn, falling back to en then site.name; English unchanged (issue 1304)", () => {
+    const both = { trading_name: { en: "Sample Store", bn: "স্যাম্পল স্টোর" } };
+    expect(localBusiness(both, url, "Shop", "bn").name).toBe("স্যাম্পল স্টোর");
+    expect(localBusiness(both, url, "Shop", "en").name).toBe("Sample Store");
+    expect(localBusiness(both, url, "Shop").name).toBe("Sample Store");
+
+    const enOnly = { trading_name: { en: "Sample Store", bn: "   " } };
+    expect(localBusiness(enOnly, url, "Shop", "bn").name).toBe("Sample Store");
+    expect(localBusiness(enOnly, url, "Shop", "en").name).toBe("Sample Store");
+
+    const neither = { trading_name: { en: "", bn: "" } };
+    expect(localBusiness(neither, url, "Shop", "bn").name).toBe("Shop");
+    expect(localBusiness(neither, url, "Shop", "en").name).toBe("Shop");
+    expect(localBusiness({}, url, "Shop", "bn").name).toBe("Shop");
+    expect(localBusiness({}, url, "Shop", "en").name).toBe("Shop");
+  });
+
   it("uses the Bangla address on /bn and the English one on /en (issue 1278)", () => {
     const settings = {
       address: {

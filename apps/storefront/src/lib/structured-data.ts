@@ -102,11 +102,29 @@ const DAY: Record<string, string> = {
   sun: "Sunday",
 };
 
+const nonEmpty = (v: string | null | undefined) => (v && v.trim() ? v.trim() : undefined);
+
+/**
+ * Schema trading name for `locale` (issue 1304, follow-up to #1278):
+ * - `/bn`: `trading_name.bn` if set, else `trading_name.en`, else `fallbackName` (`site.name`).
+ * - English: `trading_name.en` if set, else `fallbackName`.
+ */
+export function businessName(
+  s: Pick<BusinessSettings, "trading_name"> | null | undefined,
+  fallbackName: string,
+  locale: Locale = "en",
+): string {
+  if (locale === "bn") {
+    return nonEmpty(s?.trading_name?.bn) ?? nonEmpty(s?.trading_name?.en) ?? fallbackName;
+  }
+  return nonEmpty(s?.trading_name?.en) ?? fallbackName;
+}
+
 /**
  * Showroom and contact pages: LocalBusiness (ElectronicsStore), technical-seo-spec §4. The one
- * place this record is built. `fallbackName` is the shop's display name. The address is the one
- * the page shows in `locale` (issue 1278: the Bangla lines on /bn, English when there are none),
- * so the schema and the visible address say the same thing.
+ * place this record is built. `fallbackName` is the shop's display name. Both the name and the
+ * address follow `locale` (issues 1278, 1304: Bangla on /bn when set, English otherwise), so the
+ * schema and the visible page say the same thing.
  */
 export function localBusiness(
   s: BusinessSettings,
@@ -138,7 +156,7 @@ export function localBusiness(
   return {
     "@context": "https://schema.org",
     "@type": "ElectronicsStore",
-    name: text(s.trading_name?.en) ?? fallbackName,
+    name: businessName(s, fallbackName, locale),
     url,
     ...(text(s.hotline) ? { telephone: s.hotline } : {}),
     ...(text(s.emails?.info) ? { email: s.emails?.info } : {}),
