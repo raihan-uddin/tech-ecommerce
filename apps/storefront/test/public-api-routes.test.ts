@@ -15,8 +15,11 @@ const PUBLIC = [
   "/api/account/orders/[id]/invoice",
   "/api/wishlist",
 ];
-/** Called over the Docker network only (the backend): must NOT be reachable through Caddy. */
-const INTERNAL = ["/api/revalidate"];
+/**
+ * Called over the Docker network only (the backend) or inside the container (the healthcheck):
+ * must NOT be reachable through Caddy.
+ */
+const INTERNAL = ["/api/revalidate", "/api/health"];
 
 const root = new URL("../../../", import.meta.url).pathname;
 const apiDir = join(root, "apps/storefront/src/app/api");
