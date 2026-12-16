@@ -237,6 +237,9 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me, and its
       // PDP shows the discontinued banner + successor link (issue 179).
       ...(i === 24 ? { manufacturer_discontinued: true, successor_id: "prod_2" } : {}),
+      // Out of stock (20 % 4 = 0) and stopped by the maker, with no newer model set: its card says
+      // "Discontinued" and has no button (S-01 235:9416, issue 179).
+      ...(i === 20 ? { manufacturer_discontinued: true } : {}),
       // Stopped by the maker and permanently redirected to prod_2 (issue 179).
       ...(redirected
         ? {
