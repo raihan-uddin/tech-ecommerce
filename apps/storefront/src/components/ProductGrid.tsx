@@ -1,4 +1,4 @@
-import { Badge, ButtonLink, cx, ProductCard, type CompareAtProps } from "@technova/ui";
+import { Badge, ButtonLink, cx, formatPrice, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconPhone } from "@technova/ui/icons";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
@@ -9,7 +9,7 @@ import { getSuccessorPaths } from "../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../lib/data/settings.ts";
 import { demandFlags } from "../lib/demand.ts";
 import type { WishlistItem } from "../lib/account.ts";
-import { priceDropPercent } from "../lib/wishlist.ts";
+import { priceDropAmount } from "../lib/wishlist.ts";
 import { CardAdd } from "./listing/CardAdd.tsx";
 import { QuickView } from "./listing/QuickView.tsx";
 import { WishlistButton } from "./wishlist/WishlistButton.tsx";
@@ -90,7 +90,7 @@ function ProductItem({
     : {};
   // The heart (issue 196): the product's one variant, or on the wishlist page the saved one.
   const heartVariant = saved?.variant_id ?? p.variantId;
-  const dropped = saved && !p.hasOptions ? priceDropPercent(saved.added_amount, p.price) : 0;
+  const dropped = saved && !p.hasOptions ? priceDropAmount(saved.added_amount, p.price) : 0;
   return (
     <ProductCard
       href={href(p.path, locale)}
@@ -137,8 +137,9 @@ function ProductItem({
       {...(dropped
         ? {
             badges: (
-              <Badge variant="discount" data-testid="price-drop">
-                {t("wishlistPriceDrop", { percent: dropped })}
+              // M21 136:691: a green "↓ ৳2,000 since added" (the success colours of `new`).
+              <Badge variant="new" data-testid="price-drop">
+                {t("wishlistPriceDrop", { amount: formatPrice(dropped) })}
               </Badge>
             ),
           }
