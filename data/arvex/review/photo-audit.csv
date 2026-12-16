@@ -1,0 +1,703 @@
+handle,erp_id,name,issue,current,proposed_source_url,confidence,note,status
+hdd-1tb,61,1 TB Hard Disk,a:wrong_photo,https://media.arvexit.com/products/hdd-1tb-1-6558477e-500.jpg,(find official page),high,"shows an HP workstation tower, not a hard disk",wrong photo removed from live 13 Dec (placeholder + noindex); source file moved out of data/tmebd/web
+ts-500,793,Intercom Set TS-500,a:wrong_photo,https://media.arvexit.com/products/ts-500-1-97782c5e-500.jpg,(find official page),low,"shows a Panasonic KX-TS500 style telephone under a name ""Intercom Set TS-500""; confirm product",wrong photo removed from live 13 Dec (placeholder + noindex)
+dahua-dh-ipc-hfw1439tl1-a-il,1105,Dahua DH-IPC-HFW1439TL1-A-IL 4MP Entry Smart Dual Light Bullet IP Camera,a:wrong_photo,https://media.arvexit.com/products/dahua-dh-ipc-hfw1439tl1-a-il-1-c56e024c-900.jpg,https://www.dahuasecurity.com/bd/products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HFW1439TL1-A-IL,high,"shows a junction box, not the bullet camera",wrong photo removed from live 13 Dec (placeholder + noindex); source file moved out of data/tmebd/web
+dahua-dh-ipc-hdw1439v-a-il,1106,Dahua DH-IPC-HDW1439V-A-IL 4MP Entry Smart Dual Light Eyeball IP Camera,a:wrong_photo,https://media.arvexit.com/products/dahua-dh-ipc-hdw1439v-a-il-1-3d9bb497-900.jpg,https://www.dahuasecurity.com/bd/products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HDW1439V-A-IL,high,"shows a pole-mount bracket, not the eyeball camera",wrong photo removed from live 13 Dec (placeholder + noindex); source file moved out of data/tmebd/web
+imou-ipc-ps2mp-3r1,1536,Imou Ranger Mini IPC-PS2MP-3R1 3MP PoE Indoor Pan & Tilt Camera,a:wrong_photo,https://media.arvexit.com/products/imou-ipc-ps2mp-3r1-1-e02f8f42-1024.jpg,(find official page),medium,shows a bracket-mount outdoor PT dome; indoor Ranger Mini PoE expected (same image as e1595),open: needs manual photo or decision
+imou-ipc-k2mp-3h1we,1545,Imou Ranger Mini 3MP Wi-Fi 6 Pan & Tilt Indoor Camera,a:wrong_photo,https://media.arvexit.com/products/imou-ipc-k2mp-3h1we-1-6ae13ae4-900.jpg,https://www.imou.com/en/product/specs/ranger-mini,high,900x310 banner crop of a different outdoor PT camera,wrong photo removed from live 13 Dec (placeholder + noindex)
+imou-ipc-ps2m-5r1,1595,Imou IPC-PS2M-5R1 5MP Indoor Pan & Tilt Camera,a:wrong_photo,https://media.arvexit.com/products/imou-ipc-ps2m-5r1-1-e02f8f42-1024.jpg,(find official page),medium,shows a bracket-mount outdoor PT dome; indoor Ranger Mini PoE expected (same image as e1536),open: needs manual photo or decision
+tvt-td-2004ns-hl,43,TVT TD-2004NS-HL 4-Channel Hybrid DVR,b:tiny_or_low_res,rank 0: 200x200 6719B,(find official page),high,data/tmebd/web/43.jpg,open: needs manual photo or decision
+tvt-td-7420ts2l,51,TVT TD-7420TS2L 2MP HD Analog IR Bullet Camera,b:tiny_or_low_res,rank 0: 200x200 21683B,(find official page),high,data/tmebd/web/51.jpg,open: needs manual photo or decision
+tvt-td-7520ts2s,52,TVT TD-7520TS2S (D/IR1) 2MP HD Analog IR Dome Camera,b:tiny_or_low_res,rank 0: 200x200 4585B,(find official page),high,data/tmebd/web/52.jpg,open: needs manual photo or decision
+nexakey-nx-a86h,1206,Nexakey NX-A86H Exit Button,b:tiny_or_low_res,rank 0: 200x200 25267B,(find official page),high,data/tmebd/web/1206.png,open: needs manual photo or decision
+dahua-dh-ipc-hdw1239v-pv,1411,Dahua DH-IPC-HDW1239V-PV 2MP Smart Dual Light Active Deterrence Eyeball IP Camera,b:tiny_or_low_res,rank 0: 400x400 5565B,https://materialfile.dahuasecurity.com/uploads/soft/20250809/DH-IPC-HDW1239V-PV2.pdf,high,data/tmebd/web/1411.jpg,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-hdw1200tqp-il-t,1573,Dahua DH-HAC-HDW1200TQP-IL-T 2MP Smart Dual Light HDCVI Two-Way Talk Eyeball Camera,b:tiny_or_low_res,rank 0: 400x400 8412B,https://www.dahuasecurity.com/bd/products/HDCVI-Cameras/Lite-Series/1080P/Two-way-Talk/HAC-HDW1200TQ-IL-T,high,data/tmebd/web/1573.jpg,not fixable: maker host forbids automated access (neverFetchHosts)
+ezviz-cs-h6c-r105-1l3wf,1048,EZVIZ H6c Pro 2K Pan & Tilt Indoor Wi-Fi Camera,c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-h6c-r105-1l3wf-1-651e50e5-900.jpg,https://www.ezviz.com/product/h6c+pro+2k/59574,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+ezviz-cs-h8c-poe-2k,1062,EZVIZ H8c PoE 2K 3MP Outdoor Pan & Tilt PoE Camera (4 mm),c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-h8c-poe-2k-1-77803481-900.jpg,https://www.ezviz.com/inter/product/h8c-poe-2k/57976,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+ezviz-cs-h9c-dual-2k,1064,EZVIZ H9c Dual 2K Dual-Lens Pan & Tilt Wi-Fi Camera,c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-h9c-dual-2k-1-6b8c8cb1-900.jpg,https://www.ezviz.com/inter/product/h9c-dual-2kr105/195009,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+ezviz-cs-h8c-pro-2k,1290,EZVIZ H8c Pro 2K 3MP Pan & Tilt Outdoor Wi-Fi Camera,c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-h8c-pro-2k-1-77803481-900.jpg,https://ezviz.com/product/H8c-Pro-2K/55416,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+ezviz-cs-ty1-r105-1l3wf,1368,EZVIZ TY1 Pro 2K Pan & Tilt Indoor Wi-Fi Camera,c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-ty1-r105-1l3wf-1-aba6905e-900.jpg,https://www.ezviz.com/product/ty1+pro+2k/59977,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+ezviz-cs-ty1-r105-1j5wf,1369,EZVIZ TY1 Pro 3K 5MP Wi-Fi Pan & Tilt Indoor Camera,c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-ty1-r105-1j5wf-1-aba6905e-900.jpg,https://www.ezviz.com/product/ty1+pro+3k/59863,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+zkteco-xl600-c-l,1391,ZKTeco XL600-C-L Cat 6 UTP Network Cable (305 m),c:drawing_or_logo_first,https://media.arvexit.com/products/zkteco-xl600-c-l-1-151af531-900.jpg,https://zkteco.com/en/NetworkCableYsr/XL600-C-L,high,brand logo as only image,fixed 13 Dec
+rosenberger-hdcs-cat-6-utp-solid-copper-network-cable,1443,Rosenberger HDCS Cat 6 UTP Solid Copper Network Cable,c:drawing_or_logo_first,https://media.arvexit.com/products/rosenberger-hdcs-cat-6-utp-solid-copper-network-cable-1-a6aac367-900.jpg,https://rin.rosenberger.com/product/cat6-utp-data-cable/,high,cable cross-section diagram as only image,open: needs manual photo or decision
+rosenberger-hdcs-cat-6-utp-solid-copper-network-cable-2,1449,Rosenberger HDCS Cat 6 UTP Solid Copper Network Cable,c:drawing_or_logo_first,https://media.arvexit.com/products/rosenberger-hdcs-cat-6-utp-solid-copper-network-cable-2-1-a6aac367-900.jpg,https://rin.rosenberger.com/product/cat6-utp-data-cable/,high,cable cross-section diagram as only image,open: needs manual photo or decision
+ezviz-cs-h9c-r105-8h55wfl4ga,1626,EZVIZ H9c Dual 4G 5MP+5MP Dual-Lens Pan & Tilt 4G/Wi-Fi Camera,c:drawing_or_logo_first,https://media.arvexit.com/products/ezviz-cs-h9c-r105-8h55wfl4ga-1-05bf93fa-900.jpg,https://www.ezviz.com/product/h9c-dual-4g/195024,high,dimension drawing as only image,not fixable: ezviz.com page only exposes the dimension drawing and marketing scenes
+cctv-power-adapter-double-circuit,3,CCTV Power Adapter (Double Circuit),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+video-balun-passive-bnc-to-utp,4,Video Balun (Passive BNC to UTP),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dh-ipc-hfw1230mp-a-i2,13,Dahua DH-IPC-HFW1230MP-A-I2 2MP IR Bullet IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-hfw1209clp-a-led,16,Dahua DH-HAC-HFW1209CLP-A-LED 2MP Full-Color HDCVI Bullet Camera,d:no_photo,,https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Lite-Series/1080P/Full-color/DH-HAC-HFW1209CLP-A-LED,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hdd-500gb,17,Hard Disk 500 GB,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+jovision-jvs-a816-hyc,18,Jovision JVS-A816-HYC 2MP Full-Color Bullet HD Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-hac-hdw1209tlqp-a-led,20,Dahua DH-HAC-HDW1209TLQP-A-LED 2MP Full-Color HDCVI Eyeball Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-t2a21p,23,Dahua DH-HAC-T2A21P 2MP IR HDCVI Eyeball Camera,d:no_photo,,https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-T2A21P,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-hdw1200rp,25,Dahua DH-HAC-HDW1200RP HD Analog Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-hdw1200trqp-a,27,Dahua DH-HAC-HDW1200TRQP-A 2MP IR HDCVI Eyeball Camera,d:no_photo,,https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/1080-P/HAC-HDW1200TRQ(-A)=S6,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+jovision-jvs-a836-hyc,30,Jovision JVS-A836-HYC 2MP Full-Color Dome HD Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-utp-cat-6-cable,34,D-Link UTP Cat 6 Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-ipc-hfw1230s1-s5,48,Dahua DH-IPC-HFW1230S1-S5 2MP IR Bullet IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+ws-abs-6-15w,56,Wall Mount Speaker 6-inch 15 W (WS-ABS-6-15W),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+a-bt-4z-100w,57,"100 W PA Amplifier, 4 Zone, Bluetooth (A-BT-4Z-100W)",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+pendrive-128-gb,62,Pendrive 128 GB,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+western-digital-hdd-2tb,63,Western Digital Hard Disk 2 TB,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+64-gb-memory,64,64 GB Memory,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+jovision-xvr,127,Jovision XVR,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+western-digital-hdd-4tb,139,Western Digital HDD 4 TB,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hp-ce505a,144,HP 05A Black Original LaserJet Toner Cartridge (CE505A),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+32-gb-memory,152,32 GB Memory,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tp-link-mesh-wi-fi-router,153,TP-Link Mesh Wi-Fi Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-cable-3-m,158,HDMI Cable 3 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-5-m,159,HDMI Cable 5 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+128-gb-memory,160,128 GB Memory,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+wgp,164,WGP,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+cr1220-battery,165,CR1220 Battery,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+jovision-jvs-nd6016-d2-r3-up,188,"Jovision NVR 16 Channel, 2 SATA JVS-ND6016-D2/R3/UP to 5MP",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-hac-hdw1200clqp-led,189,Dahua DH-HAC-HDW1200CLQP-LED HD Analog Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hp-cf280a,191,HP 80A Black Original LaserJet Toner Cartridge (CF280A),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hp-ce285a,192,HP 85A Black Original LaserJet Toner Cartridge (CE285A),d:no_photo,,https://www.hp.com/sa-en/products/ink-toner/product-details/product-specifications/4080236,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+monitor-22-inch,198,Monitor 22-inch,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+12-volt-battery,206,12 Volt Battery,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tv-wall-mount,216,TV Wall Mount,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-m-usb-extension,217,3 m USB Extension,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+5-m-usb-extension,218,5 m USB Extension,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+apollo-ups,265,Apollo UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+f-and-d-4-1-multimedia-speaker,334,F&D 4.1 Multimedia Speaker,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+converter-cat-6-to-hdmi,354,Converter Cat 6 to HDMI,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hi-1901,370,Hii-Power 19-inch LED Monitor,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hi-1701,371,Hi-Power 17-inch LED Monitor,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dh-hac-t1a21p-a,394,Dahua DH-HAC-T1A21P-A 2MP IR HDCVI Eyeball Camera,d:no_photo,,https://www.dahuasecurity.com/in/products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-T1A21P-A,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-b1a21p-a,395,Dahua DH-HAC-B1A21P-A 2MP HDCVI IR Bullet Camera with Mic,d:no_photo,,https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Cameras/Cooper-Series/1080P/DH-HAC-B1A21P-A,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+ayzo-a-bt-4z-680watts,404,Ayzo A-BT-4Z-680W Mixer Amplifier,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-8-port-switch,406,TP-Link 8 Port Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ayzo-ws-5-30-w-speaker,408,Ayzo WS-5 30 W Speaker,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ayzo-ws-mt-5,409,Ayzo WS-MT-5 30 W Speaker,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+a-bt-4z,410,200 W PA Amplifier (A-BT-4Z),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+380-as,430,Gooseneck Microphone (380-AS),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+power-supply-adaptor-220vac-12vdc,509,Power Supply Adaptor 220VAC 12VDC,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dh-ipc-hfw1431s1p-s4,517,Dahua DH-IPC-HFW1431S1P-S4 4MP IR Bullet IP Camera,d:no_photo,,https://www.dahuasecurity.com/in/products/Dedicated-Products/Project-Exclusive/Network-Cameras/IPC-HFW1431S1P-S4,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+allen-and-heath-ae8562,523,Allen & Heath AE8562 Touch Screen Display for GLD-112 Mixer,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-utp-cat-6-cable,534,Dahua UTP Cat 6 Cable,d:no_photo,,https://www.dahuasecurity.com/bd/products/Accessories/Cabling/Cables/Network-Cable/PFM920-6U=V1,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+srv-037,536,CCD Box Camera Adaptor (Lens Mount Adapter),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+toshiba-8-tb-hard-drive,546,Toshiba 8 TB Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-ssd-128-gb,547,Dahua SSD 128 GB,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+toshiba-1-tb-hard-drive,548,Toshiba 1 TB Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+western-digital-6-tb-hard-disk,552,Western Digital 6 TB Hard Disk,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-utp-cat-6-cable-grey,553,Hikvision UTP Cat 6 Cable Grey,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+network-rack-6-u,554,Network Rack 6 U,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+rj45-connector,555,RJ45 Connector,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dh-ipc-hfw2441t-as,557,Dahua DH-IPC-HFW2441T-AS 4MP IR Bullet IP Camera,d:no_photo,,https://www.dahuasecurity.com/products/All-Products/Network-Cameras/WizSense-Series/2-Series/4MP/IPC-HFW2441T-AS,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-ipc-hfw1230m-a-i2-s5,558,Dahua DH-IPC-HFW1230M-A-I2-S5 2MP IR Bullet IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+wireless-microphone-set-with-2-microphones,560,Wireless Microphone Set with 2 Microphones,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-usb-flash-drive,570,Dahua USB Flash Drive,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-micro-sd-card-128-gb,571,Hikvision Micro SD Card 128 GB,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+tp-link-300mbps-wireless-n-router,572,TP-Link 300Mbps Wireless N Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-tech-hdmi-cable-30-m,574,D-Tech HDMI Cable 30 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-tech-hdmi-cable-20-m,575,D-Tech HDMI Cable 20 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+wall-mounted-speaker,576,Wall Mounted Speaker,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-adapter,578,Dahua Adapter,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+h-7115a-c-ep25,580,H-7115A/C-EP25 Toner Cartridge,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+pentanik-dual-glass-android-32-inch-smart-tv,581,Pentanik Dual Glass Android 32-inch Smart TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+moving-tv-wall-mount,582,Moving TV Wall Mount,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-10-m,583,HDMI Cable 10 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-1-5-m,584,HDMI Cable 1.5 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-led-monitor-22-inch,585,Dahua LED Monitor 22-inch,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+apollo-650-va-ups,586,Apollo 650 VA UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+apollo-1200-va-ups,588,Apollo 1200 VA UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+12v-3a-dc-power-adapter,589,12V 3A DC Power Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-3e0109p-e-m,596,Hikvision DS-3E0109P-E/M 8-Port Fast Ethernet Unmanaged PoE Switch,d:no_photo,,https://www.hikvision.com/ph/products/transmission/Network-Switches/Value-Series/ds-3e0109p-e-m,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hdmi-cable-30-m,597,HDMI Cable 30 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+zkteco-f18,602,ZKTeco F18 Fingerprint Access Control & Time Attendance Terminal,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-3mp-wireless-ptz-bulb-camera,603,Imou 3MP Wireless PTZ Bulb Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-300mbps-wi-fi-router,604,Imou 300Mbps Wi-Fi Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-ac1200-dual-brand-wi-fi-smart-router,605,Imou AC1200 Dual-Brand Wi-Fi Smart Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-lmb-280l,607,ZKTeco LMB-280L L Bracket for 280 kg Magnetic Lock,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-k60,611,ZKTeco K60 Fingerprint Time Attendance and Access Control Terminal,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dell-mouse,613,Dell Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+16-port-gigabit-ethernet-switch,628,16 Port Gigabit Ethernet Switch,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dbc-onu,629,DBC ONU,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-ipc-hfw1230s-s5,631,Dahua DH-IPC-HFW1230S-S5 2MP IR Bullet IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-pfs4226-24et-240,632,Dahua DH-PFS4226-24ET-240 24-Port PoE Managed Switch,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+onv-h1108pls,633,ONV-H1108PLS 10-Port Fast Ethernet PoE Switch with 8 PoE Ports,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+onv-h1064pl,634,ONV-H1064PL 6-Port Fast Ethernet PoE Switch with 4 PoE Ports,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+toshiba-hard-disk-2-tb,636,Toshiba Hard Disk 2 TB,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+logitech-m185,637,Logitech M185 Wireless Mouse,d:no_photo,,https://www.logitech.com/en-us/shop/p/m185-wireless-mouse,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+tx9-pro-6k-ultra-hd-tv-box,638,TX9 Pro 6K Ultra HD TV Box,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dbc-epon-onu,639,DBC EPON ONU,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+jovision-16ch-1080n-5-in-1-xvr,641,Jovision 16CH 1080N 5-IN-1 XVR,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hellotel-ts-250,642,Hellotel TS-250,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-kx-ts880mx-2,643,Panasonic KX-TS880MX Corded Telephone with Caller ID and Speakerphone,d:no_photo,,https://www.panasonic.com/africa/consumer/telephones/telephone/corded/kx-ts880.specs.html,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ike-16-port-pabx-machine,644,IKE 16 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+telephone-line-cord,646,Telephone Line Cord,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+toshiba-4-tb-hdd,649,Toshiba 4 TB HDD,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rj45-connector-szadp,650,RJ45 Connector SZADP,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+24-port-fast-ethernet-unmanaged-poe-switch,652,24 Port Fast Ethernet Unmanaged PoE Switch,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+western-digital-6-tb-hard-disk-2,653,Western Digital 6 TB Hard Disk,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-3e0326p-e-m,655,Hikvision DS-3E0326P-E/M 24-Port Fast Ethernet Unmanaged PoE Switch,d:no_photo,,https://www.hikvision.com/ph/products/transmission/Network-Switches/Value-Series/ds-3e0326p-e-m,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-3e0318p-e-m,656,Hikvision DS-3E0318P-E/M 16-Port Fast Ethernet Unmanaged PoE Switch,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+d-link-ac1200-mu-mimo-wi-fi-gigabit-router,663,D-Link AC1200 MU-MIMO Wi-Fi Gigabit Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dintek-24-port-patch-panel-with-cat-6-module,667,Dintek 24-Port Patch Panel with Cat 6 Module,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+1-inch-pvc-conduit-pipe,669,1-inch PVC Conduit Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-pvc-pipe,670,3/4 inch PVC Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-25-inch-flexible-conduit-pipe,671,1.25-inch Flexible Conduit Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-flexible-pipe,672,3/4 inch Flexible Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-inch-plastic-channel,673,1-inch Plastic Channel,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-5-inch-plastic-channel,674,1.5-inch Plastic Channel,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+2-inch-plastic-channel,675,2-inch Plastic Channel,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dintek-face-plate,679,Dintek Face Plate,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dintek-cat-6-module,680,Dintek Cat 6 Module,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+micro-net-cat-6-rj45-connector,681,Micro Net Cat 6 RJ45 Connector,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+onv-h3024,682,ONV H3024 24 Port Full Giga Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+adp-out-door-cat-6-cable,685,ADP Out Door Cat 6 Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+plastic-mk-box,687,Plastic MK Box,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+zkteco-k40,688,ZKTeco K40 Fingerprint Time Attendance & Access Control Terminal,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-bio-software-with-license,689,ZKTeco Bio Software with License,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-cat-6-cable,690,Uniview Cat 6 Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-kvm-extender-over-cat-6-120-m,694,HDMI KVM Extender over Cat 6 (120 m),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+adp-cat-5-cable,695,ADP Cat 5 Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+adp-cat-6-cable-grey,696,ADP Cat 6 Cable Grey,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-f22,698,ZKTeco F22 Wi-Fi Fingerprint Access Control & Time Attendance Terminal,d:no_photo,,https://www.zkteco.com/en/FSeries/F22,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+dahua-dh-pfs3005-4et-36,703,Dahua DH-PFS3005-4ET-36 5-Port Fast Ethernet Switch with 4 PoE Ports,d:no_photo,,https://www.dahuasecurity.com/products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS3005-4ET-36,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-pfs3009-8et-65,704,Dahua DH-PFS3009-8ET-65 9-Port Fast Ethernet Switch with 8 PoE Ports,d:no_photo,,https://www.dahuasecurity.com/in/products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS3009-8ET-65,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+5-volt-adapter,706,5 Volt Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+big-size-housing,709,Big Size Housing,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-ssd-256-gb,714,Dahua SSD 256 GB,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+60-amplifier,715,60 Amplifier,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+mapesen-xvr-hlm8108s-s1,721,Mapesen 8 Channel XVR-HLM8108S-S1,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+9u-server-rack-600-600-500-mm,722,9U Server Rack (600 x 600 x 500 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+zkteco-g3-finger-and-rfid-exit-reader,723,ZKTeco G3 Finger & RFID Exit Reader,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-ssd-128-gb-nvme,728,Dahua SSD 128 GB NVMe,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+jovision-jvs-n913-yws-pe,731,Jovision JVS-N913-YWS-PE IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-cable-15-m,732,HDMI Cable 15 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-to-vga-converter,733,HDMI to VGA Converter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+vga-to-hdmi-converter,734,VGA to HDMI Converter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+optical-gaming-mouse,735,Optical Gaming Mouse,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+ac-dc-box-adapter,740,AC/DC Box Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+jovision-128-gb-memory-card,741,Jovision 128 GB Memory Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+usb-lan-card,742,USB LAN Card,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+logitech-wireless-mouse,743,Logitech Wireless Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-hdmi-cable-1-5-m,744,TP-Link HDMI Cable 1.5 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-cable-cat-6-gray-network-cable-3-m,747,D-Link Cable Cat 6 Gray Network Cable 3 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-cable-cat-6-gray-network-cable-5-m,748,D-Link Cable Cat 6 Gray Network Cable 5 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+vga-cable-1-5-m,749,VGA Cable 1.5 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+a4tech-keyboard,750,A4Tech Keyboard,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-connector-crystal-head,751,TP-Link Connector Crystal Head,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-hdmi-cable-5-m,752,TP-Link HDMI Cable 5 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tp-link-hdmi-cable-3-m,753,TP-Link HDMI Cable 3 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+vga-cable-1-8-m,755,VGA Cable 1.8 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-m-utp-cat-6-patch-cable,758,1 m UTP Cat 6 Patch Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-m-utp-cat-6-patch-cable,759,3 m UTP Cat 6 Patch Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+utp-cat-6-patch-cable-5-m,760,UTP Cat 6 Patch Cable 5 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-kva-ups-power-cable-1-8-m,761,3 kVA UPS Power Cable 1.8 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-2cd1327g0-l-2,762,Hikvision DS-2CD1327G0-L 2MP Full-Color Turret IP Camera,d:no_photo,,https://www.hikvision.com/tr/products/IP-Products/Network-Cameras/Value-Series/ds-2cd1327g0-l,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+toshiba-10-tb-hard-drive,763,Toshiba 10 TB Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-mc-100-10mbps-network-switch,767,D-Link Mc 100/10MBPS Network Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ethernet-patch-cord-5-m,768,Ethernet Patch Cord 5 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+d-link-faceplate-dual-port-network-switch,769,D-Link Faceplate Dual Port Network Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-modular-network-switch,770,D-Link Modular Network Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-connector-1000-pcs,771,TP-Link Connector 1000 Pcs,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ayzo-10w-cullum-speaker,772,Ayzo 10W Cullum Speaker,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-ipc-hfw2431sp-s-s2,773,Dahua DH-IPC-HFW2431SP-S-S2 4MP IR Bullet IP Camera,d:no_photo,,https://www.dahuasecurity.com/products/Discontinued-Products/Network-Cameras/IPC-HFW2431S-S-S2=S2,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+wired-barcode-scanner-m10,774,Wired Barcode Scanner (M10),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+lexar-high-endurance-64-gb-microsdxc-uhs-i-memory-card,776,Lexar High-Endurance 64 GB microSDXC UHS-I Memory Card,d:no_photo,,https://www.lexar.com/global/products/Lexar-High-Endurance-microSDHC-microSDXC-UHS-I-Card/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ezviz-cs-h3c-r100-1k2wf,779,EZVIZ H3c 1080p 2MP Outdoor Wi-Fi Smart Home Camera,d:no_photo,,https://www.ezviz.com/product/h3c/42661,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ezviz-cs-h6-r100-1j5wf,780,EZVIZ H6 Indoor Wi-Fi Pan & Tilt Camera,d:no_photo,,https://www.ezviz.com/eu/product/h6/297543,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+lexar-high-endurance-128-gb-microsdxc-uhs-i-memory-card,781,Lexar High-Endurance 128 GB microSDXC UHS-I Memory Card,d:no_photo,,https://www.lexar.com/global/products/Lexar-High-Endurance-microSDHC-microSDXC-UHS-I-Card/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+hp-3ym77aa,785,HP 682 Black Original Ink Advantage Cartridge (3YM77AA),d:no_photo,,https://www.hp.com/bd-en/products/ink-toner/product-details/29734723,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+hp-3ym76aa,786,HP 682 Tri-color Original Ink Advantage Cartridge (3YM76AA),d:no_photo,,https://www.hp.com/bd-en/products/ink-toner/product-details/29734719,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+hikvision-hs-ssd-e100-256g,790,Hikvision E100 256 GB 2.5-inch SATA SSD,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+ike-8-port-pabx-machine,792,IKE 8 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+canon-canoscan-lide-300-a4-flatbed-scanner,794,Canon CanoScan LiDE 300 A4 Flatbed Scanner,d:no_photo,,https://www.canon.co.uk/scanners/canoscan-lide-300/specifications/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+usb-hub-port,795,USB Hub Port,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tp-link-archer-c6,796,TP-Link Archer C6 AC1200 MU-MIMO Gigabit Wi-Fi Router,d:no_photo,,https://www.tp-link.com/en/home-networking/wifi-router/archer-c6/,high,brand_known,fixed 13 Dec
+dahua-dh-ipc1230s1-a-s5,797,Dahua DH-IPC1230S1-A-S5 IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-xvr1b16-i-2,798,Dahua DH-XVR1B16-I 16-Channel Penta-brid 1080N/720p Compact XVR,d:no_photo,,https://www.dahuasecurity.com/ceen/products/All-Products/HDCVI-Recorders/Cooper-Series/H.265-720P-Series/XVR1B16-I,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+western-digital-1-tb-hard-disk,799,Western Digital 1 TB Hard Disk,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+fiber-optic-media-converter-a-and-b-pair,800,Fiber Optic Media Converter A&B Pair,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+d-tech-usb-hub-3-0,801,D-Tech USB Hub 3.0,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-tech-gigabit-lan-card,802,D-Tech Gigabit LAN Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+jovision-box-adapter,804,Jovision Box Adapter,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+jovision-64-gb-memory,805,Jovision 64 GB Memory,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dhi-nvr5416-4ks2,808,Dahua DHI-NVR5416-4KS2 16-Channel 4K Pro NVR (4 HDD),d:no_photo,,https://www.dahuasecurity.com/products/discontinued-products/network-recorders/nvr5416/5432/5464-4ks2,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+seagate-skyhawk-4-tb-surveillance-hard-drive,809,Seagate Skyhawk 4 TB Surveillance Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+usb-extension-cable-10-m,810,USB Extension Cable 10 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+toten-6-u-server-rack,811,Toten 6 U Server Rack,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-uac-t114-af28g-w,813,Uniview UAC-T114-AF28G-W HD Analog Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-elink-el204h,814,E-Link EL204H 4-Port PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+elink-el208ps,815,8-Port PoE Switch Up Link Giga,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+samsung-ls22c310eawxxl,816,Samsung S22C310EAW 22-inch Full HD IPS Monitor,d:no_photo,,https://www.samsung.com/bd/support/model/LS22C310EAWXXL/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+tp-link-archer-c20,821,TP-Link Archer C20 AC750 Dual-Band Wi-Fi Router,d:no_photo,,https://www.tp-link.com/en/home-networking/wifi-router/archer-c20/,high,brand_known,fixed 13 Dec
+uniview-ipc3614lb-sf28-a,825,Uniview IPC3614LB-SF28-A 4MP IR Eyeball IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc2122le-adf28kmc-wl,829,Uniview IPC2122LE-ADF28KMC-WL 2MP ColorHunter Mini Bullet IP Camera,d:no_photo,,https://global.uniview.com/Products/Cameras/Easy/IPC2122LE-ADF28(40)KMC-WL/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+lenovo-keyboard-laptop-320-13-laptop,832,Lenovo Keyboard (Laptop) 320-13 Laptop,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+lenovo-l16l2pb1,833,Laptop Battery L16L2PB1 for Lenovo IdeaPad 320-15ISK,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dhi-nvr4216-4ks3,836,Dahua DHI-NVR4216-4KS3 16-Channel 1U 2-HDD Lite NVR,d:no_photo,,https://www.dahuasecurity.com/products/network-products/network-recorders/lite-series/nvr4-series/nvr4216-4ks3,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+d-link-gigabit-fiber-media-converter-s-a-s-b,838,D-Link Gigabit Fiber Media Converter S/A-S/B,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+usb-3-0-to-2-5-inch-external-enclosure,839,USB 3.0 to 2.5-inch External Enclosure,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+b-link-utp-cat-6-outdoor-cable,840,B-Link UTP Cat 6 Outdoor Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-archer-ax12,842,TP-Link Archer AX12 AX1500 Wi-Fi 6 Router,d:no_photo,,https://www.tp-link.com/en/home-networking/wifi-router/archer-ax12/,high,brand_known,fixed 13 Dec
+hikvision-ds-2cd1347g2-liu,845,Hikvision DS-2CD1347G2-LIU 4MP ColorVu MD 2.0 Fixed Turret Network Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+pcv-v17cw,846,PCV V17CW 17-inch LED Wide Monitor (Black),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-k90,847,ZKTeco K90 Fingerprint Time Attendance & Access Control Terminal,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hellotel-ts-500-plus,848,Hellotel TS-500 Plus,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc3612lb-af28k-wlc,850,Uniview 2MP Audio Full Color Dome Network Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-2mp-audio-full-color-bullet-network-camera,851,Uniview 2MP Audio Full Color Bullet Network Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+prospect-85a-black-china-toner-cartridge,855,Prospect 85A Black China Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+prospect-80a-black-china-toner-cartridge,856,Prospect 80A Black China Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+trust-26a-black-china-toner-cartridge,858,Trust 26A Black China Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+laptop-adapter-with-power-cable,860,Laptop Adapter with Power Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-uac-b114-f40g,863,Uniview UAC-B114-F40G HD Analog Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-mc-gigabit-network-switch,865,D-Link Mc Gigabit Network Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2cd3t47g2e-luf,866,Hikvision DS-2CD3T47G2E-LUF 4MP ColorVu Bullet IP Camera,d:no_photo,,https://www.hikvision.com/hk/products/IP-Products/Network-Cameras/Ultra-Series-SmartIP-/ds-2cd3t47g2e-luf/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+usha-martin-4-core-single-mode-fiber-optic-cable,867,Usha Martin 4 Core Single-Mode Fiber Optic Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hp-m22f,868,HP M22f 21.5-inch Full HD IPS Monitor,d:no_photo,,https://www.hp.com/bd-en/products/monitors/product-details/2100644771,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+d-link-1-m-cat-6-patch-cord,870,D-Link 1 m Cat 6 Patch Cord,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+oraimo-headphone,871,Oraimo Headphone,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+gigasonic-17-inch-monitor,873,Gigasonic 17-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-24-inch-monitor,876,Uniview 24-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pentanik-43-inch-dg-android-tv,877,Pentanik 43-inch Dg Android TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+gigasonic-20-inch-monitor,882,Gigasonic 20-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+gigasonic-rgs-121d,883,Gigasonic Keyboard,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+toshiba-500-gb-hard-drive,884,Toshiba 500 GB Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc3614lr3-pf28-d,886,Uniview IPC3614LR3-PF28-D 4MP Fixed Dome Network Camera,d:no_photo,,https://global.uniview.com/us/res/202007/09/20200709_1776947_UNV IPC3614LR3-PF28(40)-D 4MP Fixed Dome Network Camera V1.9_804405_168459_0.pdf,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+12u-server-network-rack-530-600-400-mm,888,12U Server/Network Rack (530×600×400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-7108hghi-k1-2,889,Hikvision DS-7108HGHI-K1 8-Channel 1080p Lite Turbo HD DVR,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+net-link-cat-6-out-door-cable,891,Net-Link Cat 6 Out Door Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ls-rt811,892,LS-RT811 10-Port PoE Switch with 8 PoE Ports and 2 Uplinks,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+k-star-1000va-ups,897,K-Star 1000VA UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+cudy-4g-n300-router,899,Cudy 4G N300 Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tenda-f6,900,Tenda F6 N300 Wi-Fi Router with 4 Antennas,d:no_photo,,https://static.tenda.com.cn/tdeweb/download/F6V4.0/F6V4.0_Datasheet.pdf,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ike-24-port-pabx-machine,901,IKE 24 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-ts-7730,903,Panasonic Master Phone TS-7730,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+jovision-256-gb-memory,906,Jovision 256 GB Memory,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-extender-60-m-with-kvm-over-cat-6,908,HDMI Extender 60 m with KVM (over Cat 6),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+innovtech-led-monitor-18-5-inch,910,Innovtech LED Monitor 18.5-inch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+k-star-1200-va-ups,911,K-Star 1200 VA UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+long-18ah-sla-battary,913,Long 18Ah SLA Battery,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+long-wps7-12,914,Long WPS7-12 12V 7Ah Sealed Lead-Acid Battery,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+12v-2a-waterproof-ac-dc-power-adapter-box-for-cctv-camera,917,12V 2A Waterproof AC/DC Power Adapter Box for CCTV Camera,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+trust-mlt-d101l,922,Trust Print MLT-D101L Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+toten-gs-6622-7801,928,Toten 22U 600 × 600 mm Server Rack Cabinet,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2cd3t47g2e-luf-2,932,Hikvision DS-2CD3T47G2E-LUF 4MP ColorVu Bullet IP Camera with Mic,d:no_photo,,https://www.hikvision.com/hk/products/IP-Products/Network-Cameras/Ultra-Series-SmartIP-/ds-2cd3t47g2e-luf/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+pc-power-mini-ups,936,PC Power Mini UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-tech-5-m-vgz-cable,937,D-Tech 5 m VGA Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-video-balun,939,Hikvision Video Balun,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+tp-link-archer-c80,940,TP-Link Archer C80 AC1900 MU-MIMO Wi-Fi Router,d:no_photo,,https://www.tp-link.com/en/home-networking/wifi-router/archer-c80/,high,brand_known,fixed 13 Dec
+toten-32u-600-x-600-x-1600-mm-server-rack,941,Toten 32U 600 X 600 X 1600 Mm Server Rack,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dvr-power-cable,944,DVR Power Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tp-link-usb-2-0-printer-cable-1-5-m,949,TP-Link USB 2.0 Printer Cable 1.5 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+desktop-power-cable-3-pin,950,Desktop Power Cable 3 Pin,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-ipc2122lb-asf40-ezg,951,Uniview IPC2122LB-ASF40-EZG IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc3612lb-asf28-ezg,952,Uniview IPC3612LB-ASF28-EZG IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+excelltel-48-port-pabx-machine,953,Excelltel 48 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tiandy-tc-r3104,955,Tiandy TC-R3104 4-Channel NVR,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+6u-server-rack,957,6U Server Rack,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-2ce16d0t-exipf,958,Hikvision DS-2CE16D0T-EXIPF 2MP IR Turbo HD Mini Bullet Camera,d:no_photo,,https://www.hikvision.com/my/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16d0t-exipf/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-2ce76d0t-exipf,959,Hikvision DS-2CE76D0T-EXIPF 2MP IR Turbo HD Turret Camera,d:no_photo,,https://www.hikvision.com/ph/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76d0t-exipf/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-7108ni-q1-m,960,Hikvision DS-7108NI-Q1/M 8-Channel Mini 1U NVR,d:no_photo,,https://www.hikvision.com/sg/products/IP-Products/Network-Video-Recorders/Value-Series/ds-7108ni-q1-m/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hdmi-cable-1-5-black,966,HDMI Cable 1.5 m Black,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-3-m-black,967,HDMI Cable 3 m Black,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-5-m-black,968,HDMI Cable 5 m Black,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-1-5-m-red,969,HDMI Cable 1.5 m Red,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-3-m-red,970,HDMI Cable 3 m Red,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-5-m-red,971,HDMI Cable 5 m Red,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+vga-cable-3-m,972,VGA Cable 3 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+24-inch-tv,973,24-inch TV,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+zkteco-f22-2,975,ZKTeco F22 Fingerprint Access Control and Time Attendance Terminal,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+net-link-cat-6-cable-indoor-gray,976,Net-Link Cat 6 Cable Indoor Gray,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+passive-video-balun-8mp-black-pair,982,"Passive Video Balun 8MP (Black, pair)",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+net-link-cat-6-cable-indoor-black,984,Net-Link Cat 6 Cable Indoor Black,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-kx-t7786mx,986,Panasonic KX-T7786MX Telephone,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+6-pin-connector,988,6 Pin Connector,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+seagate-2-tb-surveillance-hard-drive,989,Seagate 2 TB Surveillance Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+true-trust-166a-black-laser-toner-cartridge,991,True Trust 166A Black Laser Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tenda-f3,992,Tenda F3 N300 Wi-Fi Router with 3 Antennas,d:no_photo,,https://www.tendacn.com/product/specification/F3,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+uniview-mw-lc22-p,993,Uniview MW-LC22-P 21.45-inch Full HD Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+bulb-dual-lanes,995,Bulb Dual Lanes,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+giga-link-rr-gb82a,999,Giga Link 8 Port PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-4-port-poe-switch,1001,Giga Link 4 Port PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-16-port-poe-switch,1002,Giga Link 16 Port PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+6-core-fiber-cable,1005,6 Core Fiber Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+panasonic-kx-ts101mx,1006,Panasonic KX-TS101MX Telephone,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pc-power-networking-cable-cat-6-gray-color,1015,PC Power Networking Cable Cat 6 Gray Color,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pc-power-networking-cable-cat-6-orange-color,1016,PC Power Networking Cable Cat 6 Orange Color,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tvt-ip-camera,1018,TVT IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-kx-t7705mx,1019,Panasonic KX-T7705MX Telephone,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-8-port-3008-unmanaged-ethernet-switch,1022,Dahua 8-Port 3008 Unmanaged Ethernet Switch,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+panasonic-tcs-101,1024,Panasonic TCS-101,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+huawei-sim-telephone-f316,1025,Huawei SIM Telephone F316,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2ce16k0t-lpfs,1026,Hikvision DS-2CE16K0T-LPFS 3K Smart Hybrid Light Turbo HD Mini Bullet Camera with Mic,d:no_photo,,https://www.hikvision.com/sg/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce16k0t-lpfs/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+giga-link-rr-gq82b,1030,Giga Link 8 Port PoE Giga Switch with Full Giga,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-link-rj45-connector,1032,D-Link RJ45 Connector,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+innovtech-led-monitor-22-inch,1036,Innovtech LED Monitor 22-inch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pentanik-24-inch-smart-android-monitor,1037,Pentanik 24-inch Smart Android Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-nsw2020-16t1gt1gc-poe-in,1038,Uniview NSW2020-16T1GT1GC-POE-IN 16-Port PoE Switch with 2 Gigabit Uplinks,d:no_photo,,https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2020-16T1GT1GC-POE-IN/,high,brand_known,fixed 13 Dec
+hikvision-ds-2cd1047g2-l,1039,Hikvision DS-2CD1047G2-L 4MP ColorVu Bullet IP Camera,d:no_photo,,https://www.hikvision.com/korean/products/IP-Products/Network-Cameras/value-series/ds-2cd1047g2-l-uf-,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+uniview-nsw2020-16t1gt1gc-poe-inm,1043,Uniview NSW2020-16T1GT1GC-POE-INM PoE Switch,d:no_photo,,https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW2020-16T1GT1GC-POE-IN/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+12-v-router-adapter,1044,12 V Router Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+9v-router-onu-adapter,1045,9V Router / ONU Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-2cd3t43g2-4is,1047,Hikvision DS-2CD3T43G2-4IS 4MP IR Bullet IP Camera,d:no_photo,,https://www.hikvision.com/europe/products/IP-Products/Network-Cameras/Ultra-Series-SmartIP-/ds-2cd3t43g2-2is-4is,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+uniview-nvr508-32,1049,Uniview NVR508-32 32-Channel 8-SATA Network Video Recorder,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pentanik-24dn18,1050,Pentanik 24-inch Basic TV 24DN18,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+sony-android-tv,1052,Sony Android TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+cs-5-6w,1053,5-inch 6W Ceiling Speaker (CS-5-6W),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+a-bt-4z-200w,1054,200W Mixer Amplifier (A-BT-4Z-200W),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+ayz-hm-101,1055,Unidirectional Handheld Dynamic Microphone (AYZ-HM-101),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+az-mic-102,1056,Capsule-Type Gooseneck Microphone (AZ-MIC-102),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hp-elitebook-850-g3,1057,HP EliteBook 850 G3 15.6-inch Business Laptop,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rongta-rp336-u,1058,Rongta RP336-U Thermal POS Receipt Printer (USB),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+f-and-d-f201x,1059,F&D 2.1 Multimedia Speaker F201X,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pc-power-box-adapter,1061,PC Power Box Adapter,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+apacer-2-5-inch-sata-ssd-128-gb,1065,Apacer 2.5-inch SATA SSD 128 GB,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+deli-6-point-power-strip,1069,Deli 6-Point Power Strip,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-nvr301-04s2,1070,Uniview NVR301-04S2 4-Channel NVR,d:no_photo,,https://www.uniview.com/vn/res/202104/20/20210420_1790620_UNV%20NVR301-S2%20Series-V1.02%20EN_859911_276412_0.pdf,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+huawei-sim-telephone-dual-sim,1073,Huawei SIM Telephone Dual SIM,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-8-0-software-license-for-5-device,1075,ZKTeco 8.0 Software License for 5 Device,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-8-0-software-license-for-10-device,1076,ZKTeco 8.0 Software License for 10 Device,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+12v-5a-dc-power-adapter,1077,12V 5A DC Power Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+giga-link-rr-gq1621a,1078,Giga Link 16 Port PoE Switch Full Giga,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-64-gb-memory-card,1083,Giga Link 64 GB Memory Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-128-gb-memory-card,1084,Giga Link 128 GB Memory Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+android-tv-stick-4k,1088,Android TV Stick 4K,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tx30-pro-android-tv-box-8k,1089,TX30 Pro Android TV Box 8K,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+mxq-pro-android-tv-box-8k,1090,MXQ Pro Android TV Box 8K,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+9x-pro-android-tv-box-6k,1091,9X Pro Android TV Box 6K,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+full-pc-setup-intel-core-i5-6th-gen,1092,"Full PC Setup, Intel Core i5 6th Gen",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+prospect-ml111s,1094,Prospect ML111S Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+power-supply-for-samsung-2070-printer,1095,Power Supply for Samsung 2070 Printer,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+usb-printer-cable,1097,USB Printer Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-20-m-3d-hdtv-1-4a,1098,"HDMI Cable 20 m (3D, HDTV, 1.4a)",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+brb-cat-6-full-copper-utp-cable,1099,BRB Cat 6 Full Copper UTP Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-splitter-4k-x-2k-1-to-2-port,1100,HDMI Splitter 4K x 2K 1 to 2 Port,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+rongta-rp400h-2,1101,Rongta RP400H 4-inch Thermal Transfer Barcode Label Printer,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+barcode-label-printer-ribbon,1102,Barcode Label Printer Ribbon,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+sticker-paper-roll-1-inch-to-1-5-inch,1103,Sticker Paper Roll 1-inch to 1.5-inch,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dhi-nvr2216-4ks2,1104,Dahua DHI-NVR2216-4KS2 16-Channel 1U 2HDD Lite 4K H.265 NVR,d:no_photo,,https://material.dahuasecurity.com/uploads/soft/20220518/DHI-NVR2216-4KS2_datasheet_20220518.pdf,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-xvr5232an-i3,1107,Dahua DH-XVR5232AN-I3 32-Channel Penta-brid WizSense XVR,d:no_photo,,https://www.dahuasecurity.com/in/products/All-Products/HDCVI-Recorders/5MP-Value1080p-Series/XVR5232AN-I3=V2,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-hdw1200tlmp-il-a,1110,Dahua DH-HAC-HDW1200TLMP-IL-A 2MP Smart Dual Light HDCVI Eyeball Camera,d:no_photo,,https://www.dahuasecurity.com/bd/products/HDCVI-Cameras/Lite-Series/1080P/Smart-Dual-Light/HAC-HDW1200TLM-IL-A=S6,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-hac-hdbw1200eap-a,1112,Dahua DH-HAC-HDBW1200EAP-A 2MP IR HDCVI Dome Camera,d:no_photo,,https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/1080-P/HAC-HDBW1200EA(-A)=S6,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-ipc-hfw1230v-a-14-b,1113,Dahua DH-IPC-HFW1230V-A-I4-B 2MP Bullet,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+pc-power-12v-8-5ah-ups-battery,1114,PC Power 12V 8.5Ah UPS Battery,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+gigasonic-19-inch-monitor,1116,Gigasonic 19-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pixel-rj45-connector,1117,Pixel RJ45 Connector,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-16-port-poe-switch-up-link-giga,1118,Giga Link 16 Port PoE Switch Up Link Giga,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-ipc-s41fp,1121,Imou Cruiser SE 4MP Outdoor Wi-Fi Pan & Tilt Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pentanik-ft32de1,1122,Pentanik FT32DE1 Smart 32-inch HD Smart LED TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-tech-10-m-hdmi-cable,1127,D-Tech 10 m HDMI Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rj45-console-cable,1129,RJ45 Console Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+ugreen-nw102-20164,1130,"Ugreen NW102 Cat 6 U/UTP Ethernet Patch Cable, 10 m (20164)",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+netis-st3108gc,1131,Netis ST3108GC 8-Port Gigabit Ethernet Switch,d:no_photo,,https://www.netis-systems.com/business/ST3108GC.html,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+pc-power-networking-cable-cat-6-out-door,1132,PC Power Networking Cable Cat 6 Out Door,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pc-power-networking-cable-cat-6-black,1134,PC Power Networking Cable Cat 6 Black,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-splitter-4k-2k-1-4-port,1136,HDMI Splitter 4K*2K 1*4 Port,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+samsung-essential-monitor,1137,Samsung Essential Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-16-port-poe-switches-poe-switch,1138,E-Link 16 Port PoE Switches PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-3e1510-ei-m,1144,Hikvision Smart Managed Switch DS-3E1510-EI/M,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+uniview-xvr301-08q3,1149,Uniview XVR301-08Q3 8-Channel Hybrid XVR (1 SATA),d:no_photo,,https://global.uniview.com/us/res/202311/20/20231120_1892109_UNV【Datasheet】XVR301-Q3 Series-V1.02 EN_961445_612240_0.pdf,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+22-inch-led-tv,1155,22-inch LED TV,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+mts-b545,1158,"Speed MTS-B545 Power Strip, 3 m, 2-Pin Round, 4-Port",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+mts-k145,1160,"Speed MTS-K145 Power Strip, 3 m, 2 Round Pin, 4-Port",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+e-link-8-port-poe-switches-poe-switch,1161,E-Link 8 Port PoE Switches PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-archer-c64,1162,TP-Link Archer C64 AC1200 Dual-Band Gigabit Wi-Fi Router,d:no_photo,,https://www.tp-link.com/bd/home-networking/wifi-router/archer-c64/,high,brand_known,fixed 13 Dec
+24-inch-smart-tv,1166,24-inch Smart TV,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+nexakey-em-280kg,1168,Nexakey EM-280KG Electromagnetic Lock,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+nexakey-nx-280u,1169,Nexakey NX-280U U-Bracket for 280 kg Magnetic Lock,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ezviz-h3c-2k-cs-h3c-r100-1k3wkfl,1172,EZVIZ H3c 2K 3MP Outdoor Wi-Fi Camera,d:no_photo,,https://www.ezviz.com/inter/product/h3c-2k/44668,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+rj6-cable-with-power,1179,RJ6 Cable with Power,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+video-bnc-connector,1180,Video BNC Connector,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+male-female-extension,1181,Male Female Extension,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+vga-to-hdmi-converter-2,1182,VGA to HDMI Converter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+smart-android-tv-55-inch,1183,Smart Android TV 55-inch,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+panasonic-ts-500sp,1184,Panasonic Display Set TS-500SP,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-ipc-hdw1239t1p-a-il,1185,Dahua DH-IPC-HDW1239T1P-A-IL 2MP Smart Dual Light Eyeball IP Camera,d:no_photo,,https://www.dahuasecurity.com/bd/products/All-Products/Dedicated-Products/Project-Exclusive/Network-Cameras/DH-IPC-HDW1239T1P-A-IL,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-1ln6uu-cca,1187,"Hikvision DS-1LN6UU/CCA Cat 6 U/UTP Network Cable (CCA, 305 m)",d:no_photo,,https://www.hikvision.com/my/products/display-and-control/cables/network-cables/ds-1ln6uu-cca,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+298-crimper,1188,298 Crimper,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+giga-link-8-port-poe-giga-switch,1190,Giga Link 8 Port PoE Giga Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+nexakey-12v-5a-dvr-adaptor,1193,Nexakey 12V 5A DVR Adaptor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+logitech-m175,1194,Logitech M175 Wireless Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-7732nxi-k4-d,1196,Hikvision DS-7732NXI-K4(D) 32-Channel 1.5U AcuSense 4K NVR,d:no_photo,,https://www.hikvision.com/en/products/IP-Products/Network-Video-Recorders/Pro-Series/ds-7732nxi-k4-d-/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+32u-server-rack,1197,32U Server Rack,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+d-link-cable-tester,1198,D-Link Cable Tester,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ike-48-line-pabx-and-intercom-system,1199,IKE 48 Line PABX & Intercom System,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+onv-h3108ps,1200,ONV ONV-H3108PS 8-Port Gigabit PoE Switch with 2 Gigabit Uplinks,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdd-2-5-inch-sata-casing,1201,HDD 2.5-inch SATA Casing,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+patriot-1-tb-nvme-ssd,1202,Patriot 1 TB NVMe SSD,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+m-2-ssd-to-usb-3-1-case,1203,M.2 SSD to USB 3.1 Case,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+e-link-full-giga-8poe-2uplink-networking-poe-switch,1204,E-Link Full Giga 8POE+2UPLINK Networking PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+logitech-b175,1208,Logitech B175 Wireless Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-ranger-2-5mp-ipc-k2ep,1209,Imou Ranger 2 3K (5MP) Indoor Wi-Fi Pan & Tilt Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rack-tray-600-mm-x-600-mm,1211,Rack Tray 600 mm x 600 mm,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+14-76-ft-cable,1213,14/76 ft Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+logitech-group,1215,Logitech GROUP Video Conferencing System,d:no_photo,,https://www.logitech.com/en-za/products/video-conferencing/conference-cameras/group-conferencecam.html,high,brand_known,fixed 13 Dec
+d-tech-15-m-hdmi-cable,1217,D-Tech 15 m HDMI Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+adata-ddr-3-4-gb-ram,1219,Adata DDR-3 4 GB RAM,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+nexakey-nx-k2rr,1221,Nexakey K2RR No-Touch Exit Button with Remote,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+adata-ddr-3-8-gb-ram,1224,Adata DDR-3 8 GB RAM,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-full-giga-16poe-2uplink-networking-poe-switch,1226,E-Link Full Giga 16POE+2UPLINK Networking PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-24-port-poe-switch,1228,E-Link 24 Port PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ezviz-8-ch-wireless-nvr,1230,EZVIZ 8 CH Wireless NVR,d:no_photo,,https://support.ezviz.com/faq/article/Backend-model-specification,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+zkteco-senseface-7a,1232,ZKTeco SenseFace 7A Face and Fingerprint Access Control Terminal,d:no_photo,,https://www.zkteco.com/en/SenseFaceSeries/SenseFace_7_Series,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+nvr-5864-power-supply,1233,NVR 5864 Power Supply,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-mw3222-xs,1235,Uniview MW3222-XS Borderless 22-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+htdz-ht-3388r,1236,HTDZ HT-3388R UHF Wireless Conference System Receiver (Main Unit),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+htdz-ht-3388c,1237,HTDZ HT-3388C UHF Wireless Conference Chairman Microphone Unit,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+htdz-ht-3388d,1238,HTDZ HT-3388D UHF Wireless Conference Delegate Microphone Unit,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+htdz-ht-3388b,1239,HTDZ HT-3388B Battery Charger for HT-3388 Wireless Conference Units,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+alimoto-128-ssd,1241,Alimoto 128 SSD,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-cable-10-m-2,1242,HDMI Cable 10 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-20-m,1243,HDMI Cable 20 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-15-m-2,1244,HDMI Cable 15 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+zkteco-mb20,1247,ZKTeco MB20 Face and Fingerprint Time Attendance Terminal,d:no_photo,,https://zkteco.com.eg/en/shop/mb20/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+meari-s1,1249,Meari S1 3MP Indoor Pan/Tilt Portable Wi-Fi Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+meari-n1,1250,Meari N1 3MP Outdoor Smart Wi-Fi Camera with Built-in Battery,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+meari-n2,1251,Meari N2 3MP Outdoor Smart PTZ Wi-Fi Camera with Solar Panel,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+meari-v1-3mp-outdoor-4g-ptz-camera-with-battery-and-solar-panel,1252,Meari V1 3MP Outdoor 4G PTZ Camera with Battery & Solar Panel,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-pfs3005-5et-l,1255,Dahua DH-PFS3005-5ET-L 5-Port Fast Ethernet Desktop Switch,d:no_photo,,https://www.dahuasecurity.com/products/Transmission/Ethernet-Switches/Unmanaged-Desktop-Switch/PFS3005-5ET-L,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+nexakey-8-port-smart-poe-switch,1257,Nexakey 8 Port Smart PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+canon-hp-6030,1258,Printer Delivery Unit for Canon/HP 6030,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+6u-wall-mount-server-rack-530-300-400-mm,1259,6U Wall-Mount Server Rack (530 × 300 × 400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+6u-wall-mount-server-network-rack-530-300-400-mm,1260,6U Wall-Mount Server/Network Rack (530×300×400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+6u-server-rack-600-450-350-mm,1261,6U Server Rack (600 × 450 × 350 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-6u-600x450x350,1262,Server Rack 6U (600X450X350),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+6u-wall-mount-server-network-rack-600-600-350-mm,1263,6U Wall-Mount Server/Network Rack (600×600×350 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-6u-600-x-600-x-350,1264,Server Rack 6U (600 x 600 x 350),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+4u-wall-mount-server-network-rack-530-240-400-mm,1265,4U Wall-Mount Server/Network Rack (530×240×400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-4u-530-240-400-mm,1266,Server Rack 4U (530 x 240 x 400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-d6024f2-bp2,1267,Hikvision 24-inch Monitor DS-D6024F2-BP2,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+pentanik-32-inch-voice-control-android-tv,1268,Pentanik 32-inch Voice Control Android TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-nvr2208-8p-4ks3,1270,Dahua NVR2208-8P-4KS3 8-Channel 8-PoE Lite NVR,d:no_photo,,https://www.dahuasecurity.com/products/network-products/network-recorders/lite-series/nvr2-4ks3-series/nvr2208-8p-4ks3,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+ezviz-64-gb-sd-card,1271,EZVIZ 64 GB SD Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ezviz-128-gb-sd-card,1272,EZVIZ 128 GB SD Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-60-m-extender,1273,HDMI 60 m Extender,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+2-ft-cctv-camera-stand,1275,2 ft CCTV Camera Stand,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+pc-power-p64-64-gb-usb-3-2-gen1-type-c-dual-flash-drive,1279,PC Power P64 64 GB USB 3.2 GEN1 Type-C Dual Flash Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2ce10kf0t-lfs,1282,Hikvision DS-2CE10KF0T-LFS 3K ColorVu Smart Hybrid Light Mini Bullet Camera,d:no_photo,,https://www.hikvision.com/cz/products/Turbo-HD-Products/Turbo-HD-Cameras/ColorVu-Series/ds-2ce10kf0t-lfs/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+laptop-display-15-6-inch-led-40-pin-old,1284,Laptop Display 15.6-inch LED 40-Pin (Old),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+ezviz-cs-h6c-r105-1j5wf,1285,EZVIZ H6c Pro 3K Indoor Pan & Tilt Wi-Fi Camera,d:no_photo,,https://www.ezviz.com/inter/product/h6c-pro-3k/58943,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ezviz-cs-cb2-r100-2d2wf,1286,EZVIZ CB2 1080p Wi-Fi Battery Camera,d:no_photo,,https://www.ezviz.com/my/product/cb2/64101,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ezviz-cs-cb3-1080p,1287,EZVIZ CB3 2MP Wire-Free Battery Camera,d:no_photo,,https://www.ezviz.com/my/product/CB3/47981,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ezviz-cs-cb3-aov,1288,EZVIZ CB3 3MP Wire-Free Battery Camera,d:no_photo,,https://www.ezviz.com/inter/product/cb3aov-version/62035,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+ezviz-cs-h7c-r100-8g44wf,1289,EZVIZ H7c Dual 2K+ Dual-Lens Indoor Pan & Tilt Wi-Fi Camera,d:no_photo,,https://www.ezviz.com/product/H7c-Dual-2K%E2%81%BA/53812,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+atlas-19-inch-monitor,1293,Atlas 19-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tp-link-archer-c50,1294,TP-Link Archer C50 AC1200 Dual Band Wi-Fi Router,d:no_photo,,https://www.tp-link.com/en/home-networking/wifi-router/archer-c50/,high,brand_known,fixed 13 Dec
+w-319,1297,Modular Crimping Tool W-319,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+sony-ecm-738-conference-gooseneck-condenser-microphone,1300,Sony ECM 738 Conference Gooseneck Condenser Microphone,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+trolley-speaker-with-microphone-rechargeable-bluetooth-12-inch,1301,"Trolley Speaker with Microphone, Rechargeable, Bluetooth, 12-inch",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+philips-221v8-89,1303,Philips 221V8 21.5-inch Full HD Monitor,d:no_photo,,https://www.philips.com.eg/c-p/221V8_89/lcd-monitor/support,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+d-tech-3-m-cable,1304,D-Tech 3 m Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+yt-dt200,1305,Tilting TV Wall Mount for 14–32-inch Screens (YT-DT200),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+nexakey-cat-6-cable-gray,1306,Nexakey Cat 6 Cable (Gray),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-ipc-hfw1439s1-a-il,1307,Dahua IPC-HFW1439S1-A-IL 4MP Smart Dual Light Bullet IP Camera,d:no_photo,,https://www.dahuasecurity.com/de/products/All-Products/Network-Cameras/Entry-Series/IPC-HFW1439S1-A-IL=S6,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+panasonic-kx-tda100d-2,1309,Panasonic KX-TDA100D Hybrid IP-PBX System (72-Line Configuration),d:no_photo,,https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_tda/specifications/index.html,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+panasonic-kx-tda100d-kx-tda100d48,1310,Panasonic KX-TDA100D Hybrid IP-PBX System (48-Line Configuration),d:no_photo,,https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_tda/specifications/index.html,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+panasonic-kx-ns300,1311,Panasonic KX-NS300 Smart Hybrid PBX (32-Line Configuration),d:no_photo,,https://docs.connect.panasonic.com/office/products/pbx/products/pbx/kx_ns300/specifications/index.html,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+panasonic-kx-tes824,1312,Panasonic KX-TES824 Advanced Hybrid PABX (24-Line Configuration),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-kx-tes824-2,1313,Panasonic KX-TES824 Advanced Hybrid PABX (16-Line Configuration),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-kx-tes824-3,1314,Panasonic KX-TES824 Advanced Hybrid PABX (8-Line Configuration),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+24-line-connector-amphenol,1315,24 Line Connector Amphenol,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+panasonic-kx-t7665,1316,Panasonic KX-T7665 Digital Proprietary Telephone (White),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+1-feet-camera-stand,1321,1 Feet Camera Stand,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+e-link-ac-dc-box-adapter,1323,E-Link AC DC Box Adapter,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+nexakey-box-adaptor,1324,Nexakey Box Adaptor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+gigasonic-19-5-inch-monitor,1325,Gigasonic 19.5-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-uho-s3e-m3,1326,Uniview Uniarch UHO-S3E-M3 3MP Wi-Fi Pan & Tilt Indoor Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-uac-b114-af40g-w,1329,"Uniview UAC-B114-AF40G-W 4MP HD Bullet Camera with Audio, Full-Color, 20 m IR",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-uac-b124-af40mg-w,1330,"Uniview UAC-B124-AF40MG-W 4MP HD Bullet Camera with Audio, 40 m IR",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-uac-d114-f28g,1331,"Uniview UAC-D114-F28G 4MP HD Dome Camera, 20 m IR",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-uac-t124-af28mg-w,1332,"Uniview UAC-T124-AF28MG-W 4MP HD Dome Camera with Audio, Full-Color, 40 m IR",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-cab-lc3100a-e-in-2,1335,"Uniview CAB-LC3100A-E-IN Cat 6 UTP Network Cable, 305 m (Orange)",d:no_photo,,https://global.uniview.com/Products/Transmission/Cables/Network_Cables/CAB-LC3100A-E-IN,high,brand_known,fixed 13 Dec
+ike-32-port-pabx-machine,1336,IKE 32 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ts-102,1337,Intercom Set TS-102,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+medium-camera-housing,1338,Medium Camera Housing,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+onv-rj45-connector,1339,ONV RJ45 Connector,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-4-port-poe-switches-poe-switch,1341,E-Link 4 Port PoE Switches PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ike-56-port-pabx-machine,1342,IKE 56 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+intercom-connector-rj45,1343,Intercom Connector RJ45,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+intercom-4-port-tnt-card,1344,Intercom 4 Port TNT Card,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-uac-t132-f28,1349,Uniview UAC-T132-F28 2MP IR HD Analog Turret Camera,d:no_photo,,https://global.uniview.com/Products/Analog_Cameras/Dolphin_Series/Dolphin_Series/UAC-T132-F28,high,brand_known,fixed 13 Dec
+dahua-dh-ipc-hfw3430s-ss,1355,Dahua DH-IPC-HFW3430S-SS 4MP WDR Bullet Network Camera (40 m IR),d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dbc-1ge-xpon-onu,1358,DBC 1GE FTTH XPON ONU (GPON/EPON Dual Mode),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-rr-gb1621a,1365,Giga Link Cloud-Managed PoE Switch RR-GB1621A,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+2-4-ghz-long-range-outdoor-wireless-bridge-cpe,1366,2.4 GHz Long-Range Outdoor Wireless Bridge CPE,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+gigasonic-20-5-inch-monitor,1367,Gigasonic 20.5-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+utp-cat-6-cable-per-metre,1371,UTP Cat 6 Cable (per metre),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+9u-wall-mount-server-network-rack-530-450-400-mm,1372,9U Wall-Mount Server/Network Rack (530 × 450 × 400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-9u-530-450-400-mm,1373,Server Rack 9U (530 × 450 × 400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+9u-wall-mount-server-network-rack-600-450-500-mm,1374,9U Wall-Mount Server/Network Rack (600x450x500 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+12u-server-rack-530-600-400-mm,1375,12U Server Rack (530 × 600 × 400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+logitech-m190,1378,Logitech M190 Full-Size Wireless Mouse,d:no_photo,,https://www.logitech.com/en-us/shop/p/m190-wireless-mouse,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+hikvision-ds-1ln6u-z-cca,1379,Hikvision DS-1LN6U-Z/CCA Cat 6 UTP 23AWG CCA Network Cable (305 m),d:no_photo,,https://www.hikvision.com/sa/products/premises-distribution-system/copper/copper-cables/ds-1ln6u-z-cca,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+xtech-cat-6-outdoor-cable-305-m-black,1380,Xtech Cat 6 Outdoor Cable 305 m (Black),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pixel-multiple-crimper,1382,Pixel Multiple Crimper,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+bdcom-s1500-24p2g2s,1385,BDCOM S1500-24P2G2S Unmanaged Full-Gigabit Multi-Service PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+htb-3100a-b-25km,1386,"HTB-3100A/B Fibre Media Converter Pair, 25 km",d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+d-link-1000-bwsc-20sb,1390,"D-Link 1000-BWSC-20SB 20 km Gigabit Media Converter, 1 Pair",d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-f35,1394,ZKTeco F35 Fingerprint Access Control and Time Attendance Terminal,d:no_photo,,https://zkteco.com/en/FSeries/F35,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+uniview-ipc3512le-adf28k-wp,1396,Uniview IPC3512LE-ADF28K-WP 2MP ColorHunter Dome IP Camera with Mic,d:no_photo,,https://global.uniview.com/id/Products/Cameras/Easy/IPC3512LE-ADF28(40)K-WP,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+brb-23-76-ft-cable,1398,BRB 23/76 Ft Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+extendable-cctv-camera-stand-with-tilt-2-4-ft,1399,Extendable CCTV Camera Stand with Tilt (2-4 ft),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+gigabyte-gaming-a16-gmh-laptop-intel-i7,1400,"Gigabyte Gaming A16 GMH Laptop, Intel i7",d:no_photo,,https://www.gigabyte.com/Laptop/GIGABYTE-GAMING-A16-GA6H/sp,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+hdmi-5-m-cable,1403,HDMI 5 m Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+panasonic-kx-dt543x,1404,Panasonic KX-DT543X Digital Proprietary Telephone,d:no_photo,,https://docs.connect.panasonic.com/office/products/pbx/products/terminals/kx_dt543/specifications/index.html,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+d-tech-10-m-hdmi-4k-2-0-fiber-cable,1405,D-Tech 10 m HDMI 4K 2.0 Fiber Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-rr-gq1622b,1406,Giga Link 16 Port PoE Switch Full Giga RR-GQ1622B,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc2314sb-adf40km-i0,1407,Uniview IPC2314SB-ADF40KM-I0 4MP IR Bullet IP Camera,d:no_photo,,https://global.uniview.com/us/Products/Network_Cameras/SmartSense/1.0/IPC2314SB-ADF40KM-I0,high,brand_known,fixed 13 Dec
+rj45-lan-joiner,1408,RJ45 LAN Joiner,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dh-ipc-hdw1439tl1-pv,1410,Dahua DH-IPC-HDW1439TL1-PV IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dhi-asa2212gl-d,1413,Dahua DHI-ASA2212GL-D Fingerprint & Card Time Attendance Terminal,d:no_photo,,https://www.dahuasecurity.com/products/All-Products/Access-Control--Time-Attendance/Time-Attendance/ASA2212GL-D,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-hac-hfw1249xp-a-pro,1415,Dahua HAC-HFW1249XP-A-PRO 2MP WizColor Full-Color HDCVI Bullet Camera with Dual Mic,d:no_photo,,https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/WizColor/HAC-HFW1249X-A-PRO,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-hac-hdw1249xp-a-pro,1416,Dahua HAC-HDW1249XP-A-PRO 2MP WizColor Full-Color HDCVI Eyeball Camera with Dual Mic,d:no_photo,,https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/WizColor/HAC-HDW1249X-A-PRO,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+a4tech-usb-extension-cable,1421,A4Tech USB Extension Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2ce70d0t-ptlts,1422,Hikvision DS-2CE70D0T-PTLTS 2MP Two-Way Audio Fixed Pan-Tilt Turbo HD Camera (2.8 mm),d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-2ce76k0t-lmfs,1423,Hikvision DS-2CE76K0T-LMFS 3K Smart Hybrid Light Audio Turret Camera,d:no_photo,,https://www.hikvision.com/ro/products/Turbo-HD-Products/Turbo-HD-Cameras/Value-Series/ds-2ce76k0t-lmfs/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-2cd1321-i,1424,Hikvision DS-2CD1321-I 2MP Fixed Turret IP Camera (4 mm),d:no_photo,,https://www.hikvision.com/id/products/IP-Products/Network-Cameras/value-series/ds-2cd1321-i,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+digital-x-650va-offline-ups,1425,Digital X 650VA Offline UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pixel-wireless-mouse,1428,Pixel Wireless Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-rr-gq2421b,1429,Giga Link 24 Port PoE Switch Full Giga RR-GQ2421B,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+42u-floor-standing-server-rack-600-600-2000-mm,1430,42U Floor-Standing Server Rack (600 × 600 × 2000 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+d-tech-3-m-usb-extension-cable,1431,D-Tech 3 m USB Extension Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hamko-1kv-ips-with-ups-mode-and-12-volt-200ah-battery,1432,Hamko 1KV IPS with UPS Mode &12 Volt 200Ah Battery,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+pentanik-65-inch-smart-android-4k-ultra-tv,1433,Pentanik 65-inch Smart Android 4K Ultra TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2cd1063g2-liu,1434,Hikvision DS-2CD1063G2-LIU 6MP Smart Hybrid Light Fixed Bullet Network Camera,d:no_photo,,https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1063g2-liu-f-/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dome-camera-stand,1435,Dome Camera Stand,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+china-link-cctv-power-adapter,1438,China-Link CCTV Power Adapter,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tiandy-tc-r3120,1440,Tiandy TC-R3120 20-Channel 1-HDD NVR,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tiandy-tc-r3120-2,1441,Tiandy TC-R3120 20-Channel 1-HDD NVR,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+650-va-voltage-stabilizer,1445,650 VA Voltage Stabilizer,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-ipc2314lb-af40-dl-a1,1446,Uniview IPC2314LB-AF40-DL-A1 IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+camera-junction-box-plastic-body,1447,Camera Junction Box Plastic Body,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-1-2-inch-hose-pipe,1450,1 1/2 inch Hose Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+brb-power-cable,1451,BRB Power Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+brb-power-cable-2,1452,BRB Power Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+brb-power-cable-3,1453,BRB Power Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+1-inch-hose-pipe,1454,1-inch Hose Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-2-inch-pvc-elbow,1455,1/2 inch PVC Elbow,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-2-inch-pvc-socket,1456,1/2 inch PVC Socket,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+1-2-inch-pvc-pipe,1457,1/2 inch PVC Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-pvc-pipe-2,1458,3/4 inch PVC Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-pvc-elbow,1459,3/4 inch PVC Elbow,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-pvc-tee,1460,3/4 inch PVC Tee,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-pvc-socket,1461,3/4 inch PVC Socket,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+3-4-inch-hose-pipe,1462,3/4 inch Hose Pipe,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+sandisk-128-gb-memory-card,1465,SanDisk 128 GB Memory Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+vga-cable-10-m,1466,VGA Cable 10 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hikvision-ds-2cd1167g2h-liu,1467,Hikvision DS-2CD1167G2H-LIU 6MP Smart Dual Light Dome IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-cat-6-u-utp-305-m-blue-network-cable,1469,"Hikvision Cat 6 U/UTP, 305 m, Blue Network Cable",d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-ups1200-q-t,1471,Hikvision DS-UPS1200-Q/T 1200 VA Backup UPS,d:no_photo,,https://www.hikvision.com/sa/products/premises-distribution-system/ups/back-up-type-ups/ds-ups1200-q-t,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+pentanik-75-inch-4k-frameless-voice-control-android-tv,1472,Pentanik 75-inch 4K Frameless Voice Control Android TV,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-rr-gq1621b,1473,Giga Link 16 Port PoE Switch Full Giga,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-rr-gb2421a,1476,Giga Link 24-Port PoE Switch with 2 Gigabit Uplink Ports RR-GB2421A,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-8-port-outdoor-poe-rr-fs82a-poe-switch,1477,Giga Link 8 Port Outdoor PoE RR-FS82A PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+usb-sound-adapter,1479,USB Sound Adapter,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+electrical-power-cable,1480,Electrical Power Cable,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+cudy-8-port-desktop-switch,1481,Cudy 8-Port Desktop Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ike-12-port-pabx-machine,1485,IKE 12 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+panasonic-ts62sx,1486,Panasonic TS62SX Display Set,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+db-box-plastic-body-800f-16-x-12-x-4-5,1487,DB Box Plastic Body 800F 16 x 12 x 4.5,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+camera-stand-10-inch,1488,Camera Stand 10-inch,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-nsw2010-16t2gc-poe-in,1491,Uniview NSW2010-16T2GC-POE-IN 16-Port PoE Switch with Gigabit Combo Uplinks,d:no_photo,,https://global.uniview.com/us/Products/Transmission/Switches/Access_Switches/NSW2010-16T2GC-POE-IN,high,brand_known,fixed 13 Dec
+dahua-dhi-nvr5432-ei,1494,Dahua DHI-NVR5432-EI 32-Channel 1.5U 4HDD WizSense NVR,d:no_photo,,https://www.dahuasecurity.com/th/products/All-Products/DE-2564/12.--(Network-Video-Recorder)--32-/NVR5432-EI,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+ezviz-cp1lite,1495,EZVIZ CP1 Lite 2MP Pan & Tilt Wi-Fi Dome IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc2312lb-af40-dl-a1,1503,Uniview IP IPC2312LB-AF40-DL-A1 IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+adp-cat-6-cable-orange,1504,ADP Cat 6 Cable Orange,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tenda-ac1200-mu-mimo-dual-band-gigabit-router,1505,Tenda AC1200 MU-MIMO Dual Band Gigabit Router,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+solitine-patch-cord-2-m,1506,Solitine Patch Cord 2 m,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+solitine-face-plate-d,1507,Solitine Face Plate (D),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+solitine-modular,1508,Solitine Modular,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+giga-link-xpon-single-port-onu,1509,Giga Link XPON Single Port ONU,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rapoo-wireless-mouse,1514,Rapoo Wireless Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2cd1t27g2h-liu,1519,Hikvision DS-2CD1T27G2H-LIU IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+hikvision-ds-2cd1327g2h-liu-ip-camera,1521,Hikvision DS-2CD1327G2H-LIU IP Camera,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+geesuu-mv238l2f,1523,Geesuu Cloudwing MV238L2F 23.8-inch FHD 100Hz VA Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+cctv-camera-stand-2-4-ft,1524,CCTV Camera Stand 2–4 ft,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-mw-lc24-c,1525,Uniview MW-LC24-C 24-inch 100Hz IPS Panel LED FHD Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-ipc3612lb-af28-dl-a1,1526,Uniview IPC3612LB-AF28-DL-A1 2MP Audio Full Color Dome Network Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+esonic-monitor-19-inch,1528,Esonic Monitor 19-inch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+alimoto-64-gb-micro-sd-card,1529,Alimoto 64 GB Micro SD Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+geesuu-cloudwing-195a-19-5-inch-hd-75hz-monitor,1530,Geesuu Cloudwing 195A 19.5-inch HD+ 75Hz Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hdmi-video-capture-4k-30hz,1532,HDMI Video Capture 4K 30Hz,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+giga-link-rr-gq411a,1533,Giga Link 8 Port PoE Giga Switch GQ411A,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-nvr-n118-8a0e,1535,Imou NVR-N118-8A0E 18-Channel NVR,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ipc-ps70fp-6mowed,1537,Imou Cruiser Dual Lens 6MP Full Colour PoE Outdoor PT Camera IPC-PS70FP-6MOWED,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+imou-ipc-ps3ep-5m0,1538,Imou PS3E IPC-PS3EP-5M0 5MP PoE Bullet Camera with Two-Way Talk,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-ipc-ps3ep-3m0,1539,Imou IPC-PS3EP-3M0 3MP Smart Dual Light Bullet IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rapoo-b20-silent-wireless-mouse,1548,Rapoo B20 Silent Wireless Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dhi-lm27-b221b,1549,Dahua DHI-LM27-B221B 27-inch FHD IPS Monitor,d:no_photo,,https://www.dahuasecurity.com/mena/products/All-Products/Display--Control/Monitors/Commercial-Series/LM27-B221B=V1,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+giga-link-gq42a,1550,Giga Link GQ42A 4 Port Full Giga PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+seagate-16-gb-hdd,1551,Seagate 16 TB Surveillance Hard Drive,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2cd1t47g3-liu,1552,Hikvision DS-2CD1T47G3-LIU 4MP ColorVu Smart Hybrid Light Turret IP Camera (4 mm),d:no_photo,,https://www.hikvision.com/en/products/IP-Products/Network-Cameras/value-series/ds-2cd1t47g3-liu-f--ls-l--rb-,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+tripod-5-feet,1555,Tripod 5 Feet,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+toshiba-1-tb-laptop-hdd,1558,Toshiba 1 TB Laptop HDD,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-u106-64-gb-usb-3-2-pen-drive,1559,Dahua U106 64 GB USB 3.2 Pen Drive,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+kingfast-f10-128-gb-sata-iii-6-gb-s-ssd,1562,KingFast F10 128 GB SATA III 6 Gb/s SSD,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dc-mini-ups,1568,DC Mini UPS,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+gaoxinqi-hcd399-52c,1569,Gaoxinqi HCD399-52C/ 126C Caller ID Telephone Set,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-hac-hfw1200rlp-il-t,1572,Dahua DH-HAC-HFW1200RLP-IL-T 2MP Two-Way Talk Smart Dual Light HDCVI Bullet Camera,d:no_photo,,https://www.dahuasecurity.com/products/HDCVI-Cameras/Lite-Series/1080P/Two-way-Talk/HAC-HFW1200RL-IL-T,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-s3006-4et-36,1576,Dahua DH-S3006-4ET-36 6-Port Fast Ethernet Switch with 4 PoE Ports,d:no_photo,,https://www.dahuasecurity.com/products/Transmission/PoE-Switches/Desktop-PoE-Switch/PFS3006-4ET-36,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+dahua-dh-s3006-4gt-36,1577,Dahua DH-S3006-4GT-36 6-Port Gigabit Switch with 4 PoE Ports,d:no_photo,,https://www.dahuasecurity.com/bd/products/Transmission/PoE-Switches/Desktop-PoE-Switch/S3006-4GT-36,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+safenet-cat-7-s-ftp-lszh-solid-cable-23awg,1584,Safenet Cat 7 S/FTP LSZH Solid Cable 23AWG,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+safenet-cat-6a-rj45-shielded-connector,1585,Safenet Cat 6A RJ45 Shielded Connector,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+alimoto-cl-128,1586,Alimoto CL-128 128 GB Micro SD Card,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ht-210c,1588,HT-210C RJ45 Crimping Tool,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+n568r,1589,Crimping Tool N568R,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+toolstc-ct68,1590,Crimping Tool TC-CT68,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+hdmi-cable-30-m-2,1591,HDMI Cable 30 m,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+dahua-dhi-nvr5832-ei2,1593,Dahua DHI-NVR5832-EI2 32-Channel WizSense NVR,d:no_photo,,(find official page),low,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+ugreen-rj45-connector,1596,Ugreen RJ45 Connector,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+deli-t703-4-port-power-strip,1599,Deli T703 4-Port Power Strip,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+multi-socket-with-mk-box,1605,Multi Socket with MK Box,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-12u-600-x-600,1606,Server Rack 12U (600 x 600),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+uniview-ipc322lb-asf28k-a,1610,Uniview IPC322LB-ASF28K-A 2MP IR Dome IP Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+hikvision-ds-2se4c425mwg-e-14,1611,Hikvision DS-2SE4C425MWG-E/14 TandemVu 4+4MP 25× ColorVu & IR AcuSense Speed Dome,d:no_photo,,https://www.hikvision.com/en/products/IP-Products/PTZ-Cameras/Pro-Series/ds-2se4c425mwg-e-14/,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+2u-server-rack-for-cctv,1613,2U Server Rack for CCTV,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-2u-430-x-330-x-100,1614,Server Rack 2U (430 x 330 x 100),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+server-rack-12u-600x450x650,1616,Server Rack 12U (600X450X650),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+power-pac-1200-va-ups,1618,Power Pac 1200 VA UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+cudy-4g-router-lte-n300,1619,Cudy 4G Router LTE N300,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ike-64-port-pabx-machine,1622,IKE 64 Port PABX Machine,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+netgear-gs308,1623,Netgear GS308 8-Port Gigabit Unmanaged Switch,d:no_photo,,https://www.netgear.com/au/business/wired/switches/unmanaged/gs308/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+atlas-22-inch-monitor,1625,Atlas 22-inch Monitor,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+4u-wall-mount-network-rack-530-400-mm,1627,4U Wall-Mount Network Rack (530 × 400 mm),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+e-link-el-416cgp,1629,E-Link 24 Port Cloud Managed Gigabit PoE Switch EL-416CGP,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+zkteco-f34-lite,1631,ZKTeco F34 Lite Fingerprint Access Control Terminal,d:no_photo,,https://www.zkteco.com/en/FSeries/F34_Lite,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+2kv-8mp-black-video-balun,1633,2KV 8MP Black Video Balun,d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+imou-ipc-s7xep-10m0wed,1637,Imou Cruiser Dual 2 10MP Dual-Lens Outdoor Wi-Fi Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rapoo-n200,1640,Rapoo N200 Wired USB Optical Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+trust-print-85a-toner-cartridge,1641,Trust Print 85A Toner Cartridge,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+cudy-5-port-desktop-switch,1643,Cudy 5-Port Desktop Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+toten-22u-floor-standing-server-rack-600-1000-mm,1644,Toten 22U Floor-Standing Server Rack (600 × 1000 mm),d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+rapoo-n100,1648,Rapoo N100 Wired Optical Mouse,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+xtech-performance-smart-mini-dc-ups,1651,Xtech Performance Smart Mini DC UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+d-tech-rj45-to-usb,1652,D-Tech RJ45-TO-USB,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+tenda-8-port-ethernet-switch,1654,Tenda 8 Port Ethernet Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-el-208cps,1655,E-Link Cloud Managed 8 Port Switch EL-208CPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-nsw3000-24t1gt1gc-poe-in,1658,Uniview NSW3000-24T1GT1GC-POE-IN 24-Port Cloud Managed PoE Switch,d:no_photo,,https://global.uniview.com/Products/Transmission/Switches/Access_Switches/NSW3000-24T1GT1GC-POE-IN/,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+uniview-nvr501-04b-iq,1659,Uniview NVR501-04B-IQ 4-Channel Prime Series NVR,d:no_photo,,https://www.uniview.com/us/Products/Network_Video_Recorders/Prime_Series/1HDD/NVR501-04B-IQ/,high,brand_known,fixed 13 Dec
+western-digital,1661,Western Digital,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+uniview-nvr302-09b-iq,1662,Uniview NVR302-09B-IQ 9-Channel 4K NVR,d:no_photo,,https://global.uniview.com/Products/Network_Video_Recorders/Easy_Series/2HDD/NVR302-09B-IQ,high,brand_known,fixed 13 Dec
+d-tech-30-m-usb-extension-cable,1663,D-Tech 30 m USB Extension Cable,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+200kvm,1665,HDMI KVM Extender (200KVM),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+tm04-metal,1668,Metal Exit Button (TM04.METAL),d:no_photo,,(find official page),low,no_brand,open: no official page located / fetch missed
+zkteco-lm2805,1669,ZKTeco LM2805 280 kg Electromagnetic Lock,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+ezviz-cs-x6-r100-2t16w8,1672,EZVIZ X6 16-Channel Wi-Fi NVR,d:no_photo,,https://www.ezviz.com/inter/product/x6_16-wifi/191131,high,brand_known,"open: fetch tried, no usable image (see photo-sources.csv)"
+dahua-ipc-pts2649c-3e3z-4gb20,1676,Dahua IPC-PTS2649C-3E3Z-4GB20 3+3MP WizColor 4G Solar Pan & Tilt Camera,d:no_photo,,https://www.dahuasecurity.com/products/wireless-products/4g-cameras/wire-free-cameras/ipc-pts2649c-3e3z-4gb20,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+meari-s7-dual-plus-2k-outdoor-dual-lens-smart-ptz-camera,1678,Meari S7 Dual Plus 2K Outdoor Dual Lens Smart PTZ Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+green-max-gm650va,1679,Green Max 650VA UPS,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-ipc-ps5e-5v0,1680,Imou PS5E IPC-PS5E-5V0 5MP Full-Color PoE Outdoor Smart Camera,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+dahua-dh-bp3ew-4g-2,1682,Dahua Apollo DH-BP3EW-4G 3MP 4G Solar Pan & Tilt Camera,d:no_photo,,https://www.dahuasecurity.com/products/wireless-products/4g-cameras/wire-free-cameras/apollo-bp3ew-4g,high,brand_known,not fixable: maker host forbids automated access (neverFetchHosts)
+e-link-el-7-poe-switch,1684,E-Link EL-/7+ PoE Switch,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+e-link-e-linkel-308,1685,E-Link EL-308 10 Port Gigabit Switch 120W,d:no_photo,,(find official page),low,brand_known,open: no official page located / fetch missed
+imou-ipc-s2xp-6m0wed,716,Imou Ranger Dual 6MP (3MP + 3MP) Dual-Lens Wi-Fi Pan & Tilt Indoor Camera,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-s2xp-6m0wed-1-a15bf3f4-900.jpg,https://www.imou.com/en/product/detail/ranger-dual,medium,lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-s7xp-6m0wed,717,Imou Cruiser Dual 6MP Dual-Lens Outdoor Wi-Fi PT Camera,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-s7xp-6m0wed-1-289a670f-900.jpg,https://www.imou.com/en/product/specs/cruiser-dual,medium,"900x310 banner, camera tiny",not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-a32ep-ipc-k2ep-3h-ranger-2-3mp,893,Imou Ranger 2 3MP 2K Indoor Wi-Fi Pan & Tilt Camera,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-a32ep-ipc-k2ep-3h-ranger-2-3mp-1-edbe64bb-900.jpg,https://www.imou.com/en/product/detail/ranger2-3mp,medium,lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-f32fp-bullet-2e-3mp,1034,Imou Bullet 2E 3MP Outdoor Wi-Fi Camera,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-f32fp-bullet-2e-3mp-1-e62703d3-900.jpg,https://www.imou.com/en/product/detail/bullet2e,medium,"lifestyle crop, camera tiny",not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-s21ftp,1035,Imou Cruiser 4G 2MP Outdoor PT Camera (IPC-S21FTP),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-s21ftp-1-eb676aa0-900.jpg,https://www.imou.com/en/product/specs/cruiser4g,medium,"900x310 banner, camera tiny",not fixable: imou.com pages only expose banners/lifestyle scenes
+hikvision-ds-7104hghi-eco-m1,1151,Hikvision DS-7104HGHI-ECO/M1 4-Channel Mini 1U DVR,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/hikvision-ds-7104hghi-eco-m1-1-f2c575a6-500.jpg,(find official page),medium,"top-down view of unit, no front",not fixable: maker host forbids automated access (neverFetchHosts)
+imou-ipc-s2ep-3r1s,1427,Imou Ranger 2 Pro 3MP Pan & Tilt Wi-Fi Camera (3.6 mm),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-s2ep-3r1s-1-771ad5da-900.jpg,https://www.imou.com/en/product/specs/ranger2-pro-3mp,medium,"900x310 banner, camera tiny",not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-nvr-n110-8a0e,1534,Imou N110 10-Channel 1-HDD Network Video Recorder,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-nvr-n110-8a0e-1-3d743c06-900.jpg,https://www.imou.com/en/product/detail/n110-n118,medium,"900x310 banner, recorder tiny",not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-ps3dp-5m0,1540,Imou PS3D 5MP Full-Color PoE Bullet Camera (IPC-PS3DP-5M0),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-ps3dp-5m0-1-012183ed-900.jpg,https://www.imou.com/en/product/detail/ps3d-5mp,medium,lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-ps3dp-3m0,1541,Imou PS3D 3MP PoE Bullet Camera (IPC-PS3DP-3M0),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-ps3dp-3m0-1-87925a67-900.jpg,https://www.imou.com/en/product/specs/ps3d-3mp,medium,"900x310 banner, camera tiny",not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-ps8e-5v0,1542,Imou PS8E 5MP Full-Color PoE Turret Camera with Two-Way Talk (IPC-PS8E-5V0),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-ps8e-5v0-1-d0b73eea-900.jpg,https://www.imou.com/en/product/detail/ps8e-5mp,medium,lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-ps8ep-3v0,1543,Imou PS8E 3MP Full-Color PoE Turret Camera with Two-Way Talk (IPC-PS8EP-3V0),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-ps8ep-3v0-1-d0b73eea-900.jpg,https://www.imou.com/en/product/detail/ps8e-3mp,medium,lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+imou-ipc-s7up-11m0wed,1546,Imou Cruiser Triple 11MP (5MP + 3MP + 3MP) Outdoor Wi-Fi PT Camera,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-s7up-11m0wed-1-d19f6e18-900.jpg,https://www.imou.com/en/product/detail/cruiser-triple,medium,night lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+dahua-dh-s3010-8et2et-60,1578,Dahua S3010-8ET2ET-60 10-Port Unmanaged Desktop Switch with 8 PoE Ports,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/dahua-dh-s3010-8et2et-60-1-d05b5c15-900.jpg,https://www.dahuasecurity.com/it/products/Transmission/PoE-Switches/Desktop-PoE-Switch/S3010-8ET2ET-60,medium,switch tiny in frame,not fixable: maker host forbids automated access (neverFetchHosts)
+imou-ipc-ta22cp,1602,Imou Ranger 2C 2MP Wi-Fi Pan & Tilt Indoor Camera (IPC-TA22CP),e:poor_framing_or_lifestyle,https://media.arvexit.com/products/imou-ipc-ta22cp-1-fa4abbfd-900.jpg,https://www.imou.com/en/product/detail/ranger2c,medium,lifestyle scene,not fixable: imou.com pages only expose banners/lifestyle scenes
+dahua-hero-h5as,1683,Dahua Hero H5AS 5MP Wi-Fi 6 Indoor Pan & Tilt Camera,e:poor_framing_or_lifestyle,https://media.arvexit.com/products/dahua-hero-h5as-1-be2d0d26-900.jpg,https://www.dahuasecurity.com/products/wireless-products/indoor-cameras/hero-series/hero-h5as=s2,medium,cropped / camera tiny in frame,not fixable: maker host forbids automated access (neverFetchHosts)
