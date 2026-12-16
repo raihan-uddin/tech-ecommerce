@@ -54,14 +54,21 @@ const norm = (v: string | null) => (v ?? "").trim().toLowerCase();
 
 /**
  * Spec rows for the table: every label any product has, in the order they first appear (the
- * first product's order, then new labels of the next ones), with each product's value.
+ * first product's order, then new labels of the next ones), with each product's value. Labels in
+ * `exclude` (any case) are left out: the table's own rows (Brand, Warranty…) and the model,
+ * which the product's name already shows, so no row appears twice (issue 193).
  */
-export function specTable(columns: readonly { label: string; value: string }[][]): CompareRow[] {
+export function specTable(
+  columns: readonly { label: string; value: string }[][],
+  exclude: readonly string[] = [],
+): CompareRow[] {
+  const skip = new Set(exclude.map((l) => l.trim().toLowerCase()));
   const labels: string[] = [];
   const byLabel = columns.map((rows) => {
     const map = new Map<string, string>();
     for (const { label, value } of rows) {
       const key = label.trim().toLowerCase();
+      if (skip.has(key)) continue;
       if (!map.has(key)) map.set(key, value);
       if (!labels.some((l) => l.toLowerCase() === key)) labels.push(label.trim());
     }
