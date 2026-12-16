@@ -1,0 +1,141 @@
+import type { BuildResult } from "@technova/clients/builder";
+import { describe, expect, it } from "vitest";
+import {
+  editState,
+  groupCartLines,
+  packageMeta,
+  picksOf,
+} from "../src/lib/builder/cart-package.ts";
+import { decodeState } from "../src/lib/builder/state.ts";
+import { toCartView, type CartLineView } from "../src/lib/cart-view.ts";
+
+// A builder package in the cart (issues 594, 203; P-09): its lines carry `metadata.package` and
+// are shown as one group, with the parts, the installation and the package total.
+
+const PKG = "pkg_0123456789abcdef";
+const meta = (role: string, id = PKG) => ({
+  package: {
+    id,
+    role,
+    label: { en: "CCTV package · Home · 4 cameras", bn: "সিসিটিভি প্যাকেজ · বাসা · 4টি ক্যামেরা" },
+    edit: "eyJhIjoxfQ",
+  },
+});
+
+describe("packageMeta", () => {
+  it("reads a package line's metadata", () => {
+    expect(packageMeta(meta("camera"))).toEqual({
+      id: PKG,
+      role: "camera",
+      label: { en: "CCTV package · Home · 4 cameras", bn: "সিসিটিভি প্যাকেজ · বাসা · 4টি ক্যামেরা" },
+      edit: "eyJhIjoxfQ",
+    });
+  });
+
+  it.each([
+    ["no metadata", null],
+    ["an ordinary line", { note: "x" }],
+    ["a malformed id", { package: { id: "pkg_<script>", role: "camera" } }],
+    ["no id", { package: { role: "camera" } }],
+  ])("%s is not a package", (_, m) => {
+    expect(packageMeta(m)).toBeNull();
+  });
+
+  it("an over-long label is dropped, never shown", () => {
+    const m = meta("camera");
+    m.package.label.en = "x".repeat(500);
+    expect(packageMeta(m)!.label.en).toBe("");
+  });
+});
+
+const line = (id: string, over: Partial<CartLineView> = {}): CartLineView => ({
+  id,
+  variantId: `var_${id}`,
+  productId: `prod_${id}`,
+  title: id,
+  unitPrice: 100,
+  quantity: 1,
+  total: 100,
+  ...over,
+});
+
+describe("groupCartLines", () => {
+  it("gathers a package's lines where its first line was; others stay single", () => {
+    const pkg = packageMeta(meta("camera"))!;
+    const items = [
+      line("single-1"),
+      line("cam", { pkg, quantity: 4, total: 5800 }),
+      line("single-2"),
+      line("xvr", { pkg: { ...pkg, role: "recorder" }, total: 4000 }),
+      line("install", { pkg: { ...pkg, role: "installation" }, variantId: "", total: 2000 }),
+    ];
+    const entries = groupCartLines(items);
+    expect(entries.map((e) => (e.kind === "line" ? e.line.id : e.id))).toEqual([
+      "single-1",
+      PKG,
+      "single-2",
+    ]);
+    const group = entries[1]!;
+    if (group.kind !== "package") throw new Error("not a package");
+    expect(group.lines.map((l) => l.id)).toEqual(["cam", "xvr"]);
+    expect(group.installation!.id).toBe("install");
+    // Units of the parts; the installation is not an item.
+    expect(group.count).toBe(5);
+    expect(group.total).toBe(5800 + 4000 + 2000);
+  });
+
+  it("two packages stay two groups", () => {
+    const a = packageMeta(meta("camera"))!;
+    const b = packageMeta(meta("camera", "pkg_fedcba9876543210"))!;
+    const entries = groupCartLines([line("a", { pkg: a }), line("b", { pkg: b })]);
+    expect(entries.filter((e) => e.kind === "package")).toHaveLength(2);
+  });
+});
+
+describe("cart view", () => {
+  it("a Medusa line with package metadata carries it", () => {
+    const view = toCartView({
+      id: "cart_1",
+      items: [
+        {
+          id: "li_1",
+          variant_id: "var_1",
+          product_id: "prod_1",
+          title: "Camera",
+          unit_price: 1450,
+          quantity: 2,
+          total: 2900,
+          metadata: meta("camera"),
+        },
+      ],
+    } as never);
+    expect(view.items[0]!.pkg).toMatchObject({ id: PKG, role: "camera" });
+  });
+});
+
+describe("picks and Edit in builder", () => {
+  const result = {
+    lines: [
+      { role: "camera", variant_id: "var_cam", quantity: 4 },
+      { role: "recorder", variant_id: "var_xvr", quantity: 1 },
+      { role: "disk", variant_id: "var_hdd", quantity: 1 },
+      { role: "balun", variant_id: "var_balun", quantity: 8 },
+    ],
+  } as unknown as BuildResult;
+
+  it("the priced package's parts become the picks the cart sends back", () => {
+    expect(picksOf(result)).toEqual({
+      cameras: [{ variant_id: "var_cam", quantity: 4 }],
+      recorder: { variant_id: "var_xvr", quantity: 1 },
+      disk: { variant_id: "var_hdd", quantity: 1 },
+    });
+  });
+
+  it("Edit opens the builder on Review with the package's answers and parts", () => {
+    const answers = { place: "home" as const, cameras: { indoor: 4, outdoor: 0 } };
+    const state = decodeState(editState(answers, picksOf(result)));
+    expect(state.step).toBe(7);
+    expect(state.answers).toMatchObject(answers);
+    expect(state.picks.recorder).toEqual({ variant_id: "var_xvr", quantity: 1 });
+  });
+});

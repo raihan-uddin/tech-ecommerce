@@ -142,6 +142,30 @@ test.describe("on", () => {
     await noForbiddenText(page);
   });
 
+  test("cart: the package is one group, edited in the builder, removed whole (P-09)", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goto("/cart");
+    const group = page.getByTestId("cart-package");
+    await expect(group.getByRole("heading", { level: 2 })).toHaveText(
+      "CCTV package · Home / flat · 4 cameras",
+    );
+    await expect(group).toContainText("Built with Package Builder");
+    await expect(group.getByTestId("cart-package-installation")).toContainText("Installation");
+    await expect(group).toContainText("Stock checked just now");
+    // The parts have no quantity or remove controls of their own.
+    await expect(group.getByRole("spinbutton")).toHaveCount(0);
+    const edit = group.getByRole("link", { name: "Edit in builder" });
+    await expect(edit).toHaveAttribute("href", /\/package-builder\/cctv\?p=/);
+    await group.getByRole("button", { name: /Remove the whole package/ }).click();
+    await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
   test("builder: a blocking check, its one-tap fix, swaps and the estimate", async ({ page }) => {
     const small = {
       answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } },

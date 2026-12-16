@@ -328,6 +328,21 @@ function options(step: string, answers: Answers, picks: Picks) {
   return [];
 }
 
+/**
+ * A package for POST /store/carts/:id/packages (issue 594), priced like the evaluate route.
+ * The storefront always sends `kind: "evaluate"`; anything else is not this mock's.
+ */
+export function packageForCart(source: unknown) {
+  const s = (source ?? {}) as { kind?: string; request?: { answers?: Answers; picks?: Picks } };
+  if (s.kind !== "evaluate" || !s.request?.answers) return null;
+  return build(s.request.answers, s.request.picks ?? {}) as unknown as {
+    status: string;
+    lines: { role: string; variant_id: string; quantity: number }[];
+    installation: { mode: string; amount: number | null };
+    checks: unknown[];
+  };
+}
+
 /** The builder routes; true when it answered. `on`: the published theme's switch. */
 export function handleBuilder(
   req: IncomingMessage,

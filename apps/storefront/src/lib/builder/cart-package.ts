@@ -1,0 +1,111 @@
+import type { BuildResult, CctvAnswers, Picks } from "@technova/clients/builder";
+import type { CartLineView } from "../cart-view.ts";
+import { encodeState, STEPS } from "./state.ts";
+
+// A builder package in the cart (issues 594, 203; Figma P-09 243:13734). The backend adds the
+// package's lines with `metadata.package` (apps/backend/src/lib/builder/cart-package.ts); here the
+// cart lines are grouped back into packages for the cart page, and the "Edit in builder" state
+// is made. Pure: no Medusa calls.
+
+export interface CartPackageMeta {
+  id: string;
+  /** The line's part in the package: camera, recorder, disk, …, or `installation`. */
+  role: string;
+  label: { en: string; bn: string };
+  /** The builder's `?p=` value that reopens this package. */
+  edit: string;
+}
+
+const PKG_ID = /^pkg_[a-f0-9]{8,32}$/;
+const short = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : null);
+
+/** The package a cart line belongs to, from its metadata; null for an ordinary line. */
+export function packageMeta(metadata: unknown): CartPackageMeta | null {
+  const p = (metadata as { package?: unknown } | null | undefined)?.package as
+    Record<string, unknown> | undefined;
+  if (!p || typeof p !== "object" || typeof p.id !== "string" || !PKG_ID.test(p.id)) return null;
+  const label = (p.label ?? {}) as Record<string, unknown>;
+  const en = short(label.en, 120);
+  const bn = short(label.bn, 120);
+  return {
+    id: p.id,
+    role: short(p.role, 40) ?? "",
+    label: { en: en ?? "", bn: bn ?? en ?? "" },
+    edit: short(p.edit, 2000) ?? "",
+  };
+}
+
+export interface PackageGroup {
+  kind: "package";
+  id: string;
+  label: { en: string; bn: string };
+  edit: string;
+  /** The parts, in the order they were added; the installation line is `installation`. */
+  lines: CartLineView[];
+  installation: CartLineView | null;
+  /** Units of the parts (the installation is not counted). */
+  count: number;
+  /** Parts + installation, taka. */
+  total: number;
+}
+
+export type CartEntry = { kind: "line"; line: CartLineView } | PackageGroup;
+
+/** Cart lines with each package's lines gathered into one group, where its first line was. */
+export function groupCartLines(items: readonly CartLineView[]): CartEntry[] {
+  const entries: CartEntry[] = [];
+  const groups = new Map<string, PackageGroup>();
+  for (const line of items) {
+    const pkg = line.pkg;
+    if (!pkg) {
+      entries.push({ kind: "line", line });
+      continue;
+    }
+    let group = groups.get(pkg.id);
+    if (!group) {
+      group = {
+        kind: "package",
+        id: pkg.id,
+        label: pkg.label,
+        edit: pkg.edit,
+        lines: [],
+        installation: null,
+        count: 0,
+        total: 0,
+      };
+      groups.set(pkg.id, group);
+      entries.push(group);
+    }
+    if (pkg.role === "installation") group.installation = line;
+    else {
+      group.lines.push(line);
+      group.count += line.quantity;
+    }
+    group.total += line.total;
+  }
+  return entries;
+}
+
+/** The picks that reproduce a priced package exactly (what the cart and "Edit" send back). */
+export function picksOf(result: BuildResult): Picks {
+  const one = (role: string) => {
+    const l = result.lines.find((x) => x.role === role);
+    return l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
+  };
+  const cameras = result.lines
+    .filter((l) => l.role === "camera")
+    .map((l) => ({ variant_id: l.variant_id, quantity: l.quantity }));
+  const recorder = one("recorder");
+  const disk = one("disk");
+  const poe = one("poe_switch");
+  return {
+    ...(cameras.length ? { cameras } : {}),
+    ...(recorder ? { recorder } : {}),
+    ...(disk ? { disk } : {}),
+    ...(poe ? { poe_switch: poe } : {}),
+  };
+}
+
+/** "Edit in builder": the builder's state for this package, opened on the Review step. */
+export const editState = (answers: CctvAnswers, picks: Picks) =>
+  encodeState({ answers, picks, step: STEPS.length });

@@ -214,65 +214,91 @@ export function CartDrawerHost({ freeOver = null }: { freeOver?: number | null }
             )}
           </p>
           <ul className="flex flex-col divide-y divide-line-default">
-            {cart.items.map((i) => (
-              <li
-                key={i.id}
-                data-testid="drawer-line"
-                className="flex items-start gap-3 py-4 first:pt-0 last:pb-0"
-              >
-                <CartThumb src={i.thumbnail} size={72} />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      {i.handle ? (
-                        <a href={href(`/${i.handle}`, locale)} className={titleLink}>
-                          <span className="line-clamp-2">{i.title}</span>
-                        </a>
-                      ) : (
-                        <span className="line-clamp-2 text-body font-medium text-fg-primary">
-                          {i.title}
-                        </span>
-                      )}
-                      {i.variantTitle ? (
-                        <span className="text-caption text-fg-muted">{i.variantTitle}</span>
-                      ) : null}
-                    </div>
-                    <CartLineRemove
-                      lineId={i.id}
-                      gaLine={i}
-                      variant="icon"
-                      onCart={onCart}
-                      label={t("removeItem", { title: i.title })}
-                      error={t("error")}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <CartLineControls
-                      lineId={i.id}
-                      gaLine={i}
-                      quantity={i.quantity}
-                      min={i.minQuantity}
-                      step={i.quantityStep}
-                      size="compact"
-                      showRemove={false}
-                      onCart={onCart}
-                      labels={{
-                        quantity: t("quantityOf", { title: i.title }),
-                        decrease: t("decrease"),
-                        increase: t("increase"),
-                        remove: t("removeItem", { title: i.title }),
-                        error: t("error"),
-                        stock: t("stock"),
-                        ...(i.perMetre ? { unit: t("metreUnit") } : {}),
-                      }}
-                    />
-                    <span className="text-body font-semibold tabular-nums text-fg-primary">
-                      {formatPrice(i.total)}
+            {cart.items.map((i) =>
+              i.pkg ? (
+                // A builder package's part (issue 594): changed or removed with the whole
+                // package, on the cart page; no controls here.
+                <li
+                  key={i.id}
+                  data-testid="drawer-line"
+                  className="flex items-start gap-3 py-4 first:pt-0 last:pb-0"
+                >
+                  <CartThumb src={i.thumbnail} size={72} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="line-clamp-2 text-body font-medium text-fg-primary">
+                      {i.pkg.role === "installation" ? t("packageInstallation") : i.title}
                     </span>
+                    <span className="text-caption text-fg-secondary">{t("packagePart")}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-caption text-fg-secondary tabular-nums">
+                        {t("packageQty", { n: String(i.quantity) })}
+                      </span>
+                      <span className="text-body font-semibold tabular-nums text-fg-primary">
+                        {formatPrice(i.total)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              ) : (
+                <li
+                  key={i.id}
+                  data-testid="drawer-line"
+                  className="flex items-start gap-3 py-4 first:pt-0 last:pb-0"
+                >
+                  <CartThumb src={i.thumbnail} size={72} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        {i.handle ? (
+                          <a href={href(`/${i.handle}`, locale)} className={titleLink}>
+                            <span className="line-clamp-2">{i.title}</span>
+                          </a>
+                        ) : (
+                          <span className="line-clamp-2 text-body font-medium text-fg-primary">
+                            {i.title}
+                          </span>
+                        )}
+                        {i.variantTitle ? (
+                          <span className="text-caption text-fg-muted">{i.variantTitle}</span>
+                        ) : null}
+                      </div>
+                      <CartLineRemove
+                        lineId={i.id}
+                        gaLine={i}
+                        variant="icon"
+                        onCart={onCart}
+                        label={t("removeItem", { title: i.title })}
+                        error={t("error")}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <CartLineControls
+                        lineId={i.id}
+                        gaLine={i}
+                        quantity={i.quantity}
+                        min={i.minQuantity}
+                        step={i.quantityStep}
+                        size="compact"
+                        showRemove={false}
+                        onCart={onCart}
+                        labels={{
+                          quantity: t("quantityOf", { title: i.title }),
+                          decrease: t("decrease"),
+                          increase: t("increase"),
+                          remove: t("removeItem", { title: i.title }),
+                          error: t("error"),
+                          stock: t("stock"),
+                          ...(i.perMetre ? { unit: t("metreUnit") } : {}),
+                        }}
+                      />
+                      <span className="text-body font-semibold tabular-nums text-fg-primary">
+                        {formatPrice(i.total)}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              ),
+            )}
           </ul>
         </div>
       ) : (

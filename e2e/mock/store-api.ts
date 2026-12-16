@@ -5,7 +5,7 @@
 // Fixture values are sample data (not a client's real details).
 import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
-import { handleBuilder } from "./builder.ts";
+import { handleBuilder, packageForCart } from "./builder.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
@@ -444,8 +444,12 @@ createServer((req, res) => {
       if (!done) json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
     });
   }
-  // Carts, shipping options, payment sessions, complete and orders (carts.ts).
-  if (handleCarts(req, res, url)) return;
+  // Carts, shipping options, payment sessions, complete and orders (carts.ts). A builder
+  // package is priced by builder.ts, only while the theme switches the builder on (issue 594).
+  const builderOnNow =
+    (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
+  if (handleCarts(req, res, url, (source) => (builderOnNow ? packageForCart(source) : null)))
+    return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
   // The signed-in customer's own alerts and requests (demand.ts, issue 925).

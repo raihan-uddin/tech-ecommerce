@@ -2,6 +2,7 @@
 
 import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
+import type { CctvAnswers, Picks } from "@technova/clients/builder";
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -10,6 +11,7 @@ import { backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
+import { packageMeta } from "../builder/cart-package.ts";
 import { routing } from "../../i18n/routing.ts";
 import { listWishlist } from "../account.ts";
 import { toCardProduct } from "../catalog/products.ts";
@@ -242,85 +244,66 @@ export async function addWishlistToCart(
   }
 }
 
-/** Most lines one package may add (the package builder's lines, issue 582). */
-const PACKAGE_MAX = 40;
-const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
 export type PackageState = BundleState & {
-  /** Some lines were refused: nothing of the package was kept (a package is all or nothing). */
+  /** The package could not be added as it is (a part sold out since it was priced). */
   partial?: boolean;
 };
 
+/** What the builder sends to add a package (contract: backend `AddPackageBody`). */
+export interface PackageInput {
+  answers: CctvAnswers;
+  picks: Picks;
+  label: { en: string; bn: string };
+  edit: string;
+}
+
 /**
- * Several lines at once, each with its quantity: the package builder's package (issue 582).
- * All or nothing: Medusa prices and checks every line, and when any line is refused the lines
- * added so far are taken back (a line that was already in the cart gets its old quantity back),
- * so the cart is as it was and the answer says `partial`.
+ * A builder package into the cart (issues 582, 594): the backend prices it again and adds the
+ * parts and the installation as one group, all or nothing. A 409 means a part changed since the
+ * package was priced (sold out): nothing was added.
  */
-export async function addLinesToCart(
-  lines: readonly { variant_id: string; quantity: number }[],
-): Promise<PackageState> {
-  const ok =
-    Array.isArray(lines) &&
-    lines.length > 0 &&
-    lines.length <= PACKAGE_MAX &&
-    lines.every(
-      (l) =>
-        typeof l?.variant_id === "string" &&
-        SAFE_ID.test(l.variant_id) &&
-        Number.isInteger(l.quantity) &&
-        l.quantity > 0 &&
-        l.quantity <= MAX_QUANTITY,
-    );
-  if (!ok) return { status: "error" };
+export async function addBuilderPackage(input: PackageInput): Promise<PackageState> {
   try {
     const headers = await backendClientHeaders();
     const cartId = await usableCart(headers);
-    const { cart: start } = await medusa().store.cart.retrieve(cartId, {}, headers);
-    const before = new Map((start.items ?? []).map((l) => [l.variant_id, l.quantity]));
-    let cart: HttpTypes.StoreCart = start;
-    const added: string[] = [];
-    for (const { variant_id, quantity } of lines) {
-      try {
-        ({ cart } = await medusa().store.cart.createLineItem(
-          cartId,
-          { variant_id, quantity },
-          {},
-          headers,
-        ));
-        added.push(variant_id);
-      } catch (err) {
-        console.error("package line refused", err);
-        await takeBack(cartId, added, before, headers);
-        return { status: "error", partial: true };
-      }
-    }
+    await medusa().client.fetch(`/store/carts/${cartId}/packages`, {
+      method: "POST",
+      headers,
+      body: {
+        source: { kind: "evaluate", request: { answers: input.answers, picks: input.picks } },
+        label: input.label,
+        edit: input.edit,
+      },
+    });
+    const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
+    refresh();
     return { status: "added", cart: toCartView(cart), at: Date.now() };
   } catch (err) {
+    if (err instanceof FetchError && err.status === 409) return { status: "error", partial: true };
     console.error("add package failed", err);
     return { status: "error" };
   }
 }
 
-/** Undo a package's adds: back to each line's old quantity, or the line removed. */
-async function takeBack(
-  cartId: string,
-  variants: readonly string[],
-  before: ReadonlyMap<string | null | undefined, number>,
-  headers: Record<string, string>,
-) {
+/** "Remove package" (P-09): every line of the package goes, never one part alone. */
+export async function removePackage(_prev: LineState, form: FormData): Promise<LineState> {
+  const cartId = (await cookies()).get(CART_COOKIE)?.value;
+  const id = form.get("package_id");
+  if (!cartId || typeof id !== "string" || !/^pkg_[a-f0-9]{8,32}$/.test(id)) {
+    return { status: "error" };
+  }
   try {
+    const headers = await backendClientHeaders();
+    await medusa().client.fetch(`/store/carts/${cartId}/packages/${id}`, {
+      method: "DELETE",
+      headers,
+    });
     const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
-    for (const variant of new Set(variants)) {
-      const line = cart.items?.find((l) => l.variant_id === variant);
-      if (!line) continue;
-      const was = before.get(variant);
-      if (was)
-        await medusa().store.cart.updateLineItem(cartId, line.id, { quantity: was }, {}, headers);
-      else await medusa().store.cart.deleteLineItem(cartId, line.id, {}, headers);
-    }
+    refresh();
+    return { status: "idle", cart: toCartView(cart) };
   } catch (err) {
-    console.error("package take-back failed", err);
+    console.error("remove package failed", err);
+    return { status: "error", at: Date.now() };
   }
 }
 
@@ -402,10 +385,21 @@ export async function clearCart(): Promise<LineState> {
     const headers = await backendClientHeaders();
     const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);
     let latest: HttpTypes.StoreCart | undefined = cart;
+    const lines = withoutPaymentFee(cart.items).items;
+    // A builder package goes as a whole (its lines cannot be removed one by one, issue 594).
+    const packages = new Set(lines.map((i) => packageMeta(i.metadata)?.id).filter(Boolean));
+    for (const id of packages) {
+      await medusa().client.fetch(`/store/carts/${cartId}/packages/${id}`, {
+        method: "DELETE",
+        headers,
+      });
+      latest = undefined;
+    }
     // The online-payment fee line (issue 494) goes by itself with the first product.
-    for (const item of withoutPaymentFee(cart.items).items) {
+    for (const item of lines.filter((i) => !packageMeta(i.metadata))) {
       latest = (await medusa().store.cart.deleteLineItem(cartId, item.id, {}, headers)).parent;
     }
+    if (!latest) latest = (await medusa().store.cart.retrieve(cartId, {}, headers)).cart;
     return { status: "idle", ...(latest ? { cart: toCartView(latest) } : {}) };
   } catch (err) {
     console.error("clear cart failed", err);
