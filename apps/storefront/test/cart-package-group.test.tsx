@@ -1,0 +1,76 @@
+import { createTranslator } from "next-intl";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { PackageGroup } from "../src/lib/builder/cart-package.ts";
+import en from "../messages/en.json" with { type: "json" };
+import bn from "../messages/bn.json" with { type: "json" };
+
+// The cart's package group (P-09, issues 594 and 1328): installation priced over the phone is
+// said in the group, with no amount, and the package total is the parts only.
+
+const messages = { en, bn } as const;
+vi.mock("next-intl/server", () => ({
+  getTranslations: async ({ locale, namespace }: { locale: "en" | "bn"; namespace: string }) =>
+    createTranslator({ locale, messages: messages[locale], namespace: namespace as never }),
+}));
+// The Remove button is a client component with a server action: not under test here.
+vi.mock("../src/components/cart/CartLineControls.tsx", () => ({ RemovePackageButton: () => null }));
+
+const { CartPackageGroup } = await import("../src/components/cart/CartPackageGroup.tsx");
+
+const group = (install: string): PackageGroup => ({
+  kind: "package",
+  id: "pkg_0123456789abcdef",
+  label: {
+    en: "CCTV package · Home / flat · 2 cameras",
+    bn: "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 2টি ক্যামেরা",
+  },
+  edit: "eyJhIjoxfQ",
+  install,
+  lines: [
+    {
+      id: "li_1",
+      variantId: "v1",
+      productId: "p1",
+      title: "Camera",
+      unitPrice: 1450,
+      quantity: 2,
+      total: 2900,
+    },
+    {
+      id: "li_2",
+      variantId: "v2",
+      productId: "p2",
+      title: "Recorder",
+      unitPrice: 3300,
+      quantity: 1,
+      total: 3300,
+    },
+  ],
+  count: 3,
+  total: 6200,
+});
+
+const html = async (install: string, locale: "en" | "bn" = "en") =>
+  renderToStaticMarkup(
+    await CartPackageGroup({ group: group(install), issues: new Map(), locale }),
+  );
+
+describe("cart package group: installation", () => {
+  it.each([
+    ["en", "Installation: price confirmed over the phone"],
+    ["bn", "ইনস্টলেশন: দাম ফোনে নিশ্চিত করা হবে"],
+  ] as const)("%s: by phone, the group says so with no amount", async (locale, text) => {
+    const out = await html("phone", locale);
+    expect(out).toContain('data-testid="cart-package-installation"');
+    expect(out).toContain(text);
+    const row = out.slice(out.indexOf('data-testid="cart-package-installation"'));
+    expect(row.slice(0, row.indexOf("</li>"))).not.toContain("৳");
+    // The package total is the parts' prices only.
+    expect(out).toContain("৳6,200");
+  });
+
+  it.each(["band", "self", "survey", "off", ""])("%s: no installation row", async (install) => {
+    expect(await html(install)).not.toContain("cart-package-installation");
+  });
+});
