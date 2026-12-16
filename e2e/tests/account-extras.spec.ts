@@ -127,6 +127,8 @@ test("stock alerts: own alerts with their state, the menu badge, and cancelling 
     },
   );
   await expect(rows.last().getByRole("link")).toHaveAttribute("href", SOLD_OUT.path);
+  await expect(rows.last()).toContainText(/Added on \w+ \d{1,2}, \d{4}/);
+  await expect(rows.last().locator('[data-stock="out_of_stock"]')).toHaveText("Out of stock");
   // Only a waiting alert can be cancelled.
   await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
   const remove = rows.last().getByRole("button", { name: /^Remove the alert for Dahua/ });
@@ -135,9 +137,22 @@ test("stock alerts: own alerts with their state, the menu badge, and cancelling 
   await noOverflow(page);
   expect(await axeViolations(page)).toEqual([]);
 
-  // Keyboard: the button is reachable and Enter cancels.
+  // Keyboard: Enter opens inline confirmation with focus on "No"; Esc dismisses without cancelling.
   await remove.focus();
   await page.keyboard.press("Enter");
+  const confirm = rows.last().getByTestId("alert-cancel-confirm");
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText("Cancel this alert?");
+  const noBtn = confirm.getByRole("button", { name: "No", exact: true });
+  await expect(noBtn).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await expect(rows).toHaveCount(3);
+
+  // Confirming "Yes" cancels the alert and moves focus to the polite live-region status.
+  await remove.click();
+  await confirm.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(rows).toHaveCount(2);
   // The focused row is gone: focus moves to the status line that says so.
   const removed = main.getByRole("status").filter({ hasText: "Alert removed." });
@@ -150,6 +165,29 @@ test("stock alerts: own alerts with their state, the menu badge, and cancelling 
   // The other customer's alert is untouched and never listed here.
   expect(await own(request, stranger, "alerts")).toHaveLength(1);
   if (!isMobile) await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toContainText("1");
+});
+
+test("stock alerts: back-in-stock alert shows live StockBadge and Add to Cart CTA", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  // variant_2 is in stock in the mock fixtures (simulates a product that came back in stock).
+  await notify(request, token, "variant_2");
+  const [alert] = await own(request, token, "alerts");
+  await setStatus(request, alert!.id, "notified");
+
+  await signIn(page, phone, "/account/alerts");
+  const main = page.locator("main");
+  const row = main.getByTestId("alert-row");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('[data-stock="in_stock"]')).toHaveText("Back in stock");
+  await expect(row.getByTestId("alert-status")).toContainText("Back in stock");
+  await expect(row).toContainText(/Added on \w+ \d{1,2}, \d{4}/);
+  await expect(row.getByRole("button", { name: /^Add to Cart:/ })).toBeVisible();
+  await noOverflow(page);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("stock alerts: Notify me on a product page while signed in shows up in the account", async ({
@@ -209,6 +247,20 @@ test("/bn stock alerts: Bangla labels with Latin digits; signed out goes to logi
   await expect(rows.first().getByTestId("alert-status")).toContainText("স্টকে ফিরেছে");
   await expect(rows.last().getByTestId("alert-status")).toHaveText("অপেক্ষায়");
   await expect(rows.last().getByRole("link")).toHaveAttribute("href", `/bn${SOLD_OUT.path}`);
+  // "Added on <date>" uses Latin digits on /bn, and inline cancel confirmation works in Bangla.
+  await expect(rows.last()).toContainText(/যোগ করা হয়েছে.*\d{4}/);
+  await expect(rows.last().locator('[data-stock="out_of_stock"]')).toHaveText("স্টকে নেই");
+  const removeBn = rows.last().getByRole("button", { name: /অ্যালার্ট সরান/ });
+  await removeBn.click();
+  const confirmBn = rows.last().getByTestId("alert-cancel-confirm");
+  await expect(confirmBn).toContainText("এই অ্যালার্ট বাতিল করবেন?");
+  await expect(confirmBn.getByRole("button", { name: "না", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmBn).toHaveCount(0);
+  await removeBn.click();
+  await confirmBn.getByRole("button", { name: "হ্যাঁ", exact: true }).click();
+  await expect(main.getByRole("status").filter({ hasText: "অ্যালার্ট সরানো হয়েছে।" })).toBeVisible();
+  await expect(rows).toHaveCount(1);
   await expect(main).not.toContainText(/[০-৯]/);
   await noOverflow(page);
   expect(await axeViolations(page)).toEqual([]);

@@ -25,8 +25,12 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
+function productRecordOf(variantId: unknown) {
+  return products.find((x) => x.variants.some((v) => v.id === variantId)) ?? null;
+}
+
 function productOf(variantId: unknown) {
-  const p = products.find((x) => x.variants.some((v) => v.id === variantId));
+  const p = productRecordOf(variantId);
   return p ? { title: p.title, handle: p.handle, thumbnail: p.thumbnail ?? null } : null;
 }
 
@@ -51,6 +55,7 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
       ...base,
       id: `salert_${++seq}`,
       variant_id: body.variant_id,
+      product_id: productRecordOf(body.variant_id)?.id ?? null,
       email,
       status: "active",
       notified_at: null,
@@ -72,6 +77,7 @@ export function recordDemand(req: IncomingMessage, path: string, body: Json): vo
       ...base,
       id: `palert_${++seq}`,
       variant_id: body.variant_id,
+      product_id: productRecordOf(body.variant_id)?.id ?? null,
       email,
       target_amount: body.target_amount,
       status: "active",
