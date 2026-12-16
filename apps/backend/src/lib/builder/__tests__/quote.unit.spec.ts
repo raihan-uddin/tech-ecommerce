@@ -13,7 +13,9 @@ import {
   QuoteBody,
   quoteData,
   quoteNumber,
+  RENDER_WINDOW,
   renderQuote,
+  resetRenderWindow,
   tokensFileFor,
 } from "../quote";
 
@@ -202,6 +204,27 @@ describe("quote data", () => {
     expect(quoteData(result(), body("bn"), business, SHOP).label).toBe(
       "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা",
     );
+  });
+
+  it("at most 30 renders start in a minute on this process; the window frees after 60 s", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-17T10:00:00Z") });
+    try {
+      resetRenderWindow();
+      for (let i = 0; i < RENDER_WINDOW.max; i++) {
+        expect(await inRenderSlot(async () => i)).toBe(i);
+      }
+      expect(RENDER_WINDOW).toEqual({ max: 30, ms: 60_000 });
+      // The 31st within the minute is refused, also a little later.
+      expect(await inRenderSlot(async () => "31st")).toBeNull();
+      jest.advanceTimersByTime(59_000);
+      expect(await inRenderSlot(async () => "still")).toBeNull();
+      // A minute after the first starts, the window is free again.
+      jest.advanceTimersByTime(1_000);
+      expect(await inRenderSlot(async () => "again")).toBe("again");
+    } finally {
+      jest.useRealTimers();
+      resetRenderWindow();
+    }
   });
 
   it("at most two PDFs are drawn at a time; the third is told to come back", async () => {

@@ -631,17 +631,29 @@ export function renderQuote(
 }
 
 /**
- * A PDF takes the CPU for 50–200 ms (Bangla shaping): at most MAX_RENDERS at a time on this
- * server, whoever asks (security review). `null` = busy: the route answers 503 with Retry-After.
+ * A PDF takes the CPU for 50–200 ms (Bangla shaping), whoever asks (security review). Drawing is
+ * synchronous, so renders rarely overlap: the in-flight cap bounds memory, and a per-process
+ * sliding window bounds CPU (at most RENDER_WINDOW.max starts in RENDER_WINDOW.ms). `null` =
+ * busy: the route answers 503 with Retry-After.
  */
 export const MAX_RENDERS = 2;
+export const RENDER_WINDOW = { max: 30, ms: 60_000 };
 let rendering = 0;
+let starts: number[] = [];
 export async function inRenderSlot<T>(render: () => Promise<T>): Promise<T | null> {
-  if (rendering >= MAX_RENDERS) return null;
+  const now = Date.now();
+  starts = starts.filter((at) => now - at < RENDER_WINDOW.ms);
+  if (rendering >= MAX_RENDERS || starts.length >= RENDER_WINDOW.max) return null;
+  starts.push(now);
   rendering += 1;
   try {
     return await render();
   } finally {
     rendering -= 1;
   }
+}
+
+/** Tests only: forget the window. */
+export function resetRenderWindow() {
+  starts = [];
 }
