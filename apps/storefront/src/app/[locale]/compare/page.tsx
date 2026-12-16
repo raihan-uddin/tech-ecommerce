@@ -11,6 +11,7 @@ import { CardAdd } from "../../../components/listing/CardAdd.tsx";
 import { Share } from "../../../components/product/Share.tsx";
 import { NoPhoto } from "../../../components/product/NoPhoto.tsx";
 import { localeUrl } from "../../../i18n/alternates.ts";
+import { routing } from "../../../i18n/routing.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../../lib/catalog/categories.ts";
 import { toProductDetail } from "../../../lib/catalog/product-detail.ts";
@@ -42,7 +43,9 @@ type Props = PageProps<"/[locale]/compare">;
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
-/** Spec labels a product may carry that the table already shows as its own rows (issue 193). */
+/** The table's own rows: a product spec with the same label (in any language) is left out. */
+const BUILT_IN = ["rating", "availability", "brand", "warranty", "price"] as const;
+/** The model: the product's name already shows it (issue 193). */
 const MODEL_LABELS = ["model", "model number", "মডেল"];
 
 /** The category every compared product is in (the first product's first one), for the trail. */
@@ -88,6 +91,14 @@ export default async function ComparePage({ params, searchParams }: Props) {
     card: toCardProduct(r),
   }));
   const shown = products.map((p) => p.detail.id);
+  const builtInLabels = [
+    ...(
+      await Promise.all(
+        routing.locales.map((l) => getTranslations({ locale: l, namespace: "compare" })),
+      )
+    ).flatMap((tl) => BUILT_IN.map((key) => tl(key))),
+    ...MODEL_LABELS,
+  ];
   const category = sharedCategory(
     buildCategoryTree(categories, locale),
     products.map((p) => p.detail.categoryIds),
@@ -173,8 +184,9 @@ export default async function ComparePage({ params, searchParams }: Props) {
           .map((s) => ({ label: s.label, value: yesNo(s.bool, s.value) }))
           .filter((s) => s.value),
       ),
-      // No row twice: the table's own rows, and the model (the name shows it).
-      [t("rating"), t("availability"), t("brand"), t("warranty"), t("price"), ...MODEL_LABELS],
+      // No row twice: the table's own rows in every language (a spec may be written in
+      // English on /bn), and the model (the name shows it).
+      builtInLabels,
     ),
     compareRow(
       t("warranty"),

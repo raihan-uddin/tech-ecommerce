@@ -151,3 +151,19 @@ for (const prefix of ["", "/bn"] as const) {
     expect(await axeViolations(page)).toEqual([]);
   });
 }
+
+test("/bn: no row twice, not even a spec written in English (desktop)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the table is the tablet and desktop layout");
+  await page.goto(`/bn${PAIR}`);
+  const labels = (await page.locator("tbody th[scope=row]").allTextContents()).map((l) =>
+    l.trim().toLowerCase(),
+  );
+  expect(new Set(labels).size).toBe(labels.length);
+  for (const english of ["brand", "warranty", "price", "rating", "availability", "model"]) {
+    expect(labels).not.toContain(english);
+  }
+  expect(labels).toContain("ব্র্যান্ড");
+});
