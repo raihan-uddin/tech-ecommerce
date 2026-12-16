@@ -1,6 +1,7 @@
 import { cx, formatPrice } from "@technova/ui";
 import Image from "next/image";
 import type { CardProduct } from "../../lib/catalog/products.ts";
+import { NoPhoto } from "./NoPhoto.tsx";
 
 /**
  * Similar Products in the desktop side column (T-03 198:3847, issue 907): more in-stock products
@@ -51,7 +52,9 @@ export function SimilarSideList({
                     unoptimized={s.image.endsWith(".svg")}
                     className="size-full object-contain"
                   />
-                ) : null}
+                ) : (
+                  <NoPhoto iconSize={20} />
+                )}
               </span>
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span

@@ -1,6 +1,6 @@
 import { cx } from "@technova/ui";
-import { IconCamera } from "@technova/ui/icons";
 import Image from "next/image";
+import { NoPhoto } from "../product/NoPhoto.tsx";
 
 const sizeClass = {
   52: "size-13",
@@ -47,7 +47,7 @@ export function CartThumb({
           className="size-full object-contain"
         />
       ) : (
-        <IconCamera size={20} className="text-fg-muted" />
+        <NoPhoto iconSize={20} />
       )}
     </span>
   );

@@ -651,6 +651,8 @@
     "errorEmail": "Enter a valid email address",
     "errorPhone": "Enter a valid mobile number (01XXXXXXXXX)",
     "errorQuantity": "Enter at least 1",
+    "errorDate": "Choose today or a later date",
+    "errorDateFar": "Choose a date within the next 2 years",
     "similarTitle": "Similar & in stock now",
     "add": "Add",
     "added": "Added",

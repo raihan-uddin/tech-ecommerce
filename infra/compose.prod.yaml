@@ -90,6 +90,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
+    # default: every app; cms: the CMS container only (issue 1303).
+    networks: [default, cms]
     mem_limit: ${PG_MEM_LIMIT:-1536m}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -187,8 +189,8 @@ services:
       SITE_URL: https://${DOMAIN:?}
       MEDUSA_BACKEND_URL: http://medusa-server:9000
       MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
-      PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
-      PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
+      # No Payload settings here: the shop does not read the CMS until phase 3 (then with a
+      # read-only database role, docs/sprints/cms-payload-plan.md).
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       # Served at /<key>.txt on the production host, so the engines accept the backend's pings.
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
@@ -220,7 +222,57 @@ services:
       start_period: 60s
       retries: 5
 
-  # Checks the Cloudflare Access token of every admin. and cms. request for Caddy (forward_auth,
+  # The CMS (Payload, issue 1303): the storefront image again, as its own process with its own
+  # memory, serving only admin.<domain>/cms (Caddy). The shop container above never serves the
+  # CMS admin, its API or its server functions (no PAYLOAD_ADMIN). Enabled with
+  # COMPOSE_PROFILES=storefront,cms once the owner switches the CMS on (runbook: deploy.md).
+  # Its settings fail closed: a weak secret or another server URL keeps /cms a 404.
+  storefront-cms:
+    <<: [*service, *hardened]
+    profiles: [cms]
+    image: ${IMAGE_REGISTRY:?}/storefront-${CLIENT:?}:${RELEASE:?}
+    environment:
+      NODE_ENV: production
+      CLIENT: ${CLIENT:?}
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      SITE_URL: https://${DOMAIN:?}
+      PAYLOAD_ENABLED: "on"
+      PAYLOAD_ADMIN: "on"
+      PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}
+      PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
+      # The only address that can create the first CMS account (the owner).
+      PAYLOAD_OWNER_EMAIL: ${PAYLOAD_OWNER_EMAIL:-}
+      # The CMS's own R2 bucket and token (never the product media bucket). Empty = no uploads
+      # that survive a redeploy: set them before writers start.
+      PAYLOAD_S3_ENDPOINT: ${PAYLOAD_S3_ENDPOINT:-}
+      PAYLOAD_S3_BUCKET: ${PAYLOAD_S3_BUCKET:-}
+      PAYLOAD_S3_ACCESS_KEY_ID: ${PAYLOAD_S3_ACCESS_KEY_ID:-}
+      PAYLOAD_S3_SECRET_ACCESS_KEY: ${PAYLOAD_S3_SECRET_ACCESS_KEY:-}
+      PAYLOAD_S3_FILE_URL: ${PAYLOAD_S3_FILE_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${COMPOSE_PROJECT_NAME:-}
+      SENTRY_RELEASE: ${RELEASE:?}
+      NODE_OPTIONS: --max-old-space-size=${STOREFRONT_CMS_HEAP_MB:-640}
+    depends_on:
+      postgres: { condition: service_healthy }
+    # Only the cms network: it reaches Postgres and is reached by Caddy, never Medusa, Redis,
+    # Meilisearch or the shop container (and they never reach it).
+    networks: [cms]
+    mem_limit: ${STOREFRONT_CMS_MEM_LIMIT:-1024m}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  # Checks the Cloudflare Access token of every admin. request for Caddy (forward_auth,
   # issue 676): signature against the team's keys, issuer, Access application (AUD) and expiry.
   # The stock Node image (the backend's base, already on the host) runs the mounted script: no
   # build and no dependencies. Fail closed: unset, unreachable or refusing = no admin access.
@@ -269,6 +321,7 @@ services:
     depends_on:
       medusa-server: { condition: service_healthy }
       access-verify: { condition: service_healthy }
+    networks: [default, cms]
     mem_limit: ${CADDY_MEM_LIMIT:-64m}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
@@ -285,6 +338,13 @@ services:
     depends_on:
       caddy: { condition: service_healthy }
     mem_limit: 128m
+
+# The CMS container (storefront-cms) lives on its own network with Caddy and Postgres only, so it
+# cannot reach the shop's services and they cannot reach it (security review of #1308). It is a
+# normal bridge network: uploads still reach R2.
+networks:
+  default:
+  cms:
 
 volumes:
   postgres-data:

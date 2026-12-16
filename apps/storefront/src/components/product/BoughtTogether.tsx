@@ -8,6 +8,7 @@ import { bundleTotal, type BundleItem } from "../../lib/catalog/bought-together.
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 import { itemFromLine, itemsParams } from "../../lib/analytics.ts";
 import { track } from "../analytics/track.ts";
+import { NoPhoto } from "./NoPhoto.tsx";
 
 export interface BoughtTogetherLabels {
   title: string;
@@ -92,7 +93,9 @@ export function BoughtTogether({
                         unoptimized={item.image.endsWith(".svg")}
                         className="size-full object-contain"
                       />
-                    ) : null}
+                    ) : (
+                      <NoPhoto iconSize={16} />
+                    )}
                   </span>
                   <span className="flex min-w-0 flex-col">
                     <span lang="en" className="text-caption font-semibold text-fg-primary">

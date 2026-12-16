@@ -9,3 +9,7 @@ playwright-report/
 test-results/
 # Raw Figma export: written byte-for-byte by save-export.mjs (re-runs must not diff)
 packages/tokens/figma/
+# Written by Payload (apps/storefront, issue 1303)
+apps/storefront/src/payload-types.ts
+apps/storefront/src/payload/migrations/
+apps/storefront/src/app/(payload)/cms/importMap.ts

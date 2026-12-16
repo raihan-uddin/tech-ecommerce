@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parsePriceAlert, parseProductRequest, parseStockAlert } from "../src/lib/demand.ts";
+import {
+  dhakaLatest,
+  dhakaToday,
+  parsePriceAlert,
+  parseProductRequest,
+  parseStockAlert,
+} from "../src/lib/demand.ts";
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -48,6 +54,7 @@ describe("parseProductRequest", () => {
     expect(
       parseProductRequest(
         form({ ...ok, email: "r@x.co", company: "ACME", needed_by: "2026-12-15", note: "Office" }),
+        new Date("2026-12-10T06:00:00Z"),
       ),
     ).toEqual({
       ok: true,
@@ -70,6 +77,25 @@ describe("parseProductRequest", () => {
       ok: false,
       errors: { quantity: "quantity", name: "required", phone: "phone" },
     });
+  });
+
+  // Owner, 16 Dec 2026 (issue 1311): today in Bangladesh or later; empty is fine.
+  it("needed by: today or later in Dhaka; yesterday, a non-date or an impossible date is refused", () => {
+    // 20:00 UTC on 15 Dec is 02:00 on 16 Dec in Dhaka: "today" is the 16th.
+    const now = new Date("2026-12-15T20:00:00Z");
+    expect(dhakaToday(now)).toBe("2026-12-16");
+    const parse = (needed_by: string) => parseProductRequest(form({ ...ok, needed_by }), now);
+    expect(parse("2026-12-16")).toMatchObject({ ok: true });
+    expect(parse("2027-01-31")).toMatchObject({ ok: true });
+    expect(parse("")).toMatchObject({ ok: true });
+    for (const bad of ["2026-12-15", "2026-02-30", "16/12/2026", "tomorrow"]) {
+      expect(parse(bad)).toEqual({ ok: false, errors: { needed_by: "date" } });
+    }
+    // Up to two years ahead (review of #1311): that day is fine, the next one is too far.
+    expect(dhakaLatest(now)).toBe("2028-12-16");
+    expect(parse("2028-12-16")).toMatchObject({ ok: true });
+    expect(parse("2028-12-17")).toEqual({ ok: false, errors: { needed_by: "dateFar" } });
+    expect(parse("9999-01-01")).toEqual({ ok: false, errors: { needed_by: "dateFar" } });
   });
 
   it("without a variant (search with no results) the product text is required", () => {

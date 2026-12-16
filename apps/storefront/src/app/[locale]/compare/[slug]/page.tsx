@@ -15,7 +15,7 @@ import Image from "next/image";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
-import { NoPhoto } from "../../../../components/ProductGrid.tsx";
+import { NoPhoto } from "../../../../components/product/NoPhoto.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { href } from "../../../../lib/catalog/categories.ts";

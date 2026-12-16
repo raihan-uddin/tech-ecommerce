@@ -1,6 +1,6 @@
 # apps/storefront
 
-Next.js 16 (App Router, Cache Components off: ADR 0003/0006) + Tailwind v4 + `@technova/tokens`. Payload CMS mounts here later (#577). Pages are built from Figma 283:1159 (desktop) and 283:1160 / 47:19611 (mobile).
+Next.js 16 (App Router, Cache Components off: ADR 0003/0006) + Tailwind v4 + `@technova/tokens`. Payload CMS 3 runs inside this app, off unless `PAYLOAD_ENABLED=on` (see "CMS (Payload)" below, plan in `docs/sprints/cms-payload-plan.md`). Pages are built from Figma 283:1159 (desktop) and 283:1160 / 47:19611 (mobile).
 
 ## Run
 
@@ -26,3 +26,40 @@ Without a reachable Medusa the home page shows a "temporarily unavailable" note 
 | `@technova/ui/format`    | `formatPrice` (৳1,25,000, Latin digits on both locales), `formatDate`                                                                                                                  |
 
 Theme: `<html data-theme>` = `client.json` `theme.preset`; only that theme's CSS is bundled (`client-theme.css` alias in `next.config.ts`). Fonts come from `@technova/tokens/fonts.css` (Inter; Hind Siliguri for বাংলা and ৳).
+
+## CMS (Payload)
+
+Payload 3 (issue 1303, ADR 0003): admin at `/cms`, REST at `/cms/api/<collection>`. In production it is served at `https://admin.<domain>/cms` by its own container (`storefront-cms` in `infra/compose.prod.yaml`, the same image with `PAYLOAD_ADMIN=on`), behind Cloudflare Access; the shop host answers 404 for `/cms*`. No public page reads the CMS yet.
+
+It fails closed (`src/payload/enabled.ts`): unless `PAYLOAD_ENABLED=on`, `PAYLOAD_ADMIN=on`, a secret of 32+ characters, a database URL and (in production) `PAYLOAD_SERVER_URL=https://admin.<domain>` are all set, and the request came to that host (localhost in development), `/cms` and `/cms/api` answer 404 and nothing connects to the database.
+
+| Path                        | What                                                                                                |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/payload.config.ts`     | Config: routes, Postgres, locales `en` + `bn` (no fallback), admin UI EN/বাংলা, CSRF, own R2 bucket |
+| `src/payload/enabled.ts`    | The switches and the per-request gate (host, forwarded server actions)                              |
+| `src/payload/collections/*` | Posts, Authors, Media, Users                                                                        |
+| `src/payload/access.ts`     | Access from `packages/permissions` (role → `content.view` / `edit` / `publish`, `staff.manage`)     |
+| `src/payload/migrations/`   | Committed migrations; `storefront-cms` applies them when Payload first starts (`prodMigrations`)    |
+| `src/app/(payload)/`        | Payload's admin (`cms/[[...segments]]`) and REST (`cms/api/[...slug]`) routes, each gated           |
+| `src/payload-types.ts`      | Generated types (`pnpm --filter @technova/storefront cms:types` also rewrites the import map)       |
+
+Local setup (a throwaway Postgres, or the `payload` database of the root `compose.yaml`):
+
+```bash
+docker run -d --name payload-dev -e POSTGRES_USER=payload -e POSTGRES_PASSWORD=payload \
+  -e POSTGRES_DB=payload -p 127.0.0.1:9532:5432 postgres:17.12-alpine
+# apps/storefront/.env.local
+PAYLOAD_ENABLED=on
+PAYLOAD_ADMIN=on
+PAYLOAD_DATABASE_URL=postgres://payload:payload@127.0.0.1:9532/payload
+PAYLOAD_SECRET=<openssl rand -hex 32>
+PAYLOAD_OWNER_EMAIL=you@example.com   # the only address that can create the first account
+
+cd apps/storefront
+pnpm payload migrate        # creates the tables
+CLIENT=tmebd pnpm dev       # then open http://localhost:3000/cms and register with PAYLOAD_OWNER_EMAIL
+```
+
+Changing a collection: edit it, then `pnpm payload migrate:create <name>` and commit the migration. Node runs these files with its own type stripping, so change the generated `import { MigrateUpArgs, MigrateDownArgs, sql }` to `import { type MigrateDownArgs, type MigrateUpArgs, sql }` and add `.ts` to the import in `migrations/index.ts`. Then `pnpm cms:types`. Dev never uses schema "push".
+
+Smoke test of the Local API (first owner, roles, draft article in EN and বাংলা, publish and live-edit rules, owner protection, image limits) against an **empty** database: `PAYLOAD_SMOKE_DATABASE_URL=postgres://payload:payload@127.0.0.1:9532/payload pnpm vitest run test/cms-local-api.test.ts`. Without the variable it is skipped (CI).

@@ -5,7 +5,7 @@ import { normalizeBdMobile } from "@technova/ui";
 // keys are rejected there, so nothing else is sent. Validation runs in the server action; the
 // same rules are on the inputs (required, type=email) so most mistakes never leave the browser.
 
-export type FieldError = "required" | "email" | "phone" | "quantity";
+export type FieldError = "required" | "email" | "phone" | "quantity" | "date" | "dateFar";
 export type DemandLocale = "en" | "bn";
 
 export interface StockAlertBody {
@@ -96,11 +96,35 @@ export function parsePriceAlert(form: FormData): Parsed<PriceAlertBody> {
   };
 }
 
+/** Today in Bangladesh ("YYYY-MM-DD"): the earliest "Needed by" date (issue 1311). */
+export function dhakaToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(now);
+}
+
+/** The latest "Needed by" date: two years from today in Bangladesh (review of #1311). */
+export function dhakaLatest(now = new Date()): string {
+  const today = dhakaToday(now);
+  return `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`;
+}
+
 /**
- * Request this product: quantity ≥ 1, name and BD mobile required; email optional. Company and
- * "needed by" have no column in the contract, so they go into the note for staff.
+ * What is wrong with a "Needed by" date, or null: it must be a real calendar date "YYYY-MM-DD"
+ * from today in Bangladesh ("date" otherwise) up to two years ahead ("dateFar").
  */
-export function parseProductRequest(form: FormData): Parsed<ProductRequestBody> {
+export function neededByError(value: string, now = new Date()): "date" | "dateFar" | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "date";
+  const d = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || !d.toISOString().startsWith(value)) return "date";
+  if (value < dhakaToday(now)) return "date";
+  return value > dhakaLatest(now) ? "dateFar" : null;
+}
+
+/**
+ * Request this product: quantity ≥ 1, name and BD mobile required; email optional; "needed by"
+ * optional, today or later (owner, 16 Dec 2026) and within two years. Company and "needed by" have no column in the
+ * contract, so they go into the note for staff.
+ */
+export function parseProductRequest(form: FormData, now = new Date()): Parsed<ProductRequestBody> {
   const errors: Record<string, FieldError> = {};
   const variant = text(form, "variant_id");
   const product = text(form, "product_text");
@@ -116,11 +140,14 @@ export function parseProductRequest(form: FormData): Parsed<ProductRequestBody> 
   if (!rawPhone) errors.phone = "required";
   else if (!phone) errors.phone = "phone";
   if (email && !EMAIL.test(email)) errors.email = "email";
+  const neededBy = text(form, "needed_by");
+  const dateError = neededBy ? neededByError(neededBy, now) : null;
+  if (dateError) errors.needed_by = dateError;
   if (Object.keys(errors).length) return { ok: false, errors };
   const note = [
     text(form, "note"),
     text(form, "company") && `Company: ${text(form, "company")}`,
-    text(form, "needed_by") && `Needed by: ${text(form, "needed_by")}`,
+    neededBy && `Needed by: ${neededBy}`,
   ]
     .filter(Boolean)
     .join("\n");

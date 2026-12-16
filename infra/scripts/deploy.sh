@@ -111,18 +111,20 @@ smoke_test() {
   expect "$v" 404 "api.$DOMAIN" /admin/users || ok=1
   expect "$v" 404 "api.$DOMAIN" /auth/user/emailpass || ok=1
   expect "$v" 403 "admin.$DOMAIN" /app || ok=1
-  expect "$v" 403 "cms.$DOMAIN" / || ok=1
+  expect "$v" 403 "admin.$DOMAIN" /cms || ok=1
   # A well-formed but invalid Access token is refused at the origin too (issue 676: Caddy asks
   # access-verify, which checks the signature, issuer, AUD and expiry).
   expect "$v" 403 "admin.$DOMAIN" /app \
     --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
-  expect "$v" 403 "cms.$DOMAIN" / \
+  expect "$v" 403 "admin.$DOMAIN" /cms \
     --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
   # Local-file exports are never public (security review M4). On admin. no request gets that far
   # without a valid Access token (checked just above); Caddy's allow-list refuses /static/* there too.
   expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
   check_private_bucket "$v" || ok=1
-  # Payload's admin and REST/GraphQL API are never served on the shop host...
+  # The CMS (Payload: /cms, /cms/api) and /admin, /api are never served on the shop host...
+  expect "$v" 404 "$DOMAIN" /cms || ok=1
+  expect "$v" 404 "$DOMAIN" /cms/api/users/login || ok=1
   expect "$v" 404 "$DOMAIN" /admin || ok=1
   expect "$v" 404 "$DOMAIN" /api/users/login || ok=1
   expect "$v" 404 "$DOMAIN" /api/graphql || ok=1

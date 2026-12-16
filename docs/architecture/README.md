@@ -43,7 +43,7 @@ flowchart TB
 flowchart TB
     subgraph edge["Cloudflare (client's own zone)"]
       CDN["CDN + WAF + cache rules<br/>www / bn mirror"]
-      ACC["Cloudflare Access<br/>admin.* and cms.*"]
+      ACC["Cloudflare Access<br/>admin.* (incl. /cms)"]
       R2[("R2 bucket<br/>&lt;client&gt;-media<br/>media.&lt;domain&gt;")]
       R2B[("R2 bucket<br/>&lt;client&gt;-backups (private)")]
     end
@@ -62,7 +62,7 @@ flowchart TB
     STAFF(["Staff browser"]) --> ACC --> CFD
     CFD --> CADDY
     CADDY -->|"www.<domain>"| SF
-    CADDY -->|"cms.<domain>"| SF
+    CADDY -->|"admin.<domain>/cms"| SF
     CADDY -->|"api.<domain>, admin.<domain>"| MS
     CADDY -->|"/search/* (search key, 2 paths only)"| MEI
     SF -->|Store API + publishable key| MS
@@ -88,7 +88,7 @@ flowchart TB
 |---|---|---|---|
 | cloudflared | host | Cloudflare edge (outbound tunnel), Caddy | no inbound ports |
 | Caddy | host | all app containers | internal only, behind the tunnel |
-| storefront (Next.js + Payload) | host, 1 instance | medusa-server (Store API over the internal network), PostgreSQL `payload` DB, Meilisearch, R2, Cloudflare API (purge) | `www.<domain>` (+ `/bn`), `cms.<domain>` (Payload admin, behind Access) |
+| storefront (Next.js + Payload) | host, 1 instance | medusa-server (Store API over the internal network), PostgreSQL `payload` DB, Meilisearch, R2, Cloudflare API (purge) | `www.<domain>` (+ `/bn`); the same image as `storefront-cms` serves `admin.<domain>/cms` (Payload admin, behind Access) |
 | medusa-server | host | PostgreSQL `medusa`, Redis, R2, payment/courier APIs | `api.<domain>` (Store API, `/hooks/*`, payment callbacks), `admin.<domain>` (admin UI + Admin API, behind Access) |
 | medusa-worker | host, same image, `workerMode: worker` | PostgreSQL, Redis, Meilisearch (admin key), storefront `/api/revalidate`, Cloudflare API, provider APIs, email/WhatsApp | not exposed |
 | PostgreSQL 17 | host | — | internal only |

@@ -9,7 +9,7 @@ import { CompareRemove, CompareView } from "../../../components/compare/CompareV
 import { CompareSearch } from "../../../components/compare/CompareSearch.tsx";
 import { CardAdd } from "../../../components/listing/CardAdd.tsx";
 import { Share } from "../../../components/product/Share.tsx";
-import { NoPhoto } from "../../../components/ProductGrid.tsx";
+import { NoPhoto } from "../../../components/product/NoPhoto.tsx";
 import { localeUrl } from "../../../i18n/alternates.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { href } from "../../../lib/catalog/categories.ts";
