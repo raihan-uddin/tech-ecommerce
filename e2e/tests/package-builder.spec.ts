@@ -453,6 +453,76 @@ test.describe("on", () => {
     await expect(sheet).toHaveCount(0);
   });
 
+  test("recorder step (#588): incompatible recorder is visible, disabled, unselectable by click or keyboard, and announces its reason in EN and বাংলা", async ({
+    page,
+  }) => {
+    const state = {
+      answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } },
+      picks: {},
+      step: 4,
+    };
+    const cases = [
+      {
+        prefix: "",
+        reason: "8 channels: you have 10 cameras",
+        viewport: { width: 1440, height: 900 },
+      },
+      {
+        prefix: "/bn",
+        reason: "8 চ্যানেল: আপনার 10টি ক্যামেরা",
+        viewport: { width: 1440, height: 900 },
+      },
+      {
+        prefix: "",
+        reason: "8 channels: you have 10 cameras",
+        viewport: { width: 390, height: 844 },
+      },
+      {
+        prefix: "/bn",
+        reason: "8 চ্যানেল: আপনার 10টি ক্যামেরা",
+        viewport: { width: 390, height: 844 },
+      },
+    ];
+    for (const c of cases) {
+      await page.setViewportSize(c.viewport);
+      await page.goto(`${c.prefix}/package-builder/cctv?p=${p(state)}`);
+      const recorders = page.getByTestId("options-recorder");
+      await expect(recorders).toHaveAttribute("aria-busy", "false");
+
+      const compatibleRadio = recorders.locator('[data-option="variant_30"]').getByRole("radio");
+      const incompatibleCard = recorders.locator('[data-option="variant_31"]');
+      const incompatibleRadio = incompatibleCard.getByRole("radio");
+
+      // Visible, greyed-out/disabled, and announces the reason via aria-describedby.
+      await expect(incompatibleCard).toBeVisible();
+      await expect(incompatibleCard).toContainText(c.reason);
+      await expect(incompatibleRadio).toBeDisabled();
+      await expect(incompatibleRadio).not.toBeChecked();
+      const describedBy = await incompatibleRadio.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      await expect(incompatibleCard.locator(`[id="${describedBy}"]`)).toHaveText(c.reason);
+      await expect(incompatibleRadio).toHaveAccessibleDescription(c.reason);
+
+      // Cannot be selected by clicking the disabled option card.
+      await expect(compatibleRadio).toBeChecked();
+      await incompatibleCard.click({ force: true });
+      await expect(incompatibleRadio).not.toBeChecked();
+      await expect(compatibleRadio).toBeChecked();
+
+      // Cannot be selected by keyboard arrows or Space from the active radio.
+      await compatibleRadio.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Space");
+      await expect(incompatibleRadio).not.toBeChecked();
+      await expect(compatibleRadio).toBeChecked();
+
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        c.viewport.width,
+      );
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
   test("no axe violations, EN and বাংলা", async ({ page }) => {
     const steps = [4, 5, 6, 7].map(
       (step) =>
