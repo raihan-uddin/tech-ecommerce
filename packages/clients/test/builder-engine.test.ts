@@ -1170,3 +1170,23 @@ describe("Figma fields (PR 1260): split, own recorder, wishes, priorities", () =
     expect(ids(matched, "recorder")).toEqual(["var_xvr1b04×1"]);
   });
 });
+
+describe("options: price on request", () => {
+  it("a product without a price has price null and no price difference, and is disabled", () => {
+    const onRequest = [
+      ...CATALOGUE,
+      part("xvr-cfp", "Dahua DH-XVR5216 16-Channel XVR", null, {
+        signal: "hd_analog",
+        channels: 16,
+        hdd_bays: 2,
+        max_hdd_tb: 16,
+      }),
+    ];
+    const r = options("recorder", { answers: home(4) }, onRequest, ctx());
+    const o = r.options.find((x) => x.variant_id === "var_xvr-cfp")!;
+    expect(o).toMatchObject({ price: null, price_difference: null, disabled: true });
+    expect(o.disabled_reason!.en).toBe("Price on request");
+    // Priced options keep a number and come first among the disabled.
+    expect(r.options.every((x) => x.price !== null || x.disabled)).toBe(true);
+  });
+});

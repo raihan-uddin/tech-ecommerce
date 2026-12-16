@@ -297,7 +297,7 @@ function options(step: string, answers: Answers, picks: Picks) {
       title: step === "disk" ? `${DISK_TB[i]} TB Surveillance Hard Disk` : p.title,
       path: p.path,
       thumbnail: null,
-      price: extra.onRequest ? 0 : p.price,
+      price: extra.onRequest ? null : p.price,
       stock: out ? "out" : "in",
       disabled: out || !!extra.disabled || !!extra.onRequest,
       ...(extra.onRequest
@@ -308,7 +308,7 @@ function options(step: string, answers: Answers, picks: Picks) {
             ? { disabled_reason: msg(...extra.reason) }
             : {}),
       attributes: extra.attrs,
-      price_difference: (extra.onRequest ? 0 : p.price) - (now?.unit_price ?? 0),
+      price_difference: extra.onRequest ? null : p.price - (now?.unit_price ?? 0),
     };
   };
   if (step === "recorder") {

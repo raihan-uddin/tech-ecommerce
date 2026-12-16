@@ -1500,14 +1500,18 @@ export function options(
         title: p.title,
         path: p.path,
         thumbnail: p.thumbnail,
-        price: p.price ?? 0,
+        price: p.price,
         stock: p.stock,
         disabled: reason !== undefined,
         ...(reason ? { disabled_reason: reason } : {}),
         attributes,
-        price_difference: (p.price ?? 0) * qty - currentTotal,
+        price_difference: p.price === null ? null : p.price * qty - currentTotal,
       };
     })
-    .sort((x, y) => Number(x.disabled) - Number(y.disabled) || x.price - y.price);
+    // Price on request last among equals.
+    .sort(
+      (x, y) =>
+        Number(x.disabled) - Number(y.disabled) || (x.price ?? Infinity) - (y.price ?? Infinity),
+    );
   return { step, options: list };
 }
