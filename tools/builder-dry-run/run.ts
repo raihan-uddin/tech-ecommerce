@@ -391,6 +391,7 @@ const slim = cases.map((x) => ({
   total: x.result.totals.total,
   budget: budgetOf(x.result.totals.total),
   checks: x.result.checks.filter((c) => c.level !== "ok").map((c) => `${c.level}:${c.id}`),
+  messages: x.result.checks.filter((c) => c.level !== "ok").map((c) => c.message.en),
   lines: x.result.lines.map((l) => `${l.role} x${l.quantity} ${l.title} @${l.unit_price}`),
   missing_data: x.result.checks.flatMap((c) => c.missing_data ?? []),
 }));
