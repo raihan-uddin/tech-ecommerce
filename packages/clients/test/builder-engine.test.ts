@@ -849,6 +849,64 @@ describe("every package (property check over many answers and picks)", () => {
     }
   });
 
+  it("never returns status=ok with an incompatible recorder, PoE budget, or disk limit; short retention always warns (#551)", () => {
+    for (const { r } of results) {
+      const cams = r.lines.filter((l) => l.role === "camera");
+      const camCount = cams.reduce((n, l) => n + l.quantity, 0);
+      const ipCount = cams
+        .filter((l) => CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal === "ip")
+        .reduce((n, l) => n + l.quantity, 0);
+      const recLine = r.lines.find((l) => l.role === "recorder");
+      const rec = recLine ? CATALOGUE.find((c) => c.variant_id === recLine.variant_id)! : null;
+      const diskLine = r.lines.find((l) => l.role === "disk");
+      const disk = diskLine ? CATALOGUE.find((c) => c.variant_id === diskLine.variant_id)! : null;
+      const swLine = r.lines.find((l) => l.role === "poe_switch");
+      const sw = swLine ? CATALOGUE.find((c) => c.variant_id === swLine.variant_id)! : null;
+
+      if (r.status === "ok") {
+        // 1. Recorder channels must cover all cameras (auto or customer-picked).
+        if (rec) {
+          expect(rec.attributes.channels as number).toBeGreaterThanOrEqual(camCount);
+          const recSig = rec.attributes.signal;
+          const hasAnalog = cams.some(
+            (l) =>
+              CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal !== "ip",
+          );
+          if (ipCount > 0 && hasAnalog) expect(recSig).toBe("hybrid");
+          else if (ipCount > 0) expect(recSig === "ip" || recSig === "hybrid").toBe(true);
+          else if (hasAnalog) expect(recSig !== "ip").toBe(true);
+        }
+        // 2. PoE ports and watt budget must cover all IP cameras.
+        if (ipCount > 0) {
+          const powerSource = sw ?? rec;
+          expect(powerSource).not.toBeNull();
+          expect(powerSource!.attributes.poe_ports as number).toBeGreaterThanOrEqual(ipCount);
+          expect(powerSource!.attributes.poe_budget_w as number).toBeGreaterThanOrEqual(
+            poeNeedW(ipCount, SETTINGS),
+          );
+        }
+        // 3. Disk size and quantity must fit the recorder's max_hdd_tb and hdd_bays.
+        if (rec && disk && diskLine) {
+          expect(disk.attributes.storage_tb as number).toBeLessThanOrEqual(
+            rec.attributes.max_hdd_tb as number,
+          );
+          expect(diskLine.quantity).toBeLessThanOrEqual(rec.attributes.hdd_bays as number);
+        }
+      }
+
+      // 4. Retention shorter than target_days is allowed by design, but must emit a storage_days warning.
+      if (r.storage) {
+        const days =
+          r.answers.recording === "motion" ? r.storage.days_motion : r.storage.days_continuous;
+        if (days !== null) {
+          const c = check(r, "storage_days");
+          expect(c).toBeDefined();
+          expect(c!.level).toBe(days < r.storage.target_days ? "warn" : "ok");
+        }
+      }
+    }
+  });
+
   it("poeNeedW: 4 cameras × 7 W + 20% = 34 W", () => {
     expect(poeNeedW(4, SETTINGS)).toBe(34);
   });
