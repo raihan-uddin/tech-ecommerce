@@ -57,7 +57,10 @@ export async function listProducts({
     },
     ...(noStore ? { noStore } : { tags: [tags.listing] }),
   });
-  return { products: res?.products ?? [], count: res?.count ?? 0 };
+  const raw = res?.products ?? [];
+  const products = raw.filter((p) => !isRedirectedToSuccessor(p));
+  const dropped = raw.length - products.length;
+  return { products, count: Math.max(0, (res?.count ?? 0) - dropped) };
 }
 
 /**
@@ -83,7 +86,7 @@ export async function listFeaturedProducts(limit: number) {
     },
     tags: [tags.listing],
   });
-  return res?.products ?? [];
+  return (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
 }
 
 /**
@@ -107,7 +110,7 @@ export async function searchProductsByText(
     },
     noStore: true,
   });
-  return res?.products ?? [];
+  return (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
 }
 
 /**
@@ -149,7 +152,9 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
     query: { id: [...ids], fields: PRODUCT_FIELDS, region_id: region.id, limit: ids.length },
     noStore: true,
   });
-  const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
+  const byId = new Map(
+    (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
+  );
   return ids.map((id) => byId.get(id)).filter((p): p is ProductRecord => !!p);
 }
 
@@ -171,26 +176,25 @@ export async function getCardProductsByHandles(
     },
     tags: [tags.listing],
   });
-  const found = res?.products ?? [];
+  const found = (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
   return handles.flatMap((h) => found.filter((p) => p.handle === h));
 }
 
 /**
  * The published products among `handles` (handle and title only), in the order asked, for the
- * product page's "Compare with" links: an unknown or unpublished handle is simply not returned.
+ * product page's "Compare with" links: an unknown, unpublished, or redirected handle is left out.
  */
 export async function getProductsByHandles(
   handles: readonly string[],
 ): Promise<Pick<ProductRecord, "id" | "handle" | "title">[]> {
   if (!handles.length) return [];
-  const res = await storeGet<{ products: Pick<ProductRecord, "id" | "handle" | "title">[] }>(
-    "/store/products",
-    {
-      query: { handle: [...handles], fields: "id,handle,title", limit: handles.length },
-      tags: [tags.listing],
-    },
-  );
-  const found = res?.products ?? [];
+  const res = await storeGet<{
+    products: Pick<ProductRecord, "id" | "handle" | "title" | "metadata">[];
+  }>("/store/products", {
+    query: { handle: [...handles], fields: "id,handle,title,metadata", limit: handles.length },
+    tags: [tags.listing],
+  });
+  const found = (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
   return handles.flatMap((h) => found.filter((p) => p.handle === h));
 }
 
@@ -261,7 +265,7 @@ export async function listCategoryProducts(
     },
     tags: [tags.listing],
   });
-  return res?.products ?? [];
+  return (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
 }
 
 const SITEMAP_PAGE = 200;
@@ -393,7 +397,9 @@ export async function getDetailProductsByIds(
     query: { id: [...ids], fields: DETAIL_FIELDS, region_id: region.id, limit: ids.length },
     noStore: true,
   });
-  const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
+  const byId = new Map(
+    (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
+  );
   return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
 }
 

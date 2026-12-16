@@ -86,4 +86,13 @@ test.describe("discontinued products and successor redirect (issue 179)", () => 
     await expect(page.getByRole("link", { name: SUCCESSOR_TITLE }).first()).toBeVisible();
     await expect(page.getByText(DISCONTINUED_TITLE)).toHaveCount(0);
   });
+
+  test("redirected product is absent from category listings and search", async ({ page }) => {
+    await page.goto("/cctv-camera/ip-camera?limit=60");
+    await expect(page.getByRole("link", { name: SUCCESSOR_TITLE }).first()).toBeVisible();
+    await expect(page.getByText("Uniview IPC2116-3MP IP Camera")).toHaveCount(0);
+
+    await page.goto("/search?q=IPC2116");
+    await expect(page.getByText("Uniview IPC2116-3MP IP Camera")).toHaveCount(0);
+  });
 });

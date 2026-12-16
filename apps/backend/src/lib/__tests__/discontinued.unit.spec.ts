@@ -1,8 +1,11 @@
 import {
   discontinuedSnapshot,
+  isRedirectedToSuccessor,
   validateDiscontinuedPayload,
+  validateReverseChain,
   validateSuccessorTarget,
 } from "../discontinued";
+import { guardSuccessorMetadata } from "../../api/middlewares";
 import { findRule } from "../rbac/route-table";
 
 describe("discontinued product validation (issue 179)", () => {
@@ -170,6 +173,60 @@ describe("discontinued product validation (issue 179)", () => {
     it("registers POST /admin/products/:id/discontinued under catalogue.edit", () => {
       const rule = findRule("POST", "/admin/products/prod_1/discontinued");
       expect(rule?.need).toEqual({ all: ["catalogue.edit"] });
+    });
+  });
+
+  describe("reverse chains and search exclusion (issue 179 review M1, L1, L2)", () => {
+    it("detects redirected products only when all three flags hold", () => {
+      expect(
+        isRedirectedToSuccessor({
+          manufacturer_discontinued: true,
+          redirect_to_successor: true,
+          successor_id: "prod_2",
+        }),
+      ).toBe(true);
+      expect(
+        isRedirectedToSuccessor({
+          manufacturer_discontinued: true,
+          redirect_to_successor: false,
+          successor_id: "prod_2",
+        }),
+      ).toBe(false);
+      expect(
+        isRedirectedToSuccessor({
+          manufacturer_discontinued: true,
+          redirect_to_successor: true,
+          successor_id: "   ",
+        }),
+      ).toBe(false);
+      expect(isRedirectedToSuccessor(null)).toBe(false);
+    });
+
+    it("refuses turning redirect on when another product already redirects to this product", () => {
+      expect(validateReverseChain(true, ["prod_x"])).toMatch(/chain/i);
+      expect(validateReverseChain(true, [])).toBeNull();
+      expect(validateReverseChain(false, ["prod_x"])).toBeNull();
+    });
+
+    it("refuses successor_id and redirect_to_successor on core POST /admin/products/:id", () => {
+      const status = jest.fn().mockReturnThis();
+      const json = jest.fn();
+      const next = jest.fn();
+
+      guardSuccessorMetadata(
+        { body: { metadata: { successor_id: "prod_2" } } } as never,
+        { status, json } as never,
+        next,
+      );
+      expect(status).toHaveBeenCalledWith(400);
+      expect(next).not.toHaveBeenCalled();
+
+      // Turning manufacturer_discontinued off via core route clears redirect_to_successor
+      const body = { metadata: { manufacturer_discontinued: false } as Record<string, unknown> };
+      const next2 = jest.fn();
+      guardSuccessorMetadata({ body } as never, { status, json } as never, next2);
+      expect(next2).toHaveBeenCalledTimes(1);
+      expect(body.metadata.redirect_to_successor).toBe(false);
     });
   });
 });

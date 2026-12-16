@@ -170,10 +170,7 @@ const ProductDiscontinuedWidget = ({ data: product }: DetailWidgetProps<AdminPro
         />
 
         {query.trim().length >= 2 && (
-          <ul
-            role="listbox"
-            className="max-h-48 overflow-y-auto rounded-md border border-ui-border-base divide-y divide-ui-border-base"
-          >
+          <ul className="max-h-48 overflow-y-auto rounded-md border border-ui-border-base divide-y divide-ui-border-base">
             {search.isLoading ? (
               <li className="px-3 py-2 text-xs text-ui-fg-subtle">
                 {t({ en: "Searching…", bn: "খোঁজা হচ্ছে…" })}

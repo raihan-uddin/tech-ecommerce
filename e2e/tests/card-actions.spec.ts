@@ -6,8 +6,8 @@ import { expect, test } from "@playwright/test";
 // twice: listings from the Store API, then from the mock search index (E2E_MEILI=1).
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
-/** The mock's sold-out discontinued cameras (fixtures.ts, i = 24 and i = 16): never restocked, no Notify me. */
-const DISCONTINUED = new Set(["Imou IPC2124-2MP IP Camera", "Uniview IPC2116-3MP IP Camera"]);
+/** The mock's sold-out discontinued camera (fixtures.ts, i = 24): never restocked, no Notify me. */
+const DISCONTINUED = "Imou IPC2124-2MP IP Camera";
 
 const LABELS = {
   "": { notify: "Notify me", call: "Call now", callForPrice: "Call for price" },
@@ -35,7 +35,7 @@ for (const prefix of ["", "/bn"] as const) {
       let discontinued = 0;
       for (const card of await out.all()) {
         const title = (await card.getByRole("heading", hidden).textContent()) ?? "";
-        if (DISCONTINUED.has(title)) {
+        if (title === DISCONTINUED) {
           // No fake control: only the card's own link, and the button's place stays empty.
           discontinued++;
           await expect(card.getByRole("link", { includeHidden: true })).toHaveCount(1);
@@ -46,8 +46,8 @@ for (const prefix of ["", "/bn"] as const) {
         const product = await card.locator("h2 a, h3 a").getAttribute("href");
         await expect(notify).toHaveAttribute("href", `${product}#notify`);
       }
-      // The whole category is listed, so both discontinued cameras were among the cards.
-      if (path !== "/") expect(discontinued).toBe(2);
+      // The whole category is listed, so the discontinued camera was among the cards.
+      if (path !== "/") expect(discontinued).toBe(1);
 
       const call = cards('li:not([data-stock="out_of_stock"])').filter({
         hasText: labels.callForPrice,

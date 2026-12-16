@@ -138,12 +138,26 @@ test("products: indexable ones only, English only", async ({ request }) => {
     await request.get(`${api}/store/products?limit=1000&fields=handle,metadata`, {
       headers: { "x-publishable-api-key": "pk_mock" },
     })
-  ).json()) as { products: { handle: string; metadata?: { seo_noindex?: boolean } | null }[] };
+  ).json()) as {
+    products: {
+      handle: string;
+      metadata?: {
+        seo_noindex?: boolean;
+        manufacturer_discontinued?: boolean;
+        redirect_to_successor?: boolean;
+        successor_id?: string;
+      } | null;
+    }[];
+  };
+  const redirected = (p: (typeof products)[number]) =>
+    p.metadata?.manufacturer_discontinued === true &&
+    p.metadata?.redirect_to_successor === true &&
+    Boolean(p.metadata?.successor_id);
   const noindex = products
-    .filter((p) => p.metadata?.seo_noindex === true)
+    .filter((p) => p.metadata?.seo_noindex === true || redirected(p))
     .map((p) => `/${p.handle}`);
   const indexable = products
-    .filter((p) => p.metadata?.seo_noindex !== true)
+    .filter((p) => p.metadata?.seo_noindex !== true && !redirected(p))
     .map((p) => `/${p.handle}`);
   expect(noindex.length).toBeGreaterThan(0);
   expect(paths.sort()).toEqual(indexable.sort());

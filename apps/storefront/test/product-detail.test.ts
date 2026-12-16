@@ -432,5 +432,9 @@ describe("discontinued availability and successor redirect (issue 179)", () => {
     expect(
       successorRedirectPath(prod, { ...successor, redirectToSuccessor: true }, "en"),
     ).toBeNull();
+    // Unsafe handles never redirect (issue 179 review L3).
+    for (const bad of ["//evil.com", "../admin", "foo/bar", "UPPER", ""]) {
+      expect(successorRedirectPath(prod, { ...successor, handle: bad }, "en")).toBeNull();
+    }
   });
 });

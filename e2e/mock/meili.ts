@@ -24,56 +24,73 @@ function withAncestors(id: string): string[] {
 
 const RANK = { in: 0, low: 1, out: 2 } as const;
 
-export const docs: Doc[] = products.map((p) => {
-  const v = p.variants[0]!;
-  const callForPrice = v.price_info.call_for_price;
-  const unit = saleUnitOf(p, v);
-  // Mirrors the Store API fixture: a product without stock_state (i = 10) has none here either.
-  const state = (p as { stock_state?: keyof typeof RANK }).stock_state;
-  const attrs: Record<string, unknown> = {};
-  for (const a of p.attribute_values) {
-    attrs[a.attribute.key] =
-      "value_bool" in a ? a.value_bool : "value_text" in a ? a.value_text : Number(a.value_number);
-  }
-  return {
-    id: p.id,
-    handle: p.handle,
-    title: p.title,
-    model_number: p.metadata.model_number,
-    brand: p.brand.name,
-    brand_handle: p.brand.handle,
-    category_handles: p.categories.flatMap((c) => withAncestors(c.id)),
-    attrs,
-    price: callForPrice ? null : v.calculated_price.calculated_amount,
-    // The former price, as the backend builds it: the base price above the one now.
-    ...(!callForPrice && v.calculated_price.original_amount > v.calculated_price.calculated_amount
-      ? { compare_at: v.calculated_price.original_amount }
-      : {}),
-    needs_photo: (p.metadata as { needs_photo?: boolean }).needs_photo === true,
-    call_for_price: callForPrice,
-    ...(state ? { stock_state: state } : {}),
-    in_stock: state !== "out",
-    stock_rank: RANK[state ?? "in"],
-    seo_noindex: p.metadata.seo_noindex === true,
-    // The card's variant is the cheapest: the first one in the fixtures.
-    per_metre: unit.sold_by === "metre",
-    min_quantity: unit.min,
-    quantity_step: unit.step,
-    discontinued:
-      (p.metadata as { manufacturer_discontinued?: boolean }).manufacturer_discontinued === true,
-    // As the backend builds them (lib/search/documents.ts): up to 3 "Label: value" lines, the
-    // warranty in months, the variant only when there is exactly one, and the several-variants flag.
-    key_specs: Object.entries(p.metadata.key_specs)
-      .slice(0, 3)
-      .map(([k, value]) => `${k}: ${value}`),
-    warranty_months: p.metadata.warranty,
-    ...(p.variants.length === 1 ? { variant_id: v.id } : {}),
-    has_options: p.variants.length > 1,
-    // A needs-photo product can still have a thumbnail in the index: the flag wins.
-    thumbnail: p.thumbnail ?? "/brand/favicon.svg",
-    created_at: Math.floor(Date.parse(p.created_at) / 1000),
-  };
-});
+export const docs: Doc[] = products
+  .filter((p) => {
+    const m = p.metadata as {
+      manufacturer_discontinued?: boolean;
+      redirect_to_successor?: boolean;
+      successor_id?: string;
+    };
+    return !(
+      m.manufacturer_discontinued === true &&
+      m.redirect_to_successor === true &&
+      m.successor_id
+    );
+  })
+  .map((p) => {
+    const v = p.variants[0]!;
+    const callForPrice = v.price_info.call_for_price;
+    const unit = saleUnitOf(p, v);
+    // Mirrors the Store API fixture: a product without stock_state (i = 10) has none here either.
+    const state = (p as { stock_state?: keyof typeof RANK }).stock_state;
+    const attrs: Record<string, unknown> = {};
+    for (const a of p.attribute_values) {
+      attrs[a.attribute.key] =
+        "value_bool" in a
+          ? a.value_bool
+          : "value_text" in a
+            ? a.value_text
+            : Number(a.value_number);
+    }
+    return {
+      id: p.id,
+      handle: p.handle,
+      title: p.title,
+      model_number: p.metadata.model_number,
+      brand: p.brand.name,
+      brand_handle: p.brand.handle,
+      category_handles: p.categories.flatMap((c) => withAncestors(c.id)),
+      attrs,
+      price: callForPrice ? null : v.calculated_price.calculated_amount,
+      // The former price, as the backend builds it: the base price above the one now.
+      ...(!callForPrice && v.calculated_price.original_amount > v.calculated_price.calculated_amount
+        ? { compare_at: v.calculated_price.original_amount }
+        : {}),
+      needs_photo: (p.metadata as { needs_photo?: boolean }).needs_photo === true,
+      call_for_price: callForPrice,
+      ...(state ? { stock_state: state } : {}),
+      in_stock: state !== "out",
+      stock_rank: RANK[state ?? "in"],
+      seo_noindex: p.metadata.seo_noindex === true,
+      // The card's variant is the cheapest: the first one in the fixtures.
+      per_metre: unit.sold_by === "metre",
+      min_quantity: unit.min,
+      quantity_step: unit.step,
+      discontinued:
+        (p.metadata as { manufacturer_discontinued?: boolean }).manufacturer_discontinued === true,
+      // As the backend builds them (lib/search/documents.ts): up to 3 "Label: value" lines, the
+      // warranty in months, the variant only when there is exactly one, and the several-variants flag.
+      key_specs: Object.entries(p.metadata.key_specs)
+        .slice(0, 3)
+        .map(([k, value]) => `${k}: ${value}`),
+      warranty_months: p.metadata.warranty,
+      ...(p.variants.length === 1 ? { variant_id: v.id } : {}),
+      has_options: p.variants.length > 1,
+      // A needs-photo product can still have a thumbnail in the index: the flag wins.
+      thumbnail: p.thumbnail ?? "/brand/favicon.svg",
+      created_at: Math.floor(Date.parse(p.created_at) / 1000),
+    };
+  });
 
 const field = (d: Doc, name: string): unknown =>
   name.startsWith("attrs.") ? d.attrs[name.slice(6)] : d[name];

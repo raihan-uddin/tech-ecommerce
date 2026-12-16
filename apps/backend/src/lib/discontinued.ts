@@ -21,6 +21,22 @@ export interface SuccessorCandidate {
   metadata?: Record<string, unknown> | null;
 }
 
+/** Metadata keys that must only be written through `POST /admin/products/:id/discontinued`. */
+export const SUCCESSOR_METADATA_KEYS = ["successor_id", "redirect_to_successor"] as const;
+
+/** Whether a product's metadata marks it as permanently redirected to a successor (issue 179). */
+export function isRedirectedToSuccessor(
+  metadata: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!metadata) return false;
+  return (
+    metadata.manufacturer_discontinued === true &&
+    metadata.redirect_to_successor === true &&
+    typeof metadata.successor_id === "string" &&
+    metadata.successor_id.trim().length > 0
+  );
+}
+
 /** Validate the request payload before touching the database. */
 export function validateDiscontinuedPayload(raw: unknown): DiscontinuedResult {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -89,6 +105,18 @@ export function validateSuccessorTarget(
     return "Successor product points back to this product; loops are not allowed.";
   }
   return null;
+}
+
+/**
+ * Refuse turning redirect_to_successor ON when another product already redirects to this product
+ * (reverse chain: X → P → S, issue 179 review L1).
+ */
+export function validateReverseChain(
+  redirectOn: boolean,
+  incomingRedirectIds: readonly string[],
+): string | null {
+  if (!redirectOn || incomingRedirectIds.length === 0) return null;
+  return "Another discontinued product already redirects to this product; redirect chains are not allowed.";
 }
 
 /** Snapshot of the three discontinued metadata keys for the audit log. */

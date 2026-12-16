@@ -10,6 +10,8 @@ import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import {
   discontinuedSnapshot,
+  isRedirectedToSuccessor,
+  validateReverseChain,
   validateSuccessorTarget,
   type DiscontinuedInput,
 } from "../../lib/discontinued";
@@ -47,6 +49,23 @@ const readAndValidateStep = createStep(
 
     const err = validateSuccessorTarget(product_id, changes.successor_id, successor);
     if (err) throw new MedusaError(MedusaError.Types.INVALID_DATA, err);
+
+    if (changes.redirect_to_successor) {
+      const others = await products.listProducts({}, { select: ["id", "metadata"], take: 10_000 });
+      const incoming = others
+        .filter((o) => {
+          if (o.id === product_id) return false;
+          const m = (o.metadata ?? null) as Record<string, unknown> | null;
+          return (
+            isRedirectedToSuccessor(m) &&
+            typeof m?.successor_id === "string" &&
+            m.successor_id.trim() === product_id
+          );
+        })
+        .map((o) => o.id);
+      const revErr = validateReverseChain(changes.redirect_to_successor, incoming);
+      if (revErr) throw new MedusaError(MedusaError.Types.INVALID_DATA, revErr);
+    }
 
     const before = discontinuedSnapshot(product.metadata ?? null);
     return new StepResponse({

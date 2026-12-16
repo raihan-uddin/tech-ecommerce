@@ -427,10 +427,13 @@ export interface SuccessorRef {
   redirectToSuccessor?: boolean;
 }
 
+const SAFE_HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 /**
  * Target path for a discontinued product's 301/308 redirect (issue 179), or null when the page
  * should stay up. Redirects only when every condition holds: discontinued, redirect flag on, a
- * published successor exists, it is not this product itself, and it does not itself redirect.
+ * published successor exists with a safe single-segment handle, it is not this product itself,
+ * and it does not itself redirect.
  */
 export function successorRedirectPath(
   p: Pick<ProductDetail, "id" | "discontinued" | "successorId" | "redirectToSuccessor">,
@@ -438,7 +441,7 @@ export function successorRedirectPath(
   locale: Locale,
 ): string | null {
   if (!p.discontinued || !p.redirectToSuccessor || !p.successorId) return null;
-  if (!successor || !successor.handle) return null;
+  if (!successor || !SAFE_HANDLE.test(successor.handle)) return null;
   if (successor.id !== p.successorId || successor.id === p.id) return null;
   if (successor.redirectToSuccessor) return null;
   return href(`/${successor.handle}`, locale);
