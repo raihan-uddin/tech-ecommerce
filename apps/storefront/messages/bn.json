@@ -1397,7 +1397,14 @@
     "writtenBy": "লেখক",
     "authorLink": "লেখক সম্পর্কে",
     "related": "আরও তুলনা",
-    "viewProduct": "পণ্যটি দেখুন"
+    "viewProduct": "পণ্যটি দেখুন",
+    "compare": "তুলনা",
+    "readTime": "{minutes} মিনিটে পড়ুন",
+    "pricesChecked": "দাম আজ যাচাই করা হয়েছে",
+    "bestPerformance": "সেরা পারফরম্যান্স",
+    "ourVerdict": "আমাদের সিদ্ধান্ত",
+    "winnerNote": "প্রতিটি সারির ভালোটি হাইলাইট করা হয়েছে",
+    "better": "ভালো"
   },
   "builder": {
     "hubTitle": "3 মিনিটে আপনার নিরাপত্তা ব্যবস্থা তৈরি করুন",

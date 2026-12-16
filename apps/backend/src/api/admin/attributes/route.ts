@@ -9,6 +9,7 @@ const FIELDS = [
   "label",
   "type",
   "unit",
+  "better",
   "options",
   "is_filter",
   "is_builder_attr",

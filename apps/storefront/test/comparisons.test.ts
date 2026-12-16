@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   cheaper,
   comparisonIndexable,
+  hasWrittenContent,
   matchComparison,
+  readMinutes,
   relatedComparisons,
   toComparisons,
   vsSpecRows,
@@ -22,8 +24,26 @@ const row = (a: string, b: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const written = {
+  content: {
+    a: {
+      pros: { en: ["Cheaper", " "], bn: ["সস্তা"] },
+      cons: { en: ["Heavier"], bn: [] },
+      best_for: { en: "Students", bn: "" },
+      badge: "best_value",
+    },
+    b: { pros: { en: [], bn: [] }, badge: "best_performance" },
+    our_verdict: { en: "Buy the LOQ for games.", bn: "" },
+    author_role: { en: "Laptop technician", bn: "ল্যাপটপ টেকনিশিয়ান" },
+    author_bio: { en: "", bn: "" },
+  },
+};
+
 describe('"X vs Y" pages (issue 194)', () => {
-  const list = toComparisons([row("tuf-f15", "loq-15"), row("tuf-f15", "nitro-5")]);
+  const list = toComparisons([
+    row("tuf-f15", "loq-15", written),
+    row("tuf-f15", "nitro-5", written),
+  ]);
 
   it("keeps well-formed rows; only https author links", () => {
     expect(
@@ -54,20 +74,50 @@ describe('"X vs Y" pages (issue 194)', () => {
     ]);
   });
 
-  it("indexable only when both products are", () => {
-    expect(comparisonIndexable(false, false)).toBe(true);
-    expect(comparisonIndexable(true, false)).toBe(false);
-    expect(comparisonIndexable(false, true)).toBe(false);
+  it("written content: parsed, blank lines dropped, unknown badges ignored; none = null", () => {
+    const c = list[0]!.content!;
+    expect(c.a.pros).toEqual({ en: ["Cheaper"], bn: ["সস্তা"] });
+    expect(c.a.bestFor).toEqual({ en: "Students", bn: "" });
+    expect(c.a.badge).toBe("best_value");
+    expect(c.b).toEqual({
+      pros: { en: [], bn: [] },
+      cons: { en: [], bn: [] },
+      bestFor: { en: "", bn: "" },
+      badge: "best_performance",
+    });
+    expect(c.authorRole.bn).toBe("ল্যাপটপ টেকনিশিয়ান");
+    const [plain, odd] = toComparisons([
+      row("a", "b"),
+      row("c", "d", { content: { a: { badge: "cheapest" }, our_verdict: "x" } }),
+    ]);
+    expect(plain!.content).toBeNull();
+    expect(hasWrittenContent(plain!)).toBe(false);
+    expect(odd!.content!.a.badge).toBeNull();
+    expect(hasWrittenContent(odd!)).toBe(false);
+    expect(hasWrittenContent(list[0]!)).toBe(true);
   });
 
-  it("sitemap lists only pages whose two products are indexable, in every locale", () => {
+  it("indexable only once written and while both products are", () => {
+    expect(comparisonIndexable(false, false, true)).toBe(true);
+    expect(comparisonIndexable(false, false, false)).toBe(false);
+    expect(comparisonIndexable(true, false, true)).toBe(false);
+    expect(comparisonIndexable(false, true, true)).toBe(false);
+  });
+
+  it("read time: about 200 words a minute, at least 1", () => {
+    expect(readMinutes(["", "a few words"])).toBe(1);
+    expect(readMinutes([Array(500).fill("word").join(" ")])).toBe(3);
+  });
+
+  it("sitemap lists only written pages whose two products are indexable, in every locale", () => {
     const photo = { thumbnail: "https://media.test/a.jpg" };
     const urls = comparisonUrls(
-      list,
+      [...list, ...toComparisons([row("tuf-f15", "ideapad-3")])],
       [
         { handle: "tuf-f15", ...photo },
         { handle: "loq-15", ...photo },
         { handle: "nitro-5", ...photo, metadata: { seo_noindex: true } },
+        { handle: "ideapad-3", ...photo },
       ],
       "https://shop.test",
       ["en", "bn"],
@@ -80,6 +130,31 @@ describe('"X vs Y" pages (issue 194)', () => {
       en: "https://shop.test/compare/tuf-f15-vs-loq-15",
       bn: "https://shop.test/bn/compare/tuf-f15-vs-loq-15",
     });
+  });
+
+  it("spec rows: a number attribute with a rule has a winner; no rule, no winner", () => {
+    const mp = (n: number, better?: "higher" | "lower") => ({
+      label: "Resolution",
+      value: `${n} MP`,
+      number: n,
+      ...(better ? { better } : {}),
+    });
+    const w = (n: number) => ({
+      label: "Weight",
+      value: `${n} kg`,
+      number: n,
+      better: "lower" as const,
+    });
+    expect(vsSpecRows([mp(4, "higher"), w(2.4)], [mp(2, "higher"), w(2.1)])).toEqual([
+      { label: "Resolution", values: ["4 MP", "2 MP"], winner: 0 },
+      { label: "Weight", values: ["2.4 kg", "2.1 kg"], winner: 1 },
+    ]);
+    // Equal, no rule, or only one side has a number: no winner.
+    expect(vsSpecRows([mp(4, "higher")], [mp(4, "higher")])[0]).not.toHaveProperty("winner");
+    expect(vsSpecRows([mp(4)], [mp(2)])[0]).not.toHaveProperty("winner");
+    expect(
+      vsSpecRows([mp(4, "higher")], [{ label: "Resolution", value: "2 MP" }])[0],
+    ).not.toHaveProperty("winner");
   });
 
   it("spec rows: union by label, gaps where one does not say; the lower price wins", () => {

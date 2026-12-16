@@ -1,6 +1,6 @@
 import { campaignInSitemap } from "@technova/clients/campaign-pages";
 import { campaignPath, type Campaign } from "./catalog/campaigns.ts";
-import { comparisonIndexable, type Comparison } from "./catalog/comparisons.ts";
+import { comparisonIndexable, hasWrittenContent, type Comparison } from "./catalog/comparisons.ts";
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
@@ -343,8 +343,8 @@ export function productUrls(
 
 /**
  * "X vs Y" comparison pages (issue 194) in every locale, each at its canonical path: only those
- * whose two products are indexable (`comparisonIndexable`, the page's own robots rule), so the
- * sitemap and the page cannot disagree. A product missing from the catalogue leaves it out.
+ * staff wrote and whose two products are indexable (`comparisonIndexable`, the page's own robots
+ * rule), so the sitemap and the page cannot disagree. A product missing from the catalogue leaves it out.
  */
 export function comparisonUrls(
   comparisons: readonly Comparison[],
@@ -355,7 +355,8 @@ export function comparisonUrls(
   const noindex = new Map(products.map((p) => [p.handle, productNoindex(p)]));
   return comparisons.flatMap((c) => {
     const [a, b] = [noindex.get(c.a), noindex.get(c.b)];
-    if (a === undefined || b === undefined || !comparisonIndexable(a, b)) return [];
+    if (a === undefined || b === undefined || !comparisonIndexable(a, b, hasWrittenContent(c)))
+      return [];
     return inEveryLocale(c.path, origin, locales, c.updatedAt || undefined);
   });
 }

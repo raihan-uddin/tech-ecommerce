@@ -187,8 +187,24 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
           ...(i === 5 ? [{ url: "/brand/logo-b.svg" }, { url: "/brand/logo-c.svg" }] : []),
         ],
     brand: { name: brand, handle: brand.toLowerCase() },
-    attribute_values:
-      i % 3 === 1 && !coil
+    attribute_values: [
+      // The first "X vs Y" pair (issue 194) has a number attribute whose admin rule says higher
+      // is better, so its spec row has a winner.
+      ...(i === 1 || i === 2
+        ? [
+            {
+              value_number: i === 1 ? "30" : "20",
+              attribute: {
+                key: "night_vision_m",
+                label: { en: "Night vision", bn: "নাইট ভিশন" },
+                unit: "m",
+                type: "number",
+                better: "higher",
+              },
+            },
+          ]
+        : []),
+      ...(i % 3 === 1 && !coil
         ? [
             {
               value_number: String((i % 3) + 2),
@@ -204,7 +220,8 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
               attribute: { key: "lens", label: { en: "Lens", bn: "লেন্স" } },
             },
           ]
-        : [],
+        : []),
+    ],
     metadata: {
       model_number: model,
       ...(noContent
@@ -472,9 +489,35 @@ export const settings = {
 };
 
 // "X vs Y" comparison pages (issue 194), as GET /store/comparisons answers: published, both
-// products published. The first pair has photos (indexable); the second has a product without a
-// photo (i % 5 === 3), so its page is noindex and out of the sitemap.
-const vs = (a: (typeof products)[number], b: (typeof products)[number], en: string) => ({
+// products published. The first pair has photos and written content (indexable); the second has
+// no written content and a product without a photo (i % 5 === 3), so its page is noindex and out
+// of the sitemap.
+const written = {
+  a: {
+    pros: { en: ["Sees 30 m in the dark", "Metal housing"], bn: ["অন্ধকারে ৩০ মিটার দেখে"] },
+    cons: { en: ["Costs more"], bn: [] },
+    best_for: { en: "Shops and warehouses", bn: "দোকান ও গুদাম" },
+    badge: "best_performance",
+  },
+  b: {
+    pros: { en: ["Lower price"], bn: [] },
+    cons: { en: ["Shorter night vision"], bn: [] },
+    best_for: { en: "Homes on a budget", bn: "" },
+    badge: "best_value",
+  },
+  our_verdict: {
+    en: "Buy the first if you watch a large dark area; the second is enough for a home.",
+    bn: "বড় অন্ধকার জায়গার জন্য প্রথমটি; বাসার জন্য দ্বিতীয়টিই যথেষ্ট।",
+  },
+  author_role: { en: "Senior CCTV technician", bn: "সিনিয়র সিসিটিভি টেকনিশিয়ান" },
+  author_bio: { en: "Installs cameras for shops every week.", bn: "" },
+};
+const vs = (
+  a: (typeof products)[number],
+  b: (typeof products)[number],
+  en: string,
+  content: typeof written | null = null,
+) => ({
   path: `/compare/${a.handle}-vs-${b.handle}`,
   product_a: a.handle,
   product_b: b.handle,
@@ -483,9 +526,15 @@ const vs = (a: (typeof products)[number], b: (typeof products)[number], en: stri
   verdict: { en, bn: "দুটিই ভালো; বাজেট অনুযায়ী বেছে নিন।" },
   author_name: "Karim Ahmed",
   author_url: "https://example.test/karim",
+  content,
   updated_at: "2026-12-01T00:00:00.000Z",
 });
 export const comparisons = [
-  vs(products[1]!, products[2]!, "Pick the first for a sharper picture; the second costs less."),
+  vs(
+    products[1]!,
+    products[2]!,
+    "Pick the first for a sharper picture; the second costs less.",
+    written,
+  ),
   vs(products[2]!, products[3]!, "The second has no photo yet, so this page stays out of search."),
 ];

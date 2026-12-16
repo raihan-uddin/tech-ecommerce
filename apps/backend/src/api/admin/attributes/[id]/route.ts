@@ -13,6 +13,8 @@ export const UpdateAttributeBody = z
   .object({
     label: label.optional(),
     unit: z.string().trim().max(20).nullable().optional(),
+    // Number attributes: which way wins on "X vs Y" pages (issue 194); null = no winner.
+    better: z.enum(["higher", "lower"]).nullable().optional(),
     options: z
       .array(
         z
@@ -32,13 +34,14 @@ export const UpdateAttributeBody = z
       .optional(),
   })
   .strict()
-  .refine((b) => b.label || b.unit !== undefined || b.options, {
-    message: "Send label, unit or options",
+  .refine((b) => b.label || b.unit !== undefined || b.better !== undefined || b.options, {
+    message: "Send label, unit, better or options",
   });
 
 /**
- * POST /admin/attributes/:id {label?, unit?, options?} (`catalogue.edit`, issue 1125): a spec
- * attribute's English and Bangla label, its unit, and an enum's options. The key and the type
+ * POST /admin/attributes/:id {label?, unit?, better?, options?} (`catalogue.edit`, issue 1125): a
+ * spec attribute's English and Bangla label, its unit, a number attribute's `better` direction
+ * ("higher" | "lower" | null: the "X vs Y" winner rule, issue 194), and an enum's options. The key and the type
  * never change; an option products still use cannot be removed (400 with the counts). Audited as
  * `attribute.update`; category listings are refreshed so the filter labels follow.
  */
@@ -46,12 +49,13 @@ export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateAttributeBody>>,
   res: MedusaResponse,
 ) {
-  const { label: l, unit, options } = req.validatedBody;
+  const { label: l, unit, better, options } = req.validatedBody;
   const { result } = await updateAttributeWorkflow(req.scope).run({
     input: {
       id: req.params.id!,
       ...(l ? { label: l } : {}),
       ...(unit !== undefined ? { unit: unit || null } : {}),
+      ...(better !== undefined ? { better } : {}),
       ...(options ? { options } : {}),
       actor: auditActor(req),
     },

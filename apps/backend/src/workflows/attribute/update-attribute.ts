@@ -19,10 +19,13 @@ import type AttributeModuleService from "../../modules/attribute/service";
 export type L10n = { en: string; bn?: string };
 export type AttributeOption = { value: string; label: L10n };
 
+export type Better = "higher" | "lower";
+
 type Input = {
   id: string;
   label?: L10n;
   unit?: string | null;
+  better?: Better | null;
   options?: AttributeOption[];
   actor: AuditActor;
 };
@@ -33,12 +36,13 @@ type Def = {
   type: string;
   label: L10n;
   unit: string | null;
+  better: Better | null;
   options: AttributeOption[] | null;
 };
 
 type Output = { attribute: Def; before: Record<string, unknown>; after: Record<string, unknown> };
 
-const FIELDS = ["id", "key", "type", "label", "unit", "options"];
+const FIELDS = ["id", "key", "type", "label", "unit", "better", "options"];
 
 /** Option values that products use and the new list leaves out, with how many products. */
 export function removedInUse(
@@ -62,9 +66,19 @@ const updateStep = createStep(
     )) as unknown as Def[];
     if (!def) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Attribute not found");
 
-    const change: Partial<Pick<Def, "label" | "unit" | "options">> = {};
+    const change: Partial<Pick<Def, "label" | "unit" | "better" | "options">> = {};
     if (input.label) change.label = input.label;
     if (input.unit !== undefined) change.unit = input.unit;
+    if (input.better !== undefined) {
+      // Only numbers compare (issue 194): "2MP vs 4MP" yes, "Bullet vs Dome" no.
+      if (input.better !== null && def.type !== "number") {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          "Only a number attribute can say which way is better",
+        );
+      }
+      change.better = input.better;
+    }
     if (input.options) {
       if (def.type !== "enum" && def.type !== "enum_multi") {
         throw new MedusaError(
