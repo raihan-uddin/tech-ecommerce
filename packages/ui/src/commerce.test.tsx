@@ -156,6 +156,47 @@ describe("StockBadge (no Expected state)", () => {
       "text-status-danger-text",
     );
   });
+  it("muted: a discontinued model's line is grey, not the state's colour (issue 179)", () => {
+    render(
+      <StockBadge state="out_of_stock" muted>
+        Discontinued · see newer model
+      </StockBadge>,
+    );
+    const line = screen.getByText("Discontinued · see newer model").parentElement!;
+    expect(line.className).toContain("text-fg-secondary");
+    expect(line.className).not.toContain("text-status-danger-text");
+  });
+});
+
+describe("ProductCard, discontinued (S-01 235:9416, issue 179)", () => {
+  const card = {
+    href: "/p/old",
+    title: "Old model",
+    image: { src: "/img.webp" },
+    specs: [],
+    price: 3350,
+    stock: "out_of_stock" as const,
+    stockMuted: true,
+  };
+  it("with a newer model: the grey line and the newer model as its button", () => {
+    render(
+      <ProductCard
+        {...card}
+        stockLabel="Discontinued · see newer model"
+        action={<a href="/new">See newer model</a>}
+      />,
+    );
+    const line = screen.getByText("Discontinued · see newer model").parentElement!;
+    expect(line.className).toContain("text-fg-secondary");
+    expect(screen.getByRole("link", { name: "See newer model" })).toHaveAttribute("href", "/new");
+  });
+  it("without one: just the grey line, no button", () => {
+    render(<ProductCard {...card} stockLabel="Discontinued" />);
+    expect(screen.getByText("Discontinued").parentElement!.className).toContain(
+      "text-fg-secondary",
+    );
+    expect(within(screen.getByRole("article")).getAllByRole("link")).toHaveLength(1);
+  });
 });
 
 const base = {

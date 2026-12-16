@@ -6,12 +6,31 @@ import { expect, test } from "@playwright/test";
 // twice: listings from the Store API, then from the mock search index (E2E_MEILI=1).
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
-/** The mock's sold-out discontinued camera (fixtures.ts, i = 24): never restocked, no Notify me. */
-const DISCONTINUED = "Imou IPC2124-2MP IP Camera";
+/**
+ * The mock's sold-out discontinued cameras (fixtures.ts), never restocked, so no Notify me
+ * (S-01 235:9416, issue 179): i = 24 links to its newer model (i = 2), i = 20 has none.
+ */
+const WITH_SUCCESSOR = "Imou IPC2124-2MP IP Camera";
+const WITHOUT_SUCCESSOR = "Dahua IPC2120-4MP IP Camera";
+const SUCCESSOR_PATH = "/hikvision-ipc2102-4mp";
 
 const LABELS = {
-  "": { notify: "Notify me", call: "Call now", callForPrice: "Call for price" },
-  "/bn": { notify: "স্টকে এলে জানান", call: "কল করুন", callForPrice: "দাম জানতে কল করুন" },
+  "": {
+    notify: "Notify me",
+    call: "Call now",
+    callForPrice: "Call for price",
+    newer: "See newer model",
+    discontinued: "Discontinued",
+    discontinuedNewer: "Discontinued · see newer model",
+  },
+  "/bn": {
+    notify: "স্টকে এলে জানান",
+    call: "কল করুন",
+    callForPrice: "দাম জানতে কল করুন",
+    newer: "নতুন মডেল দেখুন",
+    discontinued: "উৎপাদন বন্ধ",
+    discontinuedNewer: "উৎপাদন বন্ধ · নতুন মডেল দেখুন",
+  },
 } as const;
 
 for (const prefix of ["", "/bn"] as const) {
@@ -35,10 +54,22 @@ for (const prefix of ["", "/bn"] as const) {
       let discontinued = 0;
       for (const card of await out.all()) {
         const title = (await card.getByRole("heading", hidden).textContent()) ?? "";
-        if (title === DISCONTINUED) {
-          // No fake control: only the card's own link, and the button's place stays empty.
+        if (title === WITH_SUCCESSOR || title === WITHOUT_SUCCESSOR) {
           discontinued++;
-          await expect(card.getByRole("link", { includeHidden: true })).toHaveCount(1);
+          const status = card.locator('[data-stock="out_of_stock"]').last();
+          if (title === WITH_SUCCESSOR) {
+            // A grey "Discontinued · see newer model" line, and the newer model as the button.
+            await expect(status).toHaveText(labels.discontinuedNewer, { useInnerText: !shown });
+            const newer = card.getByRole("link", { name: `${labels.newer}: ${title}`, ...hidden });
+            await expect(newer).toHaveText(labels.newer, { useInnerText: !shown });
+            await expect(newer).toHaveAttribute("href", `${prefix}${SUCCESSOR_PATH}`);
+          } else {
+            // "Discontinued" and no control: only the card's own link.
+            await expect(status).toHaveText(labels.discontinued, { useInnerText: !shown });
+            await expect(card.getByRole("link", { includeHidden: true })).toHaveCount(1);
+          }
+          // Grey, not the red "Out of stock".
+          await expect(status).toHaveClass(/text-fg-secondary/);
           continue;
         }
         const notify = card.getByRole("link", { name: `${labels.notify}: ${title}`, ...hidden });
@@ -46,13 +77,21 @@ for (const prefix of ["", "/bn"] as const) {
         const product = await card.locator("h2 a, h3 a").getAttribute("href");
         await expect(notify).toHaveAttribute("href", `${product}#notify`);
       }
-      // The whole category is listed, so the discontinued camera was among the cards.
-      if (path !== "/") expect(discontinued).toBe(1);
+      // The whole category is listed, so both discontinued cameras were among the cards.
+      if (path !== "/") expect(discontinued).toBe(2);
 
       const call = cards('li:not([data-stock="out_of_stock"])').filter({
         hasText: labels.callForPrice,
       });
       expect(await call.count()).toBeGreaterThan(0);
+      // Discontinued but with stock left (i = 18): still "Call now", never "See newer model".
+      if (path !== "/") {
+        const stocked = call.filter({ hasText: "IPC2118" });
+        await expect(stocked).toHaveCount(1);
+        await expect(
+          stocked.getByRole("link", { name: new RegExp(labels.newer), ...hidden }),
+        ).toHaveCount(0);
+      }
       for (const card of await call.all()) {
         const title = (await card.getByRole("heading", hidden).textContent()) ?? "";
         const link = card.getByRole("link", { name: `${labels.call}: ${title}`, ...hidden });

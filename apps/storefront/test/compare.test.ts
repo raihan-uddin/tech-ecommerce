@@ -62,4 +62,25 @@ describe("spec rows", () => {
     expect(compareRow("Brand", ["Dahua"]).differs).toBe(false);
     expect(compareRow("Brand", ["Dahua", "Uniview"]).differs).toBe(true);
   });
+
+  // Issue 193 (Figma check 16 Dec): a product's own "Brand" or "Model" spec duplicated the
+  // table's rows; the labels the table already shows are left out, whatever their case.
+  it("leaves out excluded labels in any case and keeps the rest in order", () => {
+    const rows = specTable(
+      [
+        [
+          { label: "Resolution", value: "2 MP" },
+          { label: "Brand", value: "Dahua" },
+          { label: "Model", value: "IPC2100" },
+        ],
+        [
+          { label: "brand", value: "Uniview" },
+          { label: "Lens", value: "2.8 mm" },
+          { label: "Warranty", value: "1 year" },
+        ],
+      ],
+      ["Brand", "Warranty", "model"],
+    );
+    expect(rows.map((r) => r.label)).toEqual(["Resolution", "Lens"]);
+  });
 });
