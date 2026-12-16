@@ -545,7 +545,15 @@ export function defaultSettings(client: Client): ShopSettings {
     // The spec's starting values; the owner confirms the real installation bands before the
     // customer builder is switched on.
     // Read through the schema, so fields added since the contract's defaults get their own.
-    builder: builderSettingsSchema.parse(structuredClone(DEFAULT_BUILDER_SETTINGS)),
+    builder: builderSettingsSchema.parse({
+      ...structuredClone(DEFAULT_BUILDER_SETTINGS),
+      installation: {
+        ...structuredClone(DEFAULT_BUILDER_SETTINGS.installation),
+        // The client's preset (client.json `builder`); absent when client.json is read without
+        // the schema defaults (backend tests).
+        pricing: client.builder?.installationPricing ?? "bands",
+      },
+    }),
     shop_by_need: {},
   };
 }

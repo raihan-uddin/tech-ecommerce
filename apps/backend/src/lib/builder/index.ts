@@ -51,16 +51,30 @@ const { DEFAULT_BUILDER_SETTINGS } = require(contractSpecifier) as Defaults;
 const ROLE_KEYS = ["signal", "channels", "storage_tb", "poe_ports"];
 
 /** `features.packageBuilder` and `features.installation` of this installation's client. */
-const flags = new Map<string, Promise<{ builder: boolean; installs: boolean }>>();
+type Flags = {
+  builder: boolean;
+  installs: boolean;
+  /** client.json `builder.installationPricing`: what a saved setting without one falls back to. */
+  installationPricing: "bands" | "phone";
+};
+const flags = new Map<string, Promise<Flags>>();
 export function builderFlags(id = process.env.CLIENT ?? "") {
   let pending = flags.get(id);
   if (!pending) {
     pending = loadClient(id).then(
       (c) => {
-        const f = (c as unknown as { features?: Record<string, unknown> }).features ?? {};
-        return { builder: f.packageBuilder === true, installs: f.installation === true };
+        const client = c as unknown as {
+          features?: Record<string, unknown>;
+          builder?: { installationPricing?: string };
+        };
+        const f = client.features ?? {};
+        return {
+          builder: f.packageBuilder === true,
+          installs: f.installation === true,
+          installationPricing: client.builder?.installationPricing === "phone" ? "phone" : "bands",
+        } satisfies Flags;
       },
-      () => ({ builder: false, installs: false }),
+      () => ({ builder: false, installs: false, installationPricing: "bands" }) satisfies Flags,
     );
     flags.set(id, pending);
   }
@@ -85,12 +99,14 @@ export async function builderSettings(container: MedusaContainer): Promise<Build
     .resolve<{ getSetting(key: string): Promise<unknown> }>(SHOP_SETTINGS_MODULE)
     .getSetting("builder")) as Partial<BuilderSettings> | null;
   const d = DEFAULT_BUILDER_SETTINGS;
+  const { installationPricing } = await builderFlags();
   return {
     ...d,
     ...saved,
     cable_m: { ...d.cable_m, ...saved?.cable_m },
     accessories: { ...d.accessories, ...saved?.accessories },
-    installation: { ...d.installation, ...saved?.installation },
+    // A saved value from before this field falls back to the client's preset (client.json `builder`).
+    installation: { ...d.installation, pricing: installationPricing, ...saved?.installation },
   };
 }
 
