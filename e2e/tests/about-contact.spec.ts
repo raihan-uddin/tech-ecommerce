@@ -12,6 +12,8 @@ for (const c of [
     path: "/contact",
     locale: "en",
     h1: "Get in touch",
+    shopName: "Sample Store",
+    street: "Shop 1, 1st floor, Sample Tower, Dhaka",
     topic: "Topic",
     topics: ["Order", "Product", "Warranty", "Something else"],
     cards: ["Phone", "Email", "Address", "Opening hours"],
@@ -22,6 +24,8 @@ for (const c of [
     path: "/bn/contact",
     locale: "bn",
     h1: "যোগাযোগ করুন",
+    shopName: "স্যাম্পল স্টোর",
+    street: "দোকান ১, ১ম তলা, স্যাম্পল টাওয়ার, ঢাকা",
     topic: "বিষয়",
     topics: ["অর্ডার", "পণ্য", "ওয়ারেন্টি", "অন্য কিছু"],
     cards: ["ফোন", "ইমেইল", "ঠিকানা", "খোলার সময়"],
@@ -66,6 +70,14 @@ for (const c of [
     await expect(details).toContainText("DBID: DBID-0000");
     // A setting with no value prints no line.
     await expect(details).not.toContainText("BIN");
+    const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
+    const store = blocks
+      .map((raw) => JSON.parse(raw) as Record<string, unknown>)
+      .find((b) => b["@type"] === "ElectronicsStore");
+    expect(store).toMatchObject({
+      name: c.shopName,
+      address: { streetAddress: c.street, addressCountry: "BD" },
+    });
     await expectNoPlaceholders(page);
   });
 }
