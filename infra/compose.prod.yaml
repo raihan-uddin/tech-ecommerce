@@ -90,6 +90,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/init-users.sh:ro
+    # default: every app; cms: the CMS container only (issue 1303).
+    networks: [default, cms]
     mem_limit: ${PG_MEM_LIMIT:-1536m}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -187,8 +189,8 @@ services:
       SITE_URL: https://${DOMAIN:?}
       MEDUSA_BACKEND_URL: http://medusa-server:9000
       MEDUSA_PUBLISHABLE_KEY: ${MEDUSA_PUBLISHABLE_KEY:-}
-      PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
-      PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
+      # No Payload settings here: the shop does not read the CMS until phase 3 (then with a
+      # read-only database role, docs/sprints/cms-payload-plan.md).
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       # Served at /<key>.txt on the production host, so the engines accept the backend's pings.
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
@@ -233,7 +235,6 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       SITE_URL: https://${DOMAIN:?}
-      MEDUSA_BACKEND_URL: http://medusa-server:9000
       PAYLOAD_ENABLED: "on"
       PAYLOAD_ADMIN: "on"
       PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}
@@ -254,6 +255,9 @@ services:
       NODE_OPTIONS: --max-old-space-size=${STOREFRONT_CMS_HEAP_MB:-640}
     depends_on:
       postgres: { condition: service_healthy }
+    # Only the cms network: it reaches Postgres and is reached by Caddy, never Medusa, Redis,
+    # Meilisearch or the shop container (and they never reach it).
+    networks: [cms]
     mem_limit: ${STOREFRONT_CMS_MEM_LIMIT:-1024m}
     healthcheck:
       test:
@@ -315,6 +319,7 @@ services:
     depends_on:
       medusa-server: { condition: service_healthy }
       access-verify: { condition: service_healthy }
+    networks: [default, cms]
     mem_limit: ${CADDY_MEM_LIMIT:-64m}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
@@ -331,6 +336,13 @@ services:
     depends_on:
       caddy: { condition: service_healthy }
     mem_limit: 128m
+
+# The CMS container (storefront-cms) lives on its own network with Caddy and Postgres only, so it
+# cannot reach the shop's services and they cannot reach it (security review of #1308). It is a
+# normal bridge network: uploads still reach R2.
+networks:
+  default:
+  cms:
 
 volumes:
   postgres-data:

@@ -15,6 +15,7 @@ import {
   cmsAdminEnabled,
   cmsAdminRequest,
   cmsConfigProblem,
+  cmsContainerPath,
   cmsEnabled,
 } from "../src/payload/enabled.ts";
 
@@ -135,6 +136,15 @@ describe("CMS switches (fail closed)", () => {
     expect(cmsEnabled({ ...good, PAYLOAD_SECRET: "short" }, domains)).toBe(false);
   });
 
+  it("accepts the admin host of a client domain's subdomain (staging), nothing looser", () => {
+    const url = (u: string) => cmsConfigProblem({ ...good, PAYLOAD_SERVER_URL: u }, domains);
+    expect(url("https://admin.staging.shop.example")).toBeNull();
+    expect(url("https://admin.shop.example.evil.example")).not.toBeNull();
+    expect(url("https://admin.evilshop.example")).not.toBeNull();
+    expect(url("https://staging.shop.example")).not.toBeNull();
+    expect(url("https://admin.shop.example:8443")).not.toBeNull();
+  });
+
   it("allows an empty or localhost server URL in development only", () => {
     const dev = { ...good, NODE_ENV: "development" };
     expect(cmsConfigProblem({ ...dev, PAYLOAD_SERVER_URL: "" }, domains)).toBeNull();
@@ -180,5 +190,29 @@ describe("cmsAdminRequest", () => {
     expect(cmsAdminRequest(req({ host: "localhost:3000" }), dev, domains)).toBe(true);
     expect(cmsAdminRequest(req({ host: "127.0.0.1:3532" }), dev, domains)).toBe(true);
     expect(cmsAdminRequest(req({ host: "shop.example" }), dev, domains)).toBe(false);
+  });
+});
+
+describe("cmsContainerPath", () => {
+  it("lets the CMS container answer /cms*, its healthcheck and robots.txt only", () => {
+    for (const p of [
+      "/cms",
+      "/cms/",
+      "/cms/login",
+      "/cms/api/users/me",
+      "/api/health",
+      "/robots.txt",
+    ])
+      expect([p, cmsContainerPath(p)]).toEqual([p, true]);
+    for (const p of [
+      "/",
+      "/cmsx",
+      "/cctv-camera",
+      "/bn",
+      "/api/cart/summary",
+      "/api/revalidate",
+      "/checkout",
+    ])
+      expect([p, cmsContainerPath(p)]).toEqual([p, false]);
   });
 });

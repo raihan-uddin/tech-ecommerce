@@ -188,11 +188,17 @@ http://api.{$DOMAIN}:8080 {
 }
 
 # Medusa admin UI and admin API, behind Access.
+# Medusa admin's response headers (admin. host, Medusa's paths only).
+(medusa_headers) {
+	import security_headers "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+}
+
 http://admin.{$DOMAIN}:8080 {
 	import common
-	# Medusa's admin is a single-page app with its own inline script and styles: this policy
-	# stops framing, plugins, <base> and form posts elsewhere without limiting what the app loads.
-	import security_headers "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+	# Medusa's admin is a single-page app with its own inline script and styles: its policy
+	# (medusa_headers below) stops framing, plugins, <base> and form posts elsewhere without
+	# limiting what the app loads. It is set on Medusa's paths only: the CMS (/cms, /_next/*) keeps
+	# the strict policy its own app sends (security review of #1308).
 	import cloudflare_access
 	# The admin signs in with /auth/user/emailpass, then POST /auth/session turns the token into its
 	# session cookie (DELETE on sign-out); without it the login form spins and resets. Medusa 2.23's
@@ -200,6 +206,7 @@ http://admin.{$DOMAIN}:8080 {
 	# sign-in and sign-out; refusing them leaves 404s in the console and can break sign-out.
 	@medusa_admin path /app /app/* /admin/* /auth/user/* /auth/session /auth/token/refresh /auth/mfa/* /auth/verification/*
 	handle @medusa_admin {
+		import medusa_headers
 		import upstream medusa-server:9000
 	}
 	# The CMS (Payload, issue 1303): its admin at /cms, its REST API at /cms/api, and the Next.js
@@ -211,9 +218,11 @@ http://admin.{$DOMAIN}:8080 {
 		import upstream storefront-cms:3000
 	}
 	handle / {
+		import medusa_headers
 		redir * /app 302
 	}
 	handle {
+		import medusa_headers
 		respond 404
 	}
 }

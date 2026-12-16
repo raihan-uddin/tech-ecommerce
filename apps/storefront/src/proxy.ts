@@ -7,6 +7,8 @@ import { gonePageHtml } from "./lib/gone-page.ts";
 import { catalogueRoutePath, hasPageQuery, isInternalPath } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
+import { cmsActionIds } from "./payload/action-ids.ts";
+import { cmsContainerPath } from "./payload/enabled.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
@@ -87,6 +89,17 @@ async function catalogueRoute(
 }
 
 export default async function proxy(request: NextRequest) {
+  // The CMS container serves the CMS only (issue 1303, payload/enabled.ts), and runs Payload's own
+  // server actions only: Next would run a shop action posted to /cms too (payload/action-ids.ts).
+  if (process.env.PAYLOAD_ADMIN === "on") {
+    const action = request.headers.get("next-action");
+    if (
+      !cmsContainerPath(request.nextUrl.pathname) ||
+      (action !== null && !cmsActionIds().has(action))
+    ) {
+      return new NextResponse(null, { status: 404 });
+    }
+  }
   const production = isProductionHost(request.headers.get("host"), site.domains);
   const key = production && indexNowKeyFile(request.nextUrl.pathname, process.env.INDEXNOW_KEY);
   if (key) {

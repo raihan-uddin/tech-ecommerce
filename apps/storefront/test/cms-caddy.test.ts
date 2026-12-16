@@ -37,6 +37,19 @@ describe("CMS routing in Caddy", () => {
     expect(medusa.some((p) => p.startsWith("/cms") || p.startsWith("/_next"))).toBe(false);
   });
 
+  it("Medusa's security headers apply to Medusa's paths only, never to the CMS", () => {
+    // Set for the whole host, Caddy would replace the CMS app's strict CSP with Medusa's loose one.
+    expect(admin).not.toMatch(/^\t(?:import security_headers|import medusa_headers)/m);
+    const handle = (name: string) => {
+      const start = admin.indexOf(`handle ${name} {`);
+      return admin.slice(start, admin.indexOf("\n\t}", start));
+    };
+    expect(handle("@medusa_admin")).toMatch(/import medusa_headers/);
+    expect(handle("/")).toMatch(/import medusa_headers/);
+    expect(handle("@cms")).not.toMatch(/headers/);
+    expect(caddyfile).toMatch(/\(medusa_headers\) \{\s*import security_headers "/);
+  });
+
   it("the shop's storefront container is never the CMS upstream", () => {
     expect(admin).not.toMatch(/upstream storefront:3000/);
   });

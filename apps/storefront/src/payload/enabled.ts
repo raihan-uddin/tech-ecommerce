@@ -24,12 +24,28 @@ export function cmsConfigProblem(
   if (!env.PAYLOAD_DATABASE_URL) return "PAYLOAD_DATABASE_URL is not set";
   const serverUrl = env.PAYLOAD_SERVER_URL ?? "";
   if (production) {
-    if (!domains.some((d) => serverUrl === `https://admin.${d}`))
-      return "PAYLOAD_SERVER_URL must be https://admin.<a client domain>";
+    if (!isAdminOrigin(serverUrl, domains))
+      return "PAYLOAD_SERVER_URL must be https://admin.<a client domain or its subdomain>";
   } else if (serverUrl && !isLocalUrl(serverUrl)) {
     return "PAYLOAD_SERVER_URL must be empty or a localhost URL in development";
   }
   return null;
+}
+
+/** `https://admin.<host>` with nothing after it, where host is a client domain or a subdomain of
+ * one (DOMAIN=staging.<domain> gives https://admin.staging.<domain>, so staging can rehearse). */
+function isAdminOrigin(url: string, domains: readonly string[]): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" || parsed.origin !== url) return false;
+  const host = parsed.hostname.toLowerCase();
+  if (!host.startsWith("admin.") || parsed.port !== "") return false;
+  const rest = host.slice("admin.".length);
+  return domains.some((d) => rest === d || rest.endsWith(`.${d}`));
 }
 
 function isLocalUrl(url: string): boolean {
@@ -85,6 +101,18 @@ export function cmsAdminRequest(
   } catch {
     return false;
   }
+}
+
+/**
+ * The paths the CMS container (PAYLOAD_ADMIN=on) answers; everything else is a 404 there, so a
+ * request cannot reach shop pages or their server actions through it (forwarded actions are
+ * fetched again through the proxy). /_next/* never reaches the proxy. /api/health and
+ * /robots.txt are for the container healthcheck.
+ */
+export function cmsContainerPath(pathname: string): boolean {
+  return (
+    /^\/cms(?:\/|$)/.test(pathname) || pathname === "/api/health" || pathname === "/robots.txt"
+  );
 }
 
 /** The client's domains (client.json), read lazily so this module stays cheap to import. */

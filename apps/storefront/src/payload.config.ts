@@ -22,9 +22,12 @@ import { migrations } from "./payload/migrations/index.ts";
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
 
-// One image at a time and no decoded-image cache: uploads share the CMS container's memory.
-sharp.concurrency(1);
-sharp.cache(false);
+// In the CMS container (the only one that takes uploads): one image at a time and no
+// decoded-image cache. The shop container's next/image keeps sharp's defaults.
+if (env.PAYLOAD_ADMIN === "on") {
+  sharp.concurrency(1);
+  sharp.cache(false);
+}
 
 /**
  * R2 for uploads: the CMS's OWN bucket and token (PAYLOAD_S3_*), never the product media bucket.
