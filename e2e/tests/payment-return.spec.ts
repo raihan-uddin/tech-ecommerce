@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, axeViolations, typeArea } from "./helpers.ts";
+import { addFromProductPage, areaField, axeViolations, typeArea } from "./helpers.ts";
 
 // Where a payment gateway sends the shopper back to (issues 210 and 512), on the mock Store API,
 // which like every installation has no online gateway switched on. The page must never place an
@@ -199,7 +199,7 @@ const expectPrefilled = async (page: Page, phone: string, isMobile: boolean) => 
   await expect(page.getByLabel("Mobile number")).toHaveValue(phone);
   await expect(page.getByLabel("Division")).toHaveValue("dhaka");
   await expect(page.getByLabel("District")).toHaveValue("dhaka");
-  await expect(page.getByLabel("Upazila / Thana")).toHaveValue("Mirpur");
+  await expect(areaField(page, "Upazila / Thana")).toHaveValue("Mirpur");
   await expect(page.getByLabel("Full address")).toHaveValue("House 12, Road 4, Section 10");
 };
 

@@ -297,16 +297,18 @@ export function clientHasContent(slug: string, locale: "en" | "bn" = "en"): bool
   return existsSync(new URL(`../../clients/${id}/content/${slug}.${locale}.md`, import.meta.url));
 }
 
+/** The searchable upazila / thana field (issue 1297), once the district's list has loaded. */
+export function areaField(scope: Page | Locator, label: string) {
+  return scope.getByRole("combobox", { name: label, exact: true });
+}
+
 /**
- * Types an upazila / thana that is not on the district's list (issue 1283): waits for the list,
- * picks "My area isn't listed" and types into the text field it turns into.
+ * Types an upazila / thana that is not on the district's list (issue 1283) and keeps it with the
+ * list's last item, "Use “…” as my area" (issue 1297).
  */
 export async function typeArea(scope: Page | Locator, label: string, value: string) {
-  const field = scope.getByLabel(label);
-  await expect(field).toHaveJSProperty("tagName", "SELECT");
-  await field.selectOption({
-    label: /উপজেলা/.test(label) ? "আমার এলাকা তালিকায় নেই" : "My area isn't listed",
-  });
-  await expect(field).toHaveJSProperty("tagName", "INPUT");
+  const field = areaField(scope, label);
   await field.fill(value);
+  await scope.getByRole("option", { name: `“${value}”` }).click();
+  await expect(field).toHaveValue(value);
 }

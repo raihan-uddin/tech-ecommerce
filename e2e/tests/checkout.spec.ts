@@ -1,5 +1,12 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { addFromProductPage, holdScripts, newCustomer, signIn, typeArea } from "./helpers.ts";
+import {
+  addFromProductPage,
+  areaField,
+  holdScripts,
+  newCustomer,
+  signIn,
+  typeArea,
+} from "./helpers.ts";
 
 // Checkout + confirmation (#204-#209, #233) on the mock Store API (E2E_MOCK=1): delivery inside
 // Dhaka, outside Dhaka and store pickup, EN and BN, desktop and mobile. Product: i=2 Hikvision
@@ -139,8 +146,8 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   expect(division).toBeGreaterThan(home);
   expect(await top(page, /Store Pickup/)).toBeGreaterThan(division);
 
-  // Upazila waits for a district, and says so.
-  const area = page.getByLabel("Upazila / Thana");
+  // Upazila waits for a district, and says so. (Its list, once loaded, has the same name.)
+  const area = page.getByLabel("Upazila / Thana").and(page.locator("input"));
   await expect(area).toBeDisabled();
   await expect(area).toHaveAccessibleDescription("Choose a district first");
   const summary = page.locator("section", {
@@ -155,12 +162,19 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   await expect(area).toBeEnabled();
   await expect(page.getByText("Choose a district first")).toHaveCount(0);
   await expect(summary.getByText("৳60", { exact: true })).toBeVisible();
-  // The district's upazilas and city thanas are a list (issue 1285).
-  await expect(area).toHaveJSProperty("tagName", "SELECT");
-  await expect(area.locator("option", { hasText: "Mirpur Model" })).toHaveCount(1);
+  // The district's upazilas and city thanas are a searchable list (issues 1285, 1297).
+  await expect(area).toHaveAttribute("role", "combobox");
+  await area.fill("mirpur");
+  const list = page.getByRole("listbox", { name: "Upazila / Thana" });
+  await expect(list.getByRole("option", { name: "Mirpur Model" })).toBeVisible();
+  await area.press("Escape");
   await page.getByLabel("District").selectOption("gazipur");
+  // A new district clears the area.
+  await expect(area).toHaveValue("");
   await expect(summary.getByText("৳120", { exact: true })).toBeVisible();
-  await area.selectOption({ label: "Kaliakair" });
+  await area.fill("kaliak");
+  await list.getByRole("option", { name: "Kaliakair" }).click();
+  await expect(area).toHaveValue("Kaliakair");
   await page.getByLabel("Full address").fill("House 12, Road 4");
 
   // Store Pickup: the address folds away and the card stays where it was on screen.
@@ -207,7 +221,7 @@ test("issue 1283: the mobile number takes digits only and is checked when left",
   await expect(phone).not.toHaveAttribute("aria-invalid");
 });
 
-test("/bn upazila list: Barguna's six in Bangla, not-listed is free text, the order names it", async ({
+test("/bn upazila list: Barguna's six in Bangla, typed text replaced from the list, the order names it", async ({
   page,
   isMobile,
 }) => {
@@ -216,18 +230,17 @@ test("/bn upazila list: Barguna's six in Bangla, not-listed is free text, the or
   await contact(page, phone, { name: "পুরো নাম", phone: "মোবাইল নম্বর" });
   await page.getByLabel("বিভাগ", { exact: true }).selectOption("barishal");
   await page.getByLabel("জেলা", { exact: true }).selectOption("barguna");
-  const area = page.getByLabel("উপজেলা / থানা");
-  await expect(area).toHaveJSProperty("tagName", "SELECT");
-  // "Select", the six upazilas, then "My area isn't listed".
-  await expect(area.locator("option")).toHaveCount(8);
-  await expect(area.locator("option").last()).toHaveText("আমার এলাকা তালিকায় নেই");
-  await area.selectOption({ label: "আমার এলাকা তালিকায় নেই" });
-  await expect(area).toHaveJSProperty("tagName", "INPUT");
+  const area = areaField(page, "উপজেলা / থানা");
+  await area.click();
+  const list = page.getByRole("listbox", { name: "উপজেলা / থানা" });
+  await expect(list.getByRole("option")).toHaveCount(6);
+  // Typed text is kept with the last item, and can be replaced from the list at any time.
+  await typeArea(page, "উপজেলা / থানা", "নতুন বাজার");
+  await page.getByRole("button", { name: "উপজেলা / থানা মুছুন" }).click();
   await expect(area).toBeFocused();
-  // A new district brings the list back; this order picks from it.
-  await page.getByLabel("জেলা", { exact: true }).selectOption("barishal");
-  await page.getByLabel("জেলা", { exact: true }).selectOption("barguna");
-  await area.selectOption({ label: "আমতলী" });
+  await area.fill("amt");
+  await list.getByRole("option", { name: "আমতলী" }).click();
+  await expect(area).toHaveValue("আমতলী");
   await page.getByLabel("পূর্ণ ঠিকানা").fill("বাড়ি 12");
   await page.getByLabel(/মেনে নিচ্ছি/).check();
   await page.getByRole("button", { name: "অর্ডার করুন" }).click();
