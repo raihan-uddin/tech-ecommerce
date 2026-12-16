@@ -74,10 +74,10 @@ function ProductItem({
   // several variants gets a link to its page instead: a variant is never chosen for the shopper.
   const buyable = p.price !== null && p.stock !== "out_of_stock";
   const canAdd = buyable && !p.hasOptions;
-  // A discontinued model that can no longer be bought (S-01 235:9416, issue 179): a grey
-  // "Discontinued" line instead of "Out of stock", and the newer model as its button when the
-  // shop set a published successor. Remaining stock is still sold as usual.
-  const retired = !!p.discontinued && !buyable;
+  // A discontinued model that is sold out (S-01 235:9416, issue 179): a grey "Discontinued" line
+  // instead of "Out of stock", and the newer model as its button when the shop set a published
+  // successor. Stock it still has sells as usual, call for price included (review of #1318).
+  const retired = !!p.discontinued && p.stock === "out_of_stock";
   // The product page offers Notify me for the same products: switched on, and not a discontinued
   // model (issue 314). The link opens its form there (`#notify`, OutOfStockPanel).
   const canNotify = p.stock === "out_of_stock" && notify && !p.discontinued;
@@ -384,7 +384,7 @@ export async function ProductGrid({
   // Discontinued cards that can no longer be bought link to the newer model (issue 179). Without
   // the backend the cards just say "Discontinued".
   const retiredIds = products
-    .filter((p) => p.discontinued && (p.price === null || p.stock === "out_of_stock"))
+    .filter((p) => p.discontinued && p.stock === "out_of_stock")
     .map((p) => p.id);
   const successors = await getSuccessorPaths(retiredIds).catch(() => new Map<string, string>());
   const tCompare = await getTranslations({ locale, namespace: "compare" });

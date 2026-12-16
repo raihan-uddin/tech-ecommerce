@@ -1,7 +1,11 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import { unstable_cache } from "next/cache";
-import type { ProductDetailRecord, SuccessorRef } from "../catalog/product-detail.ts";
+import {
+  SAFE_HANDLE,
+  type ProductDetailRecord,
+  type SuccessorRef,
+} from "../catalog/product-detail.ts";
 import {
   isRedirectedToSuccessor,
   toCardProduct,
@@ -263,9 +267,6 @@ export async function getSuccessorPaths(
   }
   return links;
 }
-
-/** A handle that is safe to put in a link (as `successorRedirectPath` checks). */
-const SAFE_HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface ProductCategoryRef {
   id: string;
