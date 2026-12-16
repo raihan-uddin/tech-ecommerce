@@ -1554,7 +1554,7 @@
     "loadingOptions": "Loading choices…",
     "noOptions": "Nothing to choose here for this package.",
     "attr_channels": "{value} channels",
-    "attr_signal": "Signal: {value}",
+    "attr_signal": "Signal: {value, select, ip {IP} hd_analog {HD analog} hybrid {HD + IP} other {{value}}}",
     "attr_resolution_mp": "{value} MP",
     "attr_storage_tb": "{value} TB",
     "attr_poe_ports": "{value} PoE ports",
