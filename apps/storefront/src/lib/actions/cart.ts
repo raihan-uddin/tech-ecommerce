@@ -4,18 +4,22 @@ import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
-import { getOnlyVariantId } from "../data/products.ts";
+import { routing } from "../../i18n/routing.ts";
+import { listWishlist } from "../account.ts";
+import { toCardProduct } from "../catalog/products.ts";
+import { getOnlyVariantId, getProductsByIds } from "../data/products.ts";
 import { getRegion } from "../data/regions.ts";
 import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
+import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
 // Medusa checks stock and price on every call: a quantity above stock, or a call-for-price variant
@@ -184,6 +188,58 @@ export async function addBundleToCart(_prev: BundleState, form: FormData): Promi
   ];
   if (!ids.length || ids.length > BUNDLE_MAX) return { status: "error" };
   return addLines(ids.map((variant_id) => ({ variant_id, quantity: 1 })));
+}
+
+export type WishlistCartState =
+  | { status: "idle" | "error" }
+  /** `skipped`: the products not added, by name (out of stock, call for price, refused). */
+  | { status: "added"; cart: CartView; at: number; added: number; skipped: string[] }
+  /** Nothing on the list can be bought now. */
+  | { status: "none"; skipped: string[]; at: number };
+
+/**
+ * "Add All to Cart" on the wishlist (issue 196, F-29): reads the signed-in customer's list on the
+ * server, adds every product that can be bought now (`wishlistCartPlan`), one line at a time so
+ * Medusa checks stock and price per line, and names everything it did not add.
+ */
+export async function addWishlistToCart(
+  _prev: WishlistCartState,
+  form: FormData,
+): Promise<WishlistCartState> {
+  const locale = routing.locales.find((l) => l === form.get("locale")) ?? routing.defaultLocale;
+  try {
+    const saved = await listWishlist(locale, routes.accountWishlist);
+    const products = (await getProductsByIds([...new Set(saved.map((s) => s.product_id))])).map(
+      toCardProduct,
+    );
+    const { lines, skipped } = wishlistCartPlan(saved, products);
+    if (!lines.length) return { status: "none", skipped, at: Date.now() };
+    const headers = await backendClientHeaders();
+    const cartId = await usableCart(headers);
+    let cart: HttpTypes.StoreCart | undefined;
+    let added = 0;
+    for (const { variant_id, quantity, title } of lines) {
+      try {
+        ({ cart } = await medusa().store.cart.createLineItem(
+          cartId,
+          { variant_id, quantity },
+          {},
+          headers,
+        ));
+        added++;
+      } catch (err) {
+        console.error("wishlist line skipped", err);
+        skipped.push(title);
+      }
+    }
+    if (!cart) return { status: "none", skipped, at: Date.now() };
+    return { status: "added", cart: toCartView(cart), at: Date.now(), added, skipped };
+  } catch (err) {
+    // The sign-in redirect of an expired session is passed on.
+    unstable_rethrow(err);
+    console.error("add wishlist to cart failed", err);
+    return { status: "error" };
+  }
 }
 
 /** Most lines one package may add (the package builder's lines, issue 582). */
