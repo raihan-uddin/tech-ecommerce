@@ -1,7 +1,8 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
-import { seedBuilderCatalogue } from "../helpers/builder";
+import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 
 jest.setTimeout(180 * 1000);
@@ -211,6 +212,52 @@ medusaIntegrationTestRunner({
           ...ok,
         });
         expect(del.status).toBe(200);
+      });
+
+      it("with the builder switched off, a cart can still drop its package (but not add one)", async () => {
+        const cartId = await newCart();
+        const id = (await addQuick(cartId)).data.package_id as string;
+        await setPackageBuilderSwitch(getContainer(), false);
+        expect((await addQuick(cartId)).status).toBe(404);
+        const del = await api.delete(`/store/carts/${cartId}/packages/${id}`, { headers, ...ok });
+        expect(del.status).toBe(200);
+        expect(await lines(cartId)).toHaveLength(0);
+      });
+
+      it("a package discount comes from a Medusa promotion, on the parts' own prices", async () => {
+        await getContainer()
+          .resolve(Modules.PROMOTION)
+          .createPromotions({
+            code: "PKG10",
+            type: "standard",
+            status: "active",
+            is_automatic: false,
+            application_method: {
+              type: "percentage",
+              target_type: "order",
+              allocation: "across",
+              value: 10,
+              currency_code: "bdt",
+            },
+          });
+        const cartId = await newCart();
+        await addQuick(cartId);
+        const before = await lines(cartId);
+        const items = before.reduce((s, l) => s + l.unit_price * l.quantity, 0);
+        const res = await api.post(
+          `/store/carts/${cartId}/coupon`,
+          { code: "PKG10" },
+          { headers, ...ok },
+        );
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 200)}`).toMatch(/^200 /);
+        const { cart } = (
+          await api.get(`/store/carts/${cartId}?fields=+item_discount_total`, { headers, ...ok })
+        ).data;
+        expect(cart.item_discount_total).toBe(Math.round(items * 0.1));
+        // The parts keep their prices; the promotion is the only discount.
+        expect((cart.items as Line[]).map((l) => l.unit_price).sort()).toEqual(
+          before.map((l) => l.unit_price).sort(),
+        );
       });
 
       it("a package that is not complete is refused with its checks, and nothing is added", async () => {

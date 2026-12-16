@@ -44,7 +44,7 @@ export async function CartPackageGroup({
           <h2 className="text-body-lg font-semibold text-fg-primary">{label}</h2>
           <p className="text-caption text-fg-secondary">{t("packageBuilt")}</p>
         </div>
-        <div className="flex basis-full items-center justify-between gap-4 sm:basis-auto sm:justify-end">
+        <div className="flex basis-full items-center justify-between gap-4 md:basis-auto md:justify-end">
           <ButtonLink href={edit} variant="secondary" size="md">
             {t("packageEdit")}
           </ButtonLink>
