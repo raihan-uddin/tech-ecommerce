@@ -142,6 +142,30 @@ describe("productUrls", () => {
       { loc: `${origin}/plain` },
     ]);
   });
+
+  // Issue 304: the sitemap lists canonical URLs only. A product whose canonical points at another
+  // page is left out; an override that is not a page of the shop is ignored, so it stays listed.
+  it("leaves out a product whose canonical points at another page", () => {
+    const urls = productUrls(
+      [
+        { handle: "old-model", thumbnail: "/a.webp", metadata: { canonical_url: "/new-model" } },
+        { handle: "new-model", thumbnail: "/a.webp", metadata: {} },
+        {
+          handle: "odd",
+          thumbnail: "/a.webp",
+          metadata: { canonical_url: "https://evil.example/x" },
+        },
+      ],
+      origin,
+      both,
+      new Set(),
+    );
+    expect(urls.map((u) => u.loc)).toEqual([`${origin}/new-model`, `${origin}/odd`]);
+    // The slim catalogue keeps the key the rule reads.
+    expect(
+      slimSitemapProduct({ handle: "x", metadata: { canonical_url: "/y", copy: "long" } }).metadata,
+    ).toEqual({ canonical_url: "/y" });
+  });
 });
 
 describe("one rule for the product page and the sitemap (issue 798)", () => {

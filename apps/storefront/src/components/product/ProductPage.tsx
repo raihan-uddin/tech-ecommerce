@@ -155,11 +155,11 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
     title,
     description,
     // hreflang only between indexable versions (#258): none while /bn product pages are noindex.
-    // Staff may point the canonical at another page of the shop (issue 304), in the same locale.
-    alternates: {
-      ...pageAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
-      ...(p.canonicalPath ? { canonical: localeUrl(p.canonicalPath, locale, origin) } : {}),
-    },
+    // Staff may point the canonical at another page of the shop (issue 304), in the same locale;
+    // this page then has no hreflang set of its own (that is the canonical page's).
+    alternates: p.canonicalPath
+      ? { canonical: localeUrl(p.canonicalPath, locale, origin) }
+      : pageAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
     ...socialMetadata({
       locale,
       title,

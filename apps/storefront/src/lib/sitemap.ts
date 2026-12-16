@@ -6,6 +6,7 @@ import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
 import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
+import { canonicalPath } from "@technova/clients/content-rules";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
 import { priceListPath, routes } from "./routes.ts";
 
@@ -284,6 +285,8 @@ const SITEMAP_METADATA = [
   "manufacturer_discontinued",
   "redirect_to_successor",
   "successor_id",
+  // A canonical override (issue 304): the page points elsewhere, so it is not listed.
+  "canonical_url",
 ] as const;
 
 /**
@@ -307,7 +310,8 @@ export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
 
 /**
  * Indexable products only: never a noindex one (`productNoindex`, the product page's own rule:
- * flagged `seo_noindex` or no photo), never a handle that a
+ * flagged `seo_noindex` or no photo), never one whose canonical points at another page (issue
+ * 304: the sitemap lists canonical URLs only), never a handle that a
  * category owns (the category page wins that URL). /bn product pages are noindex until translated
  * (HANDOFF §2), so products are listed in English without a hreflang set.
  */
@@ -318,7 +322,10 @@ export function productUrls(
   categoryHandles: ReadonlySet<string>,
 ): SitemapUrl[] {
   return products
-    .filter((p) => !categoryHandles.has(p.handle))
+    .filter(
+      (p) =>
+        !categoryHandles.has(p.handle) && canonicalPath(p.metadata?.canonical_url) === undefined,
+    )
     .flatMap((p) => {
       const indexable = indexableLocales(productNoindex(p), locales);
       if (!indexable.length) return [];
