@@ -1,6 +1,89 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 13 Dec 2026 (evening, v0.2.9 live). Read this first in any new session. **Start with §0-dec13-evening, then §0-dec13-postlaunch, then §0-dec13-night, then §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7**, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs.
+**Last updated:** 16 Dec 2026 (evening, v0.11.0 releasing). Read this first in any new session. **Start with §0-dec16**, then §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec16. Crash fix, CMS foundation, Figma matches, photos and SEO copy (16 Dec 2026)
+
+Same rule as below: no hostnames, addresses, keys, account ids or personal emails here.
+
+**Releases on 16 Dec** (`gh release view <tag>` has the full notes):
+- **v0.9.1:** city thanas, QA fixes #1275–#1279, inline phone checks on every form, product card stories, hero carousel progress bar, area combobox, stock-alert polish (#731).
+- **v0.9.2:** **storefront restart under crawl load fixed** (incident #1306, PR #1309), and the Bangla shop name in LocalBusiness JSON-LD on `/bn` (#1305).
+  - The container healthcheck now calls `/api/health` (process only, internal), and the deploy smoke test loads the home page.
+  - The proxy's redirect and top-category lists never hold a request more than 300 ms.
+  - `process:` log lines give the start, memory warnings and the exit cause. After a restart, run `dc logs storefront | grep "process:"`; no `process:` line before the new start means a SIGKILL.
+  - Load test in `perf/crawl/`.
+  - Env change on the server: storefront memory limit **1536m** (heap stays 768 MB).
+- **v0.10.0:**
+  - **Forms keep what was typed** after a failed submit (shared `useKeptForm` in `@technova/ui`, #1311). Errors clear on edit.
+  - The shared `PhoneInput` caps a BD number's digits, including the `+880 0…` and `00880` forms.
+  - "Needed by": click-to-open picker, no past dates, at most 2 years ahead (browser and server).
+  - One shared **NoPhoto** placeholder everywhere a product photo can be missing (#1310).
+  - **Payload CMS foundation, switched off** (#1308, see below).
+- **v0.11.0** (releasing):
+  - discontinued products with a successor link and an optional 301 (#179, #1312, #1318);
+  - compare tool to Figma T-05 and M12 (#1320);
+  - X vs Y pages to F-49/T49/M29, with admin-written content (#1322);
+  - wishlist Share List and Add All to Cart (#1319);
+  - admin products overview cached by a DB fingerprint (#1321: about 1.1 s to milliseconds);
+  - product SEO widget: canonical override, Merchant Center switch, GTIN/MPN, SERP preview (#1323);
+  - dark-mode admin login logo (#1317).
+  - Migrations: `attribute.better` and `comparison.content`, both nullable.
+
+**CMS (Payload) — merged, OFF.** Owner decisions are in issue #1308 and in `docs/sprints/cms-payload-plan.md`:
+- **Where it runs:** admin at the admin host under `/cms`, behind the existing Cloudflare Access app, in its own `storefront-cms` container (compose profile `cms`) on its own `cms` network.
+- **Media:** a **separate R2 bucket** with a public media subdomain and a token limited to that bucket and the server's IP (created 16 Dec; the owner holds the keys).
+- **Security:** two security reviews passed (findings 1–10, N1–N7 and N2b fixed). The CMS smoke tests run in CI.
+- **Switch-on, with the owner:**
+  1. Set `PAYLOAD_SECRET`, `PAYLOAD_OWNER_EMAIL`, `PAYLOAD_S3_*` and `COMPOSE_PROFILES=storefront,cms` in the env file. The owner pastes the keys, never through Claude.
+  2. Check `free -m`, and watch RSS during a 20-image upload.
+  3. The owner registers first; writers are added to Access after that.
+  4. Remove the unused `cms.` tunnel hostname.
+- **Moved to #580:** scheduled publish, and disabling a user without deleting them.
+
+**Owner decisions (16 Dec):**
+- Figma wins. **Signed off:** discontinued card (S-01), compare tool, X vs Y pages. **Wishlist** (#196) is waiting for a screenshot sign-off.
+- Compare on phones: keep a small × on each card (not in M12).
+- **Wishlist:** no links for features that don't exist (saved packages, points). The alert line only shows when an item alert is on.
+- **X vs Y:** winners come from a per-attribute "higher/lower is better" rule; pages stay noindex until staff write an English "Our verdict". **Staff to-do:** set the rule on each number attribute.
+- **Discontinued:** "Discontinued · see newer model" plus a "See newer model" button only when out of stock; stock left still sells, including call-for-price items.
+- **Home hero banner may be the LCP element** (#1098 closes with a production mobile Lighthouse run at LCP ≤ 2.5 s).
+- **Parked or declined:**
+  - Facebook sign-in parked (PR #1229 closed, #920 blocked);
+  - Cloudflare Email Obfuscation stays on;
+  - no UptimeRobot for now;
+  - cash-on-delivery advance skipped.
+- **Photo sources:** the `neverFetchHosts` rule stands. Batch 1 (#1313) used already-downloaded official Dahua/Hikvision images as a **one-time exception**. Images shared across models were dropped, and so were inexact model matches.
+
+**Data and ops done on 16 Dec:**
+- **SEO meta** (title and description, EN + বাংলা) for the **115 published products that had none**. Fill-empty only, after a DB backup. Admin "Missing SEO" went from 188 to 73; the rest are drafts.
+- **Photo batch 1:** 92 official images for **42 products**, built with `media build`, uploaded with `media upload` and attached on the server with `attach-images.js`. Sources are logged in `photo-sources.csv` (#1325). About 590 published products still have no photo.
+- **222 macOS `._*` junk files** deleted from the product photo bucket.
+- **Cloudflare cache rule** for `/api/search/suggest`: respects the origin `s-maxage`; repeats are HITs at about 0.04 s.
+- **Live GTIN count:** 0 products have a GTIN, so the new check-digit rule removes nothing from the feeds.
+- **Daily status report:** regenerate it on demand with `gh workflow run daily-status.yml`.
+
+**Process lessons:**
+- **Local release gate:**
+  - Failures under machine load are usually false. Re-run the failing file alone on the gate commit before deciding.
+  - Ask agents to pause local e2e while a gate runs.
+  - A merge to main during a release cancels main CI.
+- **Merge scripts:** never `pgrep -f` for a pattern the waiting script's own command line contains (it waits on itself), and don't grep release logs for `exit 1` (the gate prints "e2e exit 1" per client). Run merges as one sequential chain.
+- **Upload commands:** the owner prefers giving one command. Secrets go in a private local env file the owner edits (`~/.arvex-r2.env`, mode 600); Claude only checks lengths.
+- `medusa exec` scripts copied to `/tmp` must `require.resolve(..., { paths: ["/app/apps/backend"] })` for Medusa packages.
+
+**Open (owner unless noted):**
+- Wishlist screenshot sign-off (#196).
+- CMS switch-on (above).
+- Staff: "higher/lower is better" on number attributes; "Our verdict" texts for comparison pages.
+- **Photo batches 2+:** allowed hosts, distributor packs or own photos only. 11 batch-1 products had no exact match.
+- 9 products with thin source data need better descriptions (list on #1313).
+- External checks: Merchant Center (#504), Meta Commerce Manager (#510), production Lighthouse (#1098).
+- **Lead:**
+  - #1316: discontinued follow-ups (Antigravity);
+  - #1324: warn about canonical targets that are noindex or redirected;
+  - #912, #303, #304 remaining parts (#304 code merged; boxes to verify).
+- TMEBD launch date and host still open (#96).
 
 ## 0-dec15-campaigns. Campaign pages and the offers hub (issues 242-244, 15 Dec 2026)
 
