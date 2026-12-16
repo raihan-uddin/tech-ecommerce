@@ -477,7 +477,7 @@ describe("storage estimate (spec §2.4)", () => {
       days_continuous: 5,
       days_motion: 17,
     });
-    expect(after.storage!.days_motion).toBeLessThan(before.storage!.days_motion);
+    expect(after.storage!.days_motion).toBeLessThan(before.storage!.days_motion!);
     // Without a pinned disk, the higher bitrate also bumps the auto-recommended disk from 2 TB to 4 TB.
     const autoBefore = evaluate(
       { answers: home(4, 0, { recording: "motion", target_days: 30 }) },
@@ -854,7 +854,9 @@ describe("every package (property check over many answers and picks)", () => {
       const cams = r.lines.filter((l) => l.role === "camera");
       const camCount = cams.reduce((n, l) => n + l.quantity, 0);
       const ipCount = cams
-        .filter((l) => CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal === "ip")
+        .filter(
+          (l) => CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal === "ip",
+        )
         .reduce((n, l) => n + l.quantity, 0);
       const recLine = r.lines.find((l) => l.role === "recorder");
       const rec = recLine ? CATALOGUE.find((c) => c.variant_id === recLine.variant_id)! : null;
@@ -869,8 +871,7 @@ describe("every package (property check over many answers and picks)", () => {
           expect(rec.attributes.channels as number).toBeGreaterThanOrEqual(camCount);
           const recSig = rec.attributes.signal;
           const hasAnalog = cams.some(
-            (l) =>
-              CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal !== "ip",
+            (l) => CATALOGUE.find((c) => c.variant_id === l.variant_id)!.attributes.signal !== "ip",
           );
           if (ipCount > 0 && hasAnalog) expect(recSig).toBe("hybrid");
           else if (ipCount > 0) expect(recSig === "ip" || recSig === "hybrid").toBe(true);
