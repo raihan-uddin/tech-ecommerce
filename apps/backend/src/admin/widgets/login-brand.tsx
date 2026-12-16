@@ -27,22 +27,26 @@ const LoginBrandWidget = () => {
       live = false;
     };
   }, []);
+  // If the dark file is missing, fall back to the one logo in both themes.
+  const [darkFailed, setDarkFailed] = useState(false);
+  const darkUrl = darkFailed ? null : (brand?.logo_dark_url ?? null);
   const name = brand?.name ?? "";
   return (
     <div data-login-brand className="mb-2 flex flex-col items-center gap-y-3 text-center">
       <style>{HIDE_MEDUSA}</style>
       {brand?.logo_url ? (
         <img
-          data-logo={brand.logo_dark_url ? "light" : undefined}
+          data-logo={darkUrl ? "light" : undefined}
           src={brand.logo_url}
           alt={name}
           className="h-10 w-auto max-w-[220px] object-contain"
         />
       ) : null}
-      {brand?.logo_url && brand.logo_dark_url ? (
+      {brand?.logo_url && darkUrl ? (
         <img
           data-logo="dark"
-          src={brand.logo_dark_url}
+          src={darkUrl}
+          onError={() => setDarkFailed(true)}
           alt={name}
           className="h-10 w-auto max-w-[220px] object-contain"
         />
