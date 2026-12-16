@@ -1,9 +1,9 @@
 "use client";
 
-import type { BuildResult, Place } from "@technova/clients/builder";
+import type { Place } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconMinus, IconPlus } from "@technova/ui/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { quickQuotePackage } from "../../lib/actions/builder.ts";
 import { encodeState, MAX_CAMERAS } from "../../lib/builder/state.ts";
 
@@ -20,7 +20,7 @@ export interface HeroQuoteLabels {
   how: string;
   decrease: string;
   increase: string;
-  /** "{place} kit · {n} camera with installation" (one) and "… {n} cameras …" (many). */
+  /** "{place} kit · {n} camera" (one) and "{place} kit · {n} cameras" (many). */
   kitOne: string;
   kitMany: string;
   from: string;
@@ -38,32 +38,42 @@ export interface HeroQuoteLabels {
 export function HeroQuoteWidget({
   builderHref,
   labels,
+  initialTotal,
 }: {
   /** The full builder's path in this locale. */
   builderHref: string;
   labels: HeroQuoteLabels;
+  /**
+   * The parts total of the starting kit (home, four cameras), read on the server from the shared
+   * 60 s cache, so a visit asks the builder nothing. null: it could not be read; the first tap
+   * asks again.
+   */
+  initialTotal: number | null;
 }) {
   const [place, setPlace] = useState<(typeof PLACES)[number]>("home");
   const [count, setCount] = useState(4);
-  const [result, setResult] = useState<BuildResult | null>(null);
-  const [failed, setFailed] = useState(false);
+  // The kit's total: the seeded one, then the API's answer after each change. undefined = asking.
+  const [price, setPrice] = useState<number | null | undefined>(initialTotal);
+  const seeded = useRef(true);
   const indoor = Math.ceil(count / 2);
   const outdoor = count - indoor;
 
   useEffect(() => {
+    // The starting kit is already priced: ask only once the shopper changes something.
+    if (seeded.current) {
+      seeded.current = false;
+      return;
+    }
+    setPrice(undefined);
     let live = true;
     const timer = window.setTimeout(async () => {
       const got = await quickQuotePackage({ place, indoor, outdoor }).catch(() => ({
         error: "unavailable" as const,
       }));
       if (!live) return;
-      if ("result" in got) {
-        setResult(got.result);
-        setFailed(false);
-      } else {
-        setResult(null);
-        setFailed(true);
-      }
+      setPrice(
+        "result" in got && got.result.status !== "incomplete" ? got.result.totals.total : null,
+      );
     }, DEBOUNCE_MS);
     return () => {
       live = false;
@@ -151,7 +161,7 @@ export function HeroQuoteWidget({
         </div>
       </div>
       <div className="flex min-h-16 flex-col justify-center rounded-lg bg-surface-page p-3 lg:min-h-0">
-        {result && result.status !== "incomplete" ? (
+        {typeof price === "number" ? (
           <>
             <p className="text-caption text-fg-secondary">
               {(count === 1 ? labels.kitOne : labels.kitMany)
@@ -160,10 +170,10 @@ export function HeroQuoteWidget({
             </p>
             <p className="text-h2 text-fg-primary tabular-nums" data-testid="hero-quote-price">
               <span className="text-body font-medium text-fg-secondary">{labels.from} </span>
-              {formatPrice(result.totals.total)}
+              {formatPrice(price)}
             </p>
           </>
-        ) : failed || result ? (
+        ) : price === null ? (
           <p role="status" className="text-body text-fg-secondary">
             {labels.unavailable}
           </p>

@@ -567,32 +567,34 @@ test.describe("on", () => {
     }
   });
 
-  test("cameras step (#585): choosing a camera re-runs the checks; a changed count does too", async ({
+  test("cameras step (#585): choosing a camera changes the line and the total", async ({
     page,
   }) => {
     await page.goto(`/package-builder/cctv?p=${camerasState()}`);
     const side = page.locator("aside").getByTestId("package-summary");
-    const check = side.locator('[data-check="camera_fit"]');
-    await expect(check).toContainText("IPC2102");
+    await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
     const total = side.getByTestId("package-total");
     const before = await total.innerText();
     const cameras = page.getByTestId("options-cameras");
     await expect(cameras).toHaveAttribute("aria-busy", "false");
     await cameras.locator('[data-option="variant_6"]').getByRole("radio").check();
-    // The check names the new camera for all four, and the price is the API's for it.
-    await expect(check).toContainText("4 × Uniview IPC2106");
-    await expect(check).not.toContainText("IPC2102");
+    // The camera line is the new model for all four, and the price is the API's for it.
+    await expect(side.getByTestId("package-lines")).toContainText("Uniview IPC2106");
+    await expect(side.getByTestId("package-lines")).not.toContainText("Hikvision IPC2102");
     await expect(total).not.toHaveText(before);
-    await expect(cameras.locator('[data-option="variant_6"]').getByRole("radio")).toBeChecked();
+    // The recorder check ran again for the new package (it is still there and passes).
+    await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
+      "data-level",
+      "ok",
+    );
     // A reload keeps the pick (it is in the link).
     await page.reload();
     await expect(
       page.getByTestId("options-cameras").locator('[data-option="variant_6"]').getByRole("radio"),
     ).toBeChecked();
-    // One more camera: the pick was for four, so the engine picks again, and the check is new.
+    // One more camera: the pick was for four, so the engine picks again.
     await page.getByRole("button", { name: "One more camera (Indoor)" }).click();
-    await expect(check).toContainText("3 ×");
-    await expect(check).not.toContainText("4 × Uniview IPC2106");
+    await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
   });
 
   test("cameras step (#585): more cameras than the picked recorder takes turns the checks to blocked", async ({
@@ -797,6 +799,11 @@ test.describe("on", () => {
     try {
       await publish(request, { hero: "c", flags: { package_builder: true } });
       for (const prefix of ["", "/bn"]) {
+        // Server actions are POSTs with a next-action header: a plain visit makes none.
+        let actions = 0;
+        page.on("request", (r) => {
+          if (r.headers()["next-action"]) actions++;
+        });
         await page.goto(prefix || "/");
         const widget = page.getByTestId("hero-quote");
         await expect(widget).toBeVisible();
@@ -809,6 +816,9 @@ test.describe("on", () => {
         await expect(price).toContainText(
           String(await quote("home", 2, 2)).replace(/\B(?=(\d{3})+$)/g, ","),
         );
+        // The starting kit's price came with the page: nothing was asked yet.
+        await page.waitForTimeout(800);
+        expect(actions).toBe(0);
         // A different place and one more camera: the API's price for exactly that kit.
         await widget.getByRole("button", { name: prefix ? "অফিস" : "Office" }).click();
         await widget

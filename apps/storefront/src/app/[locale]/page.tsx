@@ -86,7 +86,7 @@ import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
 import { builderPaths } from "../../lib/builder/page.ts";
 import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
-import { readyPackagesPriced } from "../../lib/builder/server.ts";
+import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/server.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -133,13 +133,17 @@ async function newestCandidates() {
 
 /** Hero C's compact Quick quote (package builder on): texts from the builder messages. */
 async function heroQuoteWidget(locale: Locale) {
-  const [{ HeroQuoteWidget }, t] = await Promise.all([
+  const [{ HeroQuoteWidget }, t, start] = await Promise.all([
     import("../../components/builder/HeroQuoteWidget.tsx"),
     getTranslations({ locale, namespace: "builder" }),
+    // The starting kit (home, four cameras) from the shared 60 s read: no viewer's IP, one build a
+    // minute at most however many visit.
+    sharedQuickPackage("home", { indoor: 2, outdoor: 2 }).catch(() => null),
   ]);
   return (
     <HeroQuoteWidget
       builderHref={href(builderPaths.cctv, locale)}
+      initialTotal={start && start.status !== "incomplete" ? start.totals.total : null}
       labels={{
         eyebrow: t("heroEyebrow"),
         title: t("heroTitle"),

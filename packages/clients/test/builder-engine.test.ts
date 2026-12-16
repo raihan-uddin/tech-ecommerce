@@ -382,6 +382,34 @@ describe("channels", () => {
     });
   });
 
+  it("changing the cameras re-runs the checks: the same 4-channel pick fits 4 cameras and blocks 6 (#585)", () => {
+    const picks = { recorder: { variant_id: "var_xvr1b04", quantity: 1 } };
+    const four = evaluate({ answers: home(4), picks }, CATALOGUE, ctx());
+    const six = evaluate({ answers: home(6), picks }, CATALOGUE, ctx());
+    expect(check(four, "recorder_channels")?.level).not.toBe("block");
+    expect(four.status).not.toBe("blocked");
+    expect(check(six, "recorder_channels")?.level).toBe("block");
+    expect(six.status).toBe("blocked");
+    // A picked camera model changes the lines and the total as well.
+    const dearer = evaluate(
+      { answers: home(4), picks: { cameras: [{ variant_id: "var_hac-b2a51", quantity: 4 }] } },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(ids(dearer, "camera")).toEqual(["var_hac-b2a51×4"]);
+    expect(dearer.totals.items).toBeGreaterThan(
+      evaluate({ answers: home(4) }, CATALOGUE, ctx()).totals.items,
+    );
+  });
+
+  it("the camera options list a sold-out camera as disabled with its reason, never as a choice (#585)", () => {
+    const list = options("cameras", { answers: home(2) }, CATALOGUE, ctx()).options;
+    const out = list.find((o) => o.variant_id === "var_ds-2ce56d0t")!;
+    expect(out).toMatchObject({ stock: "out", disabled: true });
+    expect(out.disabled_reason?.en).toBe("Out of stock");
+    expect(list.filter((o) => !o.disabled).every((o) => o.stock !== "out")).toBe(true);
+  });
+
   it("a recorder without its largest-disk value is never offered", () => {
     const r = options("recorder", { answers: home(2) }, CATALOGUE, ctx());
     expect(r.options.map((o) => o.variant_id)).not.toContain("var_xvr-unknown");

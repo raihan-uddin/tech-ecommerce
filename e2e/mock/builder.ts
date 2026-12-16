@@ -121,20 +121,6 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       message: msg("No camera in stock for this place."),
     });
   }
-  // The camera check runs on whatever cameras are in the package, so it changes with a pick.
-  if (!incomplete && total) {
-    const names = lines
-      .filter((l) => l.role === "camera" && l.variant_id !== part(SOLD_OUT).id)
-      .map((l) => `${l.quantity as number} × ${l.title as string}`);
-    checks.push({
-      id: "camera_fit",
-      level: "ok",
-      message: msg(
-        `Cameras checked: ${names.join(", ")}.`,
-        `ক্যামেরা যাচাই হয়েছে: ${names.join(", ")}।`,
-      ),
-    });
-  }
   const small = part(NVR_8);
   const big = part(NVR_16);
   const recorder =
