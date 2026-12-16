@@ -47,8 +47,8 @@
 	}
 }
 
-# admin. and cms. sit behind Cloudflare Access. Access adds Cf-Access-Jwt-Assertion (a JWT) to
-# every request it lets through, and every request is checked here too (issue 676): the
+# admin. (Medusa's admin and the CMS at /cms) sits behind Cloudflare Access. Access adds
+# Cf-Access-Jwt-Assertion (a JWT) to every request it lets through, and every request is checked here too (issue 676): the
 # access-verify service (infra/access-verify) verifies the token's signature against the team's
 # keys, its issuer, its Access application (AUD) and its expiry. Only a 2xx lets the request
 # through; a refused token answers its 403, and an unreachable verifier answers 502 (closed).
@@ -59,8 +59,8 @@
 	}
 }
 
-# Shop (storefront). Payload's admin (/admin) and its REST/GraphQL API (/api, incl.
-# /api/users/login) are served on cms. only. /api/revalidate is called over the Docker network
+# Shop (storefront). Payload's admin and REST API (/cms, /cms/api) are served on admin. only,
+# never here. /admin and /api stay closed too. /api/revalidate is called over the Docker network
 # (http://storefront:3000), never through this host.
 # When the storefront needs a PUBLIC /api route, allow-list that exact path in @public_api and in
 # apps/storefront/test/public-api-routes.test.ts (which fails for a route missing here).
@@ -79,9 +79,9 @@ http://{$DOMAIN}:8080 {
 	handle @public_api {
 		import upstream storefront:3000
 	}
-	# Exact segments only: product/category handles like /apiary or /administrator-… must reach
-	# the storefront.
-	@not_public path /admin /admin/* /api /api/*
+	# Exact segments only: product/category handles like /apiary, /administrator-… or /cmsx must
+	# reach the storefront.
+	@not_public path /admin /admin/* /api /api/* /cms /cms/*
 	handle @not_public {
 		respond 404
 	}
@@ -111,7 +111,7 @@ http://{$DOMAIN}:8080 {
 		redir {re.legacy_ext.1} 301
 	}
 	# Maintenance page (#268, docs/runbooks/maintenance.md): MAINTENANCE=on in the env file, then
-	# `up -d caddy`. The shop hosts answer 503 with a static page; api., admin. and cms. keep
+	# `up -d caddy`. The shop hosts answer 503 with a static page; api. and admin. keep
 	# working, so staff can still use the admin.
 	# Staff bypass: with MAINTENANCE_BYPASS set (a random hex secret from the env file, never in git),
 	# opening /_staff/<secret> sets an 8-hour HttpOnly cookie and redirects to /; a request that
@@ -138,15 +138,6 @@ http://{$DOMAIN}:8080 {
 			status 503
 		}
 	}
-	handle {
-		import upstream storefront:3000
-	}
-}
-
-# Payload CMS admin (same storefront app), behind Access.
-http://cms.{$DOMAIN}:8080 {
-	import common
-	import cloudflare_access
 	handle {
 		import upstream storefront:3000
 	}
@@ -210,6 +201,14 @@ http://admin.{$DOMAIN}:8080 {
 	@medusa_admin path /app /app/* /admin/* /auth/user/* /auth/session /auth/token/refresh /auth/mfa/* /auth/verification/*
 	handle @medusa_admin {
 		import upstream medusa-server:9000
+	}
+	# The CMS (Payload, issue 1303): its admin at /cms, its REST API at /cms/api, and the Next.js
+	# files its pages load (/_next/*; Medusa's admin uses /app/* only). Served by its own
+	# container (storefront-cms: same image, PAYLOAD_ADMIN=on), never by the shop's. Behind the same
+	# Access check as everything on this host. Without the cms profile this answers 502.
+	@cms path /cms /cms/* /_next/*
+	handle @cms {
+		import upstream storefront-cms:3000
 	}
 	handle / {
 		redir * /app 302

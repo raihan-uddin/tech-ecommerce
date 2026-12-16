@@ -218,7 +218,55 @@ services:
       start_period: 60s
       retries: 5
 
-  # Checks the Cloudflare Access token of every admin. and cms. request for Caddy (forward_auth,
+  # The CMS (Payload, issue 1303): the storefront image again, as its own process with its own
+  # memory, serving only admin.<domain>/cms (Caddy). The shop container above never serves the
+  # CMS admin, its API or its server functions (no PAYLOAD_ADMIN). Enabled with
+  # COMPOSE_PROFILES=storefront,cms once the owner switches the CMS on (runbook: deploy.md).
+  # Its settings fail closed: a weak secret or another server URL keeps /cms a 404.
+  storefront-cms:
+    <<: [*service, *hardened]
+    profiles: [cms]
+    image: ${IMAGE_REGISTRY:?}/storefront-${CLIENT:?}:${RELEASE:?}
+    environment:
+      NODE_ENV: production
+      CLIENT: ${CLIENT:?}
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      SITE_URL: https://${DOMAIN:?}
+      MEDUSA_BACKEND_URL: http://medusa-server:9000
+      PAYLOAD_ENABLED: "on"
+      PAYLOAD_ADMIN: "on"
+      PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}
+      PAYLOAD_DATABASE_URL: ${PAYLOAD_DATABASE_URL:?}
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:-}
+      # The only address that can create the first CMS account (the owner).
+      PAYLOAD_OWNER_EMAIL: ${PAYLOAD_OWNER_EMAIL:-}
+      # The CMS's own R2 bucket and token (never the product media bucket). Empty = no uploads
+      # that survive a redeploy: set them before writers start.
+      PAYLOAD_S3_ENDPOINT: ${PAYLOAD_S3_ENDPOINT:-}
+      PAYLOAD_S3_BUCKET: ${PAYLOAD_S3_BUCKET:-}
+      PAYLOAD_S3_ACCESS_KEY_ID: ${PAYLOAD_S3_ACCESS_KEY_ID:-}
+      PAYLOAD_S3_SECRET_ACCESS_KEY: ${PAYLOAD_S3_SECRET_ACCESS_KEY:-}
+      PAYLOAD_S3_FILE_URL: ${PAYLOAD_S3_FILE_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${COMPOSE_PROJECT_NAME:-}
+      SENTRY_RELEASE: ${RELEASE:?}
+      NODE_OPTIONS: --max-old-space-size=${STOREFRONT_CMS_HEAP_MB:-640}
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: ${STOREFRONT_CMS_MEM_LIMIT:-1024m}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/robots.txt').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  # Checks the Cloudflare Access token of every admin. request for Caddy (forward_auth,
   # issue 676): signature against the team's keys, issuer, Access application (AUD) and expiry.
   # The stock Node image (the backend's base, already on the host) runs the mounted script: no
   # build and no dependencies. Fail closed: unset, unreachable or refusing = no admin access.

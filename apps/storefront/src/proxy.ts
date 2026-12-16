@@ -13,8 +13,10 @@ import { getTopCategoryHandles } from "./lib/top-categories.ts";
 // the [locale] segment). No Accept-Language redirect.
 const intl = createMiddleware(routing);
 
-/** Paths served as-is, without the locale rewrite (a `.txt` that is not the IndexNow key too). */
-const NO_LOCALE = /^\/(?:api\/|robots\.txt$|sitemap\.xml$|sitemaps\/|feeds\/|[^/]+\.txt$)/;
+/** Paths served as-is, without the locale rewrite (a `.txt` that is not the IndexNow key too).
+ * /cms is Payload's admin and API (app/(payload), issue 1303; Caddy serves it on admin.<domain>). */
+const NO_LOCALE =
+  /^\/(?:api\/|cms(?:\/|$)|robots\.txt$|sitemap\.xml$|sitemaps\/|feeds\/|[^/]+\.txt$)/;
 
 /** The admin's 301 for this page request, if its path is on the Redirects list (issue 261). */
 async function redirectFromList(request: NextRequest): Promise<NextResponse | null> {

@@ -67,7 +67,7 @@ jobs:
       # variable (#814: a duplicate key once made the file unusable without anyone noticing).
       - name: Production Compose file is valid
         run: >-
-          RELEASE=v0.0.0 COMPOSE_PROFILES=storefront docker compose
+          RELEASE=v0.0.0 COMPOSE_PROFILES=storefront,cms docker compose
           -f infra/compose.prod.yaml --env-file infra/production.env.example config --quiet
 
       - run: pnpm install --frozen-lockfile
