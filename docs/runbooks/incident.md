@@ -17,6 +17,7 @@
 |---|---|---|
 | Shop and admin both unreachable, Cloudflare error page | `cloudflared` or the host | `dc ps`; `dc logs cloudflared`. Host down: restart it from the provider console; every service has `restart: always`. |
 | Shop shows the error page, admin works | `storefront`, or the storefront cannot reach `medusa-server` | `dc logs storefront`. `dc restart storefront` is safe. |
+| Storefront restarted on its own (`RestartCount` above 0) | `storefront` | `dc logs storefront \| grep "process:"`: the start line shows the memory limits, `process: memory high` warns before a memory kill, `process: exit code …` / `SIGTERM received` say how it ended. No `process:` line before the new start line means a SIGKILL (Docker, or the container's memory limit). The healthcheck (`/api/health`) does not depend on the backend, so a crash, not a slow backend, makes it fail (#1306). |
 | Admin and checkout fail, pages still show | `medusa-server`, `postgres` or `redis` | `dc logs medusa-server`. Readiness names the broken dependency: `dc exec -T medusa-server node -e "fetch('http://127.0.0.1:9000/ready').then(r=>r.text()).then(console.log)"` |
 | Search or category pages empty or stale | `meilisearch` | [search-reindex.md](search-reindex.md). The storefront falls back to the Store API when search is not configured. |
 | Orders arrive but no emails | email provider, connector, worker | [order-emails.md](order-emails.md) |
