@@ -101,7 +101,13 @@ const fontFile = (script: "latin" | "bengali", weight: 400 | 600) =>
   path.join(FONT_DIR, `hind-siliguri-${script}-${weight}-normal.woff`);
 
 export type Doc = InstanceType<typeof PDFDocument>;
-type Style = { size?: number; bold?: boolean; width?: number; right?: boolean; muted?: boolean };
+export type Style = {
+  size?: number;
+  bold?: boolean;
+  width?: number;
+  right?: boolean;
+  muted?: boolean;
+};
 
 export const MARGIN = 40;
 export const BODY = 9.5;

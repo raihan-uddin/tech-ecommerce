@@ -10,7 +10,16 @@ import type { BuildResult, Picks } from "@technova/clients/builder" with {
 import { formatDate, formatPrice } from "../email/format";
 import type { Locale } from "../email/templates";
 import { sellerOf, type BusinessSetting, type InvoiceData } from "../invoice/data";
-import { BODY, MARGIN, NOT_SET, newPdf, rule, write, type Doc } from "../invoice/pdf";
+import {
+  BODY,
+  MARGIN,
+  NOT_SET,
+  newPdf,
+  rule,
+  write as writeText,
+  type Doc,
+  type Style,
+} from "../invoice/pdf";
 import { packageLabel } from "./label";
 import { EvaluateBody } from "./validators";
 
@@ -76,9 +85,9 @@ const T = {
     no: "নম্বর",
     date: "তারিখ",
     from: "প্রেরক",
-    hotline: "হটলাইন",
+    hotline: "ফোন",
     tradeLicence: "ট্রেড লাইসেন্স",
-    built: "প্যাকেজ বিল্ডারে তৈরি · সব পণ্যের সামঞ্জস্য যাচাই করা হয়েছে",
+    built: "প্যাকেজ বিল্ডারে তৈরি · সব যন্ত্রাংশের মিল যাচাই করা হয়েছে",
     days: (n: number) => `মোশনে প্রায় ${n} দিনের রেকর্ডিং (আনুমানিক)`,
     item: "পণ্য",
     qty: "পরিমাণ",
@@ -87,11 +96,11 @@ const T = {
     installation: "ইনস্টলেশন ও সেটআপ",
     installationPhone: "ইনস্টলেশন: দাম ফোনে নিশ্চিত করা হবে",
     phonePrice: "ফোনে নিশ্চিত করা হবে",
-    survey: "ইনস্টলেশন: সাইট সার্ভের পর দাম জানানো হবে",
+    survey: "ইনস্টলেশন: সাইট সার্ভের পর দাম",
     surveyPrice: "সাইট সার্ভের পর",
     call: (lines: string[]) => `ইনস্টলেশনের দাম নিশ্চিত করতে: ${lines.join(" · ")}`,
     whatsapp: "WhatsApp",
-    partsSubtotal: "পণ্যের সাবটোটাল",
+    partsSubtotal: "যন্ত্রাংশ মোট",
     installationLabel: "ইনস্টলেশন",
     vat: "ভ্যাট",
     vatText: "প্রযোজ্য হারে — ইনভয়েসে দেখানো হবে",
@@ -292,8 +301,7 @@ export function quoteData(
   const t = T[locale];
   const seller = { ...sellerOf(business, locale), whatsapp: business?.whatsapp?.trim() || null };
   const inst = result.installation;
-  // #1328 / PR #1332 adds `phone` to the contract; read as a string until then.
-  const mode = inst.mode as string;
+  const mode = inst.mode;
   const rows: QuoteRow[] = result.lines.map((l) => ({
     title: l.title,
     quantity: l.quantity,
@@ -413,6 +421,15 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
     return y;
   };
   doc.fillColor(ink);
+  // Labels and notes in the solid secondary text colour (prints dark enough, Bangla review),
+  // not a lighter tint of the text colour; without tokens, as on the invoice.
+  const write = (d: Doc, text: string, x: number, y: number, st: Style = {}) => {
+    if (!st.muted || !colors) return writeText(d, text, x, y, st);
+    d.fillColor(colors.muted);
+    const out = writeText(d, text, x, y, { ...st, muted: false });
+    d.fillColor(ink);
+    return out;
+  };
 
   // Logo (or the shop's name) left; QUOTATION, number and date right.
   let y = MARGIN;
@@ -573,12 +590,13 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
 }
 
 /** The theme's colours for the PDF (token values); null prints in black. */
-export type Colors = { text: string; brand: string } | null;
+export type Colors = { text: string; muted: string; brand: string } | null;
 
 /**
  * The palette's light colours from the design tokens (`packages/tokens/dist/tokens.json`, built
- * from the Figma variables; the backend image copies it next to `clients/`): `text-primary` and
- * `brand-primary-text`. null when not found. `tokensFile`: that file's path.
+ * from the Figma variables; the backend image copies it next to `clients/`): `text-primary`,
+ * `text-secondary` (labels and notes: solid, so they print dark enough) and `brand-primary-text`.
+ * null when not found. `tokensFile`: that file's path.
  */
 export function loadColors(palette: string, tokensFile: string): Colors {
   try {
@@ -588,8 +606,11 @@ export function loadColors(palette: string, tokensFile: string): Colors {
     const light = tokens.themes.find((t) => t.id === palette)?.colors.light;
     const hex = /^#[0-9a-f]{6}$/i;
     const text = light?.["text-primary"];
+    const muted = light?.["text-secondary"];
     const brand = light?.["brand-primary-text"];
-    return text && brand && hex.test(text) && hex.test(brand) ? { text, brand } : null;
+    return [text, muted, brand].every((c) => c && hex.test(c))
+      ? { text: text!, muted: muted!, brand: brand! }
+      : null;
   } catch {
     return null;
   }

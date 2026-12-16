@@ -265,6 +265,7 @@ describe("the PDF", () => {
   it("colours are the palette's tokens; an unknown palette prints in black", () => {
     expect(loadColors(palette, tokensFile)).toEqual({
       text: expect.stringMatching(/^#[0-9A-F]{6}$/i),
+      muted: expect.stringMatching(/^#[0-9A-F]{6}$/i),
       brand: expect.stringMatching(/^#[0-9A-F]{6}$/i),
     });
     expect(loadColors("no-such-palette", tokensFile)).toBeNull();
