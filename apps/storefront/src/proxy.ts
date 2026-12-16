@@ -131,6 +131,8 @@ export const config = {
     "/sitemap.xml",
     "/sitemaps/:path*",
     "/feeds/:path*",
+    // Every CMS path, dotted ones too (/cms/x.y): the CMS container's action check must see them.
+    "/cms/:path*",
     // The IndexNow key file (`/<key>.txt`, issue 523); other .txt paths pass straight through.
     "/:file([A-Za-z0-9-]{8,128}\\.txt)",
   ],
