@@ -1,5 +1,13 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { builderCatalogue, builderSettings, engine, engineInput } from "../../src/lib/builder";
+import {
+  builderCatalogue,
+  builderFlags,
+  builderSettings,
+  engine,
+  engineInput,
+} from "../../src/lib/builder";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { seedStore } from "../../src/lib/seed-store";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
@@ -67,6 +75,40 @@ medusaIntegrationTestRunner({
         expect(r.totals.total).toBe(
           r.lines.reduce((n, l) => n + l.total, 0) + (r.installation.amount ?? 0),
         );
+      });
+
+      it("installation pricing (#1328): a saved value without one follows the client's preset; phone gives no amount", async () => {
+        const container = getContainer();
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const [row] = await settings.listShopSettings({ key: "builder" });
+        const saved = row!.value as { installation: Record<string, unknown> };
+        // A value saved before the field existed.
+        const installation = { ...saved.installation };
+        delete installation.pricing;
+        await settings.updateShopSettings({ id: row!.id, value: { ...saved, installation } });
+        const preset = (await builderFlags()).installationPricing;
+        expect((await builderSettings(container)).installation.pricing).toBe(preset);
+
+        for (const pricing of ["bands", "phone"] as const) {
+          await settings.updateShopSettings({
+            id: row!.id,
+            value: { ...saved, installation: { ...installation, pricing } },
+          });
+          const { catalogue, ctx } = await engineInput(container);
+          const r = engine.evaluate(
+            { answers: { place: "home", cameras: { indoor: 2, outdoor: 0 }, target_days: 5 } },
+            catalogue,
+            ctx,
+          );
+          const items = r.lines.reduce((n, l) => n + l.total, 0);
+          if (pricing === "phone") {
+            expect(r.installation).toMatchObject({ mode: "phone", amount: null });
+            expect(r.totals).toMatchObject({ items, installation: null, total: items });
+          } else {
+            expect(r.installation.mode).toBe("band");
+            expect(r.totals.total).toBe(items + r.installation.amount!);
+          }
+        }
       });
 
       it("the Store API routes do not exist while features.packageBuilder is off", async () => {

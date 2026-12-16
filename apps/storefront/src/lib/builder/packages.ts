@@ -50,8 +50,11 @@ export function placeTileTarget(
 export function surveyOffered(
   priced: readonly (BuildResult | null)[],
 ): BuildResult["survey"] | null {
-  const survey = priced.find((r) => r)?.survey;
+  const first = priced.find((r) => r);
+  const survey = first?.survey;
   if (survey?.mode === "free") return survey;
   if (survey?.mode === "paid" && survey.fee !== null) return survey;
+  // Installation priced over the phone: a paid survey is offered without its fee (never shown).
+  if (survey?.mode === "paid" && first?.installation?.mode === "phone") return survey;
   return null;
 }

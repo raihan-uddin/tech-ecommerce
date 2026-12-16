@@ -73,8 +73,10 @@ export default async function PackageBuilderHub({ params }: Props) {
   const survey = surveyOffered(priced);
   const surveyLabel = !survey
     ? null
-    : survey.mode === "paid" && survey.fee !== null
-      ? t("surveyPaid", { fee: formatPrice(survey.fee) })
+    : survey.mode === "paid"
+      ? survey.fee !== null
+        ? t("surveyPaid", { fee: formatPrice(survey.fee) })
+        : t("surveyAsk") // installation priced over the phone: no fee shown
       : t("surveyFree");
   const origin = siteUrl();
   const crumbs = [
@@ -260,7 +262,13 @@ export default async function PackageBuilderHub({ params }: Props) {
           ))}
         </ol>
         <p className="text-body text-fg-secondary">
-          {t(surveyLabel ? "installNote" : "installNoteQuoted")}
+          {t(
+            priced.find((r) => r)?.installation.mode === "phone"
+              ? "installNotePhone"
+              : surveyLabel
+                ? "installNote"
+                : "installNoteQuoted",
+          )}
         </p>
       </section>
     </main>

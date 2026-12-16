@@ -287,6 +287,8 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
     setAnswers({ installation: { ...(install ?? { choice: "install" }), ...next } });
   const cable = result?.answers.analog_cable ?? state.answers.analog_cable ?? "cat6";
   const shopInstalls = result?.installation.mode !== "off";
+  // Priced over the phone: travel and height are part of that call, so they are not asked here.
+  const byPhone = result?.installation.mode === "phone";
 
   return (
     <div className="flex flex-col gap-5">
@@ -363,22 +365,30 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
           </div>
           {choice === "install" ? (
             <div className="flex flex-col gap-3 rounded-card border border-line-default p-4">
-              <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
-                <input
-                  type="checkbox"
-                  checked={install?.outside_dhaka === true}
-                  onChange={(e) => setInstall({ outside_dhaka: e.target.checked })}
-                  className="size-4 accent-brand-primary"
-                />
-                {t("outsideDhaka")}
-              </label>
-              <Counter
-                label={t("above15ft")}
-                value={install?.cameras_above_15ft ?? 0}
-                max={cameras}
-                onChange={(v) => setInstall({ cameras_above_15ft: v })}
-                testId="count-above"
-              />
+              {byPhone ? (
+                <p className="text-body text-fg-secondary" data-testid="installation-phone-note">
+                  {t("installationPhone")}
+                </p>
+              ) : (
+                <>
+                  <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
+                    <input
+                      type="checkbox"
+                      checked={install?.outside_dhaka === true}
+                      onChange={(e) => setInstall({ outside_dhaka: e.target.checked })}
+                      className="size-4 accent-brand-primary"
+                    />
+                    {t("outsideDhaka")}
+                  </label>
+                  <Counter
+                    label={t("above15ft")}
+                    value={install?.cameras_above_15ft ?? 0}
+                    max={cameras}
+                    onChange={(v) => setInstall({ cameras_above_15ft: v })}
+                    testId="count-above"
+                  />
+                </>
+              )}
               <Counter
                 label={t("conduitM")}
                 value={install?.conduit_m ?? 0}
@@ -517,9 +527,11 @@ export function ReviewStep({
             ? `${t("installationBand")}: ${formatPrice(installation.amount)}`
             : installation.mode === "survey"
               ? t(result.survey.mode === "off" ? "installationQuoted" : "installationSurvey")
-              : installation.mode === "self"
-                ? t("installationSelf")
-                : t("installationOff")}
+              : installation.mode === "phone"
+                ? t("installationPhone")
+                : installation.mode === "self"
+                  ? t("installationSelf")
+                  : t("installationOff")}
         </p>
         {installation.quoted_separately.map((q) => (
           <p key={q.en} className="text-caption text-fg-secondary">
@@ -557,7 +569,9 @@ export function ReviewStep({
           <dd className="font-semibold tabular-nums">
             {totals.installation !== null && installation.mode === "band"
               ? formatPrice(totals.installation)
-              : "—"}
+              : installation.mode === "phone"
+                ? t("installationPhoneShort")
+                : "—"}
           </dd>
         </div>
         <div className="flex justify-between gap-3">

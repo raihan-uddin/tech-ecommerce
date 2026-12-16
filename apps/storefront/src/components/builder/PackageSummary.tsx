@@ -183,6 +183,13 @@ export function PackageSummary({
               {t(result.survey.mode === "off" ? "installationQuoted" : "installationSurvey")}
             </dt>
           </div>
+        ) : installation.mode === "phone" ? (
+          // Priced over the phone (shop setting): no amount, nothing added to the total.
+          <div>
+            <dt className="text-fg-secondary" data-testid="installation-phone">
+              {t("installationPhone")}
+            </dt>
+          </div>
         ) : installation.mode === "self" ? (
           <div>
             <dt className="text-fg-secondary">{t("installationSelf")}</dt>
