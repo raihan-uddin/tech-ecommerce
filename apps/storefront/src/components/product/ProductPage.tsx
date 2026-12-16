@@ -17,6 +17,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
+import { permanentRedirect } from "next/navigation";
 import { WhatsAppFloat } from "../home/WhatsAppFloat.tsx";
 import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
@@ -31,6 +32,7 @@ import {
   seoName,
   similarInStock,
   similarReason,
+  successorRedirectPath,
   toProductDetail,
   withVariant,
   type ProductDetail,
@@ -46,6 +48,7 @@ import {
   getCardProductsByHandles,
   getProduct,
   getProductsByHandles,
+  getSuccessorProduct,
   listProducts,
 } from "../../lib/data/products.ts";
 import { getPriceHistory } from "../../lib/data/price-history.ts";
@@ -201,6 +204,10 @@ async function loadSimilar(p: ProductDetail) {
 
 export async function ProductPage({ found, locale }: { found: Found; locale: Locale }) {
   const { product: p, tree } = found;
+  const successor =
+    p.discontinued && p.successorId ? await getSuccessorProduct(p.successorId) : null;
+  const redirectTarget = successorRedirectPath(p, successor, locale);
+  if (redirectTarget) permanentRedirect(redirectTarget);
   const [
     t,
     tProduct,
@@ -793,6 +800,27 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       ),
       buy: (
         <>
+          {p.discontinued ? (
+            <Alert
+              variant="warning"
+              title={tProduct("discontinuedHeadline")}
+              data-testid="discontinued-banner"
+            >
+              <p>{tProduct(out ? "discontinuedOut" : "discontinued")}</p>
+              {successor ? (
+                <p className="mt-1">
+                  {tProduct("seeNewerModel")}{" "}
+                  <a
+                    href={href(`/${successor.handle}`, locale)}
+                    lang="en"
+                    className="font-semibold text-fg-primary underline underline-offset-2 hover:text-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  >
+                    {successor.title}
+                  </a>
+                </p>
+              ) : null}
+            </Alert>
+          ) : null}
           {canAddToCart(p) && p.price !== null && p.variantId ? (
             // The cart drawer (opened after an add) reads the "cart" messages.
             <NextIntlClientProvider messages={{ cart: messages.cart }}>

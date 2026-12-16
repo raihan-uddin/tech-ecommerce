@@ -238,6 +238,7 @@ export const SELF_AUDITED = [
   "/admin/products/:id/check/resolve", // product.check.resolve in its workflow
   "/admin/products/:id/content",
   "/admin/products/:id/details",
+  "/admin/products/:id/discontinued",
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",
   "/admin/filter-pages", // filter_page.create / update / delete in their workflows (#859)

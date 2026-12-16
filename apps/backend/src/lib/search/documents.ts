@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/framework/utils";
+import { isRedirectedToSuccessor } from "../discontinued";
 import { quantityRule, saleUnit, type SaleUnit } from "../sale-unit";
 import { getStockState, type StockState } from "../stock-state";
 
@@ -290,7 +291,9 @@ export async function buildSearchDocuments(
     }),
   ]);
   const byId = new Map((categories as Category[]).map((c) => [c.id, c]));
-  const published = (products as ProductRow[]).filter((p) => p.status === "published");
+  const published = (products as ProductRow[]).filter(
+    (p) => p.status === "published" && !isRedirectedToSuccessor(p.metadata),
+  );
   const stock = await getStockState(
     container,
     published.map((p) => p.id),

@@ -109,12 +109,27 @@ function productPhoto(p: Pick<ProductRecord, "thumbnail" | "metadata">): string 
 }
 
 /**
+ * Whether a discontinued product is configured to permanently redirect to a successor (issue 179).
+ * Redirected products are excluded from `sitemaps/products.xml` and marked noindex.
+ */
+export function isRedirectedToSuccessor(p: Pick<ProductRecord, "metadata">): boolean {
+  const m = p.metadata;
+  return (
+    m?.manufacturer_discontinued === true &&
+    m?.redirect_to_successor === true &&
+    typeof m?.successor_id === "string" &&
+    m.successor_id.trim().length > 0
+  );
+}
+
+/**
  * The one rule for "this product page is noindex" (issue 798): flagged `seo_noindex` (unchecked
- * copy, or staff), or no photo, even when the flag was not set (HANDOFF §2). The product page's
- * robots tag and the products sitemap both use it, so they cannot disagree.
+ * copy, or staff), no photo even when the flag was not set (HANDOFF §2), or permanently
+ * redirected to a successor (issue 179). The product page's robots tag and the products sitemap
+ * both use it, so they cannot disagree.
  */
 export function productNoindex(p: Pick<ProductRecord, "thumbnail" | "metadata">): boolean {
-  return p.metadata?.seo_noindex === true || productPhoto(p) === null;
+  return p.metadata?.seo_noindex === true || productPhoto(p) === null || isRedirectedToSuccessor(p);
 }
 
 /**

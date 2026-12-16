@@ -83,6 +83,7 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -362,6 +363,31 @@ export function staffOwnsNoindex(
   next();
 }
 
+/**
+ * Keeps core product writes from bypassing `POST /admin/products/:id/discontinued` (its checks and
+ * audit; issue 179 review L2): `successor_id` / `redirect_to_successor` are stripped from the
+ * core route's metadata. Medusa merges product metadata, so the stored values stay as they are;
+ * the admin's "Edit metadata" screen sends the whole object, and refusing it would block every
+ * metadata edit of a product with a successor (review L2'). Turning `manufacturer_discontinued`
+ * off there still switches the redirect off.
+ */
+export function guardSuccessorMetadata(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  for (const b of [req.body, req.validatedBody]) {
+    const meta = (b as { metadata?: unknown } | undefined)?.metadata;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta)) continue;
+    const rec = meta as Record<string, unknown>;
+    for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
+    if (rec.manufacturer_discontinued === false) {
+      rec.redirect_to_successor = false;
+    }
+  }
+  next();
+}
+
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
 export function hideLoaderMetadata(
   _req: MedusaRequest,
@@ -491,7 +517,16 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(EraseCustomerBody)],
     },
-    { matcher: "/admin/products/:id", methods: ["POST"], middlewares: [staffOwnsNoindex] },
+    {
+      matcher: "/admin/products",
+      methods: ["POST"],
+      middlewares: [guardSuccessorMetadata],
+    },
+    {
+      matcher: "/admin/products/:id",
+      methods: ["POST"],
+      middlewares: [staffOwnsNoindex, guardSuccessorMetadata],
+    },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],

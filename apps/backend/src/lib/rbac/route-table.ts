@@ -391,6 +391,7 @@ export const ROUTE_TABLE: Rule[] = [
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
   { methods: ["POST"], path: "/admin/products/:id/details", need: productDetails },
+  { methods: ["POST"], path: "/admin/products/:id/discontinued", need: key("catalogue.edit") },
   // Staff-only data checks on products (never on the Store API). Setting the product to draft
   // changes what the shop sells, so that needs `catalogue.edit`.
   { methods: ["GET"], path: "/admin/product-checks", need: key("catalogue.view") },

@@ -1,8 +1,12 @@
 import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import { unstable_cache } from "next/cache";
-import type { ProductDetailRecord } from "../catalog/product-detail.ts";
-import { toCardProduct, type ProductRecord } from "../catalog/products.ts";
+import type { ProductDetailRecord, SuccessorRef } from "../catalog/product-detail.ts";
+import {
+  isRedirectedToSuccessor,
+  toCardProduct,
+  type ProductRecord,
+} from "../catalog/products.ts";
 import { slimFeedProduct } from "../feeds.ts";
 import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
@@ -53,7 +57,10 @@ export async function listProducts({
     },
     ...(noStore ? { noStore } : { tags: [tags.listing] }),
   });
-  return { products: res?.products ?? [], count: res?.count ?? 0 };
+  const raw = res?.products ?? [];
+  const products = raw.filter((p) => !isRedirectedToSuccessor(p));
+  const dropped = raw.length - products.length;
+  return { products, count: Math.max(0, (res?.count ?? 0) - dropped) };
 }
 
 /**
@@ -79,7 +86,7 @@ export async function listFeaturedProducts(limit: number) {
     },
     tags: [tags.listing],
   });
-  return res?.products ?? [];
+  return (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
 }
 
 /**
@@ -103,7 +110,7 @@ export async function searchProductsByText(
     },
     noStore: true,
   });
-  return res?.products ?? [];
+  return (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
 }
 
 /**
@@ -145,7 +152,9 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
     query: { id: [...ids], fields: PRODUCT_FIELDS, region_id: region.id, limit: ids.length },
     noStore: true,
   });
-  const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
+  const byId = new Map(
+    (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
+  );
   return ids.map((id) => byId.get(id)).filter((p): p is ProductRecord => !!p);
 }
 
@@ -167,27 +176,48 @@ export async function getCardProductsByHandles(
     },
     tags: [tags.listing],
   });
-  const found = res?.products ?? [];
+  const found = (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
   return handles.flatMap((h) => found.filter((p) => p.handle === h));
 }
 
 /**
  * The published products among `handles` (handle and title only), in the order asked, for the
- * product page's "Compare with" links: an unknown or unpublished handle is simply not returned.
+ * product page's "Compare with" links: an unknown, unpublished, or redirected handle is left out.
  */
 export async function getProductsByHandles(
   handles: readonly string[],
 ): Promise<Pick<ProductRecord, "id" | "handle" | "title">[]> {
   if (!handles.length) return [];
-  const res = await storeGet<{ products: Pick<ProductRecord, "id" | "handle" | "title">[] }>(
-    "/store/products",
-    {
-      query: { handle: [...handles], fields: "id,handle,title", limit: handles.length },
-      tags: [tags.listing],
-    },
-  );
-  const found = res?.products ?? [];
+  const res = await storeGet<{
+    products: Pick<ProductRecord, "id" | "handle" | "title" | "metadata">[];
+  }>("/store/products", {
+    query: { handle: [...handles], fields: "id,handle,title,metadata", limit: handles.length },
+    tags: [tags.listing],
+  });
+  const found = (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
   return handles.flatMap((h) => found.filter((p) => p.handle === h));
+}
+
+/**
+ * The published successor product for a discontinued model (issue 179), or null when the id is
+ * missing or unpublished (the Store API only returns published products).
+ */
+export async function getSuccessorProduct(id: string | null): Promise<SuccessorRef | null> {
+  if (!id) return null;
+  const res = await storeGet<{
+    products: Pick<ProductRecord, "id" | "handle" | "title" | "metadata">[];
+  }>("/store/products", {
+    query: { id: [id], fields: "id,handle,title,metadata", limit: 1 },
+    tags: [tags.listing],
+  });
+  const found = res?.products[0];
+  if (!found?.handle) return null;
+  return {
+    id: found.id,
+    handle: found.handle,
+    title: found.title,
+    redirectToSuccessor: isRedirectedToSuccessor(found),
+  };
 }
 
 export interface ProductCategoryRef {
@@ -235,7 +265,7 @@ export async function listCategoryProducts(
     },
     tags: [tags.listing],
   });
-  return res?.products ?? [];
+  return (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
 }
 
 const SITEMAP_PAGE = 200;
@@ -250,7 +280,9 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
 /**
  * Every published product's handle, last change, photo and noindex metadata, categories and
  * brand (which categories and brands have products), for the sitemaps, mega menu, home and brand
- * pages: pages of 200, no prices. Categories must be `*categories` (#735).
+ * pages: pages of 200, no prices. Categories must be `*categories` (#735). A product redirected
+ * to its successor is listed nowhere, so it is left out here too: the menu and brand counts match
+ * the listings (issue 179).
  *
  * The raw pages are too big for Next's data cache (over 2 MB each, issue 1098), so they are read
  * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
@@ -258,7 +290,7 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
 export const listProductsForSitemap = unstable_cache(
   async (): Promise<SitemapProduct[]> => {
     const out: SitemapProduct[] = [];
-    for (let offset = 0; ; offset += SITEMAP_PAGE) {
+    for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
       const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
         query: {
           fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
@@ -268,8 +300,9 @@ export const listProductsForSitemap = unstable_cache(
         noStore: true,
       });
       const page = res?.products ?? [];
-      out.push(...page.map(slimSitemapProduct));
-      if (!page.length || out.length >= (res?.count ?? 0)) return out;
+      seen += page.length;
+      out.push(...page.filter((p) => !isRedirectedToSuccessor(p)).map(slimSitemapProduct));
+      if (!page.length || seen >= (res?.count ?? 0)) return out;
     }
   },
   ["sitemap-products"],
@@ -302,7 +335,10 @@ export const listPricedCategoryIds = unstable_cache(
       const page = res?.products ?? [];
       seen += page.length;
       for (const p of page) {
-        if (toCardProduct(p).price !== null) out.push(...(p.categories ?? []).map((c) => c.id));
+        // A redirected product is in no price list (issue 179).
+        if (toCardProduct(p).price !== null && !isRedirectedToSuccessor(p)) {
+          out.push(...(p.categories ?? []).map((c) => c.id));
+        }
       }
       if (!page.length || seen >= (res?.count ?? 0)) return out;
     }
@@ -367,7 +403,9 @@ export async function getDetailProductsByIds(
     query: { id: [...ids], fields: DETAIL_FIELDS, region_id: region.id, limit: ids.length },
     noStore: true,
   });
-  const byId = new Map((res?.products ?? []).map((p) => [p.id, p]));
+  const byId = new Map(
+    (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
+  );
   return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
 }
 
