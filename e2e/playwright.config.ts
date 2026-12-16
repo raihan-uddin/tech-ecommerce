@@ -8,6 +8,7 @@ const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
+const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
@@ -15,6 +16,7 @@ const SHOP_SETTINGS = [
   FOOTER_SETTINGS,
   FLASH_DEALS,
   PACKAGE_BUILDER,
+  PACKAGE_BUILDER_BANGLA,
   CAMPAIGNS,
 ];
 
@@ -84,11 +86,19 @@ export default defineConfig({
       dependencies: ["flash-deals"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // বাংলা builder pages (issue 598): switches the builder on and off like the project above, so
+    // it runs after it, never beside it (two files flipping the same shop switch race).
+    {
+      name: "package-builder-bangla",
+      testMatch: PACKAGE_BUILDER_BANGLA,
+      dependencies: ["package-builder"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Campaigns and a flash deal change the offers hub and the sitemap, so they run last.
     {
       name: "campaigns",
       testMatch: CAMPAIGNS,
-      dependencies: ["package-builder"],
+      dependencies: ["package-builder-bangla"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],
