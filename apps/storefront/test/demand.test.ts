@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dhakaLatest,
   dhakaToday,
   parsePriceAlert,
   parseProductRequest,
@@ -90,6 +91,11 @@ describe("parseProductRequest", () => {
     for (const bad of ["2026-12-15", "2026-02-30", "16/12/2026", "tomorrow"]) {
       expect(parse(bad)).toEqual({ ok: false, errors: { needed_by: "date" } });
     }
+    // Up to two years ahead (review of #1311): that day is fine, the next one is too far.
+    expect(dhakaLatest(now)).toBe("2028-12-16");
+    expect(parse("2028-12-16")).toMatchObject({ ok: true });
+    expect(parse("2028-12-17")).toEqual({ ok: false, errors: { needed_by: "dateFar" } });
+    expect(parse("9999-01-01")).toEqual({ ok: false, errors: { needed_by: "dateFar" } });
   });
 
   it("without a variant (search with no results) the product text is required", () => {

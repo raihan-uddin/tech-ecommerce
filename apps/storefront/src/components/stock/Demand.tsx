@@ -3,22 +3,22 @@
 import {
   Alert,
   Button,
+  type ButtonProps,
   Checkbox,
   Input,
   Modal,
   PhoneInput,
+  useKeptForm,
   useOptionalToast,
-  type ButtonProps,
 } from "@technova/ui";
 import { IconBell, IconCheck, IconPackage } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { notifyMe, requestProduct, type DemandState } from "../../lib/actions/demand.ts";
-import { dhakaToday, type FieldError } from "../../lib/demand.ts";
+import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { StickyBuyBar, type StickyProduct } from "../product/StickyBuyBar.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
-import { useKeptForm } from "../use-kept-form.ts";
 
 // Stock-state UI (S-02 235:9557, S-03 235:10552, S-05 236:10231, S-06 243:13627): Notify me and
 // Request this product. Strings come from the "stock" messages (passed by StockMessages).
@@ -33,6 +33,7 @@ function useErrorText() {
     phone: t("errorPhone"),
     quantity: t("errorQuantity"),
     date: t("errorDate"),
+    dateFar: t("errorDateFar"),
   };
   return (errors: Partial<Record<string, FieldError>>, field: string) => {
     const e = errors[field];
@@ -258,6 +259,7 @@ function RequestForm({
               name="needed_by"
               type="date"
               min={dhakaToday()}
+              max={dhakaLatest()}
               onClick={openPicker}
               label={t("neededBy")}
               error={err(errors, "needed_by")}

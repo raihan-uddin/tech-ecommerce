@@ -76,11 +76,15 @@ for (const prefix of ["", "/bn"]) {
     await valid(dialog, "name");
   });
 
-  test(`request: needed by starts today in Dhaka; an earlier date is refused and kept${on}`, async ({
+  test(`request: needed by is today to two years ahead in Dhaka; other dates are refused and kept${on}`, async ({
     page,
   }) => {
     const dialog = await openRequest(page, prefix);
     await expect(field(dialog, "needed_by")).toHaveAttribute("min", dhakaDate());
+    // At most two years ahead (review of #1311).
+    const today = dhakaDate();
+    const latest = `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`;
+    await expect(field(dialog, "needed_by")).toHaveAttribute("max", latest);
     for (const [name, value] of Object.entries({ name: "Rahim", phone: "01712345678" })) {
       await field(dialog, name).fill(value);
     }
@@ -90,6 +94,9 @@ for (const prefix of ["", "/bn"]) {
     await invalid(dialog, "needed_by");
     await expect(field(dialog, "needed_by")).toHaveValue(dhakaDate(-1));
     await expect(field(dialog, "name")).toHaveValue("Rahim");
+    await field(dialog, "needed_by").fill(`${Number(latest.slice(0, 4)) + 1}${latest.slice(4)}`);
+    await dialog.locator('button[type="submit"]').click();
+    await invalid(dialog, "needed_by");
     await field(dialog, "needed_by").fill(dhakaDate());
     await valid(dialog, "needed_by");
     await dialog.locator('button[type="submit"]').click();
