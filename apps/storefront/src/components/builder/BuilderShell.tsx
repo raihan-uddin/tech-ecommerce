@@ -43,7 +43,7 @@ const DEBOUNCE_MS = 300;
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const card =
-  "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
+  "flex min-w-0 flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
 
 function saveLocal(state: BuilderState) {
   try {
@@ -267,9 +267,22 @@ export function BuilderShell({
         </div>
       </header>
 
+      {/* Phones (PM-01): "Step 2 of 7 · Cameras" and a progress bar; the stepper from md up. */}
+      <div className="flex flex-col gap-1.5 md:hidden" data-testid="step-progress">
+        <p className="text-caption font-semibold text-brand-primary-text">
+          {t("stepOf", { n: String(state.step), total: String(STEPS.length) })} ·{" "}
+          {t(`step_${step}`)}
+        </p>
+        <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line-default">
+          <div
+            className="h-full rounded-full bg-brand-primary"
+            style={{ width: `${(state.step / STEPS.length) * 100}%` }}
+          />
+        </div>
+      </div>
       <nav
         aria-label={t("steps")}
-        className="overflow-x-auto rounded-card border border-line-default bg-surface-card p-3"
+        className="overflow-x-auto rounded-card border border-line-default bg-surface-card p-3 max-md:hidden"
       >
         <ol className="flex min-w-max items-center gap-2">
           {STEPS.map((s, i) => {
@@ -312,7 +325,7 @@ export function BuilderShell({
         <div className="flex flex-col gap-5">
           {step === "place" ? (
             <fieldset className={card}>
-              <legend className="text-h3 text-fg-primary">{t("q1")}</legend>
+              <legend className="float-left w-full text-h3 text-fg-primary">{t("q1")}</legend>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {PLACES.map((p: Place) => (
                   <button
@@ -338,7 +351,9 @@ export function BuilderShell({
             </fieldset>
           ) : step === "cameras" ? (
             <fieldset className={card}>
-              <legend className="text-h3 text-fg-primary">{t("camerasQuestion")}</legend>
+              <legend className="float-left w-full text-h3 text-fg-primary">
+                {t("camerasQuestion")}
+              </legend>
               <p className="text-body text-fg-secondary">{t("camerasText")}</p>
               <div className="grid gap-3 md:grid-cols-2">
                 {(["indoor", "outdoor"] as const).map((where) => (
@@ -391,7 +406,9 @@ export function BuilderShell({
             </fieldset>
           ) : step === "system" ? (
             <fieldset className={card}>
-              <legend className="text-h3 text-fg-primary">{t("step_system")}</legend>
+              <legend className="float-left w-full text-h3 text-fg-primary">
+                {t("step_system")}
+              </legend>
               <div className="flex flex-col gap-2">
                 {(["analog", "ip", "hybrid"] as const satisfies readonly SystemType[]).map(
                   (sys) => {
@@ -476,23 +493,29 @@ export function BuilderShell({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3">
+          {/* Phones: the step count is in the progress line above; Back and Next share the width and their
+              (longer Bangla) labels may wrap. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {state.step > 1 ? (
               <Button
                 variant="secondary"
                 icon={<IconChevronLeft size={16} />}
                 onClick={() => go(state.step - 1)}
+                className="max-md:flex-1 max-md:whitespace-normal"
               >
                 {t("back", { step: t(`step_${STEPS[state.step - 2]!}`) })}
               </Button>
             ) : (
               <span />
             )}
-            <span className="text-caption text-fg-secondary">
+            <span className="text-caption text-fg-secondary max-md:hidden">
               {t("stepOf", { n: String(state.step), total: String(STEPS.length) })}
             </span>
             {state.step < STEPS.length ? (
-              <Button onClick={() => go(state.step + 1)}>
+              <Button
+                onClick={() => go(state.step + 1)}
+                className="max-md:flex-1 max-md:whitespace-normal"
+              >
                 {t("next", { step: t(`step_${STEPS[state.step]!}`) })}
                 <IconChevronRight size={16} />
               </Button>

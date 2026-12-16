@@ -125,7 +125,7 @@ export function QuickQuote({
   })}`;
   const status = result ? budgetStatus(result.totals.total, budget) : "none";
   const card =
-    "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
+    "flex min-w-0 flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
   const chip = (on: boolean) =>
     cx(
       "inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-body font-semibold md:min-h-10",

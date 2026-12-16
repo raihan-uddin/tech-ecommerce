@@ -79,7 +79,10 @@ export function OptionList({
 
   return (
     <fieldset
-      className={cx("flex flex-col gap-3 transition-opacity", loading && list && "opacity-60")}
+      className={cx(
+        "flex min-w-0 flex-col gap-3 transition-opacity",
+        loading && list && "opacity-60",
+      )}
       aria-busy={loading}
       data-testid={`options-${step}`}
     >
