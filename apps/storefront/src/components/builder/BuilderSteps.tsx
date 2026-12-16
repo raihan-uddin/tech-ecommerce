@@ -442,6 +442,7 @@ export function ReviewStep({
   /** Add all to cart, Book a site survey first, WhatsApp. */
   actions: ReactNode;
 }) {
+  const recorder = result.lines.some((l) => l.role === "recorder");
   const t = useTranslations("builder");
   const text = useText();
   const checks = customerChecks(result.checks);
@@ -560,9 +561,10 @@ export function ReviewStep({
             [
               "after1",
               "after2",
-              "after3",
-              // No recorder (only 4G cameras, issue 1350): recordings are watched on the phone.
-              result.lines.some((l) => l.role === "recorder") ? "after4" : "after4Phone",
+              // No recorder (only 4G cameras, issue 1350): no recorder or disk to set up, and
+              // recordings are watched on the phone.
+              recorder ? "after3" : "after3Phone",
+              recorder ? "after4" : "after4Phone",
             ] as const
           ).map((k, i) => (
             <li key={k} className="flex gap-3 text-body text-fg-secondary">
