@@ -9,6 +9,8 @@ test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_UR
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const IN_STOCK = "/uniview-ipc2101-3mp";
+/** Out of stock in the mock (see account-extras.spec.ts): Add All to Cart leaves it out. */
+const SOLD_OUT = "/dahua-ipc2100-2mp";
 const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 async function productOf(request: APIRequestContext, path: string) {
@@ -53,7 +55,10 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   await signIn(page, phone, "/account/wishlist");
   // The merge runs after the first page load; the list then shows the one product once.
   await page.reload();
-  await expect(page.getByTestId("wishlist-summary")).toHaveText("1 saved item");
+  // F-29: the count, then (the mock shop offers price alerts, none switched on yet) how to get them.
+  await expect(page.getByTestId("wishlist-summary")).toHaveText(
+    "1 saved item · turn on price-drop alerts per item",
+  );
   if (!isMobile) {
     // The header counts the account's list now (merged, so still one).
     await expect(page.getByRole("link", { name: "Wishlist, 1 item" })).toBeVisible();
@@ -72,17 +77,78 @@ test("guest hearts are merged at sign-in; the account page lists, badges and rem
   await expect(alertSwitch).toBeEnabled();
   await page.reload();
   await expect(alertSwitch).toBeChecked();
+  // A switch is on: now the promise holds.
+  await expect(page.getByTestId("wishlist-summary")).toHaveText(
+    "1 saved item · we’ll alert you on price drops",
+  );
 
-  // Saved at a higher price than today's: "Price ↓ N%".
+  // Saved at a higher price than today's: "↓ ৳X since added" (M21), X = the fall in taka.
   await request.post(
     `${MOCK}/__mock/wishlist/${product.variantId}?added_amount=${product.price * 2}`,
   );
   await page.reload();
-  await expect(card.getByTestId("price-drop")).toHaveText("Price ↓ 50%");
+  await expect(card.getByTestId("price-drop")).toHaveText(
+    `↓ ৳${product.price.toLocaleString("en-IN")} since added`,
+  );
 
   // The heart removes it, and the page shows the empty state.
   await card.getByRole("button", { name: `Save ${product.title} to wishlist` }).click();
   await expect(page.getByText("Your wishlist is empty")).toBeVisible();
+});
+
+// F-29 (issue 196): Add All to Cart adds what can be bought now and names the rest; Share List
+// shares the names and links as text (copied where the browser has no share sheet).
+test("Add All to Cart names what it skipped; Share List copies the list; বাংলা labels", async ({
+  page,
+  context,
+  request,
+}) => {
+  const inStock = await productOf(request, IN_STOCK);
+  const soldOut = await productOf(request, SOLD_OUT);
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  await request.post(`${MOCK}/store/customers/me/wishlist`, {
+    headers: { authorization: `Bearer ${token}` },
+    data: { variant_ids: [soldOut.variantId, inStock.variantId] },
+  });
+  // No share sheet here, so the list is copied.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+  await signIn(page, phone, "/account/wishlist");
+  await expect(page.getByTestId("product-grid").locator(":scope > li")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Add All to Cart" }).click();
+  await expect(page.getByTestId("wishlist-actions-status")).toHaveText(
+    `1 item added to your cart. Not added (out of stock or call for price): ${soldOut.title}.`,
+  );
+  // The cart has the in-stock product, not the sold-out one.
+  await page.goto("/cart");
+  const lines = page.getByTestId("cart-line");
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toContainText(inStock.title);
+  await page.goto("/account/wishlist");
+
+  await page.getByRole("button", { name: "Share List" }).click();
+  await expect(page.getByTestId("wishlist-actions-status")).toHaveText(
+    "List copied. Paste it into a message to share it.",
+  );
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("My wishlist");
+  expect(copied).toContain(`${inStock.title}: `);
+  expect(copied).toContain(IN_STOCK);
+  expect(copied).toContain(SOLD_OUT);
+
+  await page.goto("/bn/account/wishlist");
+  // No price-drop switch on yet: how to turn them on, not a promise.
+  await expect(page.getByTestId("wishlist-summary")).toHaveText(
+    "2টি সংরক্ষিত পণ্য · প্রতিটি পণ্যে দাম কমার সতর্কতা চালু করুন",
+  );
+  await expect(page.getByRole("button", { name: "সব কার্টে যোগ করুন" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "তালিকা শেয়ার করুন" })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("signed out: /account/wishlist asks to sign in and comes back (EN and বাংলা)", async ({

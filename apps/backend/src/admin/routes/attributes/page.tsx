@@ -8,6 +8,7 @@ import {
   IconButton,
   Input,
   Label,
+  Select,
   Table,
   Text,
   toast,
@@ -20,7 +21,8 @@ import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 
 // Spec attributes (issue 1125): the shop's filter and spec vocabulary. Staff edit an attribute's
-// English and Bangla label, its unit and, for a list attribute, its options. The key and the type
+// English and Bangla label, its unit, for a number which way is better ("X vs Y" pages mark the
+// winner of that spec row, issue 194) and, for a list attribute, its options. The key and the type
 // are fixed (product values, filters and the Package Builder rules read them). Viewing needs
 // `catalogue.view`, saving `catalogue.edit`; the server refuses removing an option products still
 // use and writes the audit entry.
@@ -32,6 +34,7 @@ type Attribute = {
   type: "enum" | "enum_multi" | "number" | "boolean" | "text";
   label: { en: string; bn?: string };
   unit: string | null;
+  better: "higher" | "lower" | null;
   options: Option[] | null;
 };
 
@@ -51,6 +54,7 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
   const [en, setEn] = useState(a.label.en);
   const [bn, setBn] = useState(a.label.bn ?? "");
   const [unit, setUnit] = useState(a.unit ?? "");
+  const [better, setBetter] = useState<string>(a.better ?? "none");
   const [options, setOptions] = useState<Option[]>(a.options ?? []);
   const saved = new Set((a.options ?? []).map((o) => o.value));
   const save = useMutation({
@@ -58,6 +62,7 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
       apiPost(`/admin/attributes/${a.id}`, {
         label: { en: en.trim(), ...(bn.trim() ? { bn: bn.trim() } : {}) },
         unit: unit.trim() || null,
+        ...(a.type === "number" ? { better: better === "none" ? null : better } : {}),
         ...(isList(a)
           ? {
               options: options.map((o) => ({
@@ -127,6 +132,35 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
               onChange={(e) => setUnit(e.target.value)}
             />
           </div>
+          {a.type === "number" && (
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor="a-better">
+                {t({
+                  en: "On comparison pages, the better value is",
+                  bn: "তুলনা পেজে ভালো মান হলো",
+                })}
+              </Label>
+              <Select value={better} onValueChange={setBetter}>
+                <Select.Trigger id="a-better">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  <Select.Item value="higher">
+                    {t({
+                      en: "Higher (e.g. resolution, channels)",
+                      bn: "বেশি (যেমন রেজোলিউশন, চ্যানেল)",
+                    })}
+                  </Select.Item>
+                  <Select.Item value="lower">
+                    {t({ en: "Lower (e.g. power use, weight)", bn: "কম (যেমন বিদ্যুৎ খরচ, ওজন)" })}
+                  </Select.Item>
+                  <Select.Item value="none">
+                    {t({ en: "No winner for this spec", bn: "এই স্পেকে কোনো বিজয়ী নেই" })}
+                  </Select.Item>
+                </Select.Content>
+              </Select>
+            </div>
+          )}
           {isList(a) && (
             <div className="flex flex-col gap-y-2">
               <Text weight="plus" size="small">

@@ -3,8 +3,9 @@ import {
   batches,
   MERGE_BATCH,
   parseGuestList,
-  priceDropPercent,
+  priceDropAmount,
   toggleGuest,
+  wishlistCartPlan,
   WISHLIST_MAX,
 } from "../src/lib/wishlist.ts";
 
@@ -38,13 +39,61 @@ describe("guest wishlist in localStorage (issue 196)", () => {
   });
 });
 
-describe("priceDropPercent (the wishlist's Price ↓ N%)", () => {
-  it("only when the price fell since it was saved", () => {
-    expect(priceDropPercent(5000, 4500)).toBe(10);
-    expect(priceDropPercent(5000, 5000)).toBe(0);
-    expect(priceDropPercent(5000, 5500)).toBe(0);
-    expect(priceDropPercent(null, 4500)).toBe(0);
-    expect(priceDropPercent(5000, null)).toBe(0);
-    expect(priceDropPercent(100000, 99900)).toBe(0);
+describe("priceDropAmount (the wishlist's ↓ ৳X since added)", () => {
+  it("only when the price fell since it was saved, in whole taka", () => {
+    expect(priceDropAmount(5000, 4500)).toBe(500);
+    expect(priceDropAmount(118500, 116500)).toBe(2000);
+    expect(priceDropAmount(5000, 5000)).toBe(0);
+    expect(priceDropAmount(5000, 5500)).toBe(0);
+    expect(priceDropAmount(null, 4500)).toBe(0);
+    expect(priceDropAmount(5000, null)).toBe(0);
+  });
+});
+
+describe("wishlistCartPlan (Add All to Cart)", () => {
+  const card = (
+    id: string,
+    over: Partial<Parameters<typeof wishlistCartPlan>[1][number]> = {},
+  ) => ({
+    id,
+    title: `Product ${id}`,
+    price: 1000,
+    stock: "in_stock" as const,
+    ...over,
+  });
+
+  it("adds the saved variant of what can be bought now, names the rest", () => {
+    const plan = wishlistCartPlan(
+      [
+        { product_id: "a", variant_id: "va" },
+        { product_id: "b", variant_id: "vb" },
+        { product_id: "c", variant_id: "vc" },
+        { product_id: "d", variant_id: "vd" },
+        { product_id: "gone", variant_id: "vg" },
+      ],
+      [
+        card("a"),
+        card("b", { stock: "out_of_stock" }),
+        card("c", { price: null }),
+        card("d", { stock: "low_stock", minQuantity: 5 }),
+      ],
+    );
+    expect(plan.lines).toEqual([
+      { variant_id: "va", quantity: 1, title: "Product a" },
+      { variant_id: "vd", quantity: 5, title: "Product d" },
+    ]);
+    expect(plan.skipped).toEqual(["Product b", "Product c"]);
+  });
+
+  it("one line per product even when two variants of it are saved; unknown stock is sellable", () => {
+    const plan = wishlistCartPlan(
+      [
+        { product_id: "a", variant_id: "va1" },
+        { product_id: "a", variant_id: "va2" },
+      ],
+      [card("a", { stock: null })],
+    );
+    expect(plan.lines.map((l) => l.variant_id)).toEqual(["va1"]);
+    expect(plan.skipped).toEqual([]);
   });
 });

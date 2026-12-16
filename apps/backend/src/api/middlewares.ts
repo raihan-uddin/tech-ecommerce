@@ -98,7 +98,8 @@ import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
 export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
   brand: ["id", "name", "handle", "logo_url"],
   attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
-  "attribute_values.attribute": ["key", "label", "unit", "type", "options"],
+  // better: a number attribute's "X vs Y" winner rule (issue 194).
+  "attribute_values.attribute": ["key", "label", "unit", "type", "options", "better"],
   "variants.price_info": ["call_for_price", "card_amount"],
 };
 

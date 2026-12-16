@@ -1,5 +1,6 @@
 import { reviewJsonLd, type ReviewPage } from "../reviews.ts";
 import type { StockState } from "@technova/ui";
+import { canonicalPath, MPN_MAX, validGtin } from "@technova/clients/content-rules";
 import type { Locale } from "next-intl";
 import bn from "../../../messages/bn.json" with { type: "json" };
 import { withOverrides } from "../../i18n/message-overrides.ts";
@@ -42,6 +43,8 @@ export interface ProductDetailRecord extends ProductRecord {
           key: string;
           label?: { en?: string; bn?: string } | null;
           unit?: string | null;
+          /** Number attributes: which way wins on "X vs Y" pages (issue 194). */
+          better?: string | null;
           type?: string | null;
           /** enum / enum_multi: the allowed values with their labels (#712 store allowlist). */
           options?: { value: string; label?: { en?: string; bn?: string } | null }[] | null;
@@ -70,6 +73,9 @@ export interface SpecRow {
   label: string;
   value: string | null;
   bool?: boolean;
+  /** A number attribute's value and its rule ("X vs Y" winner, issue 194). */
+  number?: number;
+  better?: "higher" | "lower";
 }
 
 export interface ProductDetail {
@@ -82,6 +88,12 @@ export interface ProductDetail {
   model: string | null;
   sku: string | null;
   mpn: string | null;
+  /** `metadata.gtin` when it is a valid GTIN (check digit included; issue 304). */
+  gtin: string | null;
+  /** `metadata.canonical_url`: the page's canonical points at this path instead (issue 304). */
+  canonicalPath: string | null;
+  /** `metadata.merchant_feed` is false: left out of the Google and Meta feeds (issue 304). */
+  merchantFeedOff: boolean;
   /** Warranty in months (ERP value), when set. */
   warrantyMonths: number | null;
   /** Product photos; empty when the product has no photo yet (`needs_photo`). */
@@ -203,7 +215,21 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
         ? String(Number(v.value_number))
         : str(v.value_text) && named(str(v.value_text)!);
     if (!raw) return [];
-    return [{ label, value: a.unit ? `${raw} ${a.unit}` : raw }];
+    const row: SpecRow = { label, value: a.unit ? `${raw} ${a.unit}` : raw };
+    // A number with a rule can win its row on an "X vs Y" page (issue 194).
+    const n = Number(v.value_number);
+    if (
+      a.type === "number" &&
+      (a.better === "higher" || a.better === "lower") &&
+      v.value_number !== null &&
+      v.value_number !== undefined &&
+      v.value_number !== "" &&
+      Number.isFinite(n)
+    ) {
+      row.number = n;
+      row.better = a.better;
+    }
+    return [row];
   });
 }
 
@@ -359,7 +385,10 @@ export function toProductDetail(p: ProductDetailRecord, locale: Locale): Product
     brand: p.brand ?? null,
     model: str(meta.model_number),
     sku: str(variant?.sku),
-    mpn: str(meta.mpn),
+    mpn: ((m) => (m && m.length <= MPN_MAX ? m : null))(str(meta.mpn)),
+    gtin: validGtin(meta.gtin),
+    canonicalPath: canonicalPath(meta.canonical_url) ?? null,
+    merchantFeedOff: meta.merchant_feed === false,
     warrantyMonths: warranty,
     images,
     features: Array.isArray(meta.features)
@@ -503,6 +532,8 @@ export function productJsonLd(
     // Several variants: each Offer has its own SKU instead.
     ...(p.sku && !variants.length ? { sku: p.sku } : {}),
     ...(p.mpn || p.model ? { mpn: p.mpn ?? p.model } : {}),
+    // GTIN-8/12/13/14 by its length (schema.org's gtin8 … gtin14).
+    ...(p.gtin ? { [`gtin${p.gtin.length}`]: p.gtin } : {}),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand.name } } : {}),
     offers: variants.length ? variants.map((v) => offer(v, true)) : offer(p, false),
     ...(reviews ? reviewJsonLd(reviews) : {}),

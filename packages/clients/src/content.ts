@@ -1,13 +1,16 @@
 import { z } from "zod";
 import {
   BOUGHT_WITH_LIMIT,
+  canonicalPath,
   CATEGORY_FAQ_CAP,
   CATEGORY_NOTE_MAX,
   COMPARE_LIMIT,
+  MPN_MAX,
   safeOgImage,
   SEO_DESCRIPTION_MAX,
   SEO_TITLE_MAX,
   specPdfUrl,
+  validGtin,
   youtubeVideoId,
 } from "./content-rules.ts";
 
@@ -66,6 +69,9 @@ export const CONTENT_MESSAGES = {
   key_specs: "too many specs",
   icon: "an icon name in small letters, such as camera or network-switch",
   required: "write this text",
+  canonical: "a path on this site such as /dahua-ipc-hfw1230s, without ? or #",
+  gtin: "a GTIN of 8, 12, 13 or 14 digits with a correct check digit",
+  mpn: "letters, digits, spaces and - . / _ only",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -95,8 +101,31 @@ const seoFields = {
     .optional(),
 };
 
-/** Product SEO overrides (`seo_title`, `seo_description`, their `_bn` twins, `og_image`). */
-export const productSeoSchema = z.strictObject(seoFields).refine(someKey, M.some_key);
+/**
+ * Product SEO overrides (`seo_title`, `seo_description`, their `_bn` twins, `og_image`) and, for
+ * products only (issue 304): `canonical_url` (a path on this site), `merchant_feed` (false keeps
+ * the product out of the Google and Meta feeds), `gtin` and `mpn` (JSON-LD and both feeds).
+ */
+export const productSeoSchema = z
+  .strictObject({
+    ...seoFields,
+    canonical_url: z
+      .string()
+      .trim()
+      .max(L.url)
+      .refine((s) => s === "" || canonicalPath(s) !== undefined, M.canonical)
+      .optional(),
+    merchant_feed: z.boolean().optional(),
+    gtin: z
+      .string()
+      .transform((s) => s.replace(/[\s-]/g, ""))
+      .refine((s) => s === "" || validGtin(s) !== null, M.gtin)
+      .optional(),
+    mpn: line(MPN_MAX)
+      .refine((s) => s === "" || /^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/.test(s), M.mpn)
+      .optional(),
+  })
+  .refine(someKey, M.some_key);
 export type ProductSeo = z.infer<typeof productSeoSchema>;
 
 const item = (max: number) => line(max).pipe(z.string().min(1));

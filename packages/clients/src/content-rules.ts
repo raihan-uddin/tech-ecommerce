@@ -9,6 +9,14 @@
 /** A longer SEO override is ignored by the storefront, not cut: a broken title is worse. */
 export const SEO_TITLE_MAX = 120;
 export const SEO_DESCRIPTION_MAX = 320;
+/**
+ * What search engines show of a meta description (A05 143:414): the admin warns above this many
+ * characters, nothing is cut. A title is shown up to about this many.
+ */
+export const SERP_DESCRIPTION_CHARS = 155;
+export const SERP_TITLE_CHARS = 60;
+/** Longest MPN (manufacturer part number) the feeds accept (Google: 70). */
+export const MPN_MAX = 70;
 /** The category header note chip (`note`, `note_bn`). */
 export const CATEGORY_NOTE_MAX = 80;
 /** How many FAQ rows a category page will show. */
@@ -34,6 +42,32 @@ export function safeOgImage(raw: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A product's canonical override (issue 304): a path on this site ("/dahua-ipc-hfw1230s"), never
+ * another domain, a query or a fragment. The storefront builds the full URL with its own origin
+ * (and `/bn` on Bangla pages), so the override works on staging and production alike.
+ */
+const SITE_PAGE_PATH = /^\/(?![/\\])[^\s\\?#]*$/;
+export function canonicalPath(raw: unknown): string | undefined {
+  const s = str(raw);
+  return s && SITE_PAGE_PATH.test(s) ? s : undefined;
+}
+
+/**
+ * A GTIN-8, GTIN-12 (UPC), GTIN-13 (EAN) or GTIN-14 with a correct check digit, digits only, or
+ * null. Spaces and hyphens as printed on a box are dropped first.
+ */
+export function validGtin(raw: unknown): string | null {
+  if (typeof raw !== "string" && typeof raw !== "number") return null;
+  const s = String(raw).replace(/[\s-]/g, "");
+  if (!/^(?:\d{8}|\d{12,14})$/.test(s)) return null;
+  const digits = [...s].map(Number);
+  const check = digits.pop()!;
+  // From the right: weights 3, 1, 3, 1… on the digits before the check digit.
+  const sum = digits.reverse().reduce((acc, d, i) => acc + d * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === check ? s : null;
 }
 
 /** An https link to a .pdf file, or null: the link says "PDF", so anything else is not shown. */
