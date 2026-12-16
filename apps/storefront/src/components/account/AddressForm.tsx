@@ -6,6 +6,7 @@ import {
   Button,
   ButtonLink,
   Checkbox,
+  formatNumber,
   Input,
   PhoneInput,
   Radio,
@@ -107,7 +108,9 @@ export function AddressForm({
           line: tCheckout("line"),
           choose: tCheckout("choose"),
           areaHint: tCheckout("areaHint"),
-          areaNotListed: tCheckout("areaNotListed"),
+          areaUse: (text) => tCheckout("areaUse", { text }),
+          areaResults: (count) => tCheckout("areaResults", { count, n: formatNumber(count) }),
+          areaClear: tCheckout("areaClear"),
         }}
         linePlaceholder={tCheckout("linePlaceholder")}
         {...(areas ? { areas } : {})}

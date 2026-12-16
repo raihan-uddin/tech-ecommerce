@@ -161,6 +161,9 @@ const labels = {
   area: "Upazila / Thana",
   line: "Full address",
   choose: "Select",
+  areaUse: (t: string) => `Use “${t}” as my area`,
+  areaResults: (n: number) => `${n} areas found`,
+  areaClear: "Clear upazila / thana",
 };
 
 describe("AddressFields", () => {
@@ -182,12 +185,15 @@ describe("AddressFields", () => {
     await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
     expect(district).toBeEnabled();
     await user.selectOptions(district, "dhaka");
-    await user.selectOptions(screen.getByLabelText(/Upazila/), "mirpur");
+    await user.click(screen.getByRole("combobox", { name: /Upazila/ }));
+    await user.click(screen.getByRole("option", { name: "Mirpur" }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ area: "mirpur" }));
     await user.selectOptions(screen.getByLabelText(/Division/), "sylhet");
     expect(onChange).toHaveBeenLastCalledWith({ division: "sylhet", district: "", area: "" });
-    // no area list for Sylhet districts -> free text
+    // no area list for Sylhet districts -> a plain text field
     await user.selectOptions(district, "sylhet");
-    expect(screen.getByLabelText(/Upazila/).tagName).toBe("INPUT");
+    expect(screen.queryByRole("combobox", { name: /Upazila/ })).toBeNull();
+    expect(screen.getByLabelText(/Upazila/)).toHaveAttribute("autocomplete", "address-level3");
     expect(await axeViolations(container)).toEqual([]);
   });
   it("keeps the area disabled with a hint until a district is chosen", async () => {
@@ -203,35 +209,22 @@ describe("AddressFields", () => {
     expect(screen.getByLabelText(/Upazila/)).toBeEnabled();
     expect(screen.queryByText("Choose a district first")).toBeNull();
   });
-  it('switches the area list to free text with "My area isn\'t listed"', async () => {
+  it("district change clears the area", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
       <AddressFields
         locale="en"
-        labels={{ ...labels, areaNotListed: "My area isn't listed" }}
+        labels={labels}
         onChange={onChange}
-        areas={(d) => (d === "gazipur" ? [{ value: "tongi", label: "Tongi" }] : undefined)}
+        defaultValue={{ division: "dhaka", district: "gazipur", area: "Tongi", line: "x" }}
+        areas={(d) => (d === "gazipur" ? [{ value: "Tongi", label: "Tongi" }] : undefined)}
       />,
     );
-    await user.selectOptions(screen.getByLabelText(/Division/), "dhaka");
-    await user.selectOptions(screen.getByLabelText(/District/), "gazipur");
-    const list = screen.getByLabelText(/Upazila/);
-    expect(list.tagName).toBe("SELECT");
-    expect(within(list).getAllByRole("option").at(-1)).toHaveTextContent("My area isn't listed");
-    await user.selectOptions(list, "My area isn't listed");
-    const text = screen.getByLabelText(/Upazila/);
-    expect(text.tagName).toBe("INPUT");
-    expect(text).toHaveFocus();
-    await user.type(text, "Board Bazar");
-    expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ district: "gazipur", area: "Board Bazar" }),
-    );
-    // A new district goes back to its list.
+    expect(screen.getByRole("combobox", { name: /Upazila/ })).toHaveValue("Tongi");
     await user.selectOptions(screen.getByLabelText(/District/), "dhaka");
-    expect(screen.getByLabelText(/Upazila/).tagName).toBe("INPUT");
-    await user.selectOptions(screen.getByLabelText(/District/), "gazipur");
-    expect(screen.getByLabelText(/Upazila/).tagName).toBe("SELECT");
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ area: "" }));
+    expect(screen.getByLabelText(/Upazila/)).toHaveValue("");
   });
   it("keeps a saved area that is not on the list as typed", () => {
     render(
@@ -242,9 +235,23 @@ describe("AddressFields", () => {
         areas={() => [{ value: "Tongi", label: "Tongi" }]}
       />,
     );
-    const area = screen.getByLabelText(/Upazila/);
-    expect(area.tagName).toBe("INPUT");
+    const area = screen.getByRole("combobox", { name: /Upazila/ });
     expect(area).toHaveValue("Board Bazar");
+    expect(area).toHaveAttribute("name", "address.area");
+  });
+  it("shows a saved listed area selected, in the page's language", () => {
+    const { container } = render(
+      <AddressFields
+        locale="bn"
+        labels={labels}
+        defaultValue={{ division: "dhaka", district: "gazipur", area: "Tongi", line: "x" }}
+        areas={() => [{ value: "Tongi", label: "টঙ্গী" }]}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: /Upazila/ })).toHaveValue("টঙ্গী");
+    expect(container.querySelector('input[type="hidden"][name="address.area"]')).toHaveValue(
+      "Tongi",
+    );
   });
   it("shows Bangla place names", () => {
     render(<AddressFields locale="bn" labels={{ ...labels, division: "বিভাগ" }} />);
