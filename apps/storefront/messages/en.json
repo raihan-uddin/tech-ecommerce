@@ -1341,6 +1341,11 @@
   },
   "compare": {
     "title": "Product Comparison",
+    "crumb": "Compare",
+    "phoneTitle": "Compare ({n})",
+    "phoneDifferences": "Show differences only",
+    "back": "Back",
+    "inStock": "In Stock",
     "intro": "Compare up to {max} products side by side",
     "selected": "{count, plural, one {{n} product selected} other {{n} products selected}}",
     "differencesOnly": "Highlight differences only",
