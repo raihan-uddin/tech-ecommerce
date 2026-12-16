@@ -395,7 +395,10 @@ medusaIntegrationTestRunner({
             });
 
             const refused: [string, unknown][] = [
+              // A full link on another domain, a protocol-relative one, and a backslash trick.
               ["canonical_url", { canonical_url: "https://evil.example/bullet-4mp" }],
+              ["canonical_url", { canonical_url: "//evil.com/bullet-4mp" }],
+              ["canonical_url", { canonical_url: "/\\evil.com/bullet-4mp" }],
               ["canonical_url", { canonical_url: "https://shop.example.com/x?utm=1" }],
               ["canonical_url", { canonical_url: "bullet-4mp" }],
               ["gtin", { gtin: "4006381333932" }],

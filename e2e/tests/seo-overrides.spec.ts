@@ -15,6 +15,8 @@ for (const prefix of ["", "/bn"]) {
     await page.goto(prefix + OVERRIDDEN);
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
     expect(new URL(canonical!).pathname).toBe(prefix + TARGET);
+    // The hreflang set belongs to the canonical page, not to this one.
+    await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(0);
 
     const product = (await page.locator('script[type="application/ld+json"]').allTextContents())
       .map((s) => JSON.parse(s) as Record<string, unknown>)
@@ -28,7 +30,7 @@ for (const prefix of ["", "/bn"]) {
   });
 }
 
-test("a product kept out of Merchant Center is in neither feed; others still are", async ({
+test("a product kept out of Merchant Center is in neither feed, and its sitemap entry goes with the canonical override", async ({
   request,
 }) => {
   const google = await request.get("/feeds/google.xml");
@@ -36,6 +38,11 @@ test("a product kept out of Merchant Center is in neither feed; others still are
   const xml = await google.text();
   expect(xml).not.toContain(`${OVERRIDDEN}</link>`);
   expect(xml).toContain("<item>");
+
+  // The sitemap lists canonical URLs only.
+  const sitemap = await (await request.get("/sitemaps/products.xml")).text();
+  expect(sitemap).not.toContain(`${OVERRIDDEN}</loc>`);
+  expect(sitemap).toContain(`${TARGET}</loc>`);
 
   const meta = await request.get("/feeds/meta.csv");
   expect(meta.status()).toBe(200);
