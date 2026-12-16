@@ -12,12 +12,14 @@ import type ShopSettingsModuleService from "../../src/modules/shop-settings/serv
  * XVR, a 1 TB disk, a balun (an accessory in the settings) and a draft camera. Returns the
  * variant id of each.
  */
-export async function seedBuilderCatalogue(container: MedusaContainer) {
+export async function seedBuilderCatalogue(container: MedusaContainer, salesChannelId?: string) {
   resetBuilderCache();
   const variant: Record<string, string> = {};
   const product = (title: string, amount: number, tracked = false) => ({
     title,
     status: ProductStatus.PUBLISHED,
+    // In the shop's sales channel when a cart must be able to take it.
+    ...(salesChannelId ? { sales_channels: [{ id: salesChannelId }] } : {}),
     options: [{ title: "Default", values: ["Default"] }],
     variants: [
       {

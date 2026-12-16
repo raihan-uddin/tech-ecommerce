@@ -65,12 +65,12 @@ export const BUDGETS = [20_000, 30_000, null] as const;
 export type Budget = (typeof BUDGETS)[number];
 
 /**
- * How the quote stands against the chosen budget: `within`, `over` (the engine already picked the
+ * How the parts (items only: installation is priced by phone) stand against the chosen budget: `within`, `over` (the engine already picked the
  * cheapest in-stock parts, so the page says that instead of a smaller package), or `none`.
  */
-export function budgetStatus(total: number, budget: Budget): "within" | "over" | "none" {
+export function budgetStatus(parts: number, budget: Budget): "within" | "over" | "none" {
   if (budget === null) return "none";
-  return total <= budget ? "within" : "over";
+  return parts <= budget ? "within" : "over";
 }
 
 // ---- Full builder ----------------------------------------------------------------------------
@@ -80,6 +80,11 @@ export interface BuilderState {
   picks: Picks;
   /** 1-7: Place, Cameras, System, Recorder, Storage, Accessories, Review (P-02 stepper). */
   step: number;
+  /**
+   * The cart package this state edits ("Edit in builder", issue 594): adding the package then
+   * replaces it in the cart instead of adding a second one.
+   */
+  replace?: string;
 }
 
 export const STEPS = [
@@ -101,6 +106,8 @@ export const DEFAULT_STATE: BuilderState = {
 
 const PLACE_SET = new Set<string>(["home", "shop", "office", "factory", "warehouse", "other"]);
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** A cart package id (backend `PACKAGE_ID`). */
+const PACKAGE_ID = /^pkg_[a-f0-9]{8,32}$/;
 const count = (v: unknown) =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_CAMERAS ? v : null;
 
@@ -192,7 +199,8 @@ export function parseState(raw: unknown): BuilderState {
     if (one) picks.poe_switch = one;
   }
   const step = typeof s.step === "number" && s.step >= 1 && s.step <= STEPS.length ? s.step : 1;
-  return { answers, picks, step: Math.floor(step) };
+  const replace = typeof s.replace === "string" && PACKAGE_ID.test(s.replace) ? s.replace : null;
+  return { answers, picks, step: Math.floor(step), ...(replace ? { replace } : {}) };
 }
 
 /** The `?p=` value for a state (URL-safe base64 of its JSON). */

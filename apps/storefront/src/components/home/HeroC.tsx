@@ -1,5 +1,6 @@
 import { buttonClasses, cx, formatPrice } from "@technova/ui";
 import Image from "next/image";
+import type { ReactNode } from "react";
 import {
   ARTWORK_ROW,
   ArtworkLink,
@@ -14,20 +15,22 @@ import {
 
 /**
  * Hero C (Figma 246:14516; desktop frame only, tablet and phone are built from it): the story
- * card. Its Quick quote widget needs the Package Builder, which is not built, so per issue 138
- * the hero shows hero A's content instead: the first slide as the story and the two side banners
- * in the widget's column. No place picker or camera stepper is drawn until they can answer with
- * a real price. The story is the slide's own text and product photo, not the design's sample
- * night-vision claim.
+ * card. While the Package Builder is on, its Quick quote widget (`widget`) takes the column on
+ * the right; otherwise (per issue 138) the two side banners of hero A stay there, since no place
+ * picker is drawn that cannot answer with a real price. The story is the slide's own text and
+ * product photo, not the design's sample night-vision claim.
  */
 export function HeroC({
   slides,
   banners,
   labels,
+  widget,
 }: {
   slides: HeroSlide[];
   banners: HeroBanner[];
   labels: HeroLabels;
+  /** The Quick quote widget (package builder on): takes the banners' column. */
+  widget?: ReactNode;
 }) {
   const slide = slides[0];
   if (!slide) return null;
@@ -35,7 +38,12 @@ export function HeroC({
     // Finished artwork (the words are in the image): the story card is the artwork, the whole
     // banner a link; from lg it and the two 5:4 side banners are one row of equal height.
     return (
-      <section className={cx("flex flex-col gap-5", banners.length > 0 && ARTWORK_ROW.heroC)}>
+      <section
+        className={cx(
+          "flex flex-col gap-5",
+          (widget !== undefined || banners.length > 0) && ARTWORK_ROW.heroC,
+        )}
+      >
         <h1 className="min-w-0 overflow-hidden rounded-2xl md:rounded-auth">
           <ArtworkLink
             href={slide.cta.href}
@@ -47,7 +55,7 @@ export function HeroC({
             priority
           />
         </h1>
-        <HeroBanners banners={banners} className="" />
+        {widget ?? <HeroBanners banners={banners} className="" />}
       </section>
     );
   }
@@ -109,7 +117,7 @@ export function HeroC({
           </p>
         </div>
       </div>
-      <HeroBanners banners={banners} className="lg:flex-20" />
+      {widget ?? <HeroBanners banners={banners} className="lg:flex-20" />}
     </section>
   );
 }

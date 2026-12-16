@@ -2,6 +2,7 @@
 
 import type {
   BuildResult,
+  CctvAnswers,
   EvaluateRequest,
   OptionsResult,
   OptionStep,
@@ -11,7 +12,8 @@ import type {
 import { evaluate, options, quickPackage } from "../builder/server.ts";
 import { readyPackage } from "../builder/packages.ts";
 import { MAX_CAMERAS, parseState } from "../builder/state.ts";
-import { addLinesToCart, type PackageState } from "./cart.ts";
+import { picksOf } from "../builder/cart-package.ts";
+import { addBuilderPackage, type PackageState } from "./cart.ts";
 
 // CCTV Package Builder actions (issues 578, 582). The browser sends answers and picks only; the
 // Store API prices them. `seen_prices` (what the customer was shown) only adds `price_changed`
@@ -112,8 +114,10 @@ export async function stepOptions(
 }
 
 /**
- * Add the package to the cart: priced again here (the browser's copy is never trusted), and only
- * a complete package with no blocking check. The cart then uses its own live prices.
+ * Add the package to the cart (issues 582, 594): priced here first (the browser's copy is never
+ * trusted), and only a complete package with no blocking check. The cart gets the exact parts of
+ * that price (as picks), so the backend, which prices it again, adds the same package as one
+ * group with its installation. The cart then uses its own live prices.
  */
 export async function addPackageToCart(
   source:
@@ -122,6 +126,7 @@ export async function addPackageToCart(
     | { kind: "preset"; id: string },
 ): Promise<PackageState> {
   const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
+  const quick = source?.kind === "quick" ? quickRequest(source.req) : null;
   const got =
     source?.kind === "quick"
       ? await quickQuotePackage(source.req)
@@ -133,7 +138,23 @@ export async function addPackageToCart(
           : ({ error: "unavailable" } as const)
         : await evaluatePackage(source?.kind === "full" ? source.state : null);
   if (!("result" in got) || got.result.status !== "ok") return { status: "error" };
-  return addLinesToCart(
-    got.result.lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity })),
-  );
+  const answers: CctvAnswers = quick
+    ? {
+        place: quick.place,
+        cameras: { indoor: quick.indoor ?? 0, outdoor: quick.outdoor ?? 0 },
+        ...(quick.has_recorder ? { has_recorder: true } : {}),
+        ...(quick.recorder_channels ? { recorder_channels: quick.recorder_channels } : {}),
+        ...(quick.colour_at_night ? { colour_at_night: true } : {}),
+        ...(quick.audio ? { audio: true } : {}),
+      }
+    : preset
+      ? { place: preset.answers.place, cameras: preset.answers.cameras }
+      : parseState(source?.kind === "full" ? source.state : null).answers;
+  // "Edit in builder" then Add: the cart package being edited is replaced (issue 594).
+  const replace = source?.kind === "full" ? parseState(source.state).replace : undefined;
+  return addBuilderPackage({
+    answers,
+    picks: picksOf(got.result),
+    ...(replace ? { replace } : {}),
+  });
 }

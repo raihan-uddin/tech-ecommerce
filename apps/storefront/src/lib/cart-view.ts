@@ -1,5 +1,6 @@
 import type { HttpTypes } from "@medusajs/types";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
+import { packageMeta, type CartPackageMeta } from "./builder/cart-package.ts";
 import { saleRule, type SaleUnitRecord } from "./catalog/sale-unit.ts";
 
 // The parts of a Medusa cart the cart page, drawer and checkout show. Plain data, so a server
@@ -22,6 +23,8 @@ export interface CartLineView {
   /** The least the line can hold and the stepper's step, only when above 1. */
   minQuantity?: number;
   quantityStep?: number;
+  /** Part of a builder package (issue 594): changed or removed only with the whole package. */
+  pkg?: CartPackageMeta;
 }
 
 /** A cart or order line as the backend sends it (issue 840). */
@@ -109,6 +112,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
         ? i.variant_title
         : undefined;
     const rule = saleRule((i as LineWithUnit).sale_unit);
+    const pkg = packageMeta(i.metadata);
     return {
       id: i.id,
       variantId: i.variant_id ?? "",
@@ -124,6 +128,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
       ...(rule.perMetre ? { perMetre: true as const } : {}),
       ...(rule.min > 1 ? { minQuantity: rule.min } : {}),
       ...(rule.step > 1 ? { quantityStep: rule.step } : {}),
+      ...(pkg ? { pkg } : {}),
     };
   });
   const subtotal =

@@ -82,6 +82,7 @@ interface Answers {
   priorities?: string[];
 }
 interface Picks {
+  cameras?: { variant_id?: string; quantity?: number }[];
   recorder?: { variant_id?: string };
   disk?: { variant_id?: string };
   poe_switch?: { variant_id?: string } | null;
@@ -117,15 +118,24 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       auto,
     });
   };
-  // Indoor and outdoor models in order of preference; a sold-out one gives way to the next, and
-  // no camera left in stock makes the package incomplete (the hub then shows nothing).
+  // A camera the customer picked (one model for every camera); a sold-out pick is never used.
+  const pickedAny = fixtureOf(picks.cameras?.[0]?.variant_id, [CAM_IN, CAM_OUT, CAM_ALT]);
+  const picked = pickedAny !== undefined && !soldOut(pickedAny) ? pickedAny : undefined;
+  // Otherwise indoor and outdoor models in order of preference; a sold-out one gives way to the
+  // next, and no camera left in stock makes the package incomplete (the hub then shows nothing).
   const camIn = inStock([CAM_IN, CAM_ALT]);
   const camOut = inStock([CAM_OUT, CAM_ALT]);
-  const noCamera = (indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined);
+  const noCamera =
+    picked === undefined &&
+    ((indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined));
   const incomplete = answers.place === "other" || noCamera;
   if (!incomplete) {
-    if (indoor) line("camera", camIn!, indoor, false);
-    if (outdoor) line("camera", camOut!, outdoor, false);
+    if (picked !== undefined) {
+      if (total) line("camera", picked, total, false);
+    } else {
+      if (indoor) line("camera", camIn!, indoor, false);
+      if (outdoor) line("camera", camOut!, outdoor, false);
+    }
     // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
     if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
   } else {
@@ -312,7 +322,10 @@ function options(step: string, answers: Answers, picks: Picks) {
   ) => {
     const p = part(i);
     const fixture = products[i]!;
-    const out = (fixture as { stock_state?: string }).stock_state === "out" || i === NVR_OUT;
+    const out =
+      (fixture as { stock_state?: string }).stock_state === "out" ||
+      i === NVR_OUT ||
+      i === SOLD_OUT;
     return {
       product_id: fixture.id,
       variant_id: p.id,
@@ -355,8 +368,61 @@ function options(step: string, answers: Answers, picks: Picks) {
   if (step === "disk")
     return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
   if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
+  if (step === "cameras")
+    return [CAM_IN, CAM_OUT, CAM_ALT, SOLD_OUT].map((i) =>
+      card(i, { attrs: { resolution_mp: 2 + (i % 3), signal: "ip" } }),
+    );
   return [];
 }
+
+/**
+ * A package for POST /store/carts/:id/packages (issue 594), priced like the evaluate route.
+ * The storefront always sends `kind: "evaluate"`; anything else is not this mock's.
+ */
+export function packageForCart(source: unknown) {
+  const s = (source ?? {}) as { kind?: string; request?: { answers?: Answers; picks?: Picks } };
+  if (s.kind !== "evaluate" || !s.request?.answers) return null;
+  const answers = s.request.answers;
+  const result = build(answers, s.request.picks ?? {}) as unknown as {
+    status: string;
+    lines: { role: string; variant_id: string; quantity: number }[];
+    installation: { mode: string; amount: number | null };
+    checks: unknown[];
+  };
+  // Like the backend: the group's name and its "Edit in builder" state are made here.
+  const n = Number(answers.cameras?.indoor ?? 0) + Number(answers.cameras?.outdoor ?? 0);
+  const place = PLACE_NAMES[answers.place ?? "other"] ?? PLACE_NAMES.other!;
+  const label = {
+    en: `CCTV package · ${place.en} · ${n} ${n === 1 ? "camera" : "cameras"}`,
+    bn: `সিসিটিভি প্যাকেজ · ${place.bn} · ${n}টি ক্যামেরা`,
+  };
+  const picks = (role: string) => result.lines.find((l) => l.role === role);
+  const pick = (l?: { variant_id: string; quantity: number }) =>
+    l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
+  const edit = (id: string) =>
+    Buffer.from(
+      JSON.stringify({
+        answers,
+        picks: {
+          cameras: result.lines.filter((l) => l.role === "camera").map(pick),
+          recorder: pick(picks("recorder")),
+          disk: pick(picks("disk")),
+        },
+        step: 7,
+        replace: id,
+      }),
+    ).toString("base64url");
+  return { ...result, label, edit };
+}
+
+const PLACE_NAMES: Record<string, { en: string; bn: string }> = {
+  home: { en: "Home / flat", bn: "বাসা / ফ্ল্যাট" },
+  shop: { en: "Shop", bn: "দোকান" },
+  office: { en: "Office", bn: "অফিস" },
+  factory: { en: "Factory / building", bn: "কারখানা / ভবন" },
+  warehouse: { en: "Warehouse", bn: "গুদাম" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
 
 /** The builder routes; true when it answered. `on`: the published theme's switch. */
 export function handleBuilder(
