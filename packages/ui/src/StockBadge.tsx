@@ -31,11 +31,19 @@ export interface StockBadgeProps {
   variant?: "line" | "chip" | "pill";
   /** Translated text, e.g. "In stock" / "স্টকে আছে", "Only 2 left — order soon". Required: no English defaults. */
   children: ReactNode;
+  /** Grey instead of the state's colour: a discontinued model ("● Discontinued", S-01 235:9416). */
+  muted?: boolean;
   className?: string;
 }
 
 /** Stock line with a coloured dot (S-01 235:9416). Colour is never the only signal: the text says the state. */
-export function StockBadge({ state, variant = "line", children, className }: StockBadgeProps) {
+export function StockBadge({
+  state,
+  variant = "line",
+  children,
+  muted = false,
+  className,
+}: StockBadgeProps) {
   const chip = variant === "chip";
   const pill = variant === "pill";
   return (
@@ -46,7 +54,7 @@ export function StockBadge({ state, variant = "line", children, className }: Sto
         pill && "rounded-full px-3 py-1.5 font-semibold",
         !chip && !pill && "gap-1.5",
         (chip || pill) && soft[state],
-        tone[state],
+        muted ? "text-fg-secondary" : tone[state],
         className,
       )}
       data-stock={state}

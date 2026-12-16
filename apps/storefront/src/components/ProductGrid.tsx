@@ -5,6 +5,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
+import { getSuccessorPaths } from "../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../lib/data/settings.ts";
 import { demandFlags } from "../lib/demand.ts";
 import type { WishlistItem } from "../lib/account.ts";
@@ -39,6 +40,7 @@ function ProductItem({
   hotline,
   saved,
   compareLabels,
+  successor,
 }: {
   p: CardProduct;
   locale: Locale;
@@ -55,6 +57,8 @@ function ProductItem({
   saved: WishlistItem | undefined;
   /** The compare button's messages (toast). */
   compareLabels: { full: string; added: string; view: string };
+  /** A discontinued product's published successor ("/{handle}"), if any (issue 179). */
+  successor: string | undefined;
 }) {
   const stockLabel =
     p.stock === "out_of_stock"
@@ -70,6 +74,10 @@ function ProductItem({
   // several variants gets a link to its page instead: a variant is never chosen for the shopper.
   const buyable = p.price !== null && p.stock !== "out_of_stock";
   const canAdd = buyable && !p.hasOptions;
+  // A discontinued model that is sold out (S-01 235:9416, issue 179): a grey "Discontinued" line
+  // instead of "Out of stock", and the newer model as its button when the shop set a published
+  // successor. Stock it still has sells as usual, call for price included (review of #1318).
+  const retired = !!p.discontinued && p.stock === "out_of_stock";
   // The product page offers Notify me for the same products: switched on, and not a discontinued
   // model (issue 314). The link opens its form there (`#notify`, OutOfStockPanel).
   const canNotify = p.stock === "out_of_stock" && notify && !p.discontinued;
@@ -115,7 +123,15 @@ function ProductItem({
       {...compare}
       {...(discount ? { discountLabel: discount } : {})}
       // Unknown stock (no stock_state): the card shows no stock line.
-      {...(p.stock ? { stock: p.stock, stockLabel } : {})}
+      {...(retired
+        ? {
+            stock: p.stock ?? "out_of_stock",
+            stockLabel: successor ? t("cardDiscontinuedNewer") : t("cardDiscontinued"),
+            stockMuted: true,
+          }
+        : p.stock
+          ? { stock: p.stock, stockLabel }
+          : {})}
       headingLevel={headingLevel}
       {...(list ? { layout: list } : {})}
       {...(dropped
@@ -174,64 +190,82 @@ function ProductItem({
           ) : null}
         </>
       }
-      {...(canAdd
-        ? {
-            action: (
-              <CardAdd
-                productId={p.id}
-                variantId={p.variantId}
-                quantity={p.minQuantity}
-                label={t("addToCart")}
-                shortLabel={t("add")}
-                ariaLabel={t("addToCartFor", { title: p.title })}
-                errorLabel={t("addError")}
-              />
-            ),
-          }
-        : buyable
+      {...(retired
+        ? successor
           ? {
               action: (
                 <ButtonLink
-                  href={href(p.path, locale)}
+                  href={href(successor, locale)}
+                  variant="secondary"
                   block
-                  aria-label={t("chooseOptionsFor", { title: p.title })}
-                  className="tap-target max-md:min-h-10!"
+                  aria-label={t("cardSeeNewerFor", { title: p.title })}
+                  data-testid="card-see-newer"
+                  // 40 px with its border, as Notify me.
+                  className="tap-target py-2.25! max-md:min-h-10!"
                 >
-                  {t("chooseOptions")}
+                  {t("cardSeeNewer")}
                 </ButtonLink>
               ),
             }
-          : canNotify
+          : {}
+        : canAdd
+          ? {
+              action: (
+                <CardAdd
+                  productId={p.id}
+                  variantId={p.variantId}
+                  quantity={p.minQuantity}
+                  label={t("addToCart")}
+                  shortLabel={t("add")}
+                  ariaLabel={t("addToCartFor", { title: p.title })}
+                  errorLabel={t("addError")}
+                />
+              ),
+            }
+          : buyable
             ? {
                 action: (
                   <ButtonLink
-                    href={`${href(p.path, locale)}#notify`}
-                    variant="secondary"
+                    href={href(p.path, locale)}
                     block
-                    aria-label={t("notifyMeFor", { title: p.title })}
-                    // 40 px with its border, as Add to Cart (Figma draws the border inside).
-                    className="tap-target py-2.25! max-md:min-h-10!"
+                    aria-label={t("chooseOptionsFor", { title: p.title })}
+                    className="tap-target max-md:min-h-10!"
                   >
-                    {t("notifyMe")}
+                    {t("chooseOptions")}
                   </ButtonLink>
                 ),
               }
-            : p.price === null && hotline
+            : canNotify
               ? {
                   action: (
                     <ButtonLink
-                      href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
+                      href={`${href(p.path, locale)}#notify`}
                       variant="secondary"
                       block
-                      icon={<IconPhone size={16} />}
-                      aria-label={t("callNowFor", { title: p.title })}
+                      aria-label={t("notifyMeFor", { title: p.title })}
+                      // 40 px with its border, as Add to Cart (Figma draws the border inside).
                       className="tap-target py-2.25! max-md:min-h-10!"
                     >
-                      {t("callNow")}
+                      {t("notifyMe")}
                     </ButtonLink>
                   ),
                 }
-              : {})}
+              : p.price === null && hotline
+                ? {
+                    action: (
+                      <ButtonLink
+                        href={`tel:${hotline.replace(/[^\d+]/g, "")}`}
+                        variant="secondary"
+                        block
+                        icon={<IconPhone size={16} />}
+                        aria-label={t("callNowFor", { title: p.title })}
+                        className="tap-target py-2.25! max-md:min-h-10!"
+                      >
+                        {t("callNow")}
+                      </ButtonLink>
+                    ),
+                  }
+                : {})}
       {...(quickView
         ? {
             hoverAction: (
@@ -347,6 +381,12 @@ export async function ProductGrid({
     getStorefrontSettings(),
   ]);
   const { notify } = demandFlags(storefront?.demand);
+  // Discontinued cards that can no longer be bought link to the newer model (issue 179). Without
+  // the backend the cards just say "Discontinued".
+  const retiredIds = products
+    .filter((p) => p.discontinued && p.stock === "out_of_stock")
+    .map((p) => p.id);
+  const successors = await getSuccessorPaths(retiredIds).catch(() => new Map<string, string>());
   const tCompare = await getTranslations({ locale, namespace: "compare" });
   const compareLabels = {
     full: tCompare("full", { max: String(COMPARE_MAX) }),
@@ -385,6 +425,7 @@ export async function ProductGrid({
             hotline={business?.hotline}
             saved={wishlist?.get(p.id)}
             compareLabels={compareLabels}
+            successor={successors.get(p.id)}
           />
         </li>
       ))}
