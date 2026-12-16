@@ -6,7 +6,7 @@ export const PLACE: Record<string, { en: string; bn: string }> = {
   home: { en: "Home / flat", bn: "বাসা / ফ্ল্যাট" },
   shop: { en: "Shop", bn: "দোকান" },
   office: { en: "Office", bn: "অফিস" },
-  factory: { en: "Factory / building", bn: "কারখানা / গুদাম" },
+  factory: { en: "Factory / building", bn: "কারখানা / ভবন" },
   warehouse: { en: "Warehouse", bn: "গুদাম" },
   other: { en: "Other", bn: "অন্যান্য" },
 };
