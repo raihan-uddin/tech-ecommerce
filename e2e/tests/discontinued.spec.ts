@@ -7,7 +7,9 @@ const DISCONTINUED_HANDLE = "imou-ipc2124-2mp";
 const DISCONTINUED_TITLE = "Imou IPC2124-2MP IP Camera";
 const SUCCESSOR_HANDLE = "hikvision-ipc2102-4mp";
 const SUCCESSOR_TITLE = "Hikvision IPC2102-4MP IP Camera";
-const REDIRECTED_HANDLE = "uniview-ipc2116-3mp";
+// i = 38 in the mock: redirected, so the shop lists it nowhere (the 30 IP cameras stay 30).
+const REDIRECTED_HANDLE = "ezviz-ipc2138-4mp";
+const REDIRECTED_TITLE = "EZVIZ IPC2138-4MP IP Camera";
 const REDIRECTED_SUCCESSOR_HANDLE = "hikvision-ipc2102-4mp";
 
 test.describe("discontinued products and successor redirect (issue 179)", () => {
@@ -90,9 +92,9 @@ test.describe("discontinued products and successor redirect (issue 179)", () => 
   test("redirected product is absent from category listings and search", async ({ page }) => {
     await page.goto("/cctv-camera/ip-camera?limit=60");
     await expect(page.getByRole("link", { name: SUCCESSOR_TITLE }).first()).toBeVisible();
-    await expect(page.getByText("Uniview IPC2116-3MP IP Camera")).toHaveCount(0);
+    await expect(page.getByText(REDIRECTED_TITLE)).toHaveCount(0);
 
-    await page.goto("/search?q=IPC2116");
-    await expect(page.getByText("Uniview IPC2116-3MP IP Camera")).toHaveCount(0);
+    await page.goto("/search?q=IPC2138");
+    await expect(page.getByText(REDIRECTED_TITLE)).toHaveCount(0);
   });
 });

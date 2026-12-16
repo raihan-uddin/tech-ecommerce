@@ -128,7 +128,7 @@ export const region = {
 };
 
 /**
- * E2E_BULK=1 adds Wi-Fi cameras (i >= 38): with the 30 IP cameras, CCTV Camera has more than three
+ * E2E_BULK=1 adds Wi-Fi cameras (i >= 39): with the 30 IP cameras, CCTV Camera has more than three
  * pages of 20, for the hybrid Load more spec (load-more-hybrid.spec.ts). Off by default: other
  * specs count products. A larger number adds that many instead (load tests, perf/crawl).
  */
@@ -144,11 +144,14 @@ const brands = ["Dahua", "Uniview", "Hikvision", "EZVIZ", "Imou"];
  * same kind of cable sold two ways: a variant by the metre (from 5 m in steps of 5 m) and a
  * 305 m coil sold as one piece.
  */
-export const products = Array.from({ length: 38 + BULK }, (_, i) => {
-  const bulk = i >= 38;
+export const products = Array.from({ length: 39 + BULK }, (_, i) => {
+  const bulk = i >= 39;
+  // i = 38 (issue 179): an IP camera stopped by the maker and permanently redirected to its
+  // successor. The shop leaves it out of every list, so the 30 IP cameras the specs count stay 30.
+  const redirected = i === 38;
   const coil = i === 37;
   const cable = i === 36 || coil;
-  const nvr = i >= 30 && !cable && !bulk;
+  const nvr = i >= 30 && !cable && !bulk && !redirected;
   const cat = cable ? "cable-connectors" : nvr ? "nvr" : bulk ? "wifi-camera" : "ip-camera";
   const brand = brands[i % brands.length]!;
   const model = coil
@@ -234,8 +237,8 @@ export const products = Array.from({ length: 38 + BULK }, (_, i) => {
       // Out of stock (24 % 4 = 0) and stopped by the maker: its card offers no Notify me, and its
       // PDP shows the discontinued banner + successor link (issue 179).
       ...(i === 24 ? { manufacturer_discontinued: true, successor_id: "prod_2" } : {}),
-      // Out of stock (16 % 4 = 0), stopped by the maker, and permanently redirected to prod_2.
-      ...(i === 16
+      // Stopped by the maker and permanently redirected to prod_2 (issue 179).
+      ...(redirected
         ? {
             manufacturer_discontinued: true,
             successor_id: "prod_2",
