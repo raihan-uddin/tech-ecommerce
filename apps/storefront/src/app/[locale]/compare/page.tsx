@@ -12,7 +12,7 @@ import { Share } from "../../../components/product/Share.tsx";
 import { NoPhoto } from "../../../components/product/NoPhoto.tsx";
 import { localeUrl } from "../../../i18n/alternates.ts";
 import { siteUrl } from "../../../lib/site.ts";
-import { href } from "../../../lib/catalog/categories.ts";
+import { buildCategoryTree, href, type CategoryNode } from "../../../lib/catalog/categories.ts";
 import { toProductDetail } from "../../../lib/catalog/product-detail.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
 import {
@@ -23,6 +23,7 @@ import {
   specTable,
   type CompareRow,
 } from "../../../lib/compare.ts";
+import { listCategories } from "../../../lib/data/categories.ts";
 import { getDetailProductsByIds } from "../../../lib/data/products.ts";
 import { getReviews } from "../../../lib/data/reviews.ts";
 import { routes } from "../../../lib/routes.ts";
@@ -41,6 +42,27 @@ type Props = PageProps<"/[locale]/compare">;
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
+/** Spec labels a product may carry that the table already shows as its own rows (issue 193). */
+const MODEL_LABELS = ["model", "model number", "মডেল"];
+
+/** The category every compared product is in (the first product's first one), for the trail. */
+function sharedCategory(
+  tree: readonly CategoryNode[],
+  categoryIds: readonly (readonly string[])[],
+): CategoryNode | null {
+  const id = categoryIds[0]?.find((c) => categoryIds.every((ids) => ids.includes(c)));
+  if (!id) return null;
+  const find = (nodes: readonly CategoryNode[]): CategoryNode | null => {
+    for (const n of nodes) {
+      if (n.id === id) return n;
+      const hit = find(n.children);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return find(tree);
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale: locale as Locale, namespace: "compare" });
@@ -51,7 +73,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const ids = parseCompareIds((await searchParams).ids);
-  const [t, tProduct, tPdp, tCommon, tCategory, records, messages] = await Promise.all([
+  const [t, tProduct, tPdp, tCommon, tCategory, records, messages, categories] = await Promise.all([
     getTranslations({ locale, namespace: "compare" }),
     getTranslations({ locale, namespace: "product" }),
     getTranslations({ locale, namespace: "pdp" }),
@@ -59,12 +81,17 @@ export default async function ComparePage({ params, searchParams }: Props) {
     getTranslations({ locale, namespace: "category" }),
     getDetailProductsByIds(ids),
     getMessages({ locale }),
+    listCategories().catch(() => []),
   ]);
   const products = records.map((r) => ({
     detail: toProductDetail(r, locale),
     card: toCardProduct(r),
   }));
   const shown = products.map((p) => p.detail.id);
+  const category = sharedCategory(
+    buildCategoryTree(categories, locale),
+    products.map((p) => p.detail.categoryIds),
+  );
   const ratings = await Promise.all(
     products.map((p) =>
       getReviews(p.detail.id, p.detail.handle)
@@ -84,7 +111,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
           ? tProduct("lowStock", { count: quantity })
           : tProduct("lowStockShort")
         : stock
-          ? tProduct("inStock")
+          ? t("inStock")
           : null;
   };
   const priceText = (i: number) => {
@@ -146,6 +173,8 @@ export default async function ComparePage({ params, searchParams }: Props) {
           .map((s) => ({ label: s.label, value: yesNo(s.bool, s.value) }))
           .filter((s) => s.value),
       ),
+      // No row twice: the table's own rows, and the model (the name shows it).
+      [t("rating"), t("availability"), t("brand"), t("warranty"), t("price"), ...MODEL_LABELS],
     ),
     compareRow(
       t("warranty"),
@@ -161,6 +190,20 @@ export default async function ComparePage({ params, searchParams }: Props) {
     ),
   ];
 
+  // Phones: each product's value side by side under the row's label (M12).
+  const valueColumns = ["grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4"][
+    Math.max(0, products.length - 1)
+  ];
+  const shareLabels = {
+    share: tPdp("share"),
+    whatsapp: tPdp("shareWhatsapp"),
+    facebook: tPdp("shareFacebook"),
+    copy: tPdp("copyLink"),
+    copied: tPdp("linkCopied"),
+    copyManually: tPdp("copyManually"),
+    newTab: tPdp("newTab"),
+    link: t("title"),
+  };
   const heading = (
     <div className="flex flex-col gap-1">
       <h1 className="text-h1 text-fg-primary">{t("title")}</h1>
@@ -168,12 +211,14 @@ export default async function ComparePage({ params, searchParams }: Props) {
     </div>
   );
   const cell = "border-b border-line-default px-3.5 py-2.5 align-top text-body md:px-3.5";
+  // Desktop (T-05 198:5863): a line between the product columns.
+  const divider = "md:border-s md:border-line-default";
   const tint =
     "group-data-[highlight=true]/compare:bg-surface-page print:group-data-[highlight=true]/compare:bg-surface-page";
   // Phones: the label column stays put while two product columns scroll (M12).
   const labelCell = cx(
     cell,
-    "sticky start-0 z-10 w-24 bg-surface-card text-start text-caption font-semibold text-fg-secondary md:w-40 md:text-body",
+    "sticky start-0 z-10 w-24 bg-surface-card text-start text-caption font-semibold text-fg-secondary md:w-40 md:text-body lg:w-55",
   );
   const column = "min-w-32 md:min-w-0";
 
@@ -186,39 +231,137 @@ export default async function ComparePage({ params, searchParams }: Props) {
       <Breadcrumb
         className="max-lg:hidden"
         label={tCategory("breadcrumb")}
-        items={[{ label: tCommon("home"), href: href(routes.home, locale) }, { label: t("title") }]}
+        items={[
+          { label: tCommon("home"), href: href(routes.home, locale) },
+          // Home › Compare › IP Cameras (T-05): the products' category when they share one.
+          category ? { label: t("crumb"), href: prefix } : { label: t("crumb") },
+          ...(category ? [{ label: category.name }] : []),
+        ]}
       />
       <CompareView
         ids={shown}
         prefix={prefix}
+        home={href(routes.home, locale)}
         heading={heading}
         share={
           <Share
             url={localeUrl(comparePath(shown), locale, siteUrl())}
             title={t("title")}
-            labels={{
-              share: tPdp("share"),
-              whatsapp: tPdp("shareWhatsapp"),
-              facebook: tPdp("shareFacebook"),
-              copy: tPdp("copyLink"),
-              copied: tPdp("linkCopied"),
-              copyManually: tPdp("copyManually"),
-              newTab: tPdp("newTab"),
-              link: t("title"),
-            }}
+            labels={shareLabels}
+            variant="outline"
           />
         }
+        phone={{
+          share: (
+            <Share
+              url={localeUrl(comparePath(shown), locale, siteUrl())}
+              title={t("title")}
+              labels={shareLabels}
+              variant="icon"
+            />
+          ),
+          cards: (
+            <ul
+              className={cx(
+                "grid gap-2.5",
+                products.length > 2 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2",
+              )}
+            >
+              {products.map(({ detail: p }, i) => (
+                <li
+                  key={p.id}
+                  className="relative flex flex-col gap-1.5 rounded-card-phone border border-line-default bg-surface-card p-2.5"
+                >
+                  <CompareRemove
+                    id={p.id}
+                    ids={shown}
+                    prefix={prefix}
+                    label={t("remove", { title: p.title })}
+                  />
+                  <span className="block aspect-101/85 w-full overflow-hidden rounded-lg">
+                    {p.images[0] ? (
+                      <Image
+                        src={p.images[0]}
+                        alt=""
+                        width={320}
+                        height={270}
+                        sizes="45vw"
+                        unoptimized={p.images[0].endsWith(".svg")}
+                        className="size-full object-contain"
+                      />
+                    ) : (
+                      <NoPhoto iconSize={20} />
+                    )}
+                  </span>
+                  <a
+                    href={href(p.path, locale)}
+                    lang="en"
+                    className={cx(
+                      "line-clamp-2 rounded-xs text-caption font-semibold text-fg-primary hover:underline",
+                      focus,
+                    )}
+                  >
+                    {p.title}
+                  </a>
+                  <span className="text-body font-bold text-brand-accent-text tabular-nums">
+                    {priceText(i)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ),
+          rows: (
+            <dl
+              data-testid="compare-rows"
+              className="overflow-hidden rounded-card-phone border border-line-default bg-surface-card"
+            >
+              {rows.map((row) => (
+                <div
+                  key={row.label}
+                  data-differs={row.differs || undefined}
+                  className={cx(
+                    "flex flex-col gap-1 border-b border-line-default px-3 py-2.5 last:border-b-0",
+                    // Differences are amber on phones (M12).
+                    row.differs && "group-data-[highlight=true]/compare:bg-status-warning-soft",
+                  )}
+                >
+                  <dt className="text-caption text-fg-secondary">{row.label}</dt>
+                  <dd className={cx("grid gap-3 text-body text-fg-primary", valueColumns)}>
+                    {row.values.map((value, i) => (
+                      <span key={shown[i]} className="min-w-0 break-words">
+                        {row.cell ? (
+                          row.cell(i)
+                        ) : value ? (
+                          value
+                        ) : (
+                          <span className="text-fg-muted">
+                            <span aria-hidden>—</span>
+                            <span className="sr-only">{t("notStated")}</span>
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ),
+        }}
         labels={{
           differencesOnly: t("differencesOnly"),
           print: t("print"),
           clearAll: t("clearAll"),
+          phoneTitle: t("phoneTitle", { n: String(products.length) }),
+          phoneDifferences: t("phoneDifferences"),
+          back: t("back"),
         }}
       >
         {products.length ? (
           <NextIntlClientProvider
             messages={{ cart: (messages as { cart: AbstractIntlMessages }).cart }}
           >
-            <div className="overflow-x-auto rounded-card border border-line-default bg-surface-card">
+            {/* Tablets and desktops (T-05); phones have the cards and stacked rows above (M12). */}
+            <div className="overflow-x-auto rounded-card border border-line-default bg-surface-card max-md:hidden print:block">
               <table data-testid="compare-table" className="w-full border-collapse md:table-fixed">
                 <thead>
                   <tr>
@@ -242,7 +385,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
                       <th
                         key={p.id}
                         scope="col"
-                        className={cx(cell, column, "relative text-start font-normal")}
+                        className={cx(cell, column, divider, "relative text-start font-normal")}
                       >
                         <CompareRemove
                           id={p.id}
@@ -251,14 +394,14 @@ export default async function ComparePage({ params, searchParams }: Props) {
                           label={t("remove", { title: p.title })}
                         />
                         <div className="flex flex-col gap-3 pt-6">
-                          <span className="mx-auto block aspect-101/85 w-full max-w-32">
+                          <span className="mx-auto block aspect-101/85 w-full max-w-35">
                             {p.images[0] ? (
                               <Image
                                 src={p.images[0]}
                                 alt=""
                                 width={256}
                                 height={216}
-                                sizes="(min-width: 48rem) 128px, 30vw"
+                                sizes="(min-width: 48rem) 140px, 30vw"
                                 unoptimized={p.images[0].endsWith(".svg")}
                                 className="size-full object-contain"
                               />
@@ -298,7 +441,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
                       </th>
                     ))}
                     {products.length < COMPARE_MAX ? (
-                      <td className={cx(cell, "align-middle max-md:hidden print:hidden")}>
+                      <td className={cx(cell, divider, "align-middle max-md:hidden print:hidden")}>
                         <div className="flex flex-col items-center gap-2 text-center">
                           <span className="flex size-12 items-center justify-center rounded-full border border-dashed border-brand-primary text-brand-primary-text">
                             <IconPlus size={20} />
@@ -323,7 +466,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
                         {row.label}
                       </th>
                       {row.values.map((value, i) => (
-                        <td key={shown[i]} className={cx(cell, column, "text-fg-primary")}>
+                        <td key={shown[i]} className={cx(cell, column, divider, "text-fg-primary")}>
                           {row.cell ? (
                             row.cell(i)
                           ) : value ? (
@@ -337,14 +480,14 @@ export default async function ComparePage({ params, searchParams }: Props) {
                         </td>
                       ))}
                       {products.length < COMPARE_MAX ? (
-                        <td className={cx(cell, "max-md:hidden print:hidden")} />
+                        <td className={cx(cell, divider, "max-md:hidden print:hidden")} />
                       ) : null}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="flex items-center gap-2 text-caption text-fg-secondary">
+            <p className="flex items-center gap-2 text-caption text-fg-secondary max-md:hidden">
               <span
                 aria-hidden
                 className="size-3.5 rounded-xs border border-line-default bg-surface-page"
