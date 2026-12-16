@@ -156,7 +156,8 @@ test.describe("on", () => {
       "CCTV package · Home / flat · 4 cameras",
     );
     await expect(group).toContainText("Built with Package Builder");
-    await expect(group.getByTestId("cart-package-installation")).toContainText("Installation");
+    // The installation is never a cart line or in the total (#1328).
+    await expect(group).not.toContainText("Installation");
     await expect(group).toContainText("Stock checked just now");
     // The parts have no quantity or remove controls of their own.
     await expect(group.getByRole("spinbutton")).toHaveCount(0);

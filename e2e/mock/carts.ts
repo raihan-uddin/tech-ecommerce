@@ -32,8 +32,6 @@ type Line = {
   quantity: number;
   /** A builder package's line (issue 594): `{ package: { id, role, label, edit } }`. */
   metadata?: Json;
-  /** The installation line: no variant, priced by the package (issue 594). */
-  custom?: { title: string; unit_price: number };
 };
 type Cart = {
   id: string;
@@ -281,10 +279,7 @@ function tracking(o: Order) {
 /** The cart's products total, without the payment fee line. */
 function productsTotal(c: Cart) {
   return c.items.reduce(
-    (s, l) =>
-      s +
-      (l.custom?.unit_price ?? stockOf(l.variant_id)!.v.calculated_price.calculated_amount) *
-        l.quantity,
+    (s, l) => s + stockOf(l.variant_id)!.v.calculated_price.calculated_amount * l.quantity,
     0,
   );
 }
@@ -293,25 +288,6 @@ const feeLineId = (c: Cart) => `cali_fee_${c.id}`;
 
 function serialize(c: Cart) {
   const items = c.items.map((l) => {
-    if (l.custom) {
-      const amount = l.custom.unit_price * l.quantity;
-      return {
-        id: l.id,
-        title: l.custom.title,
-        variant_id: null,
-        product_id: null,
-        product_title: l.custom.title,
-        product_handle: null,
-        variant_title: null,
-        thumbnail: null,
-        metadata: l.metadata ?? null,
-        unit_price: l.custom.unit_price,
-        quantity: l.quantity,
-        subtotal: amount,
-        original_total: amount,
-        total: amount,
-      };
-    }
     const { p, v, unit: sale_unit } = stockOf(l.variant_id)!;
     const unit = v.calculated_price.calculated_amount;
     // The per-metre and coil variants (i = 37) are told apart by name in the cart.
@@ -731,7 +707,13 @@ export function handleCarts(
       }
       const id = `pkg_${Date.now().toString(16)}${(seq++).toString(16).padStart(4, "0")}`;
       const meta = (role: string) => ({
-        package: { id, role, label: body.label, edit: body.edit },
+        package: {
+          id,
+          role,
+          label: body.label,
+          edit: body.edit,
+          install: result.installation.mode,
+        },
       });
       for (const l of result.lines) {
         c.items.push({
@@ -739,16 +721,6 @@ export function handleCarts(
           variant_id: l.variant_id,
           quantity: l.quantity,
           metadata: meta(l.role),
-        });
-      }
-      const amount = result.installation.mode === "band" ? result.installation.amount : null;
-      if (amount) {
-        c.items.push({
-          id: nextId("cali"),
-          variant_id: "",
-          quantity: 1,
-          metadata: meta("installation"),
-          custom: { title: "Installation", unit_price: amount },
         });
       }
       c.fee = undefined;
@@ -913,7 +885,7 @@ export function handleCarts(
       const code = c.provider_id === COD ? "cod" : c.provider_id === SHOWROOM ? "showroom" : null;
       const blocked = code ? ruleBlocks(c, code) : null;
       if (blocked) return json(res, 400, { type: "not_allowed", message: RULE_ERROR[blocked] });
-      for (const l of c.items.filter((x) => !x.custom)) {
+      for (const l of c.items) {
         if (c.sold_out?.includes(l.variant_id) || l.quantity > stockOf(l.variant_id)!.stock) {
           return invalid(res, `Variant ${l.variant_id} does not have the required inventory`);
         }

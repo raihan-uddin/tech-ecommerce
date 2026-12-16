@@ -259,7 +259,7 @@ export interface PackageInput {
 
 /**
  * A builder package into the cart (issues 582, 594): the backend prices it again and adds the
- * parts and the installation as one group, all or nothing. A 409 means a part changed since the
+ * parts as one group (never an installation line, #1328), all or nothing. A 409: a part changed since the
  * package was priced (sold out): nothing was added.
  */
 export async function addBuilderPackage(input: PackageInput): Promise<PackageState> {

@@ -11,20 +11,24 @@ import { EvaluateBody, QuickQuoteBody } from "./validators";
 /**
  * A builder package in the cart (issues 594, 203; spec §2.8; Figma P-09). The server prices the
  * package with the engine and adds its parts as ordinary lines (Medusa's own price, so a package
- * discount can only come from Promotions) plus the installation line, all in one workflow. Every
- * line carries `metadata.package`; the group is removed as a whole, and its lines cannot be
+ * discount can only come from Promotions), all in one workflow. The installation is never a cart
+ * line and never in the total (owner, 16 Dec, #1328): the line metadata only says how it is priced
+ * (`install`), so the cart can show "price confirmed over the phone". Every line carries
+ * `metadata.package`; the group is removed as a whole, and its lines cannot be
  * changed or removed one by one (removing the recorder would leave a package without one).
  * Prices and stock are live in the cart (owner, 15 Dec: no price hold).
  */
 
 export type CartPackageMeta = {
   id: string;
-  /** What the line is in the package: a `LineRole` or `installation`. */
+  /** What the line is in the package (a `LineRole`). */
   role: string;
   /** The group header, e.g. "CCTV package · Home · 4 cameras". */
   label: { en: string; bn: string };
   /** The builder state to open with "Edit in builder" (the storefront's encoded `?p=`). */
   edit: string;
+  /** How the package's installation is priced (`BuildResult.installation.mode`); never a line. */
+  install: string;
 };
 
 export const packageOf = (
@@ -69,35 +73,16 @@ export async function addPackage(
 
   const id = `pkg_${randomBytes(8).toString("hex")}`;
   const meta = (role: string): { package: CartPackageMeta } => ({
-    package: { id, role, label: body.label, edit: body.edit },
+    package: { id, role, label: body.label, edit: body.edit, install: result.installation.mode },
   });
-  const amount = result.installation.mode === "band" ? (result.installation.amount ?? 0) : 0;
   await addToCartWorkflow(container).run({
     input: {
       cart_id: cartId,
-      items: [
-        ...result.lines.map((l) => ({
-          variant_id: l.variant_id,
-          quantity: l.quantity,
-          metadata: meta(l.role),
-        })),
-        // The installation from the shop's bands (settings): the server's price, never the
-        // browser's. A survey or "I'll install myself" adds no line.
-        ...(amount > 0
-          ? [
-              {
-                title: "Installation",
-                quantity: 1,
-                // A set price makes it a custom-price line (Medusa), kept on every refresh.
-                unit_price: amount,
-                // A service: nothing to ship, and coupons never cut the fitter's fee.
-                requires_shipping: false,
-                is_discountable: false,
-                metadata: meta("installation"),
-              },
-            ]
-          : []),
-      ],
+      items: result.lines.map((l) => ({
+        variant_id: l.variant_id,
+        quantity: l.quantity,
+        metadata: meta(l.role),
+      })),
     },
   });
   return { package_id: id, result };

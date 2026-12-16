@@ -1,5 +1,5 @@
 import { ButtonLink, formatPrice } from "@technova/ui";
-import { IconCheck, IconInfo, IconPackage, IconWrench } from "@technova/ui/icons";
+import { IconCheck, IconInfo, IconPackage } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { PackageGroup } from "../../lib/builder/cart-package.ts";
@@ -12,7 +12,9 @@ import { CartThumb } from "./CartThumb.tsx";
 
 /**
  * A builder package in the cart (P-09 243:13734, issues 594 and 203): one card with the
- * package's parts, its installation line, the stock re-check and the package total. The parts
+ * package's parts, the stock re-check and the package total (the parts' live prices only). The
+ * installation is never a line here (owner, 16 Dec, #1328): `group.install` says how it is
+ * priced, and #1332 adds the "price confirmed over the phone" note for `phone`. The parts
  * have no quantity or remove controls: the package is changed in the builder ("Edit in
  * builder") or removed as a whole. A part that can no longer be ordered says so, and the fix is
  * the builder, which swaps it and shows why (checkout waits, as for any cart line).
@@ -93,23 +95,6 @@ export async function CartPackageGroup({
             </li>
           );
         })}
-        {group.installation ? (
-          <li
-            data-testid="cart-package-installation"
-            className="flex items-center gap-3 px-4 py-3 md:px-5"
-          >
-            <span className="inline-flex size-13 shrink-0 items-center justify-center rounded-md bg-brand-primary-soft text-brand-primary-text">
-              <IconWrench size={20} />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-body text-fg-primary">{t("packageInstallation")}</span>
-              <span className="text-caption text-fg-secondary">{t("packageInstallNote")}</span>
-            </div>
-            <span className="w-24 shrink-0 text-right text-body font-semibold text-fg-primary tabular-nums">
-              {formatPrice(group.installation.total)}
-            </span>
-          </li>
-        ) : null}
       </ul>
       <footer className="flex flex-col gap-2 border-t border-line-default bg-surface-page px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
         {broken ? (

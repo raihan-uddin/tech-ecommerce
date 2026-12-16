@@ -9,11 +9,17 @@ import { encodeState, STEPS } from "./state.ts";
 
 export interface CartPackageMeta {
   id: string;
-  /** The line's part in the package: camera, recorder, disk, …, or `installation`. */
+  /** The line's part in the package: camera, recorder, disk, … */
   role: string;
   label: { en: string; bn: string };
   /** The builder's `?p=` value that reopens this package. */
   edit: string;
+  /**
+   * How the installation is priced (`BuildResult.installation.mode`). It is never a cart line
+   * and never in the total (owner, 16 Dec, #1328); #1332 shows `builder.installationPhone` for
+   * "phone". Empty when unknown.
+   */
+  install: string;
 }
 
 const PKG_ID = /^pkg_[a-f0-9]{8,32}$/;
@@ -32,6 +38,7 @@ export function packageMeta(metadata: unknown): CartPackageMeta | null {
     role: short(p.role, 40) ?? "",
     label: { en: en ?? "", bn: bn ?? en ?? "" },
     edit: short(p.edit, 2000) ?? "",
+    install: short(p.install, 20) ?? "",
   };
 }
 
@@ -40,12 +47,13 @@ export interface PackageGroup {
   id: string;
   label: { en: string; bn: string };
   edit: string;
-  /** The parts, in the order they were added; the installation line is `installation`. */
+  /** How the installation is priced (never a line, never in `total`). */
+  install: string;
+  /** The parts, in the order they were added. */
   lines: CartLineView[];
-  installation: CartLineView | null;
-  /** Units of the parts (the installation is not counted). */
+  /** Units of the parts. */
   count: number;
-  /** Parts + installation, taka. */
+  /** The parts' live prices, taka. */
   total: number;
 }
 
@@ -68,19 +76,16 @@ export function groupCartLines(items: readonly CartLineView[]): CartEntry[] {
         id: pkg.id,
         label: pkg.label,
         edit: pkg.edit,
+        install: pkg.install,
         lines: [],
-        installation: null,
         count: 0,
         total: 0,
       };
       groups.set(pkg.id, group);
       entries.push(group);
     }
-    if (pkg.role === "installation") group.installation = line;
-    else {
-      group.lines.push(line);
-      group.count += line.quantity;
-    }
+    group.lines.push(line);
+    group.count += line.quantity;
     group.total += line.total;
   }
   return entries;

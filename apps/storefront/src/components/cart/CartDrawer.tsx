@@ -226,7 +226,7 @@ export function CartDrawerHost({ freeOver = null }: { freeOver?: number | null }
                   <CartThumb src={i.thumbnail} size={72} />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="line-clamp-2 text-body font-medium text-fg-primary">
-                      {i.pkg.role === "installation" ? t("packageInstallation") : i.title}
+                      {i.title}
                     </span>
                     <span className="text-caption text-fg-secondary">{t("packagePart")}</span>
                     <div className="flex items-center justify-between gap-3">

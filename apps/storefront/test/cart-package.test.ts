@@ -19,6 +19,7 @@ const meta = (role: string, id = PKG) => ({
     role,
     label: { en: "CCTV package · Home · 4 cameras", bn: "সিসিটিভি প্যাকেজ · বাসা · 4টি ক্যামেরা" },
     edit: "eyJhIjoxfQ",
+    install: "phone",
   },
 });
 
@@ -29,6 +30,7 @@ describe("packageMeta", () => {
       role: "camera",
       label: { en: "CCTV package · Home · 4 cameras", bn: "সিসিটিভি প্যাকেজ · বাসা · 4টি ক্যামেরা" },
       edit: "eyJhIjoxfQ",
+      install: "phone",
     });
   });
 
@@ -67,7 +69,6 @@ describe("groupCartLines", () => {
       line("cam", { pkg, quantity: 4, total: 5800 }),
       line("single-2"),
       line("xvr", { pkg: { ...pkg, role: "recorder" }, total: 4000 }),
-      line("install", { pkg: { ...pkg, role: "installation" }, variantId: "", total: 2000 }),
     ];
     const entries = groupCartLines(items);
     expect(entries.map((e) => (e.kind === "line" ? e.line.id : e.id))).toEqual([
@@ -78,10 +79,10 @@ describe("groupCartLines", () => {
     const group = entries[1]!;
     if (group.kind !== "package") throw new Error("not a package");
     expect(group.lines.map((l) => l.id)).toEqual(["cam", "xvr"]);
-    expect(group.installation!.id).toBe("install");
-    // Units of the parts; the installation is not an item.
     expect(group.count).toBe(5);
-    expect(group.total).toBe(5800 + 4000 + 2000);
+    // The parts' live prices only: the installation is never in the cart total (#1328).
+    expect(group.total).toBe(5800 + 4000);
+    expect(group.install).toBe("phone");
   });
 
   it("two packages stay two groups", () => {

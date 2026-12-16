@@ -30,7 +30,7 @@ type Line = {
   quantity: number;
   unit_price: number;
   is_custom_price?: boolean;
-  metadata?: { package?: { id: string; role: string } } | null;
+  metadata?: { package?: { id: string; role: string; install?: string } } | null;
 };
 
 medusaIntegrationTestRunner({
@@ -73,7 +73,7 @@ medusaIntegrationTestRunner({
           { headers, ...ok },
         );
 
-      it("adds the parts and the installation as one group, at Medusa's prices", async () => {
+      it("adds the parts as one group at Medusa's prices, with no installation line", async () => {
         const cartId = await newCart();
         const res = await addQuick(cartId);
         expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
@@ -89,14 +89,13 @@ medusaIntegrationTestRunner({
         expect(byRole.recorder).toMatchObject({ variant_id: variant.xvr, unit_price: 3300 });
         expect(byRole.disk).toMatchObject({ variant_id: variant.disk });
         expect(byRole.balun).toMatchObject({ variant_id: variant.balun, quantity: 4 });
-        // Parts are priced by Medusa (so only Promotions can discount them); the installation is
-        // the band price from the shop's settings (up to ৳15k → ৳1,500).
-        for (const l of items.filter((x) => x.variant_id)) expect(l.is_custom_price).toBeFalsy();
-        expect(byRole.installation).toMatchObject({
-          variant_id: null,
-          quantity: 1,
-          unit_price: 1500,
-        });
+        // Parts are priced by Medusa (so only Promotions can discount them). The installation is
+        // never a line, even with a band price: the cart total is the parts' live prices only
+        // (owner, 16 Dec, #1328); the metadata says how it is priced.
+        for (const l of items) expect(l.is_custom_price).toBeFalsy();
+        expect(byRole.installation).toBeUndefined();
+        expect(items.every((l) => l.variant_id)).toBe(true);
+        expect(items[0]!.metadata!.package).toMatchObject({ install: "band" });
       });
 
       it("a package line is never merged with the same product bought on its own", async () => {
@@ -129,14 +128,14 @@ medusaIntegrationTestRunner({
         await addQuick(cartId);
         const items = await lines(cartId);
         const recorder = items.find((l) => l.metadata?.package?.role === "recorder")!;
-        const install = items.find((l) => l.metadata?.package?.role === "installation")!;
+        const camera = items.find((l) => l.metadata?.package?.role === "camera")!;
         const del = await api.delete(`/store/carts/${cartId}/line-items/${recorder.id}`, {
           headers,
           ...ok,
         });
         expect(del.status).toBe(400);
         const more = await api.post(
-          `/store/carts/${cartId}/line-items/${install.id}`,
+          `/store/carts/${cartId}/line-items/${camera.id}`,
           { quantity: 3 },
           { headers, ...ok },
         );

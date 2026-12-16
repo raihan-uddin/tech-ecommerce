@@ -747,8 +747,6 @@
     "packageEdit": "Edit in builder",
     "packageRemove": "Remove package",
     "packageRemoveLabel": "Remove the whole package: {label}",
-    "packageInstallation": "Installation",
-    "packageInstallNote": "We phone you to book the installation date",
     "packageStockOk": "Stock checked just now · all {n} items available",
     "packageStockIssue": "A part of this package can no longer be ordered as it is. Edit the package in the builder: it swaps the part and shows why.",
     "packageTotal": "Package total",
