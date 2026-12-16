@@ -2,11 +2,7 @@ import "server-only";
 import type { HttpTypes } from "@medusajs/types";
 import { unstable_cache } from "next/cache";
 import type { ProductDetailRecord, SuccessorRef } from "../catalog/product-detail.ts";
-import {
-  isRedirectedToSuccessor,
-  toCardProduct,
-  type ProductRecord,
-} from "../catalog/products.ts";
+import { isRedirectedToSuccessor, toCardProduct, type ProductRecord } from "../catalog/products.ts";
 import { slimFeedProduct } from "../feeds.ts";
 import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
@@ -409,12 +405,19 @@ export async function getDetailProductsByIds(
   return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
 }
 
-/** One product by handle with the product page fields, or null (caller calls notFound()). */
-export async function getProduct(handle: string): Promise<ProductDetailRecord | null> {
+/**
+ * One product by handle with the product page fields, or null (caller calls notFound()).
+ * `extraTags`: pages that also show attribute rules (the "X vs Y" winners, issue 194) add
+ * `tags.listing`, which the backend drops when an attribute is edited.
+ */
+export async function getProduct(
+  handle: string,
+  extraTags: readonly string[] = [],
+): Promise<ProductDetailRecord | null> {
   const region = await getRegion();
   const res = await storeGet<{ products: ProductDetailRecord[] }>("/store/products", {
     query: { handle, fields: DETAIL_FIELDS, region_id: region.id, limit: 1 },
-    tags: [tags.product(handle)],
+    tags: [tags.product(handle), ...extraTags],
   });
   return res?.products[0] ?? null;
 }

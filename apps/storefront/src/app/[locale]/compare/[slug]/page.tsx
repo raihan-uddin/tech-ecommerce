@@ -34,6 +34,7 @@ import { toProductDetail } from "../../../../lib/catalog/product-detail.ts";
 import { productNoindex, toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getComparisons } from "../../../../lib/data/comparisons.ts";
 import { getProduct } from "../../../../lib/data/products.ts";
+import { tags } from "../../../../lib/data/tags.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
@@ -59,7 +60,11 @@ const load = cache(async (locale: Locale, slug: string) => {
   if (!found) notFound();
   if ("redirect" in found) permanentRedirect(localePath(found.redirect, locale));
   const { comparison } = found;
-  const records = await Promise.all([getProduct(comparison.a), getProduct(comparison.b)]);
+  // `listing`: an attribute's winner rule edited in admin drops it, so winners follow promptly.
+  const records = await Promise.all([
+    getProduct(comparison.a, [tags.listing]),
+    getProduct(comparison.b, [tags.listing]),
+  ]);
   if (!records[0] || !records[1]) notFound();
   const products = records.map((r) => ({
     record: r!,
