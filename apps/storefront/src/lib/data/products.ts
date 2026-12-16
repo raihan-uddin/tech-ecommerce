@@ -280,7 +280,9 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
 /**
  * Every published product's handle, last change, photo and noindex metadata, categories and
  * brand (which categories and brands have products), for the sitemaps, mega menu, home and brand
- * pages: pages of 200, no prices. Categories must be `*categories` (#735).
+ * pages: pages of 200, no prices. Categories must be `*categories` (#735). A product redirected
+ * to its successor is listed nowhere, so it is left out here too: the menu and brand counts match
+ * the listings (issue 179).
  *
  * The raw pages are too big for Next's data cache (over 2 MB each, issue 1098), so they are read
  * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
@@ -288,7 +290,7 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
 export const listProductsForSitemap = unstable_cache(
   async (): Promise<SitemapProduct[]> => {
     const out: SitemapProduct[] = [];
-    for (let offset = 0; ; offset += SITEMAP_PAGE) {
+    for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
       const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
         query: {
           fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
@@ -298,8 +300,9 @@ export const listProductsForSitemap = unstable_cache(
         noStore: true,
       });
       const page = res?.products ?? [];
-      out.push(...page.map(slimSitemapProduct));
-      if (!page.length || out.length >= (res?.count ?? 0)) return out;
+      seen += page.length;
+      out.push(...page.filter((p) => !isRedirectedToSuccessor(p)).map(slimSitemapProduct));
+      if (!page.length || seen >= (res?.count ?? 0)) return out;
     }
   },
   ["sitemap-products"],
@@ -332,7 +335,10 @@ export const listPricedCategoryIds = unstable_cache(
       const page = res?.products ?? [];
       seen += page.length;
       for (const p of page) {
-        if (toCardProduct(p).price !== null) out.push(...(p.categories ?? []).map((c) => c.id));
+        // A redirected product is in no price list (issue 179).
+        if (toCardProduct(p).price !== null && !isRedirectedToSuccessor(p)) {
+          out.push(...(p.categories ?? []).map((c) => c.id));
+        }
       }
       if (!page.length || seen >= (res?.count ?? 0)) return out;
     }
