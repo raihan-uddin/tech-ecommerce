@@ -13,7 +13,7 @@ Source: `docs/HANDOFF.md` (12 Dec decisions), `infra/README.md`, and the runbook
 ## How the single server works
 
 - **One installation** on one server, folder `/srv/{PROJECT}`. There is no separate staging server (owner decision, 12 Dec, #628). The same server is used for UAT before launch.
-- **Before launch** the whole shop is behind **Cloudflare Access**: only listed testers can open it. The admin (`admin.{DOMAIN}`) and the content admin (`cms.{DOMAIN}`) are always behind Access.
+- **Before launch** the whole shop is behind **Cloudflare Access**: only listed testers can open it. The admin (`admin.{DOMAIN}`, with the content admin at `/cms`) is always behind Access.
 - **Go-live** = take the Access lock off the shop hostnames. Nothing is redeployed and no DNS record changes; the tunnel and the records are the same before and after.
 - **Rollback of the lock** = put the lock back. Five minutes.
 
@@ -39,7 +39,7 @@ Do these at least two days before the go-live day. Tick them in the issue.
 - [ ] **GHCR images are Private** (GitHub → Packages). The host's `read:packages` token works.
 - [ ] **Backups work and a restore was tried** once ([restore.md](restore.md)): a backup only counts once restored. The `age` private key is in the owner's vault, not on the server.
 - [ ] **Cloudflare:** zone for `{DOMAIN}` active; tunnel running (`dc ps cloudflared` healthy); public hostnames `{DOMAIN}`, `www`, `api`, `admin`, `cms` all point to `http://caddy:8080`; SSL mode Full (strict); the two **media response-header rules** are set (`infra/README.md` §5); the rate-limit rule is set (§5b). HSTS stays off in Cloudflare (Caddy sets it).
-- [ ] **Cloudflare Access:** an application for `admin.{DOMAIN}` and for `cms.{DOMAIN}` with named staff emails; an application for the **shop hostnames** (`{DOMAIN}`, `www.{DOMAIN}`, and `api.{DOMAIN}` if the shop's own pages need it) with the testers' emails. Keep the shop application **separate** from the admin application so unlocking the shop never touches the admin. If you want the origin to re-check tokens, see the end of [cloudflare-access.md](cloudflare-access.md).
+- [ ] **Cloudflare Access:** an application for `admin.{DOMAIN}` (it also covers the content admin at `/cms`) with named staff emails; an application for the **shop hostnames** (`{DOMAIN}`, `www.{DOMAIN}`, and `api.{DOMAIN}` if the shop's own pages need it) with the testers' emails. Keep the shop application **separate** from the admin application so unlocking the shop never touches the admin. If you want the origin to re-check tokens, see the end of [cloudflare-access.md](cloudflare-access.md).
 - [ ] **Admin settings filled in** (Settings → Business & legal): business details with the **Bangla address fields**, phones, order alert emails, delivery fees (and free-delivery amount if any), VAT, low-stock threshold. The contact email is the one the owner confirmed (HANDOFF: the mailbox is still to be confirmed).
 - [ ] **Email:** Brevo key and sender saved under Integrations → Transactional email, mode **live**; the domain is authenticated (SPF, DKIM, DMARC pass on a test mail: [order-emails.md](order-emails.md), `infra/email-dns.md`). A placed test order sends its email.
 - [ ] **Payments:** at launch Arvex probably has **cash on delivery and showroom pickup only** (no trade licence yet). Check Settings → Integrations: online gateways are **off** unless the owner has live keys. If one is on, do step 7's real-money orders.
@@ -131,7 +131,7 @@ Do every line. `{SHOP}` = `https://{DOMAIN}`.
 
 1. Cloudflare dashboard (owner's account, or ours with delegated access) → Zero Trust → Access → Applications.
 2. Find the application that covers the **shop hostnames** (`{DOMAIN}`, `www.{DOMAIN}`, and `api.{DOMAIN}` if it was locked). **Change its policy to allow everyone** or **disable/delete the application**. Write down which, for the rollback. (Menu names are unverified: the dashboard may differ.)
-3. **Do not touch** the applications for `admin.{DOMAIN}` and `cms.{DOMAIN}`.
+3. **Do not touch** the application for `admin.{DOMAIN}`.
 4. Wait about a minute. In a private window on mobile data, open `https://{DOMAIN}`: the shop opens without a code. Open `https://admin.{DOMAIN}`: still Access.
 5. Run the "after unlock" half of the smoke test (step 5), and script `../uat/03-prelaunch-lock.md` part B.
 6. If anything in Critical territory shows (checkout fails, wrong prices, errors): go to **Rollback** now.

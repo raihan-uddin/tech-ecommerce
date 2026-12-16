@@ -45,7 +45,7 @@ mkdir -p zap && docker run --rm -t -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zap
   Create the token for the scan and delete it afterwards. It is a secret: keep it out of shell history and the report.
 - or a short-lived Access policy that lets your own IP address in, removed straight after.
 
-Scan the shop host only. `admin.` and `cms.` belong to Medusa and Payload; `api.` answers JSON and is covered by the integration tests.
+Scan the shop host only. `admin.` belongs to Medusa (`/app`) and Payload (`/cms`); `api.` answers JSON and is covered by the integration tests.
 
 ## What to do with the findings
 - Compare with the expected headers in `infra/README.md` ("Security headers"). The shop's policy allows inline scripts on purpose (explained there), so ZAP reports `script-src 'unsafe-inline'`: that one is accepted.

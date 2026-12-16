@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { withPayload } from "@payloadcms/next/withPayload";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import en from "./messages/en.json" with { type: "json" };
@@ -88,4 +89,24 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);
+const withIntl = createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);
+// Payload (ADR 0003, issue 1303): server packages and its admin build settings. withPayload also
+// adds colour-scheme client hints to every path; `Critical-CH` would make browsers fetch a shop
+// page twice, so those headers are kept on the admin only and the shop's headers stay as they were.
+const withCms = withPayload(withIntl);
+export default {
+  ...withCms,
+  async headers() {
+    return [
+      ...(await nextConfig.headers!()),
+      {
+        source: "/cms/:path*",
+        headers: [
+          { key: "Accept-CH", value: "Sec-CH-Prefers-Color-Scheme" },
+          { key: "Vary", value: "Sec-CH-Prefers-Color-Scheme" },
+          { key: "Critical-CH", value: "Sec-CH-Prefers-Color-Scheme" },
+        ],
+      },
+    ];
+  },
+} satisfies NextConfig;

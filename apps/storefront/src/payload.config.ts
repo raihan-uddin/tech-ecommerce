@@ -1,0 +1,118 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { postgresAdapter } from "@payloadcms/db-postgres";
+import { LinkFeature, lexicalEditor } from "@payloadcms/richtext-lexical";
+import { s3Storage } from "@payloadcms/storage-s3";
+import { bnBd } from "@payloadcms/translations/languages/bnBd";
+import { en } from "@payloadcms/translations/languages/en";
+import { buildConfig } from "payload";
+import sharp from "sharp";
+import { Authors } from "./payload/collections/authors.ts";
+import { Media } from "./payload/collections/media.ts";
+import { Posts } from "./payload/collections/posts.ts";
+import { Users } from "./payload/collections/users.ts";
+import { migrations } from "./payload/migrations/index.ts";
+
+// Payload CMS inside the storefront (ADR 0003, issue 1303). Off unless PAYLOAD_ENABLED=on
+// (payload/enabled.ts). Admin at /cms and REST at /cms/api/<collection> (owner, 16 Dec 2026):
+// Caddy serves both on admin.<domain> next to Medusa's admin (/app, /admin/*), behind Cloudflare
+// Access, and answers 404 for /cms* on the shop host.
+// Builds need no database: nothing connects until the first admin or API request.
+
+const dirname = path.dirname(fileURLToPath(import.meta.url));
+const env = process.env;
+
+// In the CMS container (the only one that takes uploads): one image at a time and no
+// decoded-image cache. The shop container's next/image keeps sharp's defaults.
+if (env.PAYLOAD_ADMIN === "on") {
+  sharp.concurrency(1);
+  sharp.cache(false);
+}
+
+/**
+ * R2 for uploads: the CMS's OWN bucket and token (PAYLOAD_S3_*), never the product media bucket.
+ * R2 tokens are per bucket, so a CMS token cannot touch product photos. Public URLs from
+ * PAYLOAD_S3_FILE_URL (e.g. https://cms-media.<domain>). Not set = local files (development).
+ */
+const r2 =
+  env.PAYLOAD_S3_BUCKET &&
+  env.PAYLOAD_S3_ENDPOINT &&
+  env.PAYLOAD_S3_ACCESS_KEY_ID &&
+  env.PAYLOAD_S3_SECRET_ACCESS_KEY
+    ? [
+        s3Storage({
+          bucket: env.PAYLOAD_S3_BUCKET,
+          collections: {
+            media: {
+              generateFileURL: ({ filename, prefix }) =>
+                `${env.PAYLOAD_S3_FILE_URL ?? ""}/${prefix ? `${prefix}/` : ""}${filename}`,
+            },
+          },
+          config: {
+            endpoint: env.PAYLOAD_S3_ENDPOINT,
+            region: "auto",
+            forcePathStyle: true,
+            credentials: {
+              accessKeyId: env.PAYLOAD_S3_ACCESS_KEY_ID,
+              secretAccessKey: env.PAYLOAD_S3_SECRET_ACCESS_KEY,
+            },
+          },
+        }),
+      ]
+    : [];
+
+export default buildConfig({
+  // https://admin.<domain> in production (payload/enabled.ts refuses anything else): absolute
+  // admin links, and the only origin whose cookie-authenticated requests Payload accepts.
+  serverURL: env.PAYLOAD_SERVER_URL ?? "",
+  csrf: env.PAYLOAD_SERVER_URL ? [env.PAYLOAD_SERVER_URL] : [],
+  routes: { admin: "/cms", api: "/cms/api" },
+  // Session cookie "cms-token": host-only on admin.<domain>, apart from Medusa's admin session
+  // (connect.sid). Payload always sets Path=/; the name keeps the two apart.
+  cookiePrefix: "cms",
+  secret: env.PAYLOAD_SECRET ?? "",
+  admin: {
+    user: Users.slug,
+    importMap: {
+      baseDir: dirname,
+      importMapFile: path.resolve(dirname, "app/(payload)/cms/importMap.ts"),
+    },
+    meta: { titleSuffix: " · CMS", robots: "noindex, nofollow" },
+    // Not Gravatar: it would send a hash of every staff email to a third party (and CSP blocks it).
+    avatar: "default",
+  },
+  // GraphQL is not used (ADR 0003): its routes are not mounted.
+  graphQL: { disable: true },
+  collections: [Posts, Authors, Media, Users],
+  editor: lexicalEditor({
+    features: ({ defaultFeatures }) => [
+      // No links to staff accounts: internal links point at articles and authors only.
+      ...defaultFeatures.filter((f) => f.key !== "relationship" && f.key !== "link"),
+      LinkFeature({ enabledCollections: ["posts", "authors"] }),
+    ],
+  }),
+  // EN + বাংলা content; an empty Bangla field stays empty (no English on /bn, #580).
+  localization: {
+    locales: [
+      { code: "en", label: "English" },
+      { code: "bn", label: "বাংলা" },
+    ],
+    defaultLocale: "en",
+    fallback: false,
+  },
+  i18n: { supportedLanguages: { en, "bn-BD": bnBd }, fallbackLanguage: "en" },
+  db: postgresAdapter({
+    pool: { connectionString: env.PAYLOAD_DATABASE_URL ?? "", max: 5 },
+    // One way to change the schema everywhere: committed migrations (no dev push), so a local
+    // database never drifts from what production runs. Production applies them on start.
+    push: false,
+    migrationDir: path.resolve(dirname, "payload/migrations"),
+    prodMigrations: migrations,
+  }),
+  sharp,
+  // REST uploads above 10 MB are refused before they are read into memory.
+  upload: { limits: { fileSize: 10_000_000 } },
+  plugins: r2,
+  typescript: { outputFile: path.resolve(dirname, "payload-types.ts") },
+  telemetry: false,
+});

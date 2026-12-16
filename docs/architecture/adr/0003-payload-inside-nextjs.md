@@ -75,6 +75,15 @@ sequenceDiagram
 - **Spike (after launch):** prove the strategy plus session cookie with Payload 3.94. If it fails, fall back to Option A for launch, with Payload users mirroring the same role keys, and record that in #292.
 - #577 (separate Payload users) matches the launch stage. #292 (same identity) becomes the post-launch stage.
 
+**As built (16 Dec 2026, #1303, plan `docs/sprints/cms-payload-plan.md`; owner decision and security review of #1308 the same day):**
+- **Payload 3.96.0** (peer range Next.js `>=16.4.5 <17`, React `^19.3.1`; we run 16.5.0 / 19.3.1). Still not 4.0 (beta).
+- **Routes and host (supersedes decision 3):** admin at **`/cms`**, REST at **`/cms/api/<collection>`**, served on **`admin.<domain>/cms`** next to Medusa's admin (`/app`, `/admin/*`), behind the same Access application and origin JWT check. No `cms.<domain>` host. The shop host answers 404 for `/cms*`; `deploy.sh` smoke-tests both. GraphQL is not mounted.
+- **Own container (amends "one Node process" below):** the storefront image also runs as `storefront-cms` (compose profile `cms`, `PAYLOAD_ADMIN=on`), the only process that serves the admin, REST API and server functions, with its own memory limit (1 GB), on its own compose network with only Caddy and Postgres, and answering nothing but `/cms*` (and its healthcheck). The shop container never serves the CMS and has no Payload settings, so a server action forwarded inside Next from a shop page cannot reach Payload. Caddy sets Medusa's security headers on Medusa's paths only; the CMS keeps its own strict CSP.
+- **Fail closed:** off unless `PAYLOAD_ENABLED=on` (+ `PAYLOAD_ADMIN=on` for the admin), a secret of 32+ characters that is not a placeholder, a database URL, `PAYLOAD_SERVER_URL=https://admin.<domain>` (also the only CSRF origin), and the request's host is that host. Payload's colour-scheme client hints are set on `/cms` only.
+- **Migrations (decision 2):** committed, applied by `prodMigrations` when Payload first initialises in `storefront-cms` (no CLI in the standalone image); `deploy.sh` already backs up `payload` first. No dev push.
+- **Roles (decision 10):** the role select offers the matrix roles with `content.view` except the off-by-default developer. The first account must be `PAYLOAD_OWNER_EMAIL` and becomes the owner; the last owner cannot be removed or demoted; only the owner unlocks; passwords 12+. Without `content.publish` every update or restore must be a draft save, and authors and images cannot be changed.
+- **Media (decision 8):** a separate R2 bucket and token for CMS images (`PAYLOAD_S3_*`), not the product bucket under `cms/`; images re-encoded at upload (EXIF dropped), max 40 Mpx and 10 MB.
+
 ## Consequences
 - One Node process serves both the storefront and the CMS. A heavy CMS action (bulk upload) uses the storefront's memory. That is acceptable at our size; the storefront container gets 1.5 GB (ADR 0006).
 - Payload adds a large set of modules, so build time and memory grow. Builds run in CI, never on the VPS (ADR 0006 §7). No official RAM figure exists: **unverified**, measured in S0 by the performance engineer.
