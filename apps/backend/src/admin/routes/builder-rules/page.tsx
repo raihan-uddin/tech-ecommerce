@@ -282,6 +282,11 @@ const BuilderRulesPage = () => {
   const preset = status.data?.installation_pricing ?? "bands";
   const base: BuilderSettings & { site_survey?: SiteSurvey } =
     draft ?? stored.data?.value ?? DEFAULT_BUILDER_SETTINGS;
+  // Until the shop's preset has loaded, a value that has no installation pricing of its own would
+  // be saved as "bands": wait for it.
+  const presetPending =
+    !status.isSuccess &&
+    (stored.data?.value === null || stored.data?.value?.installation?.pricing === undefined);
   const value = {
     ...base,
     installation: {
@@ -774,7 +779,12 @@ const BuilderRulesPage = () => {
           <Button
             size="small"
             type="button"
-            disabled={(!draft && stored.data?.value !== null) || !check.success || save.isPending}
+            disabled={
+              (!draft && stored.data?.value !== null) ||
+              !check.success ||
+              save.isPending ||
+              presetPending
+            }
             onClick={() => check.success && save.mutate(check.data)}
           >
             {t({ en: "Save changes", bn: "পরিবর্তন সেভ করুন" })}

@@ -27,6 +27,7 @@ import {
   STEPS,
   type BuilderState,
 } from "../../lib/builder/state.ts";
+import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { AddPackage } from "./AddPackage.tsx";
 import {
   AccessoriesStep,
@@ -192,12 +193,12 @@ export function BuilderShell({
         )}`
       : null;
   // The shop's site survey (admin: off | free | paid): no button at all when off.
-  const surveyLabel =
-    result?.survey.mode === "free"
-      ? t("surveyFree")
-      : result?.survey.mode === "paid" && result.survey.fee !== null
-        ? t("surveyPaid", { fee: formatPrice(result.survey.fee) })
-        : null;
+  const surveyText = surveyLabelKey(result);
+  const surveyLabel = surveyText
+    ? surveyText.fee !== null
+      ? t(surveyText.key, { fee: formatPrice(surveyText.fee) })
+      : t(surveyText.key)
+    : null;
   const textLink = cx(
     "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
     focus,

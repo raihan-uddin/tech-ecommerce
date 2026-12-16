@@ -8,7 +8,7 @@ import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
 import { InstallationCall } from "../../../components/builder/InstallationCall.tsx";
-import { READY_PACKAGES, surveyOffered } from "../../../lib/builder/packages.ts";
+import { READY_PACKAGES, surveyLabelKey, surveyOffered } from "../../../lib/builder/packages.ts";
 import { readyPackagesPriced } from "../../../lib/builder/server.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
@@ -72,13 +72,13 @@ export default async function PackageBuilderHub({ params }: Props) {
   // The factory / project card offers the shop's site survey: none when the shop has it off
   // (admin), or when no package could be priced to tell.
   const survey = surveyOffered(priced);
-  const surveyLabel = !survey
-    ? null
-    : survey.mode === "paid"
-      ? survey.fee !== null
-        ? t("surveyPaid", { fee: formatPrice(survey.fee) })
-        : t("surveyAsk") // installation priced over the phone: no fee shown
-      : t("surveyFree");
+  const surveyText = surveyLabelKey(priced.find((r) => r));
+  const surveyLabel =
+    survey && surveyText
+      ? surveyText.fee !== null
+        ? t(surveyText.key, { fee: formatPrice(surveyText.fee) })
+        : t(surveyText.key)
+      : null;
   const origin = siteUrl();
   const crumbs = [
     { name: tCommon("home"), path: "/" },
