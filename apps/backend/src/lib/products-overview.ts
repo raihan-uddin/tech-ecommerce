@@ -17,8 +17,10 @@ import { getStockState, type StockState } from "./stock-state";
  * - `possible_duplicates`: another product has the same model code or title (lib/product-checks);
  * - `low_stock` / `out_of_stock`: the stock state of lib/stock-state (the same as the shop).
  *
- * The whole catalogue is read and filtered in memory on each request: there is no index on
- * metadata, and the stock state is not a column. Fine for a catalogue of a few thousand products.
+ * The whole catalogue is read and filtered in memory: there is no index on metadata, and the stock
+ * state is not a column. The rows are kept between requests while a cheap fingerprint of the
+ * tables they come from is unchanged (`getOverviewRows`, issue 1076), so a request costs one
+ * small query plus the filtering.
  */
 export const OVERVIEW_TABS = [
   "all",
@@ -198,4 +200,88 @@ export async function loadOverview(
   return products
     .map((p) => overviewRow(p, stock[p.id], { check: checkOf.get(p.id), twins: twins.get(p.id) }))
     .sort((a, b) => a.title.localeCompare(b.title, "en", { sensitivity: "base" }));
+}
+
+/**
+ * A cheap fingerprint of everything an overview row is built from (issue 1076): per table, the
+ * live row count and the latest `updated_at` (a soft delete changes the count, any edit the
+ * date). Products (title, handle, status, photo, description, metadata), variants (SKUs, stock
+ * tracking), the variant ↔ inventory links, stock levels (stocked and reserved quantities), the
+ * open checks and the shop settings (the stock threshold). One round trip of a few milliseconds,
+ * read by the server process itself, so it is right whichever process (server or worker) made
+ * the change: no event has to reach this process. null when it cannot be read: no caching.
+ */
+const STAMP_TABLES = [
+  "product",
+  "product_variant",
+  "product_variant_inventory_item",
+  "inventory_level",
+  "product_check",
+  "shop_setting",
+] as const;
+
+export async function overviewStamp(container: MedusaContainer): Promise<string | null> {
+  try {
+    const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+    const parts = STAMP_TABLES.map(
+      (t) =>
+        `(select count(*) filter (where deleted_at is null) || ':' || coalesce(max(updated_at)::text, '') from ${t})`,
+    );
+    const { rows } = (await pg.raw(`select concat_ws('|', ${parts.join(", ")}) as stamp`)) as {
+      rows: { stamp: string }[];
+    };
+    return rows[0]?.stamp ?? null;
+  } catch {
+    return null;
+  }
+}
+
+type Snapshot = { stamp: string; rows: OverviewRow[] };
+
+/**
+ * The last overview rows per kind (with or without stock), in this process. On globalThis so a
+ * reload of this module (dev) keeps one cache.
+ */
+const cache = ((globalThis as { __tnOverview?: OverviewCache }).__tnOverview ??= {
+  snapshots: new Map(),
+  loading: new Map(),
+});
+type OverviewCache = {
+  snapshots: Map<boolean, Snapshot>;
+  /** By kind and fingerprint: a request never waits for a read of an older catalogue. */
+  loading: Map<string, Promise<OverviewRow[]>>;
+};
+
+/** Drops the cached rows (tests; a change the fingerprint cannot see). */
+export function forgetOverview(): void {
+  cache.snapshots.clear();
+  cache.loading.clear();
+}
+
+/**
+ * The overview rows, reusing the last ones while nothing they are built from has changed
+ * (`overviewStamp`). A changed catalogue is read again, once for concurrent requests. Without a
+ * fingerprint every request reads the catalogue, as before.
+ */
+export async function getOverviewRows(
+  container: MedusaContainer,
+  withStock: boolean,
+  load: (c: MedusaContainer, s: boolean) => Promise<OverviewRow[]> = loadOverview,
+): Promise<{ rows: OverviewRow[]; cached: boolean }> {
+  const stamp = await overviewStamp(container);
+  if (stamp === null) return { rows: await load(container, withStock), cached: false };
+  const hit = cache.snapshots.get(withStock);
+  if (hit?.stamp === stamp) return { rows: hit.rows, cached: true };
+  const key = `${withStock}|${stamp}`;
+  let pending = cache.loading.get(key);
+  if (!pending) {
+    pending = load(container, withStock)
+      .then((rows) => {
+        cache.snapshots.set(withStock, { stamp, rows });
+        return rows;
+      })
+      .finally(() => cache.loading.delete(key));
+    cache.loading.set(key, pending);
+  }
+  return { rows: await pending, cached: false };
 }
