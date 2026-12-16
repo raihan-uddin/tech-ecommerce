@@ -15,7 +15,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { products } from "./fixtures.ts";
 
-const msg = (en: string, bn = "") => ({ en, bn });
+// Every text has its Bangla, as the engine sends (package-builder-bangla.spec.ts checks /bn).
+const msg = (en: string, bn: string) => ({ en, bn });
 
 /**
  * Test hook: the shop's site survey (admin, off | free | paid). POST /__mock/builder-survey with
@@ -131,7 +132,7 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
     checks.push({
       id: "missing_part",
       level: "block",
-      message: msg("No camera in stock for this place."),
+      message: msg("No camera in stock for this place.", "এই জায়গার জন্য স্টকে কোনো ক্যামেরা নেই।"),
     });
   }
   const small = part(NVR_8);
@@ -195,12 +196,19 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       checks.push({
         id: "price_changed",
         level: "warn",
-        message: msg(`${l.title as string}: the price changed.`),
+        message: msg(
+          `${l.title as string}: the price changed.`,
+          `${l.title as string}: দাম বদলেছে।`,
+        ),
         price_change: { from: was, to: l.unit_price },
       });
     }
   }
-  checks.push({ id: "margin", level: "warn", message: msg("STAFF ONLY margin below minimum") });
+  checks.push({
+    id: "margin",
+    level: "warn",
+    message: msg("STAFF ONLY margin below minimum", "STAFF ONLY margin"),
+  });
   const items = lines.reduce((n, l) => n + (l.total as number), 0);
   const blocked = checks.some((c) => c.level === "block");
   return {
@@ -311,7 +319,7 @@ function options(step: string, answers: Answers, picks: Picks) {
       title: step === "disk" ? `${DISK_TB[i]} TB Surveillance Hard Disk` : p.title,
       path: p.path,
       thumbnail: null,
-      price: extra.onRequest ? 0 : p.price,
+      price: extra.onRequest ? null : p.price,
       stock: out ? "out" : "in",
       disabled: out || !!extra.disabled || !!extra.onRequest,
       ...(extra.onRequest
@@ -322,7 +330,7 @@ function options(step: string, answers: Answers, picks: Picks) {
             ? { disabled_reason: msg(...extra.reason) }
             : {}),
       attributes: extra.attrs,
-      price_difference: (extra.onRequest ? 0 : p.price) - (now?.unit_price ?? 0),
+      price_difference: extra.onRequest ? null : p.price - (now?.unit_price ?? 0),
     };
   };
   if (step === "recorder") {

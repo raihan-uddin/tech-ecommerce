@@ -733,6 +733,103 @@ describe("quote and price changes (owner, 15 Dec: no price hold)", () => {
   });
 });
 
+describe("installation priced by phone (owner, 16 Dec: setting, no amount)", () => {
+  const phone = (extra: Partial<BuilderSettings> = {}) =>
+    ctx({
+      settings: {
+        ...SETTINGS,
+        ...extra,
+        installation: { ...SETTINGS.installation, pricing: "phone" },
+      },
+    });
+  const bandsResult = (answers = home(4)) => evaluate({ answers }, CATALOGUE, ctx());
+  const phoneResult = (answers = home(4), c = phone()) => evaluate({ answers }, CATALOGUE, c);
+
+  it("by price bands is the default and still prices by band", () => {
+    expect(SETTINGS.installation.pricing).toBe("bands");
+    const r = bandsResult();
+    expect(r.installation.mode).toBe("band");
+    expect(r.installation.amount).toBe(installBand(r.totals.items, SETTINGS));
+    expect(r.totals.total).toBe(r.totals.items + r.installation.amount!);
+  });
+
+  it("by phone: no amount, no extras, the total is the parts only", () => {
+    const r = phoneResult();
+    expect(r.installation).toEqual({
+      mode: "phone",
+      amount: null,
+      extras: [],
+      quoted_separately: [],
+    });
+    expect(r.totals.installation).toBeNull();
+    expect(r.totals.total).toBe(r.totals.items);
+    expect(r.totals.items).toBe(r.lines.reduce((n, l) => n + l.total, 0));
+    // The same parts as by bands: only the installation line differs.
+    expect(r.lines.map((l) => l.variant_id)).toEqual(bandsResult().lines.map((l) => l.variant_id));
+    expect(r.checks.some((c) => c.id === "installation")).toBe(false);
+  });
+
+  it("by phone: height, outside Dhaka and a big package are all confirmed on the call", () => {
+    const pricey = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21" ? { ...p, price: 40000 } : p,
+    );
+    const r = evaluate(
+      {
+        answers: home(4, 0, {
+          installation: { choice: "install", outside_dhaka: true, cameras_above_15ft: 2 },
+        }),
+      },
+      pricey,
+      phone({ site_survey: { mode: "free" } }),
+    );
+    expect(r.installation).toMatchObject({ mode: "phone", amount: null, extras: [] });
+    expect(r.installation.quoted_separately).toEqual([]);
+    expect(r.checks.some((c) => c.id === "outside_dhaka")).toBe(false);
+    expect(r.totals.total).toBe(r.totals.items);
+    // No band survey quote above the top band: nothing to offer a survey for.
+    expect(r.actions).toEqual([]);
+  });
+
+  it("by phone: self-install and a shop that does not install are as before", () => {
+    const self = phoneResult(home(2, 0, { installation: { choice: "self" } }));
+    expect(self.installation.mode).toBe("self");
+    const off = phoneResult(home(2), { ...phone(), installs: false });
+    expect(off.installation.mode).toBe("off");
+  });
+
+  it("by phone: no survey fee is ever shown, free stays free, off stays off", () => {
+    const paid = phone({ site_survey: { mode: "paid", fee: 1500 } });
+    expect(phoneResult(home(4), paid).survey).toEqual({ mode: "paid", fee: null });
+    expect(phoneResult(home(4), phone({ site_survey: { mode: "free" } })).survey).toEqual({
+      mode: "free",
+      fee: null,
+    });
+    expect(phoneResult().survey).toEqual({ mode: "off", fee: null });
+    // By bands the fee is still shown.
+    const bands = ctx({ settings: { ...SETTINGS, site_survey: { mode: "paid", fee: 1500 } } });
+    expect(evaluate({ answers: home(4) }, CATALOGUE, bands).survey).toEqual({
+      mode: "paid",
+      fee: 1500,
+    });
+  });
+
+  it("by phone: Quick quote has no installation amount either", () => {
+    const r = quickQuote({ place: "home", cameras: 4, mount: "indoor" }, CATALOGUE, phone());
+    expect(r.installation.mode).toBe("phone");
+    expect(r.totals.total).toBe(r.totals.items);
+  });
+
+  it("no builder text in an answer promises a response time (EN or বাংলা)", () => {
+    const r = phoneResult(home(4, 0, { installation: { choice: "install", outside_dhaka: true } }));
+    const texts = [
+      ...r.checks.flatMap((c) => [c.message.en, c.message.bn]),
+      r.quote.note.en,
+      r.quote.note.bn,
+    ].join(" ");
+    expect(texts).not.toMatch(/\b(hours?|minutes?|days? to|within|ঘণ্টা|মিনিটের মধ্যে|২৪)\b/i);
+  });
+});
+
 describe("site survey setting (owner, 15 Dec: off | free | paid)", () => {
   const pricey = CATALOGUE.map((p) =>
     p.variant_id === "var_hac-t1a21" ? { ...p, price: 40000 } : p,
@@ -1144,5 +1241,25 @@ describe("ready-made packages: live prices and stock (#563)", () => {
     expect(
       r.lines.filter((l) => l.role === "camera").every((l) => l.variant_id !== "var_hac-t1a21"),
     ).toBe(true);
+  });
+});
+
+describe("options: price on request", () => {
+  it("a product without a price has price null and no price difference, and is disabled", () => {
+    const onRequest = [
+      ...CATALOGUE,
+      part("xvr-cfp", "Dahua DH-XVR5216 16-Channel XVR", null, {
+        signal: "hd_analog",
+        channels: 16,
+        hdd_bays: 2,
+        max_hdd_tb: 16,
+      }),
+    ];
+    const r = options("recorder", { answers: home(4) }, onRequest, ctx());
+    const o = r.options.find((x) => x.variant_id === "var_xvr-cfp")!;
+    expect(o).toMatchObject({ price: null, price_difference: null, disabled: true });
+    expect(o.disabled_reason!.en).toBe("Price on request");
+    // Priced options keep a number and come first among the disabled.
+    expect(r.options.every((x) => x.price !== null || x.disabled)).toBe(true);
   });
 });

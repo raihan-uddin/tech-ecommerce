@@ -272,11 +272,28 @@ const BuilderRulesPage = () => {
   });
   const status = useQuery({
     queryKey: ["builder-status"],
-    queryFn: () => apiGet<{ customer_builder: boolean }>("/admin/builder/status"),
+    queryFn: () =>
+      apiGet<{ customer_builder: boolean; installation_pricing: "bands" | "phone" }>(
+        "/admin/builder/status",
+      ),
     enabled: canView,
   });
-  const value: BuilderSettings & { site_survey?: SiteSurvey } =
+  // A saved value from before "Installation pricing" has none: the shop's preset applies.
+  const preset = status.data?.installation_pricing ?? "bands";
+  const base: BuilderSettings & { site_survey?: SiteSurvey } =
     draft ?? stored.data?.value ?? DEFAULT_BUILDER_SETTINGS;
+  // Until the shop's preset has loaded, a value that has no installation pricing of its own would
+  // be saved as "bands": wait for it.
+  const presetPending =
+    !status.isSuccess &&
+    (stored.data?.value === null || stored.data?.value?.installation?.pricing === undefined);
+  const value = {
+    ...base,
+    installation: {
+      ...base.installation,
+      pricing: stored.data?.value || draft ? (base.installation.pricing ?? preset) : preset,
+    },
+  };
   const savedIds = Object.values(value.accessories).filter((v): v is string => !!v);
   const saved = useQuery({
     queryKey: ["builder-variants", "ids", savedIds.join(",")],
@@ -315,6 +332,8 @@ const BuilderRulesPage = () => {
   const first = check.success ? null : check.error.issues[0];
   const resolutions = sortedResolutions(value.bitrate_mbps);
   const survey: SiteSurvey = value.site_survey ?? { mode: "off" };
+  const pricing = value.installation.pricing;
+  const byPhone = pricing === "phone";
   const bands = value.installation.bands;
   const setBands = (next: typeof bands) =>
     set({ installation: { ...value.installation, bands: next } });
@@ -586,24 +605,51 @@ const BuilderRulesPage = () => {
           bn: "উদাহরণ মান — চালুর আগে আপনার আসল দাম বসান। যন্ত্রাংশের মূল্য অনুযায়ী দাম ঠিক হয়; শেষ ধাপের ওপরে গ্রাহক সাইট সার্ভে কোট পান।",
         }}
       >
-        <div className="flex flex-col gap-y-2">
+        <RadioGroup
+          aria-label={t({ en: "Installation pricing", bn: "ইনস্টলেশনের দাম ঠিক করার নিয়ম" })}
+          value={pricing}
+          disabled={!canEdit}
+          onValueChange={(v) =>
+            set({ installation: { ...value.installation, pricing: v as "bands" | "phone" } })
+          }
+          className="flex flex-col gap-y-2"
+        >
+          {(
+            [
+              ["bands", { en: "By price bands", bn: "মূল্যের ধাপ অনুযায়ী" }],
+              ["phone", { en: "Confirmed by phone", bn: "ফোনে নিশ্চিত করা হবে" }],
+            ] as const
+          ).map(([mode, l]) => (
+            <div key={mode} className="flex items-center gap-x-2">
+              <RadioGroup.Item value={mode} id={`install-pricing-${mode}`} />
+              <Label htmlFor={`install-pricing-${mode}`} size="small">
+                {t(l)}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+        <Help
+          en="By price bands: the builder shows the installation price from the bands below. Confirmed by phone: the builder shows no installation price and the total is the parts only; you confirm the price on the call. The bands below are kept, not used."
+          bn="মূল্যের ধাপ অনুযায়ী: নিচের ধাপ থেকে বিল্ডার ইনস্টলেশনের দাম দেখায়। ফোনে নিশ্চিত: বিল্ডার ইনস্টলেশনের দাম দেখায় না, মোট দাম শুধু যন্ত্রাংশের; দাম ফোনে ঠিক করবেন। নিচের ধাপগুলো থাকে, ব্যবহার হয় না।"
+        />
+        <div className="flex flex-col gap-y-2" aria-disabled={byPhone}>
           {bands.map((b, i) => (
             <div key={i} className="flex flex-wrap items-end gap-3">
               <NumberField
                 id={`band-up-${i}`}
                 label={{ en: `Parts up to (৳)`, bn: `যন্ত্রাংশ সর্বোচ্চ (৳)` }}
                 value={b.up_to}
-                disabled={!canEdit}
+                disabled={!canEdit || byPhone}
                 onChange={(n) => setBands(bands.map((x, j) => (j === i ? { ...x, up_to: n } : x)))}
               />
               <NumberField
                 id={`band-price-${i}`}
                 label={{ en: "Installation price (৳)", bn: "ইনস্টলেশনের দাম (৳)" }}
                 value={b.price}
-                disabled={!canEdit}
+                disabled={!canEdit || byPhone}
                 onChange={(n) => setBands(bands.map((x, j) => (j === i ? { ...x, price: n } : x)))}
               />
-              {canEdit && bands.length > 1 && (
+              {canEdit && !byPhone && bands.length > 1 && (
                 <Button
                   size="small"
                   variant="transparent"
@@ -615,7 +661,7 @@ const BuilderRulesPage = () => {
               )}
             </div>
           ))}
-          {canEdit && bands.length < MAX_BANDS && (
+          {canEdit && !byPhone && bands.length < MAX_BANDS && (
             <div>
               <Button
                 size="small"
@@ -645,7 +691,7 @@ const BuilderRulesPage = () => {
             bn: "গ্রাহক ১৫ ফুটের ওপরে লাগানোর কথা বললে প্রতি ক্যামেরায় যোগ হয়। ০ = বাড়তি নেই।",
           }}
           value={value.installation.above_15ft_per_camera}
-          disabled={!canEdit}
+          disabled={!canEdit || byPhone}
           onChange={(n) =>
             set({ installation: { ...value.installation, above_15ft_per_camera: n } })
           }
@@ -692,6 +738,12 @@ const BuilderRulesPage = () => {
             </div>
           ))}
         </RadioGroup>
+        {byPhone && survey.mode === "paid" && (
+          <Help
+            en="Installation is confirmed by phone, so the survey fee is not shown to customers: the survey button just asks for a survey."
+            bn="ইনস্টলেশনের দাম ফোনে নিশ্চিত হয়, তাই গ্রাহককে সার্ভে ফি দেখানো হয় না: সার্ভের বাটন শুধু সার্ভের অনুরোধ নেয়।"
+          />
+        )}
         {survey.mode === "paid" && (
           <NumberField
             id="survey-fee"
@@ -727,7 +779,12 @@ const BuilderRulesPage = () => {
           <Button
             size="small"
             type="button"
-            disabled={(!draft && stored.data?.value !== null) || !check.success || save.isPending}
+            disabled={
+              (!draft && stored.data?.value !== null) ||
+              !check.success ||
+              save.isPending ||
+              presetPending
+            }
             onClick={() => check.success && save.mutate(check.data)}
           >
             {t({ en: "Save changes", bn: "পরিবর্তন সেভ করুন" })}
