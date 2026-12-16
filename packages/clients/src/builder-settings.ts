@@ -75,6 +75,8 @@ export const builderSettingsSchema = z.strictObject({
   /** Off when a saved value has none (older than this field). */
   site_survey: siteSurveySchema.default({ mode: "off" }),
   installation: z.strictObject({
+    /** By price bands (the default) or confirmed by the shop over the phone. */
+    pricing: z.enum(["bands", "phone"]).default("bands"),
     /** Ascending by `up_to`; above the last one the package is quoted after a site survey. */
     bands: z
       .array(installBand)

@@ -832,6 +832,31 @@ medusaIntegrationTestRunner({
         const paid = { ...withVariant, site_survey: { mode: "paid", fee: 1500 } };
         expect((await postSetting("builder", paid, developer.headers)).status).toBe(200);
         expect(await settings.getSetting("builder")).toEqual(paid);
+
+        // Installation pricing (issue 1328): by bands or by phone; anything else is refused, and
+        // the bands are kept while it is by phone. Audited like the rest.
+        const byPhone = {
+          ...paid,
+          installation: { ...paid.installation, pricing: "phone" },
+        };
+        expect(
+          (
+            await postSetting(
+              "builder",
+              { ...paid, installation: { ...paid.installation, pricing: "survey" } },
+              developer.headers,
+            )
+          ).status,
+        ).toBe(400);
+        expect((await postSetting("builder", byPhone, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("builder")).toEqual(byPhone);
+        expect(
+          (
+            await container
+              .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+              .listAuditEntries({ action: "settings.builder.update" })
+          ).length,
+        ).toBeGreaterThanOrEqual(3);
         const [entry] = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.builder.update" });
@@ -855,6 +880,8 @@ medusaIntegrationTestRunner({
         );
         expect((await api.get("/admin/builder/status", opts(manager.headers))).data).toEqual({
           customer_builder: expect.any(Boolean),
+          // The client's preset (client.json `builder`): by price bands or confirmed by phone.
+          installation_pricing: expect.stringMatching(/^(bands|phone)$/),
         });
         expect((await api.get("/admin/builder/status", opts(writer.headers))).status).toBe(403);
 
