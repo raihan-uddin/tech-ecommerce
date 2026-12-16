@@ -755,16 +755,18 @@ test.describe("on", () => {
   }) => {
     await page.goto("/package-builder/quick-quote");
     const summary = page.getByTestId("package-summary");
-    const total = summary.getByTestId("package-total");
+    const total = summary.getByTestId("package-items");
     const status = page.getByTestId("budget-status");
     const taka = (t: string) => Number(t.replace(/[^0-9]/g, ""));
 
-    // Four cameras and a recorder cost more than 20,000: the page says why it still shows them.
+    // The parts only (installation is priced by phone): four cameras and a recorder cost more than
+    // 20,000, and the page says why it still shows them.
     await page.getByRole("button", { name: /20,000/ }).click();
     await expect(status).toBeVisible();
     expect(taka(await total.innerText())).toBeGreaterThan(20_000);
-    await expect(status).toContainText("Above your budget");
-    await expect(status).toContainText("lowest-priced complete package");
+    await expect(status).toContainText("Parts above your budget");
+    await expect(status).toContainText("installation is not counted");
+    await expect(status).toContainText("lowest-priced complete set");
 
     // Fewer spots and the customer's own recorder bring it under: now it is inside the budget.
     for (const spot of [/Main gate/, /Front door/, /Parking/])
@@ -774,8 +776,7 @@ test.describe("on", () => {
     await expect(async () => {
       expect(taka(await total.innerText())).toBeLessThanOrEqual(20_000);
     }).toPass();
-    await expect(status).toContainText("Within your budget");
-    await expect(status).toContainText("all parts in stock");
+    await expect(status).toContainText("Parts within your budget");
     // No limit: no verdict at all.
     await page.getByRole("button", { name: "No limit" }).click();
     await expect(status).toHaveCount(0);

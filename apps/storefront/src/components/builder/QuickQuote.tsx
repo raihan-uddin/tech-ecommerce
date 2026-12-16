@@ -123,7 +123,7 @@ export function QuickQuote({
     picks: {},
     step: 2,
   })}`;
-  const status = result ? budgetStatus(result.totals.total, budget) : "none";
+  const status = result ? budgetStatus(result.totals.items, budget) : "none";
   const card =
     "flex flex-col gap-4 rounded-card border border-line-default bg-surface-card p-5 md:p-6";
   const chip = (on: boolean) =>
