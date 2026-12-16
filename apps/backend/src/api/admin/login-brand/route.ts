@@ -6,18 +6,25 @@ import { loadClient } from "../../../lib/client";
 // what the shop itself shows on every page: the display name and the logo's public URL.
 export const AUTHENTICATE = false;
 
-/** The storefront's logo file for a theme's logo variant (client.json `theme.logo`: A–D). */
-export function logoUrl(storefront: string | undefined, variant: unknown): string | null {
+/**
+ * The storefront's logo file for a theme's logo variant (client.json `theme.logo`: A–D). `dark`
+ * gives the version drawn for dark backgrounds (`logo-<v>-dark.svg`, shipped next to each logo).
+ */
+export function logoUrl(
+  storefront: string | undefined,
+  variant: unknown,
+  dark = false,
+): string | null {
   if (!storefront) return null;
   const v = typeof variant === "string" && /^[A-Da-d]$/.test(variant) ? variant.toLowerCase() : "a";
   try {
-    return new URL(`/brand/logo-${v}.svg`, storefront).toString();
+    return new URL(`/brand/logo-${v}${dark ? "-dark" : ""}.svg`, storefront).toString();
   } catch {
     return null;
   }
 }
 
-/** GET /admin/login-brand (no sign-in): `{ name, logo_url }`. */
+/** GET /admin/login-brand (no sign-in): `{ name, logo_url, logo_dark_url }`. */
 export async function GET(_req: MedusaRequest, res: MedusaResponse) {
   const client = (await loadClient()) as unknown as {
     displayName?: string;
@@ -27,5 +34,6 @@ export async function GET(_req: MedusaRequest, res: MedusaResponse) {
   res.json({
     name: client.displayName ?? null,
     logo_url: logoUrl(process.env.STOREFRONT_URL, client.theme?.logo),
+    logo_dark_url: logoUrl(process.env.STOREFRONT_URL, client.theme?.logo, true),
   });
 }
