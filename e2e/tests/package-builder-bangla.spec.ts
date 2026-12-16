@@ -4,8 +4,8 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 // CCTV Package Builder in বাংলা (issue 598; Bangla frames 258:32859 … 258:33722, phone 250:16528).
 // Every /bn builder page and state shows no English UI text: only product names (model names,
 // marked lang="en") and the technical terms the Bangla copy keeps (IP, PoE, XVR …). Bangla and ৳
-// render in Hind Siliguri. Runs with the package builder switched on, in project
-// "package-builder" (the switch changes the whole shop).
+// render in Hind Siliguri. Runs with the package builder switched on, in its own project
+// "package-builder-bangla" after "package-builder" (the switch changes the whole shop).
 
 const SECRET = process.env.REVALIDATE_SECRET;
 test.skip(
