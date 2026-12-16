@@ -1150,7 +1150,12 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts",
       methods: ["POST"],
-      middlewares: [PUBLIC_LIMITS.cartCreate, cartMetadataAllowlist, dropPromoCodes],
+      middlewares: [
+        PUBLIC_LIMITS.cartCreate,
+        cartMetadataAllowlist,
+        dropPromoCodes,
+        stripPackageMetadata,
+      ],
     },
     {
       matcher: "/store/products/:id/quantity-prices",
@@ -1188,6 +1193,13 @@ export default defineMiddlewares({
         validateAndTransformBody(AddPackageBody),
       ],
     },
+    // Removing a package is NOT behind `builderOn` on purpose: once the builder is switched off,
+    // carts must still be able to drop a package they hold. It is rate-limited like the builder.
+    {
+      matcher: "/store/carts/:id/packages/:package_id",
+      methods: ["DELETE"],
+      middlewares: [builderBurst],
+    },
     {
       matcher: "/store/carts/:id/line-items",
       methods: ["POST"],
@@ -1196,7 +1208,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/:id/line-items/:line_id",
       methods: ["POST", "DELETE"],
-      middlewares: [packageLineGuard],
+      middlewares: [packageLineGuard, stripPackageMetadata],
     },
     {
       matcher: "/store/carts/:id/coupon",

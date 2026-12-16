@@ -47,7 +47,9 @@ const card =
 
 function saveLocal(state: BuilderState) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, encodeState(state));
+    // Never the cart package being edited: a later visit builds a new package, not a replacement.
+    const own = { answers: state.answers, picks: state.picks, step: state.step };
+    window.localStorage.setItem(STORAGE_KEY, encodeState(own));
   } catch {
     // Private mode or a full store: the URL still holds the answers.
   }
@@ -221,7 +223,10 @@ export function BuilderShell({
         incompleteActions={incomplete}
       >
         <AddPackage
-          source={{ kind: "full", state: { answers: state.answers, picks: state.picks } }}
+          source={{
+            kind: "full",
+            state: { answers: state.answers, picks: state.picks, replace: state.replace },
+          }}
           disabled={busy || result.status !== "ok"}
         />
         {result.status === "blocked" ? (
@@ -438,7 +443,11 @@ export function BuilderShell({
                       <AddPackage
                         source={{
                           kind: "full",
-                          state: { answers: state.answers, picks: state.picks },
+                          state: {
+                            answers: state.answers,
+                            picks: state.picks,
+                            replace: state.replace,
+                          },
                         }}
                         disabled={busy || result.status !== "ok"}
                         label={t("addAll")}

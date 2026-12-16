@@ -23,32 +23,33 @@ export type CartPackageMeta = {
   id: string;
   /** What the line is in the package (a `LineRole`). */
   role: string;
-  /** The group header, e.g. "CCTV package · Home · 4 cameras". */
+  /** The group header, made by the server (`packageLabel`), e.g. "CCTV package · Home / flat · 4 cameras". */
   label: { en: string; bn: string };
-  /** The builder state to open with "Edit in builder" (the storefront's encoded `?p=`). */
+  /** The builder state to open with "Edit in builder" (`editState`: the storefront's `?p=`). */
   edit: string;
   /** How the package's installation is priced (`BuildResult.installation.mode`); never a line. */
   install: string;
 };
 
+/** The id the package route makes (`pkg_` + 16 hex); the storefront reads the same pattern. */
+export const PACKAGE_ID = /^pkg_[a-f0-9]{8,32}$/;
+
 export const packageOf = (
   line: { metadata?: Record<string, unknown> | null } | null | undefined,
 ) => {
   const p = line?.metadata?.package as Partial<CartPackageMeta> | undefined;
-  return p && typeof p === "object" && typeof p.id === "string" ? (p as CartPackageMeta) : null;
+  return p && typeof p === "object" && typeof p.id === "string" && PACKAGE_ID.test(p.id)
+    ? (p as CartPackageMeta)
+    : null;
 };
 
-const text = z.string().trim().min(1).max(120);
 export const AddPackageBody = z.strictObject({
   source: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("quick"), request: QuickQuoteBody }),
     z.strictObject({ kind: z.literal("evaluate"), request: EvaluateBody }),
   ]),
-  label: z.strictObject({ en: text, bn: text }),
-  edit: z
-    .string()
-    .max(2000)
-    .regex(/^[A-Za-z0-9_\-.~%]*$/, "an encoded builder state"),
+  /** "Edit in builder" then Add: the package this one replaces, removed in the same request. */
+  replace: z.string().regex(PACKAGE_ID).optional(),
 });
 export type AddPackageBody = z.infer<typeof AddPackageBody>;
 
@@ -58,7 +59,62 @@ export class PackageNotReady extends Error {
   }
 }
 
-/** Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws. */
+// The group's name, made here from the engine's answers (never shopper text, security review):
+// the storefront's `builder.place_*` words and the cart label of #594.
+const PLACE: Record<string, { en: string; bn: string }> = {
+  home: { en: "Home / flat", bn: "বাসা / ফ্ল্যাট" },
+  shop: { en: "Shop", bn: "দোকান" },
+  office: { en: "Office", bn: "অফিস" },
+  factory: { en: "Factory / building", bn: "কারখানা / ভবন" },
+  warehouse: { en: "Warehouse", bn: "গুদাম" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+
+/** "CCTV package · Home / flat · 4 cameras" / "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা". */
+export function packageLabel(answers: {
+  place: string;
+  cameras: { indoor: number; outdoor: number };
+}) {
+  const n = answers.cameras.indoor + answers.cameras.outdoor;
+  const place = PLACE[answers.place] ?? PLACE.other!;
+  return {
+    en: `CCTV package · ${place.en} · ${n} ${n === 1 ? "camera" : "cameras"}`,
+    bn: `সিসিটিভি প্যাকেজ · ${place.bn} · ${n}টি ক্যামেরা`,
+  };
+}
+
+/** The parts the engine priced, as picks: reopening them in the builder gives the same package. */
+function picksOf(result: BuildResult) {
+  const one = (role: string) => {
+    const l = result.lines.find((x) => x.role === role);
+    return l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
+  };
+  const cameras = result.lines
+    .filter((l) => l.role === "camera")
+    .map((l) => ({ variant_id: l.variant_id, quantity: l.quantity }));
+  return {
+    ...(cameras.length ? { cameras } : {}),
+    ...(one("recorder") ? { recorder: one("recorder") } : {}),
+    ...(one("disk") ? { disk: one("disk") } : {}),
+    ...(one("poe_switch") ? { poe_switch: one("poe_switch") } : {}),
+  };
+}
+
+/**
+ * "Edit in builder": the storefront's `?p=` value (URL-safe base64 of the state JSON, no padding;
+ * apps/storefront/src/lib/builder/state.ts), on Review, with `replace` = this package, so adding
+ * the edited package replaces it instead of adding a second one.
+ */
+export function editState(answers: unknown, result: BuildResult, packageId: string) {
+  const state = { answers, picks: picksOf(result), step: 7, replace: packageId };
+  return Buffer.from(JSON.stringify(state)).toString("base64url");
+}
+
+/**
+ * Prices the package and adds it to the cart; returns its id. Not ready (status ≠ ok): throws.
+ * With `replace`, that package's lines (in this cart) are removed once the new one is in: on a
+ * failure in between the cart has both, never neither.
+ */
 export async function addPackage(
   container: MedusaContainer,
   cartId: string,
@@ -72,19 +128,24 @@ export async function addPackage(
   if (result.status !== "ok") throw new PackageNotReady(result);
 
   const id = `pkg_${randomBytes(8).toString("hex")}`;
-  const meta = (role: string): { package: CartPackageMeta } => ({
-    package: { id, role, label: body.label, edit: body.edit, install: result.installation.mode },
-  });
+  const answers = body.source.kind === "evaluate" ? body.source.request.answers : result.answers;
+  const pkg: Omit<CartPackageMeta, "role"> = {
+    id,
+    label: packageLabel(result.answers),
+    edit: editState(answers, result, id),
+    install: result.installation.mode,
+  };
   await addToCartWorkflow(container).run({
     input: {
       cart_id: cartId,
       items: result.lines.map((l) => ({
         variant_id: l.variant_id,
         quantity: l.quantity,
-        metadata: meta(l.role),
+        metadata: { package: { ...pkg, role: l.role } },
       })),
     },
   });
+  if (body.replace) await removePackage(container, cartId, body.replace);
   return { package_id: id, result };
 }
 
@@ -123,17 +184,26 @@ export async function packageLineGuard(
   next();
 }
 
-/** POST /store/carts/:id/line-items: a shopper cannot make a line look like a package's. */
+/**
+ * Only the package route may tag a line (#594, security review): `metadata.package` is removed
+ * from every line a shopper sends, on cart create (`items[i].metadata`), line add and line update,
+ * in both `req.body` and `req.validatedBody` (whichever runs first, core validation or this).
+ */
 export function stripPackageMetadata(
   req: MedusaRequest,
   _res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
-    const meta = (body as { metadata?: unknown } | undefined)?.metadata;
+  const strip = (meta: unknown) => {
     if (meta && typeof meta === "object" && !Array.isArray(meta)) {
       delete (meta as Record<string, unknown>).package;
     }
+  };
+  for (const body of [req.body, (req as { validatedBody?: unknown }).validatedBody]) {
+    const b = body as { metadata?: unknown; items?: unknown } | undefined;
+    strip(b?.metadata);
+    if (Array.isArray(b?.items))
+      for (const item of b.items) strip((item as { metadata?: unknown })?.metadata);
   }
   next();
 }

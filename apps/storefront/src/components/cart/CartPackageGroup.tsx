@@ -82,7 +82,9 @@ export async function CartPackageGroup({
                     data-testid="line-stock"
                     className="text-caption font-semibold text-status-danger-text"
                   >
-                    {issue.kind === "out" ? t("lineOut") : t("lineShort", { count: issue.left })}
+                    {issue.kind === "out"
+                      ? t("packagePartOut")
+                      : t("packagePartShort", { count: issue.left })}
                   </span>
                 ) : null}
               </div>

@@ -1,11 +1,6 @@
 import type { BuildResult } from "@technova/clients/builder";
 import { describe, expect, it } from "vitest";
-import {
-  editState,
-  groupCartLines,
-  packageMeta,
-  picksOf,
-} from "../src/lib/builder/cart-package.ts";
+import { groupCartLines, packageMeta, picksOf } from "../src/lib/builder/cart-package.ts";
 import { decodeState } from "../src/lib/builder/state.ts";
 import { toCartView, type CartLineView } from "../src/lib/cart-view.ts";
 
@@ -132,11 +127,12 @@ describe("picks and Edit in builder", () => {
     });
   });
 
-  it("Edit opens the builder on Review with the package's answers and parts", () => {
+  it("an Edit link's state carries the package it replaces; anything else is dropped", () => {
     const answers = { place: "home" as const, cameras: { indoor: 4, outdoor: 0 } };
-    const state = decodeState(editState(answers, picksOf(result)));
-    expect(state.step).toBe(7);
-    expect(state.answers).toMatchObject(answers);
-    expect(state.picks.recorder).toEqual({ variant_id: "var_xvr", quantity: 1 });
+    const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+    expect(decodeState(enc({ answers, picks: {}, step: 7, replace: PKG })).replace).toBe(PKG);
+    expect(
+      decodeState(enc({ answers, picks: {}, step: 7, replace: "x<y" })).replace,
+    ).toBeUndefined();
   });
 });

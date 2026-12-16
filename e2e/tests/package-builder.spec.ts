@@ -167,6 +167,77 @@ test.describe("on", () => {
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
 
+  test("cart: Edit in builder then Add replaces the package, never a second one (#594)", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goto("/cart");
+    await expect(page.getByTestId("cart-package")).toHaveCount(1);
+    await page.getByTestId("cart-package").getByRole("link", { name: "Edit in builder" }).click();
+    await expect(page).toHaveURL(/\/package-builder\/cctv\?p=/);
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side).toHaveAttribute("data-status", "ok");
+    // Add the edited package (opened from the cart): it replaces the one in the cart.
+    await side.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goto("/cart");
+    await expect(page.getByTestId("cart-package")).toHaveCount(1);
+    await page
+      .getByTestId("cart-package")
+      .getByRole("button", { name: /Remove the whole package/ })
+      .click();
+    await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
+  test("cart: a package part that sells out blocks checkout, and the fix is the builder (#594)", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")!.value;
+    const cart = (await (await page.request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+      cart: { items: { product_id: string; metadata?: { package?: { role: string } } }[] };
+    };
+    const recorder = cart.cart.items.find((i) => i.metadata?.package?.role === "recorder")!;
+    const stock = (query = "") =>
+      page.request.post(`${MOCK}/__mock/stock?product=${recorder.product_id}${query}`);
+    try {
+      await stock("&state=out");
+      await page.goto("/cart");
+      const group = page.getByTestId("cart-package");
+      await expect(group.getByTestId("line-stock")).toHaveText("Out of stock now.");
+      await expect(group.getByRole("alert")).toContainText("Edit the package in the builder");
+      await expect(group.getByRole("link", { name: "Edit in builder" })).toHaveAttribute(
+        "href",
+        /\/package-builder\/cctv\?p=/,
+      );
+      await expect(page.locator("a[aria-disabled=true]", { hasText: "Checkout" })).not.toHaveCount(
+        0,
+      );
+      // Its parts still cannot be removed one by one.
+      await expect(
+        group.getByRole("button", { name: /^Remove (?!the whole package)/ }),
+      ).toHaveCount(0);
+    } finally {
+      await stock();
+      await page.goto("/cart");
+      await page
+        .getByTestId("cart-package")
+        .getByRole("button", { name: /Remove the whole package/ })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Your cart is empty", level: 1 }),
+      ).toBeVisible();
+    }
+  });
+
   test("builder: a blocking check, its one-tap fix, swaps and the estimate", async ({ page }) => {
     const small = {
       answers: { place: "office", cameras: { indoor: 6, outdoor: 4 } },

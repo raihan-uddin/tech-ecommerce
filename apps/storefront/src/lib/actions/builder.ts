@@ -12,8 +12,7 @@ import type {
 import { evaluate, options, quickPackage } from "../builder/server.ts";
 import { readyPackage } from "../builder/packages.ts";
 import { MAX_CAMERAS, parseState } from "../builder/state.ts";
-import { getTranslations } from "next-intl/server";
-import { editState, picksOf } from "../builder/cart-package.ts";
+import { picksOf } from "../builder/cart-package.ts";
 import { addBuilderPackage, type PackageState } from "./cart.ts";
 
 // CCTV Package Builder actions (issues 578, 582). The browser sends answers and picks only; the
@@ -151,27 +150,11 @@ export async function addPackageToCart(
     : preset
       ? { place: preset.answers.place, cameras: preset.answers.cameras }
       : parseState(source?.kind === "full" ? source.state : null).answers;
-  const picks = picksOf(got.result);
+  // "Edit in builder" then Add: the cart package being edited is replaced (issue 594).
+  const replace = source?.kind === "full" ? parseState(source.state).replace : undefined;
   return addBuilderPackage({
     answers,
-    picks,
-    label: await packageLabel(answers),
-    edit: editState(answers, picks),
+    picks: picksOf(got.result),
+    ...(replace ? { replace } : {}),
   });
-}
-
-/** The cart group's header in both languages: "CCTV package · Home · 4 cameras". */
-async function packageLabel(answers: CctvAnswers) {
-  const n = answers.cameras.indoor + answers.cameras.outdoor;
-  const [en, bn] = await Promise.all(
-    (["en", "bn"] as const).map(async (locale) => {
-      const t = await getTranslations({ locale, namespace: "builder" });
-      return t("cartLabel", {
-        place: t(`place_${answers.place}`),
-        count: n,
-        n: String(n),
-      });
-    }),
-  );
-  return { en: en!, bn: bn! };
 }

@@ -1,11 +1,10 @@
-import type { BuildResult, CctvAnswers, Picks } from "@technova/clients/builder";
+import type { BuildResult, Picks } from "@technova/clients/builder";
 import type { CartLineView } from "../cart-view.ts";
-import { encodeState, STEPS } from "./state.ts";
 
 // A builder package in the cart (issues 594, 203; Figma P-09 243:13734). The backend adds the
 // package's lines with `metadata.package` (apps/backend/src/lib/builder/cart-package.ts); here the
-// cart lines are grouped back into packages for the cart page, and the "Edit in builder" state
-// is made. Pure: no Medusa calls.
+// cart lines are grouped back into packages for the cart page. The backend names the package and
+// makes its "Edit in builder" state. Pure: no Medusa calls.
 
 export interface CartPackageMeta {
   id: string;
@@ -110,7 +109,3 @@ export function picksOf(result: BuildResult): Picks {
     ...(poe ? { poe_switch: poe } : {}),
   };
 }
-
-/** "Edit in builder": the builder's state for this package, opened on the Review step. */
-export const editState = (answers: CctvAnswers, picks: Picks) =>
-  encodeState({ answers, picks, step: STEPS.length });

@@ -751,7 +751,9 @@
     "packageStockIssue": "A part of this package can no longer be ordered as it is. Edit the package in the builder: it swaps the part and shows why.",
     "packageTotal": "Package total",
     "packageQty": "× {n}",
-    "packagePart": "Part of a package: change or remove it in the cart"
+    "packagePart": "Part of a package: change or remove it in the cart",
+    "packagePartOut": "Out of stock now.",
+    "packagePartShort": "Only {count} left."
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -1637,7 +1639,6 @@
     "surveyFree": "Ask for a free site survey",
     "surveyPaid": "Ask for a site survey ({fee})",
     "installationQuoted": "Installation: priced separately for a project this size",
-    "installNoteQuoted": "Package prices are today's shop prices. Installation is priced by package value; big projects are priced separately.",
-    "cartLabel": "CCTV package · {place} · {count, plural, one {{n} camera} other {{n} cameras}}"
+    "installNoteQuoted": "Package prices are today's shop prices. Installation is priced by package value; big projects are priced separately."
   }
 }

@@ -253,14 +253,15 @@ export type PackageState = BundleState & {
 export interface PackageInput {
   answers: CctvAnswers;
   picks: Picks;
-  label: { en: string; bn: string };
-  edit: string;
+  /** The cart package this one replaces ("Edit in builder"). */
+  replace?: string;
 }
 
 /**
  * A builder package into the cart (issues 582, 594): the backend prices it again and adds the
- * parts as one group (never an installation line, #1328), all or nothing. A 409: a part changed since the
- * package was priced (sold out): nothing was added.
+ * parts as one group (never an installation line, #1328), all or nothing, and names it and makes
+ * its "Edit in builder" link itself. A 409: a part changed since the package was priced (sold
+ * out): nothing was added.
  */
 export async function addBuilderPackage(input: PackageInput): Promise<PackageState> {
   try {
@@ -271,8 +272,7 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
       headers,
       body: {
         source: { kind: "evaluate", request: { answers: input.answers, picks: input.picks } },
-        label: input.label,
-        edit: input.edit,
+        ...(input.replace ? { replace: input.replace } : {}),
       },
     });
     const { cart } = await medusa().store.cart.retrieve(cartId, {}, headers);

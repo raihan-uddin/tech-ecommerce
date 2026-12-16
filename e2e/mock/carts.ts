@@ -710,8 +710,8 @@ export function handleCarts(
         package: {
           id,
           role,
-          label: body.label,
-          edit: body.edit,
+          label: result.label,
+          edit: result.edit(id),
           install: result.installation.mode,
         },
       });
@@ -723,6 +723,9 @@ export function handleCarts(
           metadata: meta(l.role),
         });
       }
+      // "Edit in builder" then Add: the edited package goes once the new one is in.
+      const replace = typeof body.replace === "string" ? body.replace : null;
+      if (replace) c.items = c.items.filter((l) => packageOf(l) !== replace);
       c.fee = undefined;
       json(res, 200, { package_id: id });
     });
