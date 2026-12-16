@@ -60,8 +60,10 @@ export function AreaCombobox({
   const [active, setActive] = useState(-1);
   // The text while the shopper types (also the stored value meanwhile). Null once an option is
   // chosen or the field is left, so typing an English name on a Bangla page does not turn into
-  // the Bangla name under the cursor.
-  const [draft, setDraft] = useState<string | null>(null);
+  // the Bangla name under the cursor. A value set from outside (a new district clears the area)
+  // ends it.
+  const [typing, setDraft] = useState<string | null>(null);
+  const draft = typing === value ? typing : null;
 
   const list = options?.length ? options : undefined;
   const selected = draft === null ? list?.find((o) => o.value === value) : undefined;
@@ -74,6 +76,10 @@ export function AreaCombobox({
   const count = hits.length + (offerTyped ? 1 : 0);
   const expanded = open && !!list && !disabled && count > 0;
 
+  // Bring the opened list on screen (its scroll margin clears a phone's sticky bottom bar).
+  useEffect(() => {
+    if (expanded) document.getElementById(listId)?.scrollIntoView?.({ block: "nearest" });
+  }, [expanded, listId]);
   useEffect(() => {
     if (!expanded || active < 0) return;
     document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
@@ -196,7 +202,7 @@ export function AreaCombobox({
               hidden={!expanded}
               // A click on an option must not blur the field first.
               onMouseDown={(e) => e.preventDefault()}
-              className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto overscroll-contain rounded-input border border-line-default bg-surface-card py-1 shadow-dropdown"
+              className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 scroll-mb-4 overflow-y-auto overscroll-contain max-md:scroll-mb-24 rounded-input border border-line-default bg-surface-card py-1 shadow-dropdown"
             >
               {expanded
                 ? [

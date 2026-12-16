@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { AreaCombobox } from "./AreaCombobox.tsx";
@@ -52,13 +52,15 @@ function Field({
         }}
       />
       <button type="submit">Place order</button>
+      <button type="button" onClick={() => setValue("")}>
+        New district
+      </button>
     </form>
   );
 }
 
 const field = () => screen.getByRole("combobox", { name: "Upazila / Thana" });
-const submitted = (c: HTMLElement) =>
-  new FormData(c.querySelector("form")!).get("address.area");
+const submitted = (c: HTMLElement) => new FormData(c.querySelector("form")!).get("address.area");
 
 describe("AreaCombobox", () => {
   it("is a combobox that controls a listbox, closed at first", () => {
@@ -182,6 +184,16 @@ describe("AreaCombobox", () => {
     expect(chosen).toHaveAttribute("aria-selected", "true");
     expect(field()).toHaveAttribute("aria-activedescendant", chosen.id);
     expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(4);
+  });
+
+  it("shows a value set from outside while typing (a new district clears it)", async () => {
+    const user = userEvent.setup();
+    render(<Field />);
+    await user.type(field(), "mir");
+    // No blur: the parent clears the value while the field still has the focus.
+    fireEvent.click(screen.getByRole("button", { name: "New district" }));
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
   });
 
   it("is a plain named text field without a list (and in the server HTML)", () => {

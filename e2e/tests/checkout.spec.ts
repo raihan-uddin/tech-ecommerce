@@ -178,7 +178,10 @@ test("issue 1283: Contact, then Delivery with Home delivery chosen and its addre
   await page.getByLabel("Full address").fill("House 12, Road 4");
 
   // Store Pickup: the address folds away and the card stays where it was on screen.
-  await page.getByRole("radio", { name: /Store Pickup/ }).scrollIntoViewIfNeeded();
+  // Mid-screen, so the click needs no scroll: at the very bottom the phone's sticky bar covers it.
+  await page
+    .getByRole("radio", { name: /Store Pickup/ })
+    .evaluate((el) => el.closest("label")!.scrollIntoView({ block: "center" }));
   const pickupBefore = await top(page, /Store Pickup/);
   await page.getByRole("radio", { name: /Store Pickup/ }).check();
   expect(await sections(page)).toEqual(titles.map((t) => [t, false]));

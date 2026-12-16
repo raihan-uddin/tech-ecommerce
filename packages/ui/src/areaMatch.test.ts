@@ -16,7 +16,9 @@ const options = (district: string, locale: "en" | "bn") => {
 // Issue 1297: the searchable upazila / thana field.
 describe("normalizeArea", () => {
   it("ignores case, spaces and punctuation", () => {
-    expect(normalizeArea("  Barishal Sadar (Kotwali) ")).toBe(normalizeArea("barishalsadarkotwali"));
+    expect(normalizeArea("  Barishal Sadar (Kotwali) ")).toBe(
+      normalizeArea("barishalsadarkotwali"),
+    );
     expect(normalizeArea("Cox's Bazar")).toBe(normalizeArea("coxs bazar"));
   });
 
@@ -53,9 +55,7 @@ describe("filterAreas", () => {
     expect(filterAreas(options("dhaka", "en"), "মিরপুর").map((o) => o.value)).toContain(
       "Mirpur Model",
     );
-    expect(filterAreas(options("dhaka", "bn"), "mir").map((o) => o.label)).toContain(
-      "মিরপুর মডেল",
-    );
+    expect(filterAreas(options("dhaka", "bn"), "mir").map((o) => o.label)).toContain("মিরপুর মডেল");
   });
 
   it("keeps the list order and returns everything for empty text", () => {

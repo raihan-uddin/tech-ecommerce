@@ -77,14 +77,15 @@ async function pickMirpur(page: Page, scope: Page | Locator, l: Locale) {
     name: l.mirpur,
   });
   await expect(option).toBeVisible();
-  // Not clipped: the option's middle is the topmost element there.
-  await option.scrollIntoViewIfNeeded();
-  expect(
-    await option.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-    }),
-  ).toBe(true);
+  // On screen above any sticky bar and not clipped: the option is the topmost element there.
+  await expect
+    .poll(() =>
+      option.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }),
+    )
+    .toBe(true);
   await option.click();
   await expect(area).toHaveValue(l.mirpur);
   await expect(area).toHaveAttribute("aria-expanded", "false");
