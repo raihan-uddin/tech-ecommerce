@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AttributeFixError, loadAttributeFixes } from "../src/attribute-fixes.ts";
 import { parseCsv } from "../src/csv.ts";
 import {
+  BOOLEAN_FIX_ATTRS,
   mergeCatalogue,
   NUMBER_ATTRS,
   parseAttributes,
@@ -35,11 +36,12 @@ describe("loadAttributeFixes", () => {
   it("a text attribute takes a value in its filter format", () => {
     const fixes = loadAttributeFixes(
       parseCsv(
-        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page\n2,signal,hd_analog,category\n2,indoor_outdoor,outdoor,IP67\n2,storage_tb,0.128,product name",
+        "erp_id,attribute,value,source\n1,lens,2.8 mm,maker page\n1,ip_rating,IP67,maker page\n2,signal,hd_analog,category\n2,indoor_outdoor,outdoor,IP67\n2,storage_tb,0.128,product name\n3,hdd_surveillance,true,maker page",
       ),
       NUMBER_ATTRS,
-      new Set([1, 2]),
+      new Set([1, 2, 3]),
       TEXT_ATTR_FORMATS,
+      BOOLEAN_FIX_ATTRS,
     );
     expect(fixes.get(1)).toEqual({ lens: "2.8 mm", ip_rating: "IP67" });
     expect(fixes.get(2)).toEqual({
@@ -47,7 +49,23 @@ describe("loadAttributeFixes", () => {
       indoor_outdoor: "outdoor",
       storage_tb: 0.128,
     });
+    expect(fixes.get(3)).toEqual({ hdd_surveillance: true });
   });
+
+  it.each(["1,hdd_surveillance,yes,x", "1,hdd_surveillance,True,x", "1,hdd_surveillance,1,x"])(
+    "rejects a yes/no value that is not true or false: %s",
+    (csv) => {
+      expect(() =>
+        loadAttributeFixes(
+          parseCsv(`erp_id,attribute,value,source\n${csv}`),
+          NUMBER_ATTRS,
+          new Set([1]),
+          TEXT_ATTR_FORMATS,
+          BOOLEAN_FIX_ATTRS,
+        ),
+      ).toThrow(/is not true or false/);
+    },
+  );
 
   it.each([
     "1,lens,4.0 mm,x",
