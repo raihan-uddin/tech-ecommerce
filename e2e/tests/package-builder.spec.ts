@@ -304,22 +304,65 @@ test.describe("on", () => {
     );
   });
 
-  test("What matters most: chips keep the order they were tapped in", async ({ page }) => {
+  test("What matters most: step 2 chips keep tap order, re-price via API, survive reload, absent on step 3", async ({
+    page,
+  }) => {
     await page.goto(
-      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 3 })}`,
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 2 })}`,
     );
     const field = page.getByTestId("priorities");
-    await field.getByRole("button", { name: /Best picture/ }).click();
+    const side = page.locator("aside").getByTestId("package-summary");
+    const total = side.getByTestId("package-total");
+    const baseTotal = await total.innerText();
+
+    await expect(page.getByTestId("spare-channels-note")).toContainText(
+      "Adding more later? We suggest a recorder with spare channels.",
+    );
+    await expect(field.getByRole("button", { name: /Talk & siren/i })).toHaveCount(0);
+
+    // Priority chips keep tap order and re-price the package from the API.
+    await field.getByRole("button", { name: /Sharper picture 4MP\+/ }).click();
+    await expect(field.getByRole("button", { name: /Sharper picture 4MP\+/ })).toContainText("1");
+    await expect(total).not.toHaveText(baseTotal);
+    const qualityTotal = await total.innerText();
+
     await field.getByRole("button", { name: /Lowest price/ }).click();
-    await expect(field.getByRole("button", { name: /Best picture/ })).toContainText("1");
+    await expect(field.getByRole("button", { name: /Sharper picture 4MP\+/ })).toContainText("1");
     await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("2");
-    await field.getByRole("button", { name: /Best picture/ }).click();
+
+    await field.getByRole("button", { name: /Sharper picture 4MP\+/ }).click();
     await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("1");
+    await expect(total).toHaveText(baseTotal);
+
+    // Wish chips in the same row also change the package via the API.
+    await field.getByRole("button", { name: "Audio", exact: true }).click();
+    await expect(field.getByRole("button", { name: "Audio", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(total).toHaveText(qualityTotal);
+
+    await field.getByRole("button", { name: "Colour at night", exact: true }).click();
+    await expect(side.locator('[data-check="preference"]')).toBeVisible();
+
+    // Reload keeps priority order and wishes.
     await page.reload();
     await expect(field.getByRole("button", { name: /Lowest price/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("1");
+    await expect(field.getByRole("button", { name: "Audio", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(
+      field.getByRole("button", { name: "Colour at night", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Step 3 no longer shows the chips.
+    await page.getByRole("button", { name: /Next: System/ }).click();
+    await expect(page.getByTestId("priorities")).toHaveCount(0);
   });
 
   test("site survey follows the shop's setting: free, paid with its fee, or off", async ({
