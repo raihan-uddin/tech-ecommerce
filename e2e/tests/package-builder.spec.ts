@@ -167,6 +167,64 @@ test.describe("on", () => {
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
 
+  test("order summary and checkout show the package as one line, EN and বাংলা, desktop and mobile (#1351)", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    try {
+      const checks: [string, { width: number; height: number }, string][] = [
+        ["", { width: 1440, height: 900 }, "CCTV package · Home / flat · 4 cameras (7 items)"],
+        [
+          "/bn",
+          { width: 1440, height: 900 },
+          "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা (7টি পণ্য)",
+        ],
+        ["", { width: 390, height: 844 }, "CCTV package · Home / flat · 4 cameras (7 items)"],
+        [
+          "/bn",
+          { width: 390, height: 844 },
+          "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা (7টি পণ্য)",
+        ],
+      ];
+      for (const [prefix, viewport, expectedText] of checks) {
+        await page.setViewportSize(viewport);
+        await page.goto(`${prefix}/cart`);
+        const cartPkgTotal = (
+          await page.getByTestId("cart-package").locator("footer").innerText()
+        ).match(/৳[\d,]+/)![0];
+        const cartSummaryLine = page.getByTestId("summary-package");
+        await expect(cartSummaryLine).toHaveCount(1);
+        await expect(cartSummaryLine).toContainText(expectedText);
+        await expect(cartSummaryLine).toContainText(cartPkgTotal);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          viewport.width,
+        );
+
+        await page.goto(`${prefix}/checkout`);
+        const checkoutSummaryLine = page.getByTestId("summary-package");
+        await expect(checkoutSummaryLine).toHaveCount(1);
+        await expect(checkoutSummaryLine).toContainText(expectedText);
+        await expect(checkoutSummaryLine).toContainText(cartPkgTotal);
+        // Individual parts are collapsed into the single package line, not listed separately.
+        await expect(page.getByTestId("summary-quantity")).toHaveCount(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          viewport.width,
+        );
+      }
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/cart");
+      const remove = page.getByTestId("cart-package").getByRole("button", {
+        name: /Remove the whole package/,
+      });
+      if (await remove.count()) await remove.click();
+    }
+  });
+
   test("cart: Edit in builder then Add replaces the package, never a second one (#594)", async ({
     page,
   }) => {
