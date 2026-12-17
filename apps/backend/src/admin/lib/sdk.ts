@@ -54,6 +54,14 @@ const KNOWN_BN: Record<string, string> = {
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
+  "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
+  "Search metrics are not set up on this installation.":
+    "এই ইনস্টলেশনে সার্চ মেট্রিক্স সেট আপ করা নেই।",
+  "Save the client id and secret under Settings → Integrations first.":
+    "আগে Settings → Integrations-এ ক্লায়েন্ট আইডি ও সিক্রেট সেভ করুন।",
+  "The keyword list can have at most 50 keywords.":
+    "কীওয়ার্ডের তালিকায় সর্বোচ্চ ৫০টি কীওয়ার্ড থাকতে পারে।",
+  "Unknown search account.": "অজানা সার্চ অ্যাকাউন্ট।",
 };
 
 /**

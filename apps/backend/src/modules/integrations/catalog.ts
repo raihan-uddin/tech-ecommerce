@@ -76,6 +76,93 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       },
     ],
   },
+  // Search Console (#587). The client secret and refresh token are encrypted. The client id is
+  // not a secret (Google puts it on the sign-in URL). Staff save the id and secret here; the SEO
+  // page's Connect button stores the refresh token. Nothing here is sent to the storefront.
+  search_console: {
+    name: "Google Search Console",
+    category: "analytics",
+    fields: [
+      {
+        key: "client_id",
+        label: "OAuth client ID",
+        label_bn: "OAuth ক্লায়েন্ট আইডি",
+        required: true,
+        schema: z.string().min(10).max(200),
+      },
+      {
+        key: "client_secret",
+        label: "OAuth client secret",
+        label_bn: "OAuth ক্লায়েন্ট সিক্রেট",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
+      },
+      {
+        key: "refresh_token",
+        label: "Refresh token (filled by Connect)",
+        label_bn: "রিফ্রেশ টোকেন (Connect দিয়ে ভর্তি হয়)",
+        secret: true,
+        schema: z.string().min(8).max(2000),
+      },
+      {
+        key: "property",
+        label: "Property (https://shop/ or sc-domain:shop). Empty uses the shop address.",
+        label_bn: "প্রোপার্টি (https://shop/ বা sc-domain:shop)। ফাঁকা থাকলে শপের ঠিকানা।",
+        schema: z
+          .string()
+          .min(1)
+          .max(200)
+          .regex(/^(https:\/\/\S+|sc-domain:[a-z0-9.-]+)$/i, "a URL-prefix or sc-domain property"),
+      },
+    ],
+  },
+  // Bing Webmaster (#587). The API key is encrypted. AI Performance citations have no public API,
+  // so the SEO page does not call Bing.
+  bing_webmaster: {
+    name: "Bing Webmaster Tools",
+    category: "analytics",
+    fields: [
+      {
+        key: "api_key",
+        label: "API key",
+        label_bn: "API কী",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
+      },
+    ],
+  },
+  // Business Profile (#587). Same OAuth shape as Search Console, scope business.manage.
+  // The SEO page maps each showroom. This never creates a listing.
+  business_profile: {
+    name: "Google Business Profile",
+    category: "analytics",
+    fields: [
+      {
+        key: "client_id",
+        label: "OAuth client ID",
+        label_bn: "OAuth ক্লায়েন্ট আইডি",
+        required: true,
+        schema: z.string().min(10).max(200),
+      },
+      {
+        key: "client_secret",
+        label: "OAuth client secret",
+        label_bn: "OAuth ক্লায়েন্ট সিক্রেট",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
+      },
+      {
+        key: "refresh_token",
+        label: "Refresh token (filled by Connect)",
+        label_bn: "রিফ্রেশ টোকেন (Connect দিয়ে ভর্তি হয়)",
+        secret: true,
+        schema: z.string().min(8).max(2000),
+      },
+    ],
+  },
   // GA4 (#549): the measurement id is public (it ships in every page's script), so it is a plain
   // setting, and GET /store/settings/storefront exposes it to the storefront. Nothing else here.
   ga4: {

@@ -20,6 +20,7 @@ import { CRAWLERS, type CrawlerId } from "@technova/clients/robots";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { SeoMetricsSection } from "../../components/seo-metrics-section";
 import { SeoTemplatesSection } from "../../components/seo-templates-section";
 import { shortDate } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
@@ -32,8 +33,9 @@ import { tokenFromPaste } from "../../lib/seo";
 // and the page rules behind it. Viewing needs `content.view`; submitting needs `content.publish`
 // (the server checks both and audits the submit). Search engines (issue 526): verification
 // tokens and a manual status per account, stored as the `seo` setting (audited settings route;
-// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`). Crawlers
-// (issue 520): the `robots` setting lists the crawlers robots.txt blocks; same rights.
+// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`). Search
+// metrics (issue 587) read Search Console into a snapshot. Crawlers (issue 520): the `robots`
+// setting lists the crawlers robots.txt blocks; same rights.
 
 type IndexNowStatus = {
   enabled: boolean;
@@ -743,6 +745,8 @@ const SeoCenterPage = () => {
       />
       <IndexNowSection />
       <SearchEnginesSection />
+      {/* When the A09 screen lands, fill SeoKpiRow from this snapshot instead of a second section. */}
+      <SeoMetricsSection />
       <CrawlersSection />
       <SeoTemplatesSection />
       {can("catalogue.view") && <IndexingSection />}
