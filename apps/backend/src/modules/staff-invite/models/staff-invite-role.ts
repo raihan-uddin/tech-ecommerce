@@ -10,6 +10,7 @@ export const StaffInviteRole = model.define("staff_invite_role", {
   invite_id: model.text().unique(),
   email: model.text(),
   role_key: model.text(),
+  location_id: model.text().nullable(), // showroom / warehouse scope for location-scoped roles (#752)
   invited_by: model.text().nullable(), // user id
   invited_by_role: model.text().nullable(),
   accepted_user_id: model.text().nullable(), // set once the role is given

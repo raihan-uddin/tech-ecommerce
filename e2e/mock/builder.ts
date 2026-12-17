@@ -519,6 +519,21 @@ export function handleBuilder(
         build(body.answers as Answers, body.picks as never, body.seen_prices as never),
       );
     }
+    if (url.pathname === "/store/builder/cctv/quote") {
+      // The PDF quotation (issue 597): a tiny PDF whose text names the package's total and the
+      // locale, priced like evaluate from the request. The real drawing is the backend's.
+      const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
+      const r = build(request.answers ?? {}, request.picks ?? {}) as unknown as {
+        status: string;
+        totals: { total: number };
+      };
+      if (r.status !== "ok") return json(res, 409, { code: "package_not_ready" });
+      res.writeHead(200, {
+        "content-type": "application/pdf",
+        "content-disposition": 'inline; filename="MOCK-Q-0000.pdf"',
+      });
+      return res.end(`%PDF-1.4\n% total=${r.totals.total} locale=${String(body.locale)}\n%%EOF\n`);
+    }
     if (url.pathname === "/store/builder/cctv/quick-quote") {
       // The exact split wins over the old count + mount form.
       const split = body.indoor !== undefined || body.outdoor !== undefined;

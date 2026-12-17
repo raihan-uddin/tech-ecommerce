@@ -22,11 +22,12 @@ export const RolePermission = model
   })
   .indexes([{ on: ["role_id", "permission_key"], unique: true }]);
 
-/** One role per user. */
+/** One role per user (plus optional showroom / warehouse scope for location-scoped roles, #752). */
 export const UserRole = model.define("staff_user_role", {
   id: model.id({ prefix: "surole" }).primaryKey(),
   user_id: model.text().unique(),
   role: model.belongsTo(() => Role, { mappedBy: "users" }),
+  location_id: model.text().nullable(),
 });
 
 export const StaffSecurity = model.define("staff_security", {

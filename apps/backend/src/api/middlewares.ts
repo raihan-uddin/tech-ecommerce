@@ -9,7 +9,11 @@ import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
+import { AttachMediaBody } from "./admin/media/attach/route";
+import { UpdateMediaBody } from "./admin/media/[id]/route";
+import { UploadMediaBody } from "./admin/media/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
+import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
 import {
   AddPackageBody,
@@ -435,6 +439,8 @@ const invoiceLimit = (name: string) =>
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 /** …and a per-minute cap, so a burst cannot use the 10-minute budget at once. */
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
+/** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
+const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
 
 export default defineMiddlewares({
   routes: [
@@ -452,6 +458,17 @@ export default defineMiddlewares({
         builderBurst,
         builderLimit,
         validateAndTransformBody(QuickQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/cctv/quote",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        quoteLimit,
+        validateAndTransformBody(QuoteBody),
       ],
     },
     {
@@ -578,6 +595,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       bodyParser: { sizeLimit: "1mb" },
       middlewares: [validateAndTransformBody(ImportRedirectsBody)],
+    },
+    // Library images travel as base64 JSON (the admin guard allows JSON only): up to 20 files of
+    // 5 MB is about 135 MB, so the ceiling is per request and the admin sends one file at a time.
+    {
+      matcher: "/admin/media",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "30mb" },
+      middlewares: [validateAndTransformBody(UploadMediaBody)],
+    },
+    {
+      matcher: "/admin/media/attach",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(AttachMediaBody)],
+    },
+    {
+      matcher: "/admin/media/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateMediaBody)],
     },
     {
       matcher: "/admin/filter-pages",

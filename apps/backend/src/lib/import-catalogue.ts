@@ -233,6 +233,8 @@ export type ImportResult = {
     brands: number;
     /** Existing attributes given their missing Bangla label. */
     attributes_bn: number;
+    /** Options added to existing enum / enum_multi attributes (never removed or renamed). */
+    attribute_options: number;
     /** New category → facet attribute links (#759). */
     category_facets: number;
     /** New filter landing pages from the client's starting list (#859). */
@@ -241,6 +243,8 @@ export type ImportResult = {
     shipping_profiles: number;
   };
   rows: ImportReportRow[];
+  /** The options added (or, in a dry run, to add) per attribute: "power: +solar, +battery". */
+  attributeOptions: string[];
 };
 
 const BATCH = 50;
@@ -319,6 +323,7 @@ export async function importCatalogue(
     categories_icon: 0,
     brands: 0,
     attributes_bn: 0,
+    attribute_options: 0,
     category_facets: 0,
     filter_pages: 0,
     shipping_profiles: 0,
@@ -427,6 +432,44 @@ export async function importCatalogue(
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
+
+  // 3c. Options of enum / enum_multi attributes that already existed: add the ones defined in
+  //     catalogue-attributes.ts that are missing (e.g. power: solar, battery, usb_5v, #1366), so
+  //     values using them are accepted. Never removed, reordered or relabelled: staff edits and
+  //     values already stored stay valid. Audited as the system, like the loader's other writes.
+  type AttrOption = { value: string; label?: unknown };
+  const optionAdds = existingAttrs.flatMap((e) => {
+    const def = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key);
+    if (!def?.options?.length || (e.type !== "enum" && e.type !== "enum_multi")) return [];
+    const have = ((e.options ?? []) as AttrOption[]).filter(
+      (o) => o && typeof o.value === "string",
+    );
+    const add = (def.options as AttrOption[]).filter((o) => !have.some((h) => h.value === o.value));
+    return add.length ? [{ id: e.id, key: e.key, have, add }] : [];
+  });
+  counts.attribute_options = optionAdds.reduce((n, a) => n + a.add.length, 0);
+  const attributeOptions = optionAdds.map(
+    (a) => `${a.key}: ${a.add.map((o) => `+${o.value}`).join(", ")}`,
+  );
+  if (!dryRun && optionAdds.length) {
+    await attributes.updateAttributes(
+      optionAdds.map((a) => ({
+        id: a.id,
+        options: [...a.have, ...a.add] as unknown as Record<string, unknown>,
+      })),
+    );
+    for (const a of optionAdds) {
+      await recordAudit(container, {
+        ...SYSTEM_IMPORT,
+        action: "attribute.update",
+        entity_type: "attribute",
+        entity_id: a.id,
+        // "key" is redacted by the audit log: the attribute key goes as `attribute`.
+        before: { attribute: a.key, options: a.have.map((o) => o.value) },
+        after: { attribute: a.key, options: [...a.have, ...a.add].map((o) => o.value) },
+      });
+    }
+  }
 
   // 3b. Category facets (#759): link each configured (category, attribute) pair once. Existing
   //     links are left as they are, so a re-run adds nothing and staff changes are kept. A pair
@@ -731,7 +774,7 @@ export async function importCatalogue(
       })),
     );
   }
-  if (dryRun) return { dryRun, counts, rows };
+  if (dryRun) return { dryRun, counts, rows, attributeOptions };
 
   const all = toImport.map((p) => ({ p, ...existing.get(p.external_id)! }));
 
@@ -872,7 +915,7 @@ export async function importCatalogue(
     }
   }
 
-  return { dryRun, counts, rows };
+  return { dryRun, counts, rows, attributeOptions };
 }
 
 function appendNote(rows: ImportReportRow[], p: ImportProduct, note: string) {

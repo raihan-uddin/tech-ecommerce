@@ -127,6 +127,8 @@ export default defineConfig({
     ...fileModules,
     // Catalogue modules (data-model.md §2.1–2.3)
     { resolve: "./src/modules/brand" },
+    // Reusable public media library (issue 808)
+    { resolve: "./src/modules/media" },
     // 301 redirects for old URLs (technical-seo-spec §2)
     { resolve: "./src/modules/redirect" },
     // Staff-only data checks on products (not metadata: that is public in the Store API)

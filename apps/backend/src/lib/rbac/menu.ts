@@ -20,6 +20,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/collections": "/admin/collections",
   "/categories": "/admin/product-categories",
   "/brands": "/admin/brands",
+  "/media": "/admin/media",
   "/redirects": "/admin/redirects",
   "/home-banners": "/admin/home-banners/defaults",
   "/campaign-pages": "/admin/settings/campaign_pages",

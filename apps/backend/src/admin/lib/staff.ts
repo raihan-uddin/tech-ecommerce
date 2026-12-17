@@ -6,18 +6,27 @@ import { hasAll, type MyPermissions } from "./permissions";
 // checked again by the server (guard, last-Owner lock, invite limits).
 
 export type RoleInfo = { key: string; name: Text; description: Text; permissions: string[] };
+export type LocationOption = { id: string; name: string };
 export type StaffRow = {
   id: string;
   email: string;
   first_name?: string | null;
   last_name?: string | null;
   role: string | null; // null = no role yet, or unknown while GET /admin/staff is pending
+  location_id?: string | null; // showroom / warehouse scope for location-scoped roles (#752)
   disabled?: boolean; // undefined = unknown (GET /admin/staff pending)
 };
 
 export const OWNER_ROLE = "owner";
 /** Roles a Manager (`staff.invite_limited`) may give; same list as the backend's matrix.ts. */
 export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
+/** Roles that require a showroom / warehouse location scope (#752). */
+export const LOCATION_SCOPED_ROLES = ["sales_showroom", "warehouse_stock"];
+
+/** Whether inviting this role requires choosing a showroom / warehouse location (#752). */
+export function needsLocation(roleKey: string | null | undefined): boolean {
+  return !!roleKey && LOCATION_SCOPED_ROLES.includes(roleKey);
+}
 
 const LABELS = matrix.key_labels as Record<string, Text>;
 

@@ -74,3 +74,33 @@ describe("cart package group: installation", () => {
     expect(await html(install)).not.toContain("cart-package-installation");
   });
 });
+
+describe("cart package group: a 4G-only package (issue 1350)", () => {
+  it.each(["en", "bn"] as const)(
+    "%s: no recorder line, the cameras and the total",
+    async (locale) => {
+      const only4g: PackageGroup = {
+        ...group("band"),
+        lines: [
+          {
+            id: "li_4g",
+            variantId: "v4g",
+            productId: "p4g",
+            title: "Solar 4G Camera",
+            unitPrice: 9000,
+            quantity: 2,
+            total: 18000,
+          },
+        ],
+        count: 2,
+        total: 18000,
+      };
+      const out = renderToStaticMarkup(
+        await CartPackageGroup({ group: only4g, issues: new Map(), locale }),
+      );
+      expect(out.match(/data-testid="cart-package-line"/g)).toHaveLength(1);
+      expect(out).toContain("Solar 4G Camera");
+      expect(out).toContain("৳18,000");
+    },
+  );
+});

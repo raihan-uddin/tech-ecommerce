@@ -24,3 +24,5 @@ export const OWNER_ROLE = "owner";
 export const DEVELOPER_ROLE = "developer";
 /** Roles a user with `staff.invite_limited` (Manager) may assign (matrix: Sales, Warehouse only). */
 export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
+/** Roles scoped to a showroom / warehouse location (#752). */
+export const LOCATION_SCOPED_ROLES = ["sales_showroom", "warehouse_stock"];

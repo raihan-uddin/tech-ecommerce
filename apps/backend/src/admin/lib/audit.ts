@@ -16,7 +16,13 @@ export const ACTION_GROUPS: { value: string; label: Text }[] = [
   { value: "user.", label: { en: "Staff accounts", bn: "স্টাফ অ্যাকাউন্ট" } },
   { value: "settings.", label: { en: "Settings", bn: "সেটিংস" } },
   { value: "tax_rate.", label: { en: "VAT", bn: "ভ্যাট" } },
+  { value: "audit.", label: { en: "Exports", bn: "এক্সপোর্ট" } },
 ];
+
+/** Server-enforced row cap for CSV exports (#732). */
+export const AUDIT_EXPORT_CAP = 50_000;
+/** Entries shown in per-record History widgets (#732). */
+export const HISTORY_LIMIT = 20;
 
 export type AuditFilters = {
   action: string; // "" = all
@@ -47,6 +53,55 @@ export function auditQuery(f: AuditFilters, limit: number, offset: number) {
     to: f.to ? `${f.to}T23:59:59.999+06:00` : undefined,
     limit,
     offset,
+  };
+}
+
+/** Download URL for GET /admin/audit/export matching the current Activity log filters (#732). */
+export function auditExportUrl(f: AuditFilters): string {
+  const params = new URLSearchParams();
+  if (f.action) params.set("action", f.action);
+  if (f.entity_type.trim()) params.set("entity_type", f.entity_type.trim());
+  if (f.entity_id.trim()) params.set("entity_id", f.entity_id.trim());
+  if (f.source) params.set("source", f.source);
+  if (f.from) params.set("from", `${f.from}T00:00:00.000+06:00`);
+  if (f.to) params.set("to", `${f.to}T23:59:59.999+06:00`);
+  const qs = params.toString();
+  return `/admin/audit/export${qs ? `?${qs}` : ""}`;
+}
+
+/** Link to the Activity log screen pre-filtered to an entity and optionally expanded to an entry. */
+export function activityLogUrl(opts: {
+  entity_type?: string;
+  entity_id?: string;
+  entry?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (opts.entity_type) params.set("entity_type", opts.entity_type);
+  if (opts.entity_id) params.set("entity_id", opts.entity_id);
+  if (opts.entry) params.set("entry", opts.entry);
+  const qs = params.toString();
+  return `/app/settings/activity-log${qs ? `?${qs}` : ""}`;
+}
+
+const VALID_SOURCES = new Set<AuditFilters["source"]>(["", "medusa", "payload", "system"]);
+
+/** Parses initial filters and expanded entry id from the Activity log URL query string. */
+export function filtersFromSearch(search: string): {
+  filters: AuditFilters;
+  entry: string | null;
+} {
+  const params = new URLSearchParams(search);
+  const rawSource = (params.get("source") ?? "") as AuditFilters["source"];
+  return {
+    filters: {
+      action: params.get("action") ?? "",
+      entity_type: params.get("entity_type") ?? "",
+      entity_id: params.get("entity_id") ?? "",
+      source: VALID_SOURCES.has(rawSource) ? rawSource : "",
+      from: params.get("from") ?? "",
+      to: params.get("to") ?? "",
+    },
+    entry: params.get("entry") || null,
   };
 }
 
