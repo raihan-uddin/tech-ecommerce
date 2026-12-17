@@ -1264,6 +1264,54 @@ test.describe("on", () => {
     }
   });
 
+  test("step 6 (#1340): cable length per camera stepper re-prices the cable line and persists in ?p=", async ({
+    page,
+  }) => {
+    const state = {
+      answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, system: "analog" },
+      picks: {},
+      step: 6,
+    };
+    await page.goto(`/package-builder/cctv?p=${p(state)}`);
+    await expect(page.getByTestId("accessories-intro")).toHaveText(
+      "Added automatically for 4 HD analog cameras.",
+    );
+    const cableRow = page.getByTestId("step-lines").locator('[data-role="cable"]');
+    await expect(cableRow).toContainText("100 ×");
+    const cableBefore = await cableRow.innerText();
+    const total = page.locator("aside").getByTestId("package-total");
+    const totalBefore = await total.innerText();
+    await expect(page.getByTestId("cable-length-text")).toHaveText(
+      "≈ 25 m per camera for this place",
+    );
+
+    // The toggle points at the stepper only while it is shown.
+    const toggle = page.getByRole("button", { name: "change length" });
+    await expect(toggle).not.toHaveAttribute("aria-controls", /.+/);
+    await toggle.click();
+    await expect(page.getByRole("button", { name: "Close", exact: true })).toHaveAttribute(
+      "aria-controls",
+      "cable-length-stepper",
+    );
+    await expect(page.getByTestId("count-cable-m")).toHaveText("25 m");
+    await page.getByRole("button", { name: "More: Cable per camera" }).click();
+    await page.getByRole("button", { name: "More: Cable per camera" }).click();
+    await expect(page.getByTestId("count-cable-m")).toHaveText("35 m");
+    await expect(cableRow).toContainText("140 ×");
+    await expect(cableRow).not.toHaveText(cableBefore);
+    await expect(total).not.toHaveText(totalBefore);
+    await expect(page.getByTestId("cable-length-text")).toHaveText(
+      "≈ 35 m per camera for this place",
+    );
+
+    // Reload keeps the chosen length in ?p=.
+    await page.reload();
+    await expect(page.getByTestId("cable-length-text")).toHaveText(
+      "≈ 35 m per camera for this place",
+    );
+    await expect(cableRow).toContainText("140 ×");
+  });
+
   test("phone package bar (#1343): dark bar shows at 360–430 px, opens sheet, Next advances, step 7 adds to cart, no overlap", async ({
     page,
     request,

@@ -1668,6 +1668,15 @@
     "surveyAsk": "সাইট সার্ভের অনুরোধ করুন",
     "installationAsk": "ইনস্টলেশন সম্পর্কে জানুন",
     "installationCall": "কল করুন {number}",
-    "installationWhatsapp": "WhatsApp"
+    "installationWhatsapp": "WhatsApp",
+    "accessoriesTitle": "অ্যাক্সেসরি ও ইনস্টলেশন",
+    "accessoriesIntro": "{count, plural, one {{n}টি {system} ক্যামেরার} other {{n}টি {system} ক্যামেরার}} জন্য নিজে থেকেই যোগ করা হয়েছে।",
+    "systemShort_analog": "HD অ্যানালগ",
+    "systemShort_ip": "IP",
+    "systemShort_hybrid": "HD + IP",
+    "cablePerCamera": "এই জায়গার জন্য প্রতি ক্যামেরায় ≈ {m} মিটার",
+    "changeCableLength": "দৈর্ঘ্য বদলান",
+    "cableLengthLabel": "প্রতি ক্যামেরায় ক্যাবল",
+    "metresUnit": "মিটার"
   }
 }
