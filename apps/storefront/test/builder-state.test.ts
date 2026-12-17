@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyFix,
   budgetStatus,
+  CABLE_M_MAX,
+  CABLE_M_MIN,
+  CABLE_M_STEP,
   customerChecks,
   decodeState,
   DEFAULT_SPOTS,
@@ -12,6 +15,7 @@ import {
   priceDifference,
   seenPrices,
   spotCounts,
+  stepCableLength,
   togglePriority,
 } from "../src/lib/builder/state.ts";
 import {
@@ -258,5 +262,47 @@ describe("site survey (admin: off | free | paid)", () => {
     );
     expect(placeTileTarget({ package: "factory" }, "/cctv", true, false)).toBe("/package-builder");
     expect(placeTileTarget({ package: "factory" }, "/cctv", false, true)).toBe("/cctv");
+  });
+});
+
+describe("cable length per camera (issue 1340)", () => {
+  it("steps in 5 m increments clamped to 5–100 m", () => {
+    expect([CABLE_M_MIN, CABLE_M_MAX, CABLE_M_STEP]).toEqual([5, 100, 5]);
+    expect(stepCableLength(25, 1)).toBe(30);
+    expect(stepCableLength(25, -1)).toBe(20);
+    expect(stepCableLength(5, -1)).toBe(5);
+    expect(stepCableLength(100, 1)).toBe(100);
+    expect(stepCableLength(98, 1)).toBe(100);
+    expect(stepCableLength(7, -1)).toBe(5);
+  });
+
+  it("round-trips cable_m_per_camera through ?p= and drops out-of-range values", () => {
+    const state = {
+      answers: {
+        place: "home" as const,
+        cameras: { indoor: 2, outdoor: 2 },
+        cable_m_per_camera: 40,
+      },
+      picks: {},
+      step: 6,
+    };
+    expect(decodeState(encodeState(state))).toEqual(state);
+    for (const bad of [0, 4, 101, 25.5, -10, "30"]) {
+      expect(
+        parseState({
+          answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: bad },
+        }).answers.cable_m_per_camera,
+      ).toBeUndefined();
+    }
+    expect(
+      parseState({
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: 5 },
+      }).answers.cable_m_per_camera,
+    ).toBe(5);
+    expect(
+      parseState({
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: 100 },
+      }).answers.cable_m_per_camera,
+    ).toBe(100);
   });
 });
