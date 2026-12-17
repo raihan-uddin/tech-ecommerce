@@ -449,7 +449,6 @@
         "demand.view",
         "integrations.keys.edit",
         "integrations.keys.view_status",
-        "media.edit",
         "media.view",
         "orders.create",
         "orders.edit",

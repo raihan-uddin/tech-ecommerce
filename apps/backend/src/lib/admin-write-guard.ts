@@ -15,8 +15,8 @@ import { ContainerRegistrationKeys, parseCorsOrigins } from "@medusajs/framework
  * The admin app is same-origin and sends JSON, so it is not affected.
  */
 
-/** The only admin routes that take `multipart/form-data`: Medusa's file upload, media library, and CSV import. */
-export const MULTIPART_ROUTES = ["/admin/uploads", "/admin/media", "/admin/products/import"];
+/** The only admin routes that take `multipart/form-data`: Medusa's file upload and CSV import. */
+export const MULTIPART_ROUTES = ["/admin/uploads", "/admin/products/import"];
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 

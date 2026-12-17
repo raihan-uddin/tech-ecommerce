@@ -524,6 +524,22 @@ export const ROUTE_TABLE: Rule[] = [
     key("catalogue.view"),
     any("catalogue.edit_content", "catalogue.edit"),
   ),
+  // Media library (issue 808). Reading is `media.view`; every write is `media.edit`. Adding a
+  // library image to a product also changes the product, so it needs a product photo right too.
+  { methods: ["GET"], path: "/admin/media", need: key("media.view") },
+  { methods: ["POST"], path: "/admin/media", need: key("media.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/media/attach",
+    need: {
+      anyOf: [
+        ["media.edit", "catalogue.edit"],
+        ["media.edit", "catalogue.edit_content"],
+      ],
+    },
+  },
+  { methods: ["GET"], path: "/admin/media/:id", need: key("media.view") },
+  { methods: ["POST", "DELETE"], path: "/admin/media/:id", need: key("media.edit") },
   { methods: ["POST"], path: "/admin/translations/settings/*", need: key("settings.edit") },
   ...resource(
     "/admin/translations",

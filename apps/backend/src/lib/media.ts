@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { MedusaError, Modules } from "@medusajs/framework/utils";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { MEDIA_MODULE } from "../modules/media";
@@ -21,7 +21,7 @@ import { sniffImage, type ImageType } from "./upload-types";
 
 export const MAX_MEDIA_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB per image
 export const MAX_MEDIA_BATCH = 20;
-export const MAX_MEDIA_BODY_BYTES = 30 * 1024 * 1024; // 30 MB request ceiling
+export const MAX_MEDIA_BODY = "30mb"; // request ceiling (base64 of one 5 MB image is about 7 MB)
 
 export const LIBRARY_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
@@ -58,10 +58,13 @@ export interface MediaListEntry extends MediaRecord {
 
 export class MediaValidationError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  /** Extra facts for the API answer (for example where a file in use is used). */
+  details?: Record<string, unknown>;
+  constructor(message: string, status = 400, details?: Record<string, unknown>) {
     super(message);
     this.name = "MediaValidationError";
     this.status = status;
+    if (details) this.details = details;
   }
 }
 
@@ -79,7 +82,7 @@ export function sniffLibraryImage(buf: Buffer): ImageType | null {
 export function sanitizeFilename(raw: string, ext: string): string {
   const base = path.posix
     .basename(String(raw || "image").replace(/\\/g, "/"))
-    .replace(/[\x00-\x1f\x7f]/g, "")
+    .replace(/\p{Cc}/gu, "")
     .replace(/\.{2,}/g, ".")
     .trim();
   const stem = base
@@ -124,9 +127,14 @@ export function mimeFromUrl(url: string): string {
 
 /** Display filename derived from a URL path. */
 export function filenameFromUrl(url: string): string {
-  const clean = url.split(/[?#]/)[0]!;
-  const base = path.posix.basename(clean);
-  return base && base !== "/" ? base.slice(0, 120) : "image.jpg";
+  let pathname = url.split(/[?#]/)[0]!;
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    // A root-relative path: use it as it is.
+  }
+  const base = path.posix.basename(pathname);
+  return base ? base.slice(0, 120) : "image.jpg";
 }
 
 export function normalizeTags(tags: unknown): string[] {
@@ -155,18 +163,11 @@ export function normalizeAlt(alt: unknown): AltText | null {
   return { ...(en ? { en } : {}), ...(bn ? { bn } : {}) };
 }
 
-const BANNER_URL_KEYS = new Set([
-  "image",
-  "image_url",
-  "desktopImage",
-  "mobileImage",
-  "photo",
-  "banner",
-  "logo",
-  "logo_url",
-]);
+// Image fields of the home banners and campaign pages (packages/clients/src/home-banners.ts,
+// campaign-pages.ts): the desktop and phone image, and their Bangla versions.
+const BANNER_URL_KEYS = new Set(["image", "imageMobile", "imageBn", "imageMobileBn"]);
 
-/** Walk a shop_settings JSON blob (home_banners, shop_by_need, campaign_pages) for public image URLs. */
+/** Walk a shop_settings JSON blob (home_banners, campaign_pages) for public image URLs. */
 export function extractBannerUrls(
   value: unknown,
   settingKey: string,
@@ -277,7 +278,7 @@ export async function collectMediaUsage(container: MedusaContainer): Promise<{
           : undefined;
       addUsage(img.url, ref, {
         url: img.url,
-        thumbnail_url: prod.thumbnail && prod.images?.length === 1 ? prod.thumbnail : null,
+        thumbnail_url: null,
         source: "product",
         filename: filenameFromUrl(img.url),
         alt: altEn ? { en: altEn } : null,
@@ -321,10 +322,9 @@ export async function collectMediaUsage(container: MedusaContainer): Promise<{
     const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
     for (const [key, label] of [
       ["home_banners", "Home banner"],
-      ["shop_by_need", "Shop by need"],
       ["campaign_pages", "Campaign page"],
     ] as const) {
-      const value = await settings.get(key);
+      const value = await settings.getSetting(key);
       if (!value) continue;
       for (const hit of extractBannerUrls(value, key, label)) {
         addUsage(
@@ -356,30 +356,38 @@ export async function syncDiscoveredMedia(
   discovered: Map<string, DiscoveredAsset>,
 ): Promise<MediaRecord[]> {
   const mediaService = container.resolve<MediaModuleService>(MEDIA_MODULE);
-  const existing = (await mediaService.listMediaItems({}, { take: 10000 })) as MediaRecord[];
+  const existing = (await mediaService.listMediaItems({}, { take: 20000 })) as MediaRecord[];
   const byUrl = new Set(existing.map((m) => m.url));
   const missing = [...discovered.values()].filter((d) => !byUrl.has(d.url));
   if (!missing.length) return existing;
 
+  const rows = missing.map((d) => ({
+    file_key: null,
+    url: d.url,
+    thumbnail_url: d.thumbnail_url,
+    filename: d.filename,
+    mime_type: mimeFromUrl(d.url),
+    kind: "image",
+    source: d.source,
+    size_bytes: null,
+    alt: d.alt as Record<string, unknown> | null,
+    tags: [] as unknown as Record<string, unknown>,
+    uploaded_by: null,
+  }));
   const created: MediaRecord[] = [];
-  for (const d of missing) {
+  // In chunks: one bad or concurrently inserted URL falls back to row by row for that chunk only.
+  for (let i = 0; i < rows.length; i += 200) {
+    const chunk = rows.slice(i, i + 200);
     try {
-      const row = (await mediaService.createMediaItems({
-        file_key: null,
-        url: d.url,
-        thumbnail_url: d.thumbnail_url,
-        filename: d.filename,
-        mime_type: mimeFromUrl(d.url),
-        kind: "image",
-        source: d.source,
-        size_bytes: null,
-        alt: d.alt as Record<string, unknown> | null,
-        tags: [],
-        uploaded_by: null,
-      })) as MediaRecord;
-      created.push(row);
+      created.push(...((await mediaService.createMediaItems(chunk)) as MediaRecord[]));
     } catch {
-      // Concurrent insert for the same unique URL: ignore and re-read if needed.
+      for (const row of chunk) {
+        try {
+          created.push((await mediaService.createMediaItems(row)) as MediaRecord);
+        } catch {
+          // The same URL was inserted by a parallel request: it is in the table already.
+        }
+      }
     }
   }
   return [...existing, ...created];
@@ -464,7 +472,7 @@ export async function uploadLibraryImages(
       source: "upload",
       size_bytes: v.buffer.length,
       alt: v.alt as Record<string, unknown> | null,
-      tags: v.tags,
+      tags: v.tags as unknown as Record<string, unknown>,
       uploaded_by: actorUserId,
     })) as MediaRecord;
     created.push(row);
@@ -490,4 +498,156 @@ export function usageForItem(
     }
   }
   return out;
+}
+
+/**
+ * Decodes the base64 `content` of an upload. Strict: only base64 characters, and the size is
+ * checked before decoding so a huge string is refused without building the buffer.
+ */
+export function decodeUploadContent(content: unknown, name: string): Buffer {
+  if (typeof content !== "string" || !content) {
+    throw new MediaValidationError(`File "${name || "upload"}" is empty.`, 400);
+  }
+  if (content.length > Math.ceil((MAX_MEDIA_IMAGE_BYTES * 4) / 3) + 8) {
+    throw new MediaValidationError(
+      `File "${name || "upload"}" exceeds the ${Math.round(MAX_MEDIA_IMAGE_BYTES / (1024 * 1024))} MB limit.`,
+      400,
+    );
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(content)) {
+    throw new MediaValidationError(`File "${name || "upload"}" is not valid base64.`, 400);
+  }
+  return Buffer.from(content, "base64");
+}
+
+/** The library as the admin shows it: every item with where it is used, newest first. */
+export async function listLibrary(
+  container: MedusaContainer,
+  filter: { q?: string; kind?: string; source?: string; mime?: string },
+): Promise<MediaListEntry[]> {
+  const { usageByUrl, discovered } = await collectMediaUsage(container);
+  const all = await syncDiscoveredMedia(container, discovered);
+  const entries = all.map((m) => ({ ...m, used_in: usageForItem(m, usageByUrl) }));
+  const q = filter.q?.trim() ?? "";
+  return entries
+    .filter((m) => !filter.kind || m.kind === filter.kind)
+    .filter((m) => !filter.source || m.source === filter.source)
+    .filter((m) => !filter.mime || m.mime_type === filter.mime)
+    .filter((m) => matchesMediaSearch(m, m.used_in, q))
+    .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+}
+
+/** One item with where it is used, or null. Synced first, so a loader photo has its row. */
+export async function getLibraryItem(
+  container: MedusaContainer,
+  id: string,
+): Promise<MediaListEntry | null> {
+  const { usageByUrl, discovered } = await collectMediaUsage(container);
+  const all = await syncDiscoveredMedia(container, discovered);
+  const item = all.find((m) => m.id === id);
+  return item ? { ...item, used_in: usageForItem(item, usageByUrl) } : null;
+}
+
+/**
+ * Deletes a library item and, when the library stored the file, the file itself. Refused (409)
+ * while any product, brand logo or banner still shows it (decided on the live data, not on the
+ * list the admin saw earlier).
+ */
+export async function deleteLibraryItem(
+  container: MedusaContainer,
+  id: string,
+): Promise<MediaRecord> {
+  const item = await getLibraryItem(container, id);
+  if (!item) throw new MediaValidationError("This file is not in the library.", 404);
+  if (item.used_in.length) {
+    throw new MediaValidationError(
+      `This file is used in ${item.used_in.length} place(s). Remove it there first.`,
+      409,
+      { used_in: item.used_in },
+    );
+  }
+  const mediaService = container.resolve<MediaModuleService>(MEDIA_MODULE);
+  await mediaService.deleteMediaItems(id);
+  if (item.file_key) {
+    try {
+      await container.resolve(Modules.FILE).deleteFiles(item.file_key);
+    } catch {
+      // The row is gone and nothing uses the file; a leftover object in the bucket is harmless.
+    }
+  }
+  return {
+    id: item.id,
+    file_key: item.file_key,
+    url: item.url,
+    thumbnail_url: item.thumbnail_url,
+    filename: item.filename,
+    mime_type: item.mime_type,
+    kind: item.kind,
+    source: item.source,
+    size_bytes: item.size_bytes,
+    alt: item.alt,
+    tags: item.tags,
+    uploaded_by: item.uploaded_by,
+  };
+}
+
+/**
+ * Adds library images to a product's photos, after the ones it has, skipping any it already
+ * shows. The first image also becomes the thumbnail when the product has none. Returns the
+ * images that were added.
+ */
+export async function attachMediaToProduct(
+  container: MedusaContainer,
+  productId: string,
+  mediaIds: string[],
+): Promise<{
+  product: { id: string; title: string; handle: string | null };
+  added: MediaRecord[];
+}> {
+  const productService = container.resolve(Modules.PRODUCT);
+  const [product] = await productService.listProducts(
+    { id: productId },
+    { relations: ["images"], select: ["id", "title", "handle", "thumbnail"] },
+  );
+  if (!product) throw new MediaValidationError("Product not found.", 404);
+  const mediaService = container.resolve<MediaModuleService>(MEDIA_MODULE);
+  const items = (await mediaService.listMediaItems({ id: mediaIds })) as MediaRecord[];
+  const byId = new Map(items.map((m) => [m.id, m]));
+  const missing = mediaIds.filter((id) => !byId.has(id));
+  if (missing.length) throw new MediaValidationError("A selected file is not in the library.", 404);
+  const picked = mediaIds.map((id) => byId.get(id)!);
+  for (const m of picked) {
+    if (m.kind !== "image" || !isPublicMediaUrl(m.url)) {
+      throw new MediaValidationError("Only public library images can be added to a product.", 400);
+    }
+  }
+  const have = [...(product.images ?? [])].sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+  const haveUrls = new Set(have.map((i) => i.url));
+  const added = picked.filter((m) => !haveUrls.has(m.url));
+  if (!added.length) return { product, added };
+  const { updateProductsWorkflow } = await import("@medusajs/medusa/core-flows");
+  await updateProductsWorkflow(container).run({
+    input: {
+      selector: { id: productId },
+      update: {
+        images: [
+          ...have.map((i) => ({ id: i.id, url: i.url })),
+          ...added.map((m) => ({ url: m.url })),
+        ],
+        ...(product.thumbnail ? {} : { thumbnail: (have[0]?.url ?? added[0]!.url) as string }),
+      },
+    },
+  });
+  return { product, added };
+}
+
+/**
+ * The API error for a library refusal: 404 or 400. Anything else is rethrown. (409, a file in
+ * use, is answered by the route itself: Medusa words its own conflict error as an idempotency
+ * problem.)
+ */
+export function mediaHttpError(err: unknown): unknown {
+  if (!(err instanceof MediaValidationError)) return err;
+  const type = err.status === 404 ? MedusaError.Types.NOT_FOUND : MedusaError.Types.INVALID_DATA;
+  return new MedusaError(type, err.message);
 }
