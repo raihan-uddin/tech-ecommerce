@@ -356,18 +356,72 @@ describe("channels", () => {
     expect(check(r, "missing_part")!.message.en).toContain("no product has storage_tb");
   });
 
-  it("cameras without indoor_outdoor are counted as a gap, not guessed", () => {
+  it("outdoor cameras without indoor_outdoor (or a weather rating) are counted as a gap, not guessed", () => {
     const noMount = CATALOGUE.map((p) => {
       const rest = { ...p.attributes };
       delete rest.indoor_outdoor;
       return { ...p, attributes: rest };
     });
-    const r = evaluate({ answers: home(2) }, noMount, ctx());
+    const r = evaluate({ answers: home(0, 2) }, noMount, ctx());
     expect(r.status).toBe("incomplete");
     expect(check(r, "missing_part")!.missing_data).toContainEqual({
       key: "indoor_outdoor",
       products: 6,
     });
+  });
+
+  it("indoors any camera goes: a cheaper camera without mount data beats the tagged indoor one (#1377)", () => {
+    const cheap = part("uac-t132", "Uniview UAC-T132 2MP Turret", 400, {
+      signal: "hd_analog",
+      resolution_mp: 2,
+    });
+    const r = evaluate({ answers: home(2) }, [...CATALOGUE, cheap], ctx());
+    expect(r.lines.find((l) => l.role === "camera")).toMatchObject({
+      variant_id: "var_uac-t132",
+      quantity: 2,
+    });
+  });
+
+  it("an out-of-stock outdoor camera is never swapped for an indoor-only one (#1377)", () => {
+    const rated = part(
+      "rated",
+      "Untagged IP67 Bullet",
+      500,
+      {
+        signal: "hd_analog",
+        resolution_mp: 2,
+        ip_rating: "IP65/IP66",
+      },
+      { stock: "out", available: 0 },
+    );
+    const r = evaluate(
+      { answers: home(0, 2), picks: { cameras: [{ variant_id: "var_rated", quantity: 2 }] } },
+      [...CATALOGUE, rated],
+      ctx(),
+    );
+    const to = r.swaps.find((w) => w.role === "camera")?.to.variant_id;
+    expect(to).toBeDefined();
+    expect(["var_hac-b1a21", "var_hac-b2a51"]).toContain(to);
+  });
+
+  it("indoor gaps never ask for mount data (#1377)", () => {
+    const r = evaluate({ answers: home(2, 0, { resolution_mp: 12 }) }, CATALOGUE, ctx());
+    expect(r.status).toBe("incomplete");
+    const gap = check(r, "missing_part")!.missing_data ?? [];
+    expect(gap.map((g) => g.key)).not.toContain("indoor_outdoor");
+  });
+
+  it("outdoors an untagged camera goes only with an IP66+ rating (#1377)", () => {
+    const rated = part("rated", "Untagged IP67 Bullet", 500, {
+      signal: "hd_analog",
+      resolution_mp: 2,
+      ip_rating: "IP67",
+    });
+    const bare = part("bare", "Untagged Turret", 300, { signal: "hd_analog", resolution_mp: 2 });
+    const r = evaluate({ answers: home(0, 2) }, [...CATALOGUE, rated, bare], ctx());
+    const cams = r.lines.filter((l) => l.role === "camera");
+    expect(cams).toHaveLength(1);
+    expect(cams[0]).toMatchObject({ variant_id: "var_rated", quantity: 2 });
   });
 
   it("a 4-channel recorder picked for 6 cameras is blocked, with the 8-channel as the fix", () => {

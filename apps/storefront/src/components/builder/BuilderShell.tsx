@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { evaluatePackage } from "../../lib/actions/builder.ts";
 import {
   applyFix,
+  byMetre,
   chosenAnswers,
   DEFAULT_STATE,
   decodeState,
@@ -200,7 +201,11 @@ export function BuilderShell({
       ? `${whatsapp}?text=${encodeURIComponent(
           [
             t("whatsappText"),
-            ...result.lines.map((l) => `${l.quantity} × ${l.title}`),
+            ...result.lines.map((l) =>
+              byMetre(l.role)
+                ? `${l.title} · ${t("metres", { n: formatNumber(l.quantity) })}`
+                : `${l.quantity} × ${l.title}`,
+            ),
             `${t("total")}: ${formatPrice(result.totals.total)}`,
             window.location.href,
           ].join("\n"),

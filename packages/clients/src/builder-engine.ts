@@ -166,9 +166,20 @@ const swapReason = (from: Part, quantity: number, to: Part): L10n => {
   };
 };
 
+/**
+ * Where a camera may go. Indoors: any camera not made for outdoors only (#1377: most cameras
+ * have no mount data, so the engine used to pick the one tagged indoor model, a 1MP, over
+ * cheaper 2MP ones). Outdoors needs data: tagged outdoor/both, or untagged with a weatherproof
+ * rating (IP66 or better).
+ */
+/** An IP66 or better rating anywhere in the value ("IP67", "IP 66", "IP65/IP66"). */
+const WEATHERPROOF = /IP\s?6[6-9]/i;
+
 const mountOk = (p: Part, mount: "indoor" | "outdoor") => {
   const where = str(p, "indoor_outdoor");
-  return where === mount || where === "both";
+  if (mount === "indoor") return where !== "outdoor";
+  if (where !== null) return where === "outdoor" || where === "both";
+  return WEATHERPROOF.test(str(p, "ip_rating") ?? "");
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -327,7 +338,8 @@ const NEEDS: Record<
   { keys: string[]; like: (p: Part) => boolean }
 > = {
   camera: {
-    keys: ["signal", "resolution_mp", "indoor_outdoor"],
+    // Mount data is asked only for outdoor cameras (placeCameras adds that gap, #1377).
+    keys: ["signal", "resolution_mp"],
     like: (p) =>
       num(p, "channels") === null &&
       (str(p, "signal") !== null || num(p, "resolution_mp") !== null),
@@ -413,7 +425,8 @@ function chooseCamera(
 function replacementCamera(s: State, old: Part, quantity: number): Part | null {
   const sig = signalOf(old);
   const mp = num(old, "resolution_mp") ?? 0;
-  const where = str(old, "indoor_outdoor");
+  // Never a weaker mount: a camera that could go outside is replaced by one that can too.
+  const mount = mountOk(old, "outdoor") ? "outdoor" : "indoor";
   return cheapest(
     s.catalogue.filter(
       (p) =>
@@ -422,9 +435,7 @@ function replacementCamera(s: State, old: Part, quantity: number): Part | null {
         signalOf(p) === sig &&
         connectionOf(p) === connectionOf(old) &&
         (num(p, "resolution_mp") ?? 0) >= mp &&
-        (where === null ||
-          str(p, "indoor_outdoor") === where ||
-          str(p, "indoor_outdoor") === "both") &&
+        mountOk(p, mount) &&
         sellable(p, quantity),
     ),
   );
@@ -489,6 +500,17 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
     const part = chooseCamera(s, a, signal, mount, count);
     if (!part) {
       const gaps = dataGaps(s, "camera");
+      // Outdoors needs mount data or a weather rating: how many cameras have neither.
+      if (mount === "outdoor") {
+        const without = s.catalogue.filter(
+          (p) =>
+            isCamera(p) &&
+            p.attributes.indoor_outdoor === undefined &&
+            p.attributes.ip_rating === undefined,
+        );
+        if (without.length)
+          gaps.missing_data.push({ key: "indoor_outdoor", products: without.length });
+      }
       // A wish that rules cameras out: how many cameras have no value for it.
       for (const w of WISHES) {
         if (!a[w.answer]) continue;
@@ -640,10 +662,10 @@ function placeRecorder(
   const signals = recorderSignals(kinds);
   const kindText =
     kinds.size > 1
-      ? t("a hybrid XVR (analog and IP cameras)", "একটি হাইব্রিড XVR (অ্যানালগ ও IP ক্যামেরা)")
+      ? t("a hybrid XVR for analog and IP cameras", "অ্যানালগ ও IP ক্যামেরার জন্য একটি হাইব্রিড XVR")
       : kinds.has("ip")
-        ? t("an NVR (IP cameras)", "একটি NVR (IP ক্যামেরা)")
-        : t("an XVR/DVR (HD analog cameras)", "একটি XVR/DVR (HD অ্যানালগ ক্যামেরা)");
+        ? t("an NVR for IP cameras", "IP ক্যামেরার জন্য একটি NVR")
+        : t("an XVR/DVR for HD analog cameras", "HD অ্যানালগ ক্যামেরার জন্য একটি XVR/DVR");
 
   let recorder: Part | null = null;
   let auto = true;
@@ -704,8 +726,8 @@ function placeRecorder(
       "recorder_signal",
       "ok",
       t(
-        `The recorder takes these cameras (${kindText.en}).`,
-        `রেকর্ডারটি এই ক্যামেরাগুলোর সঙ্গে চলে (${kindText.bn})।`,
+        `The recorder takes these cameras: ${kindText.en}.`,
+        `রেকর্ডারটি এই ক্যামেরাগুলোর সঙ্গে চলে: ${kindText.bn}।`,
       ),
     );
   }

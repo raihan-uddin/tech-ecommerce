@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyFix,
   budgetStatus,
+  byMetre,
   chosenAnswers,
   customerChecks,
   decodeState,
@@ -308,5 +309,14 @@ describe("chosenAnswers (a result priced for older answers never shows the old c
 
   it("is empty when the shopper set none of them", () => {
     expect(chosenAnswers({ place: "shop", cameras: { indoor: 1, outdoor: 0 } })).toEqual({});
+  });
+});
+
+describe("byMetre (issue 1377)", () => {
+  it("cable and conduit are sold by the metre; parts are not", () => {
+    expect(byMetre("cable")).toBe(true);
+    expect(byMetre("conduit")).toBe(true);
+    expect(byMetre("camera")).toBe(false);
+    expect(byMetre("balun")).toBe(false);
   });
 });
