@@ -1,6 +1,6 @@
 "use client";
 
-import type { BuildResult, Picks, Place, SystemType } from "@technova/clients/builder";
+import type { BuildResult, Picks, SystemType } from "@technova/clients/builder";
 import { Button, cx, formatNumber, formatPrice, Modal, useOptionalToast } from "@technova/ui";
 import {
   IconCheck,
@@ -21,8 +21,6 @@ import {
   decodeState,
   encodeState,
   MAX_CAMERAS,
-  PLACES,
-  PLACE_RANGE,
   seenPrices,
   STEPS,
   type BuilderState,
@@ -32,6 +30,7 @@ import { AddPackage } from "./AddPackage.tsx";
 import {
   AccessoriesStep,
   CameraChoice,
+  PlaceStep,
   PrioritiesField,
   RecorderStep,
   ReviewStep,
@@ -353,31 +352,9 @@ export function BuilderShell({
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_--spacing(100)]">
         <div className="flex flex-col gap-5">
           {step === "place" ? (
-            <fieldset className={card}>
-              <legend className="float-left w-full text-h3 text-fg-primary">{t("q1")}</legend>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {PLACES.map((p: Place) => (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-pressed={answers.place === p}
-                    onClick={() => setAnswers({ place: p })}
-                    className={cx(
-                      "flex min-h-20 flex-col items-center justify-center gap-1 rounded-card border p-3 text-center",
-                      answers.place === p
-                        ? "border-brand-primary bg-brand-primary text-brand-on-primary"
-                        : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
-                      focus,
-                    )}
-                  >
-                    <span className="text-body font-semibold">{t(`place_${p}`)}</span>
-                    <span className="text-caption opacity-80">
-                      {t("placeRange", { range: PLACE_RANGE[p] })}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            <div className={card}>
+              <PlaceStep state={state} result={result} setAnswers={setAnswers} />
+            </div>
           ) : step === "cameras" ? (
             <fieldset className={card}>
               <legend className="float-left w-full text-h3 text-fg-primary">
@@ -515,7 +492,7 @@ export function BuilderShell({
           ) : (
             <div className={card}>
               {step === "recorder" ? (
-                <RecorderStep {...stepProps} />
+                <RecorderStep {...stepProps} go={go} />
               ) : step === "storage" ? (
                 <StorageStep {...stepProps} />
               ) : (
