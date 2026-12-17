@@ -2,6 +2,7 @@ import type {
   BuildResult,
   CctvAnswers,
   Check,
+  Option,
   Picks,
   Place,
   Priority,
@@ -91,10 +92,12 @@ export interface BuilderState {
   replace?: string;
 }
 
+// System comes before Cameras (#1376, owner 17 Dec): the camera list then shows only the
+// chosen system's cameras, and a camera pick is never dropped by a later system change.
 export const STEPS = [
   "place",
-  "cameras",
   "system",
+  "cameras",
   "recorder",
   "storage",
   "accessories",
@@ -236,6 +239,63 @@ export function decodeState(value: string | null | undefined): BuilderState {
   } catch {
     return DEFAULT_STATE;
   }
+}
+
+/** Camera list filters (#1376): resolution band, brand, colour at night. */
+export interface CameraFilters {
+  mp: "low" | "4" | "high" | null;
+  brand: string | null;
+  night: boolean;
+}
+export const NO_CAMERA_FILTERS: CameraFilters = { mp: null, brand: null, night: false };
+/** How many cameras show before "Show all" (#1376). */
+export const CAMERAS_SHOWN = 8;
+
+const mpBand = (o: Option): CameraFilters["mp"] => {
+  const mp = Number(o.attributes.resolution_mp);
+  if (!Number.isFinite(mp) || mp <= 0) return null;
+  return mp < 4 ? "low" : mp < 5 ? "4" : "high";
+};
+
+/**
+ * The cameras to show: those matching the filters, the first few unless `all`, in the API's
+ * order (best first). The current pick always shows, even when filtered out or further down.
+ */
+export function cameraView(
+  list: readonly Option[],
+  f: CameraFilters,
+  current: string | null,
+  all: boolean,
+): { shown: Option[]; matching: number } {
+  const match = list.filter(
+    (o) =>
+      (f.mp === null || mpBand(o) === f.mp) &&
+      (f.brand === null || o.brand === f.brand) &&
+      (!f.night || o.attributes.night_colour === true),
+  );
+  const shown = all ? [...match] : match.slice(0, CAMERAS_SHOWN);
+  const picked = current ? list.find((o) => o.variant_id === current) : undefined;
+  if (picked && !shown.includes(picked)) shown.unshift(picked);
+  return { shown, matching: match.length };
+}
+
+/** The filter chips worth showing for this list: bands and brands present, most cameras first. */
+export function cameraFilterChoices(list: readonly Option[]): {
+  mp: NonNullable<CameraFilters["mp"]>[];
+  brands: string[];
+  night: boolean;
+} {
+  const bands = new Set(list.map(mpBand));
+  const count = new Map<string, number>();
+  for (const o of list) if (o.brand) count.set(o.brand, (count.get(o.brand) ?? 0) + 1);
+  return {
+    mp: (["low", "4", "high"] as const).filter((b) => bands.has(b)),
+    brands: [...count.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 6)
+      .map(([b]) => b),
+    night: list.some((o) => o.attributes.night_colour === true),
+  };
 }
 
 /** Lines sold by the metre (cable, conduit): shown as "125 m", never as "125 ×" (#1377). */

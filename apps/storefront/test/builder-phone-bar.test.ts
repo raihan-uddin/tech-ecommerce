@@ -118,6 +118,6 @@ describe("CCTV builder phone package bar (issue 1343)", () => {
 
   it("hides the in-content Next button on phones while keeping it from md up", () => {
     const html = renderShell("en", { ...DEFAULT_STATE, step: 2 });
-    expect(html).toMatch(/class="[^"]*max-md:hidden[^"]*"[^>]*>.*Next: System/);
+    expect(html).toMatch(/class="[^"]*max-md:hidden[^"]*"[^>]*>.*Next: Cameras/);
   });
 });
