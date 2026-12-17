@@ -933,3 +933,7 @@ erp_id,attribute,value,source
 809,hdd_surveillance,true,ERP product name: SEAGATE SKYHAWK 4TB SURVEILLANCE HARD DRIVE (Seagate SkyHawk is Seagate's surveillance line)
 989,hdd_surveillance,true,ERP product name: SEAGATE 2TB SURVEILLANCE HARD DRIVE
 1021,hdd_surveillance,true,https://www.toshiba-storage.com/products/s300-surveillance-hard-drive-2020/
+33,connection,wifi,"product name: Jovision JVS-H930E 3MP Wi-Fi Pan/Tilt IP Camera (#1350)"
+603,connection,wifi,"product name: Imou 3MP Wireless PTZ Bulb Camera (#1350)"
+1252,connection,4g,"product name: Meari V1 3MP Outdoor 4G PTZ Camera (#1350)"
+1252,power,solar/battery,"product name: MEARI V1 3MP OUTDOOR 4G PTZ CAMERA WITH BATTERY & SOLAR PANEL"

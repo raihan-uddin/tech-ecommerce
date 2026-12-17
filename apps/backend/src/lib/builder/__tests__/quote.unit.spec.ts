@@ -294,3 +294,79 @@ describe("the PDF", () => {
     expect(loadColors("no-such-palette", tokensFile)).toBeNull();
   });
 });
+
+describe("Wi-Fi / 4G packages in the PDF (issue 1350)", () => {
+  // The real engine (the builder's own answer), on a catalogue of a 4G and a Wi-Fi camera and an
+  // NVR of another brand.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { evaluate } = require("@technova/clients/builder-engine") as {
+    evaluate: (req: unknown, catalogue: unknown[], ctx: unknown) => BuildResult;
+  };
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { DEFAULT_BUILDER_SETTINGS } = require("@technova/clients/builder") as {
+    DEFAULT_BUILDER_SETTINGS: unknown;
+  };
+  const cam = (id: string, connection: string, brand: string) => ({
+    product_id: `prod_${id}`,
+    variant_id: `var_${id}`,
+    title: `${connection.toUpperCase()} Camera ${id}`,
+    path: `/${id}`,
+    thumbnail: null,
+    sku: id,
+    brand,
+    price: 5000,
+    stock: "in",
+    available: 20,
+    attributes: { signal: "ip", resolution_mp: 3, indoor_outdoor: "outdoor", connection },
+  });
+  const nvr = {
+    ...cam("nvr", "poe", "Other"),
+    title: "8-Channel NVR",
+    attributes: { signal: "ip", channels: 8, hdd_bays: 1, max_hdd_tb: 8 },
+  };
+  const ctx = {
+    settings: DEFAULT_BUILDER_SETTINGS,
+    installs: true,
+    min_margin_pct: 0,
+    now: "2026-12-17T06:00:00.000Z",
+  };
+  const answers = { place: "home", cameras: { indoor: 0, outdoor: 2 }, system: "ip" };
+  const build = (picks: { variant_id: string; quantity: number }[]) =>
+    evaluate(
+      { answers, picks: { cameras: picks } },
+      [cam("g4", "4g", "Imou"), cam("wf", "wifi", "Imou"), nvr],
+      ctx,
+    );
+
+  it.each(["en", "bn"] as const)(
+    "%s: a 4G-only package (no recorder line) renders and lists where it records",
+    async (locale) => {
+      const r = build([{ variant_id: "var_g4", quantity: 2 }]);
+      expect(r.lines.some((l) => l.role === "recorder")).toBe(false);
+      const q = quoteData(r, QuoteBody.parse({ request: { answers }, locale }), business, SHOP);
+      const warning = r.checks.find((c) => c.id === "wireless")!.message[locale];
+      expect(q.warnings).toEqual([warning]);
+      const spy = jest.spyOn(PDFDocument.prototype, "text");
+      const pdf = await renderQuote(q, locale, null);
+      const drawn = spy.mock.calls.map((c) => String(c[0])).join("");
+      spy.mockRestore();
+      expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+      expect(drawn).toContain(locale === "bn" ? "লক্ষ্য করুন" : "Please note");
+      // Drawn in script runs: the warning's text, without its spaces between runs, is there.
+      expect(drawn.replace(/\s/g, "")).toContain(warning.replace(/\s/g, ""));
+      expect(drawn).toContain(formatPrice(r.totals.total).replace("৳", ""));
+    },
+  );
+
+  it("a Wi-Fi camera on an NVR: the PDF lists the summary's warning, with the coverage note", () => {
+    const r = build([{ variant_id: "var_wf", quantity: 2 }]);
+    const q = quoteData(r, QuoteBody.parse({ request: { answers }, locale: "en" }), business, SHOP);
+    expect(q.warnings).toHaveLength(1);
+    expect(q.warnings[0]).toContain("8-Channel NVR");
+    expect(q.warnings[0]).toContain("Wi-Fi signal must reach each camera spot");
+  });
+
+  it("a wired package lists no warnings", () => {
+    expect(quoteData(result(), body("en"), business, SHOP).warnings).toEqual([]);
+  });
+});
