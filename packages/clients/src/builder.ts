@@ -40,7 +40,8 @@ export type Place = "home" | "shop" | "office" | "factory" | "warehouse" | "othe
 
 /**
  * The camera system (step P-02b). `analog` = HD analog (HDCVI/AHD/TVI) to an XVR/DVR; `ip` = IP
- * cameras to an NVR; `hybrid` = both kinds to a hybrid XVR. Wi-Fi cameras are not in phase A.
+ * cameras to an NVR; `hybrid` = both kinds to a hybrid XVR. Wi-Fi and 4G cameras (attribute
+ * `connection`, #1350) are IP cameras the customer chooses: the engine never picks them itself.
  */
 export type SystemType = "analog" | "ip" | "hybrid";
 
@@ -241,7 +242,9 @@ export type CheckId =
   /** A line's price is not the one the customer saw (`seen_prices`). */
   | "price_changed"
   /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
-  | "margin";
+  | "margin"
+  /** Wi-Fi / 4G cameras (#1350): how they reach the recorder, or that they do not. */
+  | "wireless";
 // `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
 // are not reported to the customer; the server logs them for staff.
 
@@ -353,6 +356,11 @@ export interface Option {
 export interface OptionsResult {
   step: OptionStep;
   options: Option[];
+  /**
+   * Why the step has nothing to choose, when that is expected: only 4G cameras (#1350), which
+   * record to their own card or the cloud, so no recorder or disk. Shown in place of the list.
+   */
+  note?: L10n;
 }
 
 // ---------------------------------------------------------------------------------------------
