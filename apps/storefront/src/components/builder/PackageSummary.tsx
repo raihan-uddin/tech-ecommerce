@@ -2,9 +2,9 @@
 
 import type { BuildResult, Check, L10n } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
-import { IconCheck, IconInfo, IconX } from "@technova/ui/icons";
+import { IconCheck, IconChevronDown, IconInfo, IconX } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { customerChecks } from "../../lib/builder/state.ts";
 import { InstallationCall, type InstallCall } from "./InstallationCall.tsx";
 
@@ -93,6 +93,7 @@ export function PackageSummary({
   onFix,
   busy,
   compact,
+  collapseLines = false,
   incompleteActions,
   call,
   whatsapp,
@@ -107,6 +108,8 @@ export function PackageSummary({
   busy?: boolean;
   /** The Quick quote card: no swaps or storage details. */
   compact?: boolean;
+  /** Desktop sidebar (P-02): collapse the item list behind "Show N items" by default. */
+  collapseLines?: boolean;
   /** What an incomplete package offers instead (Request product, Ask an engineer). */
   incompleteActions?: ReactNode;
   /** The shop's hotline and WhatsApp, shown while installation is priced over the phone. */
@@ -116,8 +119,10 @@ export function PackageSummary({
 }) {
   const t = useTranslations("builder");
   const text = useText();
+  const linesId = useId();
   const [all, setAll] = useState(false);
-  const lines = all ? result.lines : result.lines.slice(0, SHOWN);
+  const showList = !collapseLines || all;
+  const lines = collapseLines || all ? result.lines : result.lines.slice(0, SHOWN);
   const checks = customerChecks(result.checks);
   const problems = checks.filter((c) => c.level !== "ok");
   const { installation, totals, storage } = result;
@@ -142,8 +147,42 @@ export function PackageSummary({
         </div>
       ) : null}
 
-      {result.lines.length ? (
-        <ul className="flex flex-col gap-2" data-testid="package-lines">
+      {result.lines.length && collapseLines ? (
+        <button
+          type="button"
+          data-testid="package-lines-toggle"
+          aria-expanded={all}
+          aria-controls={all ? linesId : undefined}
+          onClick={() => setAll((open) => !open)}
+          className={cx(
+            "inline-flex min-h-9 w-full items-center justify-between gap-2 rounded-button border border-line-default bg-surface-page px-3 py-1.5 text-caption font-semibold text-fg-primary hover:border-brand-primary hover:text-brand-primary-text",
+            focus,
+          )}
+        >
+          <span>
+            {all
+              ? t("hideItems", {
+                  count: result.lines.length,
+                  n: formatNumber(result.lines.length),
+                })
+              : t("showItems", {
+                  count: result.lines.length,
+                  n: formatNumber(result.lines.length),
+                })}
+          </span>
+          <IconChevronDown
+            size={16}
+            className={cx("text-fg-secondary transition-transform", all && "rotate-180")}
+          />
+        </button>
+      ) : null}
+
+      {result.lines.length && showList ? (
+        <ul
+          id={collapseLines ? linesId : undefined}
+          className="flex flex-col gap-2"
+          data-testid="package-lines"
+        >
           {lines.map((l) => (
             <li key={`${l.role}-${l.variant_id}`} className="flex items-start gap-3 text-caption">
               <span className="min-w-0 flex-1 text-fg-primary">
@@ -159,7 +198,7 @@ export function PackageSummary({
           ))}
         </ul>
       ) : null}
-      {result.lines.length > SHOWN ? (
+      {!collapseLines && result.lines.length > SHOWN ? (
         <button
           type="button"
           aria-expanded={all}
