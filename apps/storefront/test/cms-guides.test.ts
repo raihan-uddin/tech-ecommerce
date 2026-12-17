@@ -131,7 +131,8 @@ describe("guide listing", () => {
     expect(night.map((url) => url.loc)).toEqual(["https://shop.test/guides/night-vision"]);
     expect(night[0]?.alternates).toBeUndefined();
     expect(urls.some((url) => url.loc === "https://shop.test/bn/guides")).toBe(true);
-    expect(urls.some((url) => url.loc.includes("/author/"))).toBe(false);
+    expect(urls.some((url) => url.loc === "https://shop.test/author/staff")).toBe(true);
+    expect(urls.some((url) => url.loc === "https://shop.test/bn/author/staff")).toBe(true);
     expect(urls.some((url) => url.loc.includes("/guides/type/"))).toBe(false);
     expect(urls.some((url) => url.loc.includes("/guides/page/"))).toBe(false);
     const both = urls.find((url) => url.loc === "https://shop.test/guides/best-2mp-cameras");

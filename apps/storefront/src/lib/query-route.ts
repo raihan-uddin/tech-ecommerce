@@ -25,6 +25,7 @@ export const OWN_ROUTES = [
   "about",
   "account",
   "apple-icon",
+  "author",
   "brand",
   "brands",
   "campaign",
@@ -143,14 +144,13 @@ const CACHE_MISSING = [
 ];
 
 /**
- * `/guides` (and `/bn/guides`) may be kept at the edge for 10 minutes. The folder is in
- * `OWN_ROUTES`, so the catalogue rules do not match it. `/author` joins this list with
- * its page, once that folder exists.
+ * `/guides` and `/author` (and `/bn/…`) may be kept at the edge for 10 minutes. Both
+ * folders are in `OWN_ROUTES`, so the catalogue rules do not match them.
  */
 export function cmsEdgeCacheRules(locales: readonly string[], defaultLocale: string) {
   const prefixes = ["", ...locales.filter((l) => l !== defaultLocale).map((l) => `/${l}`)];
   return prefixes
-    .flatMap((p) => [`${p}/guides`, `${p}/guides/:path*`])
+    .flatMap((p) => [`${p}/guides`, `${p}/guides/:path*`, `${p}/author`, `${p}/author/:path*`])
     .map((source) => ({
       source,
       missing: CACHE_MISSING,

@@ -1744,6 +1744,17 @@
     "quickQuoteTitle": "Still unsure?",
     "quickQuoteText": "Use the quick quote and see a full package.",
     "openQuickQuote": "Open quick quote",
-    "faqTitle": "FAQ"
+    "faqTitle": "FAQ",
+    "authors": "Authors",
+    "roleAt": "{role} · {store}",
+    "articles": "articles",
+    "productsTested": "products tested",
+    "customerAnswers": "customer answers",
+    "latestBy": "Latest by {name}",
+    "howWeReview": "How we review",
+    "linkedin": "LinkedIn",
+    "youtube": "YouTube",
+    "socialX": "X",
+    "authorMeta": "Guides by {name} at {store}."
   }
 }

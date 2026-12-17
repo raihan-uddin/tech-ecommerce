@@ -201,6 +201,8 @@ describe("edgeCacheRules (next.config.ts headers)", () => {
       "/guides",
       "/bn/guides",
       "/guides/best-2mp-cameras",
+      "/author/staff",
+      "/bn/author/staff",
       "/sitemaps/pages.xml",
       "/brand/logo-a.svg",
       "/_p/x",
@@ -210,10 +212,17 @@ describe("edgeCacheRules (next.config.ts headers)", () => {
     }
   });
 
-  it("keeps guides at the edge for 10 minutes, not as catalogue pages", () => {
+  it("keeps guide and author pages at the edge for 10 minutes", () => {
     const cms = cmsEdgeCacheRules(["en", "bn"], "en");
     const cmsMatches = (path: string) => cms.some((r) => pathToRegexp(r.source).test(path));
-    for (const path of ["/guides", "/bn/guides", "/guides/page/2", "/bn/guides/type/review"]) {
+    for (const path of [
+      "/guides",
+      "/bn/guides",
+      "/guides/page/2",
+      "/bn/guides/type/review",
+      "/author/staff",
+      "/bn/author/staff",
+    ]) {
       expect(cmsMatches(path), path).toBe(true);
       expect(matches(path), path).toBe(false);
     }

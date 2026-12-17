@@ -59,6 +59,15 @@ test.describe("guides with sample posts", () => {
     expect(await page.content()).toContain('"@type":"BlogPosting"');
     await expect(page.getByRole("link", { name: /Dahua IPC2100-2MP/ })).toBeVisible();
     await expect(page.getByText("Is 2 megapixel enough?")).toBeVisible();
+
+    await page.goto("/author/staff");
+    await expect(page.getByRole("heading", { level: 1, name: "Staff Writer" })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Best 2MP cameras for a small shop" }),
+    ).toBeVisible();
+    expect(await page.content()).toContain('"@type":"Person"');
+    await page.goto("/bn/author/staff");
+    await expect(page.getByRole("link", { name: "Night vision, in plain words" })).toHaveCount(0);
     await expect(page.locator("meta[name='robots'][content*='noindex']")).toHaveCount(0);
     const bangla = await page.goto("/bn/guides/night-vision");
     expect(bangla?.status()).toBe(200);

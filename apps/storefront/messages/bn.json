@@ -1744,6 +1744,17 @@
     "quickQuoteTitle": "এখনও নিশ্চিত নন?",
     "quickQuoteText": "কুইক কোট দিয়ে একটি পুরো প্যাকেজ দেখুন।",
     "openQuickQuote": "কুইক কোট খুলুন",
-    "faqTitle": "প্রশ্নোত্তর"
+    "faqTitle": "প্রশ্নোত্তর",
+    "authors": "লেখক",
+    "roleAt": "{role} · {store}",
+    "articles": "লেখা",
+    "productsTested": "পরীক্ষা করা পণ্য",
+    "customerAnswers": "ক্রেতার উত্তর",
+    "latestBy": "{name}-এর সাম্প্রতিক লেখা",
+    "howWeReview": "আমরা কীভাবে পর্যালোচনা করি",
+    "linkedin": "LinkedIn",
+    "youtube": "YouTube",
+    "socialX": "X",
+    "authorMeta": "{store}-এ {name}-এর গাইড।"
   }
 }

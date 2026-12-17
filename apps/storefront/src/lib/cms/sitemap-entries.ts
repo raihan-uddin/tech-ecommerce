@@ -1,7 +1,7 @@
 import type { Locale } from "next-intl";
 import { localeUrl } from "../../i18n/alternates.ts";
 import type { SitemapUrl } from "../sitemap.ts";
-import { guidePath, guidesListPath } from "./paths.ts";
+import { authorPath, guidePath, guidesListPath } from "./paths.ts";
 import { postTranslated } from "./present.ts";
 import type { CmsCatalogue } from "./types.ts";
 import type { LocaleCode } from "./types.ts";
@@ -9,8 +9,8 @@ import type { LocaleCode } from "./types.ts";
 /**
  * Guide URLs for the existing pages sitemap (issue 519). An empty list leaves the
  * XML unchanged, so the CMS being off does not add a child sitemap or a `/guides` URL.
- * Type filters and page 2+ are self-canonical and are not listed. Author URLs wait
- * until the author page exists.
+ * Type filters and page 2+ are self-canonical and are not listed. An author is listed
+ * only in a language where they have a published post.
  */
 export function guideSitemapEntries(
   catalogue: CmsCatalogue | null,
@@ -31,6 +31,22 @@ export function guideSitemapEntries(
     if (translated.length === 0) continue;
     const lastmod = Number.isNaN(Date.parse(post.updatedAt)) ? undefined : post.updatedAt;
     entries.push(...urlsFor(guidePath(post.slug), origin, translated, lastmod));
+  }
+  const authors = [...catalogue.authors].sort((a, b) => a.slug.localeCompare(b.slug));
+  for (const author of authors) {
+    const translated = locales.filter((locale) =>
+      catalogue.posts.some(
+        (post) => post.authorSlug === author.slug && postTranslated(post, locale),
+      ),
+    );
+    if (translated.length === 0) continue;
+    const lastmod = catalogue.posts
+      .filter((post) => post.authorSlug === author.slug)
+      .map((post) => post.updatedAt)
+      .filter((stamp) => !Number.isNaN(Date.parse(stamp)))
+      .sort()
+      .at(-1);
+    entries.push(...urlsFor(authorPath(author.slug), origin, translated, lastmod));
   }
   return entries;
 }
