@@ -219,6 +219,12 @@ export function BuilderShell({
       ) : null}
     </>
   );
+  // One source for every "add package" button, so Edit in builder (state.replace) swaps the cart's
+  // package instead of adding a second one (issue 1345).
+  const packageSource = {
+    kind: "full" as const,
+    state: { answers: state.answers, picks: state.picks, replace: state.replace },
+  };
   const summary = (id: string, collapseLines = false) =>
     result && !failed ? (
       <PackageSummary
@@ -232,13 +238,7 @@ export function BuilderShell({
         call={call}
         whatsapp={whatsapp}
       >
-        <AddPackage
-          source={{
-            kind: "full",
-            state: { answers: state.answers, picks: state.picks, replace: state.replace },
-          }}
-          disabled={busy || result.status !== "ok"}
-        />
+        <AddPackage source={packageSource} disabled={busy || result.status !== "ok"} />
         {result.status === "ok" && !busy ? (
           // The PDF quotation (issue 597): priced again by the server from this state.
           <a
@@ -276,7 +276,7 @@ export function BuilderShell({
     );
 
   return (
-    <div className="flex flex-col gap-5 pb-24 lg:pb-0">
+    <div className="flex flex-col gap-5 pb-40 md:pb-24 lg:pb-0">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("builderTitle")}</h1>
@@ -485,16 +485,11 @@ export function BuilderShell({
                   actions={
                     <>
                       <AddPackage
-                        source={{
-                          kind: "full",
-                          state: {
-                            answers: state.answers,
-                            picks: state.picks,
-                            replace: state.replace,
-                          },
-                        }}
+                        source={packageSource}
                         disabled={busy || result.status !== "ok"}
                         label={t("addAll")}
+                        // Phones add from the bar below: one button, no double add.
+                        className="max-md:hidden"
                       />
                       {surveyLabel ? (
                         <a
@@ -578,7 +573,6 @@ export function BuilderShell({
         <button
           type="button"
           aria-haspopup="dialog"
-          aria-label={t("openPackage")}
           onClick={() => setSheet(true)}
           className={cx(
             "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-button text-start",
@@ -600,21 +594,18 @@ export function BuilderShell({
             data-testid="phone-bar-total"
             className="text-price-sm font-bold text-fg-inverse tabular-nums"
           >
-            {result ? formatPrice(result.totals.total) : ""}
+            {result ? formatPrice(result.totals.total) : "—"}
           </span>
         </button>
         {state.step < STEPS.length ? (
-          <Button onClick={() => go(state.step + 1)} className="shrink-0">
+          <Button onClick={() => go(state.step + 1)} disabled={!result} className="shrink-0">
             {t("nextShort")}
             <span aria-hidden>→</span>
           </Button>
         ) : (
           <div className="flex shrink-0 flex-col items-end">
             <AddPackage
-              source={{
-                kind: "full",
-                state: { answers: state.answers, picks: state.picks },
-              }}
+              source={packageSource}
               disabled={busy || !result || result.status !== "ok"}
               label={t("addAll")}
               block={false}

@@ -78,7 +78,8 @@ describe("CCTV builder phone package bar (issue 1343)", () => {
     expect(bar).toContain("bg-surface-dark");
     expect(bar).toContain("md:hidden");
     expect(bar).toContain('aria-haspopup="dialog"');
-    expect(bar).toContain('aria-label="Show your package"');
+    // No aria-label: the visible count and total are the name (WCAG label-in-name).
+    expect(bar).not.toContain("aria-label=");
     expect(bar).toContain("4 cameras · 9 items");
     expect(bar).toMatch(/data-testid="phone-bar-total"[^>]*>৳\s?18,000/);
     expect(bar).toContain(">Next<");
@@ -87,7 +88,6 @@ describe("CCTV builder phone package bar (issue 1343)", () => {
 
   it("renders Bangla labels with Latin digits on /bn", () => {
     const bar = phoneBarSlice(renderShell("bn", { ...DEFAULT_STATE, step: 2 }));
-    expect(bar).toContain('aria-label="আপনার প্যাকেজ দেখুন"');
     expect(bar).toContain("4টি ক্যামেরা · 9টি পণ্য");
     expect(bar).toMatch(/data-testid="phone-bar-total"[^>]*>৳\s?18,000/);
     expect(bar).toContain(`>${bn.builder.nextShort}<`);
@@ -108,6 +108,12 @@ describe("CCTV builder phone package bar (issue 1343)", () => {
 
     const bnBar = phoneBarSlice(renderShell("bn", { ...DEFAULT_STATE, step: 7 }, makeResult("ok")));
     expect(bnBar).toContain(bn.builder.addAll);
+  });
+
+  it("shows a dash and disables Next while there is no result", () => {
+    const bar = phoneBarSlice(renderShell("en", { ...DEFAULT_STATE, step: 2 }, null));
+    expect(bar).toMatch(/data-testid="phone-bar-total"[^>]*>—/);
+    expect(bar).toMatch(/<button[^>]*disabled[^>]*><span[^>]*>Next/);
   });
 
   it("hides the in-content Next button on phones while keeping it from md up", () => {
