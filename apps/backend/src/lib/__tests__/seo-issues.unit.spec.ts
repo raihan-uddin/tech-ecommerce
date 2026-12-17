@@ -1,5 +1,5 @@
 import {
-  applyStockClock,
+  clockFrom,
   assessSeoIssues,
   asDay,
   daysBefore,
@@ -59,7 +59,7 @@ describe("SEO issues report (issue 529)", () => {
   it("a healthy published product is not an issue", () => {
     const { rows, clock } = assess([product()]);
     expect(rows).toEqual([]);
-    expect(clock).toEqual({ set: [], clear: [] });
+    expect(clock).toEqual({});
   });
 
   it("flags a published product, category or brand with no English meta description", () => {
@@ -251,14 +251,14 @@ describe("SEO issues report (issue 529)", () => {
     const old = product({
       id: "old",
       title: "Old",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2026-10-19" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: true }],
       categories: [{ id: "cat-1", name: "Dome cameras" }],
     });
     const almost = product({
       id: "almost",
       title: "Almost",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2026-10-20" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: true }],
     });
     const fresh = product({
@@ -270,42 +270,54 @@ describe("SEO issues report (issue 529)", () => {
     const garbage = product({
       id: "garbage",
       title: "Garbage",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2026-02-31" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: true }],
     });
     const back = product({
       id: "back",
       title: "Back",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: true }],
     });
     const low = product({
       id: "low",
       title: "Low",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: true }],
     });
     const untracked = product({
       id: "untracked",
       title: "Untracked",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: false }],
     });
     const mixed = product({
       id: "mixed",
       title: "Mixed",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+      metadata: { seo_description: "Own." },
       variants: [{ manage_inventory: true }, { manage_inventory: false }],
     });
     const noVariant = product({
       id: "bare",
       title: "Bare",
-      metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+      metadata: { seo_description: "Own." },
       variants: [],
     });
     const { rows, clock } = assess(
       [old, almost, fresh, garbage, back, low, untracked, mixed, noVariant],
       {
+        // The stored clock from the last run (a setting, never product metadata).
+        clock: {
+          old: "2026-10-19",
+          almost: "2026-10-20",
+          garbage: "2026-02-31",
+          back: "2020-01-01",
+          low: "2020-01-01",
+          untracked: "2020-01-01",
+          mixed: "2020-01-01",
+          bare: "2020-01-01",
+          deleted: "2020-01-01",
+        },
         stock: {
           old: "out",
           almost: "out",
@@ -327,8 +339,16 @@ describe("SEO issues report (issue 529)", () => {
       alt_path: "/categories/cat-1",
       alt_label: "Dome cameras",
     });
-    expect(clock.set).toEqual(["fresh", "garbage"]);
-    expect(clock.clear).toEqual(["back", "low"]);
+    // Out: kept or started today; back in (in/low) and deleted: dropped; untracked: kept.
+    expect(clock).toEqual({
+      old: "2026-10-19",
+      almost: "2026-10-20",
+      fresh: TODAY,
+      garbage: TODAY,
+      untracked: "2020-01-01",
+      mixed: "2020-01-01",
+      bare: "2020-01-01",
+    });
   });
 
   it("leaves a tracked product alone when its stock state was not loaded", () => {
@@ -336,14 +356,14 @@ describe("SEO issues report (issue 529)", () => {
       [
         product({
           id: "unknown",
-          metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+          metadata: { seo_description: "Own." },
           variants: [{ manage_inventory: true }],
         }),
       ],
-      { stock: {} },
+      { stock: {}, clock: { unknown: "2020-01-01" } },
     );
     expect(rows).toEqual([]);
-    expect(clock).toEqual({ set: [], clear: [] });
+    expect(clock).toEqual({ unknown: "2020-01-01" });
   });
 
   it("sorts by impact, then type, then label", () => {
@@ -371,12 +391,12 @@ describe("SEO issues report (issue 529)", () => {
         product({
           id: "old",
           title: "Old",
-          metadata: { seo_description: "Own.", out_of_stock_since: "2020-01-01" },
+          metadata: { seo_description: "Own." },
           variants: [{ manage_inventory: true }],
         }),
         product({ id: "photo", title: "Photo", images: [{ metadata: {} }] }),
       ],
-      { stock: { old: "out" } },
+      { stock: { old: "out" }, clock: { old: "2020-01-01" } },
     );
     expect(types(rows)).toEqual([
       "discontinued",
@@ -471,35 +491,12 @@ describe("SEO issues report (issue 529)", () => {
     expect(done).toEqual({ rows: [1, 2, 3], complete: true });
   });
 
-  it("writes the clock in chunks without touching updated_at", async () => {
-    const calls: { sql: string; bindings: readonly unknown[] }[] = [];
-    await applyStockClock(
-      {
-        raw: async (sql, bindings) => {
-          calls.push({ sql, bindings: bindings ?? [] });
-        },
-      },
-      { set: ["p'1", "p2"], clear: ["p3"] },
-      TODAY,
-      1,
-    );
-    expect(calls).toHaveLength(3);
-    expect(calls[0]?.sql).not.toMatch(/updated_at|::/);
-    expect(calls[0]?.sql).toContain("jsonb_build_object('out_of_stock_since', CAST(? AS text))");
-    expect(calls[0]?.bindings).toEqual([TODAY, "p'1"]);
-    expect(calls[1]?.bindings).toEqual([TODAY, "p2"]);
-    expect(calls[2]?.sql).toContain("metadata - 'out_of_stock_since'");
-    expect(calls[2]?.sql).not.toContain("updated_at");
-    expect(calls[2]?.bindings).toEqual(["p3"]);
-    await applyStockClock(
-      {
-        raw: async () => {
-          throw new Error("should not run");
-        },
-      },
-      { set: [], clear: [] },
-      TODAY,
-    );
+  it("reads the stored clock, dropping anything that is not an id and a real day", () => {
+    expect(clockFrom({ a: "2026-10-19", b: "2026-02-31", c: 5, "": "2026-10-19" })).toEqual({
+      a: "2026-10-19",
+    });
+    expect(clockFrom(null)).toEqual({});
+    expect(clockFrom(["2026-10-19"])).toEqual({});
   });
 
   it("runs one report at a time", async () => {

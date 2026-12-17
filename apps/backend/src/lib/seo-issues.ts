@@ -13,12 +13,14 @@ import type ShopSettingsModuleService from "../modules/shop-settings/service";
  * SEO issues report (issue 529). A nightly job and "Run now" store one snapshot in the shop
  * setting `seo_issues`. No migration.
  *
- * The out-of-stock clock is `metadata.out_of_stock_since` (a Dhaka calendar day, YYYY-MM-DD).
- * It is written with SQL that does not touch `updated_at` and does not emit `product.updated`:
- * that event would change sitemap lastmod and queue IndexNow. The date is set the first night
- * a tracked product is out, kept while it stays out, and cleared when it is back. Untracked
- * products are left alone. Nothing is backfilled, so the 60-day count stays 0 until stock
- * tracking is on and a product has then been out for 60 days.
+ * The out-of-stock clock is a map `{ product id: first Dhaka day seen out (YYYY-MM-DD) }` kept in
+ * its own shop setting (`seo_issues_stock_clock`). The report never writes products: a product
+ * write fires `product.updated` (search re-index, storefront revalidation, IndexNow), and a key in
+ * product metadata could be dropped by a staff save or the catalogue import (lead review on #529).
+ * The date is set the first night a tracked product is out, kept while it stays out (and while it
+ * is untracked or its stock was not read), and dropped when it is back or gone. Nothing is
+ * backfilled, so the 60-day count stays 0 until stock tracking is on and a product has then been
+ * out for 60 days.
  *
  * A product is tracked when it has at least one variant and every variant keeps
  * `manage_inventory` on. One untracked variant makes the whole product untracked, matching
@@ -29,6 +31,8 @@ import type ShopSettingsModuleService from "../modules/shop-settings/service";
  */
 
 export const ISSUES_KEY = "seo_issues";
+/** The out-of-stock clock: product id → first Dhaka day seen out. */
+export const CLOCK_KEY = "seo_issues_stock_clock";
 /** How long a run may spend reading the catalogue. Past this, the run stops without writing the clock. */
 export const BUDGET_MS = 20_000;
 export const PAGE_SIZE = 100;
@@ -115,7 +119,8 @@ export type CatalogueBrand = {
   content?: Record<string, unknown> | null;
 };
 
-export type StockClock = { set: string[]; clear: string[] };
+/** Product id → first Dhaka day (YYYY-MM-DD) the product was seen out of stock. */
+export type StockClock = Record<string, string>;
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -242,11 +247,14 @@ export function assessSeoIssues(input: {
   brands: readonly CatalogueBrand[];
   stock: Readonly<Record<string, StockState>>;
   today: string;
+  /** The clock from the last run (stored setting); invalid days are ignored. */
+  clock?: Readonly<Record<string, unknown>>;
 }): { rows: SeoIssueRow[]; clock: StockClock } {
   if (!asDay(input.today)) throw new Error("today must be a calendar day (YYYY-MM-DD).");
   const rows: SeoIssueRow[] = [];
-  const set: string[] = [];
-  const clear: string[] = [];
+  const previous = input.clock ?? {};
+  // Only products still in the catalogue carry over: a deleted product drops off the clock.
+  const clock: StockClock = {};
   const titles = new Map<string, CatalogueProduct[]>();
 
   for (const product of input.products) {
@@ -296,12 +304,16 @@ export function assessSeoIssues(input: {
       rows.push(productRow(product, "mistaken_noindex"));
     }
 
-    if (!isTracked(product)) continue;
-    const state = input.stock[product.id];
+    const stored = asDay(previous[product.id]);
+    const state = isTracked(product) ? input.stock[product.id] : undefined;
+    if (state === undefined) {
+      // Untracked, or stock not read this run: keep what the clock had.
+      if (stored) clock[product.id] = stored;
+      continue;
+    }
     if (state === "out") {
-      const stored = asDay(meta.out_of_stock_since);
       const effective = stored ?? input.today;
-      if (!stored) set.push(product.id);
+      clock[product.id] = effective;
       if (daysBefore(effective, input.today) >= OOS_DAYS) {
         const category = (product.categories ?? []).find((item) => item.id);
         rows.push(
@@ -316,12 +328,8 @@ export function assessSeoIssues(input: {
           }),
         );
       }
-    } else if (
-      (state === "in" || state === "low") &&
-      Object.prototype.hasOwnProperty.call(meta, "out_of_stock_since")
-    ) {
-      clear.push(product.id);
     }
+    // In stock or low: back, so the clock entry is dropped.
   }
 
   for (const group of titles.values()) {
@@ -366,9 +374,7 @@ export function assessSeoIssues(input: {
       a.label.localeCompare(b.label, "en", { sensitivity: "base" }) ||
       a.id.localeCompare(b.id),
   );
-  set.sort();
-  clear.sort();
-  return { rows, clock: { set, clear } };
+  return { rows, clock };
 }
 
 /** One page of the stored report. `counts` and `total` stay unfiltered so the tabs keep their numbers. */
@@ -422,38 +428,10 @@ export async function readAllPages<T>(
   }
 }
 
-type Pg = { raw: (sql: string, bindings?: readonly unknown[]) => Promise<unknown> };
-
 function chunks<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
-}
-
-/**
- * Writes the out-of-stock clock. `CAST` is used instead of `::` so knex does not read the cast
- * as a named binding. `updated_at` is not in the statement.
- */
-export async function applyStockClock(
-  pg: Pg,
-  clock: StockClock,
-  today: string,
-  chunkSize = PAGE_SIZE,
-) {
-  for (const ids of chunks(clock.set, chunkSize)) {
-    const marks = ids.map(() => "?").join(", ");
-    await pg.raw(
-      `update product set metadata = coalesce(metadata, CAST('{}' AS jsonb)) || jsonb_build_object('out_of_stock_since', CAST(? AS text)) where deleted_at is null and id in (${marks})`,
-      [today, ...ids],
-    );
-  }
-  for (const ids of chunks(clock.clear, chunkSize)) {
-    const marks = ids.map(() => "?").join(", ");
-    await pg.raw(
-      `update product set metadata = metadata - 'out_of_stock_since' where deleted_at is null and metadata is not null and id in (${marks})`,
-      ids,
-    );
-  }
 }
 
 function isIssueType(value: unknown): value is IssueType {
@@ -518,11 +496,34 @@ export async function loadSeoIssuesSnapshot(
   return snapshotFrom(stored);
 }
 
-async function saveSnapshot(container: MedusaContainer, snapshot: SeoIssuesSnapshot) {
+async function saveSetting(
+  container: MedusaContainer,
+  key: string,
+  value: Record<string, unknown>,
+) {
   const settings = await settingsOf(container);
-  const [row] = await settings.listShopSettings({ key: ISSUES_KEY }, { take: 1 });
-  if (row) await settings.updateShopSettings({ id: row.id, value: snapshot });
-  else await settings.createShopSettings({ key: ISSUES_KEY, value: snapshot });
+  const [row] = await settings.listShopSettings({ key }, { take: 1 });
+  if (row) await settings.updateShopSettings({ id: row.id, value });
+  else await settings.createShopSettings({ key, value });
+}
+
+async function saveSnapshot(container: MedusaContainer, snapshot: SeoIssuesSnapshot) {
+  await saveSetting(container, ISSUES_KEY, snapshot as unknown as Record<string, unknown>);
+}
+
+/** The stored out-of-stock clock; anything that is not an id → calendar day is dropped. */
+export function clockFrom(value: unknown): StockClock {
+  const out: StockClock = {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return out;
+  for (const [id, day] of Object.entries(value as Record<string, unknown>)) {
+    const valid = asDay(day);
+    if (id && valid) out[id] = valid;
+  }
+  return out;
+}
+
+export async function loadStockClock(container: MedusaContainer): Promise<StockClock> {
+  return clockFrom(await (await settingsOf(container)).getSetting<unknown>(CLOCK_KEY));
 }
 
 type Query = {
@@ -668,9 +669,10 @@ export async function runSeoIssuesReport(
     // stopping here would drop rows for a catalogue we already read in full.
     const today = dhakaDay();
     const stock = await stockOfTracked(container, catalogue.products);
-    const { rows, clock } = assessSeoIssues({ ...catalogue, stock, today });
-    const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
-    await applyStockClock(pg, clock, today);
+    const previous = await loadStockClock(container);
+    const { rows, clock } = assessSeoIssues({ ...catalogue, stock, today, clock: previous });
+    // Its own setting, never the products (no product.updated, nothing a staff save can drop).
+    await saveSetting(container, CLOCK_KEY, clock);
     const snapshot: SeoIssuesSnapshot = {
       generated_at: at,
       complete: true,

@@ -7,6 +7,9 @@ import {
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { BRAND_MODULE } from "../../src/modules/brand";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { CLOCK_KEY } from "../../src/lib/seo-issues";
 import type BrandModuleService from "../../src/modules/brand/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -164,7 +167,7 @@ medusaIntegrationTestRunner({
                 handle: "seo529-old",
                 status: ProductStatus.PUBLISHED,
                 category_ids: [dome.id],
-                metadata: { ...own, out_of_stock_since: "2020-01-01" },
+                metadata: own,
                 variants: [variant("SEO529-OLD", true)],
               },
               {
@@ -180,7 +183,7 @@ medusaIntegrationTestRunner({
                 title: "SEO529 Untracked",
                 handle: "seo529-untracked",
                 status: ProductStatus.PUBLISHED,
-                metadata: { ...own, out_of_stock_since: "2020-01-01" },
+                metadata: own,
                 variants: [variant("SEO529-UNTRACKED", false)],
               },
               {
@@ -188,7 +191,7 @@ medusaIntegrationTestRunner({
                 title: "SEO529 Back",
                 handle: "seo529-back",
                 status: ProductStatus.PUBLISHED,
-                metadata: { ...own, out_of_stock_since: "2020-01-01" },
+                metadata: own,
                 variants: [variant("SEO529-BACK", true)],
               },
               {
@@ -246,6 +249,12 @@ medusaIntegrationTestRunner({
           },
         });
 
+        // The clock from earlier runs lives in its own setting, never in product metadata.
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        await settings.createShopSettings({
+          key: CLOCK_KEY,
+          value: { [old.id]: "2020-01-01", [untracked.id]: "2020-01-01", [back.id]: "2020-01-01" },
+        });
         const before = await readMetadata(container, [old.id, fresh.id, untracked.id, back.id]);
 
         const run = await api.post("/admin/seo/issues/run", {}, { headers: seo.headers, ...ok });
@@ -301,21 +310,17 @@ medusaIntegrationTestRunner({
           403,
         );
 
+        // The run never writes products: updated_at and metadata are exactly as before.
         const after = await readMetadata(container, [old.id, fresh.id, untracked.id, back.id]);
-        expect(after.get(old.id)).toMatchObject({
-          updated_at: before.get(old.id)!.updated_at,
-          since: "2020-01-01",
+        for (const id of [old.id, fresh.id, untracked.id, back.id]) {
+          expect(after.get(id)).toEqual(before.get(id));
+        }
+        // The clock setting: kept, started today, kept while untracked, dropped when back.
+        expect(await settings.getSetting(CLOCK_KEY)).toEqual({
+          [old.id]: "2020-01-01",
+          [fresh.id]: dhakaToday(),
+          [untracked.id]: "2020-01-01",
         });
-        expect(after.get(fresh.id)).toMatchObject({
-          updated_at: before.get(fresh.id)!.updated_at,
-          since: dhakaToday(),
-        });
-        expect(after.get(untracked.id)).toMatchObject({
-          updated_at: before.get(untracked.id)!.updated_at,
-          since: "2020-01-01",
-        });
-        expect(after.get(back.id)?.updated_at).toBe(before.get(back.id)!.updated_at);
-        expect(after.get(back.id)?.since).toBeUndefined();
 
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const entries = await audit.listAuditEntries({ action: "seo.issues.run" });
@@ -349,7 +354,7 @@ async function readMetadata(container: MedusaContainer, ids: string[]) {
         row.id,
         {
           updated_at: stamp(row.updated_at),
-          since: row.metadata?.out_of_stock_since as string | undefined,
+          metadata: JSON.stringify(row.metadata ?? null),
         },
       ],
     ),
