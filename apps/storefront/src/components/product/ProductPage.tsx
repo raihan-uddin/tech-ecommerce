@@ -1343,6 +1343,16 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             products={more}
             hrefOf={(path) => href(path, locale)}
             perMetre={tProduct("perMetre")}
+            compare={{
+              prefix: href(routes.compare, locale),
+              toggle: (title) => tProduct("compareFor", { title }),
+              labels: {
+                text: tProduct("comparePlus"),
+                full: tCompare("full", { max: String(COMPARE_MAX) }),
+                added: tCompare("added"),
+                view: tCompare("view"),
+              },
+            }}
             className="max-lg:hidden"
           />
         </aside>
