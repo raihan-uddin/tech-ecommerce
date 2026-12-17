@@ -48,6 +48,15 @@ export const RECORDER_CHANNELS: readonly number[] = [4, 8, 16, 32];
 export const PRIORITIES: readonly Priority[] = ["budget", "quality", "brand_match"];
 /** Most PVC conduit one package may ask for, metres. */
 export const MAX_CONDUIT_M = 1000;
+/** Cable length per camera bounds and step (step 6, issue 1340), metres. */
+export const CABLE_M_MIN = 5;
+export const CABLE_M_MAX = 100;
+export const CABLE_M_STEP = 5;
+
+/** Step cable length per camera by one step (±5 m), clamped to [5, 100] m. */
+export function stepCableLength(current: number, delta: -1 | 1): number {
+  return Math.min(CABLE_M_MAX, Math.max(CABLE_M_MIN, current + delta * CABLE_M_STEP));
+}
 
 /** Cameras indoors and outdoors from the ticked spots plus any extra places. */
 export function spotCounts(
@@ -143,6 +152,15 @@ export function parseState(raw: unknown): BuilderState {
   const days = a.target_days;
   if (typeof days === "number" && TARGET_DAYS.includes(days)) answers.target_days = days;
   if (a.analog_cable === "cat6" || a.analog_cable === "coax") answers.analog_cable = a.analog_cable;
+  const cableM = a.cable_m_per_camera;
+  if (
+    typeof cableM === "number" &&
+    Number.isInteger(cableM) &&
+    cableM >= CABLE_M_MIN &&
+    cableM <= CABLE_M_MAX
+  ) {
+    answers.cable_m_per_camera = cableM;
+  }
   if (a.has_recorder === true) {
     answers.has_recorder = true;
     const ch = a.recorder_channels;
