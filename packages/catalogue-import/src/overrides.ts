@@ -9,6 +9,11 @@ export type ProductOverride = {
    * sold (issue 840: per-metre prices on cables listed as whole items).
    */
   call_for_price?: true;
+  /**
+   * Show no photo, even if a file `<erp_id>.<ext>` exists or the research has an image: the photo
+   * shows a model the shop has not confirmed (ERP 1189, 1470). The page shows "Photo coming soon".
+   */
+  no_photo?: true;
   /** A leaf category handle from categories.csv. */
   category?: string;
   /**
@@ -30,6 +35,7 @@ const FIELDS = [
   "exclude",
   "discontinued",
   "call_for_price",
+  "no_photo",
   "category",
   "name",
   "model_number",
@@ -61,7 +67,12 @@ export function loadOverrides(
     if (!row.reason?.trim()) throw new OverrideError(`${where}: a reason is required`);
     const o = out.get(id) ?? {};
     if (o[field] !== undefined) throw new OverrideError(`${where}: ${field} given twice for ${id}`);
-    if (field === "exclude" || field === "discontinued" || field === "call_for_price") {
+    if (
+      field === "exclude" ||
+      field === "discontinued" ||
+      field === "call_for_price" ||
+      field === "no_photo"
+    ) {
       if (value !== "yes") throw new OverrideError(`${where}: ${field} takes "yes"`);
       o[field] = true;
     } else if (field === "category") {

@@ -17,6 +17,7 @@
 //   the codes in COUPONS; one coupon per cart; a cart that falls under a code's minimum loses it.
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { packageForCart } from "./builder.ts";
 import { customerFor } from "./auth.ts";
 import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
 import { paymentFee } from "../../packages/clients/src/payment-fee.ts";
@@ -25,7 +26,13 @@ import { BD_DIVISIONS } from "../../packages/ui/src/data/bd-geo.ts";
 
 type Json = Record<string, unknown>;
 const LINE_UPDATE_DELAY_MS = 800;
-type Line = { id: string; variant_id: string; quantity: number };
+type Line = {
+  id: string;
+  variant_id: string;
+  quantity: number;
+  /** A builder package's line (issue 594): `{ package: { id, role, label, edit } }`. */
+  metadata?: Json;
+};
 type Cart = {
   id: string;
   items: Line[];
@@ -295,6 +302,7 @@ function serialize(c: Cart) {
       variant_title: soldAs ?? "Default",
       thumbnail: p.thumbnail,
       sale_unit,
+      metadata: l.metadata ?? null,
       // Catalogue warranty (`metadata.warranty` months). Absent when the product has none.
       ...(typeof p.metadata.warranty === "number" && p.metadata.warranty > 0
         ? {
@@ -406,7 +414,13 @@ function readBody(req: IncomingMessage): Promise<Json> {
 }
 
 /** Handles a cart/checkout/order route; returns false for any other path. */
-export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL): boolean {
+export function handleCarts(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  /** Prices a builder package (builder.ts); null when the builder is off or the body is not ours. */
+  pricePackage: (source: unknown) => ReturnType<typeof packageForCart> = () => null,
+): boolean {
   const path = url.pathname;
   const method = req.method ?? "GET";
   const run = (fn: (body: Json) => void) => {
@@ -645,7 +659,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
   }
 
   const m =
-    /^\/store\/carts\/([^/]+)(?:\/(line-items|shipping-methods|payment-methods|complete|customer|coupon)(?:\/([^/]+))?)?$/.exec(
+    /^\/store\/carts\/([^/]+)(?:\/(line-items|packages|shipping-methods|payment-methods|complete|customer|coupon)(?:\/([^/]+))?)?$/.exec(
       path,
     );
   if (!m) return false;
@@ -670,6 +684,72 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
     return (invalid(res, "Cart is already completed"), true);
   }
 
+  // A builder package (issue 594): added priced as one group, removed whole; its lines are
+  // never changed or removed one by one (like the backend's packageLineGuard).
+  const packageOf = (l: Line) => (l.metadata?.package as { id?: string } | undefined)?.id;
+  if (sub === "packages" && !lineId && method === "POST") {
+    return run((body) => {
+      const result = pricePackage(body.source);
+      if (!result) return json(res, 404, { type: "not_found", message: "not found" });
+      if (result.status !== "ok") {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "package_not_ready",
+          status: result.status,
+          checks: result.checks,
+        });
+      }
+      for (const l of result.lines) {
+        const found = stockOf(l.variant_id);
+        if (!found || found.v.price_info.call_for_price || l.quantity > found.stock) {
+          return json(res, 409, { type: "not_allowed", code: "package_not_ready", checks: [] });
+        }
+      }
+      const id = `pkg_${Date.now().toString(16)}${(seq++).toString(16).padStart(4, "0")}`;
+      const meta = (role: string) => ({
+        package: {
+          id,
+          role,
+          label: result.label,
+          edit: result.edit(id),
+          install: result.installation.mode,
+        },
+      });
+      for (const l of result.lines) {
+        c.items.push({
+          id: nextId("cali"),
+          variant_id: l.variant_id,
+          quantity: l.quantity,
+          metadata: meta(l.role),
+        });
+      }
+      // "Edit in builder" then Add: the edited package goes once the new one is in.
+      const replace = typeof body.replace === "string" ? body.replace : null;
+      if (replace) c.items = c.items.filter((l) => packageOf(l) !== replace);
+      c.fee = undefined;
+      json(res, 200, { package_id: id });
+    });
+  }
+  if (sub === "packages" && lineId && method === "DELETE") {
+    const before = c.items.length;
+    c.items = c.items.filter((l) => packageOf(l) !== lineId);
+    if (c.items.length === before) return (json(res, 404, { type: "not_found" }), true);
+    c.fee = undefined;
+    return (json(res, 200, { id: lineId, deleted: true }), true);
+  }
+  if (sub === "line-items" && lineId) {
+    const target = c.items.find((l) => l.id === lineId);
+    if (target && packageOf(target)) {
+      return (
+        json(res, 400, {
+          type: "not_allowed",
+          message: "This part belongs to a package: edit the package in the builder.",
+        }),
+        true
+      );
+    }
+  }
+
   if (sub === "line-items" && method === "POST") {
     const addOrUpdate = (body: Json) => {
       // Add: the variant comes in the body; update (…/line-items/:id): from the line.
@@ -680,7 +760,7 @@ export function handleCarts(req: IncomingMessage, res: ServerResponse, url: URL)
       if (found.v.price_info.call_for_price) {
         return invalid(res, `Variants with IDs ${found.v.id} do not have a price`);
       }
-      const line = existing ?? c.items.find((l) => l.variant_id === found.v.id);
+      const line = existing ?? c.items.find((l) => l.variant_id === found.v.id && !l.metadata);
       const quantity = Number(body.quantity) + (lineId ? 0 : (line?.quantity ?? 0));
       if (quantity > found.stock) {
         return invalid(res, `Variant ${found.v.id} does not have the required inventory`);
