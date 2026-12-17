@@ -7,6 +7,7 @@ import {
   engineInput,
 } from "../../src/lib/builder";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import { replaceSettingValue } from "../../src/lib/shop-setting-value";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { seedStore } from "../../src/lib/seed-store";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
@@ -85,7 +86,8 @@ medusaIntegrationTestRunner({
         // A value saved before the field existed.
         const installation = { ...saved.installation };
         delete installation.pricing;
-        await settings.updateShopSettings({ id: row!.id, value: { ...saved, installation } });
+        // Replace, not update: the module's update deep-merges, so \`pricing\` would stay (#1401).
+        await replaceSettingValue(container, row!.id, { ...saved, installation });
         const preset = (await builderFlags()).installationPricing;
         expect((await builderSettings(container)).installation.pricing).toBe(preset);
 
