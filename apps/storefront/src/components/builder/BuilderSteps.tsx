@@ -8,7 +8,6 @@ import type { ReactNode } from "react";
 import {
   customerChecks,
   MAX_CONDUIT_M,
-  PRIORITIES,
   RECORDER_CHANNELS,
   togglePriority,
   STEPS,
@@ -71,34 +70,13 @@ export function CameraChoice({
   );
 }
 
-/** Camera wishes (Cameras step): met from the cameras' own data, or a check says it could not. */
-export function WishesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
-  const t = useTranslations("builder");
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-1 text-body font-semibold text-fg-primary">{t("wishes")}</legend>
-      <div className="flex flex-wrap gap-2">
-        {(["colour_at_night", "audio"] as const).map((k) => {
-          const on = state.answers[k] === true;
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setAnswers({ [k]: on ? undefined : true })}
-              className={chip(on)}
-            >
-              {on ? <IconCheck size={16} /> : null}
-              {t(`wish_${k}`)}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
+const STEP2_PRIORITIES = ["budget", "quality"] as const;
+const STEP2_WISHES = ["colour_at_night", "audio"] as const;
 
-/** "What matters most" (P-02): ordered by tap, first = most important; breaks ties only. */
+/**
+ * "What matters most?" (Step 2, P-02 / PM-01): one chip row combining priorities (ordered by tap,
+ * first = most important) and camera wishes (colour at night, audio).
+ */
 export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
   const t = useTranslations("builder");
   const list = state.answers.priorities ?? [];
@@ -107,7 +85,7 @@ export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" |
       <legend className="mb-1 text-body font-semibold text-fg-primary">{t("mattersMost")}</legend>
       <p className="text-caption text-fg-secondary">{t("mattersMostText")}</p>
       <div className="flex flex-wrap gap-2">
-        {PRIORITIES.map((p) => {
+        {STEP2_PRIORITIES.map((p) => {
           const at = list.indexOf(p);
           return (
             <button
@@ -130,6 +108,21 @@ export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" |
               ) : null}
               {t(`priority_${p}`)}
               {at >= 0 ? <span className="sr-only"> ({t("rank", { n: at + 1 })})</span> : null}
+            </button>
+          );
+        })}
+        {STEP2_WISHES.map((k) => {
+          const on = state.answers[k] === true;
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setAnswers({ [k]: on ? undefined : true })}
+              className={chip(on)}
+            >
+              {on ? <IconCheck size={16} /> : null}
+              {t(`chip_${k}`)}
             </button>
           );
         })}
