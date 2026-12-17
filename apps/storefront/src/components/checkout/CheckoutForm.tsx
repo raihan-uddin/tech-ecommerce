@@ -39,6 +39,7 @@ import {
 } from "react";
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
+import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
 import {
@@ -53,6 +54,7 @@ import {
 } from "../../lib/checkout.ts";
 import { routes } from "../../lib/routes.ts";
 import { CartThumb } from "../cart/CartThumb.tsx";
+import { SummaryPackageRow } from "../cart/SummaryPackageRow.tsx";
 import { cartParams } from "../../lib/analytics.ts";
 import { track } from "../analytics/track.ts";
 import { useAreas } from "./useAreas.ts";
@@ -85,6 +87,8 @@ export interface CheckoutFormProps {
   legalPages: { terms: boolean; privacy: boolean };
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
   vatNote?: string;
+  /** Existing `builder.installationPhone` text for phone-priced package lines (issue 1351). */
+  installationPhone?: string;
   /**
    * Starting values only: a signed-in customer's details and default saved address (#222), or
    * what the cart holds after a refused gateway payment (issue 1115).
@@ -646,23 +650,42 @@ export function CheckoutForm(p: CheckoutFormProps) {
               {t("editCart")}
             </Link>
           }
-          items={p.items.map((i) => (
-            <div key={i.id} className="flex items-center gap-3">
-              <div className="relative shrink-0">
-                <CartThumb src={i.thumbnail} size={52} />
-                <span
-                  data-testid="summary-quantity"
-                  className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
-                >
-                  {i.perMetre ? `${i.quantity} ${tCart("metreUnit")}` : `×${i.quantity}`}
+          items={groupCartLines(p.items).map((entry) => {
+            if (entry.kind === "package") {
+              const label = p.locale === "bn" ? entry.label.bn || entry.label.en : entry.label.en;
+              return (
+                <SummaryPackageRow
+                  key={entry.id}
+                  group={entry}
+                  text={tCart("packageSummaryLine", {
+                    label,
+                    count: entry.count,
+                    n: String(entry.count),
+                  })}
+                  installationPhone={p.installationPhone}
+                  showBadge
+                />
+              );
+            }
+            const i = entry.line;
+            return (
+              <div key={i.id} className="flex items-center gap-3">
+                <div className="relative shrink-0">
+                  <CartThumb src={i.thumbnail} size={52} />
+                  <span
+                    data-testid="summary-quantity"
+                    className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-primary px-1 text-micro text-brand-on-primary tabular-nums"
+                  >
+                    {i.perMetre ? `${i.quantity} ${tCart("metreUnit")}` : `×${i.quantity}`}
+                  </span>
+                </div>
+                <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>
+                <span className="text-body font-semibold tabular-nums text-fg-primary">
+                  {formatPrice(i.total)}
                 </span>
               </div>
-              <span className="min-w-0 flex-1 text-caption text-fg-primary">{i.title}</span>
-              <span className="text-body font-semibold tabular-nums text-fg-primary">
-                {formatPrice(i.total)}
-              </span>
-            </div>
-          ))}
+            );
+          })}
           lines={[
             {
               label: tCart("subtotal", { count: p.count, n: p.count }),
