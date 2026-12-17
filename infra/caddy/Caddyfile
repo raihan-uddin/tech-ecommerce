@@ -75,7 +75,7 @@ http://{$DOMAIN}:8080 {
 	import common
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions, the customer's invoice PDF and the wishlist (hearts and header count). Handled before the /api block below (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist)$
+	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist|builder/quote)$
 	handle @public_api {
 		import upstream storefront:3000
 	}

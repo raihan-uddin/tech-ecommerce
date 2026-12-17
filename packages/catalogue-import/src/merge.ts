@@ -466,14 +466,14 @@ export function mergeProduct(
 
   // Photos: our own files first, then the manufacturer image (downloaded and hosted later, #65)
   let local: string | null = null;
-  for (const { dir, files } of inputs.photos) {
+  for (const { dir, files } of o.no_photo ? [] : inputs.photos) {
     const hit = files.find((f) => f.replace(/\.[^.]+$/, "") === String(p.erp_id));
     if (hit) {
       local = `${dir}/${hit}`;
       break;
     }
   }
-  const manufacturerUrl = r?.image_url || null;
+  const manufacturerUrl = o.no_photo ? null : r?.image_url || null;
   // An unparseable URL is unusable (flagged), never a reason to stop the merge.
   const imageHost = manufacturerUrl ? hostOf(manufacturerUrl) : null;
   const imageUrlInvalid = !!manufacturerUrl && imageHost === null;

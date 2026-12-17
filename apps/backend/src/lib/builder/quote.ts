@@ -1,0 +1,659 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { z } from "@medusajs/framework/zod";
+import qrcode from "qrcode-generator";
+import SVGtoPDF from "svg-to-pdfkit";
+import type { BuildResult, Picks } from "@technova/clients/builder" with {
+  "resolution-mode": "import",
+};
+import { formatDate, formatPrice } from "../email/format";
+import type { Locale } from "../email/templates";
+import { sellerOf, type BusinessSetting, type InvoiceData } from "../invoice/data";
+import {
+  BODY,
+  MARGIN,
+  NOT_SET,
+  newPdf,
+  rule,
+  write as writeText,
+  type Doc,
+  type Style,
+} from "../invoice/pdf";
+import { packageLabel } from "./label";
+import { EvaluateBody } from "./validators";
+
+/**
+ * The builder's PDF quotation (#597, Figma P-10 244:13987, spec §2.9), drawn server-side with
+ * pdfkit from a fresh engine run: never the browser's prices. Owner rules (15-16 Dec 2026):
+ * - a quote is not a price promise: no validity period, no hold; it says "Prices and stock are
+ *   confirmed when you place the order";
+ * - installation `phone` (#1328): "price confirmed over the phone", no amount, total = parts,
+ *   with the shop's hotline and WhatsApp from Settings → Business;
+ * - no response-time promise, and no invented warranty terms (glossary: never invent promises).
+ * Nothing is stored: the number is a reference made from the package and the time it was priced,
+ * and the QR code opens the package in the builder (the shared link, `?p=`).
+ */
+
+/**
+ * What the storefront sends: the builder's answers and picks, and the PDF's language. Nothing
+ * else is printed from the request: the package's name is made here from the engine's answers
+ * (security review); the "prepared for" details wait for #595's form.
+ */
+export const QuoteBody = z.strictObject({
+  request: EvaluateBody,
+  locale: z.enum(["en", "bn"]),
+});
+export type QuoteBody = z.infer<typeof QuoteBody>;
+
+const T = {
+  en: {
+    quotation: "QUOTATION",
+    no: "No.",
+    date: "Date",
+    from: "FROM",
+    hotline: "Hotline",
+    tradeLicence: "Trade licence",
+    built: "Built with Package Builder · all parts checked for compatibility",
+    days: (n: number) => `about ${n} days of recording on motion (estimate)`,
+    item: "Item",
+    qty: "Qty",
+    unit: "Unit ৳",
+    amount: "Amount ৳",
+    installation: "Installation & setup",
+    installationPhone: "Installation: price confirmed over the phone",
+    phonePrice: "Confirmed over the phone",
+    survey: "Installation: quoted after a site survey",
+    surveyPrice: "After a site survey",
+    call: (lines: string[]) => `To confirm the installation price: ${lines.join(" · ")}`,
+    whatsapp: "WhatsApp",
+    partsSubtotal: "Parts subtotal",
+    installationLabel: "Installation",
+    vat: "VAT",
+    vatText: "As applicable — shown on invoice",
+    total: "Total",
+    inWords: (w: string) => `In words: ${w}.`,
+    terms: "Terms",
+    termDate: "The installation date is confirmed after the order.",
+    termEstimate:
+      "Recording days are estimates and depend on the scene, motion and camera settings.",
+    scan: "Scan to open this package online",
+    signature: "Authorised signature",
+  },
+  bn: {
+    quotation: "কোটেশন",
+    no: "নম্বর",
+    date: "তারিখ",
+    from: "প্রেরক",
+    hotline: "ফোন",
+    tradeLicence: "ট্রেড লাইসেন্স",
+    built: "প্যাকেজ বিল্ডারে তৈরি · সব যন্ত্রাংশের মিল যাচাই করা হয়েছে",
+    days: (n: number) => `মোশনে প্রায় ${n} দিনের রেকর্ডিং (আনুমানিক)`,
+    item: "পণ্য",
+    qty: "পরিমাণ",
+    unit: "একক ৳",
+    amount: "মোট ৳",
+    installation: "ইনস্টলেশন ও সেটআপ",
+    installationPhone: "ইনস্টলেশন: দাম ফোনে নিশ্চিত করা হবে",
+    phonePrice: "ফোনে নিশ্চিত করা হবে",
+    survey: "ইনস্টলেশন: সাইট সার্ভের পর দাম",
+    surveyPrice: "সাইট সার্ভের পর",
+    call: (lines: string[]) => `ইনস্টলেশনের দাম নিশ্চিত করতে: ${lines.join(" · ")}`,
+    whatsapp: "WhatsApp",
+    partsSubtotal: "যন্ত্রাংশ মোট",
+    installationLabel: "ইনস্টলেশন",
+    vat: "ভ্যাট",
+    vatText: "প্রযোজ্য হারে — ইনভয়েসে দেখানো হবে",
+    total: "মোট",
+    inWords: (w: string) => `কথায়: ${w}।`,
+    terms: "শর্তাবলি",
+    termDate: "অর্ডারের পর ইনস্টলেশনের তারিখ নিশ্চিত করা হবে।",
+    termEstimate: "রেকর্ডিংয়ের দিন আনুমানিক; দৃশ্য, মোশন ও ক্যামেরার সেটিংয়ের ওপর নির্ভর করে।",
+    scan: "স্ক্যান করে প্যাকেজটি অনলাইনে খুলুন",
+    signature: "অনুমোদিত স্বাক্ষর",
+  },
+} as const;
+
+// ---- Amount in words (taka, the South Asian lakh / crore system) -------------------------------
+
+const EN_ONES = [
+  "",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+];
+const EN_TENS = [
+  "",
+  "",
+  "twenty",
+  "thirty",
+  "forty",
+  "fifty",
+  "sixty",
+  "seventy",
+  "eighty",
+  "ninety",
+];
+const en99 = (n: number) =>
+  n < 20 ? EN_ONES[n]! : `${EN_TENS[Math.floor(n / 10)]}${n % 10 ? `-${EN_ONES[n % 10]}` : ""}`;
+
+// 0–99 in Bangla: every number has its own word.
+const BN_99 = (
+  "শূন্য এক দুই তিন চার পাঁচ ছয় সাত আট নয় দশ এগারো বারো তেরো চৌদ্দ পনেরো ষোলো সতেরো আঠারো উনিশ " +
+  "বিশ একুশ বাইশ তেইশ চব্বিশ পঁচিশ ছাব্বিশ সাতাশ আটাশ উনত্রিশ ত্রিশ একত্রিশ বত্রিশ তেত্রিশ চৌত্রিশ " +
+  "পঁয়ত্রিশ ছত্রিশ সাঁইত্রিশ আটত্রিশ উনচল্লিশ চল্লিশ একচল্লিশ বিয়াল্লিশ তেতাল্লিশ চুয়াল্লিশ পঁয়তাল্লিশ " +
+  "ছেচল্লিশ সাতচল্লিশ আটচল্লিশ উনপঞ্চাশ পঞ্চাশ একান্ন বাহান্ন তিপ্পান্ন চুয়ান্ন পঞ্চান্ন ছাপ্পান্ন সাতান্ন " +
+  "আটান্ন উনষাট ষাট একষট্টি বাষট্টি তেষট্টি চৌষট্টি পঁয়ষট্টি ছেষট্টি সাতষট্টি আটষট্টি উনসত্তর সত্তর " +
+  "একাত্তর বাহাত্তর তিয়াত্তর চুয়াত্তর পঁচাত্তর ছিয়াত্তর সাতাত্তর আটাত্তর উনআশি আশি একাশি বিরাশি তিরাশি " +
+  "চুরাশি পঁচাশি ছিয়াশি সাতাশি অষ্টাশি উননব্বই নব্বই একানব্বই বিরানব্বই তিরানব্বই চুরানব্বই পঁচানব্বই " +
+  "ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই"
+).split(" ");
+
+/**
+ * Whole taka in words: "Twenty-two thousand two hundred sixty taka only" /
+ * "বাইশ হাজার দুই শত ষাট টাকা মাত্র". Crore, lakh, thousand, hundred, as on Bangladeshi cheques.
+ */
+export function amountInWords(amount: number, locale: Locale): string {
+  const n = Math.round(Math.abs(amount));
+  const w99 = locale === "bn" ? (x: number) => BN_99[x]! : en99;
+  const units: [number, string, string][] = [
+    [10_000_000, "crore", "কোটি"],
+    [100_000, "lakh", "লাখ"],
+    [1000, "thousand", "হাজার"],
+    [100, "hundred", "শত"],
+  ];
+  const words = (x: number): string[] => {
+    const out: string[] = [];
+    let rest = x;
+    for (const [size, en, bn] of units) {
+      if (rest >= size) {
+        const count = Math.floor(rest / size);
+        // Above 99 crore the crore count is itself in words ("one hundred crore").
+        out.push(...(count > 99 ? words(count) : [w99(count)]), locale === "bn" ? bn : en);
+        rest %= size;
+      }
+    }
+    if (rest) out.push(w99(rest));
+    return out;
+  };
+  const body = n ? words(n).join(" ") : w99(0) || "zero";
+  if (locale === "bn") return `${body} টাকা মাত্র`;
+  const s = `${body} taka only`;
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ---- What the quote shows ---------------------------------------------------------------------
+
+export type QuoteRow = {
+  title: string;
+  quantity: number | null;
+  unit: number | null;
+  amount: number | null;
+  muted?: boolean;
+};
+
+export type QuoteData = {
+  number: string;
+  date: string;
+  seller: InvoiceData["seller"] & { whatsapp: string | null };
+  label: string;
+  /** "Built with Package Builder · … · about 30 days of recording on motion (estimate)". */
+  summary: string;
+  rows: QuoteRow[];
+  /** [label, value, bold]: value is a price or a text ("Confirmed over the phone"). */
+  totals: [string, number | string, boolean][];
+  /** Exactly `result.totals.total`: what the builder shows on screen (spec §2.2, #595). */
+  total: number;
+  in_words: string;
+  /** Under the totals: "To confirm the installation price: Hotline … · WhatsApp …" (phone). */
+  call: string | null;
+  note: string;
+  terms: string[];
+  link: string;
+};
+
+/** The picks that reproduce this exact package (the QR link opens it). */
+export function picksOf(result: BuildResult): Picks {
+  const pick = (role: string) => {
+    const l = result.lines.find((x) => x.role === role);
+    return l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
+  };
+  const cameras = result.lines
+    .filter((l) => l.role === "camera")
+    .map((l) => ({ variant_id: l.variant_id, quantity: l.quantity }));
+  const recorder = pick("recorder");
+  const disk = pick("disk");
+  const poe = pick("poe_switch");
+  return {
+    ...(cameras.length ? { cameras } : {}),
+    ...(recorder ? { recorder } : {}),
+    ...(disk ? { disk } : {}),
+    ...(poe ? { poe_switch: poe } : {}),
+  };
+}
+
+/**
+ * The builder link for the QR code: the storefront's `?p=` encoding (URL-safe base64 of the
+ * state JSON, no padding; apps/storefront/src/lib/builder/state.ts), opened on Review (step 7).
+ */
+export function packageLink(
+  storefront: string,
+  locale: Locale,
+  result: BuildResult,
+  request: QuoteBody["request"],
+) {
+  const state = { answers: request.answers, picks: picksOf(result), step: 7 };
+  const p = Buffer.from(JSON.stringify(state)).toString("base64url");
+  return `${storefront.replace(/\/+$/, "")}${locale === "bn" ? "/bn" : ""}/package-builder/cctv?p=${p}`;
+}
+
+/** "ARV-Q-2612-7K3F": the shop's short name, year and month (Dhaka), and a code of the package. */
+export function quoteNumber(shortName: string, result: BuildResult): string {
+  const prefix =
+    shortName
+      .replace(/[^A-Za-z]/g, "")
+      .slice(0, 3)
+      .toUpperCase() || "Q";
+  const yymm = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka",
+    year: "2-digit",
+    month: "2-digit",
+  })
+    .formatToParts(new Date(result.quote.priced_at))
+    .reduce((s, p) => (p.type === "year" ? p.value + s : p.type === "month" ? s + p.value : s), "");
+  const seed = JSON.stringify([
+    result.quote.priced_at,
+    result.lines.map((l) => [l.variant_id, l.quantity]),
+  ]);
+  const code = BigInt(`0x${createHash("sha256").update(seed).digest("hex").slice(0, 12)}`)
+    .toString(36)
+    .toUpperCase()
+    .slice(-4)
+    .padStart(4, "0");
+  return `${prefix}-Q-${yymm}-${code}`;
+}
+
+type Business = BusinessSetting & { whatsapp?: string | null };
+
+export function quoteData(
+  result: BuildResult,
+  body: QuoteBody,
+  business: Business | null,
+  storefront: string,
+): QuoteData {
+  const locale = body.locale;
+  const t = T[locale];
+  const seller = { ...sellerOf(business, locale), whatsapp: business?.whatsapp?.trim() || null };
+  const inst = result.installation;
+  const mode = inst.mode;
+  const rows: QuoteRow[] = result.lines.map((l) => ({
+    title: l.title,
+    quantity: l.quantity,
+    unit: l.unit_price,
+    amount: l.total,
+  }));
+  const totals: QuoteData["totals"] = [[t.partsSubtotal, result.totals.items, false]];
+  let call: string | null = null;
+  if (mode === "band" && inst.amount !== null) {
+    rows.push({ title: t.installation, quantity: 1, unit: inst.amount, amount: inst.amount });
+    for (const e of inst.extras) {
+      rows.push({
+        title: `+ ${e.label[locale]}`,
+        quantity: null,
+        unit: null,
+        amount: e.amount,
+        muted: true,
+      });
+    }
+    totals.push([t.installationLabel, inst.amount, false]);
+  } else if (mode === "phone") {
+    rows.push({ title: t.installationPhone, quantity: null, unit: null, amount: null });
+    totals.push([t.installationLabel, t.phonePrice, false]);
+    const lines = [
+      seller.hotline && `${t.hotline} ${seller.hotline}`,
+      seller.whatsapp && `${t.whatsapp} ${seller.whatsapp}`,
+    ].filter((x): x is string => !!x);
+    if (lines.length) call = t.call(lines);
+  } else if (mode === "survey") {
+    rows.push({ title: t.survey, quantity: null, unit: null, amount: null });
+    totals.push([t.installationLabel, t.surveyPrice, false]);
+  }
+  totals.push([t.vat, t.vatText, false]);
+  totals.push([t.total, result.totals.total, true]);
+  const days = result.storage?.days_motion;
+  return {
+    number: quoteNumber(business?.short_name ?? seller.name, result),
+    date: formatDate(result.quote.priced_at, locale),
+    seller,
+    label: packageLabel(result.answers)[locale],
+    summary: [t.built, ...(days ? [t.days(days)] : [])].join(" · "),
+    rows,
+    totals,
+    total: result.totals.total,
+    in_words: t.inWords(amountInWords(result.totals.total, locale)),
+    call,
+    note: result.quote.note[locale],
+    terms: [
+      t.termDate,
+      ...inst.quoted_separately.map((q) => q[locale]),
+      ...(result.storage ? [t.termEstimate] : []),
+    ],
+    link: packageLink(storefront, locale, result, body.request),
+  };
+}
+
+// ---- Drawing ----------------------------------------------------------------------------------
+
+const LEGAL_LABEL: Record<string, (t: (typeof T)[Locale]) => string> = {
+  trade_licence: (t) => t.tradeLicence,
+  tin: () => "TIN",
+  bin: () => "BIN",
+  dbid: () => "DBID",
+};
+
+/** tokens.json beside the clients folder: `<repo>/packages/tokens/dist/` (in the image: /app). */
+export const tokensFileFor = (clientsDir: string) =>
+  path.resolve(clientsDir, "../packages/tokens/dist/tokens.json");
+
+/** The client's header logo (clients/<id>/brand, light variant of client.json theme.logo). */
+export type Logo = { svg: string; width: number; height: number } | null;
+
+export function loadLogo(clientsDir: string, clientId: string, option: string): Logo {
+  try {
+    const dir = path.join(clientsDir, clientId, "brand");
+    const manifest = JSON.parse(readFileSync(path.join(dir, "logos.json"), "utf8")) as {
+      options: Record<string, { light: { src: string; width: number; height: number } }>;
+    };
+    const light = manifest.options[option]?.light;
+    if (!light || !/^[\w.-]+\.svg$/.test(light.src)) return null;
+    return {
+      svg: readFileSync(path.join(dir, light.src), "utf8"),
+      width: light.width,
+      height: light.height,
+    };
+  } catch {
+    // No brand folder (a new client): the shop's name is printed instead.
+    return null;
+  }
+}
+
+function drawQr(doc: Doc, link: string, x: number, y: number, size: number) {
+  const qr = qrcode(0, "M");
+  qr.addData(link, "Byte");
+  qr.make();
+  const n = qr.getModuleCount();
+  const cell = size / n;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) doc.rect(x + c * cell, y + r * cell, cell + 0.05, cell + 0.05);
+    }
+  }
+  doc.fill();
+}
+
+function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: Colors) {
+  const t = T[locale];
+  const full = doc.page.width - MARGIN * 2;
+  const half = full / 2 - 10;
+  const rightX = MARGIN + full - half;
+  // Text in the theme's text colour; the heading and the link in its brand text colour (P-10).
+  const ink = colors?.text ?? "black";
+  const brand = (draw: () => number) => {
+    if (colors) doc.fillColor(colors.brand);
+    const y = draw();
+    doc.fillColor(ink);
+    return y;
+  };
+  doc.fillColor(ink);
+  // Labels and notes in the solid secondary text colour (prints dark enough, Bangla review),
+  // not a lighter tint of the text colour; without tokens, as on the invoice.
+  const write = (d: Doc, text: string, x: number, y: number, st: Style = {}) => {
+    if (!st.muted || !colors) return writeText(d, text, x, y, st);
+    d.fillColor(colors.muted);
+    const out = writeText(d, text, x, y, { ...st, muted: false });
+    d.fillColor(ink);
+    return out;
+  };
+
+  // Logo (or the shop's name) left; QUOTATION, number and date right.
+  let y = MARGIN;
+  if (logo) {
+    const h = 30;
+    const w = (logo.width / logo.height) * h;
+    SVGtoPDF(doc, logo.svg, MARGIN, y, {
+      width: w,
+      height: h,
+      preserveAspectRatio: "xMinYMin meet",
+    });
+    y += h;
+  } else {
+    y = write(doc, q.seller.name, MARGIN, y, { size: 15, bold: true, width: half });
+  }
+  let ry = brand(() =>
+    write(doc, t.quotation, rightX, MARGIN - 2, { size: 20, bold: true, width: half, right: true }),
+  );
+  ry = write(doc, `${t.no} ${q.number}`, rightX, ry + 2, { bold: true, width: half, right: true });
+  ry = write(doc, `${t.date}: ${q.date}`, rightX, ry, { width: half, right: true, muted: true });
+  y = Math.max(y, ry) + 18;
+
+  // From: the seller, from Settings → Business.
+  let fy = write(doc, t.from, MARGIN, y, { size: 8, bold: true, muted: true, width: half });
+  fy = write(doc, q.seller.name, MARGIN, fy + 2, { bold: true, size: 11, width: half });
+  for (const line of [
+    q.seller.legal_name,
+    q.seller.address,
+    [q.seller.hotline && `${t.hotline}: ${q.seller.hotline}`, q.seller.email]
+      .filter(Boolean)
+      .join(" · "),
+  ]) {
+    if (line) fy = write(doc, line, MARGIN, fy, { width: half, muted: true });
+  }
+  fy = write(
+    doc,
+    q.seller.legal.map((l) => `${LEGAL_LABEL[l.id]!(t)}: ${l.value ?? NOT_SET}`).join(" · "),
+    MARGIN,
+    fy,
+    { width: half, muted: true, size: 8.5 },
+  );
+  y = fy + 16;
+
+  // The package: its name and what the builder checked.
+  const boxTop = y;
+  let by = write(doc, q.label, MARGIN + 12, y + 10, { bold: true, size: 11, width: full - 24 });
+  by = write(doc, q.summary, MARGIN + 12, by + 1, { muted: true, size: 8.5, width: full - 24 });
+  // A light tint over the box (5%: the text under it keeps its contrast).
+  doc
+    .roundedRect(MARGIN, boxTop, full, by + 10 - boxTop, 6)
+    .fillOpacity(0.05)
+    .fill()
+    .fillOpacity(1);
+  y = by + 22;
+
+  // Items: # · item · qty · unit · amount.
+  const col = { n: 22, qty: 50, unit: 70, amount: 80 };
+  const titleW = full - col.n - col.qty - col.unit - col.amount - 12;
+  const x = {
+    n: MARGIN + 6,
+    title: MARGIN + 6 + col.n,
+    qty: MARGIN + full - col.amount - col.unit - col.qty - 6,
+    unit: MARGIN + full - col.amount - col.unit - 6,
+    amount: MARGIN + full - col.amount - 6,
+  };
+  const row = (cells: [string, string, string, string, string], bold: boolean, muted = false) => {
+    if (y > doc.page.height - MARGIN - 60) {
+      doc.addPage();
+      y = MARGIN;
+    }
+    write(doc, cells[0], x.n, y, { bold, muted });
+    const bottom = write(doc, cells[1], x.title, y, { bold, muted, width: titleW });
+    write(doc, cells[2], x.qty, y, { bold, muted, width: col.qty, right: true });
+    write(doc, cells[3], x.unit, y, { bold, muted, width: col.unit, right: true });
+    write(doc, cells[4], x.amount, y, { bold, muted, width: col.amount, right: true });
+    y = bottom + 4;
+    rule(doc, y);
+    y += 5;
+  };
+  rule(doc, y - 5);
+  row(["#", t.item, t.qty, t.unit, t.amount], true);
+  // Amounts in the table without ৳ (the column says ৳), as in P-10.
+  const plain = (v: number) => formatPrice(v).replace(/৳\s?/, "");
+  let n = 0;
+  for (const r of q.rows) {
+    if (!r.muted) n += 1;
+    row(
+      [
+        r.muted ? "" : String(n),
+        r.title,
+        r.quantity === null ? "" : String(r.quantity),
+        r.unit === null ? "" : plain(r.unit),
+        r.amount === null ? "—" : plain(r.amount),
+      ],
+      false,
+      r.muted,
+    );
+  }
+
+  // QR code to the package online (left) beside the totals (right); then the amount in words,
+  // the installation call line and the note.
+  if (y > doc.page.height - MARGIN - 300) {
+    doc.addPage();
+    y = MARGIN;
+  }
+  y += 6;
+  const qr = 88;
+  drawQr(doc, q.link, MARGIN, y, qr);
+  let qy = write(doc, t.scan, MARGIN, y + qr + 4, { muted: true, size: 8, width: 150 });
+  qy = brand(() =>
+    write(doc, new URL(q.link).host, MARGIN, qy, { bold: true, size: 8.5, width: 150 }),
+  );
+  const labelW = 200;
+  const valueW = 170;
+  const lx = MARGIN + full - valueW - labelW - 10;
+  for (const [label, value, bold] of q.totals) {
+    const size = bold ? 13 : BODY;
+    write(doc, label, lx, y, { bold, size, width: labelW, right: true, muted: !bold });
+    y = write(doc, typeof value === "number" ? formatPrice(value) : value, lx + labelW + 10, y, {
+      bold: true,
+      size,
+      width: valueW,
+      right: true,
+    });
+    y += 4;
+  }
+  // The signature line under the totals, beside the QR code.
+  const sx = MARGIN + full - 170;
+  const sy = Math.max(y + 22, qy - 12);
+  doc
+    .moveTo(sx, sy)
+    .lineTo(MARGIN + full, sy)
+    .lineWidth(0.7)
+    .strokeOpacity(0.4)
+    .stroke()
+    .strokeOpacity(1);
+  y = write(doc, t.signature, sx, sy + 4, { muted: true, size: 8.5, width: 170, right: true });
+  y = Math.max(y, qy);
+  y = write(doc, q.in_words, MARGIN, y + 10, { width: full });
+  if (q.call) y = write(doc, q.call, MARGIN, y + 2, { width: full });
+  y = write(doc, q.note, MARGIN, y + 2, { width: full, bold: true });
+
+  // Terms.
+  const termsTop = y + 12;
+  let ty = write(doc, t.terms, MARGIN + 12, termsTop + 10, { bold: true, width: full - 24 });
+  for (const term of q.terms)
+    ty = write(doc, `•  ${term}`, MARGIN + 12, ty + 1, {
+      muted: true,
+      size: 8.5,
+      width: full - 24,
+    });
+  doc
+    .roundedRect(MARGIN, termsTop, full, ty + 10 - termsTop, 6)
+    .lineWidth(0.7)
+    .strokeOpacity(0.25)
+    .stroke()
+    .strokeOpacity(1);
+}
+
+/** The theme's colours for the PDF (token values); null prints in black. */
+export type Colors = { text: string; muted: string; brand: string } | null;
+
+/**
+ * The palette's light colours from the design tokens (`packages/tokens/dist/tokens.json`, built
+ * from the Figma variables; the backend image copies it next to `clients/`): `text-primary`,
+ * `text-secondary` (labels and notes: solid, so they print dark enough) and `brand-primary-text`.
+ * null when not found. `tokensFile`: that file's path.
+ */
+export function loadColors(palette: string, tokensFile: string): Colors {
+  try {
+    const tokens = JSON.parse(readFileSync(tokensFile, "utf8")) as {
+      themes: { id: string; colors: { light: Record<string, string> } }[];
+    };
+    const light = tokens.themes.find((t) => t.id === palette)?.colors.light;
+    const hex = /^#[0-9a-f]{6}$/i;
+    const text = light?.["text-primary"];
+    const muted = light?.["text-secondary"];
+    const brand = light?.["brand-primary-text"];
+    return [text, muted, brand].every((c) => c && hex.test(c))
+      ? { text: text!, muted: muted!, brand: brand! }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The quote as one A4 PDF. */
+export function renderQuote(
+  q: QuoteData,
+  locale: Locale,
+  logo: Logo,
+  colors: Colors = null,
+): Promise<Buffer> {
+  const { doc, done } = newPdf(locale, `${T[locale].quotation} ${q.number}`);
+  doc.addPage();
+  drawQuote(doc, q, locale, logo, colors);
+  doc.end();
+  return done;
+}
+
+/**
+ * A PDF takes the CPU for 50–200 ms (Bangla shaping), whoever asks (security review). Drawing is
+ * synchronous, so renders rarely overlap: the in-flight cap bounds memory, and a per-process
+ * sliding window bounds CPU (at most RENDER_WINDOW.max starts in RENDER_WINDOW.ms). `null` =
+ * busy: the route answers 503 with Retry-After.
+ */
+export const MAX_RENDERS = 2;
+export const RENDER_WINDOW = { max: 30, ms: 60_000 };
+let rendering = 0;
+let starts: number[] = [];
+export async function inRenderSlot<T>(render: () => Promise<T>): Promise<T | null> {
+  const now = Date.now();
+  starts = starts.filter((at) => now - at < RENDER_WINDOW.ms);
+  if (rendering >= MAX_RENDERS || starts.length >= RENDER_WINDOW.max) return null;
+  starts.push(now);
+  rendering += 1;
+  try {
+    return await render();
+  } finally {
+    rendering -= 1;
+  }
+}
+
+/** Tests only: forget the window. */
+export function resetRenderWindow() {
+  starts = [];
+}
