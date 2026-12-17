@@ -27,6 +27,9 @@ export const AuditQuerySchema = AuditFilterSchema.extend({
 
 export type AuditFilterInput = z.infer<typeof AuditFilterSchema>;
 
+/** Escapes `\`, `%` and `_` so a typed prefix matches literally in a LIKE pattern. */
+export const likeEscape = (v: string): string => v.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 /** Builds the database filter object shared by GET /admin/audit and GET /admin/audit/export. */
 export function buildAuditFilters(q: AuditFilterInput): Record<string, unknown> {
   const filters: Record<string, unknown> = {};
@@ -36,11 +39,11 @@ export function buildAuditFilters(q: AuditFilterInput): Record<string, unknown> 
   if (q.entity_id_prefix && !q.entity_id) {
     filters.$or = [
       { entity_id: q.entity_id_prefix },
-      { entity_id: { $like: `${q.entity_id_prefix}:%` } },
+      { entity_id: { $like: `${likeEscape(q.entity_id_prefix)}:%` } },
     ];
   }
   if (q.action) {
-    filters.action = q.action.endsWith(".") ? { $like: `${q.action}%` } : q.action;
+    filters.action = q.action.endsWith(".") ? { $like: `${likeEscape(q.action)}%` } : q.action;
   }
   if (q.from || q.to) {
     filters.created_at = { ...(q.from && { $gte: q.from }), ...(q.to && { $lte: q.to }) };

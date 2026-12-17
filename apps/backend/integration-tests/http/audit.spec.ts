@@ -588,16 +588,19 @@ medusaIntegrationTestRunner({
         const view = await api.get(`/admin/audit?${filterQs}`, { headers: accounts.headers });
         const exported = await api.get(`/admin/audit/export?${filterQs}`, {
           headers: accounts.headers,
-          responseType: "text",
+          // Raw bytes: axios decodes text and drops a UTF-8 byte order mark.
+          responseType: "arraybuffer",
         });
         expect(exported.status).toBe(200);
         expect(exported.headers["content-type"]).toContain("text/csv");
         expect(exported.headers["content-disposition"]).toContain("activity-log.csv");
         expect(exported.headers["cache-control"]).toBe("private, no-store");
 
-        const csv = String(exported.data);
-        expect(csv.startsWith("\uFEFF")).toBe(true);
-        const lines = csv.slice(1).trim().split("\r\n");
+        const bytes = Buffer.from(exported.data as ArrayBuffer);
+        // The server sends a UTF-8 byte order mark so spreadsheets open Bangla text correctly.
+        expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+        const csv = bytes.subarray(3).toString("utf8");
+        const lines = csv.trim().split("\r\n");
         expect(lines).toHaveLength(1 + view.data.entries.length); // header + matching rows only
         expect(csv).toContain("price.update");
         expect(csv).toContain(variantId);

@@ -5,6 +5,7 @@ import {
   buildAuditFilters,
   csvCell,
   formatAuditCsvRow,
+  likeEscape,
   summarizeExportFilters,
 } from "../export";
 import { MASK } from "../record";
@@ -66,7 +67,7 @@ describe("audit CSV export helpers (#732)", () => {
     expect(buildAuditFilters(parsed)).toEqual({
       source: "medusa",
       action: { $like: "price.%" },
-      $or: [{ entity_id: "iitem_01" }, { entity_id: { $like: "iitem_01:%" } }],
+      $or: [{ entity_id: "iitem_01" }, { entity_id: { $like: "iitem\\_01:%" } }],
       created_at: {
         $gte: new Date("2026-12-01T00:00:00.000Z"),
         $lte: new Date("2026-12-17T00:00:00.000Z"),
@@ -80,5 +81,12 @@ describe("audit CSV export helpers (#732)", () => {
       to: "2026-12-17T00:00:00.000Z",
     });
     expect(AuditFilterSchema.safeParse({ unknown: "x" }).success).toBe(false);
+  });
+
+  it("a typed prefix matches literally: % and _ are not wildcards", () => {
+    expect(likeEscape("a%b_c\\d")).toBe("a\\%b\\_c\\\\d");
+    expect(buildAuditFilters(AuditFilterSchema.parse({ action: "100%." })).action).toEqual({
+      $like: "100\\%.%",
+    });
   });
 });

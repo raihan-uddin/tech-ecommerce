@@ -54,20 +54,28 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="activity-log.csv"');
   res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   if (capped) res.setHeader("X-Audit-Export-Capped", "true");
 
   res.write(auditCsvHeaderLine());
-  for (let offset = 0; offset < toExport; offset += AUDIT_EXPORT_BATCH_SIZE) {
-    const take = Math.min(AUDIT_EXPORT_BATCH_SIZE, toExport - offset);
-    const batch = (await audit.listAuditEntries(exportFilters, {
-      order: { created_at: "DESC" },
-      take,
-      skip: offset,
-    })) as unknown as ExportableAuditEntry[];
-    if (batch.length === 0) break;
-    for (const entry of batch) {
-      res.write(formatAuditCsvRow(entry, { includeCost }));
+  try {
+    for (let offset = 0; offset < toExport; offset += AUDIT_EXPORT_BATCH_SIZE) {
+      const take = Math.min(AUDIT_EXPORT_BATCH_SIZE, toExport - offset);
+      const batch = (await audit.listAuditEntries(exportFilters, {
+        // `id` breaks ties so pages never repeat or skip rows with the same timestamp.
+        order: { created_at: "DESC", id: "DESC" },
+        take,
+        skip: offset,
+      })) as unknown as ExportableAuditEntry[];
+      if (batch.length === 0) break;
+      for (const entry of batch) {
+        res.write(formatAuditCsvRow(entry, { includeCost }));
+      }
     }
+  } catch (err) {
+    // Headers are sent: a truncated file must not look complete. Cut the connection.
+    res.destroy(err as Error);
+    return;
   }
   res.end();
 }
