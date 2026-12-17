@@ -125,17 +125,21 @@ function RoleSelect(props: { roles: RoleInfo[]; value: string; onChange: (v: str
   );
 }
 
+const ALL_LOCATIONS = "all";
+
 /** Showroom / warehouse picker for the roles that are scoped to one (#752). */
 function LocationSelect(props: {
   locations: LocationOption[];
   value: string;
   onChange: (id: string) => void;
+  /** The Owner may leave a role change without a location: "all locations" (value "all"). */
+  allowAll?: boolean;
 }) {
   const { t } = useLang();
   return (
     <div className="flex flex-col gap-y-1">
       <Label>{t({ en: "Location (showroom / warehouse)", bn: "অবস্থান (শোরুম / গুদাম)" })}</Label>
-      {props.locations.length > 0 ? (
+      {props.locations.length > 0 || props.allowAll ? (
         <Select value={props.value} onValueChange={props.onChange}>
           <Select.Trigger>
             <Select.Value
@@ -146,6 +150,11 @@ function LocationSelect(props: {
             />
           </Select.Trigger>
           <Select.Content>
+            {props.allowAll && (
+              <Select.Item value={ALL_LOCATIONS}>
+                {t({ en: "All locations", bn: "সব অবস্থান" })}
+              </Select.Item>
+            )}
             {props.locations.map((loc) => (
               <Select.Item key={loc.id} value={loc.id}>
                 {loc.name}
@@ -246,11 +255,15 @@ function ChangeRoleDrawer(props: {
   const [locationId, setLocationId] = useState(props.row.location_id ?? "");
   const role = props.roles.find((r) => r.key === roleKey);
   const requiresLocation = needsLocation(roleKey);
+  const { can } = usePermissions();
   const save = useMutation({
     mutationFn: () =>
       apiPost(`/admin/users/${props.row.id}/role`, {
         role: roleKey,
-        ...(requiresLocation && locationId ? { location_id: locationId } : {}),
+        // "All locations" is sent as null: the Owner leaves a Sales / Warehouse role unscoped.
+        ...(requiresLocation && locationId
+          ? { location_id: locationId === ALL_LOCATIONS ? null : locationId }
+          : {}),
       }),
     onSuccess: () => {
       toast.success(t({ en: "Role changed", bn: "রোল বদলানো হয়েছে" }));
@@ -280,6 +293,7 @@ function ChangeRoleDrawer(props: {
               locations={props.locations}
               value={locationId}
               onChange={setLocationId}
+              allowAll={can("staff.manage")}
             />
           )}
           {role && <RolePreview role={role} />}

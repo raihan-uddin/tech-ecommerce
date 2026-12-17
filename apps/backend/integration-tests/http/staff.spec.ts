@@ -342,6 +342,29 @@ medusaIntegrationTestRunner({
           role: "warehouse_stock",
           location_id: showroomA.id,
         });
+        // "All locations" is an explicit null: the Owner clears the scope on purpose.
+        expect(
+          (
+            await assign(
+              person.user.id,
+              { role: "warehouse_stock", location_id: null },
+              owner.headers,
+            )
+          ).status,
+        ).toBe(200);
+        expect(await rbac.getAccess(person.user.id)).toMatchObject({
+          role: "warehouse_stock",
+          location_id: null,
+        });
+        expect(
+          (
+            await assign(
+              person.user.id,
+              { role: "sales_showroom", location_id: showroomA.id },
+              owner.headers,
+            )
+          ).status,
+        ).toBe(200);
         // To another role the location goes.
         expect((await assign(person.user.id, { role: "writer" }, owner.headers)).status).toBe(200);
         expect(await rbac.getAccess(person.user.id)).toMatchObject({

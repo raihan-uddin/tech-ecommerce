@@ -9,7 +9,10 @@ import type StaffRbacModuleService from "../../../../../modules/staff-rbac/servi
 import { assignStaffRoleWorkflow } from "../../../../../workflows/staff/staff-access";
 
 export const AssignRoleBody = z
-  .object({ role: z.string().min(1), location_id: z.string().trim().min(1).max(100).optional() })
+  .object({
+    role: z.string().min(1),
+    location_id: z.string().trim().min(1).max(100).nullable().optional(),
+  })
   .strict();
 
 function refuse(res: MedusaResponse, status: 400 | 403, message: string) {
@@ -51,11 +54,15 @@ export async function POST(
   ) {
     return refuse(res, 403, "This person belongs to another location.");
   }
+  // `null` is the explicit "all locations" (the Owner only: someone limited to a location always
+  // gives theirs, below). Left out, a Sales / Warehouse change keeps the location the user has.
+  const sent = req.validatedBody.location_id;
   const location_id =
-    req.validatedBody.location_id ??
-    (LOCATION_SCOPED_ROLES.includes(role) && current && LOCATION_SCOPED_ROLES.includes(current)
-      ? target.location_id
-      : undefined);
+    sent === undefined
+      ? LOCATION_SCOPED_ROLES.includes(role) && current && LOCATION_SCOPED_ROLES.includes(current)
+        ? target.location_id
+        : undefined
+      : sent;
   // A role change from before locations stays open to the Owner without one (existing staff);
   // someone limited to a location always gives a location, so they never hand out wider access.
   const limitedToLocation = !can(actor, "staff.manage") && !!actor.location_id;
