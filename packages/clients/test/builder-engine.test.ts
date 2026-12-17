@@ -382,6 +382,35 @@ describe("channels", () => {
     });
   });
 
+  it("an out-of-stock outdoor camera is never swapped for an indoor-only one (#1377)", () => {
+    const rated = part(
+      "rated",
+      "Untagged IP67 Bullet",
+      500,
+      {
+        signal: "hd_analog",
+        resolution_mp: 2,
+        ip_rating: "IP65/IP66",
+      },
+      { stock: "out", available: 0 },
+    );
+    const r = evaluate(
+      { answers: home(0, 2), picks: { cameras: [{ variant_id: "var_rated", quantity: 2 }] } },
+      [...CATALOGUE, rated],
+      ctx(),
+    );
+    const to = r.swaps.find((w) => w.role === "camera")?.to.variant_id;
+    expect(to).toBeDefined();
+    expect(["var_hac-b1a21", "var_hac-b2a51"]).toContain(to);
+  });
+
+  it("indoor gaps never ask for mount data (#1377)", () => {
+    const r = evaluate({ answers: home(2, 0, { resolution_mp: 12 }) }, CATALOGUE, ctx());
+    expect(r.status).toBe("incomplete");
+    const gap = check(r, "missing_part")!.missing_data ?? [];
+    expect(gap.map((g) => g.key)).not.toContain("indoor_outdoor");
+  });
+
   it("outdoors an untagged camera goes only with an IP66+ rating (#1377)", () => {
     const rated = part("rated", "Untagged IP67 Bullet", 500, {
       signal: "hd_analog",

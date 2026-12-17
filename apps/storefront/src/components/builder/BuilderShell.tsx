@@ -202,7 +202,9 @@ export function BuilderShell({
           [
             t("whatsappText"),
             ...result.lines.map((l) =>
-              byMetre(l.role) ? `${l.title} · ${l.quantity} m` : `${l.quantity} × ${l.title}`,
+              byMetre(l.role)
+                ? `${l.title} · ${t("metres", { n: formatNumber(l.quantity) })}`
+                : `${l.quantity} × ${l.title}`,
             ),
             `${t("total")}: ${formatPrice(result.totals.total)}`,
             window.location.href,

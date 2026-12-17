@@ -186,17 +186,16 @@ export function PackageSummary({
           {lines.map((l) => (
             <li key={`${l.role}-${l.variant_id}`} className="flex items-start gap-3 text-caption">
               <span className="min-w-0 flex-1 text-fg-primary">
-                <span lang="en">
-                  {byMetre(l.role) ? (
-                    <>
-                      {l.title} · {formatNumber(l.quantity)} m
-                    </>
-                  ) : (
-                    <>
-                      {formatNumber(l.quantity)} × {l.title}
-                    </>
-                  )}
-                </span>
+                {byMetre(l.role) ? (
+                  <>
+                    <span lang="en">{l.title}</span> ·{" "}
+                    {t("metres", { n: formatNumber(l.quantity) })}
+                  </>
+                ) : (
+                  <span lang="en">
+                    {formatNumber(l.quantity)} × {l.title}
+                  </span>
+                )}
                 {l.auto ? <span className="text-fg-muted"> · {t("auto")}</span> : null}
               </span>
               <span className="shrink-0 font-semibold text-fg-primary tabular-nums">

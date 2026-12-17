@@ -530,15 +530,16 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                 data-role={l.role}
                 className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
               >
-                <span lang="en">
+                <span>
                   {byMetre(l.role) ? (
                     <>
-                      {l.title} · {formatNumber(l.quantity)} m
+                      <span lang="en">{l.title}</span> ·{" "}
+                      {t("metres", { n: formatNumber(l.quantity) })}
                     </>
                   ) : (
-                    <>
+                    <span lang="en">
                       {formatNumber(l.quantity)} × {l.title}
-                    </>
+                    </span>
                   )}
                   <span className="text-fg-muted"> · {t("auto")}</span>
                 </span>
@@ -739,8 +740,10 @@ export function ReviewStep({
                       {l.auto ? <span className="text-fg-muted"> · {t("auto")}</span> : null}
                     </td>
                     <td className="py-2 pe-3 text-end whitespace-nowrap tabular-nums">
-                      {formatNumber(l.quantity)}
-                      {byMetre(l.role) ? " m" : ""} × {formatPrice(l.unit_price)}
+                      {byMetre(l.role)
+                        ? t("metres", { n: formatNumber(l.quantity) })
+                        : formatNumber(l.quantity)}{" "}
+                      × {formatPrice(l.unit_price)}
                     </td>
                     <td className="py-2 text-end font-semibold whitespace-nowrap tabular-nums">
                       {formatPrice(l.total)}
