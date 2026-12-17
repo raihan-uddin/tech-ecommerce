@@ -1,5 +1,5 @@
 import type { BuildResult, Picks } from "@technova/clients/builder";
-import type { CartLineView } from "../cart-view.ts";
+import { lineUnits, type CartLineView } from "../cart-view.ts";
 
 // A builder package in the cart (issues 594, 203; Figma P-09 243:13734). The backend adds the
 // package's lines with `metadata.package` (apps/backend/src/lib/builder/cart-package.ts); here the
@@ -84,7 +84,7 @@ export function groupCartLines(items: readonly CartLineView[]): CartEntry[] {
       entries.push(group);
     }
     group.lines.push(line);
-    group.count += line.quantity;
+    group.count += lineUnits(line);
     group.total += line.total;
   }
   return entries;
