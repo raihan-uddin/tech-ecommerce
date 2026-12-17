@@ -55,6 +55,7 @@ type ImportConfig = {
   photoDirs: string[];
   neverFetchHosts?: string[];
   attributesNotFor?: Record<string, string[]>;
+  attributesByCategory?: Record<string, Record<string, string>>;
   /** Category handle → product type added to ERP names that lack one (issue 765). */
   nameTypes?: Record<string, string>;
   outDir: string;
@@ -168,11 +169,22 @@ async function main() {
     : new Map();
   for (const [key, map] of [
     ["attributesNotFor", cfg.attributesNotFor],
+    ["attributesByCategory", cfg.attributesByCategory],
     ["nameTypes", cfg.nameTypes],
   ] as const) {
     const unknownCategory = Object.keys(map ?? {}).find((handle) => !categories.tree.has(handle));
     if (unknownCategory)
       throw new Error(`import.json ${key}: unknown category "${unknownCategory}"`);
+  }
+
+  for (const [handle, values] of Object.entries(cfg.attributesByCategory ?? {})) {
+    for (const [key, value] of Object.entries(values)) {
+      const format = TEXT_ATTR_FORMATS[key];
+      if (!format || typeof value !== "string" || !format.test(value))
+        throw new Error(
+          `import.json attributesByCategory.${handle}: "${key}" = "${value}" is not allowed`,
+        );
+    }
   }
 
   const skuPrefix = cfg.skuPrefix ?? {};
@@ -201,6 +213,7 @@ async function main() {
     ownCopy,
     policy: {
       attributesNotFor: cfg.attributesNotFor ?? {},
+      attributesByCategory: cfg.attributesByCategory ?? {},
       nameTypes: cfg.nameTypes ?? {},
       skuFallbackPrefix: cfg.skuFallbackPrefix,
       skuPrefix,
