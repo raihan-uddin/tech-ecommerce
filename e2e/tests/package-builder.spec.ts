@@ -412,33 +412,37 @@ test.describe("on", () => {
     const baseTotal = await total.innerText();
 
     await expect(page.getByTestId("spare-channels-note")).toContainText(
-      "Adding more later? We suggest a recorder with spare channels.",
+      "Planning to add cameras later? Ask us for a recorder with spare channels.",
     );
     await expect(field.getByRole("button", { name: /Talk & siren/i })).toHaveCount(0);
 
     // Priority chips keep tap order and re-price the package from the API.
-    await field.getByRole("button", { name: /Sharper picture 4MP\+/ }).click();
-    await expect(field.getByRole("button", { name: /Sharper picture 4MP\+/ })).toContainText("1");
+    await field.getByRole("button", { name: /Sharper picture/ }).click();
+    await expect(field.getByRole("button", { name: /Sharper picture/ })).toContainText("1");
     await expect(total).not.toHaveText(baseTotal);
     const qualityTotal = await total.innerText();
 
     await field.getByRole("button", { name: /Lowest price/ }).click();
-    await expect(field.getByRole("button", { name: /Sharper picture 4MP\+/ })).toContainText("1");
+    await expect(field.getByRole("button", { name: /Sharper picture/ })).toContainText("1");
     await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("2");
 
-    await field.getByRole("button", { name: /Sharper picture 4MP\+/ }).click();
+    await field.getByRole("button", { name: /Same brand throughout/ }).click();
+    await expect(field.getByRole("button", { name: /Same brand throughout/ })).toContainText("3");
+
+    await field.getByRole("button", { name: /Sharper picture/ }).click();
     await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("1");
+    await expect(field.getByRole("button", { name: /Same brand throughout/ })).toContainText("2");
     await expect(total).toHaveText(baseTotal);
 
     // Wish chips in the same row also change the package via the API.
-    await field.getByRole("button", { name: "Audio", exact: true }).click();
-    await expect(field.getByRole("button", { name: "Audio", exact: true })).toHaveAttribute(
+    await field.getByRole("button", { name: "Record sound", exact: true }).click();
+    await expect(field.getByRole("button", { name: "Record sound", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(total).toHaveText(qualityTotal);
 
-    await field.getByRole("button", { name: "Colour at night", exact: true }).click();
+    await field.getByRole("button", { name: "Colour picture at night", exact: true }).click();
     await expect(side.locator('[data-check="preference"]')).toBeVisible();
 
     // Reload keeps priority order and wishes.
@@ -448,12 +452,17 @@ test.describe("on", () => {
       "true",
     );
     await expect(field.getByRole("button", { name: /Lowest price/ })).toContainText("1");
-    await expect(field.getByRole("button", { name: "Audio", exact: true })).toHaveAttribute(
+    await expect(field.getByRole("button", { name: /Same brand throughout/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(field.getByRole("button", { name: /Same brand throughout/ })).toContainText("2");
+    await expect(field.getByRole("button", { name: "Record sound", exact: true })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(
-      field.getByRole("button", { name: "Colour at night", exact: true }),
+      field.getByRole("button", { name: "Colour picture at night", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
 
     // Step 3 no longer shows the chips.

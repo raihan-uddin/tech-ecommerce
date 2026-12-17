@@ -415,12 +415,11 @@ export function BuilderShell({
                 ))}
               </div>
               <PrioritiesField state={state} setAnswers={setAnswers} />
-              <p
-                data-testid="spare-channels-note"
-                className="text-caption text-fg-secondary"
-              >
-                {t("spareChannelsNote")}
-              </p>
+              {!answers.has_recorder ? (
+                <p data-testid="spare-channels-note" className="text-caption text-fg-secondary">
+                  {t("spareChannelsNote")}
+                </p>
+              ) : null}
               <CameraChoice state={state} result={result} setPick={setPick} />
             </fieldset>
           ) : step === "system" ? (
