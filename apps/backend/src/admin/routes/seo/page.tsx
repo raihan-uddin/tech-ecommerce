@@ -20,6 +20,7 @@ import { CRAWLERS, type CrawlerId } from "@technova/clients/robots";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { SeoIssuesSection } from "../../components/seo-issues-section";
 import { SeoFeedStatus } from "../../components/seo-feed-status";
 import { SeoTemplatesSection } from "../../components/seo-templates-section";
 import { shortDate } from "../../lib/dates";
@@ -742,6 +743,7 @@ const SeoCenterPage = () => {
           bn: "সার্চ ইঞ্জিনে শপ কীভাবে দেখায়।",
         }}
       />
+      <SeoIssuesSection />
       <IndexNowSection />
       <SearchEnginesSection />
       <SeoFeedStatus />
