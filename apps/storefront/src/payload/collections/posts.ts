@@ -79,6 +79,16 @@ export const Posts: CollectionConfig = {
       options: POST_TYPES.map((t) => ({ ...t })),
       admin: { position: "sidebar" },
     },
+    {
+      name: "featured",
+      type: "checkbox",
+      defaultValue: false,
+      admin: {
+        position: "sidebar",
+        description:
+          "Shown as the hero on /guides. If more than one is ticked, the newest Updated date wins.",
+      },
+    },
     { name: "author", type: "relationship", relationTo: "authors", required: true },
     {
       type: "row",
@@ -145,7 +155,14 @@ export const Posts: CollectionConfig = {
       fields: [
         { name: "title", type: "text", localized: true, admin: { description: "Default: title" } },
         { name: "description", type: "textarea", localized: true },
-        { name: "image", type: "upload", relationTo: "media", label: "Share image" },
+        {
+          name: "image",
+          type: "upload",
+          relationTo: "media",
+          localized: true,
+          label: "Share image",
+          admin: { description: "English and Bangla can use different images." },
+        },
       ],
     },
   ],

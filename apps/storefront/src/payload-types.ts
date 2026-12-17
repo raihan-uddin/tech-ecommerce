@@ -133,6 +133,10 @@ export interface Post {
    */
   slug: string;
   type: 'buying-guide' | 'comparison' | 'review' | 'how-to' | 'tech-news' | 'deals' | 'methodology';
+  /**
+   * Shown as the hero on /guides. If more than one is ticked, the newest Updated date wins.
+   */
+  featured?: boolean | null;
   author: number | Author;
   publishedAt?: string | null;
   /**
@@ -185,6 +189,9 @@ export interface Post {
      */
     title?: string | null;
     description?: string | null;
+    /**
+     * English and Bangla can use different images.
+     */
     image?: (number | null) | Media;
   };
   updatedAt: string;
@@ -388,6 +395,7 @@ export interface PostsSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
   type?: T;
+  featured?: T;
   author?: T;
   publishedAt?: T;
   contentUpdatedAt?: T;
