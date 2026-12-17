@@ -1,4 +1,5 @@
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from "payload";
+import { authorPath, guidePath } from "../lib/cms/paths.ts";
 import { tags } from "../lib/data/tags.ts";
 import { sign } from "../lib/revalidate.ts";
 
@@ -9,7 +10,7 @@ import { sign } from "../lib/revalidate.ts";
 
 const HOOK_TIMEOUT_MS = 1500;
 
-async function dropCmsCache(): Promise<void> {
+async function dropCmsCache(paths: string[]): Promise<void> {
   try {
     const { revalidateTag } = await import("next/cache");
     revalidateTag(tags.cmsPosts, { expire: 0 });
@@ -19,7 +20,7 @@ async function dropCmsCache(): Promise<void> {
   const base = process.env.STOREFRONT_INTERNAL_URL;
   const secret = process.env.REVALIDATE_SECRET;
   if (!base || !secret || secret.length < 32) return;
-  const body = JSON.stringify({ tags: [tags.cmsPosts], paths: ["/guides"] });
+  const body = JSON.stringify({ tags: [tags.cmsPosts], paths: ["/guides", ...paths] });
   const timestamp = String(Math.floor(Date.now() / 1000));
   try {
     await fetch(new URL("/api/revalidate", base), {
@@ -37,7 +38,22 @@ async function dropCmsCache(): Promise<void> {
   }
 }
 
-function schedule(context: unknown): void {
+/**
+ * The saved article's or author's own page (old and new slug), so an edit, a correction or an
+ * unpublish is purged at the edge in every language, not only the /guides hub.
+ */
+export function changedPaths(collection: string, doc: unknown, previousDoc?: unknown): string[] {
+  const path = collection === "posts" ? guidePath : collection === "authors" ? authorPath : null;
+  if (!path) return [];
+  const slugOf = (d: unknown) =>
+    d && typeof d === "object" && "slug" in d && typeof d.slug === "string" && d.slug
+      ? d.slug
+      : null;
+  const slugs = new Set([slugOf(doc), slugOf(previousDoc)].filter((s): s is string => !!s));
+  return [...slugs].map(path);
+}
+
+function schedule(context: unknown, paths: string[]): void {
   if (
     context &&
     typeof context === "object" &&
@@ -46,13 +62,22 @@ function schedule(context: unknown): void {
   ) {
     return;
   }
-  void dropCmsCache();
+  void dropCmsCache(paths);
 }
 
-export const revalidateContent: CollectionAfterChangeHook = ({ context }) => {
-  schedule(context);
+export const revalidateContent: CollectionAfterChangeHook = ({
+  context,
+  collection,
+  doc,
+  previousDoc,
+}) => {
+  schedule(context, changedPaths(collection.slug, doc, previousDoc));
 };
 
-export const revalidateContentDelete: CollectionAfterDeleteHook = ({ context }) => {
-  schedule(context);
+export const revalidateContentDelete: CollectionAfterDeleteHook = ({
+  context,
+  collection,
+  doc,
+}) => {
+  schedule(context, changedPaths(collection.slug, doc));
 };

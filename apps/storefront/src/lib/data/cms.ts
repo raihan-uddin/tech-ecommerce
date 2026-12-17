@@ -42,8 +42,10 @@ async function readCatalogue(): Promise<CmsCatalogue | null> {
     ]);
     return mapCatalogue(posts.docs, authors.docs);
   } catch (err) {
+    // Thrown, not returned: unstable_cache never stores an error, so a short Payload or
+    // database outage is not kept as "no guides" (404s, no sitemap entries) for 10 minutes.
     console.error("CMS catalogue read failed", err);
-    return null;
+    throw err;
   }
 }
 
@@ -54,7 +56,8 @@ const readCached = unstable_cache(readCatalogue, ["cms-catalogue"], {
 
 export const guideCatalogue = cache(async (): Promise<CmsCatalogue | null> => {
   if (!cmsEnabled()) return null;
-  return readCached();
+  // A failed read is null for this request only; the next request tries again.
+  return readCached().catch(() => null);
 });
 
 /** True when this language has a published article. The footer link uses it. */
