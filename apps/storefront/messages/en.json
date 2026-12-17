@@ -1544,6 +1544,8 @@
     "system_ip": "IP cameras with an NVR recorder",
     "system_hybrid": "HD analog and IP cameras with a hybrid recorder",
     "yourPackage": "Your package",
+    "showItems": "Show {count, plural, one {{n} item} other {{n} items}}",
+    "hideItems": "Hide {count, plural, one {{n} item} other {{n} items}}",
     "showAll": "Show all {n} items",
     "showFewer": "Show fewer",
     "auto": "auto",

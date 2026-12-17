@@ -831,6 +831,7 @@ test.describe("on", () => {
   }) => {
     await page.goto(`/package-builder/cctv?p=${camerasState()}`);
     const side = page.locator("aside").getByTestId("package-summary");
+    await side.getByTestId("package-lines-toggle").click();
     await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
     const total = side.getByTestId("package-total");
     const before = await total.innerText();
@@ -851,9 +852,61 @@ test.describe("on", () => {
     await expect(
       page.getByTestId("options-cameras").locator('[data-option="variant_6"]').getByRole("radio"),
     ).toBeChecked();
+    await side.getByTestId("package-lines-toggle").click();
     // One more camera: the pick was for four, so the engine picks again.
     await page.getByRole("button", { name: "One more camera (Indoor)" }).click();
     await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
+  });
+
+  test("package summary (issue 1342): desktop sidebar starts collapsed and toggles with keyboard; phone sheet stays open", async ({
+    page,
+  }) => {
+    for (const [prefix, showRe, hideRe] of [
+      ["", /^Show (\d+) items?$/, /^Hide (\d+) items?$/],
+      ["/bn", /^(\d+)টি পণ্য দেখুন$/, /^(\d+)টি পণ্য লুকান$/],
+    ] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);
+      const side = page.locator("aside").getByTestId("package-summary");
+      const toggle = side.getByTestId("package-lines-toggle");
+      await expect(toggle).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(side.getByTestId("package-lines")).toHaveCount(0);
+      // Totals, checks and actions stay visible; no EMI line.
+      await expect(side.getByTestId("package-total")).toContainText("৳");
+      await expect(side.getByTestId("package-checks")).toBeVisible();
+      await expect(side).not.toContainText(/\bEMI\b/i);
+      const label = (await toggle.innerText()).trim();
+      const match = label.match(showRe);
+      expect(match).not.toBeNull();
+      const count = Number(match![1]);
+      expect(count).toBeGreaterThan(0);
+
+      // Keyboard open: aria-expanded flips, focus stays on the toggle, all items appear.
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveText(hideRe);
+      await expect(side.getByTestId("package-lines").locator("li")).toHaveCount(count);
+
+      // Keyboard close: collapses again and keeps focus on the toggle.
+      await page.keyboard.press("Space");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toBeFocused();
+      await expect(side.getByTestId("package-lines")).toHaveCount(0);
+    }
+
+    // Phone package sheet (PM-02): item list stays open by default, without the sidebar toggle.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    await page.getByRole("button", { name: "Show your package" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId("package-lines")).toBeVisible();
+    await expect(sheet.getByTestId("package-lines-toggle")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   test("cameras step (#585): more cameras than the picked recorder takes turns the checks to blocked", async ({

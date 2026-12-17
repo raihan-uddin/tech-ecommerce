@@ -219,13 +219,14 @@ export function BuilderShell({
       ) : null}
     </>
   );
-  const summary = (id: string) =>
+  const summary = (id: string, collapseLines = false) =>
     result && !failed ? (
       <PackageSummary
         result={result}
         title={t("yourPackage")}
         context={context}
         busy={busy}
+        collapseLines={collapseLines}
         onFix={(fix) => setState((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
         incompleteActions={incomplete}
         call={call}
@@ -561,7 +562,7 @@ export function BuilderShell({
         </div>
 
         <aside className={cx(card, "max-lg:hidden lg:sticky lg:top-24")} aria-busy={busy}>
-          {summary("side")}
+          {summary("side", true)}
         </aside>
       </div>
 
