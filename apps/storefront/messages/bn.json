@@ -753,7 +753,8 @@
     "packageQty": "× {n}",
     "packagePart": "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান",
     "packagePartOut": "এখন স্টকে নেই।",
-    "packagePartShort": "মাত্র {count}টি বাকি।"
+    "packagePartShort": "মাত্র {count}টি বাকি।",
+    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})"
   },
   "auth": {
     "loginTitle": "লগইন",

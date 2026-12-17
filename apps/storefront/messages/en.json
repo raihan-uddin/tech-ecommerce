@@ -753,7 +753,8 @@
     "packageQty": "× {n}",
     "packagePart": "Part of a package: change or remove it in the cart",
     "packagePartOut": "Out of stock now.",
-    "packagePartShort": "Only {count} left."
+    "packagePartShort": "Only {count} left.",
+    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})"
   },
   "auth": {
     "loginTitle": "Sign in",
