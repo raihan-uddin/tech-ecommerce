@@ -200,6 +200,5 @@ dahua-dh-bp3ew-4g,other,builder: indoor_outdoor missing,no
 dahua-dh-bp3ew-4g-2,other,builder: indoor_outdoor missing,no
 seagate-16-gb-hdd,other,"builder: storage_tb missing (the ERP says 16GB, the name says 16 TB: which is it?)",no
 western-digital,other,builder: storage_tb missing,no
-western-digital-wd64purz,other,"builder: hdd_surveillance missing (ERP says only 'WD 6TB HDD', the shop name says WD Purple: which model is it?)",no
-western-digital-wd102purp,other,"builder: hdd_surveillance missing (ERP says only 'WD 10 TB hard drive', the shop name says WD Purple Pro: which model is it?)",no
-toshiba-hdwt860uzsva,other,"builder: hdd_surveillance missing (ERP says only 'Toshiba 6TB HDD', the shop name says S300 Surveillance: which model is it?)",no
+western-digital-wd102purp,other,"builder: hdd_surveillance missing (ERP says only 'WD 10 TB hard drive'). Title kept neutral: confirm the model from the box, then restore the full title, model number, copy and photo, and set the Surveillance disk attribute (#1354). Photo needed after the model is confirmed.",no
+toshiba-hdwt860uzsva,other,"builder: hdd_surveillance missing (ERP says only 'Toshiba 6TB HDD'). Title kept neutral: confirm the model from the box, then restore the full title, model number, copy and photo, and set the Surveillance disk attribute (#1354). Photo needed after the model is confirmed.",no
