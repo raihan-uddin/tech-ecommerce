@@ -52,9 +52,9 @@ const shell = (state: BuilderState, locale: "en" | "bn" = "en") =>
     }),
   );
 
-describe("step 2: What matters most chips and spare-channel note (issue 1336)", () => {
-  it("renders the single 5-chip row (with Same brand throughout 5th) and spare-channel note on step 2 in EN and বাংলা", () => {
-    const step2: BuilderState = { ...DEFAULT_STATE, step: 2 };
+describe("Cameras step (step 3 since issue 1376): What matters most chips and spare-channel note (issue 1336)", () => {
+  it("renders the single 5-chip row (with Same brand throughout 5th) and spare-channel note on the Cameras step in EN and বাংলা", () => {
+    const step2: BuilderState = { ...DEFAULT_STATE, step: 3 };
     const html = shell(step2, "en");
     expect(html).toContain('data-testid="priorities"');
     expect(html).toContain("What matters most?");
@@ -93,7 +93,7 @@ describe("step 2: What matters most chips and spare-channel note (issue 1336)", 
   it("hides the spare-channels note when the shopper already has a recorder", () => {
     const withOwnRecorder: BuilderState = {
       ...DEFAULT_STATE,
-      step: 2,
+      step: 3,
       answers: { ...DEFAULT_STATE.answers, has_recorder: true },
     };
     const html = shell(withOwnRecorder, "en");
@@ -126,8 +126,8 @@ describe("step 2: What matters most chips and spare-channel note (issue 1336)", 
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(5);
   });
 
-  it("does not render the chip row on step 3", () => {
-    const html = shell({ ...DEFAULT_STATE, step: 3 }, "en");
+  it("does not render the chip row on the System step (step 2 since issue 1376)", () => {
+    const html = shell({ ...DEFAULT_STATE, step: 2 }, "en");
     expect(html).not.toContain('data-testid="priorities"');
     expect(html).not.toContain("What matters most?");
     expect(html).not.toContain("Lowest price");

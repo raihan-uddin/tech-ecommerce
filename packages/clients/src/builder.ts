@@ -341,6 +341,8 @@ export interface Option {
   title: string;
   path: string;
   thumbnail: string | null;
+  /** The maker, for the brand filter (cameras step, #1376); null when unknown. */
+  brand?: string | null;
   /** Today's price, whole taka; null = price on request (the option is disabled). */
   price: number | null;
   stock: "in" | "low" | "out";

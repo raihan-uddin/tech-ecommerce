@@ -745,6 +745,39 @@ describe("stock (spec §2.1)", () => {
     expect(by("var_hac-b1a21")).toBe("Not enough in stock for 12");
   });
 
+  it("camera options follow the chosen system, drop price on request, carry the brand (#1376)", () => {
+    const priceless = part("poa", "Price On Request Dome", null, analogIn);
+    const cat = [...CATALOGUE, priceless];
+    const ids = (system?: "analog" | "ip" | "hybrid") =>
+      options("cameras", { answers: home(2, 0, system ? { system } : {}) }, cat, ctx()).options;
+    const analog = ids("analog");
+    expect(analog.every((o) => o.attributes.signal === "hd_analog")).toBe(true);
+    expect(analog.map((o) => o.variant_id)).not.toContain("var_poa");
+    expect(ids().map((o) => o.variant_id)).toEqual(analog.map((o) => o.variant_id));
+    expect(ids("ip").every((o) => o.attributes.signal === "ip")).toBe(true);
+    const signals = new Set(ids("hybrid").map((o) => o.attributes.signal));
+    expect(signals).toEqual(new Set(["hd_analog", "ip"]));
+    expect(analog.find((o) => o.variant_id === "var_ds-2ce56d0t")?.brand).toBe("Hikvision");
+  });
+
+  it("camera options are ordered by the shopper's priorities, choosable first (#1376)", () => {
+    const list = (priorities?: ("budget" | "quality")[]) =>
+      options(
+        "cameras",
+        { answers: home(2, 0, { system: "analog", ...(priorities ? { priorities } : {}) }) },
+        CATALOGUE,
+        ctx(),
+      ).options;
+    const cheap = list().filter((o) => !o.disabled);
+    expect(cheap.map((o) => o.price)).toEqual(
+      [...cheap.map((o) => o.price)].sort((a, b) => a! - b!),
+    );
+    expect(list(["quality"])[0]!.attributes.resolution_mp).toBe(5);
+    const all = list();
+    const firstDisabled = all.findIndex((o) => o.disabled);
+    expect(firstDisabled === -1 || all.slice(firstDisabled).every((o) => o.disabled)).toBe(true);
+  });
+
   it("options list out-of-stock products as disabled", () => {
     const r = options("cameras", { answers: home(2) }, CATALOGUE, ctx());
     const oos = r.options.find((o) => o.variant_id === "var_ds-2ce56d0t")!;
