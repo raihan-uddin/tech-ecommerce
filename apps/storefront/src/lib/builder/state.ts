@@ -83,7 +83,7 @@ export function budgetStatus(parts: number, budget: Budget): "within" | "over" |
 export interface BuilderState {
   answers: CctvAnswers;
   picks: Picks;
-  /** 1-7: Place, Cameras, System, Recorder, Storage, Accessories, Review (P-02 stepper). */
+  /** 1-7: Place, System, Cameras, Recorder, Storage, Accessories, Review (P-02 stepper). */
   step: number;
   /**
    * The cart package this state edits ("Edit in builder", issue 594): adding the package then

@@ -3,7 +3,7 @@
 import type { DiskOption, L10n, Option, OptionStep } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { stepOptions } from "../../lib/actions/builder.ts";
 import {
   CAMERAS_SHOWN,
@@ -81,6 +81,7 @@ export function OptionList({
   // Cameras (#1376): the best few first, filter chips, then "Show all".
   const [filters, setFilters] = useState<CameraFilters>(NO_CAMERA_FILTERS);
   const [all, setAll] = useState(false);
+  const chipsRef = useRef<HTMLDivElement>(null);
   const cameras = step === "cameras" && list ? cameraView(list, filters, current, all) : null;
   const choices = step === "cameras" && list ? cameraFilterChoices(list) : null;
   const setFilter = (next: Partial<CameraFilters>) => {
@@ -139,6 +140,8 @@ export function OptionList({
           {choices && list && list.length > 1 ? (
             <div
               className="flex flex-wrap gap-2"
+              ref={chipsRef}
+              tabIndex={-1}
               role="group"
               aria-label={t("camerasFilters")}
               data-testid="camera-filters"
@@ -173,7 +176,7 @@ export function OptionList({
                   onClick={() => setFilter({ night: !filters.night })}
                   className={filterChip(filters.night)}
                 >
-                  {t("wish_colour_at_night")}
+                  {t("camerasNightOnly")}
                 </button>
               ) : null}
             </div>
@@ -183,7 +186,11 @@ export function OptionList({
               {t("camerasNoMatch")}{" "}
               <button
                 type="button"
-                onClick={() => setFilter(NO_CAMERA_FILTERS)}
+                onClick={() => {
+                  setFilter(NO_CAMERA_FILTERS);
+                  // This button goes away with the filters: keep focus on the chips.
+                  chipsRef.current?.focus();
+                }}
                 className={cx("font-semibold text-brand-primary-text underline", focusRing)}
               >
                 {t("camerasClearFilters")}

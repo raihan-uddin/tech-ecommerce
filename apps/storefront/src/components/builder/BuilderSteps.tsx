@@ -95,7 +95,7 @@ const STEP2_CHIPS: readonly (
 ];
 
 /**
- * "What matters most?" (Step 2, P-02 / PM-01): one chip row combining priorities (ordered by tap,
+ * "What matters most?" (Cameras step, P-02 / PM-01): one chip row combining priorities (ordered by tap,
  * first = most important) and camera wishes (colour at night, audio).
  */
 export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
