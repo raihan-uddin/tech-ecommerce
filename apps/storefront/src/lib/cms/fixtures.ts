@@ -3,11 +3,20 @@ import type { CmsCatalogue } from "./types.ts";
 // Sample articles for tests and for screenshots. Served only when both
 // E2E_CMS_FIXTURES=1 and E2E_MOCK=1, so a production process cannot show them.
 
-function lexical(text: string) {
+function lexical(text: string, headings: string[] = []) {
   return {
     root: {
       type: "root",
-      children: [{ type: "paragraph", children: [{ type: "text", text }] }],
+      children: [
+        ...headings
+          .filter((heading) => heading.trim())
+          .map((heading) => ({
+            type: "heading",
+            tag: "h2",
+            children: [{ type: "text", text: heading }],
+          })),
+        { type: "paragraph", children: [{ type: "text", text }] },
+      ],
     },
   };
 }
@@ -24,6 +33,8 @@ type Sample = {
   title: { en: string; bn: string };
   excerpt: { en: string; bn: string };
   body: { en: string; bn: string };
+  sections?: { en: string; bn: string }[];
+  faqs?: { en: { question: string; answer: string }[]; bn: { question: string; answer: string }[] };
   related?: string[];
 };
 
@@ -42,6 +53,11 @@ const samples: Sample[] = [
       "A 2 megapixel camera is enough for a counter and a door.",
       "কাউন্টার ও দরজার জন্য 2 মেগাপিক্সেল ক্যামেরাই যথেষ্ট।",
     ),
+    sections: [{ en: "What to check", bn: "যা দেখে নেবেন" }],
+    faqs: {
+      en: [{ question: "Is 2 megapixel enough?", answer: "Yes, for a counter and a door." }],
+      bn: [{ question: "2 মেগাপিক্সেল কি যথেষ্ট?", answer: "কাউন্টার ও দরজার জন্য যথেষ্ট।" }],
+    },
     related: ["dahua-ipc2100-2mp"],
   },
   {
@@ -152,8 +168,19 @@ export function fixtureCatalogue(): CmsCatalogue {
       excerpt: sample.excerpt,
       readingMinutes: { en: 0, bn: 0 },
       bodyText: sample.body,
-      body: { en: lexical(sample.body.en), bn: sample.body.bn ? lexical(sample.body.bn) : null },
-      faqs: { en: [], bn: [] },
+      body: {
+        en: lexical(
+          sample.body.en,
+          (sample.sections ?? []).map((section) => section.en),
+        ),
+        bn: sample.body.bn
+          ? lexical(
+              sample.body.bn,
+              (sample.sections ?? []).map((section) => section.bn),
+            )
+          : null,
+      },
+      faqs: sample.faqs ?? { en: [], bn: [] },
       seoTitle: { en: "", bn: "" },
       seoDescription: { en: "", bn: "" },
       relatedHandles: sample.related ?? [],

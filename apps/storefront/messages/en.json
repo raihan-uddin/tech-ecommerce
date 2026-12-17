@@ -1729,6 +1729,21 @@
     "typeMethodology": "Methodology",
     "minutes": "{n} min read",
     "byline": "By {name}",
-    "updated": "Updated {date}"
+    "updated": "Updated {date}",
+    "notTranslatedTitle": "Not published in this language yet",
+    "notTranslatedText": "This article will show here when it is written in this language.",
+    "readOther": "Read it in the other language",
+    "quickPicks": "Quick picks",
+    "onThisPage": "On this page",
+    "productsInArticle": "Products in this article",
+    "share": "Share",
+    "shareFacebook": "Facebook",
+    "shareWhatsApp": "WhatsApp",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "quickQuoteTitle": "Still unsure?",
+    "quickQuoteText": "Use the quick quote and see a full package.",
+    "openQuickQuote": "Open quick quote",
+    "faqTitle": "FAQ"
   }
 }
