@@ -206,6 +206,19 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 
 Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module.
 
+### 2.6c `media`: the media library (issue 808) · POST-LAUNCH
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `media_item` | url | text, unique (active) | public address; photos already on products, brand logos and banners are added by this address the first time the library is read |
+| | file_key | text, null | provider key of a file the library stored (`media-<uuid>.<ext>`, generated, never the uploaded name); null for synced photos |
+| | filename | text | display name only, sanitised, never a storage path |
+| | mime_type, kind, source | text | `image/jpeg \| png \| webp \| avif` read from the bytes; `kind` `image` (PDF documents later); `source` `upload \| product \| banner \| logo` |
+| | size_bytes | int, null | |
+| | alt, tags | json, null | alt `{en, bn}`; tags list |
+| | uploaded_by | text, null | staff user id; null for synced |
+
+"Where used" is computed live from products (images, thumbnail), brand logos and the banner settings, never stored; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
+
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |
 |---|---|---|---|
@@ -314,6 +327,8 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `content.view` (Payload) | ✔ | ✔ | | | | | ✔ | ✔ | ✔ | ✔ |
 | `content.edit` (drafts) | ✔ | ✔ | | | | | ✔ | ✔ | | ✔ |
 | `content.publish` | ✔ | ✔ | | | | | ✔ | | | ✔ |
+| `media.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `media.edit` (upload, edit, delete media library files; issue 808) | ✔ | ✔ | | | | | ✔ | ✔ | | |
 | `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
@@ -321,7 +336,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `audit.export` | ✔ | | | | | | | | | |
+| `audit.export` | ✔ | | | | | ✔ | | | | |
 
 \* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
 

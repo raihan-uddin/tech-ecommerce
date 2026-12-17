@@ -16,6 +16,18 @@ Cost price and margin show only to roles allowed to see them.
 2. Upload photos (JPEG, PNG, WebP, AVIF or GIF; no SVG or PDF). Put the best photo first. `[screenshot]`
 3. If the product had the flag **No real photo yet**, switch it off once the real photo is there. If the product was set to **Hide from Google**, switch that off too when it is ready to be found.
 
+## Reuse a photo: the Media library (মিডিয়া লাইব্রেরি)
+
+Where: **Media library** in the left menu. Every public photo of the shop is here, the ones the catalogue came with and the ones you upload, so a picture is uploaded once and used again.
+
+- **Upload:** drop photos on the box or press **Choose files** (JPEG, PNG, WebP or AVIF, up to 5 MB each; no SVG, GIF or PDF). A file that is not really an image is refused, whatever its name says.
+- **Find:** search by file name, tag, alt text (English or বাংলা) or the product that uses it; filter by type or by where it came from.
+- **Open a file** to copy its address, write its **alt text** in English and বাংলা (it describes the picture for people who cannot see it, and for Google), add tags, and see **where it is used**.
+- **Delete:** a file that a product, brand logo or banner still shows cannot be deleted; remove it there first.
+- **On a product:** open the product, find the card **Photos from the library**, press **Pick from library**, tick the photos and press **Add to this product**. They are added after the product's own photos; photos it already has are skipped. To reorder, remove or choose the thumbnail, use the product's own **Media** screen.
+
+Everyone with access can look; uploading, editing and deleting are for Owner, Manager, Content & SEO and Writer. Every change is in the Activity log.
+
 ## Model, warranty and key specs
 
 Open the card **Model, warranty and key specs**:

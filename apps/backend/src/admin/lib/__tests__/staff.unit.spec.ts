@@ -4,6 +4,7 @@ import {
   canCant,
   inviteRoles,
   isLastActiveOwner,
+  needsLocation,
   rowActions,
   type RoleInfo,
   type StaffRow,
@@ -96,5 +97,18 @@ describe("rowActions", () => {
       changeRole: false,
       toggleActive: false,
     });
+  });
+});
+
+describe("needsLocation (#752)", () => {
+  it("requires a location only for Sales / Showroom and Warehouse / Stock", () => {
+    expect(needsLocation("sales_showroom")).toBe(true);
+    expect(needsLocation("warehouse_stock")).toBe(true);
+    expect(needsLocation("owner")).toBe(false);
+    expect(needsLocation("manager")).toBe(false);
+    expect(needsLocation("writer")).toBe(false);
+    expect(needsLocation("accounts")).toBe(false);
+    expect(needsLocation(null)).toBe(false);
+    expect(needsLocation(undefined)).toBe(false);
   });
 });

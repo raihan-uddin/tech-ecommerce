@@ -16,11 +16,13 @@ export function AddPackage({
   source,
   disabled,
   label,
+  block = true,
   className,
 }: {
   source: Parameters<typeof addPackageToCart>[0];
   disabled?: boolean;
   label?: string;
+  block?: boolean;
   className?: string;
 }) {
   const t = useTranslations("builder");
@@ -29,7 +31,7 @@ export function AddPackage({
   return (
     <>
       <Button
-        block
+        block={block}
         disabled={disabled}
         loading={pending}
         onClick={() => start(async () => setState(await addPackageToCart(source)))}

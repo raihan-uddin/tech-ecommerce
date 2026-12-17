@@ -9,6 +9,9 @@ import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
+import { AttachMediaBody } from "./admin/media/attach/route";
+import { UpdateMediaBody } from "./admin/media/[id]/route";
+import { UploadMediaBody } from "./admin/media/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
@@ -592,6 +595,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       bodyParser: { sizeLimit: "1mb" },
       middlewares: [validateAndTransformBody(ImportRedirectsBody)],
+    },
+    // Library images travel as base64 JSON (the admin guard allows JSON only): up to 20 files of
+    // 5 MB is about 135 MB, so the ceiling is per request and the admin sends one file at a time.
+    {
+      matcher: "/admin/media",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "30mb" },
+      middlewares: [validateAndTransformBody(UploadMediaBody)],
+    },
+    {
+      matcher: "/admin/media/attach",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(AttachMediaBody)],
+    },
+    {
+      matcher: "/admin/media/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateMediaBody)],
     },
     {
       matcher: "/admin/filter-pages",

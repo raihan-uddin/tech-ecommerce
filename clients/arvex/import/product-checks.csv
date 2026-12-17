@@ -98,7 +98,7 @@ jovision-jvs-nd6016-d2-r3-up,other,builder: max_hdd_tb missing,no
 jovision-xvr,other,"builder: channels, hdd_bays, max_hdd_tb missing",no
 ls-rt811,other,builder: poe_budget_w missing,no
 mapesen-xvr-hlm8108s-s1,other,"builder: hdd_bays, max_hdd_tb missing",no
-meari-s7-dual-plus-2k-outdoor-dual-lens-smart-ptz-camera,other,"builder: signal, resolution_mp missing",no
+meari-s7-dual-plus-2k-outdoor-dual-lens-smart-ptz-camera,other,"builder: signal, resolution_mp missing; photo needed: maker has only scene shots",no
 nexakey-12v-5a-dvr-adaptor,other,"builder: channels, hdd_bays, max_hdd_tb missing",no
 nexakey-8-port-smart-poe-switch,other,"builder: poe_ports, poe_budget_w missing",no
 onv-h1064pl,other,builder: poe_budget_w missing,no
@@ -203,7 +203,7 @@ western-digital,other,builder: storage_tb missing,no
 western-digital-wd102purp,other,"builder: hdd_surveillance missing (ERP says only 'WD 10 TB hard drive'). Title kept neutral: confirm the model from the box, then restore the full title, model number, copy and photo, and set the Surveillance disk attribute (#1354). Photo needed after the model is confirmed.",no
 toshiba-hdwt860uzsva,other,"builder: hdd_surveillance missing (ERP says only 'Toshiba 6TB HDD'). Title kept neutral: confirm the model from the box, then restore the full title, model number, copy and photo, and set the Surveillance disk attribute (#1354). Photo needed after the model is confirmed.",no
 dahua-dh-h3a,other,builder: power not confirmed,no
-meari-s1,other,builder: power not confirmed,no
+meari-s1,other,builder: power not confirmed; photo needed: maker has only scene shots,no
 meari-s2-plus,other,builder: power not confirmed,no
 ezviz-cs-h90-r100-8h44wkfl,other,builder: power not confirmed,no
 imou-ipc-ta22cp,other,builder: power not confirmed,no
@@ -211,3 +211,6 @@ dahua-dh-h3as,other,builder: power not confirmed,no
 dahua-p3i-pv,other,builder: power not confirmed,no
 dahua-p3d-3f-pv,other,builder: power not confirmed,no
 dahua-hero-h5as,other,builder: power not confirmed,no
+meari-n1,other,builder: photo needed: maker has only scene shots,no
+meari-n2,other,builder: photo needed: maker has only scene shots,no
+meari-v1-3mp-outdoor-4g-ptz-camera-with-battery-and-solar-panel,other,builder: photo needed: maker has only scene shots,no

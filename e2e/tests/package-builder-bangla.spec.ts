@@ -203,7 +203,10 @@ test("/bn phone package sheet at 360 px: no English UI text, nothing cut off", a
     expect([name, width]).toEqual([name, 360]);
   }
   await page.goto(cctv({ answers: office, picks: {}, step: 2 }));
-  await page.getByRole("button", { name: "আপনার প্যাকেজ দেখুন" }).click();
+  await page
+    .getByTestId("phone-package-bar")
+    .getByRole("button", { name: /ক্যামেরা/ })
+    .click();
   const sheet = page.getByRole("dialog", { name: "আপনার প্যাকেজ" });
   await expect(sheet).toBeVisible();
   expect(await englishWords(page, '[role="dialog"]')).toEqual([]);
