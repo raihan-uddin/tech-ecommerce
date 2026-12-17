@@ -1489,7 +1489,7 @@ test.describe("on", () => {
       "Added automatically for 4 HD analog cameras.",
     );
     const cableRow = page.getByTestId("step-lines").locator('[data-role="cable"]');
-    await expect(cableRow).toContainText("100 ×");
+    await expect(cableRow).toContainText("· 100 m");
     const cableBefore = await cableRow.innerText();
     const total = page.locator("aside").getByTestId("package-total");
     const totalBefore = await total.innerText();
@@ -1509,7 +1509,7 @@ test.describe("on", () => {
     await page.getByRole("button", { name: "More: Cable per camera" }).click();
     await page.getByRole("button", { name: "More: Cable per camera" }).click();
     await expect(page.getByTestId("count-cable-m")).toHaveText("35 m");
-    await expect(cableRow).toContainText("140 ×");
+    await expect(cableRow).toContainText("· 140 m");
     await expect(cableRow).not.toHaveText(cableBefore);
     await expect(total).not.toHaveText(totalBefore);
     await expect(page.getByTestId("cable-length-text")).toHaveText(
@@ -1521,7 +1521,7 @@ test.describe("on", () => {
     await expect(page.getByTestId("cable-length-text")).toHaveText(
       "≈ 35 m per camera for this place",
     );
-    await expect(cableRow).toContainText("140 ×");
+    await expect(cableRow).toContainText("· 140 m");
   });
 
   test("phone package bar (#1343): dark bar shows at 360–430 px, opens sheet, Next advances, step 7 adds to cart, no overlap", async ({
