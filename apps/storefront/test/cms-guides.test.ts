@@ -8,7 +8,7 @@ import { revalidateContent, revalidateContentDelete } from "../src/payload/reval
 import { validateGuideSlug } from "../src/payload/text.ts";
 import { allowedMediaUrl } from "../src/lib/cms/media-url.ts";
 import { mapAuthor, mapPost } from "../src/lib/cms/map.ts";
-import { fixtureCatalogue } from "../src/lib/cms/fixtures.ts";
+import { fixtureCatalogue } from "./fixtures/cms-catalogue.ts";
 import { guidesListPath, parseGuidePage, parseGuideType } from "../src/lib/cms/paths.ts";
 import {
   guideHreflangLocales,
@@ -156,22 +156,10 @@ describe("guide listing", () => {
 
 describe("CMS stays off the shop (issue 519)", () => {
   it("returns no catalogue when the switch is off", async () => {
-    vi.stubEnv("E2E_CMS_FIXTURES", "");
-    vi.stubEnv("E2E_MOCK", "");
     vi.stubEnv("PAYLOAD_ENABLED", "");
     const { guideCatalogue, hasPublishedGuides } = await import("../src/lib/data/cms.ts");
     expect(await guideCatalogue()).toBeNull();
     expect(await hasPublishedGuides("en")).toBe(false);
-    vi.unstubAllEnvs();
-  });
-
-  it("serves the sample posts only for the mock screenshot run", async () => {
-    vi.stubEnv("E2E_CMS_FIXTURES", "1");
-    vi.stubEnv("E2E_MOCK", "1");
-    vi.resetModules();
-    const { guideCatalogue } = await import("../src/lib/data/cms.ts");
-    const catalogue = await guideCatalogue();
-    expect(catalogue?.posts).toHaveLength(8);
     vi.unstubAllEnvs();
   });
 

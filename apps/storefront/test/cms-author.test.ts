@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { authorView, personJsonLd } from "../src/lib/cms/author.ts";
-import { fixtureCatalogue } from "../src/lib/cms/fixtures.ts";
+import { fixtureCatalogue } from "./fixtures/cms-catalogue.ts";
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 

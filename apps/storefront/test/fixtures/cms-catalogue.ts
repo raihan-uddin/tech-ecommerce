@@ -1,7 +1,7 @@
-import type { CmsCatalogue } from "./types.ts";
+import type { CmsCatalogue } from "../../src/lib/cms/types.ts";
 
-// Sample articles for tests and for screenshots. Served only when both
-// E2E_CMS_FIXTURES=1 and E2E_MOCK=1, so a production process cannot show them.
+// Sample articles for the CMS unit tests (issues 519, 522, 525, 145). Test data only: the shop
+// never reads it (guardrails keep e2e/test data out of production code).
 
 function lexical(text: string, headings: string[] = []) {
   return {
@@ -132,10 +132,6 @@ const samples: Sample[] = [
     body: both("A long infrared range can still look muddy.", ""),
   },
 ];
-
-export function cmsFixturesOn(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.E2E_CMS_FIXTURES === "1" && env.E2E_MOCK === "1";
-}
 
 export function fixtureCatalogue(): CmsCatalogue {
   return {

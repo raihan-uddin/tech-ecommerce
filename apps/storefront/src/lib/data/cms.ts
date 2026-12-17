@@ -1,7 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { cmsFixturesOn, fixtureCatalogue } from "../cms/fixtures.ts";
 import { mapCatalogue } from "../cms/map.ts";
 import { postTranslated } from "../cms/present.ts";
 import type { CmsCatalogue } from "../cms/types.ts";
@@ -54,7 +53,6 @@ const readCached = unstable_cache(readCatalogue, ["cms-catalogue"], {
 });
 
 export const guideCatalogue = cache(async (): Promise<CmsCatalogue | null> => {
-  if (cmsFixturesOn()) return fixtureCatalogue();
   if (!cmsEnabled()) return null;
   return readCached();
 });

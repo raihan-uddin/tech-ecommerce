@@ -8,7 +8,7 @@ import {
   internalGuideHref,
   safePublicHref,
 } from "../src/lib/cms/article.ts";
-import { fixtureCatalogue } from "../src/lib/cms/fixtures.ts";
+import { fixtureCatalogue } from "./fixtures/cms-catalogue.ts";
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
@@ -62,7 +62,7 @@ describe("article page, issue 522", () => {
       authorName: "Staff Writer",
       authorSlug: "staff",
       image: "/media/cover.jpg",
-      publisher: "Arvex",
+      publisher: "Example Shop",
     });
     expect(data["@type"]).toBe("BlogPosting");
     expect(data.headline).toBe("Best 2MP cameras");
