@@ -14,6 +14,7 @@ const PUBLIC = [
   "/api/not-found",
   "/api/account/orders/[id]/invoice",
   "/api/wishlist",
+  "/api/builder/quote",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):

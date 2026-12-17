@@ -475,5 +475,45 @@ out.push(
     .slice(0, 25)
     .map(([k, v]) => `- ${v}× ${k}`),
 );
+
+// ---- Wi-Fi / 4G cameras (#1350) ----------------------------------------------------------------
+// No auto-built package may hold one; and each one, chosen for a 2-camera IP package, must take no
+// PoE port or budget and no cable, and get a 12 V adapter unless its power says otherwise.
+const wirelessCams = parts.filter(
+  (p) =>
+    p.attributes.signal === "ip" &&
+    !p.attributes.channels &&
+    p.attributes.resolution_mp !== undefined &&
+    (p.attributes.connection === "wifi" || p.attributes.connection === "4g"),
+);
+const wirelessIds = new Set(wirelessCams.map((p) => p.variant_id));
+const autoWithWireless = cases.filter((c) =>
+  c.result.lines.some((l) => l.role === "camera" && wirelessIds.has(l.variant_id)),
+).length;
+const onPoe: string[] = [];
+let adapters = 0;
+let checked = 0;
+for (const cam of wirelessCams) {
+  if (cam.price === null || cam.stock === "out") continue;
+  const r = evaluate(
+    {
+      answers: { place: "home", cameras: { indoor: 2, outdoor: 0 }, system: "ip" },
+      picks: { cameras: [{ variant_id: cam.variant_id, quantity: 2 }] },
+    },
+    parts,
+    ctx,
+  );
+  checked++;
+  const poe = r.lines.some((l) => l.role === "poe_switch");
+  const poeCheck = r.checks.some((c) => c.id === "poe_ports" || c.id === "poe_budget");
+  const cable = r.lines.some((l) => l.role === "cable");
+  if (poe || poeCheck || cable) onPoe.push(`${cam.title} (${cam.attributes.connection})`);
+  if (r.lines.some((l) => l.role === "power_adapter")) adapters++;
+}
+out.push(
+  "",
+  `Wi-Fi / 4G cameras (#1350): ${wirelessCams.length} in the catalogue; auto-built packages holding one: ${autoWithWireless}; chosen in a 2-camera IP package (${checked} sellable): on a PoE switch, PoE check or cable run: ${onPoe.length}; with a 12 V adapter line: ${adapters}.`,
+  ...onPoe.slice(0, 20).map((t) => `- on PoE / cable: ${t}`),
+);
 writeFileSync(join(outDir, `${values.label}.md`), out.join("\n") + "\n");
 console.log(out.slice(0, 4).join("\n"));

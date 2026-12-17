@@ -105,7 +105,7 @@ export async function holdScripts(page: Page): Promise<() => void> {
 }
 
 // axe-core, run inside the page (page.evaluate is not subject to the site's CSP).
-const axeSource = readFileSync(
+export const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
   "utf8",
 );
