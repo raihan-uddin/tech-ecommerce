@@ -511,6 +511,17 @@ async function saveSnapshot(container: MedusaContainer, snapshot: SeoIssuesSnaps
   await saveSetting(container, ISSUES_KEY, snapshot as unknown as Record<string, unknown>);
 }
 
+/**
+ * Replaces a setting's whole value. The module's update merges JSON objects, so a key that is
+ * gone from the new value (a product back in stock) would otherwise stay.
+ */
+async function replaceSetting(container: MedusaContainer, key: string, value: StockClock) {
+  const settings = await settingsOf(container);
+  const rows = await settings.listShopSettings({ key });
+  if (rows.length) await settings.deleteShopSettings(rows.map((row) => row.id));
+  await settings.createShopSettings({ key, value });
+}
+
 /** The stored out-of-stock clock; anything that is not an id → calendar day is dropped. */
 export function clockFrom(value: unknown): StockClock {
   const out: StockClock = {};
@@ -672,7 +683,7 @@ export async function runSeoIssuesReport(
     const previous = await loadStockClock(container);
     const { rows, clock } = assessSeoIssues({ ...catalogue, stock, today, clock: previous });
     // Its own setting, never the products (no product.updated, nothing a staff save can drop).
-    await saveSetting(container, CLOCK_KEY, clock);
+    await replaceSetting(container, CLOCK_KEY, clock);
     const snapshot: SeoIssuesSnapshot = {
       generated_at: at,
       complete: true,
