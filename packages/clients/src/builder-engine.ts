@@ -166,9 +166,17 @@ const swapReason = (from: Part, quantity: number, to: Part): L10n => {
   };
 };
 
+/**
+ * Where a camera may go. Indoors: any camera not made for outdoors only (#1377: most cameras
+ * have no mount data, so the engine used to pick the one tagged indoor model, a 1MP, over
+ * cheaper 2MP ones). Outdoors needs data: tagged outdoor/both, or untagged with a weatherproof
+ * rating (IP66 or better).
+ */
 const mountOk = (p: Part, mount: "indoor" | "outdoor") => {
   const where = str(p, "indoor_outdoor");
-  return where === mount || where === "both";
+  if (mount === "indoor") return where !== "outdoor";
+  if (where !== null) return where === "outdoor" || where === "both";
+  return /^IP6[6-9]/i.test(str(p, "ip_rating") ?? "");
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -640,10 +648,10 @@ function placeRecorder(
   const signals = recorderSignals(kinds);
   const kindText =
     kinds.size > 1
-      ? t("a hybrid XVR (analog and IP cameras)", "একটি হাইব্রিড XVR (অ্যানালগ ও IP ক্যামেরা)")
+      ? t("a hybrid XVR for analog and IP cameras", "অ্যানালগ ও IP ক্যামেরার জন্য একটি হাইব্রিড XVR")
       : kinds.has("ip")
-        ? t("an NVR (IP cameras)", "একটি NVR (IP ক্যামেরা)")
-        : t("an XVR/DVR (HD analog cameras)", "একটি XVR/DVR (HD অ্যানালগ ক্যামেরা)");
+        ? t("an NVR for IP cameras", "IP ক্যামেরার জন্য একটি NVR")
+        : t("an XVR/DVR for HD analog cameras", "HD অ্যানালগ ক্যামেরার জন্য একটি XVR/DVR");
 
   let recorder: Part | null = null;
   let auto = true;
@@ -704,8 +712,8 @@ function placeRecorder(
       "recorder_signal",
       "ok",
       t(
-        `The recorder takes these cameras (${kindText.en}).`,
-        `রেকর্ডারটি এই ক্যামেরাগুলোর সঙ্গে চলে (${kindText.bn})।`,
+        `The recorder takes these cameras: ${kindText.en}.`,
+        `রেকর্ডারটি এই ক্যামেরাগুলোর সঙ্গে চলে: ${kindText.bn}।`,
       ),
     );
   }

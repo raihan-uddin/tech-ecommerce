@@ -5,7 +5,7 @@ import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCheck, IconChevronDown, IconInfo, IconX } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
-import { customerChecks } from "../../lib/builder/state.ts";
+import { byMetre, customerChecks } from "../../lib/builder/state.ts";
 import { InstallationCall, type InstallCall } from "./InstallationCall.tsx";
 
 const focus =
@@ -136,7 +136,7 @@ export function PackageSummary({
     >
       <header className="flex flex-col gap-0.5">
         <h2 className="text-h3 text-fg-primary">{title}</h2>
-        {context ? <p className="text-caption text-brand-primary-text">{context}</p> : null}
+        {context ? <p className="text-caption text-fg-secondary">{context}</p> : null}
       </header>
 
       {result.status === "incomplete" ? (
@@ -187,7 +187,15 @@ export function PackageSummary({
             <li key={`${l.role}-${l.variant_id}`} className="flex items-start gap-3 text-caption">
               <span className="min-w-0 flex-1 text-fg-primary">
                 <span lang="en">
-                  {formatNumber(l.quantity)} × {l.title}
+                  {byMetre(l.role) ? (
+                    <>
+                      {l.title} · {formatNumber(l.quantity)} m
+                    </>
+                  ) : (
+                    <>
+                      {formatNumber(l.quantity)} × {l.title}
+                    </>
+                  )}
                 </span>
                 {l.auto ? <span className="text-fg-muted"> · {t("auto")}</span> : null}
               </span>

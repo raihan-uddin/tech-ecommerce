@@ -1600,7 +1600,7 @@
     "attr_resolution_mp": "{value} MP",
     "attr_storage_tb": "{value} TB",
     "attr_poe_ports": "{value}টি PoE পোর্ট",
-    "attr_hdd_bays": "{value}টি ডিস্ক বে",
+    "attr_hdd_bays": "{value, select, 1 {1টি ডিস্ক বে} other {{value}টি ডিস্ক বে}}",
     "diskDays": "প্রায় {days} দিনের রেকর্ডিং (আনুমানিক)",
     "diskRecommended": "প্রস্তাবিত",
     "diskTooSmall": "আপনি যত দিন চেয়েছেন তার চেয়ে কম",

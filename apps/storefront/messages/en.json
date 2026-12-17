@@ -1600,7 +1600,7 @@
     "attr_resolution_mp": "{value} MP",
     "attr_storage_tb": "{value} TB",
     "attr_poe_ports": "{value} PoE ports",
-    "attr_hdd_bays": "{value} disk bays",
+    "attr_hdd_bays": "{value, select, 1 {1 disk bay} other {{value} disk bays}}",
     "diskDays": "About {days} days of recording (estimate)",
     "diskRecommended": "Recommended",
     "diskTooSmall": "Fewer days than you asked for",

@@ -14,6 +14,7 @@ import { IconCheck, IconMinus, IconPlus } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import {
+  byMetre,
   CABLE_M_MAX,
   CABLE_M_MIN,
   CABLE_M_STEP,
@@ -530,7 +531,15 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                 className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
               >
                 <span lang="en">
-                  {formatNumber(l.quantity)} × {l.title}
+                  {byMetre(l.role) ? (
+                    <>
+                      {l.title} · {formatNumber(l.quantity)} m
+                    </>
+                  ) : (
+                    <>
+                      {formatNumber(l.quantity)} × {l.title}
+                    </>
+                  )}
                   <span className="text-fg-muted"> · {t("auto")}</span>
                 </span>
                 <span className="font-semibold tabular-nums">{formatPrice(l.total)}</span>
@@ -730,7 +739,8 @@ export function ReviewStep({
                       {l.auto ? <span className="text-fg-muted"> · {t("auto")}</span> : null}
                     </td>
                     <td className="py-2 pe-3 text-end whitespace-nowrap tabular-nums">
-                      {formatNumber(l.quantity)} × {formatPrice(l.unit_price)}
+                      {formatNumber(l.quantity)}
+                      {byMetre(l.role) ? " m" : ""} × {formatPrice(l.unit_price)}
                     </td>
                     <td className="py-2 text-end font-semibold whitespace-nowrap tabular-nums">
                       {formatPrice(l.total)}

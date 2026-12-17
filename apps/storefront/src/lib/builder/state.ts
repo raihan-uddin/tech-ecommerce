@@ -238,6 +238,9 @@ export function decodeState(value: string | null | undefined): BuilderState {
   }
 }
 
+/** Lines sold by the metre (cable, conduit): shown as "125 m", never as "125 ×" (#1377). */
+export const byMetre = (role: string) => role === "cable" || role === "conduit";
+
 /** The answers the steps tick or show that the shopper set themselves (the rest the engine fills). */
 const CHOSEN = [
   "system",
