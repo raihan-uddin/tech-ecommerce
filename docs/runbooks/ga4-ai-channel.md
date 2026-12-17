@@ -6,9 +6,16 @@ GA4 property. Nothing here is client-specific; repeat it for every installation.
 
 ## What the shop sends
 
-GA4 loads only after the visitor accepts cookies, and only on the production domain
-(`apps/storefront/src/lib/consent.ts`). When a visit lands from an AI answer engine, the
-storefront (`apps/storefront/src/lib/ai-referral.ts`) adds:
+GA4 loads for every visitor on the production domain once a measurement id is saved
+(`shouldLoadGa` in `apps/storefront/src/lib/consent.ts`). That is the owner decision of
+14 Dec 2026: Consent Mode for every production visitor. Until the visitor accepts,
+analytics storage stays denied and GA4 sends cookieless pings. Accept turns on analytics
+storage only. Ads signals stay denied. Reject, or no choice, stays cookieless. Staging,
+previews, localhost, and the password-reset page do not load the tag.
+
+When a visit lands from an AI answer engine, that same load queues the AI parameters
+(`gtagQueue` in `consent.ts`, using `apps/storefront/src/lib/ai-referral.ts`), including
+while the visitor has not chosen yet. The queue adds:
 
 - `ai_source` on every event of that page load (for example `chatgpt.com`, `perplexity.ai`,
   `gemini.google.com`, `copilot.microsoft.com`, `claude.ai`, `deepseek.com`), and
@@ -72,9 +79,11 @@ Share each exploration with the property so other users see it.
 
 ## Check
 
-1. Accept cookies on the live shop, then open it from a ChatGPT answer link, or visit
-   `https://<shop domain>/?utm_source=chatgpt.com`.
+1. On the live production shop, open it from a ChatGPT answer link, or visit
+   `https://<shop domain>/?utm_source=chatgpt.com`. The tag loads either way. Without Accept
+   the hit is cookieless. Localhost does not load GA4.
 2. GA4 → Admin → DebugView (or Realtime): the `ai_referral` event shows with
    `ai_source = chatgpt.com`.
 3. After a day, Reports → Acquisition → Traffic acquisition, switched to the new channel group,
-   lists **AI answers** as its own row.
+   lists **AI answers** as its own row. That row appears only after a person creates the
+   channel group in section 3. The shop does not create it.
