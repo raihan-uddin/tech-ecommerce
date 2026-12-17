@@ -969,7 +969,7 @@ medusaIntegrationTestRunner({
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         await importCatalogue(container, { categories, products: [] });
-        // As on the live Arvex store: power was created before solar / battery / USB 5 V existed,
+        // As on a live store: power was created before solar / battery / USB 5 V existed,
         // and staff relabelled one option (kept).
         const [power] = await attrs.listAttributes({ key: "power" });
         const old = [
