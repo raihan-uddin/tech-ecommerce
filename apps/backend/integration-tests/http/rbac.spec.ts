@@ -92,6 +92,7 @@ const PROBES: Probe[] = [
     body: { cost_amount: 100 },
   },
   { key: "audit.view", method: "get", path: () => "/admin/audit" },
+  { key: "audit.export", method: "get", path: () => "/admin/audit/export" },
   { key: "customers.export", method: "post", path: () => "/admin/customers/export", body: {} },
   { key: "demand.view", method: "get", path: () => "/admin/demand/summary" },
   { key: "reviews.moderate", method: "get", path: () => "/admin/reviews" },

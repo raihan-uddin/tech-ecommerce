@@ -530,6 +530,132 @@ medusaIntegrationTestRunner({
             .status,
         ).toBe(403);
       });
+
+      it("CSV export (#732): matches filtered view, neutralises formulas, audits export, enforces audit.export", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const accounts = await staffUser(container, "accounts");
+        const manager = await staffUser(container, "manager");
+        const sales = await staffUser(container, "sales_showroom");
+
+        // Write two distinct entries: one matching our filter (with formula text) and one outside it.
+        await recordAudit(container, {
+          actor: { user_id: owner.user.id, role: "owner" },
+          action: "price.update",
+          entity_type: "product_variant",
+          entity_id: variantId,
+          before: { price: 5000 },
+          after: { price: 5500, note: "=SUM(A1:A2)" },
+        });
+        await recordAudit(container, {
+          actor: { user_id: owner.user.id, role: "owner" },
+          action: "order.cancel",
+          entity_type: "order",
+          entity_id: "order_other",
+          after: { status: "canceled" },
+        });
+
+        const filterQs = `action=price.&entity_id=${variantId}`;
+
+        // Roles without audit.export (Manager has audit.view only; Sales has neither) get 403.
+        expect(
+          (
+            await api.get(`/admin/audit/export?${filterQs}`, {
+              headers: manager.headers,
+              validateStatus: () => true,
+            })
+          ).status,
+        ).toBe(403);
+        expect(
+          (
+            await api.get(`/admin/audit/export?${filterQs}`, {
+              headers: sales.headers,
+              validateStatus: () => true,
+            })
+          ).status,
+        ).toBe(403);
+        // Widget data route (GET /admin/audit) refuses roles without audit.view.
+        expect(
+          (
+            await api.get(`/admin/audit?entity_id=${variantId}&limit=20`, {
+              headers: sales.headers,
+              validateStatus: () => true,
+            })
+          ).status,
+        ).toBe(403);
+
+        // Accounts holds audit.export: export matches the filtered view.
+        const view = await api.get(`/admin/audit?${filterQs}`, { headers: accounts.headers });
+        const exported = await api.get(`/admin/audit/export?${filterQs}`, {
+          headers: accounts.headers,
+          responseType: "text",
+        });
+        expect(exported.status).toBe(200);
+        expect(exported.headers["content-type"]).toContain("text/csv");
+        expect(exported.headers["content-disposition"]).toContain("activity-log.csv");
+        expect(exported.headers["cache-control"]).toBe("private, no-store");
+
+        const csv = String(exported.data);
+        expect(csv.startsWith("\uFEFF")).toBe(true);
+        const lines = csv.slice(1).trim().split("\r\n");
+        expect(lines).toHaveLength(1 + view.data.entries.length); // header + matching rows only
+        expect(csv).toContain("price.update");
+        expect(csv).toContain(variantId);
+        expect(csv).not.toContain("order_other");
+        expect(csv).not.toContain("audit.export"); // does not include its own export entry
+
+        // The export itself wrote an audit.export entry with who + filters.
+        const [exportAudit] = await audit.listAuditEntries({ action: "audit.export" });
+        expect(exportAudit).toMatchObject({
+          actor_user_id: accounts.user.id,
+          actor_role: "accounts",
+          entity_type: "audit_log",
+          after: {
+            filters: { action: "price.", entity_id: variantId },
+            exported_rows: view.data.entries.length,
+          },
+        });
+
+        // Formula-leading actor/entity value is neutralised with a leading quote.
+        await recordAudit(container, {
+          actor: { user_id: null, role: "=HYPERLINK(1)" },
+          action: "test.formula",
+          entity_type: "test",
+          entity_id: "+1234",
+        });
+        const formulaCsv = await api.get("/admin/audit/export?action=test.formula", {
+          headers: owner.headers,
+          responseType: "text",
+        });
+        expect(String(formulaCsv.data)).toContain("'=HYPERLINK(1)");
+        expect(String(formulaCsv.data)).toContain("'+1234");
+      });
+
+      it("History widget query (#732): entity_id_prefix returns item and level stock entries", async () => {
+        const container = getContainer();
+        const accounts = await staffUser(container, "accounts");
+        await recordAudit(container, {
+          actor: { user_id: accounts.user.id, role: "accounts" },
+          action: "stock.adjust",
+          entity_type: "inventory_level",
+          entity_id: "iitem_hist:sloc_1",
+        });
+        await recordAudit(container, {
+          actor: { user_id: accounts.user.id, role: "accounts" },
+          action: "inventory-items.update",
+          entity_type: "inventory-items",
+          entity_id: "iitem_hist",
+        });
+        const res = await api.get("/admin/audit?entity_id_prefix=iitem_hist&limit=20", {
+          headers: accounts.headers,
+        });
+        expect(res.status).toBe(200);
+        expect(res.data.count).toBe(2);
+        expect(res.data.entries.map((e: Entry) => e.action).sort()).toEqual([
+          "inventory-items.update",
+          "stock.adjust",
+        ]);
+      });
     });
   },
 });
