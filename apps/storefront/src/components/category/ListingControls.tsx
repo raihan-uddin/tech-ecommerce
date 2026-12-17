@@ -100,7 +100,7 @@ export function ListingControls({
         // Below lg the label is for screen readers only (the bar is one compact row).
         // Phones (M03 198:10830): the box alone, as wide as the Filters button. Tablets (TT-02
         // 255:32953): "Sort by:" and the choice as plain text. From lg: the toolbar select.
-        className="min-w-0 flex-1 max-md:[&>div]:w-full max-md:[&>label]:sr-only md:flex-none md:max-lg:[&>div]:border-transparent md:max-lg:[&>div]:bg-transparent md:max-lg:[&_select]:min-h-11"
+        className="min-w-0 flex-1 max-md:[&>div]:w-full max-md:[&>label]:sr-only md:flex-none md:max-lg:[&>div]:border-transparent md:max-lg:[&>div]:bg-transparent"
       />
       {view?.current === "list" ? <input type="hidden" name="view" value="list" /> : null}
       {view ? (
