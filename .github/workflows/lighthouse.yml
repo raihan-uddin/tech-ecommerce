@@ -5,11 +5,13 @@ name: Lighthouse
 # in .github/lighthouse/lighthouserc.json; see "Budgets" in docs/runbooks/lighthouse-ci.md.
 # Nothing leaves the runner: no Lighthouse CI server and no temporary public storage; the report
 # is kept as a build artifact. Not a required check (it takes about 8 minutes): run it by hand
-# from the Actions tab, or it runs on a pull request that changes storefront, UI, tokens, client
-# config or the mock API.
+# from the Actions tab (also on a PR branch), or it runs on main after a merge that changes
+# storefront, UI, tokens, client config or the mock API. Not on pull requests (owner, 17 Dec):
+# its timing budgets are noisy on shared runners and it held up unrelated PRs.
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [main]
     paths:
       - "apps/storefront/**"
       - "packages/ui/**"

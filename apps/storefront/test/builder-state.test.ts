@@ -1,8 +1,13 @@
-import type { BuildResult, Check } from "@technova/clients/builder";
+import type { BuildResult, Check, Option } from "@technova/clients/builder";
 import { describe, expect, it } from "vitest";
 import {
   applyFix,
   budgetStatus,
+  cameraFilterChoices,
+  cameraView,
+  NO_CAMERA_FILTERS,
+  STEPS,
+  byMetre,
   chosenAnswers,
   customerChecks,
   decodeState,
@@ -308,5 +313,68 @@ describe("chosenAnswers (a result priced for older answers never shows the old c
 
   it("is empty when the shopper set none of them", () => {
     expect(chosenAnswers({ place: "shop", cameras: { indoor: 1, outdoor: 0 } })).toEqual({});
+  });
+});
+
+describe("byMetre (issue 1377)", () => {
+  it("cable and conduit are sold by the metre; parts are not", () => {
+    expect(byMetre("cable")).toBe(true);
+    expect(byMetre("conduit")).toBe(true);
+    expect(byMetre("camera")).toBe(false);
+    expect(byMetre("balun")).toBe(false);
+  });
+});
+
+describe("camera list (issue 1376)", () => {
+  const cam = (id: string, mp: number, brand: string, night = false): Option => ({
+    product_id: `p_${id}`,
+    variant_id: id,
+    title: id,
+    path: `/${id}`,
+    thumbnail: null,
+    brand,
+    price: 1000,
+    stock: "in",
+    disabled: false,
+    attributes: { resolution_mp: mp, ...(night ? { night_colour: true } : {}) },
+    price_difference: 0,
+  });
+  const list = [
+    ...Array.from({ length: 10 }, (_, i) => cam(`h${i}`, 2, "Hikvision")),
+    cam("u4", 4, "Uniview"),
+    cam("d5", 5, "Dahua", true),
+  ];
+
+  it("System comes before Cameras", () => {
+    expect(STEPS.indexOf("system")).toBeLessThan(STEPS.indexOf("cameras"));
+  });
+
+  it("shows the first 8, all when asked", () => {
+    expect(cameraView(list, NO_CAMERA_FILTERS, null, false)).toMatchObject({ matching: 12 });
+    expect(cameraView(list, NO_CAMERA_FILTERS, null, false).shown).toHaveLength(8);
+    expect(cameraView(list, NO_CAMERA_FILTERS, null, true).shown).toHaveLength(12);
+  });
+
+  it("the current pick always shows, even beyond the first 8 or filtered out", () => {
+    const { shown } = cameraView(list, { ...NO_CAMERA_FILTERS, brand: "Uniview" }, "d5", false);
+    expect(shown.map((o) => o.variant_id)).toEqual(["d5", "u4"]);
+  });
+
+  it("filters by resolution band, brand and colour at night", () => {
+    const ids = (f: Partial<typeof NO_CAMERA_FILTERS>) =>
+      cameraView(list, { ...NO_CAMERA_FILTERS, ...f }, null, true).shown.map((o) => o.variant_id);
+    expect(ids({ mp: "4" })).toEqual(["u4"]);
+    expect(ids({ mp: "high" })).toEqual(["d5"]);
+    expect(ids({ mp: "low" })).toHaveLength(10);
+    expect(ids({ night: true })).toEqual(["d5"]);
+    expect(ids({ brand: "Dahua", mp: "low" })).toEqual([]);
+  });
+
+  it("offers only the chips the list can use, brands by count", () => {
+    expect(cameraFilterChoices(list)).toEqual({
+      mp: ["low", "4", "high"],
+      brands: ["Hikvision", "Dahua", "Uniview"],
+      night: true,
+    });
   });
 });

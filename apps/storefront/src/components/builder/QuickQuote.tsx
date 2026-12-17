@@ -194,34 +194,52 @@ export function QuickQuote({
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* Places not in the list above: the same [−] n [+] stepper as the full builder. */}
+          <div className="grid gap-3 md:grid-cols-2">
             {(["indoor", "outdoor"] as const).map((where) => (
-              <span key={where} className="inline-flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label={t(where === "indoor" ? "removeIndoor" : "removeOutdoor")}
-                  disabled={!extra[where]}
-                  onClick={() => setExtra((e) => ({ ...e, [where]: Math.max(0, e[where] - 1) }))}
-                  className={cx(
-                    "inline-flex size-11 items-center justify-center rounded-md border border-line-default disabled:opacity-40 md:size-9",
-                    focus,
-                  )}
-                >
-                  <IconMinus size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExtra((e) => ({ ...e, [where]: e[where] + 1 }))}
-                  className={cx(
-                    "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-body font-semibold text-brand-primary-text md:min-h-9",
-                    focus,
-                  )}
-                >
-                  <IconPlus size={16} />
-                  {t(where === "indoor" ? "addIndoor" : "addOutdoor")}
-                  {extra[where] ? ` (${formatNumber(extra[where])})` : ""}
-                </button>
-              </span>
+              <div
+                key={where}
+                data-testid={`extra-${where}`}
+                className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3"
+              >
+                <span className="flex flex-col">
+                  <span className="text-body font-semibold text-fg-primary">
+                    {t(where === "indoor" ? "extraIndoor" : "extraOutdoor")}
+                  </span>
+                  <span className="text-caption text-fg-secondary">{t("extraHint")}</span>
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label={t(where === "indoor" ? "removeIndoor" : "removeOutdoor")}
+                    disabled={!extra[where]}
+                    onClick={() => setExtra((e) => ({ ...e, [where]: Math.max(0, e[where] - 1) }))}
+                    className={cx(
+                      "inline-flex size-11 items-center justify-center rounded-md border border-line-strong disabled:opacity-40 md:size-9",
+                      focus,
+                    )}
+                  >
+                    <IconMinus size={16} />
+                  </button>
+                  <output
+                    data-testid={`extra-count-${where}`}
+                    className="min-w-8 text-center text-h3 tabular-nums"
+                  >
+                    {formatNumber(extra[where])}
+                  </output>
+                  <button
+                    type="button"
+                    aria-label={t(where === "indoor" ? "addIndoor" : "addOutdoor")}
+                    onClick={() => setExtra((e) => ({ ...e, [where]: e[where] + 1 }))}
+                    className={cx(
+                      "inline-flex size-11 items-center justify-center rounded-md border border-line-strong md:size-9",
+                      focus,
+                    )}
+                  >
+                    <IconPlus size={16} />
+                  </button>
+                </span>
+              </div>
             ))}
           </div>
           <p

@@ -426,7 +426,7 @@ test.describe("on", () => {
 
   test("builder: stepper and counts re-price; incomplete offers its actions", async ({ page }) => {
     await page.goto(
-      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 2 })}`,
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 3 })}`,
     );
     await expect(page.getByRole("button", { name: "Cameras", exact: true })).toHaveAttribute(
       "aria-current",
@@ -559,11 +559,11 @@ test.describe("on", () => {
     );
   });
 
-  test("What matters most: step 2 chips keep tap order, re-price via API, survive reload, absent on step 3", async ({
+  test("What matters most: Cameras-step chips keep tap order, re-price via API, survive reload, absent on the Recorder step", async ({
     page,
   }) => {
     await page.goto(
-      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 2 })}`,
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 3 })}`,
     );
     const field = page.getByTestId("priorities");
     const side = page.locator("aside").getByTestId("package-summary");
@@ -624,8 +624,8 @@ test.describe("on", () => {
       field.getByRole("button", { name: "Colour picture at night", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    // Step 3 no longer shows the chips.
-    await page.getByRole("button", { name: /Next: System/ }).click();
+    // The Recorder step no longer shows the chips.
+    await page.getByRole("button", { name: /Next: Recorder/ }).click();
     await expect(page.getByTestId("priorities")).toHaveCount(0);
   });
 
@@ -933,7 +933,7 @@ test.describe("on", () => {
     p({
       answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
       picks: {},
-      step: 2,
+      step: 3,
       ...extra,
     });
 
@@ -1057,13 +1057,38 @@ test.describe("on", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  test("cameras step (issue 1376): it follows System, and resolution chips narrow the list", async ({
+    page,
+  }) => {
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    const list = page.getByTestId("options-cameras");
+    const all = list.locator("[data-option]");
+    await expect(all.first()).toBeVisible();
+    const before = await all.count();
+    const chips = page.getByTestId("camera-filters");
+    await chips.getByRole("button", { name: "4 MP", exact: true }).click();
+    await expect(chips.getByRole("button", { name: "4 MP", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect.poll(() => all.count()).toBeLessThan(before);
+    await chips.getByRole("button", { name: "4 MP", exact: true }).click();
+    await expect.poll(() => all.count()).toBe(before);
+    // Back goes to System (step 2), which now comes before Cameras.
+    await page.getByRole("button", { name: /Back: System/ }).click();
+    await expect(page.getByRole("button", { name: "System", exact: true })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+  });
+
   test("cameras step (#585): more cameras than the picked recorder takes turns the checks to blocked", async ({
     page,
   }) => {
     const state = p({
       answers: { place: "home", cameras: { indoor: 4, outdoor: 4 } },
       picks: { recorder: { variant_id: "variant_31", quantity: 1 } },
-      step: 2,
+      step: 3,
     });
     await page.goto(`/package-builder/cctv?p=${state}`);
     const side = page.locator("aside").getByTestId("package-summary");
@@ -1139,7 +1164,7 @@ test.describe("on", () => {
     for (const prefix of ["", "/bn"]) {
       // Group, the step number it goes back to, then what that step still shows.
       const cases = [
-        { group: "cameras", step: 2 },
+        { group: "cameras", step: 3 },
         { group: "recording", step: 4 },
         { group: "cabling", step: 6 },
         { group: "service", step: 6 },
@@ -1489,7 +1514,7 @@ test.describe("on", () => {
       "Added automatically for 4 HD analog cameras.",
     );
     const cableRow = page.getByTestId("step-lines").locator('[data-role="cable"]');
-    await expect(cableRow).toContainText("100 ×");
+    await expect(cableRow).toContainText("· 100 m");
     const cableBefore = await cableRow.innerText();
     const total = page.locator("aside").getByTestId("package-total");
     const totalBefore = await total.innerText();
@@ -1509,7 +1534,7 @@ test.describe("on", () => {
     await page.getByRole("button", { name: "More: Cable per camera" }).click();
     await page.getByRole("button", { name: "More: Cable per camera" }).click();
     await expect(page.getByTestId("count-cable-m")).toHaveText("35 m");
-    await expect(cableRow).toContainText("140 ×");
+    await expect(cableRow).toContainText("· 140 m");
     await expect(cableRow).not.toHaveText(cableBefore);
     await expect(total).not.toHaveText(totalBefore);
     await expect(page.getByTestId("cable-length-text")).toHaveText(
@@ -1521,7 +1546,7 @@ test.describe("on", () => {
     await expect(page.getByTestId("cable-length-text")).toHaveText(
       "≈ 35 m per camera for this place",
     );
-    await expect(cableRow).toContainText("140 ×");
+    await expect(cableRow).toContainText("· 140 m");
   });
 
   test("phone package bar (#1343): dark bar shows at 360–430 px, opens sheet, Next advances, step 7 adds to cart, no overlap", async ({
@@ -1579,7 +1604,7 @@ test.describe("on", () => {
     await expect(opener).toBeFocused();
 
     // In-content Next is hidden on phones; bar Next moves from step 1 to step 2.
-    await expect(page.getByRole("button", { name: /Next: Cameras/ })).toBeHidden();
+    await expect(page.getByRole("button", { name: /Next: System/ })).toBeHidden();
     await bar.getByRole("button", { name: "Next" }).click();
     await expect(page.getByTestId("step-progress")).toContainText("Step 2 of 7");
 
@@ -1599,7 +1624,7 @@ test.describe("on", () => {
     await page.setViewportSize({ width: 768, height: 1024 });
     await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 2 })}`);
     await expect(bar).toBeHidden();
-    await expect(page.getByRole("button", { name: /Next: System/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Next: Cameras/ })).toBeVisible();
   });
 
   test("phone package bar (#1343): at 360 px the end of every step scrolls clear of the bar", async ({
