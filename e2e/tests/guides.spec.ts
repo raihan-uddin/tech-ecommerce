@@ -44,6 +44,6 @@ test.describe("guides with sample posts", () => {
     await page.goto("/bn/guides");
     await expect(page.getByRole("heading", { level: 1, name: "ব্লগ ও কেনার গাইড" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Night vision, in plain words" })).toHaveCount(0);
-    await expect(page.locator("a[href='/bn/guides']").first()).toBeVisible();
+    await expect(page.getByRole("contentinfo").locator("a[href='/bn/guides']")).toBeVisible();
   });
 });
