@@ -248,7 +248,7 @@ export function RemovePackageButton({
 }: {
   packageId: string;
   label: string;
-  /** Names the package ("Remove the whole package: CCTV package · Home · 4 cameras"). */
+  /** Names the package ("Remove package: CCTV package · Home · 4 cameras"). */
   accessibleLabel: string;
   error: string;
   onCart?: (cart: CartView) => void;
