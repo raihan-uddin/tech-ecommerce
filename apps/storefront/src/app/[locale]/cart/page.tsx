@@ -16,6 +16,7 @@ import {
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartPackageGroup } from "../../../components/cart/CartPackageGroup.tsx";
+import { SummaryPackageRow } from "../../../components/cart/SummaryPackageRow.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { CouponField } from "../../../components/cart/CouponField.tsx";
@@ -55,8 +56,9 @@ export default async function CartPage({ params, searchParams }: Props) {
   const skipped = Number(Array.isArray(skippedRaw) ? skippedRaw[0] : skippedRaw);
   const againSkipped = Number.isInteger(skipped) && skipped > 0 && skipped < 1000 ? skipped : 0;
   setRequestLocale(locale);
-  const [t, tCommon, tCategory, raw, storefront] = await Promise.all([
+  const [t, tBuilder, tCommon, tCategory, raw, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "cart" }),
+    getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getCart(),
@@ -326,24 +328,41 @@ export default async function CartPage({ params, searchParams }: Props) {
           // T-06 198:6836 draws "Coupon | Gift Voucher | Points" tabs; only coupons exist
           // (issue 912), so the field stands alone.
           items={
-            <CouponField
-              coupon={cart.coupon}
-              labels={{
-                field: t("couponLabel"),
-                apply: t("couponApply"),
-                remove: t("couponRemove"),
-                applied: t("couponApplied", {
-                  code: cart.coupon ?? "",
-                  amount: formatPrice(cart.discount),
-                }),
-                invalid: t("couponInvalid"),
-                expired: t("couponExpired"),
-                minimum: t("couponMinimum", { amount: "{amount}" }),
-                notApplicable: t("couponNotApplicable"),
-                rate: t("couponRate"),
-                failed: t("error"),
-              }}
-            />
+            <>
+              {packages.map((g) => {
+                const label = locale === "bn" ? g.label.bn || g.label.en : g.label.en;
+                return (
+                  <SummaryPackageRow
+                    key={g.id}
+                    group={g}
+                    text={t("packageSummaryLine", {
+                      label,
+                      count: g.count,
+                      n: String(g.count),
+                    })}
+                    installationPhone={tBuilder("installationPhone")}
+                  />
+                );
+              })}
+              <CouponField
+                coupon={cart.coupon}
+                labels={{
+                  field: t("couponLabel"),
+                  apply: t("couponApply"),
+                  remove: t("couponRemove"),
+                  applied: t("couponApplied", {
+                    code: cart.coupon ?? "",
+                    amount: formatPrice(cart.discount),
+                  }),
+                  invalid: t("couponInvalid"),
+                  expired: t("couponExpired"),
+                  minimum: t("couponMinimum", { amount: "{amount}" }),
+                  notApplicable: t("couponNotApplicable"),
+                  rate: t("couponRate"),
+                  failed: t("error"),
+                }}
+              />
+            </>
           }
           lines={[
             {

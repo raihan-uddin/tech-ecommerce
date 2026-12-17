@@ -1,12 +1,15 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, axeSource } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
 // links to it. Switched on in the published theme, the hub, Quick quote and the builder work,
 // with prices only from the API. Runs alone (project "package-builder"): the switch changes the
 // header and sitemap of the whole shop.
+
+/** axe-core in the page, for the checks that need its colour-contrast rule on. */
+const axeAAReady = (page: Page) => page.evaluate(axeSource);
 
 const SECRET = process.env.REVALIDATE_SECRET;
 test.skip(
@@ -163,8 +166,134 @@ test.describe("on", () => {
     await expect(group.getByRole("spinbutton")).toHaveCount(0);
     const edit = group.getByRole("link", { name: "Edit in builder" });
     await expect(edit).toHaveAttribute("href", /\/package-builder\/cctv\?p=/);
-    await group.getByRole("button", { name: /Remove the whole package/ }).click();
+    await group.getByRole("button", { name: /^Remove package/ }).click();
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
+  test("order summary and checkout show the package as one line, EN and বাংলা, desktop and mobile (#1351)", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    try {
+      const checks: [string, { width: number; height: number }, string][] = [
+        ["", { width: 1440, height: 900 }, "CCTV package · Home / flat · 4 cameras (7 items)"],
+        [
+          "/bn",
+          { width: 1440, height: 900 },
+          "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা (7টি পণ্য)",
+        ],
+        ["", { width: 390, height: 844 }, "CCTV package · Home / flat · 4 cameras (7 items)"],
+        [
+          "/bn",
+          { width: 390, height: 844 },
+          "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 4টি ক্যামেরা (7টি পণ্য)",
+        ],
+      ];
+      for (const [prefix, viewport, expectedText] of checks) {
+        await page.setViewportSize(viewport);
+        await page.goto(`${prefix}/cart`);
+        const cartPkgTotal = (
+          await page.getByTestId("cart-package").locator("footer").innerText()
+        ).match(/৳[\d,]+/)![0];
+        const cartSummaryLine = page.getByTestId("summary-package");
+        await expect(cartSummaryLine).toHaveCount(1);
+        await expect(cartSummaryLine).toContainText(expectedText);
+        await expect(cartSummaryLine).toContainText(cartPkgTotal);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          viewport.width,
+        );
+
+        await page.goto(`${prefix}/checkout`);
+        const checkoutSummaryLine = page.getByTestId("summary-package");
+        await expect(checkoutSummaryLine).toHaveCount(1);
+        await expect(checkoutSummaryLine).toContainText(expectedText);
+        await expect(checkoutSummaryLine).toContainText(cartPkgTotal);
+        // Individual parts are collapsed into the single package line, not listed separately.
+        await expect(page.getByTestId("summary-quantity")).toHaveCount(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          viewport.width,
+        );
+      }
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/cart");
+      const remove = page.getByTestId("cart-package").getByRole("button", {
+        name: /^Remove package/,
+      });
+      if (await remove.count()) await remove.click();
+    }
+  });
+
+  test("cart package (#203): keyboard, visible focus and AA contrast, EN and বাংলা at 1440, 834 and 390", async ({
+    page,
+  }) => {
+    const axeAA = (selector: string) =>
+      page.evaluate(async (sel) => {
+        const axe = (
+          window as unknown as {
+            axe: {
+              run(
+                c: Element,
+                o: object,
+              ): Promise<{ violations: { id: string; nodes: unknown[] }[] }>;
+            };
+          }
+        ).axe;
+        // Every WCAG 2 A/AA rule on the package group, colour contrast included.
+        const { violations } = await axe.run(document.querySelector(sel)!, {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+        });
+        return violations.map((v) => v.id);
+      }, selector);
+    for (const prefix of ["", "/bn"]) {
+      for (const width of [1440, 834, 390]) {
+        // A new shopper each time: an empty cart, then one package.
+        await page.context().clearCookies();
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.goto(`${prefix}/package-builder/quick-quote`);
+        await page
+          .getByTestId("package-summary")
+          .getByRole("button")
+          .filter({ hasText: /Add package|কার্টে/ })
+          .first()
+          .click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await page.goto(`${prefix}/cart`);
+        const group = page.getByTestId("cart-package");
+        await expect(group).toBeVisible();
+        // The page's own rules (contrast is checked below, on the group).
+        expect([prefix, width, await axeViolations(page)]).toEqual([prefix, width, []]);
+        await axeAAReady(page);
+        expect([prefix, width, await axeAA('[data-testid="cart-package"]')]).toEqual([
+          prefix,
+          width,
+          [],
+        ]);
+        // Tab order: Edit in builder, then Remove package, each with a visible focus ring.
+        const edit = group.getByRole("link").first();
+        const remove = group.getByRole("button", { name: /^(Remove package|পুরো প্যাকেজ সরান)/ });
+        await edit.focus();
+        for (const target of [edit, remove]) {
+          await expect(target).toBeFocused();
+          const ring = await target.evaluate((e) => {
+            const s = getComputedStyle(e);
+            return [s.outlineStyle, parseFloat(s.outlineWidth)] as const;
+          });
+          expect(ring[0]).not.toBe("none");
+          expect(ring[1]).toBeGreaterThanOrEqual(2);
+          await page.keyboard.press("Tab");
+        }
+        // Space/Enter on the keyboard reaches the actions: Edit follows its link.
+        await edit.focus();
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(/\/package-builder\/cctv\?p=/);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   test("cart: Edit in builder then Add replaces the package, never a second one (#594)", async ({
@@ -188,7 +317,7 @@ test.describe("on", () => {
     await expect(page.getByTestId("cart-package")).toHaveCount(1);
     await page
       .getByTestId("cart-package")
-      .getByRole("button", { name: /Remove the whole package/ })
+      .getByRole("button", { name: /^Remove package/ })
       .click();
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
@@ -222,15 +351,13 @@ test.describe("on", () => {
         0,
       );
       // Its parts still cannot be removed one by one.
-      await expect(
-        group.getByRole("button", { name: /^Remove (?!the whole package)/ }),
-      ).toHaveCount(0);
+      await expect(group.getByRole("button", { name: /^Remove (?!package)/ })).toHaveCount(0);
     } finally {
       await stock();
       await page.goto("/cart");
       await page
         .getByTestId("cart-package")
-        .getByRole("button", { name: /Remove the whole package/ })
+        .getByRole("button", { name: /^Remove package/ })
         .click();
       await expect(
         page.getByRole("heading", { name: "Your cart is empty", level: 1 }),
@@ -578,6 +705,30 @@ test.describe("on", () => {
     expect(taka(await total.innerText())).toBe(await engineTotal(request, { answers, picks }));
   });
 
+  test("PDF quote: the screen total is the PDF total, in the page's language (#597, #595)", async ({
+    page,
+    request,
+  }) => {
+    const answers = { place: "office", cameras: { indoor: 6, outdoor: 4 } };
+    for (const prefix of ["", "/bn"]) {
+      await page.goto(`${prefix}/package-builder/cctv?p=${p({ answers, picks: {}, step: 7 })}`);
+      const side = page.locator("aside");
+      await expect(side.getByTestId("package-summary")).toHaveAttribute("data-status", "ok");
+      const link = side.getByRole("link", {
+        name: prefix ? "PDF কোটেশন ডাউনলোড করুন" : "Download PDF quote",
+      });
+      const href = await link.getAttribute("href");
+      expect(href).toMatch(/^\/api\/builder\/quote\?locale=(en|bn)&p=/);
+      const res = await request.get(href!);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["content-type"]).toBe("application/pdf");
+      expect(res.headers()["content-disposition"]).toMatch(/^attachment/);
+      const pdf = (await res.body()).toString();
+      const screen = taka(await side.getByTestId("package-total").innerText());
+      expect(pdf).toContain(`total=${screen} locale=${prefix ? "bn" : "en"}`);
+    }
+  });
+
   test("360 px package sheet: focus stays inside while open, Esc closes and returns focus", async ({
     page,
   }) => {
@@ -738,6 +889,7 @@ test.describe("on", () => {
   }) => {
     await page.goto(`/package-builder/cctv?p=${camerasState()}`);
     const side = page.locator("aside").getByTestId("package-summary");
+    await side.getByTestId("package-lines-toggle").click();
     await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
     const total = side.getByTestId("package-total");
     const before = await total.innerText();
@@ -758,9 +910,61 @@ test.describe("on", () => {
     await expect(
       page.getByTestId("options-cameras").locator('[data-option="variant_6"]').getByRole("radio"),
     ).toBeChecked();
+    await side.getByTestId("package-lines-toggle").click();
     // One more camera: the pick was for four, so the engine picks again.
     await page.getByRole("button", { name: "One more camera (Indoor)" }).click();
     await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
+  });
+
+  test("package summary (issue 1342): desktop sidebar starts collapsed and toggles with keyboard; phone sheet stays open", async ({
+    page,
+  }) => {
+    for (const [prefix, showRe, hideRe] of [
+      ["", /^Show (\d+) items?$/, /^Hide (\d+) items?$/],
+      ["/bn", /^(\d+)টি পণ্য দেখুন$/, /^(\d+)টি পণ্য লুকান$/],
+    ] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);
+      const side = page.locator("aside").getByTestId("package-summary");
+      const toggle = side.getByTestId("package-lines-toggle");
+      await expect(toggle).toBeVisible();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(side.getByTestId("package-lines")).toHaveCount(0);
+      // Totals, checks and actions stay visible; no EMI line.
+      await expect(side.getByTestId("package-total")).toContainText("৳");
+      await expect(side.getByTestId("package-checks")).toBeVisible();
+      await expect(side).not.toContainText(/\bEMI\b/i);
+      const label = (await toggle.innerText()).trim();
+      const match = label.match(showRe);
+      expect(match).not.toBeNull();
+      const count = Number(match![1]);
+      expect(count).toBeGreaterThan(0);
+
+      // Keyboard open: aria-expanded flips, focus stays on the toggle, all items appear.
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveText(hideRe);
+      await expect(side.getByTestId("package-lines").locator("li")).toHaveCount(count);
+
+      // Keyboard close: collapses again and keeps focus on the toggle.
+      await page.keyboard.press("Space");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(toggle).toBeFocused();
+      await expect(side.getByTestId("package-lines")).toHaveCount(0);
+    }
+
+    // Phone package sheet (PM-02): item list stays open by default, without the sidebar toggle.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    await page.getByRole("button", { name: "Show your package" }).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId("package-lines")).toBeVisible();
+    await expect(sheet.getByTestId("package-lines-toggle")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   test("cameras step (#585): more cameras than the picked recorder takes turns the checks to blocked", async ({

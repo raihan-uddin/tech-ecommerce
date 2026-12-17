@@ -83,6 +83,35 @@ const signalOf = (p: Part): Signal | null => {
   return s === "hd_analog" || s === "ip" || s === "hybrid" ? s : null;
 };
 
+/**
+ * How an IP camera connects (#1350): `connection` from the data; an IP camera without one is a
+ * PoE camera (cabled), as every IP camera was before. Analog cameras have none (coax or Cat6).
+ */
+type Connection = "poe" | "wifi" | "4g";
+const connectionOf = (p: Part): Connection | null => {
+  if (signalOf(p) !== "ip") return null;
+  const c = str(p, "connection");
+  return c === "wifi" || c === "4g" ? c : "poe";
+};
+/** A Wi-Fi or 4G camera: no PoE port or budget, no cable run, its own 12 V adapter. */
+const wireless = (p: Part) => {
+  const c = connectionOf(p);
+  return c === "wifi" || c === "4g";
+};
+/** A 4G camera records to its own card or the cloud: no recorder channel, no recorder disk. */
+const cellular = (p: Part) => connectionOf(p) === "4g";
+/**
+ * Takes a 12 V adapter: `power` lists `12v`, or the data says nothing. Solar, battery, USB 5 V,
+ * AC or PoE alone: no adapter. The store holds a list; a catalogue build a "solar/battery" text.
+ */
+const takes12v = (p: Part) => {
+  const raw = p.attributes.power;
+  const power = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[/,+]/) : [])
+    .map((v) => String(v).trim().toLowerCase())
+    .filter(Boolean);
+  return power.length === 0 || power.includes("12v");
+};
+
 /** A camera: a signal and a resolution, no channels. */
 export const isCamera = (p: Part) =>
   signalOf(p) !== null &&
@@ -369,6 +398,8 @@ function chooseCamera(
         (p) =>
           isCamera(p) &&
           signalOf(p) === signal &&
+          // The engine picks cabled cameras only; Wi-Fi / 4G are the customer's choice (#1350).
+          !wireless(p) &&
           mountOk(p, mount) &&
           (a.resolution_mp === null || (num(p, "resolution_mp") ?? 0) >= a.resolution_mp) &&
           wishesOk(p, a) &&
@@ -389,6 +420,7 @@ function replacementCamera(s: State, old: Part, quantity: number): Part | null {
         p.variant_id !== old.variant_id &&
         isCamera(p) &&
         signalOf(p) === sig &&
+        connectionOf(p) === connectionOf(old) &&
         (num(p, "resolution_mp") ?? 0) >= mp &&
         (where === null ||
           str(p, "indoor_outdoor") === where ||
@@ -544,15 +576,64 @@ const fixTo = (part: Part, role: LineRole, current: number, label: L10n): Fix =>
   label,
 });
 
+/**
+ * Wi-Fi cameras on an NVR (#1350): one may be cloud-only, whatever its brand, so the package
+ * always says the shop confirms it can be added (ONVIF for another brand), and that the Wi-Fi
+ * signal must reach each camera spot (spec §2.5).
+ */
+function wifiOnRecorder(s: State, cameras: Part[], recorder: Part) {
+  const wifi = cameras.filter((p) => connectionOf(p) === "wifi");
+  if (!wifi.length) return;
+  const names = [...new Set(wifi.map((p) => p.title))].join(", ");
+  const otherBrand = wifi.some((p) => !p.brand || p.brand !== recorder.brand);
+  const coverage = t(
+    "Wi-Fi signal must reach each camera spot; a router or extender may be needed.",
+    "প্রতিটি ক্যামেরার জায়গায় Wi-Fi সিগন্যাল পৌঁছাতে হবে; রাউটার বা এক্সটেন্ডার লাগতে পারে।",
+  );
+  check(
+    s,
+    "wireless",
+    "warn",
+    otherBrand
+      ? t(
+          `Check ${names} can be added to ${recorder.title} (another brand: it needs ONVIF support); the shop confirms before installing. ${coverage.en}`,
+          `${names} ${recorder.title}-এ যোগ করা যায় কি না যাচাই করুন (অন্য ব্র্যান্ড: ONVIF সমর্থন লাগবে); ইনস্টলের আগে দোকান তা নিশ্চিত করে। ${coverage.bn}`,
+        )
+      : t(
+          `Check ${names} can be added to ${recorder.title}; the shop confirms before installing. ${coverage.en}`,
+          `${names} ${recorder.title}-এ যোগ করা যায় কি না যাচাই করুন; ইনস্টলের আগে দোকান তা নিশ্চিত করে। ${coverage.bn}`,
+        ),
+  );
+}
+
+/** 4G cameras (#1350): no recorder link; they record to their own memory card or the cloud. */
+function cellularNote(s: State, cameras: Line[]) {
+  const n = cameras
+    .filter((l) => cellular(s.byVariant.get(l.variant_id)!))
+    .reduce((m, l) => m + l.quantity, 0);
+  if (!n) return;
+  check(
+    s,
+    "wireless",
+    "warn",
+    t(
+      `${n} 4G ${n === 1 ? "camera records" : "cameras record"} to its own memory card or the cloud, not to the recorder; a memory card and a SIM are not included.`,
+      `${n}টি 4G ক্যামেরা রেকর্ডারে নয়, নিজের মেমরি কার্ড বা ক্লাউডে রেকর্ড করে; মেমরি কার্ড ও সিম যোগ করা নেই।`,
+    ),
+  );
+}
+
 function placeRecorder(
   s: State,
   cameraLines: Line[],
   picks: Picks | undefined,
   a: Resolved,
 ): Part | null {
-  const parts = cameraLines.map((l) => s.byVariant.get(l.variant_id)!);
+  // 4G cameras record to their own card or the cloud: no channel (#1350).
+  const recorded = cameraLines.filter((l) => !cellular(s.byVariant.get(l.variant_id)!));
+  const parts = recorded.map((l) => s.byVariant.get(l.variant_id)!);
   const kinds = new Set(parts.map((p) => signalOf(p)!));
-  const count = cameraLines.reduce((n, l) => n + l.quantity, 0);
+  const count = recorded.reduce((n, l) => n + l.quantity, 0);
   if (!count) return null;
   const brands = new Set(parts.map((p) => p.brand));
   const brand = brands.size === 1 ? [...brands][0]! : null;
@@ -684,6 +765,7 @@ function placeRecorder(
       ),
     );
   }
+  wifiOnRecorder(s, parts, recorder);
   s.lines.push(
     lineOf(
       recorder,
@@ -711,6 +793,7 @@ function storageFor(
   const settings = s.ctx.settings;
   let gbDay = 0;
   for (const l of cameras) {
+    if (cellular(s.byVariant.get(l.variant_id)!)) continue;
     const mbps = cameraMbps(s.byVariant.get(l.variant_id)!, settings);
     if (mbps === null) return null;
     gbDay += gbPerDay(mbps) * l.quantity;
@@ -861,8 +944,9 @@ function storageFor(
 }
 
 function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks | undefined) {
+  // Only cabled IP cameras take a PoE port and budget; Wi-Fi / 4G cameras have adapters (#1350).
   const ip = cameras
-    .filter((l) => signalOf(s.byVariant.get(l.variant_id)!) === "ip")
+    .filter((l) => connectionOf(s.byVariant.get(l.variant_id)!) === "poe")
     .reduce((n, l) => n + l.quantity, 0);
   if (!ip) return;
   const need = poeNeedW(ip, s.ctx.settings);
@@ -1004,7 +1088,11 @@ function placeAccessories(s: State, a: Resolved, cameras: Line[]) {
   const analog = cameras
     .filter((l) => signalOf(s.byVariant.get(l.variant_id)!) === "hd_analog")
     .reduce((n, l) => n + l.quantity, 0);
-  const ip = cameras.reduce((n, l) => n + l.quantity, 0) - analog;
+  const units = (keep: (p: Part) => boolean) =>
+    cameras.filter((l) => keep(s.byVariant.get(l.variant_id)!)).reduce((n, l) => n + l.quantity, 0);
+  // Cabled IP cameras only: Wi-Fi / 4G cameras run no cable (#1350).
+  const ip = units((p) => connectionOf(p) === "poe");
+  const wirelessUnits = units((p) => wireless(p) && takes12v(p));
   if (analog && a.analog_cable === "cat6") {
     const units = s.ctx.settings.balun_units_per_camera;
     accessory(
@@ -1037,6 +1125,23 @@ function placeAccessories(s: State, a: Resolved, cameras: Line[]) {
       t(
         `Each analog camera needs its own 12 V power: add ${analog} adapters.`,
         `প্রতিটি অ্যানালগ ক্যামেরার আলাদা 12 V পাওয়ার লাগে: ${analog}টি অ্যাডাপ্টার যোগ করুন।`,
+      ),
+    );
+  }
+  if (wirelessUnits) {
+    accessory(
+      s,
+      acc.power_adapter_12v,
+      "power_adapter",
+      wirelessUnits,
+      t(
+        `One 12 V power adapter per Wi-Fi / 4G camera`,
+        `প্রতিটি Wi-Fi / 4G ক্যামেরার জন্য একটি 12 V অ্যাডাপ্টার`,
+      ),
+      "power",
+      t(
+        `Each Wi-Fi / 4G camera needs its own 12 V power: add ${wirelessUnits} adapters.`,
+        `প্রতিটি Wi-Fi / 4G ক্যামেরার আলাদা 12 V পাওয়ার লাগে: ${wirelessUnits}টি অ্যাডাপ্টার যোগ করুন।`,
       ),
     );
   }
@@ -1326,11 +1431,15 @@ export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineCon
   const cameras = count >= 1 && count <= 64 ? placeCameras(s, a, req.picks) : [];
   s.lines.push(...cameras);
   const owned = a.has_recorder;
-  if (owned && cameras.length) ownRecorder(s, a, count);
+  const recordedCount = cameras
+    .filter((l) => !cellular(s.byVariant.get(l.variant_id)!))
+    .reduce((n, l) => n + l.quantity, 0);
+  if (owned && recordedCount) ownRecorder(s, a, recordedCount);
   const recorder =
     cameras.length && !s.missing && !owned ? placeRecorder(s, cameras, req.picks, a) : null;
   const storage = cameras.length && !owned ? storageFor(s, a, cameras, recorder, req.picks) : null;
   if (cameras.length) {
+    cellularNote(s, cameras);
     placePoe(s, cameras, recorder, req.picks);
     placeAccessories(s, a, cameras);
   }
@@ -1435,7 +1544,13 @@ export function options(
   const byVariant = new Map(catalogue.map((p) => [p.variant_id, p]));
   const cameraLines = current.lines.filter((l) => l.role === "camera");
   const count = current.answers.cameras.indoor + current.answers.cameras.outdoor;
-  const kinds = new Set(cameraLines.map((l) => signalOf(byVariant.get(l.variant_id)!)!));
+  // What the recorder takes: every camera but the 4G ones (#1350).
+  const recordedLines = cameraLines.filter((l) => !cellular(byVariant.get(l.variant_id)!));
+  const recorded = recordedLines.reduce((n, l) => n + l.quantity, 0);
+  const kinds = new Set(recordedLines.map((l) => signalOf(byVariant.get(l.variant_id)!)!));
+  if ((step === "recorder" || step === "disk") && cameraLines.length && recorded === 0) {
+    return { step, options: [], note: NO_RECORDER_NOTE };
+  }
   const recorderLine = current.lines.find((l) => l.role === "recorder");
   const recorder = recorderLine ? byVariant.get(recorderLine.variant_id)! : null;
   const role: LineRole =
@@ -1458,7 +1573,7 @@ export function options(
           ? isDisk
           : isPoeSwitch;
   const ip = cameraLines
-    .filter((l) => signalOf(byVariant.get(l.variant_id)!) === "ip")
+    .filter((l) => connectionOf(byVariant.get(l.variant_id)!) === "poe")
     .reduce((n, l) => n + l.quantity, 0);
   const need = poeNeedW(ip, ctx.settings);
 
@@ -1481,10 +1596,10 @@ export function options(
     if (step === "recorder") {
       if (!recorderSignals(kinds).includes(signalOf(p)!))
         return t("Does not take these cameras", "এই ক্যামেরাগুলোর সঙ্গে চলে না");
-      if (num(p, "channels")! < count)
+      if (num(p, "channels")! < recorded)
         return t(
-          `${num(p, "channels")} channels: you have ${count} cameras`,
-          `${num(p, "channels")}টি চ্যানেল: আপনার ক্যামেরা ${count}টি`,
+          `${num(p, "channels")} channels: you have ${recorded} cameras`,
+          `${num(p, "channels")}টি চ্যানেল: আপনার ক্যামেরা ${recorded}টি`,
         );
     }
     if (step === "disk" && recorder && num(p, "storage_tb")! > num(recorder, "max_hdd_tb")!) {
@@ -1545,3 +1660,9 @@ export function options(
     );
   return { step, options: list };
 }
+
+/** Only 4G cameras: the recorder and disk steps have nothing to choose (#1350). */
+export const NO_RECORDER_NOTE = t(
+  "4G cameras record to their own card or the cloud; no recorder needed.",
+  "4G ক্যামেরা নিজের কার্ড বা ক্লাউডে রেকর্ড করে; রেকর্ডার লাগবে না।",
+);

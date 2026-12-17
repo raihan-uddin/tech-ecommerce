@@ -34,6 +34,10 @@
     "router-wifi": "Router",
     "monitor": "Monitor"
   },
+  "attributesByCategory": {
+    "wifi-camera": { "connection": "wifi" },
+    "4g-solar-camera": { "connection": "4g" }
+  },
   "attributesNotFor": {
     "network": [
       "signal",

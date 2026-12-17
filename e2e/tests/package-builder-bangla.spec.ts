@@ -33,6 +33,7 @@ const ALLOWED = new Set([
   "Cat",
   "BNC",
   "WhatsApp",
+  "PDF",
 ]);
 
 async function revalidate(request: APIRequestContext, tags: string[]) {
