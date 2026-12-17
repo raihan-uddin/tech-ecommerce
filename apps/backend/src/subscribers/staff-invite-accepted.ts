@@ -33,6 +33,7 @@ export default async function staffInviteAccepted({
     input: {
       user_id: user.id,
       role: record.role_key,
+      location_id: record.location_id ?? null,
       actor: { user_id: record.invited_by, role: record.invited_by_role },
     },
   });

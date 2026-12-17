@@ -24,6 +24,8 @@ const msg = (en: string, bn: string) => ({ en, bn });
  */
 const SURVEY_FREE = { mode: "free", fee: null as number | null };
 let surveyNow = SURVEY_FREE;
+/** Test hook: installation pricing mode ("band" | "phone"). POST /__mock/builder-install-mode. */
+let installModeNow: "band" | "phone" = "band";
 
 /**
  * Test hooks. POST /__mock/builder-price with `{ index, price }` sets one fixture product's price
@@ -63,6 +65,15 @@ const NVR_ON_REQUEST = 35;
 const DISK_1 = 10;
 const DISK_2 = 11;
 const POE = 14;
+const CABLE = 36;
+const DEFAULT_CABLE_M: Record<string, number> = {
+  home: 25,
+  shop: 25,
+  office: 30,
+  factory: 50,
+  warehouse: 50,
+  other: 30,
+};
 const DISK_TB: Record<number, number> = { [DISK_1]: 1, [DISK_2]: 2 };
 /** Out of stock in the cart mock (prod_0). */
 const SOLD_OUT = 0;
@@ -74,6 +85,7 @@ interface Answers {
   system?: string;
   recording?: string;
   target_days?: number;
+  cable_m_per_camera?: number;
   installation?: { choice?: string; outside_dhaka?: boolean };
   has_recorder?: boolean;
   recorder_channels?: number;
@@ -167,6 +179,17 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   if (!incomplete && system !== "analog" && picks.poe_switch !== null) {
     line("poe_switch", POE, 1, !picks.poe_switch);
   }
+  const cableM =
+    typeof answers.cable_m_per_camera === "number" && answers.cable_m_per_camera > 0
+      ? answers.cable_m_per_camera
+      : (DEFAULT_CABLE_M[answers.place ?? "home"] ?? 30);
+  if (
+    !incomplete &&
+    total > 0 &&
+    (system === "analog" || answers.cable_m_per_camera !== undefined)
+  ) {
+    line("cable", CABLE, Math.round(total * cableM), true);
+  }
   const self = answers.installation?.choice === "self";
   const targetDays = answers.target_days ?? 30;
   // Wishes no fixture camera can answer (none has night colour data): a `preference` warning.
@@ -180,8 +203,26 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       ),
     });
   }
-  // An own recorder (no recorder line) is not checked here.
-  if (!own && !incomplete && recorder === NVR_8 && total > 8) {
+  // Check recorder channels: either the chosen recorder or the customer's own recorder channels.
+  if (own && !incomplete && typeof answers.recorder_channels === "number") {
+    const ch = answers.recorder_channels;
+    if (total > ch) {
+      checks.push({
+        id: "recorder_channels",
+        level: "block",
+        message: msg(
+          `Your recorder has ${ch} channels for ${total} cameras.`,
+          `আপনার রেকর্ডারে ${total}টি ক্যামেরার জন্য ${ch}টি চ্যানেল।`,
+        ),
+      });
+    } else {
+      checks.push({
+        id: "recorder_channels",
+        level: "ok",
+        message: msg("Your recorder has enough channels.", "আপনার রেকর্ডারে পর্যাপ্ত চ্যানেল আছে।"),
+      });
+    }
+  } else if (!own && !incomplete && recorder === NVR_8 && total > 8) {
     checks.push({
       id: "recorder_channels",
       level: "block",
@@ -233,6 +274,7 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       system,
       recording: answers.recording ?? "continuous",
       target_days: targetDays,
+      cable_m_per_camera: cableM,
       installation: { choice: self ? "self" : "install", ...answers.installation },
     },
     lines,
@@ -275,11 +317,11 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
             }),
           },
     installation: {
-      mode: incomplete ? "survey" : self ? "self" : "band",
-      amount: incomplete || self ? null : INSTALL_BAND,
+      mode: incomplete ? "survey" : self ? "self" : installModeNow,
+      amount: incomplete || self || installModeNow === "phone" ? null : INSTALL_BAND,
       extras: [],
       quoted_separately:
-        !self && answers.installation?.outside_dhaka
+        !self && installModeNow === "band" && answers.installation?.outside_dhaka
           ? [
               msg(
                 "Travel outside Dhaka is quoted separately.",
@@ -291,8 +333,8 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
     totals: {
       currency: "BDT",
       items,
-      installation: incomplete || self ? null : INSTALL_BAND,
-      total: items + (incomplete || self ? 0 : INSTALL_BAND),
+      installation: incomplete || self || installModeNow === "phone" ? null : INSTALL_BAND,
+      total: items + (incomplete || self || installModeNow === "phone" ? 0 : INSTALL_BAND),
     },
     actions: incomplete
       ? ["request_product", "ask_engineer", ...(surveyNow.mode === "off" ? [] : ["site_survey"])]
@@ -462,6 +504,16 @@ export function handleBuilder(
     });
     return true;
   }
+  if (url.pathname === "/__mock/builder-install-mode" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { mode?: string }) : null;
+      installModeNow = body?.mode === "phone" ? "phone" : "band";
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
   if (!url.pathname.startsWith("/store/builder/")) return false;
   if (!on) {
     json(res, 404, { type: "not_found", message: "not found" });
@@ -492,6 +544,21 @@ export function handleBuilder(
         200,
         build(body.answers as Answers, body.picks as never, body.seen_prices as never),
       );
+    }
+    if (url.pathname === "/store/builder/cctv/quote") {
+      // The PDF quotation (issue 597): a tiny PDF whose text names the package's total and the
+      // locale, priced like evaluate from the request. The real drawing is the backend's.
+      const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
+      const r = build(request.answers ?? {}, request.picks ?? {}) as unknown as {
+        status: string;
+        totals: { total: number };
+      };
+      if (r.status !== "ok") return json(res, 409, { code: "package_not_ready" });
+      res.writeHead(200, {
+        "content-type": "application/pdf",
+        "content-disposition": 'inline; filename="MOCK-Q-0000.pdf"',
+      });
+      return res.end(`%PDF-1.4\n% total=${r.totals.total} locale=${String(body.locale)}\n%%EOF\n`);
     }
     if (url.pathname === "/store/builder/cctv/quick-quote") {
       // The exact split wins over the old count + mount form.

@@ -546,6 +546,18 @@ export function Header(p: HeaderProps) {
           <div className="order-last mt-2.5 flex min-h-11 basis-full md:order-none md:mt-0 md:min-w-0 md:flex-1 md:basis-auto">
             <SearchForm locale={locale} t={t} compact />
           </div>
+          {/* Tablets (TT-01 255:32790): the wishlist heart before the cart, as on desktop. */}
+          {accountsLive ? (
+            <WishlistLink
+              href={href(routes.accountWishlist, locale)}
+              className={cx(
+                "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-inverse max-md:hidden",
+                focus,
+              )}
+              badgeClassName="top-0.5 end-0.5 border-surface-dark"
+              icon={<IconHeart />}
+            />
+          ) : null}
           <CartLink
             href={href(routes.cart, locale)}
             label={t("cart")}

@@ -246,6 +246,21 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
             // (left out of the card), and the product video.
             bought_with: ["uniview-nvr4131-8p", "uniview-cat6", "hikvision-nvr4132-16p"],
             video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            // Issue 808: PDF downloads from the media library, in the staff's order.
+            documents: [
+              {
+                media_id: "med_mock_datasheet",
+                url: "https://files.example.com/media-sample-datasheet.pdf",
+                title: { en: "Sample datasheet", bn: "নমুনা ডেটাশিট" },
+                size_bytes: 1572864,
+              },
+              {
+                media_id: "med_mock_manual",
+                url: "https://files.example.com/media-sample-manual.pdf",
+                title: { en: "Sample user manual" },
+                size_bytes: 204800,
+              },
+            ],
           }
         : {}),
       ...(cable && !coil ? { unit: "m", sell_by_length: true } : {}),

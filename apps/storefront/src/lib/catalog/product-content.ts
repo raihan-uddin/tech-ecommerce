@@ -31,6 +31,46 @@ export interface ProductContent {
   boughtWithHandles: string[];
   /** `metadata.video_url`: the YouTube video id of the product video, or null (issue 907). */
   videoId: string | null;
+  /** `metadata.documents`: the PDF downloads, in the staff's order (issue 808). */
+  downloads: ProductDownload[];
+}
+
+/** One PDF under "Downloads": its address (https, `.pdf`), its title in the page's language, its size. */
+export interface ProductDownload {
+  url: string;
+  title: string;
+  bytes: number | null;
+}
+
+/** Most downloads one product shows (the admin refuses more). */
+export const DOWNLOADS_LIMIT = 10;
+
+/**
+ * `metadata.documents` as the page lists them. An entry shows only with an https `.pdf` address
+ * and an English title; the Bangla page uses the Bangla title when there is one. Anything else in
+ * the list is skipped, so a bad entry never breaks the page.
+ */
+export function productDownloads(raw: unknown, locale?: string): ProductDownload[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ProductDownload[] = [];
+  for (const d of raw) {
+    const o = (d ?? {}) as Record<string, unknown>;
+    const t = (o.title ?? {}) as Record<string, unknown>;
+    const url = specPdfUrl(o.url);
+    const en = text(t.en);
+    if (!url || !en) continue;
+    const bn = text(t.bn);
+    out.push({
+      url,
+      title: locale === "bn" && bn ? bn : en,
+      bytes:
+        typeof o.size_bytes === "number" && Number.isFinite(o.size_bytes) && o.size_bytes >= 0
+          ? o.size_bytes
+          : null,
+    });
+    if (out.length >= DOWNLOADS_LIMIT) break;
+  }
+  return out;
 }
 
 // Shared with the admin route that saves these keys (`@technova/clients/content-rules`):
@@ -60,6 +100,7 @@ export function productContent(
     specPdf: specPdfUrl(meta.spec_pdf),
     boughtWithHandles: [...new Set(list(meta.bought_with))].slice(0, BOUGHT_WITH_LIMIT),
     videoId: youtubeVideoId(meta.video_url),
+    downloads: productDownloads(meta.documents, locale),
   };
 }
 

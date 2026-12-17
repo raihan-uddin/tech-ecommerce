@@ -1,19 +1,26 @@
 "use client";
 
-import type {
-  BuildResult,
-  CctvAnswers,
-  LineRole,
-  Picks,
-  Priority,
+import {
+  DEFAULT_BUILDER_SETTINGS,
+  type BuildResult,
+  type CctvAnswers,
+  type LineRole,
+  type Picks,
+  type Place,
+  type Priority,
 } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCheck, IconMinus, IconPlus } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
+  CABLE_M_MAX,
+  CABLE_M_MIN,
+  CABLE_M_STEP,
   customerChecks,
   MAX_CONDUIT_M,
+  PLACES,
+  PLACE_RANGE,
   RECORDER_CHANNELS,
   togglePriority,
   STEPS,
@@ -146,60 +153,185 @@ export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" |
   );
 }
 
-/** Step 4 (P-02): the recorder, or the customer's own. */
-export function RecorderStep({ state, result, setAnswers, setPick }: StepProps) {
+const PLACE_SUB: Partial<
+  Record<Place, "placeSub_home" | "placeSub_shop" | "placeSub_office" | "placeSub_factory">
+> = {
+  home: "placeSub_home",
+  shop: "placeSub_shop",
+  office: "placeSub_office",
+  factory: "placeSub_factory",
+};
+
+/**
+ * Step 1 (P-02a 240:10707, Bangla 258:32859; issue 1335): place cards with subtitles,
+ * "What do you already have?" (new system or own recorder with channel count), and
+ * "Where is the site?" (inside / outside Dhaka, shown only while installation is priced by bands).
+ */
+export function PlaceStep({
+  state,
+  result,
+  setAnswers,
+}: Pick<StepProps, "state" | "result" | "setAnswers">) {
   const t = useTranslations("builder");
-  const own = state.answers.has_recorder === true;
+  const { answers } = state;
+  const own = answers.has_recorder === true;
+  const install = answers.installation ?? result?.answers.installation;
+  const outsideDhaka = install?.outside_dhaka === true;
+  const showSiteLocation = result?.installation.mode === "band";
+  // Only the customer's own installation answers are kept (never the engine's defaults), plus
+  // this one.
+  const setOutsideDhaka = (outside: boolean) =>
+    setAnswers({
+      installation: {
+        ...(answers.installation ?? { choice: "install" }),
+        outside_dhaka: outside ? true : undefined,
+      },
+    });
+
   return (
     <div className="flex flex-col gap-5">
-      <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
-        <input
-          type="checkbox"
-          checked={own}
-          onChange={(e) =>
-            setAnswers(
-              e.target.checked
-                ? { has_recorder: true }
-                : { has_recorder: undefined, recorder_channels: undefined },
-            )
-          }
-          className="size-4 accent-brand-primary"
-        />
-        {t("wish_has_recorder")}
-      </label>
-      {own ? (
-        <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-1 text-body font-semibold text-fg-primary">
-            {t("ownChannels")}
-          </legend>
+      <fieldset className="flex min-w-0 flex-col gap-3">
+        <legend className="float-left mb-1 w-full text-h3 text-fg-primary">{t("q1")}</legend>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {PLACES.map((p: Place) => {
+            const sub = PLACE_SUB[p];
+            return (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={answers.place === p}
+                onClick={() => setAnswers({ place: p })}
+                className={cx(
+                  "flex min-h-20 flex-col items-center justify-center gap-1 rounded-card border p-3 text-center",
+                  answers.place === p
+                    ? "border-brand-primary bg-brand-primary text-brand-on-primary"
+                    : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
+                  focus,
+                )}
+              >
+                <span className="text-body font-semibold">{t(`place_${p}`)}</span>
+                {sub ? <span className="text-caption opacity-85">{t(sub)}</span> : null}
+                <span className="text-caption opacity-75">
+                  {t("placeRange", { range: PLACE_RANGE[p] })}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="flex min-w-0 flex-col gap-3" data-testid="already-have">
+        <legend className="mb-1 text-h3 text-fg-primary">{t("alreadyHaveQuestion")}</legend>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            aria-pressed={!own}
+            onClick={() => setAnswers({ has_recorder: undefined, recorder_channels: undefined })}
+            className={chip(!own)}
+          >
+            {!own ? <IconCheck size={16} /> : null}
+            {t("alreadyHaveNone")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={own}
+            onClick={() => setAnswers({ has_recorder: true })}
+            className={chip(own)}
+          >
+            {own ? <IconCheck size={16} /> : null}
+            {t("alreadyHaveRecorder")}
+          </button>
+        </div>
+        {own ? (
+          <fieldset className="flex min-w-0 flex-col gap-2" data-testid="own-channels">
+            <legend className="mb-1 text-body font-semibold text-fg-primary">
+              {t("ownChannels")}
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {[...RECORDER_CHANNELS, null].map((ch) => {
+                const on = (answers.recorder_channels ?? null) === ch;
+                return (
+                  <button
+                    key={String(ch)}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setAnswers({ recorder_channels: ch ?? undefined })}
+                    className={chip(on)}
+                  >
+                    {ch === null ? t("notSure") : t("channelsChip", { n: formatNumber(ch) })}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-caption text-fg-secondary">{t("ownRecorderNote")}</p>
+          </fieldset>
+        ) : null}
+      </fieldset>
+
+      {showSiteLocation ? (
+        <fieldset className="flex min-w-0 flex-col gap-2" data-testid="site-location">
+          <legend className="mb-1 text-h3 text-fg-primary">{t("siteLocationQuestion")}</legend>
           <div className="flex flex-wrap gap-2">
-            {[...RECORDER_CHANNELS, null].map((ch) => {
-              const on = (state.answers.recorder_channels ?? null) === ch;
-              return (
-                <button
-                  key={String(ch)}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setAnswers({ recorder_channels: ch ?? undefined })}
-                  className={chip(on)}
-                >
-                  {ch === null ? t("notSure") : t("channelsChip", { n: formatNumber(ch) })}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              aria-pressed={!outsideDhaka}
+              onClick={() => setOutsideDhaka(false)}
+              className={chip(!outsideDhaka)}
+            >
+              {!outsideDhaka ? <IconCheck size={16} /> : null}
+              {t("siteInsideDhaka")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={outsideDhaka}
+              onClick={() => setOutsideDhaka(true)}
+              className={chip(outsideDhaka)}
+            >
+              {outsideDhaka ? <IconCheck size={16} /> : null}
+              {t("siteOutsideDhaka")}
+            </button>
           </div>
-          <p className="text-caption text-fg-secondary">{t("ownRecorderNote")}</p>
         </fieldset>
-      ) : (
-        <OptionList
-          step="recorder"
-          state={state}
-          current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
-          legend={t("recorderQuestion")}
-          onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
-        />
-      )}
+      ) : null}
     </div>
+  );
+}
+
+/** Step 4 (P-02): recorder choices (own-recorder question moved to Step 1 in issue 1335). */
+export function RecorderStep({
+  state,
+  result,
+  setPick,
+  go,
+}: StepProps & { go: (step: number) => void }) {
+  const t = useTranslations("builder");
+  if (state.answers.has_recorder === true) {
+    // Their own recorder is chosen on step 1: the note says so and takes them back there.
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-secondary">
+        <span>{t("ownRecorderNote")}</span>
+        <button
+          type="button"
+          onClick={() => go(1)}
+          aria-label={t("changeWhat", { what: t("step_place") })}
+          className={cx(
+            "inline-flex min-h-11 items-center rounded-xs text-caption font-semibold text-brand-primary-text underline md:min-h-0",
+            focus,
+          )}
+        >
+          {t("change")}
+        </button>
+      </p>
+    );
+  }
+  return (
+    <OptionList
+      step="recorder"
+      state={state}
+      current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
+      legend={t("recorderQuestion")}
+      onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
+    />
   );
 }
 
@@ -262,15 +394,19 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
 function Counter({
   label,
   value,
+  min = 0,
   max,
   step = 1,
+  unit,
   onChange,
   testId,
 }: {
   label: string;
   value: number;
+  min?: number;
   max: number;
   step?: number;
+  unit?: string;
   onChange: (v: number) => void;
   testId: string;
 }) {
@@ -286,14 +422,17 @@ function Counter({
         <button
           type="button"
           aria-label={t("less", { what: label })}
-          disabled={value <= 0}
-          onClick={() => onChange(Math.max(0, value - step))}
+          disabled={value <= min}
+          onClick={() => onChange(Math.max(min, value - step))}
           className={btn}
         >
           <IconMinus size={16} />
         </button>
-        <output data-testid={testId} className="min-w-10 text-center text-h3 tabular-nums">
-          {formatNumber(value)}
+        <output
+          data-testid={testId}
+          className="min-w-10 text-center text-h3 whitespace-nowrap tabular-nums"
+        >
+          {unit ? `${formatNumber(value)} ${unit}` : formatNumber(value)}
         </output>
         <button
           type="button"
@@ -312,11 +451,17 @@ function Counter({
 /** Step 6: PoE switch (IP), cable type (analog), the accessories the engine adds, installation. */
 export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProps) {
   const t = useTranslations("builder");
+  const [editingCable, setEditingCable] = useState(false);
   const system = result?.answers.system ?? state.answers.system ?? "analog";
   const cameras = state.answers.cameras.indoor + state.answers.cameras.outdoor;
   const extras = (result?.lines ?? []).filter((l) =>
     (["balun", "power_adapter", "cable", "conduit"] as LineRole[]).includes(l.role),
   );
+  const cableM =
+    state.answers.cable_m_per_camera ??
+    result?.answers.cable_m_per_camera ??
+    DEFAULT_BUILDER_SETTINGS.cable_m[state.answers.place] ??
+    30;
   const install = state.answers.installation ?? result?.answers.installation;
   const choice = install?.choice ?? "install";
   const setInstall = (next: Partial<NonNullable<CctvAnswers["installation"]>>) =>
@@ -328,6 +473,18 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-h2 text-fg-primary">{t("accessoriesTitle")}</h2>
+        {cameras > 0 ? (
+          <p className="text-body text-fg-secondary" data-testid="accessories-intro">
+            {t("accessoriesIntro", {
+              count: cameras,
+              n: formatNumber(cameras),
+              system: t(`systemShort_${system}`),
+            })}
+          </p>
+        ) : null}
+      </div>
       {system !== "analog" ? (
         <OptionList
           step="poe_switch"
@@ -361,14 +518,15 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         </fieldset>
       ) : null}
       <section aria-labelledby="extras-title" className="flex flex-col gap-2">
-        <h2 id="extras-title" className="text-h3 text-fg-primary">
+        <h3 id="extras-title" className="text-h3 text-fg-primary">
           {t("extrasTitle")}
-        </h2>
+        </h3>
         {extras.length ? (
           <ul className="flex flex-col gap-2" data-testid="step-lines">
             {extras.map((l) => (
               <li
                 key={`${l.role}-${l.variant_id}`}
+                data-role={l.role}
                 className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
               >
                 <span lang="en">
@@ -382,6 +540,45 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         ) : (
           <p className="text-body text-fg-secondary">{t("nothingNeeded")}</p>
         )}
+        {cameras > 0 ? (
+          <div className="flex flex-col gap-2" data-testid="cable-length">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-secondary">
+              <span data-testid="cable-length-text">
+                {t("cablePerCamera", { m: formatNumber(cableM) })}
+              </span>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                aria-expanded={editingCable}
+                aria-controls={editingCable ? "cable-length-stepper" : undefined}
+                onClick={() => setEditingCable((v) => !v)}
+                className={cx(
+                  "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",
+                  focus,
+                )}
+              >
+                {editingCable ? t("close") : t("changeCableLength")}
+              </button>
+            </p>
+            {editingCable ? (
+              <div
+                id="cable-length-stepper"
+                className="rounded-card border border-line-default bg-surface-card p-3"
+              >
+                <Counter
+                  label={t("cableLengthLabel")}
+                  value={cableM}
+                  min={CABLE_M_MIN}
+                  max={CABLE_M_MAX}
+                  step={CABLE_M_STEP}
+                  unit={t("metresUnit")}
+                  onChange={(v) => setAnswers({ cable_m_per_camera: v })}
+                  testId="count-cable-m"
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
       {shopInstalls ? (
         <fieldset className="flex min-w-0 flex-col gap-3" data-testid="installation">
@@ -406,24 +603,13 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                   {t("installationPhone")}
                 </p>
               ) : (
-                <>
-                  <label className="flex min-h-11 items-center gap-3 text-body text-fg-primary">
-                    <input
-                      type="checkbox"
-                      checked={install?.outside_dhaka === true}
-                      onChange={(e) => setInstall({ outside_dhaka: e.target.checked })}
-                      className="size-4 accent-brand-primary"
-                    />
-                    {t("outsideDhaka")}
-                  </label>
-                  <Counter
-                    label={t("above15ft")}
-                    value={install?.cameras_above_15ft ?? 0}
-                    max={cameras}
-                    onChange={(v) => setInstall({ cameras_above_15ft: v })}
-                    testId="count-above"
-                  />
-                </>
+                <Counter
+                  label={t("above15ft")}
+                  value={install?.cameras_above_15ft ?? 0}
+                  max={cameras}
+                  onChange={(v) => setInstall({ cameras_above_15ft: v })}
+                  testId="count-above"
+                />
               )}
               <Counter
                 label={t("conduitM")}
@@ -477,6 +663,7 @@ export function ReviewStep({
   /** Add all to cart, Book a site survey first, WhatsApp. */
   actions: ReactNode;
 }) {
+  const recorder = result.lines.some((l) => l.role === "recorder");
   const t = useTranslations("builder");
   const text = useText();
   const checks = customerChecks(result.checks);
@@ -591,7 +778,16 @@ export function ReviewStep({
           {t("afterTitle")}
         </h3>
         <ol className="flex flex-col gap-2">
-          {(["after1", "after2", "after3", "after4"] as const).map((k, i) => (
+          {(
+            [
+              "after1",
+              "after2",
+              // No recorder (only 4G cameras, issue 1350): no recorder or disk to set up, and
+              // recordings are watched on the phone.
+              recorder ? "after3" : "after3Phone",
+              recorder ? "after4" : "after4Phone",
+            ] as const
+          ).map((k, i) => (
             <li key={k} className="flex gap-3 text-body text-fg-secondary">
               <span
                 aria-hidden

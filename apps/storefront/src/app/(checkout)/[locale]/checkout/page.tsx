@@ -88,6 +88,7 @@ export default async function CheckoutPage({ params }: Props) {
   const [
     t,
     tCart,
+    tBuilder,
     tCommon,
     tCategory,
     tFooter,
@@ -100,6 +101,7 @@ export default async function CheckoutPage({ params }: Props) {
   ] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "cart" }),
+    getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "footer" }),
@@ -187,6 +189,7 @@ export default async function CheckoutPage({ params }: Props) {
             pickup: paymentOptions(payment.by_shipping.pickup),
           }}
           paymentFailed={failed}
+          installationPhone={tBuilder("installationPhone")}
           // After a refused payment what the shopper typed for this cart comes first (it is
           // read before the failed session goes); a guest has nothing else.
           defaults={

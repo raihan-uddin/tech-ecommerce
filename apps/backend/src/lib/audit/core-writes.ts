@@ -229,6 +229,9 @@ export const SELF_AUDITED = [
   "/admin/brands/:id/content", // brand.content.update in its workflow (#164)
   "/admin/redirects",
   "/admin/redirects/:id",
+  "/admin/media", // media.upload in the route, names and sizes only (issue 808)
+  "/admin/media/attach", // media.attach in the route
+  "/admin/media/:id", // media.update and media.delete in the route
   "/admin/seo/indexnow", // seo.indexnow.submit_all in the route (issue 523)
   "/admin/products/:id/attributes",
   "/admin/categories/:id/attributes", // category.attributes.update in its workflow (#969, #1082)
@@ -238,6 +241,7 @@ export const SELF_AUDITED = [
   "/admin/products/:id/check/resolve", // product.check.resolve in its workflow
   "/admin/products/:id/content",
   "/admin/products/:id/details",
+  "/admin/products/:id/documents", // product.documents.update in its workflow (issue 808)
   "/admin/products/:id/discontinued",
   "/admin/products/:id/seo",
   "/admin/categories/:id/content",

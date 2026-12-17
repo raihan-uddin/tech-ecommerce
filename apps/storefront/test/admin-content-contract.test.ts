@@ -183,6 +183,7 @@ describe("product notes saved in admin", () => {
       specPdf: "https://cdn.example.com/bullet-4mp.pdf",
       boughtWithHandles: ["nvr-a", "cable-b", "hdd-c"],
       videoId: "dQw4w9WgXcQ",
+      downloads: [],
     });
   });
 
