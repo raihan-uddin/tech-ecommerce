@@ -49,9 +49,17 @@ export const PicksBody = z.strictObject({
   poe_switch: pick.nullable().optional(),
 });
 
+/** The unit prices the customer was shown, by variant: only adds `price_changed` warnings. */
+export const SeenPricesBody = z
+  .record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), z.number().finite().min(0))
+  .refine((o) => Object.keys(o).length <= 100, "At most 100 seen prices");
+
 export const EvaluateBody = z.strictObject({
   answers: CctvAnswersBody,
   picks: PicksBody.optional(),
+  // The storefront sends it on every re-price (BuilderShell → evaluatePackage): without it here
+  // every change after the first answer was a 400 (17 Dec, v0.12.2).
+  seen_prices: SeenPricesBody.optional(),
 });
 
 /** Either the exact split (`indoor`/`outdoor`) or the old `cameras` + `mount`. */

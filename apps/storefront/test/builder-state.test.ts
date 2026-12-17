@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyFix,
   budgetStatus,
+  chosenAnswers,
   customerChecks,
   decodeState,
   DEFAULT_SPOTS,
@@ -290,5 +291,22 @@ describe("cable length per camera (issue 1340)", () => {
         answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: 100 },
       }).answers.cable_m_per_camera,
     ).toBe(100);
+  });
+});
+
+describe("chosenAnswers (a result priced for older answers never shows the old choice)", () => {
+  it("keeps only what the shopper set among the answers the steps show", () => {
+    expect(
+      chosenAnswers({
+        place: "home",
+        cameras: { indoor: 3, outdoor: 2 },
+        system: "ip",
+        target_days: 15,
+      }),
+    ).toEqual({ system: "ip", target_days: 15 });
+  });
+
+  it("is empty when the shopper set none of them", () => {
+    expect(chosenAnswers({ place: "shop", cameras: { indoor: 1, outdoor: 0 } })).toEqual({});
   });
 });

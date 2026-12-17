@@ -238,6 +238,27 @@ export function decodeState(value: string | null | undefined): BuilderState {
   }
 }
 
+/** The answers the steps tick or show that the shopper set themselves (the rest the engine fills). */
+const CHOSEN = [
+  "system",
+  "recording",
+  "target_days",
+  "analog_cable",
+  "cable_m_per_camera",
+] as const;
+
+/**
+ * The shopper's own choices among those answers, to lay over a result that was priced for older
+ * answers (a new price pending or failed), so a step never ticks the old choice.
+ */
+export function chosenAnswers(
+  answers: CctvAnswers,
+): Partial<Pick<BuildResult["answers"], (typeof CHOSEN)[number]>> {
+  return Object.fromEntries(
+    CHOSEN.filter((k) => answers[k] !== undefined).map((k) => [k, answers[k]]),
+  );
+}
+
 /** The unit prices the customer saw, for `seen_prices` when the package is asked again. */
 export function seenPrices(result: BuildResult | null): Record<string, number> | undefined {
   if (!result?.lines.length) return undefined;
