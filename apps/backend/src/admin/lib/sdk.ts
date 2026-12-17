@@ -54,6 +54,7 @@ const KNOWN_BN: Record<string, string> = {
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
+  "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
 };
 
 /**

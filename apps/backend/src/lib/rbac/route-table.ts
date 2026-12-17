@@ -348,6 +348,9 @@ export const ROUTE_TABLE: Rule[] = [
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },
+  // SEO issues report (issue 529). Running it writes the out-of-stock clock, so it publishes.
+  { methods: ["POST"], path: "/admin/seo/issues/run", need: key("content.publish") },
+  { methods: ["GET"], path: "/admin/seo/issues", need: key("content.view") },
   // Lists the whole catalogue (products and their state): catalogue and content rights.
   {
     methods: ["GET"],

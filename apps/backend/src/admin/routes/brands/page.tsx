@@ -15,7 +15,8 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BrandContentDrawer } from "../../components/brand-content";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { slugify } from "../../lib/catalogue";
@@ -212,6 +213,19 @@ const BrandsPage = () => {
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Brand | "new" | null>(null);
   const [pageText, setPageText] = useState<Brand | null>(null);
+  // SEO issues link here as /brands?text=<id> (issue 529). The list is paged, so the brand
+  // is loaded on its own and the Page text drawer opens. Closing the drawer clears the query.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const textId = searchParams.get("text");
+  const linked = useQuery({
+    queryKey: ["brand-text", textId],
+    queryFn: () => apiGet<{ brand: Brand }>(`/admin/brands/${textId}`),
+    enabled: Boolean(textId) && can("catalogue.view"),
+  });
+  useEffect(() => {
+    const brand = linked.data?.brand;
+    if (brand && textId && brand.id === textId) setPageText(brand);
+  }, [linked.data, textId]);
   const list = useQuery({
     queryKey: ["brands", q, offset],
     queryFn: () =>
@@ -348,11 +362,23 @@ const BrandsPage = () => {
           nextPage={() => setOffset(offset + PAGE)}
         />
       )}
+      {textId && linked.isError && (
+        <div className="px-6 py-4">
+          <Text className="text-ui-fg-error">{t(errorText(linked.error))}</Text>
+        </div>
+      )}
       {pageText && (
         <BrandContentDrawer
           brand={pageText}
           canEdit={canEditText}
-          onClose={() => setPageText(null)}
+          onClose={() => {
+            setPageText(null);
+            if (searchParams.get("text")) {
+              const next = new URLSearchParams(searchParams);
+              next.delete("text");
+              setSearchParams(next, { replace: true });
+            }
+          }}
         />
       )}
       {editing && (
