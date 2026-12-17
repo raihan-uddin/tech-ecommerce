@@ -51,6 +51,37 @@ describe("product lists without a photo", () => {
     );
     expect(html.match(/data-testid="no-photo"/g)).toHaveLength(1);
     expect(html.indexOf('data-testid="no-photo"')).toBeGreaterThan(html.indexOf("/no-photo"));
+    expect(html).not.toContain("compare-toggle");
+  });
+
+  it("each similar row has its own + Compare, outside the product link (issue 192)", () => {
+    const html = renderToStaticMarkup(
+      <SimilarSideList
+        title="More similar products"
+        products={[product("/brand/favicon.svg"), product(null)]}
+        hrefOf={(p) => p}
+        perMetre="/ m"
+        compare={{
+          prefix: "/compare",
+          toggle: (title) => `Compare ${title}`,
+          labels: {
+            text: "+ Compare",
+            full: "Full",
+            added: "Added",
+            view: "View",
+          },
+        }}
+      />,
+    );
+    const buttons = html.match(/data-testid="compare-toggle"/g) ?? [];
+    expect(buttons).toHaveLength(2);
+    expect(html).toContain('aria-label="Compare With photo"');
+    expect(html).toContain('aria-label="Compare No photo"');
+    expect(html).toContain("+ Compare");
+    // The control is a sibling of the product link, not nested inside it.
+    for (const row of html.split("<li").slice(1)) {
+      expect(row.indexOf("compare-toggle")).toBeGreaterThan(row.indexOf("</a>"));
+    }
   });
 
   it("cart, checkout and order thumbnails show it in their own box", () => {

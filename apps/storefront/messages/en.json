@@ -298,7 +298,8 @@
     "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts.",
     "compareAdd": "Add to Compare",
     "compareFor": "Compare {title}",
-    "compareShort": "Compare"
+    "compareShort": "Compare",
+    "comparePlus": "+ Compare"
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
