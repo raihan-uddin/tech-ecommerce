@@ -212,6 +212,11 @@ describe("attribute rules in the merge", () => {
 
   it("a fix may set the connection only to poe, wifi or 4g", () => {
     expect(() => loadAll("1,connection,lte,x")).toThrow();
+    // Power: one or more known inputs joined by "/".
+    expect(loadAll("1,power,solar/battery,maker page").get(1)).toEqual({ power: "solar/battery" });
+    expect(loadAll("1,power,12v,maker page").get(1)).toEqual({ power: "12v" });
+    for (const bad of ["Solar", "solar/", "wind", "solar battery"])
+      expect(() => loadAll(`1,power,${bad},x`)).toThrow();
     expect(loadAll("1,connection,wifi,x").get(1)).toEqual({ connection: "wifi" });
   });
 

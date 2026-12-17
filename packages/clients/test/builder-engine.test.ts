@@ -1477,6 +1477,38 @@ describe("Wi-Fi and 4G cameras (#1350): no PoE port or budget, no cable, a 12 V 
     expect(ids(r, "cable")).toEqual([`var_cat6×${2 * SETTINGS.cable_m.home!}`]);
   });
 
+  it.each([
+    [["solar", "battery"], 0],
+    ["solar/battery", 0],
+    [["battery"], 0],
+    [["usb_5v"], 0],
+    [["12v", "solar"], 2],
+    [[], 2],
+  ] as const)("power %j: %i adapters for two 4G cameras", (power, adapters) => {
+    const cam = part(
+      "solar-4g",
+      "Solar 4G Camera",
+      8000,
+      {
+        signal: "ip",
+        resolution_mp: 3,
+        indoor_outdoor: "outdoor",
+        connection: "4g",
+        power: power as never,
+      },
+      { brand: "Imou" },
+    );
+    const r = evaluate(
+      {
+        answers: home(0, 2, { system: "ip" }),
+        picks: { cameras: [{ variant_id: "var_solar-4g", quantity: 2 }] },
+      },
+      [...CATALOGUE, cam],
+      ctx(),
+    );
+    expect(line(r, "power_adapter").reduce((n, l) => n + l.quantity, 0)).toBe(adapters);
+  });
+
   it("only 4G cameras: no recorder, no disk, nothing on PoE", () => {
     const r = evaluate(
       {

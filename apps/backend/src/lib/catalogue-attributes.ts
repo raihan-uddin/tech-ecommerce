@@ -48,7 +48,15 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
   a("lens", "Lens", "text", bn("Lens", "লেন্স")),
   // Several power inputs on one product (e.g. PoE + 12V): product-owner decision 3 Dec 2026.
   a("power", "Power", "enum_multi", {
-    options: [opt("12v", "12V DC"), opt("poe", "PoE"), opt("ac", "AC")],
+    options: [
+      opt("12v", "12V DC"),
+      opt("poe", "PoE"),
+      opt("ac", "AC"),
+      // Cameras with their own power (#1350): the builder adds no 12 V adapter for them.
+      opt("solar", "Solar"),
+      opt("battery", "Battery"),
+      opt("usb_5v", "USB 5V"),
+    ],
   }),
   a("indoor_outdoor", "Indoor / outdoor", "enum"),
   // How an IP camera connects (#1350): PoE cable, Wi-Fi or 4G. The builder keeps Wi-Fi and 4G

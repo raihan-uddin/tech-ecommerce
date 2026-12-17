@@ -100,10 +100,16 @@ const wireless = (p: Part) => {
 };
 /** A 4G camera records to its own card or the cloud: no recorder channel, no recorder disk. */
 const cellular = (p: Part) => connectionOf(p) === "4g";
-/** Takes a 12 V adapter: `power` lists 12 V, or the data does not say. */
+/**
+ * Takes a 12 V adapter: `power` lists `12v`, or the data says nothing. Solar, battery, USB 5 V,
+ * AC or PoE alone: no adapter. The store holds a list; a catalogue build a "solar/battery" text.
+ */
 const takes12v = (p: Part) => {
-  const power = p.attributes.power;
-  return !Array.isArray(power) || power.length === 0 || power.includes("12v");
+  const raw = p.attributes.power;
+  const power = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[/,+]/) : [])
+    .map((v) => String(v).trim().toLowerCase())
+    .filter(Boolean);
+  return power.length === 0 || power.includes("12v");
 };
 
 /** A camera: a signal and a resolution, no channels. */

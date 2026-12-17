@@ -209,6 +209,11 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
   indoor_outdoor: /^(?:indoor|outdoor|both)$/,
   /** Builder attribute (#1350): how an IP camera connects: PoE cable, Wi-Fi or 4G. */
   connection: /^(?:poe|wifi|4g)$/,
+  /**
+   * Power inputs (#1350), one or more joined by "/": the builder adds a 12 V adapter only when
+   * `12v` is among them (or the data says nothing), e.g. `solar/battery` gets none.
+   */
+  power: /^(?:12v|poe|ac|solar|battery|usb_5v)(?:\/(?:12v|poe|ac|solar|battery|usb_5v))*$/,
 };
 /** Yes/no attributes a reviewed fix may set (`true` / `false`). */
 export const BOOLEAN_FIX_ATTRS: readonly string[] = ["hdd_surveillance"];
