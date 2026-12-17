@@ -1,4 +1,12 @@
-import { auditQuery, diffRows, NO_FILTERS, show } from "../audit";
+import {
+  activityLogUrl,
+  auditExportUrl,
+  auditQuery,
+  diffRows,
+  filtersFromSearch,
+  NO_FILTERS,
+  show,
+} from "../audit";
 
 describe("auditQuery", () => {
   it("sends only the filters that are set", () => {
@@ -61,5 +69,36 @@ describe("diffRows", () => {
   it("shows lists as JSON and blanks as a dash", () => {
     expect(show("tags", ["a"])).toBe('["a"]');
     expect(show("note", "")).toBe("—");
+  });
+});
+
+describe("auditExportUrl & activityLogUrl (#732)", () => {
+  it("builds /admin/audit/export with the exact active filters", () => {
+    expect(auditExportUrl(NO_FILTERS)).toBe("/admin/audit/export");
+    const url = auditExportUrl({
+      action: "price.",
+      entity_type: " product_variant ",
+      entity_id: "variant_1",
+      source: "medusa",
+      from: "2026-12-03",
+      to: "2026-12-10",
+    });
+    const params = new URLSearchParams(url.split("?")[1]);
+    expect(url.startsWith("/admin/audit/export?")).toBe(true);
+    expect(params.get("action")).toBe("price.");
+    expect(params.get("entity_type")).toBe("product_variant");
+    expect(params.get("entity_id")).toBe("variant_1");
+    expect(params.get("source")).toBe("medusa");
+    expect(params.get("from")).toBe("2026-12-03T00:00:00.000+06:00");
+    expect(params.get("to")).toBe("2026-12-10T23:59:59.999+06:00");
+  });
+
+  it("links to the Activity log with entity_id and entry and parses them back", () => {
+    const href = activityLogUrl({ entity_id: "order_1", entry: "aud_9" });
+    expect(href).toBe("/app/settings/activity-log?entity_id=order_1&entry=aud_9");
+    expect(filtersFromSearch("?entity_id=order_1&entry=aud_9&source=bad")).toEqual({
+      filters: { ...NO_FILTERS, entity_id: "order_1", source: "" },
+      entry: "aud_9",
+    });
   });
 });

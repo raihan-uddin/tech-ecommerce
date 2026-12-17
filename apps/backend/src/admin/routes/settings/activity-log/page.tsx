@@ -6,8 +6,11 @@ import { Fragment, useState } from "react";
 import { NoAccess, PageHeader } from "../../../components/notices";
 import {
   ACTION_GROUPS,
+  AUDIT_EXPORT_CAP,
+  auditExportUrl,
   auditQuery,
   diffRows,
+  filtersFromSearch,
   NO_FILTERS,
   type AuditFilters,
 } from "../../../lib/audit";
@@ -162,9 +165,10 @@ function Detail({ entry }: { entry: Entry }) {
 const ActivityLogPage = () => {
   const { lang, t } = useLang();
   const { can, isLoading } = usePermissions();
-  const [filters, setFilters] = useState<AuditFilters>(NO_FILTERS);
+  const initial = filtersFromSearch(typeof window !== "undefined" ? window.location.search : "");
+  const [filters, setFilters] = useState<AuditFilters>(initial.filters);
   const [offset, setOffset] = useState(0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initial.entry);
   const q = useQuery({
     queryKey: ["audit", filters, offset],
     queryFn: () =>
@@ -187,16 +191,26 @@ const ActivityLogPage = () => {
           bn: "স্টাফদের সব পরিবর্তন: দাম, স্টক, অর্ডার, রোল ও সেটিংস। এন্ট্রি বদলানো বা মোছা যায় না।",
         }}
         actions={
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => {
-              setFilters(NO_FILTERS);
-              setOffset(0);
-            }}
-          >
-            {t({ en: "Clear filters", bn: "ফিল্টার মুছুন" })}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {can("audit.export") && (
+              <Button size="small" variant="secondary" asChild>
+                <a href={auditExportUrl(filters)} download="activity-log.csv" lang={lang}>
+                  {t({ en: "Export CSV", bn: "CSV ডাউনলোড করুন" })}
+                </a>
+              </Button>
+            )}
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => {
+                setFilters(NO_FILTERS);
+                setOffset(0);
+                setOpen(null);
+              }}
+            >
+              {t({ en: "Clear filters", bn: "ফিল্টার মুছুন" })}
+            </Button>
+          </div>
         }
       />
       <Filters
@@ -206,6 +220,21 @@ const ActivityLogPage = () => {
           setOffset(0);
         }}
       />
+      {can("audit.export") && (
+        <div className="px-6 py-2">
+          <Text size="xsmall" className="text-ui-fg-subtle" lang={lang}>
+            {count > AUDIT_EXPORT_CAP
+              ? t({
+                  en: "CSV export includes the newest 50,000 matching rows. Narrow the date range to export all.",
+                  bn: "CSV এক্সপোর্টে মিলে যাওয়া সর্বশেষ 50,000টি সারি থাকে। সব পেতে তারিখের সীমা ছোট করুন।",
+                })
+              : t({
+                  en: "Export CSV downloads the currently filtered view (max 50,000 rows).",
+                  bn: "CSV ডাউনলোড বর্তমান ফিল্টার অনুযায়ী ফাইল নামাবে (সর্বোচ্চ 50,000 সারি)।",
+                })}
+          </Text>
+        </div>
+      )}
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
