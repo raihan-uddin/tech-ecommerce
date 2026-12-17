@@ -964,6 +964,75 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("existing enum attributes get the options they lack (power: solar, battery, usb_5v); a re-run adds nothing", async () => {
+        const container = getContainer();
+        const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        await importCatalogue(container, { categories, products: [] });
+        // As on the live Arvex store: power was created before solar / battery / USB 5 V existed,
+        // and staff relabelled one option (kept).
+        const [power] = await attrs.listAttributes({ key: "power" });
+        const old = [
+          { value: "12v", label: { en: "12V DC (staff)", bn: "" } },
+          { value: "poe", label: { en: "PoE", bn: "" } },
+          { value: "ac", label: { en: "AC", bn: "" } },
+        ];
+        await attrs.updateAttributes([
+          { id: power!.id, options: old as unknown as Record<string, unknown> },
+        ]);
+        const solar = [product(21, { attributes: { resolution_mp: 3, power: "solar/battery" } })];
+
+        const dry = await importCatalogue(
+          container,
+          { categories, products: solar },
+          { dryRun: true },
+        );
+        expect(dry.attributeOptions).toEqual(["power: +solar, +battery, +usb_5v"]);
+        expect(dry.counts.attribute_options).toBe(3);
+        const values = async () =>
+          (
+            (await attrs.listAttributes({ key: "power" }))[0]!.options as unknown as {
+              value: string;
+            }[]
+          ).map((o) => o.value);
+        expect(await values()).toEqual(["12v", "poe", "ac"]);
+
+        const run = await importCatalogue(container, { categories, products: solar });
+        expect(run.attributeOptions).toEqual(["power: +solar, +battery, +usb_5v"]);
+        expect(await values()).toEqual(["12v", "poe", "ac", "solar", "battery", "usb_5v"]);
+        // Existing options are never removed, reordered or relabelled.
+        expect((await attrs.listAttributes({ key: "power" }))[0]!.options).toEqual(
+          expect.arrayContaining([old[0]]),
+        );
+        // The solar / battery camera was loaded with that value, not refused.
+        expect(run.counts.create).toBe(1);
+        const [{ id: productId }] = await container
+          .resolve(Modules.PRODUCT)
+          .listProducts({ external_id: "21" }, { select: ["id"] });
+        const stored = await attrs.listProductAttributeValues(
+          { product_id: productId, attribute_id: power!.id },
+          { select: ["value_list"] },
+        );
+        expect(stored.map((v) => v.value_list)).toEqual([["solar", "battery"]]);
+        const entries = await audit.listAuditEntries({ action: "attribute.update" });
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          entity_type: "attribute",
+          entity_id: power!.id,
+          before: { attribute: "power", options: ["12v", "poe", "ac"] },
+          after: {
+            attribute: "power",
+            options: ["12v", "poe", "ac", "solar", "battery", "usb_5v"],
+          },
+        });
+
+        // Idempotent: nothing to add, no write, no new audit entry.
+        const again = await importCatalogue(container, { categories, products: solar });
+        expect(again.counts.attribute_options).toBe(0);
+        expect(again.attributeOptions).toEqual([]);
+        expect(await audit.listAuditEntries({ action: "attribute.update" })).toHaveLength(1);
+      });
+
       it("fails clearly when the store seed has not run", async () => {
         const container = getContainer();
         const [store] = await container.resolve(Modules.STORE).listStores({});
