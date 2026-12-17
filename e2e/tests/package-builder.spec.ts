@@ -647,6 +647,30 @@ test.describe("on", () => {
     expect(taka(await total.innerText())).toBe(await engineTotal(request, { answers, picks }));
   });
 
+  test("PDF quote: the screen total is the PDF total, in the page's language (#597, #595)", async ({
+    page,
+    request,
+  }) => {
+    const answers = { place: "office", cameras: { indoor: 6, outdoor: 4 } };
+    for (const prefix of ["", "/bn"]) {
+      await page.goto(`${prefix}/package-builder/cctv?p=${p({ answers, picks: {}, step: 7 })}`);
+      const side = page.locator("aside");
+      await expect(side.getByTestId("package-summary")).toHaveAttribute("data-status", "ok");
+      const link = side.getByRole("link", {
+        name: prefix ? "PDF কোটেশন ডাউনলোড করুন" : "Download PDF quote",
+      });
+      const href = await link.getAttribute("href");
+      expect(href).toMatch(/^\/api\/builder\/quote\?locale=(en|bn)&p=/);
+      const res = await request.get(href!);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["content-type"]).toBe("application/pdf");
+      expect(res.headers()["content-disposition"]).toMatch(/^attachment/);
+      const pdf = (await res.body()).toString();
+      const screen = taka(await side.getByTestId("package-total").innerText());
+      expect(pdf).toContain(`total=${screen} locale=${prefix ? "bn" : "en"}`);
+    }
+  });
+
   test("360 px package sheet: focus stays inside while open, Esc closes and returns focus", async ({
     page,
   }) => {

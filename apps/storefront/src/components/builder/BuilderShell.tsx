@@ -12,7 +12,7 @@ import {
   IconRefresh,
   IconShare,
 } from "@technova/ui/icons";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { evaluatePackage } from "../../lib/actions/builder.ts";
 import {
@@ -95,6 +95,7 @@ export function BuilderShell({
   /** The shop's WhatsApp link (https://wa.me/…), when it has one. */
   whatsapp: string | null;
 }) {
+  const locale = useLocale();
   const t = useTranslations("builder");
   const toast = useOptionalToast();
   const [state, setState] = useState(initialState);
@@ -237,6 +238,20 @@ export function BuilderShell({
           }}
           disabled={busy || result.status !== "ok"}
         />
+        {result.status === "ok" && !busy ? (
+          // The PDF quotation (issue 597): priced again by the server from this state.
+          <a
+            id={`${id}-pdf`}
+            href={`/api/builder/quote?locale=${locale}&p=${encodeState(state)}`}
+            download
+            className={cx(
+              "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
+              focus,
+            )}
+          >
+            {t("quotePdf")}
+          </a>
+        ) : null}
         {result.status === "blocked" ? (
           <p className="text-caption text-status-danger-text">{t("blockedText")}</p>
         ) : null}
