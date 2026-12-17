@@ -8,6 +8,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { replaceSettingValue } from "../../lib/shop-setting-value";
 import { CURRENCY } from "../../lib/seed-store";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
@@ -24,7 +25,8 @@ const saveSettingStep = createStep(
     const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
     const [row] = await settings.listShopSettings({ key });
     if (row) {
-      await settings.updateShopSettings({ id: row.id, value, updated_by: actor.user_id });
+      // Replace, not update: the module's update deep-merges, so a removed key would stay.
+      await replaceSettingValue(container, row.id, value, actor.user_id);
     } else {
       await settings.createShopSettings({ key, value, updated_by: actor.user_id });
     }
@@ -36,8 +38,14 @@ const saveSettingStep = createStep(
     const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
     const [row] = await settings.listShopSettings({ key: undo.key });
     if (!row) return;
-    if (undo.previous) await settings.updateShopSettings({ id: row.id, ...undo.previous });
-    else await settings.deleteShopSettings(row.id);
+    if (undo.previous) {
+      await replaceSettingValue(
+        container,
+        row.id,
+        undo.previous.value,
+        (undo.previous.updated_by as string | null | undefined) ?? null,
+      );
+    } else await settings.deleteShopSettings(row.id);
   },
 );
 
