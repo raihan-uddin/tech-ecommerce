@@ -86,6 +86,26 @@ medusaIntegrationTestRunner({
         ]);
       });
 
+      it("evaluate with seen_prices (what the storefront sends on every change): a changed price is flagged", async () => {
+        const answers = { place: "home", cameras: { indoor: 2, outdoor: 0 }, target_days: 5 };
+        const first = await api.post(
+          "/store/builder/cctv/evaluate",
+          { answers },
+          { headers: store, ...ok },
+        );
+        expect(first.status).toBe(200);
+        const camera = first.data.lines.find((l: { role: string }) => l.role === "camera");
+        const res = await api.post(
+          "/store/builder/cctv/evaluate",
+          { answers, seen_prices: { [camera.variant_id]: camera.unit_price + 100 } },
+          { headers: store, ...ok },
+        );
+        expect(res.status).toBe(200);
+        expect(res.data.checks).toEqual(
+          expect.arrayContaining([expect.objectContaining({ id: "price_changed" })]),
+        );
+      });
+
       it("options: the out-of-stock camera is listed but disabled", async () => {
         const answers = encodeURIComponent(
           JSON.stringify({ place: "home", cameras: { indoor: 2, outdoor: 0 } }),

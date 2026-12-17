@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { evaluatePackage } from "../../lib/actions/builder.ts";
 import {
   applyFix,
+  chosenAnswers,
   DEFAULT_STATE,
   decodeState,
   encodeState,
@@ -102,6 +103,9 @@ export function BuilderShell({
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
   const priced = useRef(encodeState({ ...initialState, step: 1 }));
+  // The answers `result` was priced for: until a new price comes back (or when it fails), the
+  // steps show the shopper's own answers, not the old result's.
+  const [pricedFor, setPricedFor] = useState(priced.current);
   const shown = useRef(initialResult);
   shown.current = result;
 
@@ -133,6 +137,7 @@ export function BuilderShell({
       setBusy(false);
       if ("result" in got) {
         setResult(got.result);
+        setPricedFor(key);
         setFailed(false);
       } else setFailed(true);
     }, DEBOUNCE_MS);
@@ -169,7 +174,14 @@ export function BuilderShell({
         answers: { ...s.answers, cameras: { ...s.answers.cameras, [where]: value } },
       };
     });
-  const stepProps = { state, result, setAnswers, setPick };
+  // The engine's answers win once they are for these answers (it can change the system from the
+  // camera picks); while a new price is pending or failed, the shopper's own choices show.
+  const fresh = !failed && pricedFor === encodeState({ ...state, step: 1 });
+  const shownResult =
+    result && !fresh
+      ? { ...result, answers: { ...result.answers, ...chosenAnswers(answers) } }
+      : result;
+  const stepProps = { state, result: shownResult, setAnswers, setPick };
   const context = t("contextLine", {
     place: t(`place_${answers.place}`),
     count: cameras,
@@ -423,7 +435,7 @@ export function BuilderShell({
               <div className="flex flex-col gap-2">
                 {(["analog", "ip", "hybrid"] as const satisfies readonly SystemType[]).map(
                   (sys) => {
-                    const chosen = (result?.answers.system ?? answers.system) === sys;
+                    const chosen = (shownResult?.answers.system ?? answers.system) === sys;
                     return (
                       <button
                         key={sys}
