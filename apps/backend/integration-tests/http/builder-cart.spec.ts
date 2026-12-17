@@ -1,0 +1,296 @@
+import { Modules } from "@medusajs/framework/utils";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedStore } from "../../src/lib/seed-store";
+import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
+import { loadAllClients } from "../helpers/clients";
+
+jest.setTimeout(180 * 1000);
+
+// A builder package in the cart (#594, #203): added priced by the server as one group, removed
+// as a whole, its lines never changed alone. The builder is switched on for this backend only
+// (the client loader returns the real client with the flag set), as in builder-routes.spec.ts.
+jest.mock("../../src/lib/client", () => {
+  const actual = jest.requireActual("../../src/lib/client");
+  const [first] = jest.requireActual("../helpers/clients").loadAllClients();
+  return {
+    ...actual,
+    loadClient: async (id?: string) => {
+      const c = await actual.loadClient(id || first.id);
+      return { ...c, features: { ...c.features, packageBuilder: true, installation: true } };
+    },
+  };
+});
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+
+type Line = {
+  id: string;
+  variant_id: string | null;
+  quantity: number;
+  unit_price: number;
+  is_custom_price?: boolean;
+  metadata?: { package?: { id: string; role: string; install?: string } } | null;
+};
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("builder package in the cart (#594)", () => {
+      let headers: Record<string, string>;
+      let regionId: string;
+      let variant: Record<string, string>;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        headers = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
+        variant = await seedBuilderCatalogue(container, seeded.salesChannelId);
+      });
+
+      const newCart = async (items: { variant_id: string; quantity: number }[] = []) =>
+        (await api.post("/store/carts", { region_id: regionId, items }, { headers, ...ok })).data
+          .cart.id as string;
+      const lines = async (cartId: string) =>
+        (await api.get(`/store/carts/${cartId}`, { headers, ...ok })).data.cart.items as Line[];
+      const addQuick = (cartId: string, extra: Record<string, unknown> = {}) =>
+        api.post(
+          `/store/carts/${cartId}/packages`,
+          {
+            source: {
+              kind: "quick",
+              request: { place: "home", indoor: 2, outdoor: 0 },
+            },
+            ...extra,
+          },
+          { headers, ...ok },
+        );
+      const pkg = (l: Line) => l.metadata?.package as Record<string, unknown> | undefined;
+
+      it("adds the parts as one group at Medusa's prices, with no installation line", async () => {
+        const cartId = await newCart();
+        const res = await addQuick(cartId);
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
+        const id = res.data.package_id as string;
+        const items = await lines(cartId);
+        expect(items.every((l) => l.metadata?.package?.id === id)).toBe(true);
+        const byRole = Object.fromEntries(items.map((l) => [l.metadata!.package!.role, l]));
+        expect(byRole.camera).toMatchObject({
+          variant_id: variant.cam,
+          quantity: 2,
+          unit_price: 1450,
+        });
+        expect(byRole.recorder).toMatchObject({ variant_id: variant.xvr, unit_price: 3300 });
+        expect(byRole.disk).toMatchObject({ variant_id: variant.disk });
+        expect(byRole.balun).toMatchObject({ variant_id: variant.balun, quantity: 4 });
+        // Parts are priced by Medusa (so only Promotions can discount them). The installation is
+        // never a line, even with a band price: the cart total is the parts' live prices only
+        // (owner, 16 Dec, #1328); the metadata says how it is priced.
+        for (const l of items) expect(l.is_custom_price).toBeFalsy();
+        expect(byRole.installation).toBeUndefined();
+        expect(items.every((l) => l.variant_id)).toBe(true);
+        expect(items[0]!.metadata!.package).toMatchObject({ install: "band" });
+        // The name and the edit link are made by the server, never sent by the shopper.
+        expect(pkg(items[0]!)!.label).toEqual({
+          en: "CCTV package · Home / flat · 2 cameras",
+          bn: "সিসিটিভি প্যাকেজ · বাসা / ফ্ল্যাট · 2টি ক্যামেরা",
+        });
+        const state = JSON.parse(Buffer.from(String(pkg(items[0]!)!.edit), "base64url").toString());
+        expect(state).toMatchObject({
+          step: 7,
+          replace: id,
+          picks: { recorder: { variant_id: variant.xvr, quantity: 1 } },
+        });
+      });
+
+      it("a package line is never merged with the same product bought on its own", async () => {
+        const cartId = await newCart([{ variant_id: variant.cam!, quantity: 1 }]);
+        await addQuick(cartId);
+        const cams = (await lines(cartId)).filter((l) => l.variant_id === variant.cam);
+        expect(cams.map((l) => [l.quantity, !!l.metadata?.package])).toEqual(
+          expect.arrayContaining([
+            [1, false],
+            [2, true],
+          ]),
+        );
+      });
+
+      it("removing the package removes all its lines and nothing else", async () => {
+        const cartId = await newCart([{ variant_id: variant.cam!, quantity: 1 }]);
+        const id = (await addQuick(cartId)).data.package_id;
+        const del = await api.delete(`/store/carts/${cartId}/packages/${id}`, { headers, ...ok });
+        expect(del.status).toBe(200);
+        const left = await lines(cartId);
+        expect(left).toHaveLength(1);
+        expect(left[0]).toMatchObject({ variant_id: variant.cam, quantity: 1 });
+        expect(left[0]!.metadata?.package).toBeUndefined();
+        const again = await api.delete(`/store/carts/${cartId}/packages/${id}`, { headers, ...ok });
+        expect(again.status).toBe(404);
+      });
+
+      it("a package's line cannot be changed or removed on its own", async () => {
+        const cartId = await newCart();
+        await addQuick(cartId);
+        const items = await lines(cartId);
+        const recorder = items.find((l) => l.metadata?.package?.role === "recorder")!;
+        const camera = items.find((l) => l.metadata?.package?.role === "camera")!;
+        const del = await api.delete(`/store/carts/${cartId}/line-items/${recorder.id}`, {
+          headers,
+          ...ok,
+        });
+        expect(del.status).toBe(400);
+        const more = await api.post(
+          `/store/carts/${cartId}/line-items/${camera.id}`,
+          { quantity: 3 },
+          { headers, ...ok },
+        );
+        expect(more.status).toBe(400);
+        expect(await lines(cartId)).toHaveLength(items.length);
+      });
+
+      it("a shopper cannot make an ordinary line look like a package's", async () => {
+        const cartId = await newCart();
+        const res = await api.post(
+          `/store/carts/${cartId}/line-items`,
+          {
+            variant_id: variant.cam,
+            quantity: 1,
+            metadata: { package: { id: "pkg_0123456789abcdef", role: "camera" }, gift: "x" },
+          },
+          { headers, ...ok },
+        );
+        expect(res.status).toBe(200);
+        const [line] = await lines(cartId);
+        expect(line!.metadata?.package).toBeUndefined();
+      });
+
+      it("Edit in builder then Add replaces the package instead of adding a second", async () => {
+        const cartId = await newCart([{ variant_id: variant.cam!, quantity: 1 }]);
+        const first = (await addQuick(cartId)).data.package_id as string;
+        const res = await addQuick(cartId, { replace: first });
+        expect(res.status).toBe(200);
+        const second = res.data.package_id as string;
+        const ids = new Set((await lines(cartId)).map((l) => pkg(l)?.id ?? "plain"));
+        expect([...ids].sort()).toEqual(["plain", second].sort());
+        // A package of another cart (or none) is not touched; the add still works.
+        const other = await addQuick(cartId, { replace: "pkg_0000000000000000" });
+        expect(other.status).toBe(200);
+        expect(await addQuick(cartId, { replace: "not-a-package" })).toMatchObject({ status: 400 });
+      });
+
+      it("no route lets a shopper tag a line as a package's", async () => {
+        const forged = { package: { id: "pkg_0123456789abcdef", role: "camera" }, gift: "x" };
+        // On cart create.
+        const created = await api.post(
+          "/store/carts",
+          {
+            region_id: regionId,
+            items: [{ variant_id: variant.cam, quantity: 1, metadata: forged }],
+          },
+          { headers, ...ok },
+        );
+        expect(created.status).toBe(200);
+        const [made] = await lines(created.data.cart.id);
+        expect(made!.metadata?.package).toBeUndefined();
+        // On updating an ordinary line.
+        const cartId = await newCart([{ variant_id: variant.cam!, quantity: 1 }]);
+        const [plain] = await lines(cartId);
+        const upd = await api.post(
+          `/store/carts/${cartId}/line-items/${plain!.id}`,
+          { quantity: 2, metadata: forged },
+          { headers, ...ok },
+        );
+        expect(upd.status).toBe(200);
+        const [after] = await lines(cartId);
+        expect(after!.metadata?.package).toBeUndefined();
+        // And so it can still be changed and removed on its own.
+        const del = await api.delete(`/store/carts/${cartId}/line-items/${plain!.id}`, {
+          headers,
+          ...ok,
+        });
+        expect(del.status).toBe(200);
+      });
+
+      it("with the builder switched off, a cart can still drop its package (but not add one)", async () => {
+        const cartId = await newCart();
+        const id = (await addQuick(cartId)).data.package_id as string;
+        await setPackageBuilderSwitch(getContainer(), false);
+        expect((await addQuick(cartId)).status).toBe(404);
+        const del = await api.delete(`/store/carts/${cartId}/packages/${id}`, { headers, ...ok });
+        expect(del.status).toBe(200);
+        expect(await lines(cartId)).toHaveLength(0);
+      });
+
+      it("a package discount comes from a Medusa promotion, on the parts' own prices", async () => {
+        await getContainer()
+          .resolve(Modules.PROMOTION)
+          .createPromotions({
+            code: "PKG10",
+            type: "standard",
+            status: "active",
+            is_automatic: false,
+            application_method: {
+              type: "percentage",
+              target_type: "order",
+              allocation: "across",
+              value: 10,
+              currency_code: "bdt",
+            },
+          });
+        const cartId = await newCart();
+        await addQuick(cartId);
+        const before = await lines(cartId);
+        const items = before.reduce((s, l) => s + l.unit_price * l.quantity, 0);
+        const res = await api.post(
+          `/store/carts/${cartId}/coupon`,
+          { code: "PKG10" },
+          { headers, ...ok },
+        );
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 200)}`).toMatch(/^200 /);
+        const { cart } = (
+          await api.get(`/store/carts/${cartId}?fields=+item_discount_total`, { headers, ...ok })
+        ).data;
+        expect(cart.item_discount_total).toBe(Math.round(items * 0.1));
+        // The parts keep their prices; the promotion is the only discount.
+        expect((cart.items as Line[]).map((l) => l.unit_price).sort()).toEqual(
+          before.map((l) => l.unit_price).sort(),
+        );
+      });
+
+      it("a package that is not complete is refused with its checks, and nothing is added", async () => {
+        const cartId = await newCart();
+        const res = await api.post(
+          `/store/carts/${cartId}/packages`,
+          {
+            source: {
+              kind: "evaluate",
+              request: { answers: { place: "home", cameras: { indoor: 9, outdoor: 0 } } },
+            },
+          },
+          { headers, ...ok },
+        );
+        expect(res.status).toBe(409);
+        expect(res.data).toMatchObject({ code: "package_not_ready", status: "incomplete" });
+        expect(res.data.checks.length).toBeGreaterThan(0);
+        expect(await lines(cartId)).toHaveLength(0);
+      });
+
+      it("a bad body is a 400", async () => {
+        const cartId = await newCart();
+        const res = await api.post(
+          `/store/carts/${cartId}/packages`,
+          {
+            source: { kind: "quick", request: { place: "home", indoor: 2 } },
+            label: { en: "x", bn: "x" },
+            price: 1,
+          },
+          { headers, ...ok },
+        );
+        expect(res.status).toBe(400);
+      });
+    });
+  },
+});
