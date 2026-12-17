@@ -397,6 +397,55 @@ function options(step: string, answers: Answers, picks: Picks) {
   return [];
 }
 
+/**
+ * A package for POST /store/carts/:id/packages (issue 594), priced like the evaluate route.
+ * The storefront always sends `kind: "evaluate"`; anything else is not this mock's.
+ */
+export function packageForCart(source: unknown) {
+  const s = (source ?? {}) as { kind?: string; request?: { answers?: Answers; picks?: Picks } };
+  if (s.kind !== "evaluate" || !s.request?.answers) return null;
+  const answers = s.request.answers;
+  const result = build(answers, s.request.picks ?? {}) as unknown as {
+    status: string;
+    lines: { role: string; variant_id: string; quantity: number }[];
+    installation: { mode: string; amount: number | null };
+    checks: unknown[];
+  };
+  // Like the backend: the group's name and its "Edit in builder" state are made here.
+  const n = Number(answers.cameras?.indoor ?? 0) + Number(answers.cameras?.outdoor ?? 0);
+  const place = PLACE_NAMES[answers.place ?? "other"] ?? PLACE_NAMES.other!;
+  const label = {
+    en: `CCTV package · ${place.en} · ${n} ${n === 1 ? "camera" : "cameras"}`,
+    bn: `সিসিটিভি প্যাকেজ · ${place.bn} · ${n}টি ক্যামেরা`,
+  };
+  const picks = (role: string) => result.lines.find((l) => l.role === role);
+  const pick = (l?: { variant_id: string; quantity: number }) =>
+    l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
+  const edit = (id: string) =>
+    Buffer.from(
+      JSON.stringify({
+        answers,
+        picks: {
+          cameras: result.lines.filter((l) => l.role === "camera").map(pick),
+          recorder: pick(picks("recorder")),
+          disk: pick(picks("disk")),
+        },
+        step: 7,
+        replace: id,
+      }),
+    ).toString("base64url");
+  return { ...result, label, edit };
+}
+
+const PLACE_NAMES: Record<string, { en: string; bn: string }> = {
+  home: { en: "Home / flat", bn: "বাসা / ফ্ল্যাট" },
+  shop: { en: "Shop", bn: "দোকান" },
+  office: { en: "Office", bn: "অফিস" },
+  factory: { en: "Factory / building", bn: "কারখানা / ভবন" },
+  warehouse: { en: "Warehouse", bn: "গুদাম" },
+  other: { en: "Other", bn: "অন্যান্য" },
+};
+
 /** The builder routes; true when it answered. `on`: the published theme's switch. */
 export function handleBuilder(
   req: IncomingMessage,

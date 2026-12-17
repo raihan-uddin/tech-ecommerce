@@ -15,6 +15,7 @@ import {
 } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
+import { CartPackageGroup } from "../../../components/cart/CartPackageGroup.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { CouponField } from "../../../components/cart/CouponField.tsx";
@@ -22,6 +23,7 @@ import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.ts
 import { getCart } from "../../../lib/cart.ts";
 import { cartParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
+import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-package.ts";
 import { isFreeDelivery, lineStockIssue, toCartView } from "../../../lib/cart-view.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../lib/catalog/products.ts";
@@ -114,12 +116,16 @@ export default async function CartPage({ params, searchParams }: Props) {
   // Lines that can no longer be ordered as they are (sold out or fewer left, e.g. after a failed
   // checkout): each says why, and Checkout waits until the shopper fixes them (issue 800).
   // The same answer carries each product's categories, for the cross-sell row.
-  const productIds = [...new Set(cart.items.map((i) => i.productId))];
+  const productIds = [...new Set(cart.items.map((i) => i.productId).filter(Boolean))];
   const stock = await getStockStates(productIds);
   const issues = new Map(
     cart.items.map((i) => [i.id, lineStockIssue(i.quantity, stock.get(i.productId))]),
   );
   const blocked = cart.items.some((i) => issues.get(i.id));
+  // Builder packages (issue 594, P-09) are one card each; the other lines stay in the table.
+  const entries = groupCartLines(cart.items);
+  const packages = entries.filter((e): e is PackageGroup => e.kind === "package");
+  const plain = cart.items.filter((i) => !i.pkg);
   // T-06 table columns at 1440: 270 / 130 / 130 / 120 / 40 with 16 px gaps inside 796 px card.
   const tableGrid =
     "md:grid-cols-[1fr_--spacing(24)_--spacing(28)_--spacing(22)_--spacing(8)] xl:grid-cols-[minmax(--spacing(67.5),1fr)_--spacing(32.5)_--spacing(32.5)_--spacing(30)_--spacing(10)]";
@@ -173,112 +179,117 @@ export default async function CartPage({ params, searchParams }: Props) {
             {againSkipped ? (
               <Alert variant="warning">{t("againSkipped", { count: againSkipped })}</Alert>
             ) : null}
-            <div className="md:overflow-hidden md:rounded-card md:border md:border-line-default md:bg-surface-card">
-              <div
-                aria-hidden
-                className={`hidden h-10 items-center gap-4 border-b border-line-default bg-surface-page px-5 text-caption font-semibold text-fg-secondary md:grid ${tableGrid}`}
-              >
-                <span>{t("product")}</span>
-                <span>{t("unitPrice")}</span>
-                <span>{t("quantity")}</span>
-                <span>{t("total")}</span>
-                <span />
-              </div>
-              <ul className="flex flex-col gap-3.5 md:block md:divide-y md:divide-line-default">
-                {cart.items.map((i) => {
-                  const issue = issues.get(i.id);
-                  return (
-                    <li
-                      key={i.id}
-                      data-testid="cart-line"
-                      className={`grid grid-cols-[--spacing(18)_1fr_auto] items-start gap-x-3 gap-y-0.5 rounded-card border border-line-default bg-surface-card p-3 md:items-center md:gap-4 md:rounded-none md:border-0 md:bg-transparent md:px-5 md:py-4 ${tableGrid}`}
-                    >
-                      <div className="max-md:contents md:flex md:items-center md:gap-3">
-                        <CartThumb
-                          src={i.thumbnail}
-                          size={80}
-                          className="max-md:row-span-2 max-md:size-18 max-md:self-center"
-                        />
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:col-span-2 md:gap-1">
-                          {i.handle ? (
-                            <a
-                              href={href(`/${i.handle}`, locale)}
-                              className="tap-target text-caption font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring md:text-body"
-                            >
-                              <span className="line-clamp-2 md:line-clamp-4">{i.title}</span>
-                            </a>
-                          ) : (
-                            <span className="line-clamp-2 text-caption font-semibold text-fg-primary md:line-clamp-4 md:text-body">
-                              {i.title}
+            {packages.map((g) => (
+              <CartPackageGroup key={g.id} group={g} issues={issues} locale={locale} />
+            ))}
+            {plain.length ? (
+              <div className="md:overflow-hidden md:rounded-card md:border md:border-line-default md:bg-surface-card">
+                <div
+                  aria-hidden
+                  className={`hidden h-10 items-center gap-4 border-b border-line-default bg-surface-page px-5 text-caption font-semibold text-fg-secondary md:grid ${tableGrid}`}
+                >
+                  <span>{t("product")}</span>
+                  <span>{t("unitPrice")}</span>
+                  <span>{t("quantity")}</span>
+                  <span>{t("total")}</span>
+                  <span />
+                </div>
+                <ul className="flex flex-col gap-3.5 md:block md:divide-y md:divide-line-default">
+                  {plain.map((i) => {
+                    const issue = issues.get(i.id);
+                    return (
+                      <li
+                        key={i.id}
+                        data-testid="cart-line"
+                        className={`grid grid-cols-[--spacing(18)_1fr_auto] items-start gap-x-3 gap-y-0.5 rounded-card border border-line-default bg-surface-card p-3 md:items-center md:gap-4 md:rounded-none md:border-0 md:bg-transparent md:px-5 md:py-4 ${tableGrid}`}
+                      >
+                        <div className="max-md:contents md:flex md:items-center md:gap-3">
+                          <CartThumb
+                            src={i.thumbnail}
+                            size={80}
+                            className="max-md:row-span-2 max-md:size-18 max-md:self-center"
+                          />
+                          <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:col-span-2 md:gap-1">
+                            {i.handle ? (
+                              <a
+                                href={href(`/${i.handle}`, locale)}
+                                className="tap-target text-caption font-semibold text-fg-primary hover:text-brand-primary-text focus-visible:outline-2 focus-visible:outline-focus-ring md:text-body"
+                              >
+                                <span className="line-clamp-2 md:line-clamp-4">{i.title}</span>
+                              </a>
+                            ) : (
+                              <span className="line-clamp-2 text-caption font-semibold text-fg-primary md:line-clamp-4 md:text-body">
+                                {i.title}
+                              </span>
+                            )}
+                            {i.variantTitle ? (
+                              <span className="text-caption text-fg-muted">{i.variantTitle}</span>
+                            ) : null}
+                            <div className="hidden pt-0.5 md:flex">
+                              <CartLineRemove
+                                lineId={i.id}
+                                gaLine={i}
+                                variant="link"
+                                label={t("remove")}
+                                error={t("error")}
+                              />
+                            </div>
+                            {issue ? (
+                              <span
+                                data-testid="line-stock"
+                                className="text-caption font-semibold text-status-danger-text"
+                              >
+                                {issue.kind === "out"
+                                  ? t("lineOut")
+                                  : t("lineShort", { count: issue.left })}
+                              </span>
+                            ) : null}
+                            <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
+                              {formatPrice(i.unitPrice)}
                             </span>
-                          )}
-                          {i.variantTitle ? (
-                            <span className="text-caption text-fg-muted">{i.variantTitle}</span>
-                          ) : null}
-                          <div className="hidden pt-0.5 md:flex">
-                            <CartLineRemove
-                              lineId={i.id}
-                              gaLine={i}
-                              variant="link"
-                              label={t("remove")}
-                              error={t("error")}
-                            />
                           </div>
-                          {issue ? (
-                            <span
-                              data-testid="line-stock"
-                              className="text-caption font-semibold text-status-danger-text"
-                            >
-                              {issue.kind === "out"
-                                ? t("lineOut")
-                                : t("lineShort", { count: issue.left })}
-                            </span>
-                          ) : null}
-                          <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
-                            {formatPrice(i.unitPrice)}
-                          </span>
                         </div>
-                      </div>
-                      <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
-                        {formatPrice(i.unitPrice)}
-                      </span>
-                      <div className="flex items-center max-md:col-start-2 max-md:row-start-2">
-                        <CartLineControls
-                          lineId={i.id}
-                          gaLine={i}
-                          quantity={i.quantity}
-                          min={i.minQuantity}
-                          step={i.quantityStep}
-                          size="compact"
-                          showRemove={false}
-                          labels={{
-                            quantity: t("quantityOf", { title: i.title }),
-                            decrease: t("decrease"),
-                            increase: t("increase"),
-                            remove: t("removeItem", { title: i.title }),
-                            error: t("error"),
-                            stock: t("stock"),
-                            ...(i.perMetre ? { unit: t("metreUnit") } : {}),
-                          }}
-                        />
-                      </div>
-                      <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
-                        {formatPrice(i.total)}
-                      </span>
-                      <div className="flex items-center justify-end max-md:col-start-3 max-md:row-start-2 max-md:self-center md:justify-start">
-                        <CartLineRemove
-                          lineId={i.id}
-                          gaLine={i}
-                          variant="icon"
-                          label={t("removeItem", { title: i.title })}
-                          error={t("error")}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+                        <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
+                          {formatPrice(i.unitPrice)}
+                        </span>
+                        <div className="flex items-center max-md:col-start-2 max-md:row-start-2">
+                          <CartLineControls
+                            lineId={i.id}
+                            gaLine={i}
+                            quantity={i.quantity}
+                            min={i.minQuantity}
+                            step={i.quantityStep}
+                            size="compact"
+                            showRemove={false}
+                            labels={{
+                              quantity: t("quantityOf", { title: i.title }),
+                              decrease: t("decrease"),
+                              increase: t("increase"),
+                              remove: t("removeItem", { title: i.title }),
+                              error: t("error"),
+                              stock: t("stock"),
+                              ...(i.perMetre ? { unit: t("metreUnit") } : {}),
+                            }}
+                          />
+                        </div>
+                        <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
+                          {formatPrice(i.total)}
+                        </span>
+                        <div className="flex items-center justify-end max-md:col-start-3 max-md:row-start-2 max-md:self-center md:justify-start">
+                          <CartLineRemove
+                            lineId={i.id}
+                            gaLine={i}
+                            variant="icon"
+                            label={t("removeItem", { title: i.title })}
+                            error={t("error")}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <ButtonLink
                 href={href("/", locale)}
