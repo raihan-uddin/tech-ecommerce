@@ -84,8 +84,9 @@ import { lowestPrices } from "../../lib/search.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
+import { builderPaths } from "../../lib/builder/page.ts";
 import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
-import { readyPackagesPriced } from "../../lib/builder/server.ts";
+import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/server.ts";
 import { siteTheme } from "../../lib/theme.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -128,6 +129,42 @@ async function newestCandidates() {
     if (indexable >= FEATURED || offset + PAGE >= count) break;
   }
   return all;
+}
+
+/** Hero C's compact Quick quote (package builder on): texts from the builder messages. */
+async function heroQuoteWidget(locale: Locale) {
+  const [{ HeroQuoteWidget }, t, start] = await Promise.all([
+    import("../../components/builder/HeroQuoteWidget.tsx"),
+    getTranslations({ locale, namespace: "builder" }),
+    // The starting kit (home, four cameras) from the shared 60 s read: no viewer's IP, one build a
+    // minute at most however many visit.
+    sharedQuickPackage("home", { indoor: 2, outdoor: 2 }).catch(() => null),
+  ]);
+  return (
+    <HeroQuoteWidget
+      builderHref={href(builderPaths.cctv, locale)}
+      initialTotal={start && start.status !== "incomplete" ? start.totals.total : null}
+      labels={{
+        eyebrow: t("heroEyebrow"),
+        title: t("heroTitle"),
+        where: t("q1"),
+        places: {
+          home: t("heroPlace_home"),
+          shop: t("heroPlace_shop"),
+          office: t("heroPlace_office"),
+          factory: t("heroPlace_factory"),
+        },
+        how: t("heroHow"),
+        decrease: t("heroFewer"),
+        increase: t("heroMore"),
+        kitOne: t.raw("heroKitOne") as string,
+        kitMany: t.raw("heroKitMany") as string,
+        from: t("heroFrom"),
+        unavailable: t("unavailable"),
+        cta: t("heroCta"),
+      }}
+    />
+  );
 }
 
 export async function generateMetadata({ params }: PageProps<"/[locale]">): Promise<Metadata> {
@@ -615,7 +652,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     );
   } else if (theme.hero === "c") {
     const { HeroC } = await import("../../components/home/HeroC.tsx");
-    hero = <HeroC slides={slides} banners={banners} labels={heroLabels} />;
+    // The Quick quote beside the story, while the package builder is on.
+    const widget = builderOn ? await heroQuoteWidget(locale) : undefined;
+    hero = <HeroC slides={slides} banners={banners} labels={heroLabels} widget={widget} />;
   } else {
     const { Hero } = await import("../../components/home/Hero.tsx");
     hero = <Hero slides={slides} banners={banners} labels={heroLabels} />;

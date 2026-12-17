@@ -3,7 +3,13 @@
 import { Button, QuantityStepper } from "@technova/ui";
 import { IconTrash, IconX } from "@technova/ui/icons";
 import { startTransition, useActionState, useEffect, useRef } from "react";
-import { clearCart, removeLine, updateLine, type LineState } from "../../lib/actions/cart.ts";
+import {
+  clearCart,
+  removeLine,
+  removePackage,
+  updateLine,
+  type LineState,
+} from "../../lib/actions/cart.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
 import type { CartLineView, CartView } from "../../lib/cart-view.ts";
 import { lineChangeEvent } from "../../lib/analytics.ts";
@@ -227,6 +233,49 @@ export function ClearCartButton({ label, error }: { label: string; error: string
       </Button>
       <p role="status" className="text-caption text-status-danger-text empty:hidden">
         {cleared.status === "error" ? error : null}
+      </p>
+    </form>
+  );
+}
+
+/** "Remove package" on a builder package's group (P-09, issue 594): every part goes at once. */
+export function RemovePackageButton({
+  packageId,
+  label,
+  accessibleLabel,
+  error,
+  onCart,
+}: {
+  packageId: string;
+  label: string;
+  /** Names the package ("Remove the whole package: CCTV package · Home · 4 cameras"). */
+  accessibleLabel: string;
+  error: string;
+  onCart?: (cart: CartView) => void;
+}) {
+  const [removed, remove, removing] = useActionState<LineState, FormData>(removePackage, {
+    status: "idle",
+  });
+  useCartPending(removing);
+  useEffect(() => {
+    if (removed.cart) {
+      publishCart(removed.cart);
+      onCart?.(removed.cart);
+    }
+  }, [removed, onCart]);
+  return (
+    <form action={remove} className="flex flex-col items-end gap-1">
+      <input type="hidden" name="package_id" value={packageId} />
+      <button
+        type="submit"
+        aria-label={accessibleLabel}
+        disabled={removing}
+        className="tap-target inline-flex min-h-10 items-center text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-40"
+      >
+        {label}
+      </button>
+      <p role="status" className="text-caption text-status-danger-text empty:hidden">
+        {removed.status === "error" ? error : null}
       </p>
     </form>
   );
