@@ -1,5 +1,6 @@
 import {
   AUDIT_CSV_HEADER,
+  atSnapshot,
   AuditFilterSchema,
   auditCsvHeaderLine,
   buildAuditFilters,
@@ -88,5 +89,25 @@ describe("audit CSV export helpers (#732)", () => {
     expect(buildAuditFilters(AuditFilterSchema.parse({ action: "100%." })).action).toEqual({
       $like: "100\\%.%",
     });
+  });
+
+  it("a snapshot bounds the rows to those that existed then, keeping an earlier upper date", () => {
+    const at = new Date("2026-12-17T10:00:00.000Z");
+    expect(atSnapshot({ source: "medusa" }, at)).toEqual({
+      source: "medusa",
+      created_at: { $lte: at },
+    });
+    const early = new Date("2026-12-01T00:00:00.000Z");
+    const from = new Date("2026-11-01T00:00:00.000Z");
+    expect(atSnapshot({ created_at: { $gte: from, $lte: early } }, at)).toEqual({
+      created_at: { $gte: from, $lte: early },
+    });
+    // A later upper date is cut back to the snapshot.
+    const late = new Date("2027-01-01T00:00:00.000Z");
+    expect(atSnapshot({ created_at: { $lte: late } }, at)).toEqual({ created_at: { $lte: at } });
+    // The filter object is not changed.
+    const filters = { source: "medusa" };
+    atSnapshot(filters, at);
+    expect(filters).toEqual({ source: "medusa" });
   });
 });

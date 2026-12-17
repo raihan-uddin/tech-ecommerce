@@ -1,9 +1,11 @@
+import { once } from "node:events";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
 import {
   AUDIT_EXPORT_BATCH_SIZE,
   AUDIT_EXPORT_MAX_ROWS,
+  atSnapshot,
   AuditFilterSchema,
   auditCsvHeaderLine,
   buildAuditFilters,
@@ -28,15 +30,17 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return;
   }
   const q = parsed.data;
-  const baseFilters = buildAuditFilters(q);
+  // The log keeps growing while we page through it: only rows that exist now are exported.
+  const snapshot = new Date();
+  const baseFilters = atSnapshot(buildAuditFilters(q), snapshot);
   const audit = req.scope.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
 
   const [, totalMatching] = await audit.listAndCountAuditEntries(baseFilters, { take: 1 });
   const capped = totalMatching > AUDIT_EXPORT_MAX_ROWS;
   const toExport = Math.min(totalMatching, AUDIT_EXPORT_MAX_ROWS);
 
-  // Record the export before streaming (fail-closed) and exclude this entry from the CSV itself.
-  const exportEntry = await recordAudit(req.scope, {
+  // Record the export before streaming (fail-closed).
+  await recordAudit(req.scope, {
     actor: auditActor(req),
     action: "audit.export",
     entity_type: "audit_log",
@@ -48,7 +52,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     },
   });
 
-  const exportFilters = { ...baseFilters, id: { $ne: exportEntry.id } };
+  // The export's own entry is newer than the snapshot, so it is not in the file.
+  const exportFilters = baseFilters;
   const includeCost = can(staffAccess(req), "cost.view");
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -69,7 +74,11 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       })) as unknown as ExportableAuditEntry[];
       if (batch.length === 0) break;
       for (const entry of batch) {
-        res.write(formatAuditCsvRow(entry, { includeCost }));
+        // Backpressure: wait for the socket to drain (or the client to leave).
+        if (!res.write(formatAuditCsvRow(entry, { includeCost }))) {
+          await Promise.race([once(res, "drain"), once(res, "close")]);
+          if (res.destroyed || res.writableEnded) return;
+        }
       }
     }
   } catch (err) {

@@ -634,6 +634,30 @@ medusaIntegrationTestRunner({
         expect(String(formulaCsv.data)).toContain("'+1234");
       });
 
+      it("an export's row count is exact, and a later export holds the earlier export's entry (#732)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const get = async () => {
+          const res = await api.get("/admin/audit/export?action=audit.", {
+            headers: owner.headers,
+            responseType: "arraybuffer",
+          });
+          const csv = Buffer.from(res.data as ArrayBuffer)
+            .subarray(3)
+            .toString("utf8");
+          return csv.trim().split("\r\n").length - 1; // rows without the header
+        };
+        expect(await get()).toBe(0); // its own entry is not in the file
+        expect(await get()).toBe(1); // the first export's entry is
+        const entries = await audit.listAuditEntries(
+          { action: "audit.export" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries.map((e) => (e.after as { exported_rows: number }).exported_rows)).toEqual([
+          0, 1,
+        ]);
+      });
+
       it("History widget query (#732): entity_id_prefix returns item and level stock entries", async () => {
         const container = getContainer();
         const accounts = await staffUser(container, "accounts");

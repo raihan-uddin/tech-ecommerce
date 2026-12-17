@@ -51,6 +51,18 @@ export function buildAuditFilters(q: AuditFilterInput): Record<string, unknown> 
   return filters;
 }
 
+/**
+ * Bounds a filter to the rows that existed at `at`, so an export that pages through a log that
+ * keeps growing neither repeats nor drops rows, and its row count is exact. Rows written later
+ * (including the export's own entry) fall outside; an upper date the filter already has wins
+ * when it is earlier.
+ */
+export function atSnapshot(filters: Record<string, unknown>, at: Date): Record<string, unknown> {
+  const range = (filters.created_at ?? {}) as { $gte?: Date; $lte?: Date };
+  const upper = range.$lte && range.$lte < at ? range.$lte : at;
+  return { ...filters, created_at: { ...range, $lte: upper } };
+}
+
 /** Compact summary of the active query filters for the `audit.export` audit entry. */
 export function summarizeExportFilters(q: AuditFilterInput): Record<string, string> {
   const out: Record<string, string> = {};
