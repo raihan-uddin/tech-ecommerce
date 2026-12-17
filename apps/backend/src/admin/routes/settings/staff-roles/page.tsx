@@ -125,6 +125,44 @@ function RoleSelect(props: { roles: RoleInfo[]; value: string; onChange: (v: str
   );
 }
 
+/** Showroom / warehouse picker for the roles that are scoped to one (#752). */
+function LocationSelect(props: {
+  locations: LocationOption[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const { t } = useLang();
+  return (
+    <div className="flex flex-col gap-y-1">
+      <Label>{t({ en: "Location (showroom / warehouse)", bn: "অবস্থান (শোরুম / গুদাম)" })}</Label>
+      {props.locations.length > 0 ? (
+        <Select value={props.value} onValueChange={props.onChange}>
+          <Select.Trigger>
+            <Select.Value
+              placeholder={t({
+                en: "Pick a showroom or warehouse",
+                bn: "শোরুম বা গুদাম বেছে নিন",
+              })}
+            />
+          </Select.Trigger>
+          <Select.Content>
+            {props.locations.map((loc) => (
+              <Select.Item key={loc.id} value={loc.id}>
+                {loc.name}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select>
+      ) : (
+        <Help
+          en="Add a showroom or warehouse under Settings → Locations before giving this role."
+          bn="এই রোল দেওয়ার আগে সেটিংস → লোকেশন থেকে একটি শোরুম বা গুদাম যোগ করুন।"
+        />
+      )}
+    </div>
+  );
+}
+
 function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: LocationOption[] }) {
   const { t } = useLang();
   const qc = useQueryClient();
@@ -174,35 +212,7 @@ function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: Loca
             <RoleSelect roles={roles} value={roleKey} onChange={onRoleChange} />
           </div>
           {requiresLocation && (
-            <div className="flex flex-col gap-y-1">
-              <Label>
-                {t({ en: "Location (showroom / warehouse)", bn: "অবস্থান (শোরুম / গুদাম)" })}
-              </Label>
-              {locations.length > 0 ? (
-                <Select value={locationId} onValueChange={setLocationId}>
-                  <Select.Trigger>
-                    <Select.Value
-                      placeholder={t({
-                        en: "Pick a showroom or warehouse",
-                        bn: "শোরুম বা গুদাম বেছে নিন",
-                      })}
-                    />
-                  </Select.Trigger>
-                  <Select.Content>
-                    {locations.map((loc) => (
-                      <Select.Item key={loc.id} value={loc.id}>
-                        {loc.name}
-                      </Select.Item>
-                    ))}
-                  </Select.Content>
-                </Select>
-              ) : (
-                <Help
-                  en="Add a showroom or warehouse under Settings → Locations before inviting this role."
-                  bn="এই রোলে আমন্ত্রণ জানানোর আগে সেটিংস → লোকেশন থেকে একটি শোরুম বা গুদাম যোগ করুন।"
-                />
-              )}
-            </div>
+            <LocationSelect locations={locations} value={locationId} onChange={setLocationId} />
           )}
           {role && <RolePreview role={role} />}
         </Drawer.Body>
@@ -226,15 +236,22 @@ function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: Loca
 function ChangeRoleDrawer(props: {
   row: StaffRow;
   roles: RoleInfo[];
+  locations: LocationOption[];
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [roleKey, setRoleKey] = useState(props.row.role ?? "");
+  const [locationId, setLocationId] = useState(props.row.location_id ?? "");
   const role = props.roles.find((r) => r.key === roleKey);
+  const requiresLocation = needsLocation(roleKey);
   const save = useMutation({
-    mutationFn: () => apiPost(`/admin/users/${props.row.id}/role`, { role: roleKey }),
+    mutationFn: () =>
+      apiPost(`/admin/users/${props.row.id}/role`, {
+        role: roleKey,
+        ...(requiresLocation && locationId ? { location_id: locationId } : {}),
+      }),
     onSuccess: () => {
       toast.success(t({ en: "Role changed", bn: "রোল বদলানো হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["staff"] });
@@ -258,13 +275,24 @@ function ChangeRoleDrawer(props: {
             />
           )}
           <RoleSelect roles={props.roles} value={roleKey} onChange={setRoleKey} />
+          {requiresLocation && (
+            <LocationSelect
+              locations={props.locations}
+              value={locationId}
+              onChange={setLocationId}
+            />
+          )}
           {role && <RolePreview role={role} />}
         </Drawer.Body>
         <Drawer.Footer>
           <Drawer.Close asChild>
             <Button variant="secondary">{t({ en: "Cancel", bn: "বাতিল" })}</Button>
           </Drawer.Close>
-          <Button disabled={!role} isLoading={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            disabled={!role || (requiresLocation && !locationId)}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
             {t({ en: "Save", bn: "সেভ করুন" })}
           </Button>
         </Drawer.Footer>
@@ -421,6 +449,7 @@ function StaffTableRow(props: {
           <ChangeRoleDrawer
             row={row}
             roles={props.assignable}
+            locations={props.locations}
             open={editing}
             onOpenChange={setEditing}
           />

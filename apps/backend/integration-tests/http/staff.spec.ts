@@ -292,6 +292,104 @@ medusaIntegrationTestRunner({
         ).toBe(201);
       });
 
+      it("role change: location kept, checked and within the changer's own location (#752)", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const showroomA = await createLocation("Gulshan Showroom");
+        const showroomB = await createLocation("Motijheel Showroom");
+        const assign = (userId: string, body: object, headers: object) =>
+          api.post(`/admin/users/${userId}/role`, body, { headers, ...ok });
+
+        // The Owner: a location with a scoped role, none for another role, never an unknown one.
+        const person = await staffUser(container);
+        expect(
+          (
+            await assign(
+              person.user.id,
+              { role: "sales_showroom", location_id: showroomA.id },
+              owner.headers,
+            )
+          ).status,
+        ).toBe(200);
+        expect(await rbac.getAccess(person.user.id)).toMatchObject({
+          role: "sales_showroom",
+          location_id: showroomA.id,
+        });
+        expect(
+          (
+            await assign(
+              person.user.id,
+              { role: "writer", location_id: showroomA.id },
+              owner.headers,
+            )
+          ).status,
+        ).toBe(400);
+        expect(
+          (
+            await assign(
+              person.user.id,
+              { role: "sales_showroom", location_id: "sloc_missing" },
+              owner.headers,
+            )
+          ).status,
+        ).toBe(400);
+        // Sales to Warehouse without a location sent keeps the one they have.
+        expect(
+          (await assign(person.user.id, { role: "warehouse_stock" }, owner.headers)).status,
+        ).toBe(200);
+        expect(await rbac.getAccess(person.user.id)).toMatchObject({
+          role: "warehouse_stock",
+          location_id: showroomA.id,
+        });
+        // To another role the location goes.
+        expect((await assign(person.user.id, { role: "writer" }, owner.headers)).status).toBe(200);
+        expect(await rbac.getAccess(person.user.id)).toMatchObject({
+          role: "writer",
+          location_id: null,
+        });
+
+        // A Manager limited to showroom A: only A, always with a location, nobody from B.
+        await rbac.setUserRole(manager.user.id, "manager", showroomA.id);
+        const newbie = await staffUser(container);
+        expect(
+          (await assign(newbie.user.id, { role: "sales_showroom" }, manager.headers)).status,
+        ).toBe(400);
+        expect(
+          (
+            await assign(
+              newbie.user.id,
+              { role: "sales_showroom", location_id: showroomB.id },
+              manager.headers,
+            )
+          ).status,
+        ).toBe(403);
+        expect(
+          (
+            await assign(
+              newbie.user.id,
+              { role: "sales_showroom", location_id: showroomA.id },
+              manager.headers,
+            )
+          ).status,
+        ).toBe(200);
+        const other = await staffUser(container);
+        await rbac.setUserRole(other.user.id, "sales_showroom", showroomB.id);
+        expect(
+          (
+            await assign(
+              other.user.id,
+              { role: "warehouse_stock", location_id: showroomA.id },
+              manager.headers,
+            )
+          ).status,
+        ).toBe(403);
+        expect(await rbac.getAccess(other.user.id)).toMatchObject({
+          role: "sales_showroom",
+          location_id: showroomB.id,
+        });
+      });
+
       it("an expired invite cannot be accepted (#752)", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");

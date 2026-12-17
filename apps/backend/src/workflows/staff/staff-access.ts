@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -8,6 +8,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { locationScopeProblem } from "../../lib/rbac/location-scope";
 import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
 import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
@@ -46,6 +47,18 @@ const assignRoleStep = createStep(
   "assign-staff-role",
   async ({ user_id, role, location_id = null }: AssignInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id); // 404 for an unknown user
+    // Again here, because an invite is accepted days after it was sent: a location must still
+    // exist and fit the role (the routes check who may give it). An invite sent before locations
+    // existed has none, and is accepted as it was.
+    if (location_id) {
+      const scope = await locationScopeProblem(
+        container,
+        { role: null, permissions: ["staff.manage"], disabled: false },
+        role,
+        location_id,
+      );
+      if (scope) throw new MedusaError(MedusaError.Types.INVALID_DATA, scope.message);
+    }
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
     const { previous, previousLocation, wasDisabled } = await withOwnerLock(container, async () => {
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);

@@ -1,13 +1,9 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../lib/rbac/guard";
-import {
-  LIMITED_INVITE_ROLES,
-  LOCATION_SCOPED_ROLES,
-  OWNER_ROLE,
-} from "../../../../lib/rbac/matrix";
+import { locationScopeProblem } from "../../../../lib/rbac/location-scope";
+import { LIMITED_INVITE_ROLES, OWNER_ROLE } from "../../../../lib/rbac/matrix";
 import { STAFF_RBAC_MODULE } from "../../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../../modules/staff-rbac/service";
 import { createStaffInviteWorkflow } from "../../../../workflows/staff/staff-invite";
@@ -53,26 +49,8 @@ export async function POST(
     .listRoles({ key: role }, { take: 1 });
   if (!known) return refuse(res, 400, `Unknown role: ${role}`);
 
-  const scoped = LOCATION_SCOPED_ROLES.includes(role);
-  if (scoped && !location_id) {
-    return refuse(res, 400, "A location is required for this role.");
-  }
-  if (!scoped && location_id) {
-    return refuse(
-      res,
-      400,
-      "Location scope only applies to Sales / Showroom and Warehouse / Stock roles.",
-    );
-  }
-  if (location_id) {
-    if (!can(access, "staff.manage") && access.location_id && access.location_id !== location_id) {
-      return refuse(res, 403, "You can only invite staff to your own location.");
-    }
-    const [loc] = await req.scope
-      .resolve(Modules.STOCK_LOCATION)
-      .listStockLocations({ id: [location_id] }, { take: 1 });
-    if (!loc) return refuse(res, 400, "Unknown location.");
-  }
+  const problem = await locationScopeProblem(req.scope, access, role, location_id);
+  if (problem) return refuse(res, problem.status, problem.message);
 
   const { result } = await createStaffInviteWorkflow(req.scope).run({
     input: { email, role, location_id: location_id ?? null, actor: auditActor(req) },
