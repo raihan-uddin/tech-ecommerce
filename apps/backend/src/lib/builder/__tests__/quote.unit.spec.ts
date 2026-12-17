@@ -128,6 +128,16 @@ describe("amount in words", () => {
 });
 
 describe("quote data", () => {
+  it("cable and conduit rows are lengths in metres (issue 1379)", () => {
+    const r = result();
+    r.lines.push(line("cable", 6, 100, 14) as never, line("conduit", 7, 20, 30) as never);
+    const q = quoteData(r, body("en"), business, SHOP);
+    const by = (t: string) => q.rows.find((row) => row.title === t)!;
+    expect(by("Part 6 (cable)")).toMatchObject({ quantity: 100, metres: true });
+    expect(by("Part 7 (conduit)")).toMatchObject({ quantity: 20, metres: true });
+    expect(by("Part 1 (camera)").metres).toBeUndefined();
+  });
+
   it("the total is the engine's total: what the builder shows on screen", () => {
     const r = result();
     const q = quoteData(r, body("en"), business, SHOP);

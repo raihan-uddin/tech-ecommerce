@@ -1,4 +1,5 @@
 import type { HttpTypes } from "@medusajs/types";
+import { byMetre } from "./builder/state.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { packageMeta, type CartPackageMeta } from "./builder/cart-package.ts";
 import { saleRule, type SaleUnitRecord } from "./catalog/sale-unit.ts";
@@ -25,6 +26,14 @@ export interface CartLineView {
   quantityStep?: number;
   /** Part of a builder package (issue 594): changed or removed only with the whole package. */
   pkg?: CartPackageMeta;
+}
+
+/**
+ * How many items a line counts as: a length (cable sold by the metre, or a package's cable or
+ * conduit) is one item, not one per metre (issue 1379: 100 m of cable made "Your cart (108)").
+ */
+export function lineUnits(l: Pick<CartLineView, "quantity" | "perMetre" | "pkg">): number {
+  return l.perMetre || (l.pkg && byMetre(l.pkg.role)) ? 1 : l.quantity;
 }
 
 /** A cart or order line as the backend sends it (issue 840). */
@@ -138,7 +147,7 @@ export function toCartView(cart: HttpTypes.StoreCart): CartView {
   const coupon = cart.promotions?.find((p) => p.code && !p.is_automatic)?.code;
   return {
     id: cart.id,
-    count: items.reduce((n, i) => n + i.quantity, 0),
+    count: items.reduce((n, i) => n + lineUnits(i), 0),
     subtotal,
     // In Medusa's default cart fields, but not in the SDK's `StoreCart` type.
     discount: (cart as { item_discount_total?: number | null }).item_discount_total ?? 0,
