@@ -35,7 +35,6 @@ import {
   RecorderStep,
   ReviewStep,
   StorageStep,
-  WishesField,
 } from "./BuilderSteps.tsx";
 import { type InstallCall } from "./InstallationCall.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
@@ -408,7 +407,12 @@ export function BuilderShell({
                   </div>
                 ))}
               </div>
-              <WishesField state={state} setAnswers={setAnswers} />
+              <PrioritiesField state={state} setAnswers={setAnswers} />
+              {!answers.has_recorder ? (
+                <p data-testid="spare-channels-note" className="text-caption text-fg-secondary">
+                  {t("spareChannelsNote")}
+                </p>
+              ) : null}
               <CameraChoice state={state} result={result} setPick={setPick} />
             </fieldset>
           ) : step === "system" ? (
@@ -449,7 +453,6 @@ export function BuilderShell({
                   },
                 )}
               </div>
-              <PrioritiesField state={state} setAnswers={setAnswers} />
             </fieldset>
           ) : step === "review" ? (
             <div className={card}>

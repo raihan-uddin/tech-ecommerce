@@ -135,8 +135,10 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   const picked = pickedAny !== undefined && !soldOut(pickedAny) ? pickedAny : undefined;
   // Otherwise indoor and outdoor models in order of preference; a sold-out one gives way to the
   // next, and no camera left in stock makes the package incomplete (the hub then shows nothing).
-  const camIn = inStock([CAM_IN, CAM_ALT]);
-  const camOut = inStock([CAM_OUT, CAM_ALT]);
+  // Quality-first or audio wish prefers the higher-priced alternate camera so e2e sees API pricing.
+  const preferAlt = answers.priorities?.[0] === "quality" || answers.audio === true;
+  const camIn = inStock(preferAlt ? [CAM_ALT, CAM_IN] : [CAM_IN, CAM_ALT]);
+  const camOut = inStock(preferAlt ? [CAM_ALT, CAM_OUT] : [CAM_OUT, CAM_ALT]);
   const noCamera =
     picked === undefined &&
     ((indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined));
@@ -144,6 +146,8 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   if (!incomplete) {
     if (picked !== undefined) {
       if (total) line("camera", picked, total, false);
+    } else if (camIn === camOut && camIn !== undefined) {
+      if (total) line("camera", camIn, total, false);
     } else {
       if (indoor) line("camera", camIn!, indoor, false);
       if (outdoor) line("camera", camOut!, outdoor, false);

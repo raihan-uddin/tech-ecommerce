@@ -7,6 +7,7 @@ import {
   type LineRole,
   type Picks,
   type Place,
+  type Priority,
 } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCheck, IconMinus, IconPlus } from "@technova/ui/icons";
@@ -20,7 +21,6 @@ import {
   MAX_CONDUIT_M,
   PLACES,
   PLACE_RANGE,
-  PRIORITIES,
   RECORDER_CHANNELS,
   togglePriority,
   STEPS,
@@ -83,14 +83,57 @@ export function CameraChoice({
   );
 }
 
-/** Camera wishes (Cameras step): met from the cameras' own data, or a check says it could not. */
-export function WishesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
+const STEP2_CHIPS: readonly (
+  { kind: "priority"; id: Priority } | { kind: "wish"; id: "colour_at_night" | "audio" }
+)[] = [
+  { kind: "priority", id: "budget" },
+  { kind: "priority", id: "quality" },
+  { kind: "wish", id: "colour_at_night" },
+  { kind: "wish", id: "audio" },
+  { kind: "priority", id: "brand_match" },
+];
+
+/**
+ * "What matters most?" (Step 2, P-02 / PM-01): one chip row combining priorities (ordered by tap,
+ * first = most important) and camera wishes (colour at night, audio).
+ */
+export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
   const t = useTranslations("builder");
+  const list = state.answers.priorities ?? [];
   return (
-    <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-1 text-body font-semibold text-fg-primary">{t("wishes")}</legend>
+    <fieldset className="flex min-w-0 flex-col gap-2" data-testid="priorities">
+      <legend className="mb-1 text-body font-semibold text-fg-primary">{t("mattersMost")}</legend>
+      <p className="text-caption text-fg-secondary">{t("mattersMostText")}</p>
       <div className="flex flex-wrap gap-2">
-        {(["colour_at_night", "audio"] as const).map((k) => {
+        {STEP2_CHIPS.map((item) => {
+          if (item.kind === "priority") {
+            const p = item.id;
+            const at = list.indexOf(p);
+            return (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={at >= 0}
+                onClick={() => {
+                  const next = togglePriority(list, p);
+                  setAnswers({ priorities: next.length ? next : undefined });
+                }}
+                className={chip(at >= 0)}
+              >
+                {at >= 0 ? (
+                  <span
+                    aria-hidden
+                    className="flex size-5 items-center justify-center rounded-full bg-surface-card text-caption text-brand-primary-text"
+                  >
+                    {at + 1}
+                  </span>
+                ) : null}
+                {t(`priority_${p}`)}
+                {at >= 0 ? <span className="sr-only"> ({t("rank", { n: at + 1 })})</span> : null}
+              </button>
+            );
+          }
+          const k = item.id;
           const on = state.answers[k] === true;
           return (
             <button
@@ -102,46 +145,6 @@ export function WishesField({ state, setAnswers }: Pick<StepProps, "state" | "se
             >
               {on ? <IconCheck size={16} /> : null}
               {t(`wish_${k}`)}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-/** "What matters most" (P-02): ordered by tap, first = most important; breaks ties only. */
-export function PrioritiesField({ state, setAnswers }: Pick<StepProps, "state" | "setAnswers">) {
-  const t = useTranslations("builder");
-  const list = state.answers.priorities ?? [];
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-2" data-testid="priorities">
-      <legend className="mb-1 text-body font-semibold text-fg-primary">{t("mattersMost")}</legend>
-      <p className="text-caption text-fg-secondary">{t("mattersMostText")}</p>
-      <div className="flex flex-wrap gap-2">
-        {PRIORITIES.map((p) => {
-          const at = list.indexOf(p);
-          return (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={at >= 0}
-              onClick={() => {
-                const next = togglePriority(list, p);
-                setAnswers({ priorities: next.length ? next : undefined });
-              }}
-              className={chip(at >= 0)}
-            >
-              {at >= 0 ? (
-                <span
-                  aria-hidden
-                  className="flex size-5 items-center justify-center rounded-full bg-surface-card text-caption text-brand-primary-text"
-                >
-                  {at + 1}
-                </span>
-              ) : null}
-              {t(`priority_${p}`)}
-              {at >= 0 ? <span className="sr-only"> ({t("rank", { n: at + 1 })})</span> : null}
             </button>
           );
         })}
