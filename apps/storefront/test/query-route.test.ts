@@ -4,6 +4,7 @@ import { pathToRegexp } from "next/dist/compiled/path-to-regexp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   catalogueRoutePath,
+  cmsEdgeCacheRules,
   edgeCacheRules,
   hasPageQuery,
   isCleanQuery,
@@ -197,6 +198,11 @@ describe("edgeCacheRules (next.config.ts headers)", () => {
       "/account/login",
       "/checkout",
       "/api/cart/summary",
+      "/guides",
+      "/bn/guides",
+      "/guides/best-2mp-cameras",
+      "/author/staff",
+      "/bn/author/staff",
       "/sitemaps/pages.xml",
       "/brand/logo-a.svg",
       "/_p/x",
@@ -204,6 +210,24 @@ describe("edgeCacheRules (next.config.ts headers)", () => {
     ]) {
       expect(matches(path), path).toBe(false);
     }
+  });
+
+  it("keeps guide and author pages at the edge for 10 minutes", () => {
+    const cms = cmsEdgeCacheRules(["en", "bn"], "en");
+    const cmsMatches = (path: string) => cms.some((r) => pathToRegexp(r.source).test(path));
+    for (const path of [
+      "/guides",
+      "/bn/guides",
+      "/guides/page/2",
+      "/bn/guides/type/review",
+      "/author/staff",
+      "/bn/author/staff",
+    ]) {
+      expect(cmsMatches(path), path).toBe(true);
+      expect(matches(path), path).toBe(false);
+    }
+    expect(cmsMatches("/cctv-camera")).toBe(false);
+    expect(cms[0]?.headers).toEqual([{ key: "Cache-Control", value: "public, s-maxage=600" }]);
   });
 
   it("never applies to the router's own requests", () => {

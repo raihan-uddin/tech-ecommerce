@@ -276,6 +276,48 @@ test("all brands: A–Z index, real counts, search is noindex, /bn", async ({ pa
 
 // Issue 1279: with JS the list narrows as you type, with no navigation; Enter still submits the
 // noindex `?q=` page.
+// Issue 166: one letter track. The letter in view is marked; a jump lands on the letter tile
+// with nothing (sticky header on desktop, sticky letter bar below lg) covering it.
+test("all brands: letter bar marks the current letter and jumps clear of the sticky bars", async ({
+  page,
+  isMobile,
+}) => {
+  const uncovered = (id: string) =>
+    page.locator(`#${id}`).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 2);
+      return (
+        r.top >= 0 && r.bottom <= window.innerHeight && !!hit && (hit === el || el.contains(hit))
+      );
+    });
+
+  for (const [prefix, navName, dName] of [
+    ["", "Brands by letter", "Brands starting with D"],
+    ["/bn", "অক্ষর অনুযায়ী ব্র্যান্ড", "D দিয়ে শুরু হওয়া ব্র্যান্ড"],
+  ] as const) {
+    await page.goto(`${prefix}/brands`);
+    const nav = page.getByRole("navigation", { name: navName });
+    const d = nav.getByRole("link", { name: dName });
+    await d.click();
+    await expect(page).toHaveURL(/#brand-letter-D$/);
+    await expect(d).toHaveAttribute("aria-current", "location");
+    await expect(nav.locator('[aria-current="location"]')).toHaveCount(1);
+    await expect
+      .poll(() => uncovered("brand-letter-D"), { message: `${prefix} D tile` })
+      .toBe(true);
+    await noOverflow(page);
+  }
+
+  if (isMobile) {
+    // Below lg the bar sticks to the top once the page scrolls past it.
+    await page.goto("/brands");
+    const nav = page.getByRole("navigation", { name: "Brands by letter" });
+    await page.evaluate(() => window.scrollBy(0, 1200));
+    await expect.poll(async () => Math.round((await nav.boundingBox())!.y)).toBeLessThanOrEqual(1);
+    await noOverflow(page);
+  }
+});
+
 test("all brands: typing filters the list in the browser, empty state, live count", async ({
   page,
 }) => {

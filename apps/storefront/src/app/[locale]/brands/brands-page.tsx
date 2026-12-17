@@ -4,6 +4,7 @@ import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { cache } from "react";
+import { BrandLetterNav } from "../../../components/brands/BrandLetterNav.tsx";
 import { BrandSearchInput } from "../../../components/brands/BrandSearchInput.tsx";
 import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
@@ -24,8 +25,8 @@ import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
-// no partner flag. The count on each card is how many products it has. A brand with none is
-// left out, because its page is a 404.
+// no partner flag, so that line would be a claim we cannot support. The count on each card is
+// how many products it has. A brand with none is left out, because its page is a 404.
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -177,35 +178,15 @@ export default async function BrandsPage({ params, searchParams }: Props) {
       ) : null}
 
       {total && letters.length ? (
-        <nav aria-label={t("letterNav")}>
-          <ul className="flex flex-wrap gap-2">
-            {letters.map((letter) => {
-              const on = active.has(letter);
-              const label = letter === "#" ? t("otherLetter") : t("letterGroup", { letter });
-              return (
-                <li key={letter} data-brand-letter={letter}>
-                  {on ? (
-                    <a
-                      href={`#${brandLetterId(letter)}`}
-                      aria-label={label}
-                      className={cx(
-                        "flex size-11 items-center justify-center rounded-full border border-line-default bg-surface-card text-body font-medium text-fg-primary",
-                        focusRing,
-                      )}
-                    >
-                      <span aria-hidden="true">{letter}</span>
-                    </a>
-                  ) : (
-                    <span className="flex size-11 items-center justify-center rounded-full border border-line-default text-body text-fg-muted">
-                      <span className="sr-only">{label}, </span>
-                      {letter}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <BrandLetterNav
+          label={t("letterNav")}
+          letters={letters.map((letter) => ({
+            letter,
+            href: `#${brandLetterId(letter)}`,
+            name: letter === "#" ? t("otherLetter") : t("letterGroup", { letter }),
+            enabled: active.has(letter),
+          }))}
+        />
       ) : null}
 
       {/* Filled in by BrandSearchInput when typing matches nothing (issue 1279). */}
@@ -222,12 +203,12 @@ export default async function BrandsPage({ params, searchParams }: Props) {
                 key={group.letter}
                 aria-labelledby={id}
                 data-brand-group={group.letter}
-                className="scroll-mt-40"
+                className="rounded-card border border-line-default bg-surface-card p-4 md:p-6"
               >
                 <div className="flex flex-col gap-4 md:flex-row md:items-start">
                   <h2
                     id={id}
-                    className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-brand-primary-soft text-h2 text-fg-primary"
+                    className="flex size-14 shrink-0 scroll-mt-24 items-center justify-center rounded-xl bg-brand-primary-soft text-h2 text-fg-primary"
                   >
                     <span className="sr-only">{label}</span>
                     <span aria-hidden="true">{group.letter}</span>

@@ -16,6 +16,8 @@ import { getCachedRedirectRules } from "../../../lib/data/redirects.ts";
 import { readBusinessSettings } from "../../../lib/data/settings.ts";
 import type { RedirectRules } from "../../../lib/redirects.ts";
 import { MedusaUnavailableError } from "../../../lib/data/store.ts";
+import { guideSitemapEntries } from "../../../lib/cms/sitemap-entries.ts";
+import { guideCatalogue } from "../../../lib/data/cms.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { showroomFromSettings } from "../../../lib/showrooms.ts";
 import { builderOn } from "../../../lib/builder/server.ts";
@@ -89,6 +91,7 @@ async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
     ...campaignUrls(campaigns, origin, locales, now),
     ...builderUrls(origin, locales, builder),
     ...comparisonUrls(comparisons, products, origin, locales),
+    ...guideSitemapEntries(await guideCatalogue(), origin, locales),
   ];
 }
 

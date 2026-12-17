@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
+import { HomeGuides } from "../../components/home/HomeGuides.tsx";
 import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
 import { FlashDeals } from "../../components/home/FlashDeals.tsx";
 import {
@@ -760,6 +761,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           day: (d: Weekday) => tDays(d),
         }}
       />
+
+      <HomeGuides locale={locale} />
 
       <AboutFaqSection
         aboutTitle={t("aboutTitle", { store: name })}

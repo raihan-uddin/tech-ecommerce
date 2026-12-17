@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import en from "./messages/en.json" with { type: "json" };
 import { mergeMessages } from "./src/i18n/message-overrides.ts";
-import { edgeCacheRules } from "./src/lib/query-route.ts";
+import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
 import {
   loadContent,
@@ -72,6 +72,7 @@ const nextConfig: NextConfig = {
       },
       // Catalogue documents may be kept at the edge for 60 s (lib/query-route.ts, issue 1274).
       ...edgeCacheRules(site.locales, site.defaultLocale),
+      ...cmsEdgeCacheRules(site.locales, site.defaultLocale),
       { source: "/account/reset-password", headers: noReferrer },
       { source: "/:locale/account/reset-password", headers: noReferrer },
     ];

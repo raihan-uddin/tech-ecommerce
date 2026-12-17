@@ -58,6 +58,7 @@ const T = {
     days: (n: number) => `about ${n} days of recording on motion (estimate)`,
     item: "Item",
     qty: "Qty",
+    metre: "m",
     unit: "Unit ৳",
     amount: "Amount ৳",
     installation: "Installation & setup",
@@ -92,6 +93,7 @@ const T = {
     days: (n: number) => `মোশনে প্রায় ${n} দিনের রেকর্ডিং (আনুমানিক)`,
     item: "পণ্য",
     qty: "পরিমাণ",
+    metre: "মি.",
     unit: "একক ৳",
     amount: "মোট ৳",
     installation: "ইনস্টলেশন ও সেটআপ",
@@ -208,6 +210,8 @@ export type QuoteRow = {
   unit: number | null;
   amount: number | null;
   muted?: boolean;
+  /** Cable or conduit: the quantity is a length in metres (issue 1379). */
+  metres?: boolean;
 };
 
 export type QuoteData = {
@@ -311,6 +315,7 @@ export function quoteData(
     quantity: l.quantity,
     unit: l.unit_price,
     amount: l.total,
+    ...(l.role === "cable" || l.role === "conduit" ? { metres: true } : {}),
   }));
   const totals: QuoteData["totals"] = [[t.partsSubtotal, result.totals.items, false]];
   let call: string | null = null;
@@ -527,7 +532,7 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
       [
         r.muted ? "" : String(n),
         r.title,
-        r.quantity === null ? "" : String(r.quantity),
+        r.quantity === null ? "" : r.metres ? `${r.quantity} ${t.metre}` : String(r.quantity),
         r.unit === null ? "" : plain(r.unit),
         r.amount === null ? "—" : plain(r.amount),
       ],
