@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, pricesUpdated } from "./helpers.ts";
 
 // Price list /price-list/{category} (issue 167; technical-seo-spec §2-§4, §6) on the mock Store
 // API. The spec-facet chips need the mock index as well (E2E_MEILI=1); everything else runs on
@@ -20,7 +20,7 @@ const rows = (page: Page) => page.getByTestId("price-list-table").locator("tbody
 const COPY = {
   "": {
     h1: `CCTV Camera Price List in Bangladesh (${month("en-GB")})`,
-    updated: "Prices updated today",
+    updated: pricesUpdated(0),
     answer:
       "range from ৳2,350 to ৳24,450. A typical price is ৳13,400: the middle price of the 19 products in stock.",
     all: "All 30",
@@ -39,7 +39,7 @@ const COPY = {
   },
   "/bn": {
     h1: `বাংলাদেশে সিসিটিভি ক্যামেরা-এর দামের তালিকা (${month("bn-BD-u-nu-latn")})`,
-    updated: "আজ দাম আপডেট হয়েছে",
+    updated: pricesUpdated(0, "bn"),
     answer:
       "সিসিটিভি ক্যামেরা-এর দাম ৳2,350 থেকে ৳24,450 পর্যন্ত। সাধারণ দাম ৳13,400: স্টকে থাকা 19টি পণ্যের মাঝামাঝি দাম।",
     all: "সব 30",
@@ -264,7 +264,7 @@ test("the shop's own quick answer wins, per language", async ({ page }) => {
   await expect(answer).toContainText("৳");
   await expect(answer).not.toContainText("Sample quick answer");
   // Updated 3 days ago in the mock: the same stamp as the category page.
-  await expect(page.getByTestId("prices-updated-pill")).toHaveText("3 দিন আগে দাম আপডেট হয়েছে");
+  await expect(page.getByTestId("prices-updated-pill")).toHaveText(pricesUpdated(3, "bn"));
 });
 
 test("a per-metre price says so, and an old price date shows no stamp", async ({ page }) => {
