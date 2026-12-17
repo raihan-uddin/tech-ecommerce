@@ -1,6 +1,32 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 17 Dec 2026 (evening, v0.12.2 live on Arvex). Read this first in any new session. **Start with §0-dec17-evening**, then §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 18 Dec 2026 (morning, v0.16.0 live on Arvex). Read this first in any new session. **Start with §0-dec18**, then §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec18. Overnight 17→18 Dec: v0.13.0 → v0.16.0 live, Grok sessions, settings merge bug (18 Dec 2026)
+
+**Live on Arvex: v0.16.0** (tag 21bb9200, deployed 21:45 UTC 17 Dec). Releases tonight, each tested on `main` and checked live:
+- **v0.13.0:** #1382 builder System before Cameras, camera list follows the system (99 analog / 165 IP instead of 289), best 8 + filters; #1378 (#1377) indoor default no longer the 1MP camera (2MP ৳400), recorder-check wording, "1 disk bay", cable in metres.
+- **v0.14.0:** #1383 Quick quote extra places as a [−] n [+] stepper; #1380 "+ Compare" on similar products; #1384 CI by area.
+- **v0.15.0:** #1392 blog/buying guides (Payload; **invisible while the CMS is off**: routes 404, no links, no sitemap); #1381 All Brands one-track A–Z bar; #1394 (#1379) cable/conduit in metres in cart package and PDF quote, a length counts as one item ("Your cart (108)" fixed); #1391 midnight-safe price-pill e2e.
+- **v0.16.0:** #1393 nightly **SEO issues report** (admin SEO page; job 03:45 Dhaka, first run expected 18 Dec night); #1396 feed exclusions report and Dhaka/outside shipping in the Google feed, `/feeds/status`; #1400 **settings save replaces the value** (see below); #1399 backend integration timeout 25→40 min; #1398 GA4 runbook.
+
+**Feed status on live (v0.16.0):** 475 products in the Google feed, **587 left out for no photo**, 33 noindex, 14 per metre. Photos are the biggest feed/SEO gap. Feeds are still **not submitted** (Merchant Center waits for the stock count).
+
+**Settings merge bug (fixed in #1400):** Medusa's generic `updateShopSettings` **deep-merges JSON objects** (probed on Postgres: a removed key, even nested, stays; arrays and scalars are replaced). The settings workflow (save and undo) now uses `replaceSettingValue` (`lib/shop-setting-value.ts`, one UPDATE, row kept). **Any new code that writes a `shop_setting` value must use it**, not `updateShopSettings`. `indexnow.ts` still updates (fixed-shape log, harmless). Test helpers: #1401 (PR open).
+
+**Grok sessions** (5 running, the owner prompts them; the lead reviews and merges). Brief scopes are in §0-dec17-evening; Grok 5 = SEO Center (#529 plan with the lead's conditions on the issue). State at handoff:
+- Grok 1 (category/search): #1381 merged (lead wrote its e2e).
+- Grok 2 (product page): #1380 merged (lead fixed its stale e2e).
+- Grok 3 (staff access): all six plans got the lead's decision on 18 Dec (#290 opt 1 first; #288 opt 2 = cookie stays 10 h; #289 opt 1; #287 **opt 2 = custom roles cannot hold staff.manage, cost.edit, customers.export, audit.export, refunds.create**; #293 opt 1; #291 design only). No PRs yet.
+- Grok 4 (blog): its 5 stacked PRs were replaced by the lead's #1392 (merged). Continue from `main`.
+- Grok 5 (SEO): #1393, #1396, #1398 merged. **#1395** (SEO Center screen) needs a `main` update + conflict fix. **#1397** (metrics) **changes requested**: drop OAuth for a read-only service account, no `business.manage` scope, Business Profile as "awaiting access", 403 tests per write, Run-now cooldown.
+
+**Worktrees:** Grok 5 worked in the main checkout (`tech-ecommerce`) on 17 Dec and switched its branch; the lead now works in `~/PycharmProjects/te-lead`. Every agent needs its own worktree.
+
+**Gotchas from tonight:**
+- The backend integration suite now takes 20–24 min; if it nears 30, split it into two jobs.
+- `pnpm install` in a fresh worktree also needs `pnpm -C packages/tokens build` before storefront tests, and `pnpm typecheck` (not bare `tsc`) for route types.
+- Local integration tests work against the `technova-postgres-1` container: `DATABASE_URL=postgres://technova:technova@localhost:5432/medusa CLIENT=tmebd TEST_TYPE=integration npx jest --runInBand <spec>` in `apps/backend`.
 
 ## 0-dec17-evening. Builder P0 hotfix v0.12.2, builder fixes in flight, Grok sessions, CI by area (17 Dec 2026)
 
