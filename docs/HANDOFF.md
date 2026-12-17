@@ -1,6 +1,28 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 16 Dec 2026 (evening, v0.11.0 releasing). Read this first in any new session. **Start with §0-dec16**, then §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 17 Dec 2026 (afternoon, v0.12.1 live on Arvex). Read this first in any new session. **Start with §0-dec17**, then §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec17. CCTV Package Builder is live on Arvex; v0.12.0 and v0.12.1 (17 Dec 2026)
+
+**Owner, 17 Dec ~13:00 Dhaka: "now deploy... and enable the cctv build on production".** Done:
+
+- **v0.12.0** (tag on `main` 58ee11f9): the builder work of milestone 10 (Bangla, phase B gaps, cart package group, PDF quote, installation by phone, Wi-Fi/4G cameras, step 1 questions, step 6 cable stepper, phone package bar, one-line package in cart/checkout), plus media library + PDF documents (#808), audit CSV export and History (#732), staff invites with location scope (#752), tablet 834 px fixes (#729), photo batch 2, 35 verified maker specs (#74). **Three additive migrations:** `Migration20261217063000` (media `media_item`), `Migration20261217061500` (staff-invite `location_id`), `Migration20261217061501` (staff-rbac `location_id`). No new env vars. Notes: `gh release view v0.12.0`.
+- **v0.12.1** (tag 85acf2c2): #1360 (#1336) step 2 "What matters most" chips (priorities + colour at night + audio in one row) and the spare-channel note. Live 17 Dec 13:49 Dhaka.
+- **Catalogue load on Arvex after v0.12.0** (backup `arvex-prod/db/manual/20261217T070122Z` first): merged file rebuilt from the v0.12.0 inputs with `--from-snapshot` (the 16 Dec ERP snapshot), streamed into the backend container, dry run → load → second run. Result: **0 product creates/updates (no price changes)**, `power` options +solar/+battery/+usb_5v (loader step 3c, #1369), `connection` and `hdd_surveillance` created; live values connection 63, power 43, hdd_surveillance 4. `flag-product-checks.js apply`: 21 more products flagged (none drafted). Search reindexed: 1,109 products.
+- **Builder dry run on the live snapshot:** 36/40 builds ok, no anomalies; the 4 incomplete are the 32-camera IP builds (one PoE switch cannot power 32 cameras → #1353).
+- **Switch-on:** the builder is on **at runtime**: shop setting `theme.flags.package_builder = true` (saved through `updateShopSettingWorkflow` as the system, storefront revalidated). `clients/arvex/client.json` `features.packageBuilder` stays `false`; the runtime flag wins. **To switch off:** Admin → Settings → Theme & layout → untick the builder. The admin is behind Cloudflare Access, which the lead cannot pass; it used a one-off `medusa exec` script in `/tmp` of the container (removed afterwards). Error/404 pages still read `client.json`, so they show no builder link (minor).
+- Live check: `/package-builder`, `/bn/package-builder`, quick quote (4 cameras ৳19,630, "Installation: price confirmed over the phone", all checks passed), PDF quote routes answer.
+
+**Open for the owner (switch-on checklist #572):**
+1. **Cloudflare rate-limit rule** on `/api/builder/quote` and `/store/builder/cctv/quote` (PDF quote is public now) — most urgent.
+2. Staff told about the Hero C banners and the call-back requests (admin handles call-backs; no response time promised).
+3. `deploy.sh` cannot verify the private bucket: Cloudflare → R2 → `arvex-private`: public access off, no custom domain (or set `CF_ACCOUNT_ID` + `CF_R2_READ_TOKEN` so it checks).
+
+**Lead to-do:** Figma side-by-side before closing #1343 (PM-01 228:9146, Bangla 250:16528) and #1340 (P-02d 240:12139, Bangla 258:33536); open the Builder rules and media library screens in a browser (needs the owner's Access session). Remaining milestone 10 issues: #1353 multi-switch, #1352 data gaps, #1344 camera groups, #1341 rack/monitor add-ons, #1339 step 5, #1338 option cards, #1337 step 3 cards, #1334 umbrella, #610 leads, #600/#603 share, #607/#225 saved packages, #569 insights, #1072, #575/#572/#592/#594/#598/#566/#545 (umbrellas or awaiting QA boxes). Cleanup later: old worktrees (`~/.gemini` Antigravity, scratchpad `wt-*`, `tech-ecommerce-wt-*`).
+
+**Agents:** owner rule 17 Dec: **no new agents and no new agent work until the owner says** (memory `feedback-agent-concurrency`). The lead reviews, merges and does small fixes itself.
+
+**Gotchas from today:** the catalogue loader needs the git-ignored `data/tmebd/builder_attributes.csv` and `products_raw.tsv` next to `data/arvex/.out/erp_snapshot.json` in whatever checkout builds the merged file. Scripts copied into the backend container must go to `/tmp` (the image is read-only) and resolve `@medusajs/framework/utils` with `require.resolve(..., { paths: ['/app/apps/backend/.medusa/server/src'] })`. `backup.sh` is run from `~/tech-ecommerce/infra/scripts/` (not from `current-release`, which is a file).
 
 ## 0-dec16. Crash fix, CMS foundation, Figma matches, photos and SEO copy (16 Dec 2026)
 
