@@ -11,6 +11,7 @@ export type StaffAccess = {
   role: string | null; // role key; null = no role yet (denied everything)
   permissions: string[];
   disabled: boolean;
+  location_id?: string | null; // showroom / warehouse scope for location-scoped roles (#752)
 };
 
 export type DefaultRoleInput = {
@@ -42,6 +43,7 @@ class StaffRbacModuleService extends MedusaService({
       role: userRole?.role.key ?? null,
       permissions: userRole?.role.permissions.map((p) => p.permission_key) ?? [],
       disabled: security?.disabled ?? false,
+      location_id: userRole?.location_id ?? null,
     };
   }
 
@@ -103,11 +105,12 @@ class StaffRbacModuleService extends MedusaService({
     return { created, updated };
   }
 
-  /** Sets the user's one role. Returns the previous role key (for compensation and audit). */
+  /** Sets the user's one role (and optional location scope). Returns the previous role key. */
   @InjectTransactionManager()
   async setUserRole(
     userId: string,
     roleKey: string,
+    locationId: string | null = null,
     @MedusaContext() sharedContext: Context = {},
   ): Promise<string | null> {
     const [role] = await this.listRoles({ key: roleKey }, {}, sharedContext);
@@ -118,9 +121,15 @@ class StaffRbacModuleService extends MedusaService({
       sharedContext,
     );
     if (current) {
-      await this.updateUserRoles({ id: current.id, role_id: role.id }, sharedContext);
+      await this.updateUserRoles(
+        { id: current.id, role_id: role.id, location_id: locationId },
+        sharedContext,
+      );
     } else {
-      await this.createUserRoles({ user_id: userId, role_id: role.id }, sharedContext);
+      await this.createUserRoles(
+        { user_id: userId, role_id: role.id, location_id: locationId },
+        sharedContext,
+      );
     }
     return current?.role.key ?? null;
   }

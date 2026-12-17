@@ -17,7 +17,12 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 // active Owner are refused; the check and the write run under one lock. Each ends with the
 // audit entry (#294): if it cannot be written, the change is compensated (fail-closed).
 
-type AssignInput = { user_id: string; role: string; actor: AuditActor };
+type AssignInput = {
+  user_id: string;
+  role: string;
+  location_id?: string | null;
+  actor: AuditActor;
+};
 
 /**
  * For compensations (run under the Owner lock): false, with a log line, when undoing the change
@@ -39,28 +44,39 @@ async function undoKeepsAnOwner(container: MedusaContainer, userId: string, chan
 
 const assignRoleStep = createStep(
   "assign-staff-role",
-  async ({ user_id, role }: AssignInput, { container }) => {
+  async ({ user_id, role, location_id = null }: AssignInput, { container }) => {
     await container.resolve(Modules.USER).retrieveUser(user_id); // 404 for an unknown user
     const rbac = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
-    const { previous, wasDisabled } = await withOwnerLock(container, async () => {
+    const { previous, previousLocation, wasDisabled } = await withOwnerLock(container, async () => {
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
       // Developer / our support accounts start switched off; the Owner enables them when
       // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
-      const current = (await rbac.getAccess(user_id)).role;
+      const current = await rbac.getAccess(user_id);
       const wasDisabled =
-        role === DEVELOPER_ROLE && current !== DEVELOPER_ROLE
+        role === DEVELOPER_ROLE && current.role !== DEVELOPER_ROLE
           ? await rbac.setUserDisabled(user_id, true)
           : undefined;
       try {
-        return { previous: await rbac.setUserRole(user_id, role), wasDisabled };
+        return {
+          previous: await rbac.setUserRole(user_id, role, location_id),
+          previousLocation: current.location_id,
+          wasDisabled,
+        };
       } catch (err) {
         if (wasDisabled !== undefined) await rbac.setUserDisabled(user_id, wasDisabled);
         throw err;
       }
     });
     return new StepResponse(
-      { user_id, role, previous_role: previous, disabled: wasDisabled !== undefined },
-      { user_id, role, previous, wasDisabled },
+      {
+        user_id,
+        role,
+        location_id,
+        previous_role: previous,
+        previous_location_id: previousLocation,
+        disabled: wasDisabled !== undefined,
+      },
+      { user_id, role, previous, previousLocation, wasDisabled },
     );
   },
   async (undo, { container }) => {
@@ -72,8 +88,9 @@ const assignRoleStep = createStep(
         return;
       }
       // Role first, then the switch: if restoring the role fails, the account stays off.
-      if (undo.previous) await rbac.setUserRole(undo.user_id, undo.previous);
-      else {
+      if (undo.previous) {
+        await rbac.setUserRole(undo.user_id, undo.previous, undo.previousLocation);
+      } else {
         const [row] = await rbac.listUserRoles({ user_id: undo.user_id });
         if (row) await rbac.deleteUserRoles(row.id);
       }
@@ -92,8 +109,15 @@ export const assignStaffRoleWorkflow = createWorkflow("assign-staff-role", (inpu
       action: "role.change",
       entity_type: "user",
       entity_id: result.user_id,
-      before: { role: result.previous_role },
-      after: { role: result.role, ...(result.disabled ? { disabled: true } : {}) },
+      before: {
+        role: result.previous_role,
+        ...(result.previous_location_id ? { location_id: result.previous_location_id } : {}),
+      },
+      after: {
+        role: result.role,
+        ...(result.location_id ? { location_id: result.location_id } : {}),
+        ...(result.disabled ? { disabled: true } : {}),
+      },
     })),
   );
   return new WorkflowResponse(result);
