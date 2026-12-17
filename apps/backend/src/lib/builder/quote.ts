@@ -74,6 +74,7 @@ const T = {
     total: "Total",
     inWords: (w: string) => `In words: ${w}.`,
     terms: "Terms",
+    pleaseNote: "Please note",
     termDate: "The installation date is confirmed after the order.",
     termEstimate:
       "Recording days are estimates and depend on the scene, motion and camera settings.",
@@ -107,6 +108,7 @@ const T = {
     total: "মোট",
     inWords: (w: string) => `কথায়: ${w}।`,
     terms: "শর্তাবলি",
+    pleaseNote: "লক্ষ্য করুন",
     termDate: "অর্ডারের পর ইনস্টলেশনের তারিখ নিশ্চিত করা হবে।",
     termEstimate: "রেকর্ডিংয়ের দিন আনুমানিক; দৃশ্য, মোশন ও ক্যামেরার সেটিংয়ের ওপর নির্ভর করে।",
     scan: "স্ক্যান করে প্যাকেজটি অনলাইনে খুলুন",
@@ -224,6 +226,8 @@ export type QuoteData = {
   /** Under the totals: "To confirm the installation price: Hotline … · WhatsApp …" (phone). */
   call: string | null;
   note: string;
+  /** The Wi-Fi / 4G warnings the builder shows (#1350): NVR support, coverage, where 4G records. */
+  warnings: string[];
   terms: string[];
   link: string;
 };
@@ -349,6 +353,9 @@ export function quoteData(
     in_words: t.inWords(amountInWords(result.totals.total, locale)),
     call,
     note: result.quote.note[locale],
+    warnings: result.checks
+      .filter((c) => c.id === "wireless" && c.level !== "ok")
+      .map((c) => c.message[locale]),
     terms: [
       t.termDate,
       ...inst.quoted_separately.map((q) => q[locale]),
@@ -571,6 +578,10 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
   y = write(doc, q.in_words, MARGIN, y + 10, { width: full });
   if (q.call) y = write(doc, q.call, MARGIN, y + 2, { width: full });
   y = write(doc, q.note, MARGIN, y + 2, { width: full, bold: true });
+  if (q.warnings.length) {
+    y = write(doc, t.pleaseNote, MARGIN, y + 6, { width: full, bold: true });
+    for (const w of q.warnings) y = write(doc, `•  ${w}`, MARGIN, y + 1, { width: full });
+  }
 
   // Terms.
   const termsTop = y + 12;
