@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { anyone, contentPublish, contentWrite } from "../access.ts";
+import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 import { slugify, validateHttpsUrl, validateSlug } from "../text.ts";
 
 // Author profiles (#516, page /author/{slug} in #525). Real staff only (technical-seo-spec §4):
@@ -8,6 +9,7 @@ export const Authors: CollectionConfig = {
   slug: "authors",
   admin: { useAsTitle: "name", defaultColumns: ["name", "slug", "role"], group: "Content" },
   access: { read: anyone, create: contentWrite, update: contentPublish, delete: contentPublish },
+  hooks: { afterChange: [revalidateContent], afterDelete: [revalidateContentDelete] },
   fields: [
     { name: "name", type: "text", required: true },
     {

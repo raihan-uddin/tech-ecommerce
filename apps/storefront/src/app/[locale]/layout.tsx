@@ -21,6 +21,7 @@ import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
 import { buildMegaMenus, type MegaMenuLink } from "../../lib/catalog/mega-menu.ts";
 import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
+import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { listProductsForSitemap } from "../../lib/data/products.ts";
 import { getFilterPages } from "../../lib/data/filter-pages.ts";
@@ -173,6 +174,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     storefront,
     redirects,
     filterPages,
+    showGuides,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "header" }),
@@ -186,6 +188,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     getStorefrontSettings(),
     loadRedirectRules(),
     loadFilterPages(),
+    hasPublishedGuides(locale),
   ]);
   // The header's "Offers & Deals" link, only while something runs there (issue 243).
   const offers = await offersLive(storefront?.campaign_pages);
@@ -337,6 +340,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 cookieSettings={ga4 ? tConsent("settings") : undefined}
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
+                guides={showGuides}
               />
               <MobileMenu
                 id={MENU_ID}
