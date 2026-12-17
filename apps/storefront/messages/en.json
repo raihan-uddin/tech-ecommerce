@@ -1519,6 +1519,7 @@
     "steps": "Builder steps",
     "back": "Back: {step}",
     "next": "Next: {step}",
+    "nextShort": "Next",
     "camerasQuestion": "How many cameras do you need?",
     "camerasText": "Count every spot you want to watch.",
     "heroEyebrow": "Package builder",

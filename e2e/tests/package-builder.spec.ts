@@ -322,6 +322,36 @@ test.describe("on", () => {
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
 
+  test("phone: Edit in builder then Add all from the bar replaces the package (#1343)", async ({
+    page,
+  }) => {
+    await page.goto("/package-builder/quick-quote");
+    const summary = page.getByTestId("package-summary");
+    await expect(summary.getByTestId("package-total")).toContainText("৳");
+    await summary.getByRole("button", { name: "Add package to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/cart");
+    await expect(page.getByTestId("cart-package")).toHaveCount(1);
+    await page.getByTestId("cart-package").getByRole("link", { name: "Edit in builder" }).click();
+    await expect(page).toHaveURL(/\/package-builder\/cctv\?p=/);
+    // Step 7 on a phone: the bar's button is the only Add all to cart.
+    const bar = page.getByTestId("phone-package-bar");
+    while (await bar.getByRole("button", { name: "Next" }).isVisible()) {
+      await bar.getByRole("button", { name: "Next" }).click();
+    }
+    await expect(page.getByRole("button", { name: "Add all to cart" })).toHaveCount(1);
+    await bar.getByRole("button", { name: "Add all to cart" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goto("/cart");
+    await expect(page.getByTestId("cart-package")).toHaveCount(1);
+    await page
+      .getByTestId("cart-package")
+      .getByRole("button", { name: /^Remove package/ })
+      .click();
+    await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
   test("cart: a package part that sells out blocks checkout, and the fix is the builder (#594)", async ({
     page,
   }) => {
@@ -734,7 +764,7 @@ test.describe("on", () => {
   }) => {
     await page.setViewportSize({ width: 360, height: 760 });
     await page.goto("/package-builder/cctv");
-    const opener = page.getByRole("button", { name: "Show your package" });
+    const opener = page.getByTestId("phone-package-bar").getByRole("button", { name: /cameras/ });
     await opener.click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
@@ -762,7 +792,10 @@ test.describe("on", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
     );
-    await page.getByRole("button", { name: "আপনার প্যাকেজ দেখুন" }).click();
+    await page
+      .getByTestId("phone-package-bar")
+      .getByRole("button", { name: /ক্যামেরা/ })
+      .click();
     const sheet = page.getByRole("dialog", { name: "আপনার প্যাকেজ" });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByTestId("quote-note")).toContainText("অর্ডার");
@@ -958,7 +991,10 @@ test.describe("on", () => {
     // Phone package sheet (PM-02): item list stays open by default, without the sidebar toggle.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/package-builder/cctv?p=${camerasState()}`);
-    await page.getByRole("button", { name: "Show your package" }).click();
+    await page
+      .getByTestId("phone-package-bar")
+      .getByRole("button", { name: /cameras/ })
+      .click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
     await expect(sheet.getByTestId("package-lines")).toBeVisible();
@@ -1225,6 +1261,119 @@ test.describe("on", () => {
       await expect(page.getByTestId("hero-quote")).toHaveCount(0);
     } finally {
       await publish(request, { flags: { package_builder: true } });
+    }
+  });
+
+  test("phone package bar (#1343): dark bar shows at 360–430 px, opens sheet, Next advances, step 7 adds to cart, no overlap", async ({
+    page,
+    request,
+  }) => {
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    const expectedTotal = await engineTotal(request, { answers, picks: {} });
+
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 1 })}`);
+      const bar = page.getByTestId("phone-package-bar");
+      await expect(bar).toBeVisible();
+      await expect(bar.getByTestId("phone-bar-total")).toContainText("৳");
+      expect(taka(await bar.getByTestId("phone-bar-total").innerText())).toBe(expectedTotal);
+
+      // No sideways scroll and no overlap with the site's bottom navigation or floating WhatsApp button.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const barRect = await bar.boundingBox();
+      const navRect = await page.locator("nav[data-bottom-nav]").boundingBox();
+      expect(barRect).not.toBeNull();
+      expect(navRect).not.toBeNull();
+      expect(barRect!.y + barRect!.height).toBeLessThanOrEqual(navRect!.y + 0.5);
+
+      const waFloat = page.getByTestId("whatsapp-float");
+      if ((await waFloat.count()) > 0 && (await waFloat.isVisible())) {
+        const waRect = await waFloat.boundingBox();
+        if (waRect) {
+          const overlaps =
+            waRect.x < barRect!.x + barRect!.width &&
+            waRect.x + waRect.width > barRect!.x &&
+            waRect.y < barRect!.y + barRect!.height &&
+            waRect.y + waRect.height > barRect!.y;
+          expect(overlaps).toBe(false);
+        }
+      }
+    }
+
+    // 390 px mobile flow: sheet opens (focus trap + Esc), Next moves a step, step 7 adds to cart.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 1 })}`);
+    const bar = page.getByTestId("phone-package-bar");
+    // Its name is its visible text (count and total), so it satisfies label-in-name.
+    const opener = bar.getByRole("button", { name: /4 cameras/ });
+    await expect(opener).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(opener).toContainText("4 cameras");
+    await opener.click();
+    const sheet = page.getByRole("dialog", { name: "Your package" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // In-content Next is hidden on phones; bar Next moves from step 1 to step 2.
+    await expect(page.getByRole("button", { name: /Next: Cameras/ })).toBeHidden();
+    await bar.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByTestId("step-progress")).toContainText("Step 2 of 7");
+
+    // Step 7: right button becomes "Add all to cart" and opens the cart drawer.
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 7 })}`);
+    await expect(bar.getByRole("button", { name: "Next" })).toHaveCount(0);
+    await bar.getByRole("button", { name: "Add all to cart" }).click();
+    await expect(page.getByRole("dialog")).toContainText("NVR4131");
+
+    // Bangla on phone: Bangla count, Latin-digit total, Bangla Next button, no overlap.
+    await page.goto(`/bn/package-builder/cctv?p=${p({ answers, picks: {}, step: 2 })}`);
+    await expect(bar).toBeVisible();
+    await expect(bar.getByRole("button", { name: /4টি ক্যামেরা/ })).toBeVisible();
+    await expect(bar.getByRole("button", { name: "পরের ধাপ" })).toBeVisible();
+
+    // Tablet (768 px): phone bar hides and in-content Next is visible again.
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 2 })}`);
+    await expect(bar).toBeHidden();
+    await expect(page.getByRole("button", { name: /Next: System/ })).toBeVisible();
+  });
+
+  test("phone package bar (#1343): at 360 px the end of every step scrolls clear of the bar", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    for (const prefix of ["", "/bn"]) {
+      for (let step = 1; step <= 7; step++) {
+        await page.goto(`${prefix}/package-builder/cctv?p=${p({ answers, picks: {}, step })}`);
+        await expect(page.getByTestId("phone-package-bar")).toBeVisible();
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        const { barTop, lowest } = await page.evaluate(() => {
+          const bar = document.querySelector('[data-testid="phone-package-bar"]')!;
+          let low = 0;
+          for (const el of document.querySelectorAll("main *")) {
+            const r = el.getBoundingClientRect();
+            // Leaves only: a wrapper's box includes its own bottom padding.
+            if (
+              !el.children.length &&
+              !bar.contains(el) &&
+              r.width &&
+              r.height &&
+              getComputedStyle(el).position !== "fixed"
+            ) {
+              low = Math.max(low, r.bottom);
+            }
+          }
+          return { barTop: bar.getBoundingClientRect().top, lowest: low };
+        });
+        expect(lowest, `${prefix} step ${step}, bar top ${barTop}`).toBeLessThanOrEqual(
+          barTop + 0.5,
+        );
+      }
     }
   });
 
