@@ -1533,6 +1533,8 @@
     "system_ip": "IP ক্যামেরা (NVR)",
     "system_hybrid": "HD অ্যানালগ + IP (হাইব্রিড XVR)",
     "yourPackage": "আপনার প্যাকেজ",
+    "showItems": "{count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}} দেখুন",
+    "hideItems": "{count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}} লুকান",
     "showAll": "সব {n}টি পণ্য দেখুন",
     "showFewer": "কম দেখান",
     "auto": "স্বয়ংক্রিয়",
