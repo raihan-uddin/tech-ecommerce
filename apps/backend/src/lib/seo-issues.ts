@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import type { AuditActor } from "./audit/record";
 import { recordAudit } from "./audit/record";
+import { replaceSettingValue } from "./shop-setting-value";
 import { dhakaDay } from "./indexnow";
 import { indexabilityRow } from "./seo-indexability";
 import { getStockState, type StockState } from "./stock-state";
@@ -512,14 +513,15 @@ async function saveSnapshot(container: MedusaContainer, snapshot: SeoIssuesSnaps
 }
 
 /**
- * Replaces a setting's whole value. The module's update merges JSON objects, so a key that is
- * gone from the new value (a product back in stock) would otherwise stay.
+ * Replaces the clock's whole value in one statement (the module's update merges JSON objects, so
+ * a product back in stock would keep its old date; review of #1393 asked for no delete-then-create
+ * window that could lose the clock).
  */
 async function replaceSetting(container: MedusaContainer, key: string, value: StockClock) {
   const settings = await settingsOf(container);
-  const rows = await settings.listShopSettings({ key });
-  if (rows.length) await settings.deleteShopSettings(rows.map((row) => row.id));
-  await settings.createShopSettings({ key, value });
+  const [row] = await settings.listShopSettings({ key }, { take: 1 });
+  if (row) await replaceSettingValue(container, row.id, value);
+  else await settings.createShopSettings({ key, value });
 }
 
 /** The stored out-of-stock clock; anything that is not an id → calendar day is dropped. */
