@@ -298,7 +298,8 @@
     "wishlistPriceAlertEmail": "দামের অ্যালার্ট পেতে প্রোফাইলে একটি ইমেইল ঠিকানা যোগ করুন।",
     "compareAdd": "তুলনায় যোগ করুন",
     "compareFor": "{title} তুলনা করুন",
-    "compareShort": "তুলনা"
+    "compareShort": "তুলনা",
+    "comparePlus": "+ তুলনা"
   },
   "brand": {
     "title": "বাংলাদেশে {brand}-এর দাম",
@@ -1500,6 +1501,9 @@
     "spot_cash": "ক্যাশ / লকার",
     "indoor": "ভেতরে",
     "outdoor": "বাইরে",
+    "extraIndoor": "ভেতরের আরও জায়গা",
+    "extraOutdoor": "বাইরের আরও জায়গা",
+    "extraHint": "ওপরের তালিকায় নেই এমন",
     "addIndoor": "ভেতরের আরেকটি জায়গা",
     "addOutdoor": "বাইরের আরেকটি জায়গা",
     "removeIndoor": "ভেতরের একটি জায়গা কম",

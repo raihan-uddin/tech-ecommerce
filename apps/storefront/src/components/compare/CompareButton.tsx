@@ -30,8 +30,8 @@ const focus =
 
 /**
  * Add to / remove from the comparison (issue 193). `icon`: the 40 px square of product cards
- * (T-01 card 198:231); `link`: the buy box's "Add to Compare" (T-03). After an add, a toast links
- * to the compare page. `localeHref` turns the locale-free compare path into this locale's.
+ * (T-01 card 198:231); `link`: the buy box's "Add to Compare" (T-03); `plus`: "+ Compare" on the
+ * similar-products list (198:3847). After an add, a toast links to the compare page.
  */
 export function CompareButton({
   productId,
@@ -44,7 +44,8 @@ export function CompareButton({
   labels: CompareLabels;
   /** The compare page in this locale ("/compare" or "/bn/compare"), without the query. */
   comparePrefix: string;
-  variant?: "icon" | "link";
+  /** `plus`: the text link on the similar-products list (Figma 198:3847). */
+  variant?: "icon" | "link" | "plus";
   className?: string;
 }) {
   const list = useSyncExternalStore(subscribeCompare, getCompare, () => null);
@@ -78,6 +79,25 @@ export function CompareButton({
   }
 
   const icon = <IconCompare size={variant === "icon" ? 18 : 16} />;
+  // "+ Compare" on the similar-products list: the plus is the label, so there is no second icon.
+  if (variant === "plus") {
+    return (
+      <button
+        type="button"
+        aria-pressed={chosen}
+        aria-label={labels.toggle}
+        onClick={onClick}
+        data-testid="compare-toggle"
+        className={cx(
+          "tap-target shrink-0 rounded-xs text-caption font-semibold text-brand-primary-text hover:underline aria-pressed:underline",
+          focus,
+          className,
+        )}
+      >
+        {labels.text}
+      </button>
+    );
+  }
   if (variant === "icon") {
     return (
       <IconButton

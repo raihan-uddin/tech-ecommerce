@@ -298,7 +298,8 @@
     "wishlistPriceAlertEmail": "Add an email address in your profile to get price alerts.",
     "compareAdd": "Add to Compare",
     "compareFor": "Compare {title}",
-    "compareShort": "Compare"
+    "compareShort": "Compare",
+    "comparePlus": "+ Compare"
   },
   "brand": {
     "title": "{brand} Price in Bangladesh",
@@ -1500,6 +1501,9 @@
     "spot_cash": "Cash / locker",
     "indoor": "Indoor",
     "outdoor": "Outdoor",
+    "extraIndoor": "More indoor places",
+    "extraOutdoor": "More outdoor places",
+    "extraHint": "Not in the list above",
     "addIndoor": "Another indoor place",
     "addOutdoor": "Another outdoor place",
     "removeIndoor": "One indoor place less",
