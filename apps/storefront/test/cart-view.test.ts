@@ -5,6 +5,7 @@ import {
   isFreeDelivery,
   lineStockIssue,
   toCartView,
+  lineUnits,
 } from "../src/lib/cart-view.ts";
 
 const line = (over: Partial<HttpTypes.StoreCartLineItem>) =>
@@ -239,5 +240,15 @@ describe("toCartView", () => {
       total: 0,
       items: [],
     });
+  });
+});
+
+describe("lineUnits (issue 1379)", () => {
+  it("a length counts as one item, a part counts its quantity", () => {
+    expect(lineUnits({ quantity: 100, perMetre: true })).toBe(1);
+    expect(lineUnits({ quantity: 100, pkg: { role: "cable" } as never })).toBe(1);
+    expect(lineUnits({ quantity: 20, pkg: { role: "conduit" } as never })).toBe(1);
+    expect(lineUnits({ quantity: 4, pkg: { role: "camera" } as never })).toBe(4);
+    expect(lineUnits({ quantity: 3 })).toBe(3);
   });
 });

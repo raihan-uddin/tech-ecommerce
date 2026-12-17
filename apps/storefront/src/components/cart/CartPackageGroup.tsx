@@ -3,6 +3,7 @@ import { IconCheck, IconInfo, IconPackage, IconWrench } from "@technova/ui/icons
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { PackageGroup } from "../../lib/builder/cart-package.ts";
+import { byMetre } from "../../lib/builder/state.ts";
 import type { LineStockIssue } from "../../lib/cart-view.ts";
 import { localePath } from "../../i18n/alternates.ts";
 import { builderPaths } from "../../lib/builder/page.ts";
@@ -90,7 +91,9 @@ export async function CartPackageGroup({
                 ) : null}
               </div>
               <span className="shrink-0 text-caption text-fg-secondary tabular-nums">
-                {t("packageQty", { n: String(l.quantity) })}
+                {l.perMetre || (l.pkg && byMetre(l.pkg.role))
+                  ? t("packageMetres", { n: String(l.quantity) })
+                  : t("packageQty", { n: String(l.quantity) })}
               </span>
               <span className="w-24 shrink-0 text-right text-body font-semibold text-fg-primary tabular-nums">
                 {formatPrice(l.total)}

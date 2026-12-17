@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hasFilterPage } from "./helpers.ts";
+import { hasFilterPage, pricesUpdated } from "./helpers.ts";
 
 // Category listing smoke (#146-#150). Needs the mock Store API (E2E_MOCK=1): 30 IP cameras +
 // 6 NVRs with mixed stock, call-for-price and no-photo products.
@@ -611,14 +611,14 @@ test("desktop: category note chip per locale, Prices updated pill and price list
   await expect(header.getByTestId("category-note")).toHaveText(
     "Sample category note for the mock store",
   );
-  await expect(header.getByTestId("prices-updated-pill")).toHaveText("Prices updated today");
+  await expect(header.getByTestId("prices-updated-pill")).toHaveText(pricesUpdated(0));
   const jump = header.getByTestId("price-list-link");
   await expect(jump).toHaveAttribute("href", "/price-list/cctv-camera");
   await expect(jump).toContainText("See the full price list");
 
   await page.goto("/bn/cctv-camera");
   await expect(page.getByTestId("category-note")).toHaveText("মক স্টোরের জন্য নমুনা ক্যাটাগরি নোট");
-  await expect(page.getByTestId("prices-updated-pill")).toHaveText("আজ দাম আপডেট হয়েছে");
+  await expect(page.getByTestId("prices-updated-pill")).toHaveText(pricesUpdated(0, "bn"));
   await expect(page.getByTestId("price-list-link")).toContainText("সম্পূর্ণ দামের তালিকা দেখুন");
   await expect(page.getByTestId("price-list-link")).toHaveAttribute(
     "href",
@@ -628,17 +628,17 @@ test("desktop: category note chip per locale, Prices updated pill and price list
   // recorder: EN-only note (must NOT fall back to EN on /bn), updated 3 days ago (Latin digits).
   await page.goto("/recorder");
   await expect(page.getByTestId("category-note")).toHaveText("Sample English-only category note");
-  await expect(page.getByTestId("prices-updated-pill")).toHaveText("Prices updated 3 days ago");
+  await expect(page.getByTestId("prices-updated-pill")).toHaveText(pricesUpdated(3));
 
   await page.goto("/bn/recorder");
   await expect(page.getByTestId("category-note")).toHaveCount(0);
-  await expect(page.getByTestId("prices-updated-pill")).toHaveText("3 দিন আগে দাম আপডেট হয়েছে");
+  await expect(page.getByTestId("prices-updated-pill")).toHaveText(pricesUpdated(3, "bn"));
   await expect(page.locator("main header")).not.toContainText(/[০-৯]/);
 
   // ip-camera: no note set, updated today.
   await page.goto("/cctv-camera/ip-camera");
   await expect(page.getByTestId("category-note")).toHaveCount(0);
-  await expect(page.getByTestId("prices-updated-pill")).toHaveText("Prices updated today");
+  await expect(page.getByTestId("prices-updated-pill")).toHaveText(pricesUpdated(0));
 
   // accessories/cable-connectors: >30 days old -> pill hidden, price-list link still shown.
   await page.goto("/accessories/cable-connectors");
