@@ -1651,8 +1651,19 @@ export function options(
     return undefined;
   };
 
-  const list: Option[] = catalogue
-    .filter(is)
+  // Cameras (#1376): only the chosen system's cameras, never one without a price, best first by
+  // the shopper's priorities (the list shows the top few, then "Show all").
+  const system = req.answers.system ?? current.answers.system;
+  const signals: Signal[] =
+    system === "ip" ? ["ip"] : system === "hybrid" ? ["hd_analog", "ip"] : ["hd_analog"];
+  const parts =
+    step === "cameras"
+      ? catalogue
+          .filter((p) => is(p) && p.price !== null && signals.includes(signalOf(p)!))
+          .sort(byPriorities(current.answers.priorities))
+      : catalogue.filter(is);
+
+  const list: Option[] = parts
     .map((p) => {
       const reason = why(p);
       const qty = step === "cameras" ? Math.max(1, count) : 1;
@@ -1667,6 +1678,7 @@ export function options(
         title: p.title,
         path: p.path,
         thumbnail: p.thumbnail,
+        brand: p.brand,
         price: p.price,
         stock: p.stock,
         disabled: reason !== undefined,
@@ -1675,10 +1687,12 @@ export function options(
         price_difference: p.price === null ? null : p.price * qty - currentTotal,
       };
     })
-    // Price on request last among equals.
+    // Choosable first. Cameras keep their priority order; others: cheapest first, price on
+    // request last among equals.
     .sort(
       (x, y) =>
-        Number(x.disabled) - Number(y.disabled) || (x.price ?? Infinity) - (y.price ?? Infinity),
+        Number(x.disabled) - Number(y.disabled) ||
+        (step === "cameras" ? 0 : (x.price ?? Infinity) - (y.price ?? Infinity)),
     );
   return { step, options: list };
 }

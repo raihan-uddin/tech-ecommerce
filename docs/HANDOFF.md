@@ -1,6 +1,49 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 17 Dec 2026 (afternoon, v0.12.1 live on Arvex). Read this first in any new session. **Start with §0-dec17**, then §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 17 Dec 2026 (evening, v0.12.2 live on Arvex). Read this first in any new session. **Start with §0-dec17-evening**, then §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec17-evening. Builder P0 hotfix v0.12.2, builder fixes in flight, Grok sessions, CI by area (17 Dec 2026)
+
+**v0.12.2 is live on Arvex** (tag dfc0171c, PR #1375, deployed ~21:05 Dhaka). The owner found "Prices couldn't be loaded" on every builder step after the first answer:
+- **Cause:** the storefront sends `seen_prices` on every re-price; the backend's `EvaluateBody` (strict zod) did not list it, so every re-price was a 400. The go-live check only loaded pages, so it never re-priced. **Fixed** in the validator (bounds match the storefront filter), with unit and integration tests.
+- **Also fixed:** steps ticked the last *priced* result (System, recording, days, cable), so a new click showed the old tick while pricing was pending or failed. Now a stale result has the shopper's own choices laid over it (`chosenAnswers`); once fresh, the engine's answers win (it derives `system` from the camera picks).
+- **Verified live in a browser:** a change re-prices, the System tick follows the click, the Review step loads. The storefront logs show no "package builder call failed".
+
+**Merged, not yet released:** #1378 (closes #1377):
+- indoor spots now take untagged cameras (the default package no longer uses the only tagged-indoor model, a 1MP); outdoors needs an outdoor/both tag or IP66+;
+- a swap keeps the mount;
+- data gaps are reported per mount;
+- the recorder check has no nested brackets;
+- "1 disk bay";
+- cable/conduit reads "· 125 m" (BN "মি.");
+- the summary context line is not link blue.
+
+Every camera showing as in stock is **by design** (stock tracking is off on Arvex until the stock count).
+
+**Open PRs at handoff** (all checks running, none failing):
+| PR | What | Next |
+|---|---|---|
+| #1382 (closes #1376) | **System before Cameras**; camera options follow the system (hybrid: both), no price-on-request, best first by priorities, `Option.brand`; list shows the **best 8 + "Show all"**, chips for MP band / brand / colour at night (owner decisions 17 Dec, on the issue). Reviewed, fixes in. | Merge when green → with #1378 and #1383 tag **v0.13.0** (feat = MINOR) → deploy → live check |
+| #1383 | Quick quote "extra places" as a labelled [−] n [+] stepper (owner: the old "+" text link was hard to find) | Merge with #1382 |
+| #1384 | **CI by area** (owner decision): backend integration only for backend/shared/clients/lockfile/CI/unknown paths; e2e + CMS smoke only for storefront/e2e/ui/tokens/shared/clients/lockfile/CI/unknown; Lighthouse moved to push on `main` + manual. `docs/WORKFLOW.md` updated. | Merge when green |
+| #1380 (Grok 2, #192) | "+ Compare" on the similar-products side list (Figma 198:3847). The lead pushed the stale e2e test fix to the branch. | Re-check CI, look at it on a local build, merge |
+| #1381 (Grok 1, #166) | All Brands A–Z one-track bar, sticky below `lg`. Required checks are green. | Waiting on Grok's e2e test (asked on the PR); lead does the Figma side-by-side (252:44101) |
+
+**Grok sessions (owner, 17 Dec):** four Grok sessions work in parallel; the lead reviews and merges every PR. Each has its own worktree. Briefs, given to the owner (paste-ready):
+1. Milestone 3 (category, filters, search): #162, #166, #165, #151, #153.
+2. Milestone 4 (product page): audit first, then gaps: reviews/Q&A #188–#191, #325–#327, PDP #168 children, compare #192, #183.
+3. Staff access (backend + admin only): #290, #288, #289, #287, #293; #291 plan only. They post a plan and wait for the lead's 👍 before anything with a migration or login change. **Security review on every PR.**
+4. Blog and guides on Payload (CMS stays **off** in prod: blog routes 404, no links): #516, #519, #522, #525, #145.
+
+Kept out of all four briefs: the Package Builder (the lead's area). Grok PRs so far have no screenshots (no browser), so check them on a local build before merging. When the lead pushes to a Grok branch, say so on the PR (Grok must `git pull` first).
+
+**Issues filed today:** #1376 and #1377 (above), #1379 (cart package group and PDF quote still show cable as a bare count).
+
+**Gotchas from today:**
+- **Deploy:** the server's repo copy is a **detached checkout of the last tag**, so `git pull` fails. Run `git -C ~/tech-ecommerce fetch --tags origin && git -C ~/tech-ecommerce checkout vX.Y.Z`, then `deploy.sh /srv/arvex-prod vX.Y.Z`.
+- **Token lint:** `tokens/no-hardcoded-values` reads an issue number like `#1377` in a storefront **test or source string** as a hex colour. Write "issue 1377" instead (comments are fine).
+- **Strict request bodies:** a new field the storefront sends must also be added to the backend's zod body, or every call fails with 400. A unit test on the body now guards `seen_prices`.
+- **Local `tsc`** in the storefront and backend reports missing Payload / qrcode / svg-to-pdfkit types on this Mac. These are pre-existing; CI is clean. The cms-* and web-manifest vitest suites fail locally for the same reason.
 
 ## 0-dec17. CCTV Package Builder is live on Arvex; v0.12.0 and v0.12.1 (17 Dec 2026)
 
