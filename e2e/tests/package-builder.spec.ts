@@ -1,12 +1,15 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations } from "./helpers.ts";
+import { axeViolations, axeSource } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
 // links to it. Switched on in the published theme, the hub, Quick quote and the builder work,
 // with prices only from the API. Runs alone (project "package-builder"): the switch changes the
 // header and sitemap of the whole shop.
+
+/** axe-core in the page, for the checks that need its colour-contrast rule on. */
+const axeAAReady = (page: Page) => page.evaluate(axeSource);
 
 const SECRET = process.env.REVALIDATE_SECRET;
 test.skip(
@@ -163,8 +166,76 @@ test.describe("on", () => {
     await expect(group.getByRole("spinbutton")).toHaveCount(0);
     const edit = group.getByRole("link", { name: "Edit in builder" });
     await expect(edit).toHaveAttribute("href", /\/package-builder\/cctv\?p=/);
-    await group.getByRole("button", { name: /Remove the whole package/ }).click();
+    await group.getByRole("button", { name: /^Remove package/ }).click();
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
+  });
+
+  test("cart package (#203): keyboard, visible focus and AA contrast, EN and বাংলা at 1440, 834 and 390", async ({
+    page,
+  }) => {
+    const axeAA = (selector: string) =>
+      page.evaluate(async (sel) => {
+        const axe = (
+          window as unknown as {
+            axe: {
+              run(
+                c: Element,
+                o: object,
+              ): Promise<{ violations: { id: string; nodes: unknown[] }[] }>;
+            };
+          }
+        ).axe;
+        // Every WCAG 2 A/AA rule on the package group, colour contrast included.
+        const { violations } = await axe.run(document.querySelector(sel)!, {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+        });
+        return violations.map((v) => v.id);
+      }, selector);
+    for (const prefix of ["", "/bn"]) {
+      for (const width of [1440, 834, 390]) {
+        // A new shopper each time: an empty cart, then one package.
+        await page.context().clearCookies();
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.goto(`${prefix}/package-builder/quick-quote`);
+        await page
+          .getByTestId("package-summary")
+          .getByRole("button")
+          .filter({ hasText: /Add package|কার্টে/ })
+          .first()
+          .click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await page.goto(`${prefix}/cart`);
+        const group = page.getByTestId("cart-package");
+        await expect(group).toBeVisible();
+        // The page's own rules (contrast is checked below, on the group).
+        expect([prefix, width, await axeViolations(page)]).toEqual([prefix, width, []]);
+        await axeAAReady(page);
+        expect([prefix, width, await axeAA('[data-testid="cart-package"]')]).toEqual([
+          prefix,
+          width,
+          [],
+        ]);
+        // Tab order: Edit in builder, then Remove package, each with a visible focus ring.
+        const edit = group.getByRole("link").first();
+        const remove = group.getByRole("button", { name: /^(Remove package|পুরো প্যাকেজ সরান)/ });
+        await edit.focus();
+        for (const target of [edit, remove]) {
+          await expect(target).toBeFocused();
+          const ring = await target.evaluate((e) => {
+            const s = getComputedStyle(e);
+            return [s.outlineStyle, parseFloat(s.outlineWidth)] as const;
+          });
+          expect(ring[0]).not.toBe("none");
+          expect(ring[1]).toBeGreaterThanOrEqual(2);
+          await page.keyboard.press("Tab");
+        }
+        // Space/Enter on the keyboard reaches the actions: Edit follows its link.
+        await edit.focus();
+        await page.keyboard.press("Enter");
+        await expect(page).toHaveURL(/\/package-builder\/cctv\?p=/);
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   test("cart: Edit in builder then Add replaces the package, never a second one (#594)", async ({
@@ -188,7 +259,7 @@ test.describe("on", () => {
     await expect(page.getByTestId("cart-package")).toHaveCount(1);
     await page
       .getByTestId("cart-package")
-      .getByRole("button", { name: /Remove the whole package/ })
+      .getByRole("button", { name: /^Remove package/ })
       .click();
     await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
   });
@@ -222,15 +293,13 @@ test.describe("on", () => {
         0,
       );
       // Its parts still cannot be removed one by one.
-      await expect(
-        group.getByRole("button", { name: /^Remove (?!the whole package)/ }),
-      ).toHaveCount(0);
+      await expect(group.getByRole("button", { name: /^Remove (?!package)/ })).toHaveCount(0);
     } finally {
       await stock();
       await page.goto("/cart");
       await page
         .getByTestId("cart-package")
-        .getByRole("button", { name: /Remove the whole package/ })
+        .getByRole("button", { name: /^Remove package/ })
         .click();
       await expect(
         page.getByRole("heading", { name: "Your cart is empty", level: 1 }),
