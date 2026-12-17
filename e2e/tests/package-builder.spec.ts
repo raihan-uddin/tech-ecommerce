@@ -1238,7 +1238,7 @@ test.describe("on", () => {
     };
     await page.goto(`/package-builder/cctv?p=${p(state)}`);
     await expect(page.getByTestId("accessories-intro")).toHaveText(
-      "Added automatically for 4 HD analog cameras. Remove what you already have.",
+      "Added automatically for 4 HD analog cameras.",
     );
     const cableRow = page.getByTestId("step-lines").locator('[data-role="cable"]');
     await expect(cableRow).toContainText("100 ×");
@@ -1249,7 +1249,14 @@ test.describe("on", () => {
       "≈ 25 m per camera for this place",
     );
 
-    await page.getByRole("button", { name: "change length" }).click();
+    // The toggle points at the stepper only while it is shown.
+    const toggle = page.getByRole("button", { name: "change length" });
+    await expect(toggle).not.toHaveAttribute("aria-controls", /.+/);
+    await toggle.click();
+    await expect(page.getByRole("button", { name: "Close", exact: true })).toHaveAttribute(
+      "aria-controls",
+      "cable-length-stepper",
+    );
     await expect(page.getByTestId("count-cable-m")).toHaveText("25 m");
     await page.getByRole("button", { name: "More: Cable per camera" }).click();
     await page.getByRole("button", { name: "More: Cable per camera" }).click();

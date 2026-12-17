@@ -1669,7 +1669,7 @@
     "installationCall": "Call {number}",
     "installationWhatsapp": "WhatsApp",
     "accessoriesTitle": "Accessories & installation",
-    "accessoriesIntro": "Added automatically for {count, plural, one {{n} {system} camera} other {{n} {system} cameras}}. Remove what you already have.",
+    "accessoriesIntro": "Added automatically for {count, plural, one {{n} {system} camera} other {{n} {system} cameras}}.",
     "systemShort_analog": "HD analog",
     "systemShort_ip": "IP",
     "systemShort_hybrid": "HD + IP",

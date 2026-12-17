@@ -3,9 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyFix,
   budgetStatus,
-  CABLE_M_MAX,
-  CABLE_M_MIN,
-  CABLE_M_STEP,
   customerChecks,
   decodeState,
   DEFAULT_SPOTS,
@@ -15,7 +12,6 @@ import {
   priceDifference,
   seenPrices,
   spotCounts,
-  stepCableLength,
   togglePriority,
 } from "../src/lib/builder/state.ts";
 import {
@@ -266,16 +262,6 @@ describe("site survey (admin: off | free | paid)", () => {
 });
 
 describe("cable length per camera (issue 1340)", () => {
-  it("steps in 5 m increments clamped to 5–100 m", () => {
-    expect([CABLE_M_MIN, CABLE_M_MAX, CABLE_M_STEP]).toEqual([5, 100, 5]);
-    expect(stepCableLength(25, 1)).toBe(30);
-    expect(stepCableLength(25, -1)).toBe(20);
-    expect(stepCableLength(5, -1)).toBe(5);
-    expect(stepCableLength(100, 1)).toBe(100);
-    expect(stepCableLength(98, 1)).toBe(100);
-    expect(stepCableLength(7, -1)).toBe(5);
-  });
-
   it("round-trips cable_m_per_camera through ?p= and drops out-of-range values", () => {
     const state = {
       answers: {

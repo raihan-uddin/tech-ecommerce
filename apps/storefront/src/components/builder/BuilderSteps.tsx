@@ -419,7 +419,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
               <button
                 type="button"
                 aria-expanded={editingCable}
-                aria-controls="cable-length-stepper"
+                aria-controls={editingCable ? "cable-length-stepper" : undefined}
                 onClick={() => setEditingCable((v) => !v)}
                 className={cx(
                   "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",

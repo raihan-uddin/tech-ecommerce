@@ -53,11 +53,6 @@ export const CABLE_M_MIN = 5;
 export const CABLE_M_MAX = 100;
 export const CABLE_M_STEP = 5;
 
-/** Step cable length per camera by one step (±5 m), clamped to [5, 100] m. */
-export function stepCableLength(current: number, delta: -1 | 1): number {
-  return Math.min(CABLE_M_MAX, Math.max(CABLE_M_MIN, current + delta * CABLE_M_STEP));
-}
-
 /** Cameras indoors and outdoors from the ticked spots plus any extra places. */
 export function spotCounts(
   spots: readonly Spot[],

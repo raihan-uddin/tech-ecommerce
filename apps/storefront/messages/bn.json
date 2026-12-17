@@ -1669,7 +1669,7 @@
     "installationCall": "কল করুন {number}",
     "installationWhatsapp": "WhatsApp",
     "accessoriesTitle": "অ্যাক্সেসরি ও ইনস্টলেশন",
-    "accessoriesIntro": "{count, plural, one {{n}টি {system} ক্যামেরার} other {{n}টি {system} ক্যামেরার}} জন্য নিজে থেকেই যোগ করা হয়েছে। আপনার কাছে যা আগে থেকেই আছে তা বাদ দিন।",
+    "accessoriesIntro": "{count, plural, one {{n}টি {system} ক্যামেরার} other {{n}টি {system} ক্যামেরার}} জন্য নিজে থেকেই যোগ করা হয়েছে।",
     "systemShort_analog": "HD অ্যানালগ",
     "systemShort_ip": "IP",
     "systemShort_hybrid": "HD + IP",
