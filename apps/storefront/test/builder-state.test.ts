@@ -312,7 +312,7 @@ describe("chosenAnswers (a result priced for older answers never shows the old c
   });
 });
 
-describe("byMetre (#1377)", () => {
+describe("byMetre (issue 1377)", () => {
   it("cable and conduit are sold by the metre; parts are not", () => {
     expect(byMetre("cable")).toBe(true);
     expect(byMetre("conduit")).toBe(true);
