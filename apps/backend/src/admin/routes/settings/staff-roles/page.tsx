@@ -29,7 +29,9 @@ import {
   canCant,
   displayName,
   inviteRoles,
+  needsLocation,
   rowActions,
+  type LocationOption,
   type RoleInfo,
   type StaffRow,
 } from "../../../lib/staff";
@@ -54,11 +56,15 @@ async function loadStaff(): Promise<{ staff: StaffRow[]; pending: boolean }> {
   }
 }
 
-/** Invite with a role; until POST /admin/staff/invites exists, the core invite carries the
- * chosen role in metadata (never trusted: the Owner assigns the role after acceptance). */
-async function sendInvite(email: string, role: string) {
+/** Invite with a role (and location for location-scoped roles, #752); falls back to core invite
+ * only if the custom route is missing. */
+async function sendInvite(email: string, role: string, locationId?: string) {
   try {
-    return await apiPost("/admin/staff/invites", { email, role });
+    return await apiPost("/admin/staff/invites", {
+      email,
+      role,
+      ...(locationId ? { location_id: locationId } : {}),
+    });
   } catch (err) {
     if (!isApiMissing(err)) throw err;
     return apiPost("/admin/invites", { email, metadata: { role } });
@@ -119,21 +125,75 @@ function RoleSelect(props: { roles: RoleInfo[]; value: string; onChange: (v: str
   );
 }
 
-function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
+const ALL_LOCATIONS = "all";
+
+/** Showroom / warehouse picker for the roles that are scoped to one (#752). */
+function LocationSelect(props: {
+  locations: LocationOption[];
+  value: string;
+  onChange: (id: string) => void;
+  /** The Owner may leave a role change without a location: "all locations" (value "all"). */
+  allowAll?: boolean;
+}) {
+  const { t } = useLang();
+  return (
+    <div className="flex flex-col gap-y-1">
+      <Label>{t({ en: "Location (showroom / warehouse)", bn: "অবস্থান (শোরুম / গুদাম)" })}</Label>
+      {props.locations.length > 0 || props.allowAll ? (
+        <Select value={props.value} onValueChange={props.onChange}>
+          <Select.Trigger>
+            <Select.Value
+              placeholder={t({
+                en: "Pick a showroom or warehouse",
+                bn: "শোরুম বা গুদাম বেছে নিন",
+              })}
+            />
+          </Select.Trigger>
+          <Select.Content>
+            {props.allowAll && (
+              <Select.Item value={ALL_LOCATIONS}>
+                {t({ en: "All locations", bn: "সব অবস্থান" })}
+              </Select.Item>
+            )}
+            {props.locations.map((loc) => (
+              <Select.Item key={loc.id} value={loc.id}>
+                {loc.name}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select>
+      ) : (
+        <Help
+          en="Add a showroom or warehouse under Settings → Locations before giving this role."
+          bn="এই রোল দেওয়ার আগে সেটিংস → লোকেশন থেকে একটি শোরুম বা গুদাম যোগ করুন।"
+        />
+      )}
+    </div>
+  );
+}
+
+function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: LocationOption[] }) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [roleKey, setRoleKey] = useState("");
+  const [locationId, setLocationId] = useState("");
   const role = roles.find((r) => r.key === roleKey);
+  const requiresLocation = needsLocation(roleKey);
+  const onRoleChange = (next: string) => {
+    setRoleKey(next);
+    if (!needsLocation(next)) setLocationId("");
+  };
   const invite = useMutation({
-    mutationFn: () => sendInvite(email.trim(), roleKey),
+    mutationFn: () => sendInvite(email.trim(), roleKey, requiresLocation ? locationId : undefined),
     onSuccess: () => {
       toast.success(t({ en: `Invite sent to ${email}`, bn: `${email}-এ আমন্ত্রণ পাঠানো হয়েছে` }));
       qc.invalidateQueries({ queryKey: ["invites"] });
       setOpen(false);
       setEmail("");
       setRoleKey("");
+      setLocationId("");
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
@@ -158,8 +218,11 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
           </div>
           <div className="flex flex-col gap-y-1">
             <Label>{t({ en: "Role", bn: "রোল" })}</Label>
-            <RoleSelect roles={roles} value={roleKey} onChange={setRoleKey} />
+            <RoleSelect roles={roles} value={roleKey} onChange={onRoleChange} />
           </div>
+          {requiresLocation && (
+            <LocationSelect locations={locations} value={locationId} onChange={setLocationId} />
+          )}
           {role && <RolePreview role={role} />}
         </Drawer.Body>
         <Drawer.Footer>
@@ -167,7 +230,7 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
             <Button variant="secondary">{t({ en: "Cancel", bn: "বাতিল" })}</Button>
           </Drawer.Close>
           <Button
-            disabled={!email.includes("@") || !role}
+            disabled={!email.includes("@") || !role || (requiresLocation && !locationId)}
             isLoading={invite.isPending}
             onClick={() => invite.mutate()}
           >
@@ -182,15 +245,26 @@ function InviteDrawer({ roles }: { roles: RoleInfo[] }) {
 function ChangeRoleDrawer(props: {
   row: StaffRow;
   roles: RoleInfo[];
+  locations: LocationOption[];
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [roleKey, setRoleKey] = useState(props.row.role ?? "");
+  const [locationId, setLocationId] = useState(props.row.location_id ?? "");
   const role = props.roles.find((r) => r.key === roleKey);
+  const requiresLocation = needsLocation(roleKey);
+  const { can } = usePermissions();
   const save = useMutation({
-    mutationFn: () => apiPost(`/admin/users/${props.row.id}/role`, { role: roleKey }),
+    mutationFn: () =>
+      apiPost(`/admin/users/${props.row.id}/role`, {
+        role: roleKey,
+        // "All locations" is sent as null: the Owner leaves a Sales / Warehouse role unscoped.
+        ...(requiresLocation && locationId
+          ? { location_id: locationId === ALL_LOCATIONS ? null : locationId }
+          : {}),
+      }),
     onSuccess: () => {
       toast.success(t({ en: "Role changed", bn: "রোল বদলানো হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["staff"] });
@@ -214,13 +288,25 @@ function ChangeRoleDrawer(props: {
             />
           )}
           <RoleSelect roles={props.roles} value={roleKey} onChange={setRoleKey} />
+          {requiresLocation && (
+            <LocationSelect
+              locations={props.locations}
+              value={locationId}
+              onChange={setLocationId}
+              allowAll={can("staff.manage")}
+            />
+          )}
           {role && <RolePreview role={role} />}
         </Drawer.Body>
         <Drawer.Footer>
           <Drawer.Close asChild>
             <Button variant="secondary">{t({ en: "Cancel", bn: "বাতিল" })}</Button>
           </Drawer.Close>
-          <Button disabled={!role} isLoading={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            disabled={!role || (requiresLocation && !locationId)}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
             {t({ en: "Save", bn: "সেভ করুন" })}
           </Button>
         </Drawer.Footer>
@@ -234,6 +320,7 @@ function StaffTableRow(props: {
   staff: StaffRow[];
   roles: RoleInfo[];
   assignable: RoleInfo[];
+  locations: LocationOption[];
   pending: boolean;
 }) {
   const { row } = props;
@@ -248,6 +335,9 @@ function StaffTableRow(props: {
   const [editing, setEditing] = useState(false);
   const actions = rowActions(row, props.staff, me, current?.user.id);
   const role = props.roles.find((r) => r.key === row.role);
+  const location = row.location_id
+    ? (props.locations.find((l) => l.id === row.location_id)?.name ?? row.location_id)
+    : null;
 
   const toggle = useMutation({
     mutationFn: (on: boolean) => apiPost(`/admin/users/${row.id}/${on ? "enable" : "disable"}`, {}),
@@ -297,7 +387,14 @@ function StaffTableRow(props: {
       </Table.Cell>
       <Table.Cell>
         {role ? (
-          t(role.name)
+          <div className="flex flex-col">
+            <span>{t(role.name)}</span>
+            {location && (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {location}
+              </Text>
+            )}
+          </div>
         ) : props.pending ? (
           "—"
         ) : (
@@ -366,6 +463,7 @@ function StaffTableRow(props: {
           <ChangeRoleDrawer
             row={row}
             roles={props.assignable}
+            locations={props.locations}
             open={editing}
             onOpenChange={setEditing}
           />
@@ -467,10 +565,17 @@ const StaffRolesPage = () => {
     queryFn: () => apiGet<{ roles: RoleInfo[] }>("/admin/roles"),
     enabled: allowed,
   });
+  const locationsQ = useQuery({
+    queryKey: ["stock-locations"],
+    queryFn: () =>
+      apiGet<{ stock_locations: LocationOption[] }>("/admin/stock-locations", { limit: 100 }),
+    enabled: allowed,
+  });
   if (isLoading) return null;
   if (!allowed) return <NoAccess />;
 
   const roles = rolesQ.data?.roles ?? [];
+  const locations = locationsQ.data?.stock_locations ?? [];
   const assignable = assignableRoles(me, roles);
   const staff = staffQ.data?.staff ?? [];
 
@@ -483,7 +588,11 @@ const StaffRolesPage = () => {
             en: "Each person has one role. The role decides what they can see and change.",
             bn: "প্রত্যেকের একটি রোল থাকে। রোল অনুযায়ী তিনি কী দেখতে ও বদলাতে পারবেন তা ঠিক হয়।",
           }}
-          actions={assignable.length > 0 && <InviteDrawer roles={inviteRoles(assignable)} />}
+          actions={
+            assignable.length > 0 && (
+              <InviteDrawer roles={inviteRoles(assignable)} locations={locations} />
+            )
+          }
         />
         {staffQ.data?.pending && <ApiPending api="GET /admin/staff" />}
         {staffQ.isError && (
@@ -508,6 +617,7 @@ const StaffRolesPage = () => {
                 staff={staff}
                 roles={roles}
                 assignable={assignable}
+                locations={locations}
                 pending={!!staffQ.data?.pending}
               />
             ))}

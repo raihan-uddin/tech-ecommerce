@@ -12,7 +12,7 @@ import {
   IconRefresh,
   IconShare,
 } from "@technova/ui/icons";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { evaluatePackage } from "../../lib/actions/builder.ts";
 import {
@@ -95,6 +95,7 @@ export function BuilderShell({
   /** The shop's WhatsApp link (https://wa.me/…), when it has one. */
   whatsapp: string | null;
 }) {
+  const locale = useLocale();
   const t = useTranslations("builder");
   const toast = useOptionalToast();
   const [state, setState] = useState(initialState);
@@ -218,25 +219,40 @@ export function BuilderShell({
       ) : null}
     </>
   );
-  const summary = (id: string) =>
+  // One source for every "add package" button, so Edit in builder (state.replace) swaps the cart's
+  // package instead of adding a second one (issue 1345).
+  const packageSource = {
+    kind: "full" as const,
+    state: { answers: state.answers, picks: state.picks, replace: state.replace },
+  };
+  const summary = (id: string, collapseLines = false) =>
     result && !failed ? (
       <PackageSummary
         result={result}
         title={t("yourPackage")}
         context={context}
         busy={busy}
+        collapseLines={collapseLines}
         onFix={(fix) => setState((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
         incompleteActions={incomplete}
         call={call}
         whatsapp={whatsapp}
       >
-        <AddPackage
-          source={{
-            kind: "full",
-            state: { answers: state.answers, picks: state.picks, replace: state.replace },
-          }}
-          disabled={busy || result.status !== "ok"}
-        />
+        <AddPackage source={packageSource} disabled={busy || result.status !== "ok"} />
+        {result.status === "ok" && !busy ? (
+          // The PDF quotation (issue 597): priced again by the server from this state.
+          <a
+            id={`${id}-pdf`}
+            href={`/api/builder/quote?locale=${locale}&p=${encodeState(state)}`}
+            download
+            className={cx(
+              "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
+              focus,
+            )}
+          >
+            {t("quotePdf")}
+          </a>
+        ) : null}
         {result.status === "blocked" ? (
           <p className="text-caption text-status-danger-text">{t("blockedText")}</p>
         ) : null}
@@ -260,7 +276,7 @@ export function BuilderShell({
     );
 
   return (
-    <div className="flex flex-col gap-5 pb-24 lg:pb-0">
+    <div className="flex flex-col gap-5 pb-40 md:pb-24 lg:pb-0">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-h1 text-fg-primary">{t("builderTitle")}</h1>
@@ -469,16 +485,11 @@ export function BuilderShell({
                   actions={
                     <>
                       <AddPackage
-                        source={{
-                          kind: "full",
-                          state: {
-                            answers: state.answers,
-                            picks: state.picks,
-                            replace: state.replace,
-                          },
-                        }}
+                        source={packageSource}
                         disabled={busy || result.status !== "ok"}
                         label={t("addAll")}
+                        // Phones add from the bar below: one button, no double add.
+                        className="max-md:hidden"
                       />
                       {surveyLabel ? (
                         <a
@@ -513,9 +524,14 @@ export function BuilderShell({
             </div>
           )}
 
-          {/* Phones: the step count is in the progress line above; Back and Next share the width and their
-              (longer Bangla) labels may wrap. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Phones: Next lives in the dark bottom bar; Back stays in content on steps 2–7.
+              Tablet and desktop keep the full Back / Step N of 7 / Next row. */}
+          <div
+            className={cx(
+              "flex flex-wrap items-center justify-between gap-3",
+              state.step === 1 && "max-md:hidden",
+            )}
+          >
             {state.step > 1 ? (
               <Button
                 variant="secondary"
@@ -532,10 +548,7 @@ export function BuilderShell({
               {t("stepOf", { n: String(state.step), total: String(STEPS.length) })}
             </span>
             {state.step < STEPS.length ? (
-              <Button
-                onClick={() => go(state.step + 1)}
-                className="max-md:flex-1 max-md:whitespace-normal"
-              >
+              <Button onClick={() => go(state.step + 1)} className="max-md:hidden">
                 {t("next", { step: t(`step_${STEPS[state.step]!}`) })}
                 <IconChevronRight size={16} />
               </Button>
@@ -546,12 +559,63 @@ export function BuilderShell({
         </div>
 
         <aside className={cx(card, "max-lg:hidden lg:sticky lg:top-24")} aria-busy={busy}>
-          {summary("side")}
+          {summary("side", true)}
         </aside>
       </div>
 
-      {/* Below lg (PM-02, P-12): a bar with the count and total that opens the package sheet. */}
-      <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:bottom-0 lg:hidden">
+      {/* Phones (PM-01, issue 1343): dark bar above BottomNav with count + total (opens sheet)
+          and Next (or Add all to cart on step 7). */}
+      <div
+        data-testid="phone-package-bar"
+        data-builder-phone-bar=""
+        className="fixed inset-x-0 bottom-16.25 z-30 flex items-center justify-between gap-3 bg-surface-dark px-gutter py-2.5 text-fg-inverse shadow-sticky md:hidden"
+      >
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setSheet(true)}
+          className={cx(
+            "flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-button text-start",
+            focus,
+          )}
+        >
+          <span className="inline-flex max-w-full items-center gap-1 text-caption text-fg-inverse-muted">
+            <span className="truncate">
+              {t("sheetBar", {
+                cameras,
+                n: formatNumber(cameras),
+                items: result?.lines.length ?? 0,
+                m: formatNumber(result?.lines.length ?? 0),
+              })}
+            </span>
+            <IconChevronDown size={14} className="shrink-0 rotate-180" />
+          </span>
+          <span
+            data-testid="phone-bar-total"
+            className="text-price-sm font-bold text-fg-inverse tabular-nums"
+          >
+            {result ? formatPrice(result.totals.total) : "—"}
+          </span>
+        </button>
+        {state.step < STEPS.length ? (
+          <Button onClick={() => go(state.step + 1)} disabled={!result} className="shrink-0">
+            {t("nextShort")}
+            <span aria-hidden>→</span>
+          </Button>
+        ) : (
+          <div className="flex shrink-0 flex-col items-end">
+            <AddPackage
+              source={packageSource}
+              disabled={busy || !result || result.status !== "ok"}
+              label={t("addAll")}
+              block={false}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Tablet (P-12): a bar with the count and total that opens the package sheet. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 hidden border-t border-line-default bg-surface-card px-gutter py-3 shadow-sticky md:block lg:hidden">
         <button
           type="button"
           aria-haspopup="dialog"

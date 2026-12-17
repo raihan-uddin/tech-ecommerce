@@ -349,6 +349,7 @@
         "bn": "হিসাব রাখার জন্য অর্ডার, দাম, কেনা দাম ও মার্জিন দেখেন; কিছু পরিবর্তন করেন না।"
       },
       "permissions": [
+        "audit.export",
         "audit.view",
         "catalogue.view",
         "cost.view",

@@ -15,7 +15,7 @@ import type StaffInviteModuleService from "../../modules/staff-invite/service";
 // the invite email); we keep the role server-side and give it when the invite is accepted
 // (subscribers/staff-invite-accepted.ts). The route has already checked the inviter's rights.
 
-type Input = { email: string; role: string; actor: AuditActor };
+type Input = { email: string; role: string; location_id?: string | null; actor: AuditActor };
 
 const checkNotStaffStep = createStep(
   "check-invite-email",
@@ -33,7 +33,13 @@ const checkNotStaffStep = createStep(
 const recordRoleStep = createStep(
   "record-invite-role",
   async (
-    input: { invite_id: string; email: string; role: string; actor: AuditActor },
+    input: {
+      invite_id: string;
+      email: string;
+      role: string;
+      location_id: string | null;
+      actor: AuditActor;
+    },
     { container },
   ) => {
     const row = await container
@@ -42,6 +48,7 @@ const recordRoleStep = createStep(
         invite_id: input.invite_id,
         email: input.email,
         role_key: input.role,
+        location_id: input.location_id,
         invited_by: input.actor.user_id,
         invited_by_role: input.actor.role,
       });
@@ -67,6 +74,7 @@ export const createStaffInviteWorkflow = createWorkflow("create-staff-invite", (
       invite_id: invite.id,
       email: input.email,
       role: input.role,
+      location_id: input.location_id ?? null,
       actor: input.actor,
     })),
   );
@@ -76,7 +84,11 @@ export const createStaffInviteWorkflow = createWorkflow("create-staff-invite", (
       action: "staff.invite",
       entity_type: "invite",
       entity_id: invite.id,
-      after: { email: input.email, role: input.role },
+      after: {
+        email: input.email,
+        role: input.role,
+        ...(input.location_id ? { location_id: input.location_id } : {}),
+      },
     })),
   );
   return new WorkflowResponse(
@@ -84,6 +96,7 @@ export const createStaffInviteWorkflow = createWorkflow("create-staff-invite", (
       id: invite.id,
       email: invite.email,
       role: input.role,
+      location_id: input.location_id ?? null,
       expires_at: invite.expires_at,
       accepted: invite.accepted,
     })),

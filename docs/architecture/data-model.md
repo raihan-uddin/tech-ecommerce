@@ -336,7 +336,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `audit.export` | ✔ | | | | | | | | | |
+| `audit.export` | ✔ | | | | | ✔ | | | | |
 
 \* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
 

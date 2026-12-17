@@ -48,14 +48,14 @@ describe("default role matrix (#281)", () => {
     expect(COLUMNS.filter((r) => DEFAULT_ROLES[r].disabled_by_default)).toEqual(["developer"]);
   });
 
-  it("every granted key is a known key, and only the Owner can refund or export the audit log", () => {
+  it("every granted key is a known key; only Owner can refund, only Owner and Accounts can export the audit log", () => {
     for (const r of COLUMNS) {
       for (const k of DEFAULT_ROLES[r].permissions) expect(PERMISSION_KEYS).toContain(k);
     }
     const holders = (k: string) => COLUMNS.filter((r) => DEFAULT_ROLES[r].permissions.includes(k));
     expect(holders("refunds.create")).toEqual(["owner"]);
     expect(holders("cost.edit")).toEqual(["owner"]);
-    expect(holders("audit.export")).toEqual(["owner"]);
+    expect(holders("audit.export")).toEqual(["owner", "accounts"]);
     expect(holders("cost.view")).toEqual(["owner", "manager", "accounts", "developer"]);
   });
 

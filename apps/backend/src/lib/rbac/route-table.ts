@@ -317,6 +317,7 @@ export const ROUTE_TABLE: Rule[] = [
     need: all("orders.view", "customers.export"),
   },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
+  { methods: ["GET"], path: "/admin/audit/export", need: key("audit.export") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
     methods: ["GET"],

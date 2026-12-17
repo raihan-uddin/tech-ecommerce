@@ -20,6 +20,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       ])
     : [[], []];
   const roleOf = new Map(roles.map((r) => [r.user_id, r.role.key]));
+  const locationOf = new Map(roles.map((r) => [r.user_id, r.location_id ?? null]));
   const disabled = new Map(security.map((s) => [s.user_id, s.disabled]));
   res.json({
     staff: users.map((u) => ({
@@ -28,6 +29,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       first_name: u.first_name,
       last_name: u.last_name,
       role: roleOf.get(u.id) ?? null,
+      location_id: locationOf.get(u.id) ?? null,
       disabled: disabled.get(u.id) ?? false,
       created_at: u.created_at,
     })),
