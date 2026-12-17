@@ -104,7 +104,7 @@ export async function AccountMenu({
   const row = cx(
     "flex items-center border text-body font-medium",
     tabs
-      ? "h-9 rounded-full px-4"
+      ? "min-h-11 rounded-full px-4"
       : list
         ? "min-h-11 w-full gap-3 rounded-md border-transparent px-3"
         : "h-10 w-full gap-3 rounded-md border-transparent px-3",

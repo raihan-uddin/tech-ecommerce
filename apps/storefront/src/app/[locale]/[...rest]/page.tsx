@@ -608,7 +608,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                   <a
                     href={p.href}
                     className={cx(
-                      "inline-flex min-h-11 items-center rounded-full border border-line-default bg-surface-card px-3 text-caption font-semibold text-fg-primary hover:border-brand-primary md:min-h-7",
+                      "inline-flex min-h-11 items-center rounded-full border border-line-default bg-surface-card px-3 text-caption font-semibold text-fg-primary hover:border-brand-primary lg:min-h-7",
                       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                     )}
                   >

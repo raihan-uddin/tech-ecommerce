@@ -429,7 +429,7 @@ export function SearchSuggest({
                           <a
                             {...row(`r:${r}`)}
                             href={searchHref(r)}
-                            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-8 ${activeRow}`}
+                            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page lg:min-h-8 ${activeRow}`}
                           >
                             <IconRefresh size={14} className="shrink-0 text-fg-muted" />
                             <span className="truncate">{r}</span>
@@ -442,7 +442,7 @@ export function SearchSuggest({
                             tabIndex={-1}
                             title={fill(labels.removeRecent, { q: r })}
                             onClick={() => removeRecent(r)}
-                            className="flex size-11 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:text-fg-primary md:size-8"
+                            className="flex size-11 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:text-fg-primary lg:size-8"
                           >
                             <IconX size={12} />
                           </button>
@@ -460,7 +460,7 @@ export function SearchSuggest({
                           key={c.href}
                           {...row(`c:${c.href}`)}
                           href={c.href}
-                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page lg:min-h-6 ${activeRow}`}
                         >
                           <span className="truncate">{c.name}</span>
                           <span className="shrink-0 text-fg-muted">{formatNumber(c.count)}</span>
@@ -476,7 +476,7 @@ export function SearchSuggest({
                           key={b.href}
                           {...row(`b:${b.href}`)}
                           href={b.href}
-                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page lg:min-h-6 ${activeRow}`}
                         >
                           <span className="truncate">{b.name}</span>
                           <span className="shrink-0 text-fg-muted">{formatNumber(b.count)}</span>
@@ -494,7 +494,7 @@ export function SearchSuggest({
                           key={c.href}
                           {...row(`s:${c.href}`)}
                           href={c.href}
-                          className={`flex min-h-11 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                          className={`flex min-h-11 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page lg:min-h-6 ${activeRow}`}
                         >
                           <span className="truncate">{c.name}</span>
                         </a>
@@ -569,7 +569,7 @@ export function SearchSuggest({
                     <a
                       {...row("all")}
                       href={searchHref(term)}
-                      className={`flex min-h-11 items-center gap-1.5 self-start rounded-sm px-2 text-body font-semibold text-brand-primary-text hover:bg-surface-page md:min-h-10 ${activeRow}`}
+                      className={`flex min-h-11 items-center gap-1.5 self-start rounded-sm px-2 text-body font-semibold text-brand-primary-text hover:bg-surface-page lg:min-h-10 ${activeRow}`}
                     >
                       {fill(labels.seeAll, { n: formatNumber(results.total), q: term })}
                       <IconChevronRight size={14} />
