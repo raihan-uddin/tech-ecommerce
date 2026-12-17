@@ -2,8 +2,12 @@ name: CI
 # Lint, typecheck, unit tests and builds for every client (#12).
 # Kept inside the free Actions minutes: see docs/WORKFLOW.md §10 "Keeping CI free".
 # The jobs below are required checks on main. A path-filtered workflow would leave them
-# "pending" forever on docs-only PRs, so docs-only changes are detected here instead and the
-# jobs are skipped (a skipped job counts as passed). The detection job costs a few seconds.
+# "pending" forever on docs-only PRs, so the changed areas are detected here instead and the
+# jobs that cannot be affected are skipped (a skipped job counts as passed). The detection job
+# costs a few seconds. Areas (owner, 17 Dec): backend integration runs for backend, shared
+# packages, client config or anything unrecognised; e2e and the CMS smoke run for storefront,
+# UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
+# runs everything it has.
 on:
   pull_request:
   push:
@@ -26,18 +30,30 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      backend: ${{ steps.diff.outputs.backend }}
+      storefront: ${{ steps.diff.outputs.storefront }}
     steps:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          code=true
+          code=true backend=true storefront=true
           if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
             echo "$files"
-            echo "$files" | grep -Evq '^docs/|\.md$' || code=false
+            code=false backend=false storefront=false
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                docs/* | *.md) ;;
+                apps/backend/*) code=true backend=true ;;
+                apps/storefront/* | e2e/* | packages/ui/* | packages/tokens/*) code=true storefront=true ;;
+                # Shared code, client config and anything else (lockfile, CI, scripts): both.
+                *) code=true backend=true storefront=true ;;
+              esac
+            done <<< "$files"
           fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; } | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: lint · typecheck · test · build (every client)
@@ -108,7 +124,7 @@ jobs:
     # Medusa integration tests against real Postgres 17 + Redis 7 + Meilisearch (#9, #12, #161).
     # Pull requests only, to keep inside the free Actions minutes.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests
     runs-on: ubuntu-latest
     # Usually 10–12 min; 15 was hit twice on 12 Dec (runner variance), so 25 gives headroom.
@@ -164,7 +180,7 @@ jobs:
     # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,
     # writers draft-only, last owner kept, password length, image limits. Pull requests only.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: CMS smoke (Payload + Postgres)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -216,7 +232,7 @@ jobs:
     # and landing pages from clients/<CLIENT>/, and a spec for something the client does not have
     # skips. A new client folder needs a line here.
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -325,7 +341,7 @@ jobs:
   e2e-gate:
     # The main branch ruleset requires a check named "e2e (storefront + mock API)". The e2e job is a
     # matrix per client (issue 818), so this job keeps that name and passes only when every client's
-    # run passed, or when e2e was skipped (docs-only change, or a push).
+    # run passed, or when e2e was skipped (no storefront-side change, or a push).
     needs: e2e
     if: ${{ always() }}
     name: e2e (storefront + mock API)

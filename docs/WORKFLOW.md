@@ -116,7 +116,9 @@ Every code-writing or reviewing agent loads the skill `andrej-karpathy-skills:ka
 ### Keeping CI free
 GitHub private repos on a personal account include 2,000 Actions minutes a month; with **no payment method / spending limit $0**, CI stops at the limit and is **never charged**. To stay well inside it:
 - Every workflow uses `concurrency` with `cancel-in-progress` and a `timeout-minutes`.
-- Docs-only changes (`docs/**`, `*.md`) skip build/test CI: on PRs a few-second `detect code changes` job skips the jobs (so required checks still pass), on `main` via `paths-ignore`; heavy jobs (e2e, Lighthouse, both-client matrix) run on pull requests only, not on every branch push.
+- Docs-only changes (`docs/**`, `*.md`) skip build/test CI: on PRs a few-second `detect code changes` job skips the jobs (so required checks still pass), on `main` via `paths-ignore`.
+- **Checks by area (owner, 17 Dec):** the same job decides which heavy jobs a PR needs. **Backend integration** runs when `apps/backend`, a shared package (`packages/*` other than `ui`/`tokens`), `clients/`, the lockfile, CI or any unrecognised path changes. **e2e (both clients) and the CMS smoke** run when `apps/storefront`, `e2e/`, `packages/ui`, `packages/tokens`, a shared package, `clients/` or any unrecognised path changes. A skipped required check counts as passed. Lint · typecheck · test · build always runs.
+- **Lighthouse** runs on `main` after a storefront-side merge and by hand from the Actions tab (also on a PR branch), not on pull requests: its timing budgets are noisy on shared runners.
 - pnpm store and Turborepo caches are restored in CI.
 - Secret scanning uses the free gitleaks CLI, not a licensed action.
 - If minutes ever run short: register a **self-hosted runner** on the dev Mac (free, no minutes used) instead of paying.
