@@ -124,7 +124,7 @@ dahua-dh-hac-hdw1209tlqp-a-led,other,builder: indoor_outdoor missing,no
 dahua-dh-hac-hdw1200trqp-a,other,builder: indoor_outdoor missing,no
 jovision-jvs-a836-hyc,other,builder: indoor_outdoor missing,no
 jovision-jvs-a815-ywc,other,builder: indoor_outdoor missing,no
-jovision-jvs-h930e,other,builder: indoor_outdoor missing,no
+jovision-jvs-h930e,other,builder: indoor_outdoor missing; power not confirmed,no
 hikvision-ds-2ce56d0t-irp-eco,other,builder: indoor_outdoor missing,no
 hikvision-ds-2ce16d0t-irp-eco,other,builder: indoor_outdoor missing,no
 dahua-dh-ipc-hfw1230s1-s5,other,builder: indoor_outdoor missing,no
@@ -136,9 +136,9 @@ dahua-dh-hac-t1a21p-a,other,builder: indoor_outdoor missing,no
 dahua-dh-ipc-hfw1230m-a-i2-s5,other,builder: indoor_outdoor missing,no
 dahua-dh-hac-hfw1200thp-i8,other,builder: indoor_outdoor missing,no
 imou-ipc-s41fep,other,builder: indoor_outdoor missing,no
-imou-ipc-a23ep,other,builder: indoor_outdoor missing,no
+imou-ipc-a23ep,other,builder: indoor_outdoor missing; power not confirmed,no
 hikvision-ds-2cd1327g0-l,other,builder: indoor_outdoor missing,no
-imou-3mp-wireless-ptz-bulb-camera,other,builder: indoor_outdoor missing,no
+imou-3mp-wireless-ptz-bulb-camera,other,builder: indoor_outdoor missing; power not confirmed,no
 hikvision-ds-2ce76k0t-lpfs,other,builder: indoor_outdoor missing,no
 ezviz-cs-h8c-1080p,other,builder: indoor_outdoor missing,no
 uniview-uac-t114-af28g-w,other,builder: indoor_outdoor missing,no
@@ -149,7 +149,7 @@ hikvision-ds-2cd1347g2-liu,other,builder: indoor_outdoor missing,no
 uniview-ipc3612lb-af28k-wlc,other,builder: indoor_outdoor missing,no
 uniview-2mp-audio-full-color-bullet-network-camera,other,builder: indoor_outdoor missing,no
 uniview-uac-b114-f40g,other,builder: indoor_outdoor missing,no
-uniview-uho-s2e,other,builder: indoor_outdoor missing,no
+uniview-uho-s2e,other,builder: indoor_outdoor missing; power not confirmed,no
 hikvision-ds-2ce10df0t-fs,other,builder: indoor_outdoor missing,no
 uniview-ipc2122lb-asf40-ezg,other,builder: indoor_outdoor missing,no
 uniview-ipc3612lb-asf28-ezg,other,builder: indoor_outdoor missing,no
@@ -173,7 +173,7 @@ uniview-ipc2124lr5-dupf40m-f,other,builder: indoor_outdoor missing,no
 hikvision-ds-2ce70kf0t-lmfs,other,builder: indoor_outdoor missing,no
 ezviz-cs-cb2-r100-2d2wf,other,builder: indoor_outdoor missing,no
 dahua-ipc-hfw1439s1-a-il,other,builder: indoor_outdoor missing,no
-uniview-uho-s3e-m3,other,builder: indoor_outdoor missing,no
+uniview-uho-s3e-m3,other,builder: indoor_outdoor missing; power not confirmed,no
 uniview-uac-b114-af40g-w,other,builder: indoor_outdoor missing,no
 uniview-uac-b124-af40mg-w,other,builder: indoor_outdoor missing,no
 uniview-uac-d114-f28g,other,builder: indoor_outdoor missing,no
@@ -187,7 +187,7 @@ hikvision-ds-2ce70d0t-ptlts,other,builder: indoor_outdoor missing,no
 imou-ipc-s2ep-3r1s,other,builder: indoor_outdoor missing,no
 uniview-ipc2314lb-af40-dl-a1,other,builder: indoor_outdoor missing,no
 hikvision-ds-2cd1067g2h-liu-2,other,builder: indoor_outdoor missing,no
-ezviz-cp1lite,other,builder: indoor_outdoor missing,no
+ezviz-cp1lite,other,builder: indoor_outdoor missing; power not confirmed,no
 uniview-ipc2312lb-af40-dl-a1,other,builder: indoor_outdoor missing,no
 hikvision-ds-2ce10df0t-lfs,other,builder: indoor_outdoor missing,no
 uniview-ipc3612lb-af28-dl-a1,other,builder: indoor_outdoor missing,no
@@ -202,3 +202,12 @@ seagate-16-gb-hdd,other,"builder: storage_tb missing (the ERP says 16GB, the nam
 western-digital,other,builder: storage_tb missing,no
 western-digital-wd102purp,other,"builder: hdd_surveillance missing (ERP says only 'WD 10 TB hard drive'). Title kept neutral: confirm the model from the box, then restore the full title, model number, copy and photo, and set the Surveillance disk attribute (#1354). Photo needed after the model is confirmed.",no
 toshiba-hdwt860uzsva,other,"builder: hdd_surveillance missing (ERP says only 'Toshiba 6TB HDD'). Title kept neutral: confirm the model from the box, then restore the full title, model number, copy and photo, and set the Surveillance disk attribute (#1354). Photo needed after the model is confirmed.",no
+dahua-dh-h3a,other,builder: power not confirmed,no
+meari-s1,other,builder: power not confirmed,no
+meari-s2-plus,other,builder: power not confirmed,no
+ezviz-cs-h90-r100-8h44wkfl,other,builder: power not confirmed,no
+imou-ipc-ta22cp,other,builder: power not confirmed,no
+dahua-dh-h3as,other,builder: power not confirmed,no
+dahua-p3i-pv,other,builder: power not confirmed,no
+dahua-p3d-3f-pv,other,builder: power not confirmed,no
+dahua-hero-h5as,other,builder: power not confirmed,no
