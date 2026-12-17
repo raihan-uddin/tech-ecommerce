@@ -75,12 +75,30 @@ const googleCategory = (c: CategoryRecord | undefined) => {
   return typeof v === "string" || typeof v === "number" ? String(v).trim() || undefined : undefined;
 };
 
+/** Why a product is left out of both feeds. The same product is never in one and not the other. */
+export const FEED_EXCLUDE_REASONS = [
+  "no_photo",
+  "noindex",
+  "call_for_price",
+  "no_price",
+  "no_description",
+  "unknown_stock",
+  "several_variants",
+  "per_metre",
+  "merchant_feed_off",
+  "category_handle",
+] as const;
+export type FeedExcludeReason = (typeof FEED_EXCLUDE_REASONS)[number];
+
+export type FeedResult = { item: FeedItem } | { reason: FeedExcludeReason };
+
 /**
- * One feed item per product the shop can describe honestly, or none: indexable (a photo and
+ * One feed item per product the shop can describe honestly, or a reason: indexable (a photo and
  * checked copy, `productNoindex`), priced (not call for price), a description, a known stock
  * state, one variant sold by the piece (several variants and per-metre prices are not listed yet),
  * and a handle no category owns (that URL is the category page). Availability is the page's:
- * in or low stock is in stock, out is out of stock.
+ * in or low stock is in stock, out is out of stock. The title stays the page title.
+ * There is no sale end on the product page, so this does not add `sale_price_effective_date`.
  */
 export function feedItem(
   p: ProductDetailRecord,
@@ -93,28 +111,30 @@ export function feedItem(
     categories: ReadonlyMap<string, CategoryRecord>;
     categoryHandles: ReadonlySet<string>;
   },
-): FeedItem | null {
+): FeedResult {
   const d = toProductDetail(p, "en");
-  if (
-    d.noindex ||
-    d.price === null ||
-    !d.images.length ||
-    !d.description ||
-    d.stock === null ||
-    d.variants.length ||
-    d.perMetre ||
-    // Staff kept it out of Merchant Center and Meta (issue 304).
-    d.merchantFeedOff ||
-    categoryHandles.has(p.handle)
-  ) {
-    return null;
+  if (d.noindex) {
+    // No thumbnail and "photo still needed" are noindex on the page. Say so as no photo.
+    return { reason: p.metadata?.needs_photo === true || !p.thumbnail ? "no_photo" : "noindex" };
   }
+  if (d.price === null) {
+    const call = (p.variants ?? []).some((v) => v.price_info?.call_for_price === true);
+    return { reason: call ? "call_for_price" : "no_price" };
+  }
+  if (!d.images.length) return { reason: "no_photo" };
+  if (!d.description) return { reason: "no_description" };
+  if (d.stock === null) return { reason: "unknown_stock" };
+  if (d.variants.length) return { reason: "several_variants" };
+  if (d.perMetre) return { reason: "per_metre" };
+  // Staff kept it out of Merchant Center and Meta (issue 304).
+  if (d.merchantFeedOff) return { reason: "merchant_feed_off" };
+  if (categoryHandles.has(p.handle)) return { reason: "category_handle" };
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : origin + src);
   const [image, ...more] = d.images.map(abs);
   const mpn = d.mpn ?? d.model;
   const cat = productCategory(p, categories);
   const google = googleCategory(cat?.own) ?? googleCategory(cat?.parent);
-  return {
+  const item: FeedItem = {
     id: p.id,
     title: cut(clean(d.title), TITLE_MAX),
     description: cut(clean(d.description), DESCRIPTION_MAX),
@@ -139,6 +159,61 @@ export function feedItem(
       : {}),
     specs: Object.entries(d.keySpecs).map(([k, v]) => [clean(k), clean(v)]),
   };
+  return { item };
+}
+
+const zoneFee = (n: number | undefined): n is number =>
+  typeof n === "number" && Number.isFinite(n) && n >= 0;
+
+/**
+ * Inside and outside Dhaka, or null when either fee is missing or not a real fee.
+ * 0 is a real fee (free). Nothing is invented, and a cart-total free-delivery threshold
+ * is not a zone fee.
+ */
+export function feedShipping(
+  fees: { inside?: number; outside?: number } | undefined,
+): { inside: number; outside: number } | null {
+  if (!zoneFee(fees?.inside) || !zoneFee(fees?.outside)) return null;
+  return { inside: fees.inside, outside: fees.outside };
+}
+
+export type FeedSummary = {
+  items: FeedItem[];
+  included: number;
+  excluded: Record<FeedExcludeReason, number>;
+  shipping: "shown" | "missing";
+  inside: number | null;
+  outside: number | null;
+};
+
+/** The items both feeds list, and how many products each reason left out. */
+export function summarizeFeed(
+  products: readonly ProductDetailRecord[],
+  ctx: {
+    origin: string;
+    categories: ReadonlyMap<string, CategoryRecord>;
+    categoryHandles: ReadonlySet<string>;
+  },
+  shipping: { inside: number; outside: number } | null,
+): FeedSummary {
+  const excluded = Object.fromEntries(FEED_EXCLUDE_REASONS.map((r) => [r, 0])) as Record<
+    FeedExcludeReason,
+    number
+  >;
+  const items: FeedItem[] = [];
+  for (const product of products) {
+    const result = feedItem(product, ctx);
+    if ("reason" in result) excluded[result.reason] += 1;
+    else items.push(result.item);
+  }
+  return {
+    items,
+    included: items.length,
+    excluded,
+    shipping: shipping ? "shown" : "missing",
+    inside: shipping?.inside ?? null,
+    outside: shipping?.outside ?? null,
+  };
 }
 
 const money = (n: number) => `${n.toFixed(2)} BDT`;
@@ -150,10 +225,26 @@ const escapeXml = (s: string) =>
   );
 const g = (name: string, value: string) => `<g:${name}>${escapeXml(value)}</g:${name}>`;
 
-/** Google Merchant Center product feed: RSS 2.0 with the g: namespace. */
+const shippingXml = (shipping: { inside: number; outside: number } | null | undefined) =>
+  shipping
+    ? [
+        ["Inside Dhaka", shipping.inside],
+        ["Outside Dhaka", shipping.outside],
+      ].map(
+        ([service, price]) =>
+          `<g:shipping>${g("country", "BD")}${g("service", String(service))}${g("price", money(Number(price)))}</g:shipping>`,
+      )
+    : [];
+
+/**
+ * Google Merchant Center product feed: RSS 2.0 with the g: namespace.
+ * `shipping` is the same inside/outside Dhaka fees as checkout. Omit it when a fee is missing.
+ * Sale price is the price the product page shows. No effective-date range: the page has no end.
+ */
 export function googleFeedXml(
   items: readonly FeedItem[],
   channel: { title: string; link: string },
+  shipping?: { inside: number; outside: number } | null,
 ): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -174,6 +265,7 @@ export function googleFeedXml(
         g("availability", i.inStock ? "in_stock" : "out_of_stock"),
         g("price", money(i.price)),
         ...(i.salePrice !== undefined ? [g("sale_price", money(i.salePrice))] : []),
+        ...shippingXml(shipping),
         g("condition", "new"),
         ...(i.brand ? [g("brand", i.brand)] : []),
         ...(i.gtin ? [g("gtin", i.gtin)] : []),

@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const listProductsForFeed = vi.fn();
 const listCategories = vi.fn();
+const getStorefrontSettings = vi.fn();
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("../src/lib/data/products.ts", () => ({ listProductsForFeed }));
 vi.mock("../src/lib/data/categories.ts", () => ({ listCategories }));
+vi.mock("../src/lib/data/settings.ts", () => ({ getStorefrontSettings }));
 
 const { MedusaUnavailableError } = await import("../src/lib/data/store.ts");
 const { GET } = await import("../src/app/feeds/[file]/route.ts");
@@ -21,6 +23,7 @@ describe("GET /feeds/[file]", () => {
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     listCategories.mockResolvedValue([]);
+    getStorefrontSettings.mockResolvedValue(null);
   });
 
   it.each(["google.xml", "meta.csv"])(
@@ -41,5 +44,53 @@ describe("GET /feeds/[file]", () => {
     expect(xml.headers.get("content-type")).toBe("application/xml; charset=utf-8");
     const csv = await call("meta.csv");
     expect(csv.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(await csv.text()).not.toContain("shipping");
+  });
+
+  it("puts the checkout zone fees on the Google feed and not a free-delivery threshold", async () => {
+    listProductsForFeed.mockResolvedValue([
+      {
+        id: "prod_1",
+        handle: "uniview-ipc",
+        title: "Uniview turret",
+        thumbnail: "https://media.shop.test/a.webp",
+        images: [{ url: "https://media.shop.test/a.webp" }],
+        description: "A turret camera.",
+        metadata: { model_number: "IPC" },
+        stock_state: "in",
+        variants: [
+          {
+            id: "variant_1",
+            calculated_price: { calculated_amount: 2850, original_amount: 2850 },
+          },
+        ],
+      },
+    ]);
+    getStorefrontSettings.mockResolvedValue({
+      delivery: { inside_dhaka: 60, outside_dhaka: 120, free_over: 5000 },
+    });
+    const xml = await (await call("google.xml")).text();
+    expect(xml).toContain("<g:service>Inside Dhaka</g:service><g:price>60.00 BDT</g:price>");
+    expect(xml).toContain("<g:service>Outside Dhaka</g:service><g:price>120.00 BDT</g:price>");
+    expect(xml).not.toContain("<g:price>0.00 BDT</g:price>");
+    expect(xml).not.toContain("sale_price_effective_date");
+  });
+
+  it("serves the Google feed without shipping when a zone fee is missing", async () => {
+    listProductsForFeed.mockResolvedValue([
+      {
+        id: "prod_1",
+        handle: "uniview-ipc",
+        title: "Uniview turret",
+        thumbnail: "https://media.shop.test/a.webp",
+        images: [{ url: "https://media.shop.test/a.webp" }],
+        description: "A turret camera.",
+        metadata: {},
+        stock_state: "in",
+        variants: [{ id: "variant_1", calculated_price: { calculated_amount: 2850 } }],
+      },
+    ]);
+    getStorefrontSettings.mockResolvedValue({ delivery: { inside_dhaka: 60 } });
+    expect(await (await call("google.xml")).text()).not.toContain("<g:shipping>");
   });
 });
