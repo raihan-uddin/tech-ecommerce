@@ -65,6 +65,15 @@ const NVR_ON_REQUEST = 35;
 const DISK_1 = 10;
 const DISK_2 = 11;
 const POE = 14;
+const CABLE = 36;
+const DEFAULT_CABLE_M: Record<string, number> = {
+  home: 25,
+  shop: 25,
+  office: 30,
+  factory: 50,
+  warehouse: 50,
+  other: 30,
+};
 const DISK_TB: Record<number, number> = { [DISK_1]: 1, [DISK_2]: 2 };
 /** Out of stock in the cart mock (prod_0). */
 const SOLD_OUT = 0;
@@ -76,6 +85,7 @@ interface Answers {
   system?: string;
   recording?: string;
   target_days?: number;
+  cable_m_per_camera?: number;
   installation?: { choice?: string; outside_dhaka?: boolean };
   has_recorder?: boolean;
   recorder_channels?: number;
@@ -165,6 +175,17 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   if (!incomplete && system !== "analog" && picks.poe_switch !== null) {
     line("poe_switch", POE, 1, !picks.poe_switch);
   }
+  const cableM =
+    typeof answers.cable_m_per_camera === "number" && answers.cable_m_per_camera > 0
+      ? answers.cable_m_per_camera
+      : (DEFAULT_CABLE_M[answers.place ?? "home"] ?? 30);
+  if (
+    !incomplete &&
+    total > 0 &&
+    (system === "analog" || answers.cable_m_per_camera !== undefined)
+  ) {
+    line("cable", CABLE, Math.round(total * cableM), true);
+  }
   const self = answers.installation?.choice === "self";
   const targetDays = answers.target_days ?? 30;
   // Wishes no fixture camera can answer (none has night colour data): a `preference` warning.
@@ -249,6 +270,7 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       system,
       recording: answers.recording ?? "continuous",
       target_days: targetDays,
+      cable_m_per_camera: cableM,
       installation: { choice: self ? "self" : "install", ...answers.installation },
     },
     lines,

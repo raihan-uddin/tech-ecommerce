@@ -260,3 +260,35 @@ describe("site survey (admin: off | free | paid)", () => {
     expect(placeTileTarget({ package: "factory" }, "/cctv", false, true)).toBe("/cctv");
   });
 });
+
+describe("cable length per camera (issue 1340)", () => {
+  it("round-trips cable_m_per_camera through ?p= and drops out-of-range values", () => {
+    const state = {
+      answers: {
+        place: "home" as const,
+        cameras: { indoor: 2, outdoor: 2 },
+        cable_m_per_camera: 40,
+      },
+      picks: {},
+      step: 6,
+    };
+    expect(decodeState(encodeState(state))).toEqual(state);
+    for (const bad of [0, 4, 101, 25.5, -10, "30"]) {
+      expect(
+        parseState({
+          answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: bad },
+        }).answers.cable_m_per_camera,
+      ).toBeUndefined();
+    }
+    expect(
+      parseState({
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: 5 },
+      }).answers.cable_m_per_camera,
+    ).toBe(5);
+    expect(
+      parseState({
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, cable_m_per_camera: 100 },
+      }).answers.cable_m_per_camera,
+    ).toBe(100);
+  });
+});

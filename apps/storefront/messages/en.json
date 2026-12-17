@@ -1678,6 +1678,15 @@
     "surveyAsk": "Ask for a site survey",
     "installationAsk": "Ask about installation",
     "installationCall": "Call {number}",
-    "installationWhatsapp": "WhatsApp"
+    "installationWhatsapp": "WhatsApp",
+    "accessoriesTitle": "Accessories & installation",
+    "accessoriesIntro": "Added automatically for {count, plural, one {{n} {system} camera} other {{n} {system} cameras}}.",
+    "systemShort_analog": "HD analog",
+    "systemShort_ip": "IP",
+    "systemShort_hybrid": "HD + IP",
+    "cablePerCamera": "≈ {m} m per camera for this place",
+    "changeCableLength": "change length",
+    "cableLengthLabel": "Cable per camera",
+    "metresUnit": "m"
   }
 }

@@ -1,11 +1,21 @@
 "use client";
 
-import type { BuildResult, CctvAnswers, LineRole, Picks, Place } from "@technova/clients/builder";
+import {
+  DEFAULT_BUILDER_SETTINGS,
+  type BuildResult,
+  type CctvAnswers,
+  type LineRole,
+  type Picks,
+  type Place,
+} from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCheck, IconMinus, IconPlus } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
+  CABLE_M_MAX,
+  CABLE_M_MIN,
+  CABLE_M_STEP,
   customerChecks,
   MAX_CONDUIT_M,
   PLACES,
@@ -381,15 +391,19 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
 function Counter({
   label,
   value,
+  min = 0,
   max,
   step = 1,
+  unit,
   onChange,
   testId,
 }: {
   label: string;
   value: number;
+  min?: number;
   max: number;
   step?: number;
+  unit?: string;
   onChange: (v: number) => void;
   testId: string;
 }) {
@@ -405,14 +419,17 @@ function Counter({
         <button
           type="button"
           aria-label={t("less", { what: label })}
-          disabled={value <= 0}
-          onClick={() => onChange(Math.max(0, value - step))}
+          disabled={value <= min}
+          onClick={() => onChange(Math.max(min, value - step))}
           className={btn}
         >
           <IconMinus size={16} />
         </button>
-        <output data-testid={testId} className="min-w-10 text-center text-h3 tabular-nums">
-          {formatNumber(value)}
+        <output
+          data-testid={testId}
+          className="min-w-10 text-center text-h3 whitespace-nowrap tabular-nums"
+        >
+          {unit ? `${formatNumber(value)} ${unit}` : formatNumber(value)}
         </output>
         <button
           type="button"
@@ -431,11 +448,17 @@ function Counter({
 /** Step 6: PoE switch (IP), cable type (analog), the accessories the engine adds, installation. */
 export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProps) {
   const t = useTranslations("builder");
+  const [editingCable, setEditingCable] = useState(false);
   const system = result?.answers.system ?? state.answers.system ?? "analog";
   const cameras = state.answers.cameras.indoor + state.answers.cameras.outdoor;
   const extras = (result?.lines ?? []).filter((l) =>
     (["balun", "power_adapter", "cable", "conduit"] as LineRole[]).includes(l.role),
   );
+  const cableM =
+    state.answers.cable_m_per_camera ??
+    result?.answers.cable_m_per_camera ??
+    DEFAULT_BUILDER_SETTINGS.cable_m[state.answers.place] ??
+    30;
   const install = state.answers.installation ?? result?.answers.installation;
   const choice = install?.choice ?? "install";
   const setInstall = (next: Partial<NonNullable<CctvAnswers["installation"]>>) =>
@@ -447,6 +470,18 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-h2 text-fg-primary">{t("accessoriesTitle")}</h2>
+        {cameras > 0 ? (
+          <p className="text-body text-fg-secondary" data-testid="accessories-intro">
+            {t("accessoriesIntro", {
+              count: cameras,
+              n: formatNumber(cameras),
+              system: t(`systemShort_${system}`),
+            })}
+          </p>
+        ) : null}
+      </div>
       {system !== "analog" ? (
         <OptionList
           step="poe_switch"
@@ -480,14 +515,15 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         </fieldset>
       ) : null}
       <section aria-labelledby="extras-title" className="flex flex-col gap-2">
-        <h2 id="extras-title" className="text-h3 text-fg-primary">
+        <h3 id="extras-title" className="text-h3 text-fg-primary">
           {t("extrasTitle")}
-        </h2>
+        </h3>
         {extras.length ? (
           <ul className="flex flex-col gap-2" data-testid="step-lines">
             {extras.map((l) => (
               <li
                 key={`${l.role}-${l.variant_id}`}
+                data-role={l.role}
                 className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
               >
                 <span lang="en">
@@ -501,6 +537,45 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         ) : (
           <p className="text-body text-fg-secondary">{t("nothingNeeded")}</p>
         )}
+        {cameras > 0 ? (
+          <div className="flex flex-col gap-2" data-testid="cable-length">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-secondary">
+              <span data-testid="cable-length-text">
+                {t("cablePerCamera", { m: formatNumber(cableM) })}
+              </span>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                aria-expanded={editingCable}
+                aria-controls={editingCable ? "cable-length-stepper" : undefined}
+                onClick={() => setEditingCable((v) => !v)}
+                className={cx(
+                  "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",
+                  focus,
+                )}
+              >
+                {editingCable ? t("close") : t("changeCableLength")}
+              </button>
+            </p>
+            {editingCable ? (
+              <div
+                id="cable-length-stepper"
+                className="rounded-card border border-line-default bg-surface-card p-3"
+              >
+                <Counter
+                  label={t("cableLengthLabel")}
+                  value={cableM}
+                  min={CABLE_M_MIN}
+                  max={CABLE_M_MAX}
+                  step={CABLE_M_STEP}
+                  unit={t("metresUnit")}
+                  onChange={(v) => setAnswers({ cable_m_per_camera: v })}
+                  testId="count-cable-m"
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
       {shopInstalls ? (
         <fieldset className="flex min-w-0 flex-col gap-3" data-testid="installation">
