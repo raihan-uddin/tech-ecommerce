@@ -24,6 +24,8 @@ const msg = (en: string, bn: string) => ({ en, bn });
  */
 const SURVEY_FREE = { mode: "free", fee: null as number | null };
 let surveyNow = SURVEY_FREE;
+/** Test hook: installation pricing mode ("band" | "phone"). POST /__mock/builder-install-mode. */
+let installModeNow: "band" | "phone" = "band";
 
 /**
  * Test hooks. POST /__mock/builder-price with `{ index, price }` sets one fixture product's price
@@ -176,8 +178,26 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       ),
     });
   }
-  // An own recorder (no recorder line) is not checked here.
-  if (!own && !incomplete && recorder === NVR_8 && total > 8) {
+  // Check recorder channels: either the chosen recorder or the customer's own recorder channels.
+  if (own && !incomplete && typeof answers.recorder_channels === "number") {
+    const ch = answers.recorder_channels;
+    if (total > ch) {
+      checks.push({
+        id: "recorder_channels",
+        level: "block",
+        message: msg(
+          `Your recorder has ${ch} channels for ${total} cameras.`,
+          `আপনার রেকর্ডারে ${total}টি ক্যামেরার জন্য ${ch}টি চ্যানেল।`,
+        ),
+      });
+    } else {
+      checks.push({
+        id: "recorder_channels",
+        level: "ok",
+        message: msg("Your recorder has enough channels.", "আপনার রেকর্ডারে পর্যাপ্ত চ্যানেল আছে।"),
+      });
+    }
+  } else if (!own && !incomplete && recorder === NVR_8 && total > 8) {
     checks.push({
       id: "recorder_channels",
       level: "block",
@@ -271,11 +291,11 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
             }),
           },
     installation: {
-      mode: incomplete ? "survey" : self ? "self" : "band",
-      amount: incomplete || self ? null : INSTALL_BAND,
+      mode: incomplete ? "survey" : self ? "self" : installModeNow,
+      amount: incomplete || self || installModeNow === "phone" ? null : INSTALL_BAND,
       extras: [],
       quoted_separately:
-        !self && answers.installation?.outside_dhaka
+        !self && installModeNow === "band" && answers.installation?.outside_dhaka
           ? [
               msg(
                 "Travel outside Dhaka is quoted separately.",
@@ -287,8 +307,8 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
     totals: {
       currency: "BDT",
       items,
-      installation: incomplete || self ? null : INSTALL_BAND,
-      total: items + (incomplete || self ? 0 : INSTALL_BAND),
+      installation: incomplete || self || installModeNow === "phone" ? null : INSTALL_BAND,
+      total: items + (incomplete || self || installModeNow === "phone" ? 0 : INSTALL_BAND),
     },
     actions: incomplete
       ? ["request_product", "ask_engineer", ...(surveyNow.mode === "off" ? [] : ["site_survey"])]
@@ -454,6 +474,16 @@ export function handleBuilder(
       surveyNow = body?.mode
         ? { mode: body.mode, fee: body.mode === "paid" ? (body.fee ?? null) : null }
         : SURVEY_FREE;
+      json(res, 200, { ok: true });
+    });
+    return true;
+  }
+  if (url.pathname === "/__mock/builder-install-mode" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const body = raw ? (JSON.parse(raw) as { mode?: string }) : null;
+      installModeNow = body?.mode === "phone" ? "phone" : "band";
       json(res, 200, { ok: true });
     });
     return true;

@@ -390,10 +390,12 @@ test.describe("on", () => {
     await expect(summary.getByTestId("package-lines")).not.toContainText("Network Video Recorder");
     await page.getByRole("button", { name: "Colour picture at night" }).click();
     await expect(summary.locator('[data-check="preference"]')).toContainText("colour at night");
-    // The full builder opens with the same wishes.
+    // The full builder opens with the same wishes (own recorder lives on step 1).
     await summary.getByRole("link", { name: "Customise in full builder" }).click();
-    await page.getByRole("button", { name: "Recorder", exact: true }).click();
-    await expect(page.getByRole("checkbox", { name: "I already have a recorder" })).toBeChecked();
+    await page.getByRole("button", { name: "Place", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "I have a recorder (DVR / XVR / NVR)" }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: "8 channels" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -1021,6 +1023,97 @@ test.describe("on", () => {
       await expect(page.getByTestId("hero-quote")).toHaveCount(0);
     } finally {
       await publish(request, { flags: { package_builder: true } });
+    }
+  });
+
+  test("step 1 (issue 1335): already-have recorder + channels, site location in band mode only, answers survive reload", async ({
+    page,
+    request,
+  }) => {
+    const setInstallMode = (mode?: "band" | "phone") =>
+      request.post(`${MOCK}/__mock/builder-install-mode`, mode ? { data: { mode } } : {});
+
+    try {
+      await setInstallMode("band");
+      await page.goto(
+        `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 4, outdoor: 2 } }, picks: {}, step: 1 })}`,
+      );
+      const side = page.locator("aside").getByTestId("package-summary");
+
+      // Place card subtitles are shown; "Replace old cameras" is never built.
+      await expect(page.getByRole("button", { name: /Home \/ flat/ })).toContainText(
+        "Gate, door, parking",
+      );
+      await expect(page.getByRole("button", { name: /Shop/ })).toContainText(
+        "Counter, entrance, store",
+      );
+      await expect(page.locator("main")).not.toContainText(/Replace old cameras/i);
+
+      // "I have a recorder (DVR / XVR / NVR)" drops recorder + disk and checks channel count.
+      await page.getByRole("button", { name: "I have a recorder (DVR / XVR / NVR)" }).click();
+      await expect(side.getByTestId("package-lines")).not.toContainText("Network Video Recorder");
+      await expect(side.getByTestId("package-lines")).not.toContainText("Hard Disk");
+      await page.getByRole("button", { name: "4 channels" }).click();
+      await expect(side).toHaveAttribute("data-status", "blocked");
+      await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
+        "data-level",
+        "block",
+      );
+      await page.getByRole("button", { name: "8 channels" }).click();
+      await expect(side).toHaveAttribute("data-status", "ok");
+
+      // Band mode: "Where is the site?" is shown on step 1 and sets outside_dhaka.
+      const siteLoc = page.getByTestId("site-location");
+      await expect(siteLoc).toBeVisible();
+      await siteLoc.getByRole("button", { name: "Outside Dhaka" }).click();
+      await expect(side).toContainText("Travel outside Dhaka is quoted separately");
+
+      // Answers are kept in ?p= and survive a reload.
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "I have a recorder (DVR / XVR / NVR)" }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "8 channels" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(
+        page.getByTestId("site-location").getByRole("button", { name: "Outside Dhaka" }),
+      ).toHaveAttribute("aria-pressed", "true");
+
+      // Step 4 has no own-recorder checkbox; step 6 no longer asks outside Dhaka.
+      await page.getByRole("button", { name: "Nothing, a new system" }).click();
+      await page.getByRole("button", { name: "Recorder", exact: true }).click();
+      await expect(page.locator('main input[type="checkbox"]')).toHaveCount(0);
+      await page.locator("main").getByRole("button", { name: "Accessories", exact: true }).click();
+      await expect(page.locator("main")).not.toContainText("The site is outside Dhaka");
+
+      // Phone mode: "Where is the site?" is hidden on step 1 and step 6.
+      await setInstallMode("phone");
+      await page.goto(
+        `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 1 })}`,
+      );
+      await expect(page.getByTestId("site-location")).toHaveCount(0);
+      await page.locator("main").getByRole("button", { name: "Accessories", exact: true }).click();
+      await expect(page.locator("main")).not.toContainText("The site is outside Dhaka");
+
+      // Phone viewport (360 px), EN and বাংলা: no sideways scroll.
+      await setInstallMode("band");
+      await page.setViewportSize({ width: 360, height: 760 });
+      const step1Query = `?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 1 })}`;
+      for (const path of [
+        `/package-builder/cctv${step1Query}`,
+        `/bn/package-builder/cctv${step1Query}`,
+      ]) {
+        await page.goto(path);
+        await expect(page.getByTestId("already-have")).toBeVisible();
+        await expect(page.getByTestId("site-location")).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          360,
+        );
+      }
+    } finally {
+      await setInstallMode("band");
     }
   });
 
