@@ -138,7 +138,7 @@ test("without picks or a video, neither shows (and no 360° view anywhere)", asy
   expect(await page.locator("main").innerText()).not.toMatch(/360/);
 });
 
-test("similar side list: desktop only, other products than the grid, no Compare", async ({
+test("similar side list: desktop only, other products than the grid, + Compare on each row", async ({
   page,
   isMobile,
 }) => {
@@ -159,5 +159,14 @@ test("similar side list: desktop only, other products than the grid, no Compare"
     .evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   // Each side product appears once on the page: not also in the related grid.
   for (const h of sideLinks) expect(gridLinks.filter((g) => g === h)).toHaveLength(1);
-  await expect(side).not.toContainText(/compare/i);
+  // "+ Compare" on every row (#192, Figma 198:3847), beside the product link, not inside it.
+  const rows = side.getByRole("listitem");
+  const toggles = side.getByTestId("compare-toggle");
+  await expect(toggles).toHaveCount(await rows.count());
+  await expect(side.getByRole("link").getByRole("button")).toHaveCount(0);
+  const first = toggles.first();
+  await expect(first).toHaveText("+ Compare");
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
 });
