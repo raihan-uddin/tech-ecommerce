@@ -77,9 +77,13 @@ export default async function importCatalogueScript({ container, args }: ExecArg
       `${counts.categories_icon} category icons, ${counts.brands} new brands, ` +
       `${counts.category_facets} new category facets, ${counts.filter_pages} new filter landing pages, ` +
       `${counts.attributes_bn} attribute Bangla labels, ` +
+      `${counts.attribute_options} attribute options added, ` +
       `${counts.shipping_profiles} given the default shipping profile ` +
       `(${Math.round((Date.now() - started) / 1000)} s)`,
   );
+
+  for (const line of result.attributeOptions)
+    logger.info(`${dryRun ? "[dry run] would add options " : "added options "}${line}`);
 
   mkdirSync(outDir, { recursive: true });
   const report = path.join(
