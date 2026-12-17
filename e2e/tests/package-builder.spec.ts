@@ -1091,7 +1091,9 @@ test.describe("on", () => {
     // Bangla on phone: Bangla count, Latin-digit total, Bangla Next button, no overlap.
     await page.goto(`/bn/package-builder/cctv?p=${p({ answers, picks: {}, step: 2 })}`);
     await expect(bar).toBeVisible();
-    await expect(bar.getByRole("button", { name: "আপনার প্যাকেজ দেখুন" })).toContainText("4টি ক্যামেরা");
+    await expect(bar.getByRole("button", { name: "আপনার প্যাকেজ দেখুন" })).toContainText(
+      "4টি ক্যামেরা",
+    );
     await expect(bar.getByRole("button", { name: "পরের ধাপ" })).toBeVisible();
 
     // Tablet (768 px): phone bar hides and in-content Next is visible again.
