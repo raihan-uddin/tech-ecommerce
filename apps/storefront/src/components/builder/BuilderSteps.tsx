@@ -165,10 +165,12 @@ export function PlaceStep({
   const install = answers.installation ?? result?.answers.installation;
   const outsideDhaka = install?.outside_dhaka === true;
   const showSiteLocation = result?.installation.mode === "band";
+  // Only the customer's own installation answers are kept (never the engine's defaults), plus
+  // this one.
   const setOutsideDhaka = (outside: boolean) =>
     setAnswers({
       installation: {
-        ...(install ?? { choice: "install" }),
+        ...(answers.installation ?? { choice: "install" }),
         outside_dhaka: outside ? true : undefined,
       },
     });
@@ -283,10 +285,31 @@ export function PlaceStep({
 }
 
 /** Step 4 (P-02): recorder choices (own-recorder question moved to Step 1 in issue 1335). */
-export function RecorderStep({ state, result, setPick }: StepProps) {
+export function RecorderStep({
+  state,
+  result,
+  setPick,
+  go,
+}: StepProps & { go: (step: number) => void }) {
   const t = useTranslations("builder");
   if (state.answers.has_recorder === true) {
-    return <p className="text-body text-fg-secondary">{t("ownRecorderNote")}</p>;
+    // Their own recorder is chosen on step 1: the note says so and takes them back there.
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-secondary">
+        <span>{t("ownRecorderNote")}</span>
+        <button
+          type="button"
+          onClick={() => go(1)}
+          aria-label={t("changeWhat", { what: t("step_place") })}
+          className={cx(
+            "inline-flex min-h-11 items-center rounded-xs text-caption font-semibold text-brand-primary-text underline md:min-h-0",
+            focus,
+          )}
+        >
+          {t("change")}
+        </button>
+      </p>
+    );
   }
   return (
     <OptionList

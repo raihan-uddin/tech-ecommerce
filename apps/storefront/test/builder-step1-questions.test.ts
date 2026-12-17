@@ -150,6 +150,7 @@ describe("CCTV builder step 1 questions (issue 1335)", () => {
         result: makeResult("band"),
         setAnswers: () => {},
         setPick: () => {},
+        go: () => {},
       }),
     );
     expect(step4).not.toContain('type="checkbox"');
@@ -167,6 +168,29 @@ describe("CCTV builder step 1 questions (issue 1335)", () => {
       );
       expect(step6).not.toContain("outside Dhaka");
       expect(step6).not.toContain('type="checkbox"');
+    }
+  });
+
+  it("step 4 with an own recorder: the note and a Change button back to step 1, EN and বাংলা", () => {
+    for (const [locale, change] of [
+      ["en", "Change Place"],
+      ["bn", "জায়গা বদলান"],
+    ] as const) {
+      const html = provide(
+        locale,
+        createElement(RecorderStep, {
+          state: {
+            ...DEFAULT_STATE,
+            step: 4,
+            answers: { ...DEFAULT_STATE.answers, has_recorder: true },
+          },
+          result: makeResult("band"),
+          setAnswers: () => {},
+          setPick: () => {},
+          go: () => {},
+        }),
+      );
+      expect(html).toContain(`aria-label="${change}"`);
     }
   });
 

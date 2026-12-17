@@ -1290,9 +1290,15 @@ test.describe("on", () => {
       await expect(page.locator("main")).not.toContainText(/Replace old cameras/i);
 
       // "I have a recorder (DVR / XVR / NVR)" drops recorder + disk and checks channel count.
+      // The package lines are folded: open them, see the recorder and its disk, then see both go.
+      await side.getByTestId("package-lines-toggle").click();
+      const lines = side.getByTestId("package-lines").locator("li");
+      await expect(side.getByTestId("package-lines")).toContainText("Network Video Recorder");
+      const before = await lines.count();
       await page.getByRole("button", { name: "I have a recorder (DVR / XVR / NVR)" }).click();
       await expect(side.getByTestId("package-lines")).not.toContainText("Network Video Recorder");
-      await expect(side.getByTestId("package-lines")).not.toContainText("Hard Disk");
+      // The recorder and the disk are both gone from the package.
+      await expect(lines).toHaveCount(before - 2);
       await page.getByRole("button", { name: "4 channels" }).click();
       await expect(side).toHaveAttribute("data-status", "blocked");
       await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
@@ -1354,6 +1360,67 @@ test.describe("on", () => {
       }
     } finally {
       await setInstallMode("band");
+    }
+  });
+
+  test("step 4 (#1335): the own-recorder note has a Change link back to step 1, EN and বাংলা", async ({
+    page,
+  }) => {
+    const state = {
+      answers: {
+        place: "home",
+        cameras: { indoor: 2, outdoor: 2 },
+        has_recorder: true,
+        recorder_channels: 8,
+      },
+      picks: {},
+      step: 4,
+    };
+    for (const [prefix, change] of [
+      ["", "Change Place"],
+      ["/bn", "জায়গা বদলান"],
+    ] as const) {
+      await page.goto(`${prefix}/package-builder/cctv?p=${p(state)}`);
+      // No recorder to choose: the note, and the way back.
+      await expect(page.getByTestId("options-recorder")).toHaveCount(0);
+      await page.getByRole("button", { name: change }).click();
+      await expect(page.getByTestId("already-have")).toBeVisible();
+      // The answer is still there on step 1: the own recorder and its 8 channels.
+      await expect(
+        page.getByTestId("already-have").getByRole("button", { pressed: true }).first(),
+      ).toBeVisible();
+      await expect(page.getByTestId("own-channels")).toBeVisible();
+      await expect(
+        page.getByTestId("own-channels").getByRole("button", { pressed: true }),
+      ).toHaveCount(1);
+    }
+  });
+
+  test("step 1 (#1335): Warehouse and Other still build (or say what is missing); a place card can be chosen", async ({
+    page,
+  }) => {
+    const side = page.locator("aside").getByTestId("package-summary");
+    for (const [place, status] of [
+      ["warehouse", "ok"],
+      ["other", "incomplete"],
+    ] as const) {
+      await page.goto(
+        `/package-builder/cctv?p=${p({ answers: { place, cameras: { indoor: 2, outdoor: 1 } }, picks: {}, step: 1 })}`,
+      );
+      // None of the four cards is the chosen one, the package is still built from the answers.
+      await expect(page.getByRole("button", { name: /Home \/ flat/ })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      await expect(side).toHaveAttribute("data-status", status);
+      await expect(page.getByTestId("already-have")).toBeVisible();
+      // Choosing a card works from there.
+      await page.getByRole("button", { name: /^Office Reception/ }).click();
+      await expect(page.getByRole("button", { name: /^Office Reception/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(side).toHaveAttribute("data-status", "ok");
     }
   });
 

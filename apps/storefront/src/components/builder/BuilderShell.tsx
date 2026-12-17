@@ -492,7 +492,7 @@ export function BuilderShell({
           ) : (
             <div className={card}>
               {step === "recorder" ? (
-                <RecorderStep {...stepProps} />
+                <RecorderStep {...stepProps} go={go} />
               ) : step === "storage" ? (
                 <StorageStep {...stepProps} />
               ) : (
