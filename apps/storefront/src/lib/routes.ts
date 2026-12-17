@@ -48,6 +48,8 @@ export const routes = {
   deals: "/deals",
   /** Offers hub (issue 243): the live campaigns and the flash deal. */
   offers: "/offers",
+  /** Blog and buying guides (issue 519). Hidden while the CMS is off. */
+  guides: "/guides",
 } as const;
 
 /** Showroom detail: /stores/{slug}. The slug is Latin (English area or city). */

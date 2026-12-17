@@ -6,7 +6,8 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
-import { SLUG, readingMinutes, richTextPlain, slugify, validateSlug } from "../text.ts";
+import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
+import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from "../text.ts";
 
 // Articles: buying guides, comparisons, reviews, … (#516; pages /guides and /guides/{slug} in
 // #519/#522). Drafts and versions; publishing needs content.publish. Required fields apply on
@@ -50,6 +51,8 @@ export const Posts: CollectionConfig = {
           ? { ...data, publishedAt: new Date().toISOString() }
           : data,
     ],
+    afterChange: [revalidateContent],
+    afterDelete: [revalidateContentDelete],
   },
   fields: [
     { name: "title", type: "text", required: true, localized: true },
@@ -59,7 +62,7 @@ export const Posts: CollectionConfig = {
       required: true,
       unique: true,
       index: true,
-      validate: validateSlug,
+      validate: validateGuideSlug,
       admin: {
         position: "sidebar",
         description: "URL: /guides/{slug}, same in both languages. Made from the English title.",

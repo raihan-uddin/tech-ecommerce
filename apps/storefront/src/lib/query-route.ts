@@ -35,6 +35,7 @@ export const OWN_ROUTES = [
   "deals",
   "delivery",
   "faq",
+  "guides",
   "help",
   "how-to-buy",
   "icon",
@@ -97,6 +98,9 @@ export function isProductHandle(segment: string): boolean {
 /** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */
 export const EDGE_CACHE = "public, s-maxage=60";
 
+/** Guides are ISR for 10 minutes (issue 519). Longer than the catalogue's 60 s. */
+export const CMS_EDGE_CACHE = "public, s-maxage=600";
+
 /**
  * next.config.ts `headers()` rules: the catalogue's documents (category, landing, product, brand
  * page, price list, every locale) may be kept at the edge for 60 s; their HTML is the same for
@@ -128,6 +132,29 @@ export function edgeCacheRules(locales: readonly string[], defaultLocale: string
         { type: "query" as const, key: "_rsc" },
       ],
       headers: [{ key: "Cache-Control", value: EDGE_CACHE }],
+    }));
+}
+
+const CACHE_MISSING = [
+  { type: "header" as const, key: "rsc" },
+  { type: "header" as const, key: "next-router-prefetch" },
+  { type: "header" as const, key: "next-router-state-tree" },
+  { type: "query" as const, key: "_rsc" },
+];
+
+/**
+ * `/guides` (and `/bn/guides`) may be kept at the edge for 10 minutes. The folder is in
+ * `OWN_ROUTES`, so the catalogue rules do not match it. `/author` joins this list with
+ * its page, once that folder exists.
+ */
+export function cmsEdgeCacheRules(locales: readonly string[], defaultLocale: string) {
+  const prefixes = ["", ...locales.filter((l) => l !== defaultLocale).map((l) => `/${l}`)];
+  return prefixes
+    .flatMap((p) => [`${p}/guides`, `${p}/guides/:path*`])
+    .map((source) => ({
+      source,
+      missing: CACHE_MISSING,
+      headers: [{ key: "Cache-Control", value: CMS_EDGE_CACHE }],
     }));
 }
 
