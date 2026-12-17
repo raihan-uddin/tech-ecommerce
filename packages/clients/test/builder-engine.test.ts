@@ -356,18 +356,72 @@ describe("channels", () => {
     expect(check(r, "missing_part")!.message.en).toContain("no product has storage_tb");
   });
 
-  it("cameras without indoor_outdoor are counted as a gap, not guessed", () => {
+  it("outdoor cameras without indoor_outdoor (or a weather rating) are counted as a gap, not guessed", () => {
     const noMount = CATALOGUE.map((p) => {
       const rest = { ...p.attributes };
       delete rest.indoor_outdoor;
       return { ...p, attributes: rest };
     });
-    const r = evaluate({ answers: home(2) }, noMount, ctx());
+    const r = evaluate({ answers: home(0, 2) }, noMount, ctx());
     expect(r.status).toBe("incomplete");
     expect(check(r, "missing_part")!.missing_data).toContainEqual({
       key: "indoor_outdoor",
       products: 6,
     });
+  });
+
+  it("indoors any camera goes: a cheaper camera without mount data beats the tagged indoor one (#1377)", () => {
+    const cheap = part("uac-t132", "Uniview UAC-T132 2MP Turret", 400, {
+      signal: "hd_analog",
+      resolution_mp: 2,
+    });
+    const r = evaluate({ answers: home(2) }, [...CATALOGUE, cheap], ctx());
+    expect(r.lines.find((l) => l.role === "camera")).toMatchObject({
+      variant_id: "var_uac-t132",
+      quantity: 2,
+    });
+  });
+
+  it("an out-of-stock outdoor camera is never swapped for an indoor-only one (#1377)", () => {
+    const rated = part(
+      "rated",
+      "Untagged IP67 Bullet",
+      500,
+      {
+        signal: "hd_analog",
+        resolution_mp: 2,
+        ip_rating: "IP65/IP66",
+      },
+      { stock: "out", available: 0 },
+    );
+    const r = evaluate(
+      { answers: home(0, 2), picks: { cameras: [{ variant_id: "var_rated", quantity: 2 }] } },
+      [...CATALOGUE, rated],
+      ctx(),
+    );
+    const to = r.swaps.find((w) => w.role === "camera")?.to.variant_id;
+    expect(to).toBeDefined();
+    expect(["var_hac-b1a21", "var_hac-b2a51"]).toContain(to);
+  });
+
+  it("indoor gaps never ask for mount data (#1377)", () => {
+    const r = evaluate({ answers: home(2, 0, { resolution_mp: 12 }) }, CATALOGUE, ctx());
+    expect(r.status).toBe("incomplete");
+    const gap = check(r, "missing_part")!.missing_data ?? [];
+    expect(gap.map((g) => g.key)).not.toContain("indoor_outdoor");
+  });
+
+  it("outdoors an untagged camera goes only with an IP66+ rating (#1377)", () => {
+    const rated = part("rated", "Untagged IP67 Bullet", 500, {
+      signal: "hd_analog",
+      resolution_mp: 2,
+      ip_rating: "IP67",
+    });
+    const bare = part("bare", "Untagged Turret", 300, { signal: "hd_analog", resolution_mp: 2 });
+    const r = evaluate({ answers: home(0, 2) }, [...CATALOGUE, rated, bare], ctx());
+    const cams = r.lines.filter((l) => l.role === "camera");
+    expect(cams).toHaveLength(1);
+    expect(cams[0]).toMatchObject({ variant_id: "var_rated", quantity: 2 });
   });
 
   it("a 4-channel recorder picked for 6 cameras is blocked, with the 8-channel as the fix", () => {
@@ -689,6 +743,39 @@ describe("stock (spec §2.1)", () => {
     const by = (v: string) => r.options.find((o) => o.variant_id === v)!.disabled_reason!.en;
     expect(by("var_hac-t1a21")).toBe("Only 2 left");
     expect(by("var_hac-b1a21")).toBe("Not enough in stock for 12");
+  });
+
+  it("camera options follow the chosen system, drop price on request, carry the brand (#1376)", () => {
+    const priceless = part("poa", "Price On Request Dome", null, analogIn);
+    const cat = [...CATALOGUE, priceless];
+    const ids = (system?: "analog" | "ip" | "hybrid") =>
+      options("cameras", { answers: home(2, 0, system ? { system } : {}) }, cat, ctx()).options;
+    const analog = ids("analog");
+    expect(analog.every((o) => o.attributes.signal === "hd_analog")).toBe(true);
+    expect(analog.map((o) => o.variant_id)).not.toContain("var_poa");
+    expect(ids().map((o) => o.variant_id)).toEqual(analog.map((o) => o.variant_id));
+    expect(ids("ip").every((o) => o.attributes.signal === "ip")).toBe(true);
+    const signals = new Set(ids("hybrid").map((o) => o.attributes.signal));
+    expect(signals).toEqual(new Set(["hd_analog", "ip"]));
+    expect(analog.find((o) => o.variant_id === "var_ds-2ce56d0t")?.brand).toBe("Hikvision");
+  });
+
+  it("camera options are ordered by the shopper's priorities, choosable first (#1376)", () => {
+    const list = (priorities?: ("budget" | "quality")[]) =>
+      options(
+        "cameras",
+        { answers: home(2, 0, { system: "analog", ...(priorities ? { priorities } : {}) }) },
+        CATALOGUE,
+        ctx(),
+      ).options;
+    const cheap = list().filter((o) => !o.disabled);
+    expect(cheap.map((o) => o.price)).toEqual(
+      [...cheap.map((o) => o.price)].sort((a, b) => a! - b!),
+    );
+    expect(list(["quality"])[0]!.attributes.resolution_mp).toBe(5);
+    const all = list();
+    const firstDisabled = all.findIndex((o) => o.disabled);
+    expect(firstDisabled === -1 || all.slice(firstDisabled).every((o) => o.disabled)).toBe(true);
   });
 
   it("options list out-of-stock products as disabled", () => {
