@@ -1112,7 +1112,7 @@
   "name": "WD Purple Pro 10TB Surveillance Hard Drive (WD102PURP)",
   "category": "Hard Disk & Storage",
   "subcategory": "Surveillance HDD",
-  "short_description": "A 10TB 3.5-inch surveillance drive for larger NVRs and AI-enabled recorders. Built for heavy 24/7 write workloads with a 5-year warranty.",
+  "short_description": "A 10 TB hard disk from Western Digital. Model not confirmed.",
   "key_specs": {
    "Capacity": "10 TB",
    "Form factor": "3.5-inch",
@@ -1124,17 +1124,12 @@
    "Recording tech": "CMR",
    "Warranty": "5 years"
   },
-  "features": [
-   "AllFrame AI firmware for smooth multi-stream recording",
-   "High 550 TB/year workload rating",
-   "CMR recording",
-   "5-year limited warranty"
-  ],
+  "features": [],
   "image_url": "https://www.westerndigital.com/content/dam/store/en-us/assets/products/internal-storage/wd-purple-pro-sata-hdd/gallery/wd-purple-pro-sata-hdd-10tb-angle.png",
   "source_url": "https://www.westerndigital.com/products/internal-drives/wd-purple-pro-sata-hdd?sku=WD102PURP",
-  "confidence": "medium",
+  "confidence": "low",
   "discontinued": false,
-  "notes": "ERP says only 'WD 10 TB hard drive'. WD's current standard Purple line tops out at 8TB, so the 10TB surveillance model is the Purple Pro WD102PURP; older stock could be WD101PURP or a different WD line."
+  "notes": "ERP says only 'WD 10 TB hard drive'. WD's current standard Purple line tops out at 8TB, so the 10TB surveillance model is the Purple Pro WD102PURP; older stock could be WD101PURP or a different WD line. Reclassified low (16 Dec 2026, owner): the ERP does not say which model, so nothing below the brand and size is stated; restore once staff confirm from the box."
  },
  {
   "id": 1225,
@@ -1407,7 +1402,7 @@
   "name": "Toshiba S300 6TB Surveillance Hard Drive",
   "category": "Hard Disk & Storage",
   "subcategory": "Surveillance HDD",
-  "short_description": "A 6TB 3.5-inch surveillance drive from Toshiba's S300 line, made for round-the-clock DVR/NVR recording with many cameras.",
+  "short_description": "A 6 TB hard disk from Toshiba. Model not confirmed.",
   "key_specs": {
    "Capacity": "6 TB",
    "Form factor": "3.5-inch",
@@ -1417,17 +1412,12 @@
    "Operation": "24/7",
    "Warranty": "3 years"
   },
-  "features": [
-   "Designed for 24/7 surveillance",
-   "Supports up to 64 HD cameras",
-   "Rotational vibration handling",
-   "3-year warranty"
-  ],
+  "features": [],
   "image_url": "https://www.toshiba-storage.com/wp/wp-content/uploads/2019/09/S300_Gallery_Images_01.png",
   "source_url": "https://www.toshiba-storage.com/products/s300-surveillance-hard-drive-2020/",
-  "confidence": "medium",
+  "confidence": "low",
   "discontinued": false,
-  "notes": "ERP just says 'Toshiba 6TB HDD'; assumed S300 surveillance (6TB bulk part HDWT860UZSVA; retail kit sold as HDWT360UZSVAR). Could also be a different Toshiba line."
+  "notes": "ERP just says 'Toshiba 6TB HDD'; assumed S300 surveillance (6TB bulk part HDWT860UZSVA; retail kit sold as HDWT360UZSVAR). Could also be a different Toshiba line. Reclassified low (16 Dec 2026, owner): the ERP does not say which model, so nothing below the brand and size is stated; restore once staff confirm from the box."
  },
  {
   "id": 696,
@@ -1656,7 +1646,7 @@
   "name": "WD Purple 6TB Surveillance Hard Drive (WD64PURZ)",
   "category": "Hard Disk & Storage",
   "subcategory": "Surveillance HDD",
-  "short_description": "A 6TB 3.5-inch surveillance hard drive for DVRs and NVRs, using CMR recording and AllFrame firmware for steady 24/7 video writes.",
+  "short_description": "A 6 TB hard disk from Western Digital. Model not confirmed.",
   "key_specs": {
    "Capacity": "6 TB",
    "Form factor": "3.5-inch",
@@ -1669,17 +1659,12 @@
    "Recording tech": "CMR",
    "Warranty": "3 years"
   },
-  "features": [
-   "AllFrame firmware reduces dropped frames",
-   "Supports up to 64 cameras",
-   "CMR recording",
-   "3-year limited warranty"
-  ],
+  "features": [],
   "image_url": "https://www.westerndigital.com/content/dam/store/en-us/assets/products/internal-storage/wd-purple-sata-hdd/gallery/wd-purple-surveillance-hard-drive-6tb.png",
   "source_url": "https://www.westerndigital.com/products/internal-drives/wd-purple-sata-hdd?sku=WD64PURZ",
-  "confidence": "medium",
+  "confidence": "low",
   "discontinued": false,
-  "notes": "ERP says 'WD 6TB HDD' (not explicitly Purple); WD Purple WD64PURZ assumed as the current 6TB surveillance model. Older stock may be WD62PURZ/WD63PURZ."
+  "notes": "ERP says 'WD 6TB HDD' (not explicitly Purple); WD Purple WD64PURZ assumed as the current 6TB surveillance model. Older stock may be WD62PURZ/WD63PURZ. Reclassified low (16 Dec 2026, owner): the ERP does not say which model, so nothing below the brand and size is stated; restore once staff confirm from the box."
  },
  {
   "id": 17,

@@ -112,6 +112,18 @@ describe("overrides in the merge", () => {
     expect(() => load("1,call_for_price,no,bad")).toThrow(/takes "yes"/);
   });
 
+  it("no_photo ignores a local file and the research image, so a re-import cannot bring it back", () => {
+    const [m] = run({
+      products: [snap({ id: 2, code: "DH-X2", erp_category: "NVR" })],
+      photos: [{ dir: "p", files: ["2.png"] }],
+      overrides: load("2,no_photo,yes,photo shows a model the shop has not confirmed"),
+    });
+    expect(m!.photo).toMatchObject({ local: null, manufacturer_url: null });
+    expect(m!.metadata.needs_photo).toBe(true);
+    expect(m!.flags).toContain("override_no_photo");
+    expect(() => load("2,no_photo,no,bad")).toThrow(/takes "yes"/);
+  });
+
   it("name replaces the ERP name (issue 840)", () => {
     const [m] = run({
       products: [snap({ id: 2, code: "DH-X2", erp_category: "NVR" })],
