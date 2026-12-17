@@ -181,6 +181,7 @@ describe("CMS stays off the shop (issue 519)", () => {
       "../src/app/[locale]/layout.tsx",
       "../src/components/shell/Footer.tsx",
       "../src/app/[locale]/page.tsx",
+      "../src/components/home/HomeGuides.tsx",
       "../src/components/guides/GuidesListing.tsx",
       "../src/lib/cms/page.ts",
     ];

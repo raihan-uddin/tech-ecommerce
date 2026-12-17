@@ -17,8 +17,10 @@ test.describe("guides with the CMS off", () => {
       expect(response?.status(), path).toBe(404);
     }
     await page.goto("/");
+    await expect(page.locator("#home-guides")).toHaveCount(0);
     await expect(page.locator("a[href='/guides']")).toHaveCount(0);
     await page.goto("/bn");
+    await expect(page.locator("#home-guides")).toHaveCount(0);
     await expect(page.locator("a[href='/bn/guides']")).toHaveCount(0);
     for (const file of ["/sitemaps/pages.xml", "/sitemaps/bn.xml"]) {
       const response = await page.request.get(file);
@@ -32,6 +34,25 @@ test.describe("guides with sample posts", () => {
   test.skip(!fixtures, "needs E2E_CMS_FIXTURES=1 and E2E_MOCK=1");
 
   test("lists articles in English and Bangla", async ({ page }) => {
+    await page.goto("/");
+    const guides = page.locator("#home-guides");
+    const about = page.locator("#home-about");
+    await expect(guides.getByRole("heading", { name: "Blog & buying guides" })).toBeVisible();
+    await expect(
+      guides.getByRole("link", { name: "Best 2MP cameras for a small shop" }),
+    ).toBeVisible();
+    expect((await guides.boundingBox())!.y).toBeLessThan((await about.boundingBox())!.y);
+
+    await page.goto("/bn");
+    const bnGuides = page.locator("#home-guides");
+    await expect(bnGuides.getByRole("heading", { name: "ব্লগ ও কেনার গাইড" })).toBeVisible();
+    await expect(
+      bnGuides.getByRole("link", { name: "ছোট দোকানের জন্য সেরা 2MP ক্যামেরা" }),
+    ).toBeVisible();
+    await expect(bnGuides.getByRole("link", { name: "Night vision, in plain words" })).toHaveCount(
+      0,
+    );
+
     await page.goto("/guides");
     await expect(
       page.getByRole("heading", { level: 1, name: "Blog & buying guides" }),
