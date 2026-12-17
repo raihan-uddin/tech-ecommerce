@@ -11,6 +11,13 @@ export type MediaUsage = {
   handle?: string;
 };
 
+export type ProductDocument = {
+  media_id: string;
+  url: string;
+  title: { en: string; bn?: string };
+  size_bytes: number | null;
+};
+
 export type MediaItem = {
   id: string;
   url: string;
@@ -25,23 +32,27 @@ export type MediaItem = {
 };
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"] as const;
+export const PDF_TYPE = "application/pdf";
 
-/** The reason a file cannot be uploaded, or null when it can. */
+/** The reason a file cannot be uploaded (an image or a PDF), or null when it can. */
 export function uploadProblem(file: { name: string; type: string; size: number }): Text | null {
-  if (!IMAGE_TYPES.includes(file.type as (typeof IMAGE_TYPES)[number])) {
+  const isPdf = file.type === PDF_TYPE;
+  if (!isPdf && !IMAGE_TYPES.includes(file.type as (typeof IMAGE_TYPES)[number])) {
     return {
-      en: `${file.name}: only JPEG, PNG, WebP or AVIF images can be added.`,
-      bn: `${file.name}: শুধু JPEG, PNG, WebP বা AVIF ছবি যোগ করা যায়।`,
+      en: `${file.name}: only JPEG, PNG, WebP or AVIF images and PDF documents can be added.`,
+      bn: `${file.name}: শুধু JPEG, PNG, WebP বা AVIF ছবি এবং PDF ডকুমেন্ট যোগ করা যায়।`,
     };
   }
   if (file.size === 0) {
     return { en: `${file.name}: the file is empty.`, bn: `${file.name}: ফাইলটি ফাঁকা।` };
   }
-  if (file.size > MAX_IMAGE_BYTES) {
+  const max = isPdf ? MAX_DOCUMENT_BYTES : MAX_IMAGE_BYTES;
+  if (file.size > max) {
     return {
-      en: `${file.name}: larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB.`,
-      bn: `${file.name}: ${MAX_IMAGE_BYTES / (1024 * 1024)} MB-এর বেশি বড়।`,
+      en: `${file.name}: larger than ${max / (1024 * 1024)} MB.`,
+      bn: `${file.name}: ${max / (1024 * 1024)} MB-এর বেশি বড়।`,
     };
   }
   return null;

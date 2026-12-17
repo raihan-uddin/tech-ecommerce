@@ -10,6 +10,7 @@ import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { AttachMediaBody } from "./admin/media/attach/route";
+import { SetProductDocumentsBody } from "./admin/products/[id]/documents/route";
 import { UpdateMediaBody } from "./admin/media/[id]/route";
 import { UploadMediaBody } from "./admin/media/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
@@ -603,6 +604,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       bodyParser: { sizeLimit: "30mb" },
       middlewares: [validateAndTransformBody(UploadMediaBody)],
+    },
+    {
+      matcher: "/admin/products/:id/documents",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(SetProductDocumentsBody)],
     },
     {
       matcher: "/admin/media/attach",

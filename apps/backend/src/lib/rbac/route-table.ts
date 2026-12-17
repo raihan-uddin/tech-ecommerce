@@ -392,6 +392,19 @@ export const ROUTE_TABLE: Rule[] = [
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
   { methods: ["POST"], path: "/admin/products/:id/details", need: productDetails },
+  // PDF documents on a product page (issue 808): reading is a catalogue view; setting the list
+  // needs the media right and a product photo/content right, like picking a library photo.
+  { methods: ["GET"], path: "/admin/products/:id/documents", need: key("catalogue.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/products/:id/documents",
+    need: {
+      anyOf: [
+        ["media.edit", "catalogue.edit"],
+        ["media.edit", "catalogue.edit_content"],
+      ],
+    },
+  },
   { methods: ["POST"], path: "/admin/products/:id/discontinued", need: key("catalogue.edit") },
   // Staff-only data checks on products (never on the Store API). Setting the product to draft
   // changes what the shop sells, so that needs `catalogue.edit`.

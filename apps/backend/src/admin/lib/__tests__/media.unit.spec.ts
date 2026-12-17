@@ -13,19 +13,26 @@ describe("uploadProblem (issue 808)", () => {
       expect(uploadProblem(file({ type }))).toBeNull();
     }
     expect(uploadProblem(file({ size: MAX_IMAGE_BYTES }))).toBeNull();
+    // A PDF may be up to 10 MB, an image only 5.
+    expect(
+      uploadProblem(file({ name: "a.pdf", type: "application/pdf", size: 9 * 1024 * 1024 })),
+    ).toBeNull();
+    expect(uploadProblem(file({ type: "image/png", size: 9 * 1024 * 1024 }))?.en).toMatch(/5 MB/);
+    expect(
+      uploadProblem(file({ name: "b.pdf", type: "application/pdf", size: 11 * 1024 * 1024 }))?.en,
+    ).toMatch(/10 MB/);
   });
 
   it("says why a file cannot be added, in both languages, naming the file", () => {
     for (const bad of [
       file({ name: "logo.svg", type: "image/svg+xml" }),
       file({ name: "anim.gif", type: "image/gif" }),
-      file({ name: "spec.pdf", type: "application/pdf" }),
       file({ name: "x.html", type: "text/html" }),
       file({ name: "noext", type: "" }),
     ]) {
       const p = uploadProblem(bad);
       expect(p?.en).toContain(bad.name);
-      expect(p?.en).toMatch(/only JPEG, PNG, WebP or AVIF/);
+      expect(p?.en).toMatch(/only JPEG, PNG, WebP or AVIF images and PDF documents/);
       expect(p?.bn).toContain(bad.name);
     }
     expect(uploadProblem(file({ size: 0 }))?.en).toMatch(/empty/);

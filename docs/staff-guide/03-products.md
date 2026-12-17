@@ -20,11 +20,13 @@ Cost price and margin show only to roles allowed to see them.
 
 Where: **Media library** in the left menu. Every public photo of the shop is here, the ones the catalogue came with and the ones you upload, so a picture is uploaded once and used again.
 
-- **Upload:** drop photos on the box or press **Choose files** (JPEG, PNG, WebP or AVIF, up to 5 MB each; no SVG, GIF or PDF). A file that is not really an image is refused, whatever its name says.
+- **Upload:** drop photos or PDF documents on the box or press **Choose files**. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB each (no SVG or GIF). Documents: PDF, up to 10 MB; a PDF with scripts or a cut-off file is refused. A file that is not really what its name says is refused.
 - **Find:** search by file name, tag, alt text (English or বাংলা) or the product that uses it; filter by type or by where it came from.
 - **Open a file** to copy its address, write its **alt text** in English and বাংলা (it describes the picture for people who cannot see it, and for Google), add tags, and see **where it is used**.
 - **Delete:** a file that a product, brand logo or banner still shows cannot be deleted; remove it there first.
 - **On a product:** open the product, find the card **Photos from the library**, press **Pick from library**, tick the photos and press **Add to this product**. They are added after the product's own photos; photos it already has are skipped. To reorder, remove or choose the thumbnail, use the product's own **Media** screen.
+
+- **Documents (datasheets, manuals, warranty cards):** upload the PDF here first. Then open the product, find the card **Documents (PDF)**, press **Add a document**, choose it, give it a title in English and বাংলা, put them in order and press **Save documents**. The product page lists them under **Downloads** (ডাউনলোড). A PDF that a product still lists cannot be deleted.
 
 Everyone with access can look; uploading, editing and deleting are for Owner, Manager, Content & SEO and Writer. Every change is in the Activity log.
 
