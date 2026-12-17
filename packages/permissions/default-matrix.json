@@ -18,6 +18,8 @@
     "demand.view",
     "integrations.keys.edit",
     "integrations.keys.view_status",
+    "media.edit",
+    "media.view",
     "orders.create",
     "orders.edit",
     "orders.fulfil",
@@ -101,6 +103,14 @@
     "integrations.keys.view_status": {
       "en": "See whether integrations are connected",
       "bn": "ইন্টিগ্রেশন সংযুক্ত আছে কি না দেখা"
+    },
+    "media.edit": {
+      "en": "Upload, edit and delete media library files",
+      "bn": "মিডিয়া লাইব্রেরিতে ফাইল আপলোড, এডিট ও মুছে ফেলা"
+    },
+    "media.view": {
+      "en": "View the media library",
+      "bn": "মিডিয়া লাইব্রেরি দেখা"
     },
     "orders.create": {
       "en": "Create phone and showroom orders",
@@ -202,6 +212,8 @@
         "demand.view",
         "integrations.keys.edit",
         "integrations.keys.view_status",
+        "media.edit",
+        "media.view",
         "orders.create",
         "orders.edit",
         "orders.fulfil",
@@ -244,6 +256,8 @@
         "demand.edit",
         "demand.view",
         "integrations.keys.view_status",
+        "media.edit",
+        "media.view",
         "orders.create",
         "orders.edit",
         "orders.fulfil",
@@ -273,6 +287,7 @@
         "customers.view",
         "demand.edit",
         "demand.view",
+        "media.view",
         "orders.create",
         "orders.edit",
         "orders.fulfil",
@@ -295,6 +310,7 @@
         "customers.view",
         "demand.edit",
         "demand.view",
+        "media.view",
         "orders.create",
         "orders.edit",
         "orders.view",
@@ -315,6 +331,7 @@
       "permissions": [
         "catalogue.view",
         "demand.view",
+        "media.view",
         "orders.fulfil",
         "orders.view",
         "prices.view",
@@ -338,6 +355,7 @@
         "customers.export",
         "customers.view",
         "integrations.keys.view_status",
+        "media.view",
         "orders.view",
         "payments.mark_paid",
         "prices.view",
@@ -361,6 +379,8 @@
         "content.publish",
         "content.view",
         "demand.view",
+        "media.edit",
+        "media.view",
         "prices.view",
         "reviews.moderate",
         "stock.view",
@@ -376,7 +396,14 @@
         "en": "Writes product text and draft pages; cannot publish pages.",
         "bn": "পণ্যের লেখা ও খসড়া পেজ লেখেন; পেজ প্রকাশ করতে পারেন না।"
       },
-      "permissions": ["catalogue.edit_content", "catalogue.view", "content.edit", "content.view"]
+      "permissions": [
+        "catalogue.edit_content",
+        "catalogue.view",
+        "content.edit",
+        "content.view",
+        "media.edit",
+        "media.view"
+      ]
     },
     "support_readonly": {
       "name": {
@@ -392,6 +419,7 @@
         "content.view",
         "customers.view",
         "demand.view",
+        "media.view",
         "orders.view",
         "prices.view",
         "stock.view",
@@ -421,6 +449,8 @@
         "demand.view",
         "integrations.keys.edit",
         "integrations.keys.view_status",
+        "media.edit",
+        "media.view",
         "orders.create",
         "orders.edit",
         "orders.fulfil",

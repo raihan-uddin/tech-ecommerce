@@ -314,6 +314,8 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `content.view` (Payload) | ✔ | ✔ | | | | | ✔ | ✔ | ✔ | ✔ |
 | `content.edit` (drafts) | ✔ | ✔ | | | | | ✔ | ✔ | | ✔ |
 | `content.publish` | ✔ | ✔ | | | | | ✔ | | | ✔ |
+| `media.view` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `media.edit` (upload, edit, delete media library files; issue 808) | ✔ | ✔ | | | | | ✔ | ✔ | | ✔ |
 | `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
