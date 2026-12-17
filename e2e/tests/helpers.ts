@@ -312,3 +312,29 @@ export async function typeArea(scope: Page | Locator, label: string, value: stri
   await scope.getByRole("option", { name: `“${value}”` }).click();
   await expect(field).toHaveValue(value);
 }
+
+/**
+ * The "Prices updated …" pill for a stamp `days` Dhaka calendar days old (issue 976), as a
+ * pattern. In the first 45 minutes after Dhaka midnight a stamp fetched before midnight is one
+ * day older by the time the page renders, so the next day's label is accepted too there (a run
+ * straddling midnight failed on 17 Dec). The rest of the day the label must match exactly.
+ */
+export function pricesUpdated(days: number, locale: "en" | "bn" = "en"): RegExp {
+  const label = (d: number) =>
+    locale === "en"
+      ? d === 0
+        ? "Prices updated today"
+        : d === 1
+          ? "Prices updated yesterday"
+          : `Prices updated ${d} days ago`
+      : d === 0
+        ? "আজ দাম আপডেট হয়েছে"
+        : d === 1
+          ? "গতকাল দাম আপডেট হয়েছে"
+          : `${d} দিন আগে দাম আপডেট হয়েছে`;
+  const now = new Date();
+  const dhakaMinutes = ((now.getUTCHours() + 6) % 24) * 60 + now.getUTCMinutes();
+  const labels = dhakaMinutes < 45 ? [label(days), label(days + 1)] : [label(days)];
+  const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^(?:${labels.map(escape).join("|")})$`);
+}

@@ -1,5 +1,6 @@
 import type { CollectionConfig } from "payload";
 import { anyone, contentPublish, contentWrite } from "../access.ts";
+import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 
 // Images for posts and authors (#583). In development files go to apps/storefront/media
 // (git-ignored); with R2 configured (payload.config.ts) they go to the CMS's own bucket. Sizes are
@@ -13,6 +14,7 @@ export const Media: CollectionConfig = {
   labels: { singular: "Image", plural: "Images" },
   admin: { group: "Content" },
   access: { read: anyone, create: contentWrite, update: contentPublish, delete: contentPublish },
+  hooks: { afterChange: [revalidateContent], afterDelete: [revalidateContentDelete] },
   upload: {
     staticDir: "media",
     mimeTypes: ["image/jpeg", "image/png", "image/webp", "image/avif"],
