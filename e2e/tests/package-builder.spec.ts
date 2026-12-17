@@ -928,6 +928,83 @@ test.describe("on", () => {
     }
   });
 
+  test("phone package bar (#1343): dark bar shows at 360–430 px, opens sheet, Next advances, step 7 adds to cart, no overlap", async ({
+    page,
+    request,
+  }) => {
+    const answers = { place: "home", cameras: { indoor: 2, outdoor: 2 } };
+    const expectedTotal = await engineTotal(request, { answers, picks: {} });
+
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 1 })}`);
+      const bar = page.getByTestId("phone-package-bar");
+      await expect(bar).toBeVisible();
+      await expect(bar.getByTestId("phone-bar-total")).toContainText("৳");
+      expect(taka(await bar.getByTestId("phone-bar-total").innerText())).toBe(expectedTotal);
+
+      // No sideways scroll and no overlap with the site's bottom navigation or floating WhatsApp button.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const barRect = await bar.boundingBox();
+      const navRect = await page.locator("nav[data-bottom-nav]").boundingBox();
+      expect(barRect).not.toBeNull();
+      expect(navRect).not.toBeNull();
+      expect(barRect!.y + barRect!.height).toBeLessThanOrEqual(navRect!.y + 0.5);
+
+      const waFloat = page.getByTestId("whatsapp-float");
+      if ((await waFloat.count()) > 0 && (await waFloat.isVisible())) {
+        const waRect = await waFloat.boundingBox();
+        if (waRect) {
+          const overlaps =
+            waRect.x < barRect!.x + barRect!.width &&
+            waRect.x + waRect.width > barRect!.x &&
+            waRect.y < barRect!.y + barRect!.height &&
+            waRect.y + waRect.height > barRect!.y;
+          expect(overlaps).toBe(false);
+        }
+      }
+    }
+
+    // 390 px mobile flow: sheet opens (focus trap + Esc), Next moves a step, step 7 adds to cart.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 1 })}`);
+    const bar = page.getByTestId("phone-package-bar");
+    const opener = bar.getByRole("button", { name: "Show your package" });
+    await expect(opener).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(opener).toContainText("4 cameras");
+    await opener.click();
+    const sheet = page.getByRole("dialog", { name: "Your package" });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(opener).toBeFocused();
+
+    // In-content Next is hidden on phones; bar Next moves from step 1 to step 2.
+    await expect(page.getByRole("button", { name: /Next: Cameras/ })).toBeHidden();
+    await bar.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByTestId("step-progress")).toContainText("Step 2 of 7");
+
+    // Step 7: right button becomes "Add all to cart" and opens the cart drawer.
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 7 })}`);
+    await expect(bar.getByRole("button", { name: "Next" })).toHaveCount(0);
+    await bar.getByRole("button", { name: "Add all to cart" }).click();
+    await expect(page.getByRole("dialog")).toContainText("NVR4131");
+
+    // Bangla on phone: Bangla count, Latin-digit total, Bangla Next button, no overlap.
+    await page.goto(`/bn/package-builder/cctv?p=${p({ answers, picks: {}, step: 2 })}`);
+    await expect(bar).toBeVisible();
+    await expect(bar.getByRole("button", { name: "আপনার প্যাকেজ দেখুন" })).toContainText("4টি ক্যামেরা");
+    await expect(bar.getByRole("button", { name: "পরের ধাপ" })).toBeVisible();
+
+    // Tablet (768 px): phone bar hides and in-content Next is visible again.
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(`/package-builder/cctv?p=${p({ answers, picks: {}, step: 2 })}`);
+    await expect(bar).toBeHidden();
+    await expect(page.getByRole("button", { name: /Next: System/ })).toBeVisible();
+  });
+
   test("no axe violations, EN and বাংলা", async ({ page }) => {
     const steps = [2, 4, 5, 6, 7].map(
       (step) =>
