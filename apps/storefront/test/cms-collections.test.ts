@@ -18,7 +18,7 @@ function named(fields: readonly Field[], name: string): Field | undefined {
   return undefined;
 }
 
-describe("Posts collection (#516)", () => {
+describe("Posts collection, issue 516", () => {
   it("has the article types, drafts and the publish rules", () => {
     expect(POST_TYPES.map((type) => type.value)).toEqual([
       "buying-guide",
@@ -79,7 +79,7 @@ describe("Posts collection (#516)", () => {
   });
 });
 
-describe("Authors collection (#516)", () => {
+describe("Authors collection, issue 516", () => {
   it("localizes the profile text and keeps https-only social links", () => {
     expect(Authors.access).toMatchObject({
       create: contentWrite,
