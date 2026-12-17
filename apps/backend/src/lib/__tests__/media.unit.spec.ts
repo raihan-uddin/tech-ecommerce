@@ -8,8 +8,11 @@ import {
   MediaValidationError,
   normalizeAlt,
   normalizeTags,
+  pdfProblem,
+  productDocuments,
   sanitizeFilename,
   sniffLibraryImage,
+  titleFromFilename,
 } from "../media";
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]);
@@ -176,8 +179,92 @@ describe("decodeUploadContent", () => {
   });
 
   it("refuses a string too long for the size limit before decoding it", () => {
-    expect(() => decodeUploadContent("A".repeat(8 * 1024 * 1024), "big.jpg")).toThrow(
-      /exceeds the 5 MB limit/,
+    expect(() => decodeUploadContent("A".repeat(15 * 1024 * 1024), "big.pdf")).toThrow(
+      /exceeds the 10 MB limit/,
     );
+  });
+});
+
+const pdfBytes = (extra = "") =>
+  Buffer.from(
+    `%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n% ${"x".repeat(40)}\n${extra}%%EOF\n`,
+    "latin1",
+  );
+
+describe("pdfProblem (issue 808)", () => {
+  it("accepts a well-formed PDF, also with a Windows line ending and version 2.0", () => {
+    expect(pdfProblem(pdfBytes())).toBeNull();
+    expect(
+      pdfProblem(Buffer.from(pdfBytes().toString("latin1").replace("1.7\n", "2.0\r\n"), "latin1")),
+    ).toBeNull();
+    expect(pdfProblem(pdfBytes("<< /Note (JSON and JSX text) >>\n"))).toBeNull();
+  });
+
+  it("refuses a file that does not start as a PDF, is cut off, or is too small", () => {
+    expect(pdfProblem(Buffer.from("<html>" + pdfBytes().toString("latin1"), "latin1"))).toMatch(
+      /does not start/,
+    );
+    expect(pdfProblem(Buffer.from(" " + pdfBytes().toString("latin1"), "latin1"))).toMatch(
+      /does not start/,
+    );
+    expect(pdfProblem(Buffer.from("%PDF-3.0\n" + "x".repeat(100) + "%%EOF", "latin1"))).toMatch(
+      /does not start/,
+    );
+    expect(
+      pdfProblem(Buffer.from(pdfBytes().toString("latin1").replace("%%EOF\n", ""), "latin1")),
+    ).toMatch(/cut off/);
+    expect(pdfProblem(Buffer.from("%PDF-1.4\n%%EOF", "latin1"))).toMatch(/too small/);
+  });
+
+  it("refuses a PDF with JavaScript, launch, embedded-file or rich-media actions", () => {
+    for (const bad of [
+      "<< /S /JavaScript /JS (x) >>",
+      "<< /JS (app.alert(1)) >>",
+      "<< /S /Launch /F (a.exe) >>",
+      "<< /Type /EmbeddedFile >>",
+      "<< /Subtype /RichMedia >>",
+    ]) {
+      expect({ bad, problem: pdfProblem(pdfBytes(bad + "\n")) }).toEqual({
+        bad,
+        problem: expect.stringMatching(/contains/),
+      });
+    }
+  });
+});
+
+describe("product documents", () => {
+  it("titles a document from its file name", () => {
+    expect(titleFromFilename("DS-2CD2143G2 datasheet.pdf")).toBe("DS-2CD2143G2 datasheet");
+    expect(titleFromFilename("user_manual_v2.pdf")).toBe("user manual v2");
+    expect(titleFromFilename(".pdf")).toBe("Document");
+  });
+
+  it("reads only well-formed entries from a product's metadata", () => {
+    const meta = {
+      documents: [
+        {
+          media_id: "med_1",
+          url: "https://m.test/a.pdf",
+          title: { en: "Manual", bn: "ম্যানুয়াল" },
+          size_bytes: 10,
+        },
+        { media_id: "med_2", url: "https://m.test/b.pdf", title: { en: "Card", bn: "" } },
+        { media_id: "med_3", url: 5, title: { en: "Bad" } },
+        { url: "https://m.test/c.pdf", title: { en: "No id" } },
+        null,
+        "x",
+      ],
+    };
+    expect(productDocuments(meta)).toEqual([
+      {
+        media_id: "med_1",
+        url: "https://m.test/a.pdf",
+        title: { en: "Manual", bn: "ম্যানুয়াল" },
+        size_bytes: 10,
+      },
+      { media_id: "med_2", url: "https://m.test/b.pdf", title: { en: "Card" }, size_bytes: null },
+    ]);
+    for (const none of [null, undefined, {}, { documents: "x" }])
+      expect(productDocuments(none)).toEqual([]);
   });
 });

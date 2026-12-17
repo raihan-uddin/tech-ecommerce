@@ -73,6 +73,7 @@ import { AddToCart } from "./AddToCart.tsx";
 import { BoughtTogether } from "./BoughtTogether.tsx";
 import { BulkPricing } from "./BulkPricing.tsx";
 import { AtAGlance, HelpCard, OurTake, WarrantyCard } from "./ContentCards.tsx";
+import { Downloads } from "./Downloads.tsx";
 import { DeliveryCard } from "./DeliveryCard.tsx";
 import { PriceAlert } from "./PriceAlert.tsx";
 import { PriceHistory } from "./PriceHistory.tsx";
@@ -486,6 +487,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       ) : (
         <p className="p-3.5 text-fg-secondary md:p-0">{t("noSpecs")}</p>
       )}
+      {content.downloads.length ? (
+        <div className="p-3.5 md:p-0 md:pt-8">
+          <Downloads
+            items={content.downloads}
+            labels={{ title: t("downloads"), pdf: t("pdfFile"), newTab: t("newTab") }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 

@@ -212,12 +212,12 @@ Only signed-in customers write either. A review needs a delivered (or completed)
 | `media_item` | url | text, unique (active) | public address; photos already on products, brand logos and banners are added by this address the first time the library is read |
 | | file_key | text, null | provider key of a file the library stored (`media-<uuid>.<ext>`, generated, never the uploaded name); null for synced photos |
 | | filename | text | display name only, sanitised, never a storage path |
-| | mime_type, kind, source | text | `image/jpeg \| png \| webp \| avif` read from the bytes; `kind` `image` (PDF documents later); `source` `upload \| product \| banner \| logo` |
+| | mime_type, kind, source | text | `image/jpeg \| png \| webp \| avif` read from the bytes; `kind` `image` or `document` (`application/pdf`, up to 10 MB, no script or launch actions); `source` `upload \| product \| banner \| logo` |
 | | size_bytes | int, null | |
 | | alt, tags | json, null | alt `{en, bn}`; tags list |
 | | uploaded_by | text, null | staff user id; null for synced |
 
-"Where used" is computed live from products (images, thumbnail), brand logos and the banner settings, never stored; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
+A product's PDF downloads are `product.metadata.documents`: an ordered list of `{media_id, url, title: {en, bn?}, size_bytes}` set by `POST /admin/products/:id/documents` (at most 10; address and size copied from the library row; the storefront lists them under "Downloads"). "Where used" is computed live from products (images, thumbnail, documents), brand logos and the banner settings, never stored; a file used anywhere cannot be deleted (409). Uploads travel as base64 JSON (`POST /admin/media`), up to 5 MB each.
 
 ### 2.7 `installation`: package-value bands (#336, #337) · POST-LAUNCH
 | Model | Field | Type | Notes |

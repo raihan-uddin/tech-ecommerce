@@ -8,7 +8,7 @@ import {
   listLibrary,
   MAX_MEDIA_BATCH,
   mediaHttpError,
-  uploadLibraryImages,
+  uploadLibraryFiles,
 } from "../../../lib/media";
 
 const ListQuery = z.object({
@@ -61,9 +61,10 @@ export const UploadMediaBody = z
 
 /**
  * POST /admin/media {files: [{filename, content (base64), alt?, tags?}]} (`media.edit`): adds
- * images to the library. Every file is checked first (JPEG, PNG, WebP or AVIF by its bytes, at
- * most 5 MB; the declared name and type are not trusted), then all are stored under generated
- * keys. One refused file refuses the request. Audited with names and sizes only.
+ * images and PDF documents to the library. Every file is checked first by its bytes (JPEG, PNG,
+ * WebP or AVIF up to 5 MB; a real PDF without scripts up to 10 MB; the declared name and type
+ * are not trusted), then all are stored under generated keys. At most 4 files and 20 MB per
+ * request; one refused file refuses the request. Audited with names and sizes only.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UploadMediaBody>>,
@@ -77,7 +78,7 @@ export async function POST(
       ...(f.alt ? { alt: f.alt } : {}),
       ...(f.tags ? { tags: f.tags } : {}),
     }));
-    const items = await uploadLibraryImages(req.scope, files, actor.user_id);
+    const items = await uploadLibraryFiles(req.scope, files, actor.user_id);
     await recordAudits(
       req.scope,
       actor,

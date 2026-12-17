@@ -24,6 +24,13 @@ const WEBP = Buffer.concat([
   Buffer.alloc(32, 3),
 ]);
 
+/** A small but well-formed PDF (header, body, end marker) plus any extra bytes before the end. */
+const pdf = (extra = "") =>
+  Buffer.from(
+    `%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n${extra}trailer\n<< /Root 1 0 R >>\n%%EOF\n`,
+    "latin1",
+  );
+
 const file = (filename: string, bytes: Buffer, extra: Record<string, unknown> = {}) => ({
   filename,
   content: bytes.toString("base64"),
@@ -172,7 +179,7 @@ medusaIntegrationTestRunner({
         expect(tooBig.status).toBe(400);
         expect(tooBig.data.message).toMatch(/5 MB limit/);
         expect(
-          (await upload(Array.from({ length: 21 }, (_, i) => file(`${i}.png`, PNG)))).status,
+          (await upload(Array.from({ length: 5 }, (_, i) => file(`${i}.png`, PNG)))).status,
         ).toBe(400);
         expect((await upload([])).status).toBe(400);
         expect(
@@ -463,6 +470,183 @@ medusaIntegrationTestRunner({
         );
         // Nothing the view-only roles tried was stored.
         expect((await list()).data.count).toBe(4);
+      });
+
+      it("PDF documents: checked by their bytes, stored, listed as documents; bad or oversized PDFs refused", async () => {
+        const res = await upload([
+          file("DS-2CD2143G2 datasheet.pdf", pdf(), { alt: { en: "ignored" } }),
+        ]);
+        expect(res.status).toBe(201);
+        const [doc] = res.data.items as {
+          id: string;
+          file_key: string;
+          filename: string;
+          mime_type: string;
+          kind: string;
+          alt: unknown;
+          size_bytes: number;
+        }[];
+        expect(doc).toMatchObject({
+          filename: "DS-2CD2143G2 datasheet.pdf",
+          mime_type: "application/pdf",
+          kind: "document",
+          alt: null,
+          size_bytes: pdf().length,
+        });
+        expect(doc!.file_key).toMatch(/media-[0-9a-f-]{36}\.pdf$/);
+        const files = getContainer().resolve(Modules.FILE);
+        expect((await files.getAsBuffer(doc!.file_key)).equals(pdf())).toBe(true);
+        expect((await list("?kind=document")).data.items).toHaveLength(1);
+        expect((await list("?kind=image")).data.items).toHaveLength(0);
+        expect((await list("?q=datasheet")).data.items).toHaveLength(1);
+
+        // Not a usable PDF: wrong start (a polyglot), cut off, or active content. Nothing stored.
+        const bad: [string, Buffer][] = [
+          ["a.pdf", Buffer.from("<html>" + pdf().toString("latin1"), "latin1")],
+          ["b.pdf", Buffer.from(pdf().toString("latin1").replace("%%EOF\n", ""), "latin1")],
+          ["c.pdf", pdf("2 0 obj\n<< /S /JavaScript /JS (app.alert(1)) >>\nendobj\n")],
+          ["d.pdf", pdf("3 0 obj\n<< /S /Launch /F (cmd.exe) >>\nendobj\n")],
+          ["e.pdf", pdf("4 0 obj\n<< /Type /EmbeddedFile >>\nendobj\n")],
+          ["f.pdf", Buffer.from("%PDF-1.4\n%%EOF\n", "latin1")],
+        ];
+        for (const [name, bytes] of bad) {
+          const r = await upload([file(name, bytes)]);
+          expect({ name, status: r.status }).toEqual({ name, status: 400 });
+        }
+        // Plain text that only contains "JSON" is fine: the check wants the /JS name, not a prefix.
+        expect(
+          (await upload([file("ok.pdf", pdf("5 0 obj\n<< /Note (JSON text) >>\nendobj\n"))]))
+            .status,
+        ).toBe(201);
+        const big = Buffer.concat([pdf(), Buffer.alloc(10 * 1024 * 1024)]);
+        const tooBig = await upload([file("big.pdf", big)]);
+        expect(tooBig.status).toBe(400);
+        expect(tooBig.data.message).toMatch(/10 MB limit/);
+        // A request carries at most 20 MB of files: two 10 MB PDFs and a bit more is too much
+        // (the body stays under its 30 MB ceiling).
+        const ten = () => Buffer.concat([pdf(), Buffer.alloc(10 * 1024 * 1024 - pdf().length)]);
+        const three = await upload([
+          file("1.pdf", ten()),
+          file("2.pdf", ten()),
+          file("3.png", Buffer.concat([PNG, Buffer.alloc(1024 * 1024)])),
+        ]);
+        expect(three.status).toBe(400);
+        expect(three.data.message).toMatch(/at most 20 MB/);
+        expect((await list("?kind=document")).data.count).toBe(2);
+      });
+
+      it("attaches PDFs to a product: from the library only, ordered, audited; delete is blocked while attached", async () => {
+        const product = await makeProduct("Doc Camera", "doc-camera");
+        const up = await upload([
+          file("manual.pdf", pdf()),
+          file("warranty.pdf", pdf("9 0 obj\n<< /Note (warranty) >>\nendobj\n")),
+          file("photo.png", PNG),
+        ]);
+        const [manual, warranty, photo] = up.data.items as { id: string; url: string }[];
+        const set = (body: unknown, headers = seo.headers) =>
+          api.post(`/admin/products/${product.id}/documents`, body, { headers, ...ok });
+        const get = (headers = seo.headers) =>
+          api.get(`/admin/products/${product.id}/documents`, { headers, ...ok });
+
+        const saved = await set({
+          documents: [
+            { media_id: warranty!.id, title: { en: " Warranty card ", bn: "ওয়ারেন্টি কার্ড" } },
+            { media_id: manual!.id },
+          ],
+        });
+        expect(saved.status).toBe(200);
+        expect(saved.data.documents).toEqual([
+          {
+            media_id: warranty!.id,
+            url: warranty!.url,
+            title: { en: "Warranty card", bn: "ওয়ারেন্টি কার্ড" },
+            size_bytes: expect.any(Number),
+          },
+          {
+            media_id: manual!.id,
+            url: manual!.url,
+            title: { en: "manual" },
+            size_bytes: pdf().length,
+          },
+        ]);
+        expect((await get()).data.documents.map((d: { media_id: string }) => d.media_id)).toEqual([
+          warranty!.id,
+          manual!.id,
+        ]);
+        // The product's metadata carries them, where the storefront reads them.
+        const p = await getContainer()
+          .resolve(Modules.PRODUCT)
+          .retrieveProduct(product.id, { select: ["id", "metadata"] });
+        expect((p.metadata as { documents: unknown[] }).documents).toHaveLength(2);
+
+        // The library shows where they are used, and refuses to delete an attached file.
+        const items = (await list("?kind=document")).data.items as {
+          id: string;
+          used_in: { id: string }[];
+        }[];
+        expect(items.find((i) => i.id === manual!.id)!.used_in.map((u) => u.id)).toEqual([
+          product.id,
+        ]);
+        const blocked = await api.delete(`/admin/media/${manual!.id}`, {
+          headers: seo.headers,
+          ...ok,
+        });
+        expect(blocked.status).toBe(409);
+
+        // The server decides what can be attached: not an image, not an unknown file, no repeats,
+        // no address from the request, at most ten.
+        expect((await set({ documents: [{ media_id: photo!.id }] })).status).toBe(400);
+        expect((await set({ documents: [{ media_id: "med_missing" }] })).status).toBe(404);
+        expect(
+          (await set({ documents: [{ media_id: manual!.id }, { media_id: manual!.id }] })).status,
+        ).toBe(400);
+        expect(
+          (
+            await set({
+              documents: [{ media_id: manual!.id, url: "https://evil.example.test/x.pdf" }],
+            })
+          ).status,
+        ).toBe(400);
+        expect(
+          (await set({ documents: Array.from({ length: 11 }, () => ({ media_id: manual!.id })) }))
+            .status,
+        ).toBe(400);
+        expect((await set({})).status).toBe(400);
+        expect(
+          (
+            await api.post(
+              "/admin/products/prod_missing/documents",
+              { documents: [] },
+              { headers: seo.headers, ...ok },
+            )
+          ).status,
+        ).toBe(404);
+
+        // Audited with titles and addresses; roles; then clear and delete.
+        const entries = (await audit()).filter((e) => e.action === "product.documents.update");
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          actor_user_id: seo.user.id,
+          entity_id: product.id,
+          before: { documents: null },
+        });
+        const dev = await staffUser(getContainer(), "developer");
+        expect((await get(dev.headers)).status).toBe(200);
+        expect((await set({ documents: [] }, dev.headers)).status).toBe(403);
+        const readonly = await staffUser(getContainer(), "support_readonly");
+        expect((await set({ documents: [] }, readonly.headers)).status).toBe(403);
+        const writer = await staffUser(getContainer(), "writer");
+        expect((await set({ documents: [{ media_id: manual!.id }] }, writer.headers)).status).toBe(
+          200,
+        );
+
+        expect((await set({ documents: [] })).data.documents).toEqual([]);
+        expect((await get()).data.documents).toEqual([]);
+        const gone = await api.delete(`/admin/media/${manual!.id}`, {
+          headers: seo.headers,
+          ...ok,
+        });
+        expect(gone.status).toBe(200);
       });
 
       it("takes writes from the admin as JSON only: a form post is refused", async () => {

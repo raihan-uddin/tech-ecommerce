@@ -38,6 +38,13 @@ type ListResponse = { items: MediaItem[]; count: number };
 type Progress = { name: string; state: "waiting" | "sending" | "done" | "failed"; error?: string };
 
 function Thumb({ item, className }: { item: MediaItem; className?: string }) {
+  if (item.kind === "document") {
+    return (
+      <div className="text-ui-fg-subtle flex h-full w-full items-center justify-center text-sm font-semibold">
+        PDF
+      </div>
+    );
+  }
   return (
     <img
       src={item.url}
@@ -154,17 +161,17 @@ const MediaPage = () => {
           >
             <Text size="small">
               {t({
-                en: "Drop photos here, or choose files. JPEG, PNG, WebP or AVIF, up to 5 MB each.",
-                bn: "ছবি এখানে ছেড়ে দিন, অথবা ফাইল বেছে নিন। JPEG, PNG, WebP বা AVIF, প্রতিটি সর্বোচ্চ ৫ MB।",
+                en: "Drop photos or PDF documents here, or choose files. Photos: JPEG, PNG, WebP or AVIF, up to 5 MB. Documents: PDF, up to 10 MB.",
+                bn: "ছবি বা PDF ডকুমেন্ট এখানে ছেড়ে দিন, অথবা ফাইল বেছে নিন। ছবি: JPEG, PNG, WebP বা AVIF, সর্বোচ্চ ৫ MB। ডকুমেন্ট: PDF, সর্বোচ্চ ১০ MB।",
               })}
             </Text>
             <input
               ref={picker}
               type="file"
               multiple
-              accept="image/jpeg,image/png,image/webp,image/avif"
+              accept="image/jpeg,image/png,image/webp,image/avif,application/pdf"
               className="hidden"
-              aria-label={t({ en: "Choose photos", bn: "ছবি বেছে নিন" })}
+              aria-label={t({ en: "Choose files", bn: "ফাইল বেছে নিন" })}
               onChange={(e) => {
                 const files = [...(e.target.files ?? [])];
                 e.target.value = "";
@@ -223,9 +230,9 @@ const MediaPage = () => {
           </Select.Trigger>
           <Select.Content>
             <Select.Item value={ALL}>{t({ en: "All types", bn: "সব ধরন" })}</Select.Item>
-            {["image/jpeg", "image/png", "image/webp", "image/avif"].map((m) => (
+            {["image/jpeg", "image/png", "image/webp", "image/avif", "application/pdf"].map((m) => (
               <Select.Item key={m} value={m}>
-                {m.replace("image/", "").toUpperCase()}
+                {m.replace("image/", "").replace("application/", "").toUpperCase()}
               </Select.Item>
             ))}
           </Select.Content>
@@ -405,6 +412,7 @@ function Details({
   const [altBn, setAltBn] = useState(item.alt?.bn ?? "");
   const [tags, setTags] = useState((item.tags ?? []).join(", "));
   const used = item.used_in.length > 0;
+  const isDoc = item.kind === "document";
 
   const save = useMutation({
     mutationFn: () =>
@@ -463,18 +471,29 @@ function Details({
       <Drawer.Header>
         <Drawer.Title>{item.filename}</Drawer.Title>
         <Drawer.Description>
-          {item.mime_type.replace("image/", "").toUpperCase()} · {formatBytes(item.size_bytes)} ·{" "}
-          {t(SOURCE_LABEL[item.source])}
+          {item.mime_type.replace("image/", "").replace("application/", "").toUpperCase()} ·{" "}
+          {formatBytes(item.size_bytes)} · {t(SOURCE_LABEL[item.source])}
         </Drawer.Description>
       </Drawer.Header>
       <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
-        <div className="bg-ui-bg-subtle flex max-h-72 justify-center overflow-hidden rounded">
-          <img
-            src={item.url}
-            alt={item.alt?.en ?? item.filename}
-            className="max-h-72 object-contain"
-          />
-        </div>
+        {isDoc ? (
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-ui-fg-interactive text-sm underline"
+          >
+            {t({ en: "Open the PDF (new tab)", bn: "PDF খুলুন (নতুন ট্যাব)" })}
+          </a>
+        ) : (
+          <div className="bg-ui-bg-subtle flex max-h-72 justify-center overflow-hidden rounded">
+            <img
+              src={item.url}
+              alt={item.alt?.en ?? item.filename}
+              className="max-h-72 object-contain"
+            />
+          </div>
+        )}
         <div className="flex flex-col gap-y-1">
           <Label size="small" htmlFor="media-url">
             {t({ en: "Address", bn: "ঠিকানা" })}
@@ -486,37 +505,39 @@ function Details({
             </Button>
           </div>
         </div>
-        <div className="flex flex-col gap-y-1">
-          <Label size="small" htmlFor="media-alt-en">
-            {t({ en: "Alt text (English)", bn: "অল্ট টেক্সট (ইংরেজি)" })}
-          </Label>
-          <Input
-            id="media-alt-en"
-            size="small"
-            value={altEn}
-            maxLength={200}
-            disabled={!canEdit}
-            onChange={(e) => setAltEn(e.target.value)}
-          />
-          <Label size="small" htmlFor="media-alt-bn">
-            {t({ en: "Alt text (বাংলা)", bn: "অল্ট টেক্সট (বাংলা)" })}
-          </Label>
-          <Input
-            id="media-alt-bn"
-            size="small"
-            lang="bn"
-            value={altBn}
-            maxLength={200}
-            disabled={!canEdit}
-            onChange={(e) => setAltBn(e.target.value)}
-          />
-          <Text size="xsmall" className="text-ui-fg-subtle">
-            {t({
-              en: "Describes the picture for people who cannot see it, and for Google.",
-              bn: "যারা ছবি দেখতে পান না তাদের জন্য এবং Google-এর জন্য ছবির বর্ণনা।",
-            })}
-          </Text>
-        </div>
+        {!isDoc && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="media-alt-en">
+              {t({ en: "Alt text (English)", bn: "অল্ট টেক্সট (ইংরেজি)" })}
+            </Label>
+            <Input
+              id="media-alt-en"
+              size="small"
+              value={altEn}
+              maxLength={200}
+              disabled={!canEdit}
+              onChange={(e) => setAltEn(e.target.value)}
+            />
+            <Label size="small" htmlFor="media-alt-bn">
+              {t({ en: "Alt text (বাংলা)", bn: "অল্ট টেক্সট (বাংলা)" })}
+            </Label>
+            <Input
+              id="media-alt-bn"
+              size="small"
+              lang="bn"
+              value={altBn}
+              maxLength={200}
+              disabled={!canEdit}
+              onChange={(e) => setAltBn(e.target.value)}
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              {t({
+                en: "Describes the picture for people who cannot see it, and for Google.",
+                bn: "যারা ছবি দেখতে পান না তাদের জন্য এবং Google-এর জন্য ছবির বর্ণনা।",
+              })}
+            </Text>
+          </div>
+        )}
         <div className="flex flex-col gap-y-1">
           <Label size="small" htmlFor="media-tags">
             {t({ en: "Tags (separate with commas)", bn: "ট্যাগ (কমা দিয়ে আলাদা করুন)" })}

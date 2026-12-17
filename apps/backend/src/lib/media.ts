@@ -20,8 +20,16 @@ import { sniffImage, type ImageType } from "./upload-types";
  */
 
 export const MAX_MEDIA_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB per image
-export const MAX_MEDIA_BATCH = 20;
-export const MAX_MEDIA_BODY = "30mb"; // request ceiling (base64 of one 5 MB image is about 7 MB)
+export const MAX_MEDIA_DOCUMENT_BYTES = 10 * 1024 * 1024; // 10 MB per PDF
+/**
+ * Files and bytes per request. The request body ceiling is 30 MB (`MAX_MEDIA_BODY`), and base64
+ * adds a third: 20 MB of files is about 27 MB of body, so four 5 MB images (or two 10 MB PDFs)
+ * fit. The admin sends one file per request; this only bounds a direct API call.
+ */
+export const MAX_MEDIA_BATCH = 4;
+export const MAX_MEDIA_REQUEST_BYTES = 20 * 1024 * 1024;
+export const MAX_MEDIA_BODY = "30mb";
+export const MAX_DOCUMENTS_PER_PRODUCT = 10;
 
 export const LIBRARY_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
@@ -68,11 +76,36 @@ export class MediaValidationError extends Error {
   }
 }
 
-/** Sniff magic bytes and allow only JPEG, PNG, WebP, or AVIF (never SVG, HTML, GIF, PDF). */
+/** Sniff magic bytes and allow only JPEG, PNG, WebP, or AVIF (never SVG, HTML, GIF). */
 export function sniffLibraryImage(buf: Buffer): ImageType | null {
   const detected = sniffImage(buf);
   if (!detected || !LIBRARY_IMAGE_MIMES.has(detected.mime)) return null;
   return detected;
+}
+
+/**
+ * Whether `buf` is a real PDF we will serve from the public media host (issue 808): it starts with
+ * `%PDF-1.x` or `%PDF-2.0` (no leading bytes, so a polyglot that starts as HTML or script is not
+ * accepted), ends with `%%EOF` within the last 2 KB (a truncated or padded file is not), and does
+ * not carry the actions a PDF uses to run code or open things: JavaScript, Launch, embedded
+ * files, rich media. The scan reads the raw bytes, so it catches plain names, not ones hidden
+ * inside compressed object streams: it is a guard, not a virus scan. Returns the reason, or null.
+ */
+export function pdfProblem(buf: Buffer): string | null {
+  if (buf.length < 64) return "too small to be a PDF";
+  if (!/^%PDF-(?:1\.[0-7]|2\.0)\r?\n/.test(buf.toString("latin1", 0, 12))) {
+    return "does not start like a PDF";
+  }
+  if (!buf.toString("latin1", Math.max(0, buf.length - 2048)).includes("%%EOF")) {
+    return "is cut off (no end-of-file marker)";
+  }
+  const text = buf.toString("latin1");
+  for (const bad of ["/JavaScript", "/JS", "/Launch", "/EmbeddedFile", "/RichMedia"]) {
+    // `/JS` must not match `/JSON`-like names inside text: require a delimiter after the name.
+    const re = new RegExp(`${bad.replace("/", "\\/")}(?![A-Za-z0-9])`);
+    if (re.test(text)) return `contains ${bad.slice(1)} content`;
+  }
+  return null;
 }
 
 /**
@@ -232,6 +265,34 @@ type DiscoveredAsset = {
   alt: AltText | null;
 };
 
+export interface ProductDocument {
+  media_id: string;
+  url: string;
+  title: { en: string; bn?: string };
+  size_bytes: number | null;
+}
+
+/** The documents a product shows (`metadata.documents`), keeping only well-formed entries. */
+export function productDocuments(metadata: unknown): ProductDocument[] {
+  const raw = (metadata as { documents?: unknown } | null | undefined)?.documents;
+  if (!Array.isArray(raw)) return [];
+  const out: ProductDocument[] = [];
+  for (const d of raw) {
+    const o = (d ?? {}) as Record<string, unknown>;
+    const t = (o.title ?? {}) as Record<string, unknown>;
+    if (typeof o.url !== "string" || typeof o.media_id !== "string" || typeof t.en !== "string") {
+      continue;
+    }
+    out.push({
+      media_id: o.media_id,
+      url: o.url,
+      title: { en: t.en, ...(typeof t.bn === "string" && t.bn ? { bn: t.bn } : {}) },
+      size_bytes: typeof o.size_bytes === "number" ? o.size_bytes : null,
+    });
+  }
+  return out;
+}
+
 /**
  * Scan products, brands, and banner settings to build a live "where used" map and discover
  * existing public media (loader product photos, staff product uploads, brand logos, banners).
@@ -243,14 +304,14 @@ export async function collectMediaUsage(container: MedusaContainer): Promise<{
   const usageByUrl = new Map<string, UsageRef[]>();
   const discovered = new Map<string, DiscoveredAsset>();
 
-  const addUsage = (url: string, ref: UsageRef, asset: DiscoveredAsset) => {
+  const addUsage = (url: string, ref: UsageRef, asset?: DiscoveredAsset) => {
     if (!isPublicMediaUrl(url)) return;
     const list = usageByUrl.get(url) ?? [];
     if (!list.some((u) => u.type === ref.type && u.id === ref.id)) {
       list.push(ref);
       usageByUrl.set(url, list);
     }
-    if (!discovered.has(url)) discovered.set(url, asset);
+    if (asset && !discovered.has(url)) discovered.set(url, asset);
   };
 
   // 1. Products (images + thumbnail)
@@ -259,7 +320,7 @@ export async function collectMediaUsage(container: MedusaContainer): Promise<{
     {},
     {
       relations: ["images"],
-      select: ["id", "title", "handle", "thumbnail"],
+      select: ["id", "title", "handle", "thumbnail", "metadata"],
       take: 5000,
     },
   );
@@ -270,6 +331,9 @@ export async function collectMediaUsage(container: MedusaContainer): Promise<{
       title: prod.title || prod.handle || prod.id,
       handle: prod.handle ?? undefined,
     };
+    // PDF documents attached to the product (`metadata.documents`): usage only, they are added
+    // to the library by upload, never discovered.
+    for (const doc of productDocuments(prod.metadata)) addUsage(doc.url, ref);
     for (const img of prod.images ?? []) {
       if (!img?.url) continue;
       const altEn =
@@ -401,36 +465,59 @@ export interface UploadInputFile {
 }
 
 /**
- * Validate and upload one or more images to the public file provider (R2 in prod, local in dev),
- * storing generated keys only and recording metadata in `media_item`.
+ * Validate and upload one or more files to the public file provider (R2 in prod, local in dev),
+ * storing generated keys only and recording metadata in `media_item`. A file is an image
+ * (JPEG, PNG, WebP or AVIF, up to 5 MB) or a PDF document (up to 10 MB), told by its bytes.
  */
-export async function uploadLibraryImages(
+export async function uploadLibraryFiles(
   container: MedusaContainer,
   files: UploadInputFile[],
   actorUserId: string | null,
 ): Promise<MediaRecord[]> {
   if (!files.length) {
-    throw new MediaValidationError("Select at least one image to upload.", 400);
+    throw new MediaValidationError("Select at least one file to upload.", 400);
   }
   if (files.length > MAX_MEDIA_BATCH) {
     throw new MediaValidationError(`Upload at most ${MAX_MEDIA_BATCH} files at a time.`, 400);
   }
+  if (files.reduce((n, f) => n + (f.buffer?.length ?? 0), 0) > MAX_MEDIA_REQUEST_BYTES) {
+    throw new MediaValidationError(
+      `Upload at most ${MAX_MEDIA_REQUEST_BYTES / (1024 * 1024)} MB at a time.`,
+      400,
+    );
+  }
 
   // Validate every file before storing any of them.
   const validated = files.map((f) => {
+    const name = f.filename || "upload";
     if (!Buffer.isBuffer(f.buffer) || f.buffer.length === 0) {
-      throw new MediaValidationError(`File "${f.filename || "upload"}" is empty.`, 400);
+      throw new MediaValidationError(`File "${name}" is empty.`, 400);
     }
-    if (f.buffer.length > MAX_MEDIA_IMAGE_BYTES) {
+    const image = sniffLibraryImage(f.buffer);
+    let detected: { mime: string; ext: string; kind: "image" | "document" };
+    if (image) {
+      if (f.buffer.length > MAX_MEDIA_IMAGE_BYTES) {
+        throw new MediaValidationError(
+          `File "${name}" exceeds the ${MAX_MEDIA_IMAGE_BYTES / (1024 * 1024)} MB limit.`,
+          400,
+        );
+      }
+      detected = { ...image, kind: "image" };
+    } else if (f.buffer.toString("latin1", 0, 5) === "%PDF-") {
+      if (f.buffer.length > MAX_MEDIA_DOCUMENT_BYTES) {
+        throw new MediaValidationError(
+          `File "${name}" exceeds the ${MAX_MEDIA_DOCUMENT_BYTES / (1024 * 1024)} MB limit.`,
+          400,
+        );
+      }
+      const problem = pdfProblem(f.buffer);
+      if (problem) {
+        throw new MediaValidationError(`File "${name}" is not a usable PDF: it ${problem}.`, 400);
+      }
+      detected = { mime: "application/pdf", ext: "pdf", kind: "document" };
+    } else {
       throw new MediaValidationError(
-        `File "${f.filename || "upload"}" exceeds the ${Math.round(MAX_MEDIA_IMAGE_BYTES / (1024 * 1024))} MB limit.`,
-        400,
-      );
-    }
-    const detected = sniffLibraryImage(f.buffer);
-    if (!detected) {
-      throw new MediaValidationError(
-        `File "${f.filename || "upload"}" is not a valid JPEG, PNG, WebP or AVIF image.`,
+        `File "${name}" is not a valid JPEG, PNG, WebP or AVIF image or PDF document.`,
         400,
       );
     }
@@ -438,8 +525,9 @@ export async function uploadLibraryImages(
       filename: sanitizeFilename(f.filename, detected.ext),
       storageKey: generatedStorageKey(detected.ext),
       mime: detected.mime,
+      kind: detected.kind,
       buffer: f.buffer,
-      alt: normalizeAlt(f.alt),
+      alt: detected.kind === "image" ? normalizeAlt(f.alt) : null,
       tags: normalizeTags(f.tags),
     };
   });
@@ -468,7 +556,7 @@ export async function uploadLibraryImages(
       thumbnail_url: null,
       filename: v.filename,
       mime_type: v.mime,
-      kind: "image",
+      kind: v.kind,
       source: "upload",
       size_bytes: v.buffer.length,
       alt: v.alt as Record<string, unknown> | null,
@@ -508,16 +596,21 @@ export function decodeUploadContent(content: unknown, name: string): Buffer {
   if (typeof content !== "string" || !content) {
     throw new MediaValidationError(`File "${name || "upload"}" is empty.`, 400);
   }
-  if (content.length > Math.ceil((MAX_MEDIA_IMAGE_BYTES * 4) / 3) + 8) {
+  // The larger of the two limits (a PDF); the per-type limit is checked after the type is known.
+  if (content.length > Math.ceil((MAX_MEDIA_DOCUMENT_BYTES * 4) / 3) + 8) {
     throw new MediaValidationError(
-      `File "${name || "upload"}" exceeds the ${Math.round(MAX_MEDIA_IMAGE_BYTES / (1024 * 1024))} MB limit.`,
+      `File "${name || "upload"}" exceeds the ${MAX_MEDIA_DOCUMENT_BYTES / (1024 * 1024)} MB limit.`,
       400,
     );
   }
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(content)) {
+  // Not a regular expression: matching one over a multi-megabyte string can overflow the stack.
+  // Decoding and encoding again gives the same text only for canonical base64 (no spaces, line
+  // breaks or stray characters), which is what the admin sends.
+  const bytes = Buffer.from(content, "base64");
+  if (bytes.toString("base64") !== content) {
     throw new MediaValidationError(`File "${name || "upload"}" is not valid base64.`, 400);
   }
-  return Buffer.from(content, "base64");
+  return bytes;
 }
 
 /** The library as the admin shows it: every item with where it is used, newest first. */
@@ -650,4 +743,63 @@ export function mediaHttpError(err: unknown): unknown {
   if (!(err instanceof MediaValidationError)) return err;
   const type = err.status === 404 ? MedusaError.Types.NOT_FOUND : MedusaError.Types.INVALID_DATA;
   return new MedusaError(type, err.message);
+}
+
+/** A display title from a file name: "DS-2CD2143G2 datasheet.pdf" becomes "DS-2CD2143G2 datasheet". */
+export function titleFromFilename(filename: string): string {
+  return (
+    filename
+      .replace(/\.[^.]*$/, "")
+      .replace(/[_]+/g, " ")
+      .trim()
+      .slice(0, 100) || "Document"
+  );
+}
+
+export type DocumentInput = { media_id: string; title?: { en?: string; bn?: string } };
+
+/**
+ * The `metadata.documents` entries for a product from the chosen library documents, in order. The
+ * address, size and file come from the library row, never from the request, so only a PDF the
+ * library holds (and serves publicly) can be attached. A missing English title becomes the file
+ * name. Refuses unknown files, images, repeats and more than `MAX_DOCUMENTS_PER_PRODUCT`.
+ */
+export async function buildDocumentEntries(
+  container: MedusaContainer,
+  inputs: DocumentInput[],
+): Promise<ProductDocument[]> {
+  if (inputs.length > MAX_DOCUMENTS_PER_PRODUCT) {
+    throw new MediaValidationError(
+      `A product can show at most ${MAX_DOCUMENTS_PER_PRODUCT} documents.`,
+      400,
+    );
+  }
+  if (new Set(inputs.map((i) => i.media_id)).size !== inputs.length) {
+    throw new MediaValidationError("The same document is listed twice.", 400);
+  }
+  if (!inputs.length) return [];
+  const mediaService = container.resolve<MediaModuleService>(MEDIA_MODULE);
+  const rows = (await mediaService.listMediaItems({
+    id: inputs.map((i) => i.media_id),
+  })) as MediaRecord[];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return inputs.map((i) => {
+    const row = byId.get(i.media_id);
+    if (!row) throw new MediaValidationError("A selected document is not in the library.", 404);
+    if (
+      row.kind !== "document" ||
+      row.mime_type !== "application/pdf" ||
+      !isPublicMediaUrl(row.url)
+    ) {
+      throw new MediaValidationError("Only public PDF documents can be attached.", 400);
+    }
+    const en = i.title?.en?.trim().slice(0, 100) || titleFromFilename(row.filename);
+    const bn = i.title?.bn?.trim().slice(0, 100);
+    return {
+      media_id: row.id,
+      url: row.url,
+      title: { en, ...(bn ? { bn } : {}) },
+      size_bytes: row.size_bytes,
+    };
+  });
 }
