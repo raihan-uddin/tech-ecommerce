@@ -370,7 +370,7 @@ export function PaymentsSection({
                       {districts
                         ? t({
                             en: `Only for delivery to ${districts} of 64 districts`,
-                            bn: `শুধু ৬৪টির মধ্যে ${districts}টি জেলায় ডেলিভারিতে`,
+                            bn: `শুধু 64টির মধ্যে ${districts}টি জেলায় ডেলিভারিতে`,
                           })
                         : t({ en: "Every district", bn: "সব জেলা" })}
                     </Text>
