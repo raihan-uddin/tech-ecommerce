@@ -1807,6 +1807,39 @@ describe("camera groups, mount check and badges (#1344)", () => {
     expect(o.mounts!.outdoor!.disabled_reason).toBeUndefined();
   });
 
+  it("stock counts what the other group already holds: 3 in stock, 2 indoors, not offered outdoors", () => {
+    const both = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "both" };
+    const x = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1500, both, { available: 3 });
+    const picks = { cameras: [{ variant_id: "var_x", quantity: 2, mount: "indoor" as const }] };
+    const r = options("cameras", { answers: home(2, 2), picks }, [...CATALOGUE, x], ctx());
+    const o = r.options.find((y) => y.variant_id === "var_x")!;
+    expect(o.mounts!.indoor!.disabled_reason).toBeUndefined();
+    expect(o.mounts!.outdoor!.disabled_reason!.en).toBe("Only 3 left");
+    expect(o.mounts!.outdoor!.badge).toBeUndefined();
+    // The engine's own outdoor camera is not that model either: no stock block.
+    const e = evaluate({ answers: home(2, 2), picks }, [...CATALOGUE, x], ctx());
+    expect(e.status).toBe("ok");
+    expect(cams(e)).toEqual(["var_x×2@indoor", "var_hac-b1a21×2@outdoor"]);
+  });
+
+  it("the engine never gives both groups a model it has too few of", () => {
+    const both = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "both" };
+    const x = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1000, both, { available: 3 });
+    const r = evaluate({ answers: home(2, 2) }, [...CATALOGUE, x], ctx());
+    expect(r.status).toBe("ok");
+    expect(cams(r)).toEqual(["var_x×2@indoor", "var_hac-b1a21×2@outdoor"]);
+  });
+
+  it("one line for both groups is not counted twice: 4 in stock, 4 cameras on it, still choosable", () => {
+    const both = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "both" };
+    const x = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1500, both, { available: 4 });
+    const picks = { cameras: [{ variant_id: "var_x", quantity: 4 }] };
+    const r = options("cameras", { answers: home(2, 2), picks }, [...CATALOGUE, x], ctx());
+    const o = r.options.find((y) => y.variant_id === "var_x")!;
+    expect(o.mounts!.indoor!.disabled_reason).toBeUndefined();
+    expect(o.mounts!.outdoor!.disabled_reason).toBeUndefined();
+  });
+
   it("badges: best match is the engine's pick, best value the lowest price per MP, one each", () => {
     const r = options("cameras", { answers: home(2, 2) }, CATALOGUE, ctx());
     const badge = (id: string, m: "indoor" | "outdoor") =>

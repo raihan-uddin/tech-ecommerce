@@ -411,13 +411,17 @@ function recorderSignals(kinds: Set<Signal>): Signal[] {
   return ["hd_analog", "hybrid"];
 }
 
-/** Pick cameras for one mount: the cheapest in-stock model of the system, enough units. */
+/**
+ * Pick cameras for one mount: the cheapest in-stock model of the system, enough units, counting
+ * the units of a model the other group already holds (`held`, #1344).
+ */
 function chooseCamera(
   catalogue: Part[],
   a: Resolved,
   signal: Signal,
   mount: "indoor" | "outdoor",
   count: number,
+  held: (p: Part) => number = () => 0,
 ): Part | null {
   return (
     catalogue
@@ -430,7 +434,7 @@ function chooseCamera(
           mountOk(p, mount) &&
           (a.resolution_mp === null || (num(p, "resolution_mp") ?? 0) >= a.resolution_mp) &&
           wishesOk(p, a) &&
-          sellable(p, count),
+          sellable(p, count + held(p)),
       )
       .sort(byPriorities(a.priorities))[0] ?? null
   );
@@ -582,7 +586,15 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
       continue;
     }
     if (!count) continue;
-    const part = chooseCamera(s.catalogue, a, signal, mount, count);
+    // Units of a model the other group holds: placed already, or picked and placed after this.
+    const held = (p: Part) =>
+      lines.filter((l) => l.variant_id === p.variant_id).reduce((n, l) => n + l.quantity, 0) +
+      (byMount && mount === "indoor"
+        ? picks!
+            .cameras!.filter((c) => c.mount === "outdoor" && c.variant_id === p.variant_id)
+            .reduce((n, c) => n + c.quantity, 0)
+        : 0);
+    const part = chooseCamera(s.catalogue, a, signal, mount, count, held);
     if (!part) {
       const gaps = dataGaps(s, "camera");
       // Outdoors needs mount data or a weather rating: how many cameras have neither.
@@ -1755,17 +1767,34 @@ export function options(
     const cost = shared.reduce((n, l) => n + l.total, 0);
     return all ? Math.round((cost * current.answers.cameras[m]) / all) : 0;
   };
+  // Units of a camera the other group already holds: chosen for this group too, the stock must
+  // cover both (else the package is blocked on stock).
+  const heldByOther = (p: Part, m: Mount) => {
+    const other: Mount = m === "indoor" ? "outdoor" : "indoor";
+    const own = cameraLines.filter((l) => l.variant_id === p.variant_id);
+    const mounted = own.filter((l) => l.mount === other).reduce((n, l) => n + l.quantity, 0);
+    const shared = cameraLines.filter((l) => !l.mount);
+    const sharedAll = shared.reduce((n, l) => n + l.quantity, 0);
+    const mine = own.filter((l) => !l.mount).reduce((n, l) => n + l.quantity, 0);
+    // An unmounted line covers both groups: the other group's share of it.
+    return (
+      mounted + (sharedAll ? Math.round((mine * current.answers.cameras[other]) / sharedAll) : 0)
+    );
+  };
+  const fitsGroup = (p: Part, m: Mount, n: number) => sellable(p, n + heldByOther(p, m));
   const signal: Signal = (req.answers.system ?? "analog") === "ip" ? "ip" : "hd_analog";
   const groups =
     step === "cameras"
       ? MOUNTS.filter((m) => current.answers.cameras[m] > 0).map((m) => {
           const n = current.answers.cameras[m];
-          const choosable = parts.filter((p) => mountOk(p, m) && sellable(p, n));
+          const choosable = parts.filter((p) => mountOk(p, m) && fitsGroup(p, m, n));
           const badges = new Map<string, OptionBadge>();
           const give = (badge: OptionBadge, p: Part | null | undefined) => {
             if (p && !badges.has(p.variant_id)) badges.set(p.variant_id, badge);
           };
-          const best = chooseCamera(catalogue, current.answers, signal, m, n);
+          const best = chooseCamera(catalogue, current.answers, signal, m, n, (p) =>
+            heldByOther(p, m),
+          );
           give("best_match", best && choosable.includes(best) ? best : null);
           const perMp = (p: Part) => p.price! / num(p, "resolution_mp")!;
           give(
@@ -1785,11 +1814,11 @@ export function options(
       const reason =
         p.price === null
           ? t("Price on request", "দাম জানতে যোগাযোগ করুন")
-          : sellable(p, g.n)
+          : fitsGroup(p, g.m, g.n)
             ? undefined
             : p.stock === "out"
               ? t("Out of stock", "স্টকে নেই")
-              : notEnough(p, g.n);
+              : notEnough(p, g.n + heldByOther(p, g.m));
       const badge = g.badges.get(p.variant_id);
       out[g.m] = {
         price_difference: p.price === null ? null : p.price * g.n - g.cost,
