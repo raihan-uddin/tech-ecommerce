@@ -108,16 +108,16 @@ describe("search metrics (issue 587)", () => {
 
   it("takes a property as sc-domain:<host> or https://<host>/ only", () => {
     for (const ok of [
-      "sc-domain:arvexit.com",
-      "https://arvexit.com/",
+      "sc-domain:shop.example",
+      "https://shop.example/",
       "https://www.shop.example:8443/",
     ]) {
       expect(PROPERTY.test(ok)).toBe(true);
     }
     for (const bad of [
-      "http://arvexit.com/",
-      "https://arvexit.com",
-      "https://arvexit.com/bn/",
+      "http://shop.example/",
+      "https://shop.example",
+      "https://shop.example/bn/",
       "sc-domain:localhost",
       "https://a b/",
       "javascript:alert(1)",
