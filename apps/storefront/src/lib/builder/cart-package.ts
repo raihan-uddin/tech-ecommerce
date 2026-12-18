@@ -98,7 +98,11 @@ export function picksOf(result: BuildResult): Picks {
   };
   const cameras = result.lines
     .filter((l) => l.role === "camera")
-    .map((l) => ({ variant_id: l.variant_id, quantity: l.quantity }));
+    .map((l) => ({
+      variant_id: l.variant_id,
+      quantity: l.quantity,
+      ...(l.mount ? { mount: l.mount } : {}),
+    }));
   const recorder = one("recorder");
   const disk = one("disk");
   const poe = one("poe_switch");

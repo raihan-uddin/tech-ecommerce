@@ -945,8 +945,9 @@ test.describe("on", () => {
       ["/bn", "স্টকে নেই", "স্টকে এলে জানান"],
     ] as const) {
       await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);
-      const cameras = page.getByTestId("options-cameras");
-      await expect(cameras).toHaveAttribute("aria-busy", "false");
+      await expect(page.getByTestId("options-cameras")).toHaveAttribute("aria-busy", "false");
+      // The sold-out camera suits both groups (#1344): check it in the outdoor one.
+      const cameras = page.getByTestId("camera-group-outdoor");
       const out = cameras.locator('[data-option="variant_0"]');
       await expect(out).toContainText(reason);
       const radio = out.getByRole("radio");
@@ -954,7 +955,7 @@ test.describe("on", () => {
       // Not by click, not by keyboard.
       await out.click({ force: true });
       await expect(radio).not.toBeChecked();
-      const inStock = cameras.locator('[data-option="variant_2"]').getByRole("radio");
+      const inStock = cameras.locator('[data-option="variant_3"]').getByRole("radio");
       await inStock.focus();
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
@@ -980,12 +981,13 @@ test.describe("on", () => {
     await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
     const total = side.getByTestId("package-total");
     const before = await total.innerText();
-    const cameras = page.getByTestId("options-cameras");
-    await expect(cameras).toHaveAttribute("aria-busy", "false");
-    await cameras.locator('[data-option="variant_6"]').getByRole("radio").check();
-    // The camera line is the new model for all four, and the price is the API's for it.
+    await expect(page.getByTestId("options-cameras")).toHaveAttribute("aria-busy", "false");
+    // Outdoors (#1344): the outdoor line is the new model, indoors keeps the engine's camera.
+    const outdoor = page.getByTestId("camera-group-outdoor");
+    await outdoor.locator('[data-option="variant_6"]').getByRole("radio").check();
     await expect(side.getByTestId("package-lines")).toContainText("Uniview IPC2106");
-    await expect(side.getByTestId("package-lines")).not.toContainText("Hikvision IPC2102");
+    await expect(side.getByTestId("package-lines")).not.toContainText("EZVIZ IPC2103");
+    await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
     await expect(total).not.toHaveText(before);
     // The recorder check ran again for the new package (it is still there and passes).
     await expect(side.locator('[data-check="recorder_channels"]')).toHaveAttribute(
@@ -995,12 +997,87 @@ test.describe("on", () => {
     // A reload keeps the pick (it is in the link).
     await page.reload();
     await expect(
-      page.getByTestId("options-cameras").locator('[data-option="variant_6"]').getByRole("radio"),
+      page
+        .getByTestId("camera-group-outdoor")
+        .locator('[data-option="variant_6"]')
+        .getByRole("radio"),
+    ).toBeChecked();
+    await expect(
+      page
+        .getByTestId("camera-group-indoor")
+        .locator('[data-option="variant_2"]')
+        .getByRole("radio"),
     ).toBeChecked();
     await side.getByTestId("package-lines-toggle").click();
-    // One more camera: the pick was for four, so the engine picks again.
+    // One more camera: the pick was for that count, so the engine picks again.
     await page.getByRole("button", { name: "One more camera (Indoor)" }).click();
-    await expect(side.getByTestId("package-lines")).toContainText("Hikvision IPC2102");
+    await expect(side.getByTestId("package-lines")).toContainText("EZVIZ IPC2103");
+  });
+
+  test("cameras step (#1344): indoor and outdoor groups with their counts, badges and a pick each, EN and বাংলা", async ({
+    page,
+  }) => {
+    for (const [prefix, indoorLabel, outdoorLabel, match, value] of [
+      ["", "Indoor · 2 cameras", "Outdoor · 2 cameras", "In stock · best match", "Best value"],
+      [
+        "/bn",
+        "ভেতরে · 2টি ক্যামেরা",
+        "বাইরে · 2টি ক্যামেরা",
+        "স্টকে আছে · সবচেয়ে মানানসই",
+        "সেরা ভ্যালু",
+      ],
+    ] as const) {
+      await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);
+      await expect(page.getByTestId("options-cameras")).toHaveAttribute("aria-busy", "false");
+      const indoor = page.getByTestId("camera-group-indoor");
+      const outdoor = page.getByTestId("camera-group-outdoor");
+      await expect(indoor.locator("legend").first()).toHaveText(indoorLabel);
+      await expect(outdoor.locator("legend").first()).toHaveText(outdoorLabel);
+      // Each group lists only the cameras that suit it: the indoor-only one is not outdoors.
+      await expect(indoor.locator('[data-option="variant_2"]')).toBeVisible();
+      await expect(outdoor.locator('[data-option="variant_2"]')).toHaveCount(0);
+      await expect(indoor.locator('[data-option="variant_3"]')).toHaveCount(0);
+      // Badges from the API, one per camera.
+      await expect(
+        indoor.locator('[data-option="variant_2"]').getByTestId("option-badge"),
+      ).toHaveText(match);
+      await expect(
+        outdoor.locator('[data-option="variant_6"]').getByTestId("option-badge"),
+      ).toHaveText(value);
+      await expect(
+        outdoor.locator('[data-option="variant_0"]').getByTestId("option-badge"),
+      ).toHaveCount(0);
+      // Each group has its own pick: the engine's camera is chosen in each.
+      await expect(indoor.locator('[data-option="variant_2"]').getByRole("radio")).toBeChecked();
+      await expect(outdoor.locator('[data-option="variant_3"]').getByRole("radio")).toBeChecked();
+    }
+    // Only indoor cameras: one group.
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 3, outdoor: 0 } }, picks: {}, step: 3 })}`,
+    );
+    await expect(page.getByTestId("camera-group-indoor")).toBeVisible();
+    await expect(page.getByTestId("camera-group-outdoor")).toHaveCount(0);
+  });
+
+  test("cameras step (#1344): an indoor camera picked for every camera raises the mount check", async ({
+    page,
+  }) => {
+    // An older link: one model (the indoor-only camera) for all four, two of them outdoors.
+    await page.goto(
+      `/package-builder/cctv?p=${camerasState({ picks: { cameras: [{ variant_id: "variant_2", quantity: 4 }] } })}`,
+    );
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side.locator('[data-check="camera_mount"]')).toHaveAttribute("data-level", "warn");
+    await expect(side.locator('[data-check="camera_mount"]')).toContainText(
+      "not made for outdoors",
+    );
+    // Picking an outdoor camera for the outdoor group clears it.
+    await page
+      .getByTestId("camera-group-outdoor")
+      .locator('[data-option="variant_3"]')
+      .getByRole("radio")
+      .check();
+    await expect(side.locator('[data-check="camera_mount"]')).toHaveCount(0);
   });
 
   test("package summary (issue 1342): desktop sidebar starts collapsed and toggles with keyboard; phone sheet stays open", async ({
@@ -1116,9 +1193,15 @@ test.describe("on", () => {
     await page.goto(`/package-builder/cctv?p=${camerasState()}`);
     const cameras = page.getByTestId("options-cameras");
     await expect(cameras).toHaveAttribute("aria-busy", "false");
-    const notify = cameras.locator('[data-option="variant_0"]').getByTestId("notify-me");
+    const notify = cameras
+      .getByTestId("camera-group-outdoor")
+      .locator('[data-option="variant_0"]')
+      .getByTestId("notify-me");
     await expect(notify).toBeVisible();
     expect((await notify.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // Both camera groups and their badges fit the phone (#1344).
+    await expect(cameras.getByTestId("camera-group-indoor")).toBeVisible();
+    await expect(cameras.getByTestId("option-badge").first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
@@ -1181,12 +1264,12 @@ test.describe("on", () => {
         if (c.group === "cameras") {
           await expect(page.getByTestId("count-indoor")).toHaveText("6");
           await expect(page.getByTestId("count-outdoor")).toHaveText("4");
-          await expect(
-            page
-              .getByTestId("options-cameras")
-              .locator('[data-option="variant_6"]')
-              .getByRole("radio"),
-          ).toBeChecked();
+          // One model for every camera: chosen in both groups (#1344).
+          for (const group of ["camera-group-indoor", "camera-group-outdoor"]) {
+            await expect(
+              page.getByTestId(group).locator('[data-option="variant_6"]').getByRole("radio"),
+            ).toBeChecked();
+          }
         }
         if (c.group === "recording") {
           await expect(

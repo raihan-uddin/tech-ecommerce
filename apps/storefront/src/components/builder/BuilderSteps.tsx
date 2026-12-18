@@ -3,8 +3,10 @@
 import {
   DEFAULT_BUILDER_SETTINGS,
   type BuildResult,
+  type CameraPick,
   type CctvAnswers,
   type LineRole,
+  type Mount,
   type Picks,
   type Place,
   type Priority,
@@ -58,9 +60,10 @@ const inPackage = (result: BuildResult | null, role: LineRole) =>
 const one = (variant_id: string) => ({ variant_id, quantity: 1 });
 
 /**
- * The cameras to choose from (Cameras step, P-02): the API's list, one model for every camera.
- * Out-of-stock ones are listed disabled with Notify me. A pick changes the package, so the
- * checks run again. The package's own camera shows as chosen only when it is one model.
+ * The cameras to choose from (Cameras step, P-02 "Recommended for you", #1344): one list per
+ * group with cameras (indoor, outdoor), each with its own pick for that group's count; a group
+ * not picked is the engine's. Out-of-stock ones are listed disabled with Notify me. A pick
+ * changes the package, so the checks run again.
  */
 export function CameraChoice({
   state,
@@ -68,18 +71,47 @@ export function CameraChoice({
   setPick,
 }: Pick<StepProps, "state" | "result" | "setPick">) {
   const t = useTranslations("builder");
-  const total = state.answers.cameras.indoor + state.answers.cameras.outdoor;
-  const models = new Set(result?.lines.filter((l) => l.role === "camera").map((l) => l.variant_id));
-  const current =
-    state.picks.cameras?.[0]?.variant_id ?? (models.size === 1 ? [...models][0]! : null);
-  if (!total) return null;
+  const { cameras } = state.answers;
+  const mounts = (["indoor", "outdoor"] as const).filter((m) => cameras[m] > 0);
+  if (!mounts.length) return null;
+  const picks = state.picks.cameras ?? [];
+  // The customer's own pick for a group; an older pick of one model covers both groups.
+  const picked = (m: Mount) =>
+    picks.find((p) => p.mount === m)?.variant_id ??
+    (picks.length === 1 && !picks[0]!.mount ? picks[0]!.variant_id : null);
+  const lines = result?.lines.filter((l) => l.role === "camera") ?? [];
+  const inPackageFor = (m: Mount) => {
+    const own = lines.filter((l) => l.mount === m);
+    if (own.length === 1) return own[0]!.variant_id;
+    // One line with no group covers both (one model for every camera).
+    return lines.length === 1 && !lines[0]!.mount ? lines[0]!.variant_id : null;
+  };
+  const choose = (m: Mount, variant_id: string) => {
+    const other: Mount = m === "indoor" ? "outdoor" : "indoor";
+    const keep = cameras[other] > 0 ? picked(other) : null;
+    const next: CameraPick[] = [
+      { variant_id, quantity: cameras[m], mount: m },
+      ...(keep ? [{ variant_id: keep, quantity: cameras[other], mount: other }] : []),
+    ];
+    setPick(
+      "cameras",
+      next.sort((a, b) => Number(a.mount === "outdoor") - Number(b.mount === "outdoor")),
+    );
+  };
   return (
     <OptionList
       step="cameras"
       state={state}
-      current={current}
+      current={null}
       legend={t("camerasPick")}
-      onChoose={(id) => setPick("cameras", id ? [{ variant_id: id, quantity: total }] : undefined)}
+      intro={t("camerasPickText")}
+      onChoose={() => {}}
+      groups={mounts.map((m) => ({
+        mount: m,
+        count: cameras[m],
+        current: picked(m) ?? inPackageFor(m),
+        onChoose: (id) => choose(m, id),
+      }))}
     />
   );
 }

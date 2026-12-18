@@ -53,6 +53,14 @@
 - Photos for 587 products.
 - Recheck Search Console counts in about 2 weeks (#1412).
 
+**Builder camera groups (#1344, PR #1438, 19 Dec):** the Cameras step shows "Indoor · N cameras" and "Outdoor · N cameras", each with its own pick (P-02 225:7112). Contract (`@technova/clients/builder`, additive):
+- `CameraPick.mount` (`indoor`/`outdoor`): either every camera pick has one or none does (a mix counts as none). A group with no pick is filled by the engine. A pick must cover its group's count, otherwise `camera_count` blocks. Picks without a mount (old links, carts, quotes) work as before.
+- `Line.mount` is set on camera lines. If one model serves both groups, it is merged into one line with no mount and no reason.
+- `camera_mount` is a **warn**-only check: a camera not made for outdoors (no `indoor_outdoor` outdoor/both tag and no IP66+ rating) used for an outdoor spot. Old one-model links whose model can't go outside now show this warning (accepted).
+- `Option.mounts.{indoor,outdoor}` lists each group a camera suits, with `price_difference` for that group's count, `disabled_reason` and `badge`. Stock counts what the other group already holds; the engine's own picks do the same.
+- Badge rules, applied in this order with at most one badge per camera and never moved to another camera: `best_match` = the engine's pick for that group; `best_value` = lowest price per megapixel; `lowest_price` = cheapest.
+- "N sold" is not shown: there is no sales data yet. Follow-up is #1439 (owner to choose the minimum count).
+
 ## 0-dec18. Overnight 17→18 Dec: v0.13.0 → v0.16.0 live, Grok sessions, settings merge bug (18 Dec 2026)
 
 **Live on Arvex: v0.16.0** (tag 21bb9200, deployed 21:45 UTC 17 Dec). Releases tonight, each tested on `main` and checked live:

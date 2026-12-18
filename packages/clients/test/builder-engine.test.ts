@@ -1687,3 +1687,179 @@ describe("Wi-Fi and 4G cameras (#1350): no PoE port or budget, no cable, a 12 V 
     expect(o.options.find((x) => x.variant_id === "var_nvr7104")!.disabled).toBe(false);
   });
 });
+
+describe("camera groups, mount check and badges (#1344)", () => {
+  const cams = (r: ReturnType<typeof evaluate>) =>
+    line(r, "camera").map((l) => `${l.variant_id}×${l.quantity}@${l.mount ?? "-"}`);
+  const outdoorPick = (variant_id: string, quantity = 2) => ({
+    cameras: [{ variant_id, quantity, mount: "outdoor" as const }],
+  });
+
+  it("the engine's cameras say their group", () => {
+    const r = evaluate({ answers: home(2, 2) }, CATALOGUE, ctx());
+    expect(cams(r)).toEqual(["var_hac-t1a21×2@indoor", "var_hac-b1a21×2@outdoor"]);
+    expect(check(r, "camera_mount")).toBeUndefined();
+  });
+
+  it("a pick for one group keeps the engine's camera for the other", () => {
+    const r = evaluate(
+      { answers: home(2, 2), picks: outdoorPick("var_hac-b2a51") },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(cams(r)).toEqual(["var_hac-t1a21×2@indoor", "var_hac-b2a51×2@outdoor"]);
+    expect(line(r, "camera")[1]!.auto).toBe(false);
+  });
+
+  it("one model picked for both groups is one line with no group", () => {
+    const picks = {
+      cameras: [
+        { variant_id: "var_hac-b1a21", quantity: 2, mount: "indoor" as const },
+        { variant_id: "var_hac-b1a21", quantity: 2, mount: "outdoor" as const },
+      ],
+    };
+    const r = evaluate({ answers: home(2, 2), picks }, CATALOGUE, ctx());
+    expect(cams(r)).toEqual(["var_hac-b1a21×4@-"]);
+    expect(line(r, "camera")[0]!.reason).toBeUndefined();
+  });
+
+  it("a group's pick must cover that group's count", () => {
+    const r = evaluate(
+      { answers: home(2, 2), picks: outdoorPick("var_hac-b1a21", 3) },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(r.status).toBe("blocked");
+    expect(check(r, "camera_count")!.message.en).toBe("3 cameras chosen for 2 outdoor places.");
+  });
+
+  it("mount check: an indoor camera picked for outdoors warns, naming it (EN and বাংলা)", () => {
+    const r = evaluate(
+      { answers: home(2, 2), picks: outdoorPick("var_hac-t1a21") },
+      CATALOGUE,
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    const c = check(r, "camera_mount")!;
+    expect(c.level).toBe("warn");
+    expect(c.message.en).toBe(
+      "Dahua HAC-T1A21 2MP HDCVI Dome is not made for outdoors (no outdoor or IP66 rating): choose an outdoor camera for the 2 outdoor spots.",
+    );
+    expect(c.message.bn).toContain("Dahua HAC-T1A21 2MP HDCVI Dome বাইরের জন্য নয়");
+  });
+
+  it("mount check: an untagged IP67 camera outdoors passes; an untagged unrated one warns", () => {
+    const rated = part("rated", "Untagged IP67 Bullet", 500, {
+      signal: "hd_analog",
+      resolution_mp: 2,
+      ip_rating: "IP67",
+    });
+    const bare = part("bare", "Untagged Turret", 300, { signal: "hd_analog", resolution_mp: 2 });
+    const catalogue = [...CATALOGUE, rated, bare];
+    const run = (id: string) =>
+      evaluate({ answers: home(0, 1), picks: outdoorPick(id, 1) }, catalogue, ctx());
+    expect(check(run("var_rated"), "camera_mount")).toBeUndefined();
+    expect(check(run("var_bare"), "camera_mount")).toMatchObject({ level: "warn" });
+  });
+
+  it("mount check: an older one-model pick for every camera warns when it cannot go outside", () => {
+    const one = (id: string, answers = home(2, 2)) =>
+      evaluate(
+        { answers, picks: { cameras: [{ variant_id: id, quantity: 4 }] } },
+        CATALOGUE,
+        ctx(),
+      );
+    expect(check(one("var_hac-t1a21"), "camera_mount")).toMatchObject({ level: "warn" });
+    expect(check(one("var_hac-b1a21"), "camera_mount")).toBeUndefined();
+    // No outdoor spots: nothing to check.
+    expect(check(one("var_hac-t1a21", home(4)), "camera_mount")).toBeUndefined();
+  });
+
+  it("options list each camera under the groups it suits, priced for that group", () => {
+    const r = options("cameras", { answers: home(2, 2) }, CATALOGUE, ctx());
+    const by = new Map(r.options.map((o) => [o.variant_id, o]));
+    // Indoor-tagged: indoors only; outdoor-tagged: outdoors only.
+    expect(Object.keys(by.get("var_hac-t1a21")!.mounts!)).toEqual(["indoor"]);
+    expect(Object.keys(by.get("var_hac-b2a51")!.mounts!)).toEqual(["outdoor"]);
+    // 2 × 2,900 instead of 2 × 1,650 outdoors.
+    expect(by.get("var_hac-b2a51")!.mounts!.outdoor!.price_difference).toBe(2500);
+    expect(by.get("var_hac-t1a21")!.mounts!.indoor!.price_difference).toBe(0);
+    // Out of stock: listed under its group, disabled with the reason.
+    expect(by.get("var_ds-2ce56d0t")!.mounts!.indoor!.disabled_reason!.en).toBe("Out of stock");
+    // A group with no cameras is left out.
+    const inside = options("cameras", { answers: home(2) }, CATALOGUE, ctx());
+    expect(inside.options.every((o) => !o.mounts!.outdoor)).toBe(true);
+  });
+
+  it("a group's price difference is its share when one line covers both groups", () => {
+    const picks = { cameras: [{ variant_id: "var_hac-b1a21", quantity: 4 }] };
+    const r = options("cameras", { answers: home(2, 2), picks }, CATALOGUE, ctx());
+    const o = r.options.find((x) => x.variant_id === "var_hac-b2a51")!;
+    expect(o.mounts!.outdoor!.price_difference).toBe(2 * 2900 - 2 * 1650);
+  });
+
+  it("stock is counted per group: 3 in stock fits a group of 2, not all 4 cameras", () => {
+    const few = part("few", "Dahua HAC-HFW 2MP Bullet", 1700, analogOut, { available: 3 });
+    const r = options("cameras", { answers: home(2, 2) }, [...CATALOGUE, few], ctx());
+    const o = r.options.find((x) => x.variant_id === "var_few")!;
+    expect(o.disabled).toBe(true);
+    expect(o.mounts!.outdoor!.disabled_reason).toBeUndefined();
+  });
+
+  it("stock counts what the other group already holds: 3 in stock, 2 indoors, not offered outdoors", () => {
+    const both = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "both" };
+    const x = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1500, both, { available: 3 });
+    const picks = { cameras: [{ variant_id: "var_x", quantity: 2, mount: "indoor" as const }] };
+    const r = options("cameras", { answers: home(2, 2), picks }, [...CATALOGUE, x], ctx());
+    const o = r.options.find((y) => y.variant_id === "var_x")!;
+    expect(o.mounts!.indoor!.disabled_reason).toBeUndefined();
+    expect(o.mounts!.outdoor!.disabled_reason!.en).toBe("Only 3 left");
+    expect(o.mounts!.outdoor!.badge).toBeUndefined();
+    // The engine's own outdoor camera is not that model either: no stock block.
+    const e = evaluate({ answers: home(2, 2), picks }, [...CATALOGUE, x], ctx());
+    expect(e.status).toBe("ok");
+    expect(cams(e)).toEqual(["var_x×2@indoor", "var_hac-b1a21×2@outdoor"]);
+  });
+
+  it("the engine never gives both groups a model it has too few of", () => {
+    const both = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "both" };
+    const x = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1000, both, { available: 3 });
+    const r = evaluate({ answers: home(2, 2) }, [...CATALOGUE, x], ctx());
+    expect(r.status).toBe("ok");
+    expect(cams(r)).toEqual(["var_x×2@indoor", "var_hac-b1a21×2@outdoor"]);
+  });
+
+  it("one line for both groups is not counted twice: 4 in stock, 4 cameras on it, still choosable", () => {
+    const both = { signal: "hd_analog", resolution_mp: 2, indoor_outdoor: "both" };
+    const x = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1500, both, { available: 4 });
+    const picks = { cameras: [{ variant_id: "var_x", quantity: 4 }] };
+    const r = options("cameras", { answers: home(2, 2), picks }, [...CATALOGUE, x], ctx());
+    const o = r.options.find((y) => y.variant_id === "var_x")!;
+    expect(o.mounts!.indoor!.disabled_reason).toBeUndefined();
+    expect(o.mounts!.outdoor!.disabled_reason).toBeUndefined();
+  });
+
+  it("badges: best match is the engine's pick, best value the lowest price per MP, one each", () => {
+    const r = options("cameras", { answers: home(2, 2) }, CATALOGUE, ctx());
+    const badge = (id: string, m: "indoor" | "outdoor") =>
+      r.options.find((o) => o.variant_id === id)!.mounts![m]!.badge;
+    expect(badge("var_hac-t1a21", "indoor")).toBe("best_match");
+    expect(badge("var_hac-b1a21", "outdoor")).toBe("best_match");
+    // 2,900 / 5 MP = 580 per MP against 1,650 / 2 MP = 825.
+    expect(badge("var_hac-b2a51", "outdoor")).toBe("best_value");
+    // The cheapest outdoor camera is the best match already: no "Lowest price" on another.
+    expect(r.options.filter((o) => o.mounts?.outdoor?.badge === "lowest_price")).toEqual([]);
+    // Out of stock never gets a badge.
+    expect(badge("var_ds-2ce56d0t", "indoor")).toBeUndefined();
+  });
+
+  it("badges follow the priorities: quality first makes the 5MP the match, the 2MP the lowest price", () => {
+    const answers = home(0, 2, { priorities: ["quality"] });
+    const r = options("cameras", { answers }, CATALOGUE, ctx());
+    const badge = (id: string) =>
+      r.options.find((o) => o.variant_id === id)!.mounts!.outdoor!.badge;
+    expect(badge("var_hac-b2a51")).toBe("best_match");
+    expect(badge("var_hac-b1a21")).toBe("lowest_price");
+  });
+});
