@@ -51,6 +51,42 @@ medusaIntegrationTestRunner({
             JSON.stringify({ n: 1 }),
           ],
         );
+      /** The setup as the superuser, returning the WARNINGs it raised (e.g. a re-created function). */
+      const setupWarnings = async (): Promise<string[]> => {
+        const client = (
+          pg as unknown as {
+            client: {
+              acquireConnection: () => Promise<{
+                query: (sql: string, values?: unknown[]) => Promise<unknown>;
+                on: (
+                  event: "notice",
+                  fn: (n: { severity?: string; message: string }) => void,
+                ) => void;
+                removeAllListeners: (event: string) => void;
+              }>;
+              releaseConnection: (c: unknown) => Promise<void>;
+            };
+          }
+        ).client;
+        const conn = await client.acquireConnection();
+        const warnings: string[] = [];
+        conn.on("notice", (n) => {
+          if (n.severity === "WARNING") warnings.push(n.message);
+        });
+        try {
+          await conn.query("begin");
+          await conn.query(`select set_config('technova.audit_app_role', $1, true)`, [app]);
+          await conn.query(setupSql);
+          await conn.query("commit");
+        } catch (e) {
+          await conn.query("rollback");
+          throw e;
+        } finally {
+          conn.removeAllListeners("notice");
+          await client.releaseConnection(conn);
+        }
+        return warnings;
+      };
       const verify = async () =>
         (await pg.raw(`select * from "audit_entry_verify_chain"()`)).rows as {
           seq: string;
@@ -73,8 +109,9 @@ medusaIntegrationTestRunner({
       });
 
       afterAll(async () => {
-        await pg.raw(`alter database "${database}" owner to "${superuser}"`);
+        // The release hands the database to the app role: give it back before the role goes.
         await asSuperuser(releaseSql);
+        await pg.raw(`alter database "${database}" owner to "${superuser}"`);
         await pg.raw(`drop owned by "${app}"`);
         await pg.raw(`drop role "${app}"`);
       });
@@ -414,6 +451,159 @@ medusaIntegrationTestRunner({
               (e: Error) => e.message,
             );
           expect(dup).toMatch(/duplicate key value violates unique constraint/);
+        });
+      });
+
+      // Second security review of PR 1446: what the setup adopts. Before the setup, and between a
+      // release and the next setup, the app role owns everything; each attack below plants or
+      // changes something then. Each one worked against the previous version of the setup.
+      describe("adoption attacks (objects the app made while it owned things)", () => {
+        const fnInfo = async (sig: string) =>
+          (
+            await pg.raw(
+              `select prosecdef, pg_get_userbyid(proowner) as owner, regexp_replace(prosrc, '\\s+', ' ', 'g') as src from pg_proc where oid = to_regprocedure(?)`,
+              [sig],
+            )
+          ).rows[0]!;
+
+        it("a freshly migrated database needs no re-creation: the migrations and the setup agree", async () => {
+          expect(await setupWarnings()).toEqual([]);
+          expect(await setupWarnings()).toEqual([]);
+        });
+
+        it("N1: a known function the app replaced (SECURITY DEFINER, empty body) is re-created from its expected definition", async () => {
+          await setupWarnings();
+          await asSuperuser(releaseSql);
+          await asApp(
+            `create or replace function public.audit_entry_append_only() returns trigger language plpgsql security definer as $$ begin return old; end $$`,
+          );
+          const warnings = await setupWarnings();
+          expect(warnings).toEqual([
+            expect.stringMatching(/audit_entry_append_only\(\) was missing or not as expected/),
+          ]);
+          expect(await fnInfo("public.audit_entry_append_only()")).toEqual({
+            prosecdef: false,
+            owner: "audit_owner",
+            src: " begin raise exception 'audit_entry is append-only'; end; ",
+          });
+          // The append-only trigger works again: even a superuser's UPDATE is refused.
+          await insertAsApp("test.n1");
+          await expect(pg.raw(`update public.audit_entry set "action" = 'x'`)).rejects.toThrow(
+            /append-only/,
+          );
+        });
+
+        it("N1: an extra audit_entry_* function the app planted stops the setup; nothing is adopted", async () => {
+          await setupWarnings();
+          await asSuperuser(releaseSql);
+          await asApp(
+            `create function public.audit_entry_evil() returns void language sql security definer as $$ delete from public.audit_entry $$`,
+          );
+          await expect(setupWarnings()).rejects.toThrow(
+            /unexpected functions public\.audit_entry_evil\(\)/,
+          );
+          // One transaction: the setup changed nothing, audit_owner owns nothing new.
+          expect((await fnInfo("public.audit_entry_evil()")).owner).toBe(app);
+          await pg.raw(`drop function public.audit_entry_evil()`);
+          expect(await setupWarnings()).toEqual([]);
+          expect(
+            (
+              await pg.raw(
+                `select count(*)::int as n from pg_proc where proowner = (select oid from pg_roles where rolname = 'audit_owner') and prosecdef`,
+              )
+            ).rows[0],
+          ).toEqual({ n: 0 });
+        });
+
+        it("N1: only the app's insert path and the check may be executed; the trigger functions by nobody", async () => {
+          await setupWarnings();
+          const rights = (
+            await pg.raw(
+              `select p.proname, has_function_privilege(?, p.oid, 'EXECUTE') as app, has_function_privilege('public', p.oid, 'EXECUTE') as everyone from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'audit\\_entry\\_%' order by 1`,
+              [app],
+            )
+          ).rows;
+          expect(rights).toEqual([
+            { proname: "audit_entry_append_only", app: false, everyone: false },
+            { proname: "audit_entry_chain", app: false, everyone: false },
+            { proname: "audit_entry_no_truncate", app: false, everyone: false },
+            { proname: "audit_entry_row_hash", app: true, everyone: false },
+            { proname: "audit_entry_verify_chain", app: true, everyone: false },
+          ]);
+          // Inserts still chain (the trigger needs no EXECUTE right), and the app can run the check.
+          await insertAsApp("test.exec");
+          expect(
+            await asApp(`select count(*)::int as n from public.audit_entry_verify_chain()`),
+          ).toEqual([{ n: 0 }]);
+        });
+
+        it("N2: a changed table shape stops the setup (triggers, rules, row security, defaults, foreign keys)", async () => {
+          await setupWarnings();
+          const cases: [string, string, RegExp][] = [
+            [
+              `create trigger audit_entry_extra before insert on public.audit_entry for each row execute function public.audit_entry_chain()`,
+              `drop trigger audit_entry_extra on public.audit_entry`,
+              /unexpected or changed triggers: audit_entry_extra/,
+            ],
+            [
+              `alter table public.audit_entry disable trigger audit_entry_append_only`,
+              `alter table public.audit_entry enable trigger audit_entry_append_only`,
+              /unexpected or changed triggers: audit_entry_append_only/,
+            ],
+            [
+              `create rule audit_entry_quiet as on update to public.audit_entry do instead nothing`,
+              `drop rule audit_entry_quiet on public.audit_entry`,
+              /rewrite rules/,
+            ],
+            [
+              `alter table public.audit_entry enable row level security`,
+              `alter table public.audit_entry disable row level security`,
+              /row security/,
+            ],
+            [
+              `create function public.planted() returns text language sql as $$ select 'x' $$; alter table public.audit_entry alter column "ip" set default public.planted()`,
+              `alter table public.audit_entry alter column "ip" drop default; drop function public.planted()`,
+              /non-built-in functions or operators: function public\.planted\(\)/,
+            ],
+            [
+              `create table public.app_parent (id text primary key); alter table public.audit_entry add constraint audit_fk foreign key ("entity_id") references public.app_parent (id) on delete cascade`,
+              `alter table public.audit_entry drop constraint audit_fk; drop table public.app_parent`,
+              /foreign-key/,
+            ],
+          ];
+          for (const [attack, undo, error] of cases) {
+            await asSuperuser(releaseSql);
+            await asApp(attack);
+            const outcome = await setupWarnings().then(
+              () => "accepted",
+              (e: Error) => e.message,
+            );
+            expect([attack, outcome]).toEqual([attack, expect.stringMatching(error)]);
+            await pg.raw(undo);
+          }
+          expect(await setupWarnings()).toEqual([]);
+        });
+
+        it("N3: the database belongs to the superuser; the app keeps CONNECT, TEMPORARY and CREATE", async () => {
+          await setupWarnings();
+          const row = (
+            await pg.raw(
+              `select pg_get_userbyid(datdba) as owner, has_database_privilege(?, datname, 'CONNECT') as connect, has_database_privilege(?, datname, 'TEMPORARY') as temp, has_database_privilege(?, datname, 'CREATE') as create from pg_database where datname = current_database()`,
+              [app, app, app],
+            )
+          ).rows[0]!;
+          expect(row).toEqual({ owner: superuser, connect: true, temp: true, create: true });
+          // Only the owner may change (or drop) a database.
+          for (const sql of [
+            `alter database "${database}" set search_path = public`,
+            `alter database "${database}" rename to x669`,
+          ]) {
+            const outcome = await asApp(sql).then(
+              () => "accepted",
+              (e: Error) => e.message,
+            );
+            expect([sql, outcome]).toEqual([sql, expect.stringMatching(/must be owner/)]);
+          }
         });
       });
 
