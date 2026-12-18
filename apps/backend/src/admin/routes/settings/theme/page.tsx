@@ -378,19 +378,28 @@ const ThemePage = () => {
   });
   const publish = useMutation({
     mutationFn: (body: { value: ThemeSettings; note: string; draft_updated_at?: string }) =>
-      apiPost<{ value: ThemeSettings; version: number; draft_cleared: boolean }>(
-        "/admin/theme/publish",
-        body,
-      ),
+      apiPost<{
+        value: ThemeSettings;
+        version: number;
+        draft_cleared: boolean;
+        draft_kept: boolean;
+      }>("/admin/theme/publish", body),
     onSuccess: (res, body) => {
       setNote("");
       refresh();
       if (body.draft_updated_at && !res.draft_cleared) {
         toast.info(
-          t({
-            en: "Someone saved a newer draft meanwhile; it was kept.",
-            bn: "এর মধ্যে কেউ নতুন খসড়া সংরক্ষণ করেছেন; সেটি রাখা হয়েছে।",
-          }),
+          t(
+            res.draft_kept
+              ? {
+                  en: "Someone saved a newer draft meanwhile; it was kept.",
+                  bn: "এর মধ্যে কেউ নতুন খসড়া সংরক্ষণ করেছেন; সেটি রাখা হয়েছে।",
+                }
+              : {
+                  en: "The draft was discarded meanwhile; no draft is left.",
+                  bn: "এর মধ্যে খসড়াটি বাদ দেওয়া হয়েছে; কোনো খসড়া আর নেই।",
+                },
+          ),
         );
       }
       toast.success(

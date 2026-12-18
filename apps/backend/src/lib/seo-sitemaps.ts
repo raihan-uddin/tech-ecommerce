@@ -231,7 +231,8 @@ export async function refreshSitemapCounts(
     return { status: "no_base", snapshot };
   }
   try {
-    const collected = await collectSitemapCounts(base, fetchFn, at.getTime());
+    // The budget runs on the real clock; `at` only stamps the result.
+    const collected = await collectSitemapCounts(base, fetchFn, Date.now());
     if (!collected.complete) {
       const snapshot = keep("incomplete");
       await saveSitemapCounts(scope, snapshot);

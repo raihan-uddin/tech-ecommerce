@@ -1,7 +1,9 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
+import { THEME_LOCK_BUSY } from "../../src/lib/theme-history";
 import { replaceSettingValue } from "../../src/lib/shop-setting-value";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -9,6 +11,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { THEME_LOCK } from "../../src/workflows/settings/theme-history";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -281,6 +284,7 @@ medusaIntegrationTestRunner({
         );
         expect(stale.status).toBe(200);
         expect(stale.data.draft_cleared).toBe(false);
+        expect(stale.data.draft_kept).toBe(true);
         expect(await storeTheme()).toEqual(a);
         const kept = (await api.get("/admin/theme/draft", opts(owner.headers))).data.draft;
         expect(kept.value).toEqual(b);
@@ -303,22 +307,134 @@ medusaIntegrationTestRunner({
         expect((await api.get("/admin/theme/draft", opts(owner.headers))).data.draft).toBeNull();
       });
 
+      it("publish says when the draft it started from was discarded meanwhile (issue 1420)", async () => {
+        const a = { ...defaults, hero: "b" };
+        const draft = (await api.post("/admin/theme/draft", { value: a }, opts(owner.headers))).data
+          .draft;
+        await api.delete("/admin/theme/draft", opts(owner.headers));
+        const res = await api.post(
+          "/admin/theme/publish",
+          { value: a, note: "A", draft_updated_at: draft.updated_at },
+          opts(owner.headers),
+        );
+        expect(res.status).toBe(200);
+        expect(res.data).toMatchObject({ draft_cleared: false, draft_kept: false });
+        expect(await storeTheme()).toEqual(a);
+      });
+
+      it("a failed publish at 20 versions restores the dropped oldest one (issue 1420)", async () => {
+        for (let i = 1; i <= 19; i++) {
+          const value = { ...defaults, hero: ["a", "b", "c"][i % 3] };
+          await api.post("/admin/theme/publish", { value, note: `n${i}` }, opts(owner.headers));
+        }
+        const versions = async () =>
+          (await api.get("/admin/theme/versions", opts(owner.headers))).data.versions;
+        const before = await versions();
+        // 19 publishes + the look live before versions: full.
+        expect(before).toHaveLength(20);
+        expect(before[19].version).toBe(1);
+        const live = await storeTheme();
+
+        // The audit write (the last step) fails: the whole publish is undone.
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        try {
+          const res = await api.post(
+            "/admin/theme/publish",
+            { value: { ...defaults, hero: "c", palette: palettes[1]!.id }, note: "fails" },
+            opts(owner.headers),
+          );
+          expect(res.status).toBeGreaterThanOrEqual(500);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await versions()).toEqual(before);
+        expect(await storeTheme()).toEqual(live);
+      });
+
+      it("publish and draft save answer 409 while another publish holds the lock (issue 1420)", async () => {
+        const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          transaction<T>(
+            fn: (trx: { raw(sql: string, b?: unknown[]): Promise<unknown> }) => Promise<T>,
+          ): Promise<T>;
+        };
+        /** Holds the theme lock on its own connection, as a running publish does. */
+        const holdLock = async () => {
+          let release!: () => void;
+          const released = new Promise<void>((r) => (release = r));
+          let locked!: () => void;
+          const ready = new Promise<void>((r) => (locked = r));
+          const done = pg.transaction(async (trx) => {
+            await trx.raw("select pg_advisory_xact_lock(?)", [THEME_LOCK]);
+            locked();
+            await released;
+          });
+          await ready;
+          return async () => {
+            release();
+            await done;
+          };
+        };
+        const live = await storeTheme();
+        const draftValue = { ...defaults, hero: "c" };
+
+        let release = await holdLock();
+        const blocked = await Promise.all([
+          api.post(
+            "/admin/theme/publish",
+            { value: { ...defaults, hero: "b" }, note: "blocked" },
+            opts(owner.headers),
+          ),
+          // The old direct save publishes too.
+          api.post(
+            "/admin/settings/theme",
+            { value: { ...defaults, hero: "b" } },
+            opts(owner.headers),
+          ),
+          api.post("/admin/theme/draft", { value: draftValue }, opts(owner.headers)),
+        ]);
+        await release();
+        for (const res of blocked) {
+          expect(res.status).toBe(409);
+          expect(res.data.message).toBe(THEME_LOCK_BUSY);
+        }
+        expect(await storeTheme()).toEqual(live);
+        expect((await api.get("/admin/theme/draft", opts(owner.headers))).data.draft).toBeNull();
+
+        // A short wait is fine: the draft save goes through once the lock is free.
+        release = await holdLock();
+        const pending = api.post("/admin/theme/draft", { value: draftValue }, opts(owner.headers));
+        await new Promise((r) => setTimeout(r, 1_000));
+        await release();
+        expect((await pending).status).toBe(200);
+        expect((await api.get("/admin/theme/draft", opts(owner.headers))).data.draft.value).toEqual(
+          draftValue,
+        );
+      });
+
       it("concurrent publishes each get their own version", async () => {
-        const values = ["a", "b", "c", "b", "a"].map((hero) => ({ ...defaults, hero }));
+        // More than the pool's connections (knex default max 10): a waiting publish does not hold
+        // one, so the holder is never starved (issue 1420).
+        const values = ["a", "b", "c", "b", "a", "c", "a", "b", "c", "b", "a", "c"].map((hero) => ({
+          ...defaults,
+          hero,
+        }));
         const results = await Promise.all(
           values.map((value, i) =>
             api.post("/admin/theme/publish", { value, note: `p${i}` }, opts(owner.headers)),
           ),
         );
-        expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+        expect(results.map((r) => r.status)).toEqual(values.map(() => 200));
         const numbers = results.map((r) => r.data.version);
-        expect(new Set(numbers).size).toBe(5);
+        expect(new Set(numbers).size).toBe(values.length);
         const versions = (await api.get("/admin/theme/versions", opts(owner.headers))).data
           .versions;
-        // 5 publishes + the look live before versions, none lost.
-        expect(versions).toHaveLength(6);
+        // Every publish + the look live before versions, none lost.
+        expect(versions).toHaveLength(values.length + 1);
         expect(versions.map((v: { note: string }) => v.note).sort()).toEqual(
-          ["Live before versions", "p0", "p1", "p2", "p3", "p4"].sort(),
+          ["Live before versions", ...values.map((_, i) => `p${i}`)].sort(),
         );
       });
 
