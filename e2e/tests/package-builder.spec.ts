@@ -1768,6 +1768,93 @@ test.describe("on", () => {
     }
   });
 
+  test("system step (#1337): analog and IP cards, the suggested tag stays put, hybrid from the note, EN and বাংলা", async ({
+    page,
+  }) => {
+    const at = (prefix: string) =>
+      `${prefix}/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 2 })}`;
+    await page.goto(at(""));
+    const step = page.getByTestId("system-step");
+    const card = (sys: string) => step.locator(`[data-system="${sys}"]`);
+    // The mock prices IP by default; the API suggests HD analog.
+    await expect(card("ip").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(card("analog").getByTestId("system-suggested")).toHaveText("Suggested for you");
+    await expect(step.getByTestId("system-suggested")).toHaveCount(1);
+    await expect(card("ip")).toContainText("One cable for video and power (PoE)");
+    const total = page.locator("aside").getByTestId("package-total");
+    const before = await total.innerText();
+    // The whole card is the target (the button covers it): a click on the card chooses it.
+    await card("analog").click({ position: { x: 40, y: 120 } });
+    await expect(card("analog").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(total).not.toHaveText(before);
+    await card("ip").getByRole("button").click();
+    await expect(card("analog").getByTestId("system-suggested")).toBeVisible();
+    // Cameras of both kinds: the note's button picks a hybrid recorder.
+    await step.getByRole("button", { name: "Choose both kinds" }).click();
+    await expect(step.getByRole("button", { name: "Choose both kinds" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(card("ip").getByRole("button")).toHaveAttribute("aria-pressed", "false");
+    await page.goto(at("/bn"));
+    await expect(page.getByTestId("system-step")).toContainText("HD অ্যানালগ নাকি IP ক্যামেরা?");
+    await expect(page.getByTestId("system-suggested")).toHaveText("আপনার জন্য সাজেস্টেড");
+  });
+
+  test("recorder step (#1338): spare channels, full on day one, the suggested size and why", async ({
+    page,
+  }) => {
+    const at = (indoor: number, outdoor: number) =>
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor, outdoor } }, picks: {}, step: 4 })}`;
+    await page.goto(at(2, 2));
+    const list = page.getByTestId("options-recorder");
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    await expect(list.locator('[data-option="variant_31"]').getByTestId("spare-line")).toHaveText(
+      "4 spare channels · add cameras later without a new recorder",
+    );
+    await expect(list.getByTestId("option-suggested")).toHaveCount(0);
+    await expect(list.getByTestId("suggested-reason")).toHaveCount(0);
+    // Eight cameras fill the 8-port recorder: it says so, and the API suggests the 16-port.
+    await page.goto(at(4, 4));
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    const eight = list.locator('[data-option="variant_31"]');
+    await expect(eight.getByTestId("spare-line")).toHaveText(
+      "Exactly 8 cameras · no room to add more",
+    );
+    await expect(eight.getByTestId("recorder-full")).toHaveText("Full on day one");
+    await expect(
+      list.locator('[data-option="variant_30"]').getByTestId("option-suggested"),
+    ).toContainText("Recommended");
+    await expect(list.getByTestId("suggested-reason")).toContainText(
+      "Why upgrade? Adding camera 9 later to an 8-channel recorder",
+    );
+  });
+
+  test("storage step (#1339): days 7–60, mode cards and the How we calculate box follow the API", async ({
+    page,
+  }) => {
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 5 })}`,
+    );
+    for (const d of ["7 days", "15 days", "30 days", "60 days"])
+      await expect(page.getByRole("button", { name: d, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "90 days" })).toHaveCount(0);
+    const calc = page.getByTestId("storage-calc");
+    await expect(calc).toContainText("4 cameras × 2 MP H.265 (≈ 2 Mbps) ≈ 40 GB per day on 24/7");
+    await expect(calc).toContainText("30 days 24/7 ≈ 1.2 TB → 1 TB is less than that");
+    await page.getByRole("button", { name: "7 days", exact: true }).click();
+    await expect(calc).toContainText("7 days 24/7 ≈ 0.3 TB → 1 TB gives you room to spare");
+    await page.getByRole("button", { name: /On motion only/ }).click();
+    await expect(calc).toContainText("7 days on motion ≈ 0.1 TB");
+    // The mock's recommended disk carries the engine's suggestion.
+    await expect(
+      page
+        .getByTestId("options-disk")
+        .locator('[data-option="variant_11"]')
+        .getByTestId("option-suggested"),
+    ).toBeVisible();
+  });
+
   test("no axe violations, EN and বাংলা", async ({ page }) => {
     const steps = [2, 4, 5, 6, 7].map(
       (step) =>

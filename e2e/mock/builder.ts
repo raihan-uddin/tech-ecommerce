@@ -296,6 +296,8 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       cable_m_per_camera: cableM,
       installation: { choice: self ? "self" : "install", ...answers.installation },
     },
+    // System step tag (#1337): the mock always suggests HD analog (its own default is IP).
+    suggested_system: "analog",
     lines,
     checks,
     swaps:
@@ -322,6 +324,10 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
             days_continuous: diskDays(disk, total, "continuous"),
             days_motion: diskDays(disk, total, "motion"),
             target_days: targetDays,
+            // The "How we calculate" box (#1339): every camera 2MP at 2 Mbps, motion × 3.
+            assumed: { cameras: total, resolution_mp: 2, bitrate_mbps: 2, motion_multiplier: 3 },
+            need_tb:
+              Math.round((40 * targetDays) / (answers.recording === "motion" ? 3 : 1) / 100) / 10,
             disks: [DISK_1, DISK_2].map((i) => {
               const days = diskDays(i, total, answers.recording);
               return {
@@ -425,13 +431,29 @@ function options(step: string, answers: Answers, picks: Picks) {
           : {}),
         attrs: { channels: 8, signal: "ip" },
       }),
-      card(NVR_16, { attrs: { channels: 16, signal: "ip" } }),
+      {
+        ...card(NVR_16, { attrs: { channels: 16, signal: "ip" } }),
+        // #1338: exactly 8 cameras fill the 8-port recorder, so the 16-port is suggested.
+        ...(total === 8
+          ? {
+              suggested: true,
+              suggested_reason: msg(
+                `Why upgrade? Adding camera 9 later to an 8-channel recorder means buying a new recorder. The 16-channel costs ৳${part(NVR_16).price - part(NVR_8).price} more today.`,
+                `কেন বড়টি? 8-চ্যানেল রেকর্ডারে পরে 9তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। 16-চ্যানেলেরটি আজ মাত্র ৳${part(NVR_16).price - part(NVR_8).price} বেশি।`,
+              ),
+            }
+          : {}),
+      },
       card(NVR_OUT, { attrs: { channels: 16, signal: "ip" } }),
       card(NVR_ON_REQUEST, { attrs: { channels: 32, signal: "ip" }, onRequest: true }),
     ];
   }
   if (step === "disk")
-    return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
+    return [DISK_1, DISK_2].map((i) => ({
+      ...card(i, { attrs: { storage_tb: DISK_TB[i]! } }),
+      // #1338: the 2 TB is the one the mock calls "recommended".
+      ...(i === DISK_2 ? { suggested: true } : {}),
+    }));
   if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
   if (step === "cameras") {
     // Groups (#1344): prod_2 indoors only, prod_3 outdoors only, prod_6 and the sold-out prod_0

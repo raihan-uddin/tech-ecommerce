@@ -28,6 +28,9 @@ const ALLOWED = new Set([
   "TB",
   "GB",
   "MP",
+  // The storage box (#1339, P-03 Bangla): the codec "H.265" and the bitrate unit.
+  "H",
+  "Mbps",
   "SATA",
   "PVC",
   "Cat",
