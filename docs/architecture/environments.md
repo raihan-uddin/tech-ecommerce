@@ -119,6 +119,22 @@ flowchart LR
 - The restore drill on staging before launch (#28) is the proof that the backups work.
 - Size check: the catalogue plus orders stay well under R2's 10 GB free tier for a long time. Media (≈ 1,232 products × a few images) is the largest part; it is watched monthly.
 
+### 5.1 Audit log protection (#294, #663, #669)
+The audit log (`audit_entry` in the Medusa database) is guarded in layers, so the app's own database login (stolen password, SQL injection, shell on the app container) cannot rewrite history:
+
+| Layer | What it stops | Where |
+|---|---|---|
+| Append-only triggers | `UPDATE`, `DELETE` and `TRUNCATE` by anyone (the test runner's `TRUNCATE` opt-in is a session setting, and the app role has no `TRUNCATE` right anyway) | audit-log migration `Migration20261203100008` |
+| Own DB role `audit_owner` (no login) owns the table and its trigger functions; the app role keeps **INSERT and SELECT only** | the app role disabling or dropping the triggers, replacing the trigger functions, changing ownership or grants, `UPDATE`/`DELETE`/`TRUNCATE` at the privilege level | `infra/postgres/audit-owner.sql`, run by `deploy.sh` after every migration as the Postgres superuser (idempotent) |
+| Drop guard: event trigger `technova_audit_no_drop` (superuser-owned, function in schema `technova_guard`) | the app role owns the database and so schema `public`, and a schema owner may `DROP` any table or function in it; the event trigger rolls back any drop that touches the audit log | same script |
+| Hash chain: each new row stores `chain_seq`, `prev_hash` and `hash` (SHA-256 over the previous hash and the row), written by a `BEFORE INSERT` trigger the app cannot bypass | evidence when someone who can still write (a superuser) changes, removes or inserts a row: `select * from audit_entry_verify_chain()` lists the breaks | audit-log migration `Migration20261219090000`; rows before it have no chain |
+| Nightly export to R2 with bucket lock | losing history altogether; the export carries the chain hashes, so a recomputed chain shows against it | `infra/scripts/backup.sh` (§5) |
+
+- Only the Postgres superuser (`postgres`, local socket inside the container, never published) can still change the log. That is the restore and rollback path, and every such change breaks the hash chain against the R2 export.
+- A Medusa migration that changes `audit_entry` fails while the app role is not its owner: the deploy stops before the new release starts (the old one keeps running). Run `audit-owner-release.sql`, deploy again (the setup protects the log after the migration). Steps, rollback and checks: `docs/runbooks/audit-db-role.md`.
+- `restore.sh` gives the log back to the app role before `pg_restore --clean`, leaves the superuser-only drop guard out of the restore, and runs the setup again afterwards.
+- Local dev and CI run without the setup: the triggers and the hash chain work the same, the app role simply still owns the table.
+
 ## 6. Monitoring (free tiers only)
 | Need | Tool | Notes |
 |---|---|---|
