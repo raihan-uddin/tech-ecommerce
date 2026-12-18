@@ -1,12 +1,15 @@
 import { ImageResponse } from "next/og";
-import { brandDataUrl, themeColor } from "../../lib/brand-image.ts";
-import { site } from "../../lib/site.ts";
+import { themeColor } from "../../lib/brand-image.ts";
+import { markImageSrc, publishedMark } from "../../lib/theme-icons.ts";
 
-// Apple touch icon, generated at build from the client's favicon.svg.
+// Apple touch icon: the published theme's square mark (issue 1423), else the client's
+// favicon.svg. Rebuilt when admin settings change and at least every 10 minutes.
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
+export const revalidate = 600;
 
-export default function AppleIcon() {
+export default async function AppleIcon() {
+  const src = await markImageSrc(await publishedMark());
   return new ImageResponse(
     <div
       style={{
@@ -18,7 +21,7 @@ export default function AppleIcon() {
         background: themeColor("surface-card"),
       }}
     >
-      <img src={brandDataUrl(site.logos.favicon)} width={144} height={144} alt="" />
+      <img src={src} width={144} height={144} alt="" />
     </div>,
     size,
   );

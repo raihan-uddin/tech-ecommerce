@@ -1,15 +1,14 @@
 import { ImageResponse } from "next/og";
-import { brandDataUrl } from "../../lib/brand-image.ts";
-import { site } from "../../lib/site.ts";
+import { markImageSrc, publishedMark } from "../../lib/theme-icons.ts";
 
-// 48×48 PNG favicon generated at build from the client's favicon.svg (PNG fallback next to the
-// SVG icon; nothing committed).
+// 48×48 PNG favicon (also /favicon.ico): the published theme's square mark (issue 1423), else the
+// client's favicon.svg. Rebuilt when admin settings change (`settings` tag) and at least every
+// 10 minutes; the links carry the mark's version so browsers fetch it again.
 export const size = { width: 48, height: 48 };
 export const contentType = "image/png";
+export const revalidate = 600;
 
-export default function Icon() {
-  return new ImageResponse(
-    <img src={brandDataUrl(site.logos.favicon)} width={48} height={48} alt="" />,
-    size,
-  );
+export default async function Icon() {
+  const src = await markImageSrc(await publishedMark());
+  return new ImageResponse(<img src={src} width={48} height={48} alt="" />, size);
 }

@@ -9,21 +9,29 @@ import {
   sniffLibraryImage,
   uploadLibraryFiles,
 } from "../../../../lib/media";
-import { imageSize, MAX_LOGO_BYTES, MAX_LOGO_SIDE } from "../../../../lib/theme-logos";
+import {
+  imageSize,
+  LOGO_SLOTS,
+  markSizeProblem,
+  MAX_LOGO_BYTES,
+  MAX_LOGO_SIDE,
+} from "../../../../lib/theme-logos";
 
 export const UploadThemeLogoBody = z
   .object({
     filename: z.string().min(1).max(200),
     /** The file's bytes, base64. */
     content: z.string().min(1),
+    /** The slot it is for (issue 1423): `mark` must also be square and at least 512 px. */
+    slot: z.enum(LOGO_SLOTS).optional(),
   })
   .strict();
 
 /**
- * POST /admin/theme/logo {filename, content (base64)} (`theme.edit`, issue 357) → `{url, width,
- * height}`: adds a logo to the media library (tagged `logo`) for a Theme & Layout logo slot. The
- * file is checked by its bytes, never its name: PNG, WebP or JPEG (no SVG), at most 2 MB and 4096
- * px a side. Nothing on the shop changes until the slot is saved in a draft and published.
+ * POST /admin/theme/logo {filename, content (base64), slot?} (`theme.edit`, issue 357) → `{url,
+ * width, height}`: adds a logo to the media library (tagged `logo`) for a Theme & Layout logo
+ * slot. The file is checked by its bytes, never its name: PNG, WebP or JPEG (no SVG), at most 2 MB
+ * and 4096 px a side; for `slot: "mark"` also square and at least 512 px (issue 1423). Nothing on the shop changes until the slot is saved in a draft and published.
  * Audited as `media.upload`, like any library upload. Its own route so theme editors (Developer)
  * need no media.edit.
  */
@@ -33,7 +41,7 @@ export async function POST(
 ) {
   const actor = auditActor(req);
   try {
-    const { filename, content } = req.validatedBody;
+    const { filename, content, slot } = req.validatedBody;
     const buffer = decodeUploadContent(content, filename);
     const type = sniffLibraryImage(buffer);
     if (!type || type.mime === "image/avif") {
@@ -47,6 +55,8 @@ export async function POST(
     if (size.width > MAX_LOGO_SIDE || size.height > MAX_LOGO_SIDE) {
       throw new MediaValidationError(`A logo must be at most ${MAX_LOGO_SIDE} px a side.`, 400);
     }
+    const markProblem = slot === "mark" ? markSizeProblem(size) : null;
+    if (markProblem) throw new MediaValidationError(markProblem, 400);
     const [item] = await uploadLibraryFiles(
       req.scope,
       [{ filename, buffer, tags: ["logo"] }],

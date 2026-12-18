@@ -1,4 +1,4 @@
-import { imageSize, logoProblem } from "../theme-logos";
+import { imageSize, logoProblem, markSizeProblem } from "../theme-logos";
 
 // Theme logo slots (issue 357): pixel sizes read from the bytes, and the save-time URL checks.
 
@@ -91,5 +91,27 @@ describe("logoProblem", () => {
     expect(await logoProblem(value, MEDIA, head("image/svg+xml", 500))).toMatch(/^logos\.footer/);
     expect(await logoProblem(value, MEDIA, head("image/png", 3 * 1024 * 1024))).toMatch(/2 MB/);
     expect(await logoProblem(value, undefined)).toMatch(/not set up/);
+  });
+});
+
+describe("markSizeProblem (issue 1423)", () => {
+  it("a square of at least 512 px is fine", () => {
+    expect(markSizeProblem({ width: 512, height: 512 })).toBeNull();
+    expect(markSizeProblem({ width: 4096, height: 4096 })).toBeNull();
+  });
+
+  it("refuses a wide image and a small square", () => {
+    expect(markSizeProblem({ width: 1024, height: 512 })).toMatch(/square/);
+    expect(markSizeProblem({ width: 511, height: 511 })).toMatch(/512 x 512/);
+  });
+});
+
+describe("logoProblem checks the mark slot too", () => {
+  it("refuses a mark off the media host", async () => {
+    const problem = await logoProblem(
+      { mark: { url: "https://evil.example.test/m.png", width: 512, height: 512 } },
+      "https://media.shop.example.test",
+    );
+    expect(problem).toMatch(/^logos\.mark: only photos uploaded/);
   });
 });

@@ -371,13 +371,19 @@ export type ThemeLogo = z.output<typeof themeLogoSchema>;
 
 /**
  * Logo slots (issue 357, Figma A08 144:1531): `light` for light backgrounds, `dark` for the header
- * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`). The square
- * mark (favicon and app icons) is a later step. An empty slot keeps the built-in logo.
+ * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`), `mark` (issue
+ * 1423: the square mark the favicon, apple-touch and web-manifest icons are drawn from; square,
+ * at least 512 px). An empty slot keeps the built-in logo or icons.
  */
+export const MIN_MARK_SIDE = 512;
 export const themeLogosSchema = z.strictObject({
   light: themeLogoSchema.optional(),
   dark: themeLogoSchema.optional(),
   footer: themeLogoSchema.optional(),
+  mark: themeLogoSchema
+    .refine((m) => m.width === m.height, "the square mark must be square")
+    .refine((m) => m.width >= MIN_MARK_SIDE, `the square mark must be at least ${MIN_MARK_SIDE} px`)
+    .optional(),
 });
 export type ThemeLogos = z.output<typeof themeLogosSchema>;
 

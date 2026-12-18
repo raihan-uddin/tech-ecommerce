@@ -38,7 +38,9 @@ import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
-import { themeLogoSets } from "../../lib/theme.ts";
+import { siteTheme, themeLogoSets } from "../../lib/theme.ts";
+import { markVersion } from "../../lib/theme-icons.ts";
+import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
@@ -85,11 +87,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   if (!hasLocale(routing.locales, locale)) return {};
   const t = await getTranslations({ locale, namespace: "meta" });
   // Search Console / Bing verification tags from admin (issue 526), production domain only.
-  const verification = verificationMeta(
-    (await getStorefrontSettings())?.seo_verification,
-    siteUrl(),
-    site.domains,
-  );
+  const storefront = await getStorefrontSettings();
+  const verification = verificationMeta(storefront?.seo_verification, siteUrl(), site.domains);
   // Canonical + hreflang are set per page (pageAlternates), never inherited from here.
   return {
     ...(verification ? { verification } : {}),
@@ -97,14 +96,9 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
     title: { default: site.name, template: `%s | ${site.name}` },
     description: t("description", { store: site.name }),
     // icon.tsx (48 px PNG, also /favicon.ico) and apple-icon.tsx in this folder are generated from
-    // favicon.svg at build. Listed explicitly: a config `icons` replaces the file-based links.
-    icons: {
-      icon: [
-        { url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" },
-        { url: "/favicon.ico", sizes: "48x48", type: "image/png" },
-      ],
-      apple: { url: "/apple-icon", sizes: "180x180", type: "image/png" },
-    },
+    // the published square mark (issue 1423), else favicon.svg. Listed explicitly: a config
+    // `icons` replaces the file-based links. Never the preview draft's mark.
+    icons: siteIcons(site, markVersion(siteTheme(storefront?.theme).logos.mark)),
   };
 }
 
