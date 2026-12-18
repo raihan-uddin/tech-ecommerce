@@ -292,13 +292,14 @@ medusaIntegrationTestRunner({
         return ((data[0] as any)?.payment_collections?.[0]?.payments ?? []) as any[];
       };
 
-      // Names and districts from Admin → Payments (#494): the defaults, nothing saved.
+      // Names and districts from Admin → Payments (#494): the defaults, nothing saved (no logo, issue 1115).
       const cod = {
         provider_id: COD_PROVIDER,
         code: "cod",
         name: "Cash on Delivery",
         districts: [],
         fee_percent: 0,
+        logo: null,
       };
       const showroom = {
         provider_id: SHOWROOM_PROVIDER,
@@ -306,6 +307,7 @@ medusaIntegrationTestRunner({
         name: "Pay at showroom",
         districts: [],
         fee_percent: 0,
+        logo: null,
       };
       const ssl = {
         provider_id: SSL_PROVIDER,
@@ -313,6 +315,7 @@ medusaIntegrationTestRunner({
         name: "Card, mobile banking or net banking",
         districts: [],
         fee_percent: 0,
+        logo: null,
       };
       const bkash = {
         provider_id: BKASH_PROVIDER,
@@ -320,6 +323,7 @@ medusaIntegrationTestRunner({
         name: "bKash",
         districts: [],
         fee_percent: 0,
+        logo: null,
       };
 
       describe("switched off (the default)", () => {

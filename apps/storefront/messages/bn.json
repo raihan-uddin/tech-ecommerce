@@ -900,7 +900,7 @@
     },
     "paymentGroupHint": {
       "wallet": "তাৎক্ষণিক পেমেন্ট",
-      "card": "SSLCOMMERZ-এ সুরক্ষিত",
+      "card": "SSLCOMMERZ দ্বারা সুরক্ষিত",
       "later": "অনলাইনে পেমেন্ট লাগবে না"
     },
     "sslcommerz": "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",

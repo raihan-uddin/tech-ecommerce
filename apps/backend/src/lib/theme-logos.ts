@@ -120,3 +120,21 @@ export async function logoProblem(
   });
   return imageUrlsProblem(urls, mediaUrl, fetchFn);
 }
+
+/**
+ * Why the payment methods' logos (Admin → Payments, issue 1115) cannot be saved, or null: the
+ * same checks as the theme logos (this shop's media host, WebP/AVIF/JPEG/PNG, ≤ 2 MB).
+ */
+export async function paymentLogosProblem(
+  payments: unknown,
+  mediaUrl: string | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<string | null> {
+  const methods = (payments as { methods?: { logo?: { url?: unknown } }[] } | null)?.methods;
+  if (!Array.isArray(methods)) return null;
+  const urls = methods.flatMap((m, i) => {
+    const url = m?.logo?.url;
+    return typeof url === "string" ? [{ where: `methods.${i}.logo`, url }] : [];
+  });
+  return imageUrlsProblem(urls, mediaUrl, fetchFn);
+}

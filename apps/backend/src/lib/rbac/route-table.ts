@@ -251,6 +251,9 @@ export const ROUTE_TABLE: Rule[] = [
   // Free delivery (issue 964): its own route (not a stored setting); listed before `:key`.
   { methods: ["GET"], path: "/admin/settings/delivery", need: key("settings.view") },
   { methods: ["POST"], path: "/admin/settings/delivery", need: key("settings.edit") },
+  // A payment method's logo for Admin → Payments (issue 1115): goes to the media library, but the
+  // checkout changes only when the `payments` setting is saved with it.
+  { methods: ["POST"], path: "/admin/settings/payments/logo", need: key("settings.edit") },
   { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
   // Builder rules (issue 566): the setting `builder` itself follows `:key` (settings.view /
   // settings.edit). The accessory pickers list catalogue products, so they need both.
