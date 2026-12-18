@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { themeColor } from "../../lib/brand-image.ts";
-import { markImageSrc, publishedMark } from "../../lib/theme-icons.ts";
+import { cachedMarkImageSrc, publishedMark } from "../../lib/theme-icons.ts";
 
 // Apple touch icon: the published theme's square mark (issue 1423), else the client's
 // favicon.svg. Rebuilt when admin settings change and at least every 10 minutes.
@@ -9,7 +9,7 @@ export const contentType = "image/png";
 export const revalidate = 600;
 
 export default async function AppleIcon() {
-  const src = await markImageSrc(await publishedMark());
+  const src = await cachedMarkImageSrc(await publishedMark());
   return new ImageResponse(
     <div
       style={{

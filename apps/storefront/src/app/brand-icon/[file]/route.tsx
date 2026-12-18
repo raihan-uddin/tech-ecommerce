@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { themeColor } from "../../../lib/brand-image.ts";
-import { markImageSrc, publishedMark } from "../../../lib/theme-icons.ts";
+import { cachedMarkImageSrc, publishedMark } from "../../../lib/theme-icons.ts";
 import { MANIFEST_ICON_SIZES, MASKABLE_ICON } from "../../../lib/web-manifest.ts";
 
 // 192 and 512 px PNG icons for the web app manifest (installable-app check), generated from the
@@ -25,7 +25,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ fil
   if (file !== MASKABLE_ICON.file && !MANIFEST_ICON_SIZES.includes(size)) {
     return new Response("Not found", { status: 404 });
   }
-  const src = await markImageSrc(await publishedMark());
+  const src = await cachedMarkImageSrc(await publishedMark());
   if (file === MASKABLE_ICON.file) return maskableIcon(MASKABLE_ICON.size, src);
   return new ImageResponse(
     <div

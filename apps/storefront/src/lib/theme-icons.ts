@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { LogoAsset } from "@technova/ui";
+import { unstable_cache } from "next/cache";
+import { tags } from "./data/tags.ts";
 import { brandDataUrl } from "./brand-image.ts";
 import { getStorefrontSettings } from "./data/settings.ts";
 import { logoDataUrl, toCheckedPng } from "./og-theme.ts";
@@ -32,6 +34,16 @@ export async function markImageSrc(
     mark && (await logoDataUrl(mark, fetchFn, (buf, f) => toCheckedPng(buf, f, MARK_SIDE)));
   return uploaded || brandDataUrl(site.logos.favicon);
 }
+
+/**
+ * `markImageSrc` for the icon routes: decoded and resized once per mark, then shared by every
+ * icon request until admin settings change (`settings` tag) or 10 minutes pass.
+ */
+export const cachedMarkImageSrc = unstable_cache(
+  (mark: LogoAsset | undefined) => markImageSrc(mark),
+  ["theme-mark-icon"],
+  { tags: [tags.settings], revalidate: 600 },
+);
 
 /**
  * A short version for the icon links (`?v=`), so browsers fetch the icons again after the mark
