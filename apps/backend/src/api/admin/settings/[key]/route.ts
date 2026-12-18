@@ -11,7 +11,7 @@ import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas"
 import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
-import { staffEmail } from "../../../../lib/theme-history";
+import { orThemeBusy, staffEmail } from "../../../../lib/theme-history";
 import { logoProblem } from "../../../../lib/theme-logos";
 import { runThemePublish } from "../../../../workflows/settings/theme-history";
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
@@ -119,19 +119,23 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   const { result } =
     key === "theme"
       ? {
-          result: await runThemePublish(req.scope, {
-            value: check.value,
-            note: "",
-            actor,
-            actorEmail: await staffEmail(req.scope, actor.user_id),
-            action: "settings.theme.update",
-            rollbackOf: null,
-            clearDraftIfUpdatedAt: null,
-          }),
+          result: await orThemeBusy(
+            res,
+            runThemePublish(req.scope, {
+              value: check.value,
+              note: "",
+              actor,
+              actorEmail: await staffEmail(req.scope, actor.user_id),
+              action: "settings.theme.update",
+              rollbackOf: null,
+              clearDraftIfUpdatedAt: null,
+            }),
+          ),
         }
       : await updateShopSettingWorkflow(req.scope).run({
           input: { key, value: check.value, actor },
         });
+  if (!result) return; // 409 sent: another theme publish held the lock (issue 1420).
   if (STOREFRONT_KEYS.has(key)) {
     void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   }
