@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import { syncAccessGroup } from "../../../../lib/staff/cf-access";
 import { auditActor } from "../../../../lib/audit/actor";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
@@ -55,5 +56,10 @@ export async function POST(
   if (def.category === "analytics" || def.category === "payments") {
     void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   }
-  res.json({ integration: await view(req) });
+  // Cloudflare Access staff sync: run it now, so staff see at once whether the token works.
+  const access_sync =
+    slug === "cloudflare_access"
+      ? await syncAccessGroup(req.scope, { actor: auditActor(req) })
+      : undefined;
+  res.json({ integration: await view(req), ...(access_sync ? { access_sync } : {}) });
 }
