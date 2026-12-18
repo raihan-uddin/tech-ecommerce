@@ -1,7 +1,8 @@
 "use client";
 
 import { useReportWebVitals } from "next/web-vitals";
-import { pageTypeOf, vitalEvent, type VitalMetric } from "../../lib/web-vitals.ts";
+import { site } from "../../lib/site.ts";
+import { localeOf, pageTypeOf, vitalEvent, type VitalMetric } from "../../lib/web-vitals.ts";
 
 type GtagWindow = Window & { gtag?: (...args: unknown[]) => void };
 
@@ -10,14 +11,20 @@ function report(metric: VitalMetric) {
   const gtag = (window as GtagWindow).gtag;
   if (!gtag) return;
   const mark = document.querySelector("[data-page-type]")?.getAttribute("data-page-type");
-  const params = vitalEvent(metric, pageTypeOf(window.location.pathname, mark));
+  const params = vitalEvent(metric, {
+    page_type: pageTypeOf(window.location.pathname, mark),
+    locale: localeOf(document.documentElement.lang),
+    client: site.id,
+  });
   if (params) gtag("event", "web_vitals", params);
 }
 
 /**
- * Sends LCP, INP, CLS, FCP and TTFB to GA4 as `web_vitals` events (issue 555). Rendered only
- * where GA4 itself loads (consent given, production host), so a reject or a staging host sends
- * nothing; it uses gtag.js that is already there, so no new host and no CSP change.
+ * Sends LCP, INP, CLS, FCP and TTFB to GA4 as `web_vitals` events (issue 555), with the page
+ * type, locale and client. Rendered with gtag.js, which loads in Consent Mode for every visitor
+ * on the production host (owner, 14 Dec): cookieless pings until Accept, so consent is applied by
+ * gtag itself. Uses the gtag.js already there (no new host, no CSP change) and Next's built-in
+ * web-vitals. Every page view reports (no sampling: one shop's traffic is far below GA4's limits).
  */
 export function WebVitals() {
   useReportWebVitals(report);
