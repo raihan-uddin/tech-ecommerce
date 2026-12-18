@@ -119,9 +119,24 @@ export interface Pick {
  * The customer's own choices. Any role left out is filled by the engine; `null` for an optional
  * role means "none" (for example no PoE switch because the NVR has PoE ports).
  */
+/** Where a camera goes (#1344): the indoor and outdoor groups of the Cameras step. */
+export type Mount = "indoor" | "outdoor";
+
+/**
+ * A camera pick. With `mount` (the Cameras step's groups, #1344) it is that group's camera and its
+ * quantity must equal that group's count; a group with no pick is the engine's. Without `mount`
+ * (older links and carts) one list covers every camera.
+ */
+export interface CameraPick extends Pick {
+  mount?: Mount;
+}
+
 export interface Picks {
-  /** Cameras; the total quantity must equal `answers.cameras.indoor + outdoor`. */
-  cameras?: Pick[];
+  /**
+   * Cameras; the total quantity must equal `answers.cameras.indoor + outdoor`. Either every pick
+   * has a `mount` or none has (a mix is read as none).
+   */
+  cameras?: CameraPick[];
   recorder?: Pick;
   disk?: Pick;
   poe_switch?: Pick | null;
@@ -189,6 +204,8 @@ export interface Line {
   auto: boolean;
   /** Why the engine added it ("One balun pair per analog camera over Cat6"). */
   reason?: L10n;
+  /** Cameras: the group this line is for (#1344); absent when one line covers both groups. */
+  mount?: Mount;
 }
 
 export type CheckLevel = "ok" | "warn" | "block";
@@ -244,7 +261,9 @@ export type CheckId =
   /** Margin guard (#560): the package's prices are below cost + the shop's minimum margin. */
   | "margin"
   /** Wi-Fi / 4G cameras (#1350): how they reach the recorder, or that they do not. */
-  | "wireless";
+  | "wireless"
+  /** A camera not made for outdoors picked for an outdoor spot (#1344). Only ever `warn`. */
+  | "camera_mount";
 // `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
 // are not reported to the customer; the server logs them for staff.
 
@@ -353,6 +372,31 @@ export interface Option {
   attributes: Record<string, string | number | boolean>;
   /** Change to the package total if chosen instead of the current pick; null without a price. */
   price_difference: number | null;
+  /**
+   * Cameras step (#1344): the groups this camera suits (by its mount data, as the engine picks),
+   * only for groups that have cameras. The storefront lists it under each.
+   */
+  mounts?: Partial<Record<Mount, OptionMount>>;
+}
+
+/**
+ * A badge on a camera in one group (#1344), each from a fixed rule over the choosable cameras of
+ * that group (a price, and in stock for the group's count), at most one badge per camera, given
+ * in this order:
+ * - `best_match`: the camera the engine itself picks for the group (priorities and wishes);
+ * - `best_value`: the lowest price per megapixel (`resolution_mp`), the cheaper on a tie;
+ * - `lowest_price`: the cheapest.
+ * A badge whose camera already has one is not shown (never moved to another camera).
+ */
+export type OptionBadge = "best_match" | "best_value" | "lowest_price";
+
+/** One camera in one group, priced for that group's count. */
+export interface OptionMount {
+  /** Change to the package total if chosen for this group; null without a price. */
+  price_difference: number | null;
+  /** Why it cannot be chosen for this group (stock is counted for the group's cameras). */
+  disabled_reason?: L10n;
+  badge?: OptionBadge;
 }
 
 export interface OptionsResult {

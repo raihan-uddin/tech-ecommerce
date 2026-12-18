@@ -42,8 +42,11 @@ export const CctvAnswersBody = z.strictObject({
   ...WISHES,
 });
 
+/** A camera pick may name its group (#1344). */
+const cameraPick = pick.extend({ mount: z.enum(["indoor", "outdoor"]).optional() });
+
 export const PicksBody = z.strictObject({
-  cameras: z.array(pick).max(8).optional(),
+  cameras: z.array(cameraPick).max(8).optional(),
   recorder: pick.optional(),
   disk: pick.optional(),
   poe_switch: pick.nullable().optional(),

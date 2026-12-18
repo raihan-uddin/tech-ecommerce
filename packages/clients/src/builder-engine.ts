@@ -1,6 +1,7 @@
 import type {
   BuildResult,
   BuilderSettings,
+  CameraPick,
   CctvAnswers,
   Check,
   CheckId,
@@ -11,7 +12,10 @@ import type {
   L10n,
   Line,
   LineRole,
+  Mount,
   Option,
+  OptionBadge,
+  OptionMount,
   OptionStep,
   OptionsResult,
   Priority,
@@ -409,14 +413,14 @@ function recorderSignals(kinds: Set<Signal>): Signal[] {
 
 /** Pick cameras for one mount: the cheapest in-stock model of the system, enough units. */
 function chooseCamera(
-  s: State,
+  catalogue: Part[],
   a: Resolved,
   signal: Signal,
   mount: "indoor" | "outdoor",
   count: number,
 ): Part | null {
   return (
-    s.catalogue
+    catalogue
       .filter(
         (p) =>
           isCamera(p) &&
@@ -433,11 +437,12 @@ function chooseCamera(
 }
 
 /** A like-for-like camera to replace one that cannot be sold. */
-function replacementCamera(s: State, old: Part, quantity: number): Part | null {
+function replacementCamera(s: State, old: Part, quantity: number, picked?: Mount): Part | null {
   const sig = signalOf(old);
   const mp = num(old, "resolution_mp") ?? 0;
-  // Never a weaker mount: a camera that could go outside is replaced by one that can too.
-  const mount = mountOk(old, "outdoor") ? "outdoor" : "indoor";
+  // Never a weaker mount: a camera picked for outside, or that could go outside, is replaced by
+  // one that can too.
+  const mount = picked === "outdoor" || mountOk(old, "outdoor") ? "outdoor" : "indoor";
   return cheapest(
     s.catalogue.filter(
       (p) =>
@@ -452,42 +457,84 @@ function replacementCamera(s: State, old: Part, quantity: number): Part | null {
   );
 }
 
+const MOUNTS = ["indoor", "outdoor"] as const;
+const mountLabel = (mount: Mount) =>
+  mount === "indoor" ? t("Indoor camera", "ইনডোর ক্যামেরা") : t("Outdoor camera", "আউটডোর ক্যামেরা");
+
+/** A camera the customer picked, or its in-stock replacement; null (with a check) when neither. */
+function pickedCamera(s: State, pick: CameraPick): Line | null {
+  const part = s.byVariant.get(pick.variant_id);
+  const mount = pick.mount ? { mount: pick.mount } : {};
+  if (!part || !isCamera(part)) {
+    check(
+      s,
+      "missing_part",
+      "block",
+      t("A chosen camera is no longer sold.", "বেছে নেওয়া একটি ক্যামেরা আর বিক্রি হয় না।"),
+    );
+    return null;
+  }
+  if (sellable(part, pick.quantity)) {
+    const reason = pick.mount ? mountLabel(pick.mount) : undefined;
+    return { ...lineOf(part, "camera", pick.quantity, false, reason), ...mount };
+  }
+  const to = replacementCamera(s, part, pick.quantity, pick.mount);
+  if (!to) {
+    check(
+      s,
+      "stock",
+      "block",
+      t(
+        `${part.title}: ${notEnough(part, pick.quantity).en}, and no in-stock match.`,
+        `${part.title}: ${notEnough(part, pick.quantity).bn}, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
+      ),
+    );
+    s.missing = true;
+    return null;
+  }
+  const reason = swapReason(part, pick.quantity, to);
+  s.swaps.push(swapOf("camera", part, to, reason));
+  return { ...lineOf(to, "camera", pick.quantity, true, reason), ...mount };
+}
+
+/**
+ * Mount check (#1344): outdoor spots need cameras made for outdoors (`mountOk`). A warning, not a
+ * block: a camera without mount data may still be fine under a roof. Lines with a mount are
+ * checked one by one; an old pick of one model for every camera is checked by how many of the
+ * picked cameras could go outside.
+ */
+function mountCheck(s: State, a: Resolved, lines: Line[]) {
+  const outdoor = a.cameras.outdoor;
+  if (!outdoor || !lines.length) return;
+  const outside = (l: Line) => mountOk(s.byVariant.get(l.variant_id)!, "outdoor");
+  const byMount = lines.some((l) => l.mount);
+  const wrong = lines.filter((l) => (byMount ? l.mount === "outdoor" : true) && !outside(l));
+  const fit = byMount
+    ? outdoor - wrong.reduce((n, l) => n + l.quantity, 0)
+    : lines.filter(outside).reduce((n, l) => n + l.quantity, 0);
+  if (!wrong.length || fit >= outdoor) return;
+  const title = wrong[0]!.title;
+  const spots = outdoor === 1 ? "spot" : "spots";
+  check(
+    s,
+    "camera_mount",
+    "warn",
+    t(
+      `${title} is not made for outdoors (no outdoor or IP66 rating): choose an outdoor camera for the ${outdoor} outdoor ${spots}.`,
+      `${title} বাইরের জন্য নয় (আউটডোর বা IP66 রেটিং নেই): বাইরের ${outdoor}টি জায়গার জন্য আউটডোর ক্যামেরা বেছে নিন।`,
+    ),
+  );
+}
+
 function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
   const total = a.cameras.indoor + a.cameras.outdoor;
   const lines: Line[] = [];
-  if (picks?.cameras?.length) {
+  // Picks by group (#1344) when every pick names its mount; a group with no pick is the engine's.
+  const byMount = !!picks?.cameras?.length && picks.cameras.every((p) => p.mount);
+  if (picks?.cameras?.length && !byMount) {
     for (const pick of picks.cameras) {
-      const part = s.byVariant.get(pick.variant_id);
-      if (!part || !isCamera(part)) {
-        check(
-          s,
-          "missing_part",
-          "block",
-          t("A chosen camera is no longer sold.", "বেছে নেওয়া একটি ক্যামেরা আর বিক্রি হয় না।"),
-        );
-        continue;
-      }
-      if (sellable(part, pick.quantity)) {
-        lines.push(lineOf(part, "camera", pick.quantity, false));
-        continue;
-      }
-      const to = replacementCamera(s, part, pick.quantity);
-      if (!to) {
-        check(
-          s,
-          "stock",
-          "block",
-          t(
-            `${part.title}: ${notEnough(part, pick.quantity).en}, and no in-stock match.`,
-            `${part.title}: ${notEnough(part, pick.quantity).bn}, মিল আছে এমন কোনো ক্যামেরাও স্টকে নেই।`,
-          ),
-        );
-        s.missing = true;
-        continue;
-      }
-      const reason = swapReason(part, pick.quantity, to);
-      s.swaps.push(swapOf("camera", part, to, reason));
-      lines.push(lineOf(to, "camera", pick.quantity, true, reason));
+      const line = pickedCamera(s, { variant_id: pick.variant_id, quantity: pick.quantity });
+      if (line) lines.push(line);
     }
     const picked = lines.reduce((n, l) => n + l.quantity, 0);
     if (picked !== total) {
@@ -501,14 +548,41 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
         ),
       );
     }
+    mountCheck(s, a, lines);
     return lines;
   }
 
   const signal: Signal = a.system === "ip" ? "ip" : "hd_analog";
-  for (const mount of ["indoor", "outdoor"] as const) {
+  for (const mount of MOUNTS) {
     const count = a.cameras[mount];
+    const own = byMount ? picks!.cameras!.filter((p) => p.mount === mount) : [];
+    if (own.length) {
+      const before = lines.length;
+      for (const pick of own) {
+        const line = pickedCamera(s, pick);
+        if (line) lines.push(line);
+      }
+      const picked = lines.slice(before).reduce((n, l) => n + l.quantity, 0);
+      if (picked !== count) {
+        check(
+          s,
+          "camera_count",
+          "block",
+          mount === "indoor"
+            ? t(
+                `${picked} cameras chosen for ${count} indoor places.`,
+                `${count}টি ভেতরের জায়গার জন্য ${picked}টি ক্যামেরা বেছে নেওয়া হয়েছে।`,
+              )
+            : t(
+                `${picked} cameras chosen for ${count} outdoor places.`,
+                `${count}টি বাইরের জায়গার জন্য ${picked}টি ক্যামেরা বেছে নেওয়া হয়েছে।`,
+              ),
+        );
+      }
+      continue;
+    }
     if (!count) continue;
-    const part = chooseCamera(s, a, signal, mount, count);
+    const part = chooseCamera(s.catalogue, a, signal, mount, count);
     if (!part) {
       const gaps = dataGaps(s, "camera");
       // Outdoors needs mount data or a weather rating: how many cameras have neither.
@@ -546,18 +620,9 @@ function placeCameras(s: State, a: Resolved, picks: Picks | undefined): Line[] {
       );
       continue;
     }
-    lines.push(
-      lineOf(
-        part,
-        "camera",
-        count,
-        true,
-        mount === "indoor"
-          ? t("Indoor camera", "ইনডোর ক্যামেরা")
-          : t("Outdoor camera", "আউটডোর ক্যামেরা"),
-      ),
-    );
+    lines.push({ ...lineOf(part, "camera", count, true, mountLabel(mount)), mount });
   }
+  if (byMount) mountCheck(s, a, lines);
   return lines;
 }
 
@@ -1324,6 +1389,11 @@ function stockAcrossLines(s: State) {
     same.quantity += l.quantity;
     same.total = same.quantity * same.unit_price;
     same.auto = same.auto && l.auto;
+    // One model for both groups (#1344): the line covers every camera, so no single mount.
+    if (same.mount !== l.mount) {
+      delete same.mount;
+      delete same.reason;
+    }
   }
   s.lines = merged;
   const need = new Map<string, number>();
@@ -1674,6 +1744,62 @@ export function options(
           .sort(byPriorities(current.answers.priorities))
       : catalogue.filter(is);
 
+  // Cameras by group (#1344): each camera under the groups it suits, priced and stock-checked for
+  // that group's count, with the group's badges (rules: `OptionBadge`).
+  const groupCost = (m: Mount) => {
+    const mounted = cameraLines.filter((l) => l.mount === m);
+    if (mounted.length) return mounted.reduce((n, l) => n + l.total, 0);
+    // One line for both groups (an older pick, or one model for both): this group's share.
+    const shared = cameraLines.filter((l) => !l.mount);
+    const all = shared.reduce((n, l) => n + l.quantity, 0);
+    const cost = shared.reduce((n, l) => n + l.total, 0);
+    return all ? Math.round((cost * current.answers.cameras[m]) / all) : 0;
+  };
+  const signal: Signal = (req.answers.system ?? "analog") === "ip" ? "ip" : "hd_analog";
+  const groups =
+    step === "cameras"
+      ? MOUNTS.filter((m) => current.answers.cameras[m] > 0).map((m) => {
+          const n = current.answers.cameras[m];
+          const choosable = parts.filter((p) => mountOk(p, m) && sellable(p, n));
+          const badges = new Map<string, OptionBadge>();
+          const give = (badge: OptionBadge, p: Part | null | undefined) => {
+            if (p && !badges.has(p.variant_id)) badges.set(p.variant_id, badge);
+          };
+          const best = chooseCamera(catalogue, current.answers, signal, m, n);
+          give("best_match", best && choosable.includes(best) ? best : null);
+          const perMp = (p: Part) => p.price! / num(p, "resolution_mp")!;
+          give(
+            "best_value",
+            choosable
+              .filter((p) => (num(p, "resolution_mp") ?? 0) > 0)
+              .sort((x, y) => perMp(x) - perMp(y) || x.price! - y.price!)[0],
+          );
+          give("lowest_price", cheapest(choosable));
+          return { m, n, cost: groupCost(m), badges };
+        })
+      : [];
+  const mountsOf = (p: Part): Option["mounts"] => {
+    const out: Partial<Record<Mount, OptionMount>> = {};
+    for (const g of groups) {
+      if (!mountOk(p, g.m)) continue;
+      const reason =
+        p.price === null
+          ? t("Price on request", "দাম জানতে যোগাযোগ করুন")
+          : sellable(p, g.n)
+            ? undefined
+            : p.stock === "out"
+              ? t("Out of stock", "স্টকে নেই")
+              : notEnough(p, g.n);
+      const badge = g.badges.get(p.variant_id);
+      out[g.m] = {
+        price_difference: p.price === null ? null : p.price * g.n - g.cost,
+        ...(reason ? { disabled_reason: reason } : {}),
+        ...(badge ? { badge } : {}),
+      };
+    }
+    return out;
+  };
+
   const list: Option[] = parts
     .map((p) => {
       const reason = why(p);
@@ -1696,6 +1822,7 @@ export function options(
         ...(reason ? { disabled_reason: reason } : {}),
         attributes,
         price_difference: p.price === null ? null : p.price * qty - currentTotal,
+        ...(step === "cameras" ? { mounts: mountsOf(p) } : {}),
       };
     })
     // Choosable first. Cameras keep their priority order; others: cheapest first, price on

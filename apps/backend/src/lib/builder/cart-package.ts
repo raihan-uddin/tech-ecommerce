@@ -68,7 +68,11 @@ function picksOf(result: BuildResult) {
   };
   const cameras = result.lines
     .filter((l) => l.role === "camera")
-    .map((l) => ({ variant_id: l.variant_id, quantity: l.quantity }));
+    .map((l) => ({
+      variant_id: l.variant_id,
+      quantity: l.quantity,
+      ...(l.mount ? { mount: l.mount } : {}),
+    }));
   return {
     ...(cameras.length ? { cameras } : {}),
     ...(one("recorder") ? { recorder: one("recorder") } : {}),
