@@ -1,6 +1,6 @@
 # Architecture overview
 
-- **Status:** Proposed (3 Dec 2026), for owner review. No application code exists yet. This is the design that S0 builds.
+- **Status:** Accepted and built (designed 3 Dec 2026; Arvex live since 13 Dec 2026). Where this page and the code differ, the code and `docs/HANDOFF.md` win.
 - **Owner:** solution-architect. Decisions come from `docs/HANDOFF.md`; this folder explains how they fit together and records new decisions as ADRs.
 
 | Document | What it holds |

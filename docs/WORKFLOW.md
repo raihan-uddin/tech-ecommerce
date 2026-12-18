@@ -54,7 +54,7 @@ Agent definitions live in `.claude/agents/`. Each one reads HANDOFF and this fil
 | Reviewer | `project-reviewer` (read-only), plus `ecc:security-reviewer` for auth/checkout/payments | PR review against issue and project rules | every PR |
 | SEO | `claude-seo:*` agents | Audits per public page type once pages exist | `area:seo` |
 
-**How a slice runs:** Lead picks the milestone's epic → product-analyst refines it → (solution-architect for design questions) → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer (+ performance/security/localization checks when relevant) → project-reviewer → fixes → PR → **Owner merges**. At most 3 code-writing agents at once.
+**How a slice runs:** Lead picks the milestone's epic → product-analyst refines it → (solution-architect for design questions) → backend-engineer (API first) → storefront-engineer and/or admin-engineer in parallel worktrees → qa-engineer (+ performance/security/localization checks when relevant) → project-reviewer → fixes → PR → **the lead merges** (delegated by the owner on 3 Dec 2026, once guardrails and CI are green and a reviewer passed it). At most 3 code-writing agents at once.
 
 Tech stack: `docs/TECH-STACK.md`.
 

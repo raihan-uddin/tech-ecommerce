@@ -15,7 +15,7 @@ Staff ─▶ Medusa admin (launch) / apps/admin B · Modern (after launch)
 ## Application
 | Layer | Technology | Notes |
 |---|---|---|
-| Language | **TypeScript** everywhere | Node.js LTS (Homebrew on the dev Mac) |
+| Language | **TypeScript** everywhere | Node.js 26 (`engines` in package.json; Homebrew on the dev Mac) |
 | Storefront | **Next.js** (App Router, React Server Components) | `apps/storefront`; SSR/ISR for SEO; `/bn` Bangla mirror |
 | Styling | **Tailwind CSS** + design tokens | Tokens exported from Figma variables into `packages/tokens`; one theme per client |
 | UI components | `packages/ui` (React) | Shared by storefront and admin |
@@ -44,7 +44,7 @@ Staff ─▶ Medusa admin (launch) / apps/admin B · Modern (after launch)
 | Local services | **Docker Compose** (PostgreSQL, Redis, Meilisearch) |
 | CI/CD | **GitHub Actions**: lint, typecheck, tests, build for **every client**, Lighthouse budget |
 | Tests | Unit and integration tests (Medusa test utils), **Playwright** end-to-end, axe accessibility |
-| Hosting | **To be decided** (no paid services rule): any Linux server via one Docker Compose production stack, multi-arch (amd64 + arm64); candidates Oracle Cloud Always Free (ARM, Singapore) or a VPS. **Cloudflare** free plan in front, **R2** free tier for media, nightly backups |
+| Hosting | One Linux VPS per client running one Docker Compose production stack (Arvex: a Contabo VPS in Singapore, chosen 13 Dec 2026; HANDOFF). Images are multi-arch capable (amd64 + arm64). **Cloudflare** free plan in front (tunnel, Access on the admin), **R2** for media, nightly backups |
 | Design | **Figma** (file `XlHxTqtXj2tf95Hhx6WPWV`), master design 283:1159; backups on GitHub Release `design-backup-2026-12` |
 | Work tracking | **GitHub issues** (93 epics, 620 issues) and milestones; `docs/BACKLOG.md` |
 | AI team | Claude Code agents in `.claude/agents/` (see `docs/WORKFLOW.md` §3) with ECC, claude-seo and Karpathy plugins |

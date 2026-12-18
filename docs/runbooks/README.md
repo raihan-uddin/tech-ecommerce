@@ -2,7 +2,7 @@
 
 Short step lists for running one client installation. Design and background: `infra/README.md` and `docs/architecture/environments.md`. Commands come from `infra/scripts/*` and the READMEs.
 
-**Status, 4 Dec 2026: no host exists yet, so none of these has been run on a real server.** Each step marked **unverified** is a best reading of the scripts and must be tried on staging first. Fix the runbook in the same sitting when a step turns out different.
+**Status, 18 Dec 2026:** the Arvex installation is live and deploy, rollback-by-redeploy, reindex and Cloudflare Access have been run on it. There is **no separate staging** (one installation per client, HANDOFF); steps still marked **unverified** have not been run on a real server yet. Fix the runbook in the same sitting when a step turns out different.
 
 | Runbook | Use it when |
 |---|---|
