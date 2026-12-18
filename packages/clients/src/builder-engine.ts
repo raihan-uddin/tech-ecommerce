@@ -905,6 +905,7 @@ function storageFor(
   let mbpsAll = 0;
   let recorded = 0;
   const resolutions = new Set<number | null>();
+  let tableOnly = true;
   for (const l of cameras) {
     const camera = s.byVariant.get(l.variant_id)!;
     if (cellular(camera)) continue;
@@ -914,6 +915,8 @@ function storageFor(
     mbpsAll += mbps * l.quantity;
     recorded += l.quantity;
     resolutions.add(num(camera, "resolution_mp"));
+    // The shop's H.265 table, not the product's own figure (#1339: only then say "H.265").
+    if ((num(camera, "bitrate_mbps_est") ?? 0) > 0) tableOnly = false;
   }
   if (!gbDay) return null;
   const factor = a.recording === "motion" ? settings.motion_multiplier : 1;
@@ -1061,6 +1064,7 @@ function storageFor(
       resolution_mp: resolutions.size === 1 ? [...resolutions][0]! : null,
       bitrate_mbps: Math.round((mbpsAll / recorded) * 10) / 10,
       motion_multiplier: settings.motion_multiplier,
+      settings_bitrate: tableOnly,
     },
     need_tb: Math.round((gbDay * target) / factor / 100) / 10,
     disks: options,
@@ -1535,18 +1539,27 @@ function ownRecorder(s: State, a: Resolved, count: number) {
 }
 
 /**
- * The system suggested for these answers (#1337), as Quick quote chooses it: HD analog when a
- * complete analog package can be built for the place, cameras and wishes, else IP when an IP one
- * can, else HD analog. The customer's own system and picks are left out, so the tag stays put
- * when they choose the other system.
+ * The system suggested for these answers (#1337): exactly what Quick quote would build for the
+ * same place, cameras and wishes (`quickQuote`). Everything else the customer chose (system,
+ * picks, days, cable, installation) is left out, so the tag stays put when they choose the
+ * other system.
  */
 function suggestedSystem(req: EvaluateRequest, catalogue: Part[], ctx: EngineContext): SystemType {
-  const answers = { ...req.answers };
-  delete answers.system;
-  for (const system of ["analog", "ip"] as const) {
-    if (build({ answers: { ...answers, system } }, catalogue, ctx).status === "ok") return system;
-  }
-  return "analog";
+  const a = req.answers;
+  return quickQuote(
+    {
+      place: a.place,
+      indoor: a.cameras.indoor,
+      outdoor: a.cameras.outdoor,
+      ...(a.has_recorder !== undefined ? { has_recorder: a.has_recorder } : {}),
+      ...(a.recorder_channels !== undefined ? { recorder_channels: a.recorder_channels } : {}),
+      ...(a.colour_at_night !== undefined ? { colour_at_night: a.colour_at_night } : {}),
+      ...(a.audio !== undefined ? { audio: a.audio } : {}),
+      ...(a.priorities !== undefined ? { priorities: a.priorities } : {}),
+    },
+    catalogue,
+    ctx,
+  ).suggested_system;
 }
 
 /** Build or check a CCTV package. */
@@ -1811,11 +1824,18 @@ export function options(
     if (!fix || !from || !up) return null;
     const ch = num(byVariant.get(from.variant_id)!, "channels")!;
     const more = num(up, "channels")!;
+    const diff = fix.price_difference;
+    const cost =
+      diff > 0
+        ? t(`costs ${taka(diff)} more today`, `আজ ${taka(diff)} বেশি`)
+        : diff < 0
+          ? t(`costs ${taka(diff)} less today`, `আজ ${taka(diff)} কম`)
+          : t("costs the same today", "আজ একই দাম");
     return {
       id: fix.variant_id,
       reason: t(
-        `Why upgrade? Adding camera ${ch + 1} later to a ${ch}-channel recorder means buying a new recorder. The ${more}-channel costs ${taka(fix.price_difference)} more today.`,
-        `কেন বড়টি? ${ch}-চ্যানেল রেকর্ডারে পরে ${ch + 1}তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। ${more}-চ্যানেলেরটি আজ মাত্র ${taka(fix.price_difference)} বেশি।`,
+        `Why upgrade? Adding camera ${ch + 1} later to a ${ch}-channel recorder means buying a new recorder. The ${more}-channel ${cost.en}.`,
+        `কেন বড়টি? ${ch}-চ্যানেল রেকর্ডারে পরে ${ch + 1}তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। ${more}-চ্যানেলেরটির দাম ${cost.bn}।`,
       ),
     };
   })();

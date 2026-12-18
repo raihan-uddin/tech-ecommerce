@@ -1898,11 +1898,22 @@ describe("storage estimate assumptions (#1339)", () => {
       resolution_mp: 2,
       bitrate_mbps: 2,
       motion_multiplier: 3,
+      settings_bitrate: true,
     });
     // 86.4 GB a day × 30 days ÷ 3 on motion ≈ 0.9 TB (the Figma sample).
     expect(r.storage!.need_tb).toBe(0.9);
     const allDay = evaluate({ answers: home(4) }, CATALOGUE, ctx());
     expect(allDay.storage!.need_tb).toBe(2.6);
+  });
+
+  it("a camera's own bitrate figure means the codec is not claimed", () => {
+    const own = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21"
+        ? { ...p, attributes: { ...p.attributes, bitrate_mbps_est: 3 } }
+        : p,
+    );
+    const r = evaluate({ answers: home(4) }, own, ctx());
+    expect(r.storage!.assumed).toMatchObject({ bitrate_mbps: 3, settings_bitrate: false });
   });
 
   it("mixed resolutions: no single resolution, the average bitrate", () => {
@@ -1935,6 +1946,21 @@ describe("suggested options (#1338)", () => {
     const picks = { recorder: { variant_id: "var_xvr1b08", quantity: 1 } };
     const r = options("recorder", { answers: home(4), picks }, CATALOGUE, ctx());
     expect(r.options.find((o) => o.variant_id === "var_xvr1b08")!.suggested).toBe(true);
+  });
+
+  it("recorder: a cheaper or same-price next size says less or the same, never more", () => {
+    const priced = (price: number) =>
+      CATALOGUE.map((p) => (p.variant_id === "var_xvr1b08" ? { ...p, price } : p));
+    const why = (price: number) =>
+      options("recorder", { answers: home(4) }, priced(price), ctx()).options.find(
+        (o) => o.variant_id === "var_xvr1b08",
+      )!.suggested_reason!;
+    expect(why(3000).en).toContain("The 8-channel costs ৳300 less today.");
+    expect(why(3000).bn).toContain("আজ ৳300 কম");
+    expect(why(3300).en).toContain("The 8-channel costs the same today.");
+    expect(why(3300).bn).toContain("আজ একই দাম");
+    expect(why(4000).bn).toContain("আজ ৳700 বেশি");
+    expect(why(4000).bn).not.toContain("মাত্র");
   });
 
   it("recorder: nothing suggested when channels are spare", () => {

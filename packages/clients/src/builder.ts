@@ -308,6 +308,11 @@ export interface StorageEstimate {
     resolution_mp: number | null;
     bitrate_mbps: number;
     motion_multiplier: number;
+    /**
+     * Every camera's bitrate came from the shop's H.265 table (settings `bitrate_mbps`), not a
+     * product's own `bitrate_mbps_est`: only then the box names the codec.
+     */
+    settings_bitrate: boolean;
   };
   /** Disk needed for `target_days` at the chosen recording mode, TB (one decimal). */
   need_tb: number;
