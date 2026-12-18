@@ -132,3 +132,48 @@ describe("BreadcrumbList and ItemList shapes the pages emit", () => {
     expect(jsonLdProblems(list)).toEqual([]);
   });
 });
+
+describe("Offer shipping and return policy (issue 1410, Search Console Merchant listings)", () => {
+  const p = toProductDetail(record("in"), "en");
+  const offerOf = (ld: ReturnType<typeof productJsonLd>) =>
+    (ld as { offers: Record<string, unknown> }).offers;
+
+  it("ships to BD at the outside-Dhaka fee, free from the free-delivery total", () => {
+    const ld = productJsonLd(p, {
+      ...opts,
+      delivery: { inside: 80, outside: 120, freeOver: null },
+    });
+    expect(jsonLdProblems(ld)).toEqual([]);
+    expect(offerOf(ld).shippingDetails).toEqual({
+      "@type": "OfferShippingDetails",
+      shippingRate: { "@type": "MonetaryAmount", value: 120, currency: "BDT" },
+      shippingDestination: { "@type": "DefinedRegion", addressCountry: "BD" },
+    });
+    const free = productJsonLd(p, {
+      ...opts,
+      delivery: { inside: 80, outside: 120, freeOver: 2000 },
+    });
+    expect(offerOf(free).shippingDetails).toMatchObject({ shippingRate: { value: 0 } });
+  });
+
+  it("makes up no rate when the shop has no fee", () => {
+    expect(offerOf(productJsonLd(p, opts)).shippingDetails).toBeUndefined();
+    expect(
+      offerOf(productJsonLd(p, { ...opts, delivery: { freeOver: null } })).shippingDetails,
+    ).toBeUndefined();
+  });
+
+  it("states the return policy: none without a period, a window with one", () => {
+    expect(offerOf(productJsonLd(p, opts)).hasMerchantReturnPolicy).toEqual({
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: "BD",
+      returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+    });
+    expect(offerOf(productJsonLd(p, { ...opts, returnDays: 7 })).hasMerchantReturnPolicy).toEqual({
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: "BD",
+      returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+      merchantReturnDays: 7,
+    });
+  });
+});

@@ -487,6 +487,47 @@ export function availability(stock: StockState, discontinued = false): string {
 }
 
 /**
+ * Shipping to Bangladesh for one item (Search Console "shippingDetails", issue 1410). Google takes
+ * no regions inside BD, so one rate: the outside-Dhaka fee (the higher zone, never understated),
+ * else the inside one; free when the price reaches the shop's free-delivery total. Null when the
+ * shop has no fee set: a rate is never made up. No delivery time: the shop publishes none.
+ */
+export function offerShipping(
+  price: number,
+  fees: { inside?: number; outside?: number; freeOver: number | null } | null | undefined,
+) {
+  const fee = fees?.outside ?? fees?.inside;
+  if (fee === undefined) return null;
+  const value =
+    fees?.freeOver !== null && fees?.freeOver !== undefined && price >= fees.freeOver ? 0 : fee;
+  return {
+    "@type": "OfferShippingDetails",
+    shippingRate: { "@type": "MonetaryAmount", value, currency: "BDT" },
+    shippingDestination: { "@type": "DefinedRegion", addressCountry: "BD" },
+  };
+}
+
+/**
+ * The return policy (issue 1410), from the shop's return period (admin Support): a finite window
+ * of that many days, or, with no period set, returns not permitted. That is what the published
+ * Returns and warranty page says (no refunds; warranty repair or replacement only).
+ */
+export function returnPolicyJsonLd(returnDays: number | null | undefined) {
+  return typeof returnDays === "number" && Number.isInteger(returnDays) && returnDays > 0
+    ? {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "BD",
+        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: returnDays,
+      }
+    : {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "BD",
+        returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+      };
+}
+
+/**
  * Product + Offer JSON-LD, or null for call for price: with no price there is no Offer, and a
  * Product without offers, review or aggregateRating is an error in Google's Rich Results Test
  * (lead, 3 Dec). No aggregateRating: there are no verified reviews at launch.
@@ -498,10 +539,16 @@ export function productJsonLd(
     imageBase,
     seller,
     reviews,
+    delivery,
+    returnDays,
   }: {
     url: string;
     imageBase: string;
     seller: string;
+    /** The shop's delivery fees (storefront settings): `shippingDetails` on each Offer. */
+    delivery?: { inside?: number; outside?: number; freeOver: number | null } | null;
+    /** The shop's return period in days (admin Support), or null: `hasMerchantReturnPolicy`. */
+    returnDays?: number | null;
     /** The approved reviews (issue 903): adds `aggregateRating` and `review` when there are any. */
     reviews?: ReviewPage;
   },
@@ -510,17 +557,23 @@ export function productJsonLd(
   // variants have no Offer. All offers carry the product URL: `?variant` is not a page of its own.
   const variants = p.variants.filter((v) => v.price !== null);
   if (p.variants.length ? !variants.length : p.price === null) return null;
-  const offer = (o: Pick<ProductDetail, "price" | "stock" | "sku">, withSku: boolean) => ({
-    "@type": "Offer",
-    url,
-    ...(withSku && o.sku ? { sku: o.sku } : {}),
-    price: o.price,
-    priceCurrency: "BDT",
-    // Unknown stock (no stock_state): no availability claim.
-    ...(o.stock ? { availability: availability(o.stock, p.discontinued) } : {}),
-    itemCondition: "https://schema.org/NewCondition",
-    seller: { "@type": "Organization", name: seller },
-  });
+  const returns = returnPolicyJsonLd(returnDays);
+  const offer = (o: Pick<ProductDetail, "price" | "stock" | "sku">, withSku: boolean) => {
+    const shipping = o.price === null ? null : offerShipping(o.price, delivery);
+    return {
+      "@type": "Offer",
+      url,
+      ...(withSku && o.sku ? { sku: o.sku } : {}),
+      price: o.price,
+      priceCurrency: "BDT",
+      // Unknown stock (no stock_state): no availability claim.
+      ...(o.stock ? { availability: availability(o.stock, p.discontinued) } : {}),
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "Organization", name: seller },
+      ...(shipping ? { shippingDetails: shipping } : {}),
+      hasMerchantReturnPolicy: returns,
+    };
+  };
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : imageBase + src);
   return {
     "@context": "https://schema.org",

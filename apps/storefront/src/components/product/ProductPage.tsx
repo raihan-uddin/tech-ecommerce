@@ -504,6 +504,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     imageBase: origin,
     seller: site.name,
     reviews,
+    delivery: fees,
+    returnDays: business?.support?.return_period_days ?? null,
   });
 
   // Everything that depends on the chosen variant, for one variant (`p` is the product with that
