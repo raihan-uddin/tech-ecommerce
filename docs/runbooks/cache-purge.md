@@ -10,3 +10,16 @@ Use it when staff say a new price, stock state or setting does not show on the s
 4. **Is the purge configured?** `CF_ZONE_ID` and `CF_PURGE_TOKEN` set in `/srv/<project>/.env`? Without them nothing is purged and pages refresh within the 60 s Edge TTL only.
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
 6. Write down what you found (issue comment or the launch log).
+
+## Shop icons and the web app manifest (issue 1423)
+
+`/favicon.ico`, `/<locale>/icon`, `/<locale>/apple-icon`, `/brand-icon/*` and `/manifest.webmanifest` follow the published **square mark** (Admin → Settings → Theme & layout). The storefront draws each icon once per mark and answers with `Cache-Control: public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400` and an ETag. Page links carry `?v=<mark version>`, so browsers fetch the new icon after a publish, and the publish purges the whole shop host at Cloudflare.
+
+**Recommended Cloudflare Cache Rule** (the owner adds it in the dashboard: the zone → Caching → Cache Rules → Create rule):
+
+- **Name:** Shop icons
+- **When:** `(http.request.uri.path eq "/favicon.ico") or (http.request.uri.path eq "/manifest.webmanifest") or (http.request.uri.path wildcard "/*/icon") or (http.request.uri.path wildcard "/*/apple-icon") or (starts_with(http.request.uri.path, "/brand-icon/"))`
+- **Then:** Eligible for cache. Edge TTL: use the cache-control header from the origin. Cache key: **Query string → Ignore query string**, so a made-up `?v=` cannot fill the cache or reach the server.
+- Only with the purge configured (step 4 above: `CF_ZONE_ID`, `CF_PURGE_TOKEN`). Without it, a new mark would show at the edge only after the 1-day edge time, so leave the query string in the cache key until the purge is set up.
+
+**A new mark does not show:** wait a minute and open `/manifest.webmanifest` in a private window: the icon addresses should carry a new `?v=`. If they do and the icon is still the old one, purge the hostname (step 5). Browsers keep the tab icon in their own cache for up to an hour.

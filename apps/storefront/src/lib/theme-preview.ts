@@ -75,3 +75,15 @@ export async function currentTheme(published: unknown): Promise<SiteTheme> {
   const preview = await themePreview();
   return siteTheme(preview.active && preview.theme ? preview.theme : published);
 }
+
+/**
+ * The preview session token as a header for backend calls whose answer depends on the draft
+ * (issue 1423: the Package Builder's Store API while a draft switches it on), or {} outside a
+ * preview. The backend checks the token again on every call.
+ */
+export async function previewTokenHeaders(): Promise<Record<string, string>> {
+  const enabled = await (async () => (await draftMode()).isEnabled)().catch(() => false);
+  if (!enabled) return {};
+  const token = (await cookies()).get(PREVIEW_COOKIE)?.value;
+  return isPreviewTokenShape(token) ? { [PREVIEW_TOKEN_HEADER]: token } : {};
+}

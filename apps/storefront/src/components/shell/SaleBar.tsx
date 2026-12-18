@@ -79,7 +79,16 @@ export function SaleBar({
             ) : null}
           </span>
         ) : null}
-        {coupon ? <span className="font-medium">{coupon}</span> : null}
+        {coupon ? (
+          offer.coupon?.endsAt ? (
+            // A coupon that ends before the offer goes from an open tab at its own end (#1437).
+            <FlashDealGate endsAt={offer.coupon.endsAt}>
+              <span className="font-medium">{coupon}</span>
+            </FlashDealGate>
+          ) : (
+            <span className="font-medium">{coupon}</span>
+          )
+        ) : null}
       </a>
     </aside>
   );

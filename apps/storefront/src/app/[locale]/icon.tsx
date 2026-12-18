@@ -1,15 +1,13 @@
-import { ImageResponse } from "next/og";
-import { brandDataUrl } from "../../lib/brand-image.ts";
-import { site } from "../../lib/site.ts";
+import { headers } from "next/headers";
+import { iconResponse } from "../../lib/icon-response.tsx";
 
-// 48×48 PNG favicon generated at build from the client's favicon.svg (PNG fallback next to the
-// SVG icon; nothing committed).
+// 48×48 PNG favicon (also /favicon.ico): the published theme's square mark (issue 1423), else the
+// client's favicon.svg. Drawn once per mark and cached, served with browser and edge caching; the
+// page links carry the mark's version so browsers fetch it again (lib/icon-response.tsx).
 export const size = { width: 48, height: 48 };
 export const contentType = "image/png";
+export const dynamic = "force-dynamic";
 
-export default function Icon() {
-  return new ImageResponse(
-    <img src={brandDataUrl(site.logos.favicon)} width={48} height={48} alt="" />,
-    size,
-  );
+export default async function Icon() {
+  return iconResponse("favicon", (await headers()).get("if-none-match"));
 }

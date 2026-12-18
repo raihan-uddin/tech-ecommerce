@@ -56,3 +56,14 @@ describe("api host: storefront-only Store routes", () => {
     expect(api.indexOf("handle @internal")).toBeLessThan(api.indexOf("handle @medusa"));
   });
 });
+
+describe("api host: theme preview token (issue 1423)", () => {
+  it("drops x-theme-preview-token from every request proxied to Medusa", () => {
+    const medusa = api.slice(api.indexOf("handle @medusa {"));
+    const block = medusa.slice(0, medusa.indexOf("\n\t}"));
+    expect(block).toMatch(/^\s*request_header -x-theme-preview-token$/m);
+    expect(block.indexOf("request_header -x-theme-preview-token")).toBeLessThan(
+      block.indexOf("import upstream medusa-server:9000"),
+    );
+  });
+});

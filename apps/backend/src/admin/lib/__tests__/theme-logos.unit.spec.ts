@@ -18,10 +18,13 @@ describe("logo slots", () => {
         { ...base, logos: { dark: logo("https://m/y.png") } },
       ),
     ).toBe(false);
+    // The square mark (issue 1423) is part of the look too.
+    const mark = { url: "https://m/mark.png", width: 512, height: 512 };
+    expect(sameTheme(base, { ...base, logos: { mark } })).toBe(false);
   });
 
   it("every slot is named in English and Bangla, with Latin digits only", () => {
-    expect(LOGO_SLOTS).toEqual(["light", "dark", "footer"]);
+    expect(LOGO_SLOTS).toEqual(["light", "dark", "footer", "mark"]);
     for (const slot of LOGO_SLOTS) {
       const n = LOGO_NAMES[slot];
       for (const text of [n.label, n.help]) {
