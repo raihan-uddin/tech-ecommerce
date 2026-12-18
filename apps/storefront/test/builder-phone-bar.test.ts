@@ -18,6 +18,7 @@ const makeResult = (status: BuildResult["status"] = "ok"): BuildResult =>
   ({
     builder: "cctv",
     status,
+    suggested_system: "analog",
     answers: {} as BuildResult["answers"],
     lines: Array.from({ length: 9 }, (_, i) => ({
       role: i === 0 ? "camera" : "accessory",
