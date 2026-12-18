@@ -375,6 +375,7 @@ describe("camera list (issue 1376)", () => {
       mp: ["low", "4", "high"],
       brands: ["Hikvision", "Dahua", "Uniview"],
       night: true,
+      channels: [],
     });
   });
 });
