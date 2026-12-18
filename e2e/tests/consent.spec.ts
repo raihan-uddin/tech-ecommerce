@@ -187,6 +187,63 @@ test.describe("production host", () => {
       .toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
   });
 
+  // Issue 555: real-user Web Vitals as `web_vitals` events, the same shape before and after Accept
+  // (Consent Mode decides cookies, not whether the metric is sent). FCP and TTFB report on load.
+  const vitals = async (page: Page) =>
+    (await queueOf(page))
+      .filter((c) => c[0] === "event" && c[1] === "web_vitals")
+      .map((c) => c[2] as Record<string, unknown>);
+  const KEYS = [
+    "client",
+    "locale",
+    "metric_id",
+    "metric_name",
+    "metric_rating",
+    "metric_value",
+    "navigation_type",
+    "non_interaction",
+    "page_type",
+  ];
+  const expectShape = (e: Record<string, unknown>, locale: string) => {
+    expect(Object.keys(e).filter((k) => !KEYS.includes(k))).toEqual([]);
+    expect(e).toMatchObject({
+      metric_name: expect.stringMatching(/^(LCP|INP|CLS|FCP|TTFB)$/),
+      metric_value: expect.any(Number),
+      metric_rating: expect.stringMatching(/^(good|needs-improvement|poor)$/),
+      metric_id: expect.any(String),
+      page_type: "home",
+      locale,
+      client: process.env.CLIENT,
+      non_interaction: true,
+    });
+    expect(Number.isInteger(e.metric_value)).toBe(true);
+  };
+
+  test("Web Vitals (issue 555): web_vitals events with page type, locale and client, consent denied then granted", async ({
+    page,
+  }) => {
+    await stubGoogle(page);
+    await page.goto(`${prod}/`);
+    await expect(banner(page)).toBeVisible();
+    // No choice yet: consent is denied, and the metrics still go out as cookieless pings.
+    await expect.poll(async () => (await vitals(page)).map((e) => e.metric_name)).toContain("FCP");
+    const denied = await queueOf(page);
+    expect(denied[0]).toEqual(["consent", "default", DENIED_ALL]);
+    expect(denied).not.toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
+    for (const e of await vitals(page)) expectShape(e, "en");
+
+    // Accepted: the same events, now with analytics storage granted; /bn reports locale bn.
+    await banner(page).getByRole("button", { name: "Accept" }).click();
+    await page.goto(`${prod}/bn`);
+    await expect.poll(async () => (await vitals(page)).map((e) => e.metric_name)).toContain("FCP");
+    expect(await queueOf(page)).toContainEqual([
+      "consent",
+      "update",
+      { analytics_storage: "granted" },
+    ]);
+    for (const e of await vitals(page)) expectShape(e, "bn");
+  });
+
   test("reject: the tag stays cookieless and is never granted", async ({ page }) => {
     const hits = await stubGoogle(page);
     await page.goto(`${prod}/`);
