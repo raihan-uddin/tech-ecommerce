@@ -233,6 +233,8 @@ export const SELF_AUDITED = [
   "/admin/media/attach", // media.attach in the route
   "/admin/media/:id", // media.update and media.delete in the route
   "/admin/seo/indexnow", // seo.indexnow.submit_all in the route (issue 523)
+  "/admin/seo/metrics/run", // seo.metrics.refresh in the route (issue 587)
+  "/admin/seo/metrics/settings", // seo.metrics.settings in the route (issue 587)
   "/admin/seo/sitemaps", // seo.sitemaps.refresh in the route (issue 529)
   "/admin/seo/issues/run", // seo.issues.run in the route (issue 529)
   "/admin/products/:id/attributes",

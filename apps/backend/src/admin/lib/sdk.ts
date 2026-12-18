@@ -54,6 +54,11 @@ const KNOWN_BN: Record<string, string> = {
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
+  "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
+  "Metrics were refreshed in the last 5 minutes. Try again later.":
+    "গত ৫ মিনিটের মধ্যে মেট্রিক্স রিফ্রেশ হয়েছে। একটু পরে আবার চেষ্টা করুন।",
+  "The keyword list can have at most 50 keywords.":
+    "কীওয়ার্ডের তালিকায় সর্বোচ্চ ৫০টি কীওয়ার্ড থাকতে পারে।",
   "The storefront address is not set, so the sitemaps could not be read.":
     "স্টোরফ্রন্টের ঠিকানা নেই, তাই সাইটম্যাপ পড়া যায়নি।",
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",

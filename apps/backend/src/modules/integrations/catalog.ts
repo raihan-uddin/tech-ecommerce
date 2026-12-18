@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { PROPERTY, parseServiceAccount } from "../../lib/google-service-account";
 import { PAYMENT_CONNECTORS } from "./payment-connectors";
 
 /**
@@ -73,6 +74,48 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         label: "Reply-to email",
         label_bn: "উত্তর পাঠানোর ইমেইল",
         schema: z.email(),
+      },
+    ],
+  },
+  // Search Console (#587). A read-only service account: staff add its email as a user on the
+  // property and paste its JSON key here (encrypted). The shop asks only for webmasters.readonly.
+  // Nothing here is sent to the storefront.
+  search_console: {
+    name: "Google Search Console",
+    category: "analytics",
+    fields: [
+      {
+        key: "service_account_json",
+        label: "Service account JSON key (read-only access to the property)",
+        label_bn: "সার্ভিস অ্যাকাউন্টের JSON কী (প্রোপার্টিতে শুধু দেখার অনুমতি)",
+        secret: true,
+        required: true,
+        schema: z
+          .string()
+          .max(10_000)
+          .refine((raw) => parseServiceAccount(raw) !== null, "a Google service account JSON key"),
+      },
+      {
+        key: "property",
+        label: "Property (https://shop/ or sc-domain:shop). Empty uses the shop address.",
+        label_bn: "প্রোপার্টি (https://shop/ বা sc-domain:shop)। ফাঁকা থাকলে শপের ঠিকানা।",
+        schema: z.string().max(200).regex(PROPERTY, "https://<host>/ or sc-domain:<host>"),
+      },
+    ],
+  },
+  // Bing Webmaster (#587). The API key is encrypted. AI Performance citations have no public API,
+  // so the SEO page does not call Bing.
+  bing_webmaster: {
+    name: "Bing Webmaster Tools",
+    category: "analytics",
+    fields: [
+      {
+        key: "api_key",
+        label: "API key",
+        label_bn: "API কী",
+        secret: true,
+        required: true,
+        schema: z.string().min(8).max(500),
       },
     ],
   },
