@@ -278,7 +278,7 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/staff", need: any("staff.manage", "staff.invite_limited") },
   // staff.invite_limited may invite with Sales / Warehouse only; nobody as Owner: in the route.
   {
-    methods: ["POST"],
+    methods: ["GET", "POST"],
     path: "/admin/staff/invites",
     need: any("staff.manage", "staff.invite_limited"),
   },

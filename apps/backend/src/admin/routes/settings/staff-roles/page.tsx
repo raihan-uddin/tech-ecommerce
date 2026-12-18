@@ -41,7 +41,6 @@ type Invite = {
   email: string;
   accepted: boolean;
   expires_at: string;
-  metadata?: { role?: string } | null;
 };
 
 /** Staff with role and on/off state; falls back to core users while GET /admin/staff is pending. */
@@ -480,6 +479,11 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
     queryKey: ["invites"],
     queryFn: () => apiGet<{ invites: Invite[] }>("/admin/invites", { limit: 100 }),
   });
+  // The role each invite gives is kept on our side (not in the invite's metadata).
+  const { data: inviteRoles } = useQuery({
+    queryKey: ["invites", "roles"],
+    queryFn: () => apiGet<{ roles: Record<string, string> }>("/admin/staff/invites"),
+  });
   const pending = (data?.invites ?? []).filter((i) => !i.accepted);
   const act = useMutation({
     mutationFn: ({ id, kind }: { id: string; kind: "resend" | "revoke" }) =>
@@ -511,7 +515,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
       <Table>
         <Table.Body>
           {pending.map((i) => {
-            const role = roles.find((r) => r.key === i.metadata?.role);
+            const role = roles.find((r) => r.key === inviteRoles?.roles[i.id]);
             const expired = new Date(i.expires_at) < new Date();
             return (
               <Table.Row key={i.id}>

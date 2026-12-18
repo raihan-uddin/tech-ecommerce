@@ -4,6 +4,8 @@ import { auditActor } from "../../../../lib/audit/actor";
 import { can, staffAccess } from "../../../../lib/rbac/guard";
 import { locationScopeProblem } from "../../../../lib/rbac/location-scope";
 import { LIMITED_INVITE_ROLES, OWNER_ROLE } from "../../../../lib/rbac/matrix";
+import { STAFF_INVITE_MODULE } from "../../../../modules/staff-invite";
+import type StaffInviteModuleService from "../../../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../../../modules/staff-rbac/service";
 import { createStaffInviteWorkflow } from "../../../../workflows/staff/staff-invite";
@@ -56,4 +58,19 @@ export async function POST(
     input: { email, role, location_id: location_id ?? null, actor: auditActor(req) },
   });
   res.status(201).json({ invite: result });
+}
+
+/**
+ * GET /admin/staff/invites (`staff.manage` or `staff.invite_limited`): the role each waiting
+ * invite gives, `{ roles: { [invite_id]: role_key } }`, for the Roles & staff page (core
+ * GET /admin/invites has no role: it is kept on our side, never in the invite's metadata).
+ */
+export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  const rows = await req.scope
+    .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
+    .listStaffInviteRoles(
+      { accepted_user_id: null },
+      { select: ["invite_id", "role_key"], take: 500 },
+    );
+  res.json({ roles: Object.fromEntries(rows.map((r) => [r.invite_id, r.role_key])) });
 }

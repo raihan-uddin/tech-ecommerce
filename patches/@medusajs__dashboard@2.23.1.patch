@@ -1,0 +1,92 @@
+diff --git a/dist/app.js b/dist/app.js
+index 64b45e9f496c4075631a8670211189aaf7d29bce..a532694cded9d5d2e866ae59fc2c7147ef801806 100644
+--- a/dist/app.js
++++ b/dist/app.js
+@@ -151299,12 +151299,7 @@ var init_hooks = __esm({
+       const { hasPermission } = usePermissions();
+       const { mutateAsync } = useLogout();
+       const handleLogout = async () => {
+-        await mutateAsync(void 0, {
+-          onSuccess: () => {
+-            queryClient.clear();
+-            navigate("/login");
+-          }
+-        });
++        await mutateAsync(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+       };
+       const globalShortcuts = [
+         // "Jump to" entries come from the search entity registry, so apps and
+@@ -155377,12 +155372,7 @@ var init_user_menu = __esm({
+       const navigate = (0, import_react_router_dom14.useNavigate)();
+       const { mutateAsync: logoutMutation } = useLogout();
+       const handleLogout = async () => {
+-        await logoutMutation(void 0, {
+-          onSuccess: () => {
+-            queryClient.clear();
+-            navigate("/login");
+-          }
+-        });
++        await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+       };
+       return /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_ui22.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex items-center gap-x-2", children: [
+         /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(import_icons15.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -155543,12 +155533,7 @@ var init_main_layout = __esm({
+       const navigate = (0, import_react_router_dom15.useNavigate)();
+       const { mutateAsync: logoutMutation } = useLogout();
+       const handleLogout = async () => {
+-        await logoutMutation(void 0, {
+-          onSuccess: () => {
+-            queryClient.clear();
+-            navigate("/login");
+-          }
+-        });
++        await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+       };
+       return /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_ui23.DropdownMenu.Item, { onClick: handleLogout, children: /* @__PURE__ */ (0, import_jsx_runtime38.jsxs)("div", { className: "flex items-center gap-x-2", children: [
+         /* @__PURE__ */ (0, import_jsx_runtime38.jsx)(import_icons16.OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+diff --git a/dist/chunk-6WUEHMV3.mjs b/dist/chunk-6WUEHMV3.mjs
+index 557ca89e8f6d3e646cd2dfedefaafb61840ab609..4911e2ee8320c68fcb7c3f889350081b1203b382 100644
+--- a/dist/chunk-6WUEHMV3.mjs
++++ b/dist/chunk-6WUEHMV3.mjs
+@@ -145357,12 +145357,7 @@ var useGlobalShortcuts = () => {
+   const { hasPermission } = usePermissions();
+   const { mutateAsync } = useLogout();
+   const handleLogout = async () => {
+-    await mutateAsync(void 0, {
+-      onSuccess: () => {
+-        queryClient.clear();
+-        navigate("/login");
+-      }
+-    });
++    await mutateAsync(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+   };
+   const globalShortcuts = [
+     // "Jump to" entries come from the search entity registry, so apps and
+@@ -147254,12 +147249,7 @@ var Logout = () => {
+   const navigate = useNavigate3();
+   const { mutateAsync: logoutMutation } = useLogout();
+   const handleLogout = async () => {
+-    await logoutMutation(void 0, {
+-      onSuccess: () => {
+-        queryClient.clear();
+-        navigate("/login");
+-      }
+-    });
++    await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+   };
+   return /* @__PURE__ */ jsx15(DropdownMenu2.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs8("div", { className: "flex items-center gap-x-2", children: [
+     /* @__PURE__ */ jsx15(OpenRectArrowOut, { className: "text-ui-fg-subtle" }),
+@@ -147387,12 +147377,7 @@ var Logout2 = () => {
+   const navigate = useNavigate4();
+   const { mutateAsync: logoutMutation } = useLogout();
+   const handleLogout = async () => {
+-    await logoutMutation(void 0, {
+-      onSuccess: () => {
+-        queryClient.clear();
+-        navigate("/login");
+-      }
+-    });
++    await logoutMutation(void 0); /* patched: medusajs/medusa#17285, the per-call onSuccess is dropped once the menu unmounts */ if (typeof document !== "undefined") document.body.style.pointerEvents = ""; queryClient.clear(); navigate("/login");
+   };
+   return /* @__PURE__ */ jsx16(DropdownMenu3.Item, { onClick: handleLogout, children: /* @__PURE__ */ jsxs9("div", { className: "flex items-center gap-x-2", children: [
+     /* @__PURE__ */ jsx16(OpenRectArrowOut2, { className: "text-ui-fg-subtle" }),

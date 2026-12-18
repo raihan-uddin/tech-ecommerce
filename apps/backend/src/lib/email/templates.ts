@@ -450,3 +450,41 @@ export function renderPriceDrop(
     data.store,
   );
 }
+
+/**
+ * Staff invite (admin, English). Sent straight to Brevo like the password reset, so the one-time
+ * link never sits in the notification table. Cloudflare Access must let the email in first.
+ */
+export function renderStaffInvite(data: {
+  store: OrderEmailData["store"];
+  accept_url: string;
+  role: string | null;
+  expires_at: Date;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const subject = `You're invited to the ${data.store.name} admin`;
+  const until = data.expires_at.toLocaleString("en-GB", {
+    timeZone: "Asia/Dhaka",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: data.role
+          ? `You have been invited to the shop's admin as ${data.role}.`
+          : "You have been invited to the shop's admin.",
+      },
+      { link: { label: "Accept the invite and set your password", href: data.accept_url } },
+      {
+        p: `The link works once, until ${until} (Dhaka time). First the admin asks you to sign in with this email address and a one-time code.`,
+      },
+      { p: "Did not expect this? Ignore this email: nothing happens without the link." },
+    ],
+    data.store,
+  );
+}

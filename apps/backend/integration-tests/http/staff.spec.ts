@@ -178,6 +178,27 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(entries[0]!.after)).not.toContain(await tokenOf(res.data.invite.id));
       });
 
+      it("GET /admin/staff/invites gives each waiting invite's role; staff keys only", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const writer = await staffUser(container, "writer");
+        const made = await invite(
+          { email: "role-shown@shop.test", role: "manager" },
+          owner.headers,
+        );
+        expect(made.status).toBe(201);
+        const id = made.data.invite.id as string;
+
+        expect(
+          (await api.get("/admin/staff/invites", { headers: writer.headers, ...ok })).status,
+        ).toBe(403);
+        const res = await api.get("/admin/staff/invites", { headers: owner.headers, ...ok });
+        expect(res.status).toBe(200);
+        expect(res.data.roles[id]).toBe("manager");
+        // Never the token.
+        expect(JSON.stringify(res.data)).not.toContain(await tokenOf(id));
+      });
+
       it("accepting the invite gives the recorded role, with the invited email", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");

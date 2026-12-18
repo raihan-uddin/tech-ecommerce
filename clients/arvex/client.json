@@ -307,6 +307,9 @@
     "delivery": {
       "insideDhaka": 80,
       "outsideDhaka": 120
+    },
+    "support": {
+      "returnPeriodDays": 1
     }
   }
 }
