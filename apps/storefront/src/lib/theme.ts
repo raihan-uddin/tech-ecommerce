@@ -13,9 +13,10 @@ import { site } from "./site.ts";
 
 // Theme & Layout (issue 353): the look the shop published in admin, applied on the server so
 // cached pages are the same for every visitor. With nothing published (or nothing changed) the
-// result is the build-time look and no extra CSS at all.
+// result is the build-time look. The page carries the CSS of that one palette only, inline
+// (issue 359): no stylesheet holds palette colours, so no other palette is ever downloaded.
 
-/** The client's other palettes, id → CSS (next.config.ts). The default one is in the bundle. */
+/** The client's palettes, id → CSS (next.config.ts), the default one included. */
 const PALETTES: Record<string, string> = JSON.parse(process.env.TN_PALETTES ?? "{}");
 
 /** Logo slots staff can upload (issue 357). */
@@ -24,7 +25,7 @@ export type ThemeLogoSlot = "light" | "dark" | "footer";
 export interface SiteTheme {
   /** `data-theme` on <html>. */
   palette: string;
-  /** Inline CSS of a non-default palette; "" for the default one (it is in the bundle). */
+  /** Inline CSS of the palette, the default one too (no stylesheet has palette colours). */
   css: string;
   /** Home hero version (issue 138); hero A unless the shop published B or C. */
   hero: HeroVariant;
@@ -129,7 +130,7 @@ export function siteTheme(
     typeof value === "boolean" ? value : fallback;
   return {
     palette,
-    css: palette === defaults.palette ? "" : palettes[palette]!,
+    css: palettes[palette] ?? "",
     hero: oneOf(s.hero, ["b", "c"], "a"),
     header: oneOf(s.header, ["v1"], "v2"),
     homeLayout: oneOf(s.home_layout, ["b", "c"], "a"),

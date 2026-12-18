@@ -1,5 +1,4 @@
 import "../globals.css";
-import "client-theme.css";
 import { formatNumber, logoSetFrom, ToastProvider } from "@technova/ui";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";

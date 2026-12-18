@@ -30,9 +30,9 @@ const nextConfig: NextConfig = {
     // global-error.tsx is a client component, so it is in every page's JS: it gets only the two
     // groups it shows, not the whole English catalogue (issue 1098).
     TN_GLOBAL_ERROR: JSON.stringify({ notFound: enMessages.notFound, error: enMessages.error }),
-    // The client's non-default palettes, read on the server only (lib/theme.ts, issue 359).
+    // The client's palettes, read on the server only; a page inlines one (lib/theme.ts, issue 359).
     // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
-    TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id, site.theme)),
+    TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id)),
   },
   transpilePackages: ["@technova/ui"],
   poweredByHeader: false,

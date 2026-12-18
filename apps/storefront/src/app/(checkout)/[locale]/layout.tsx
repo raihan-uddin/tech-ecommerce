@@ -1,5 +1,4 @@
 import "../../globals.css";
-import "client-theme.css";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";

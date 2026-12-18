@@ -29,21 +29,20 @@ export function loadSite(
 }
 
 /**
- * The client's other colour palettes for Theme & Layout (issue 359): palette id → CSS, from the
- * tokens build (`CLIENT=<id> pnpm --filter @technova/tokens build`). The default palette is not
- * here: it is bundled as "client-theme.css". Kept on the server; a page gets one palette at most.
+ * The client's colour palettes for Theme & Layout (issue 359): palette id → CSS, from the tokens
+ * build (`CLIENT=<id> pnpm --filter @technova/tokens build`), the default one included. Kept on
+ * the server; a page inlines exactly one (lib/theme.ts). Only the root not-found and global-error
+ * pages, which have no theme data, load the default one as "client-theme.css".
  */
-export function loadPaletteCss(id: string, defaultPalette: string): Record<string, string> {
+export function loadPaletteCss(id: string): Record<string, string> {
   const dir = fileURLToPath(new URL("../../../../packages/tokens/dist/themes/", import.meta.url));
   return Object.fromEntries(
-    loadPalettes(id)
-      .filter((p) => p.id !== defaultPalette)
-      .map((p) => [
-        p.id,
-        readFileSync(join(dir, `${p.id}.css`), "utf8")
-          .replace(/\/\*[\s\S]*?\*\//g, "")
-          .replace(/\s*\n\s*/g, ""),
-      ]),
+    loadPalettes(id).map((p) => [
+      p.id,
+      readFileSync(join(dir, `${p.id}.css`), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s*\n\s*/g, ""),
+    ]),
   );
 }
 
