@@ -20,9 +20,11 @@ RUN pnpm install --frozen-lockfile --filter "@technova/backend..." \
 RUN find apps/backend/.medusa/server -name "*.js" -not -path "*/node_modules/*" \
       -exec sed -i '/^\/\/# sourceMappingURL=data:/d' {} + \
  && ! grep -rlq "sourceMappingURL=data:" apps/backend/.medusa/server --include="*.js"
-# Workspace manifests only, so the runtime install matches the lockfile.
+# Workspace manifests only, so the runtime install matches the lockfile. `patches/` too:
+# pnpm refuses to install when a patchedDependencies file is missing (admin logout fix).
 RUN mkdir /manifests \
  && cp package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc /manifests/ \
+ && cp -r patches /manifests/ \
  && find apps packages e2e -name package.json -not -path "*/node_modules/*" \
       -exec cp --parents {} /manifests/ \;
 
