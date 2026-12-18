@@ -1,14 +1,13 @@
-import { ImageResponse } from "next/og";
-import { cachedMarkImageSrc, publishedMark } from "../../lib/theme-icons.ts";
+import { headers } from "next/headers";
+import { iconResponse } from "../../lib/icon-response.tsx";
 
 // 48×48 PNG favicon (also /favicon.ico): the published theme's square mark (issue 1423), else the
-// client's favicon.svg. Rebuilt when admin settings change (`settings` tag) and at least every
-// 10 minutes; the links carry the mark's version so browsers fetch it again.
+// client's favicon.svg. Drawn once per mark and cached, served with browser and edge caching; the
+// page links carry the mark's version so browsers fetch it again (lib/icon-response.tsx).
 export const size = { width: 48, height: 48 };
 export const contentType = "image/png";
 export const dynamic = "force-dynamic";
 
 export default async function Icon() {
-  const src = await cachedMarkImageSrc(await publishedMark());
-  return new ImageResponse(<img src={src} width={48} height={48} alt="" />, size);
+  return iconResponse("favicon", (await headers()).get("if-none-match"));
 }

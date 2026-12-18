@@ -284,7 +284,7 @@ medusaIntegrationTestRunner({
         expect(res.data).toMatchObject({ width: 600, height: 600 });
         expect((await audits("media.upload"))[0]).toMatchObject({
           actor_user_id: owner.user.id,
-          after: { purpose: "theme.logo" },
+          after: { purpose: "theme.logo", slot: "mark" },
         });
         expect((await upload(png(1024, 512))).status).toBe(400);
         expect((await upload(png(256, 256))).status).toBe(400);

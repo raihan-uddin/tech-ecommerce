@@ -35,6 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: false, follow: false },
     // The same icons as the shop: the published square mark (issue 1423), else the built-in ones.
     icons: siteIcons(site, markVersion(await publishedMark())),
+    manifest: "/manifest.webmanifest",
   };
 }
 

@@ -72,6 +72,7 @@ export async function POST(
           mime_type: item!.mime_type,
           size_bytes: item!.size_bytes,
           purpose: "theme.logo",
+          ...(slot ? { slot } : {}),
         },
       },
     ]);

@@ -99,6 +99,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
     // the published square mark (issue 1423), else favicon.svg. Listed explicitly: a config
     // `icons` replaces the file-based links. Never the preview draft's mark.
     icons: siteIcons(site, markVersion(siteTheme(storefront?.theme).logos.mark)),
+    // app/manifest.webmanifest/route.ts (a route handler, so it is not linked by itself).
+    manifest: "/manifest.webmanifest",
   };
 }
 
