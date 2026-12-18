@@ -76,6 +76,8 @@ export interface FooterProps {
   paymentMarks?: readonly string[] | undefined;
   /** Card gateway name from settings ("secured by …"); no line without it. */
   paymentGateway?: string | null | undefined;
+  /** Blog link, only when this language has a published article (issue 519). */
+  guides?: boolean;
 }
 
 /**
@@ -98,6 +100,7 @@ export function Footer({
   cookieSettings,
   paymentMarks = [],
   paymentGateway,
+  guides = false,
 }: FooterProps) {
   const marks = knownMarks(paymentMarks);
   const gateway = securedGateway(marks, paymentGateway);
@@ -143,10 +146,15 @@ export function Footer({
   const contactAt = documented.findIndex(([, , slug]) => slug === "contact");
   const aboutAt = documented.findIndex(([, , slug]) => slug === "about");
   const insertAt = contactAt >= 0 ? contactAt + 1 : aboutAt >= 0 ? aboutAt + 1 : 0;
+  const guideLink = guides ? [["guides", routes.guides] as const] : [];
+  const aboutEnd = aboutAt >= 0 ? aboutAt + 1 : 0;
+  const documentedLinks = documented.map(([key, path]) => [key, path] as const);
   const companyLinks = [
-    ...documented.slice(0, insertAt).map(([key, path]) => [key, path] as const),
+    ...documentedLinks.slice(0, aboutEnd),
+    ...guideLink,
+    ...documentedLinks.slice(aboutEnd, insertAt),
     ...storeLink,
-    ...documented.slice(insertAt).map(([key, path]) => [key, path] as const),
+    ...documentedLinks.slice(insertAt),
   ];
 
   return (

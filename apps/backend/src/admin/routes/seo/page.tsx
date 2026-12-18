@@ -28,6 +28,8 @@ import {
   SeoRedirectsCard,
 } from "../../components/seo-center-overview";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { SeoIssuesSection } from "../../components/seo-issues-section";
+import { SeoFeedStatus } from "../../components/seo-feed-status";
 import { SeoTemplatesSection } from "../../components/seo-templates-section";
 import { shortDate } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
@@ -764,6 +766,10 @@ const SeoCenterPage = () => {
           <SearchEnginesSection />
           <SeoFeedCard />
         </div>
+      </div>
+      <div className="divide-y">
+        <SeoIssuesSection />
+        <SeoFeedStatus />
       </div>
       {can("catalogue.view") && <IndexingSection />}
     </Container>

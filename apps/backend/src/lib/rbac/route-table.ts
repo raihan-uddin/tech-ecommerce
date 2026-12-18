@@ -351,6 +351,11 @@ export const ROUTE_TABLE: Rule[] = [
   // Sitemap URL counts (issue 529). Counting reads the storefront and stores the snapshot.
   { methods: ["POST"], path: "/admin/seo/sitemaps", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/sitemaps", need: key("content.view") },
+  // SEO issues report (issue 529). Running it saves the report and its clock, so it publishes.
+  { methods: ["POST"], path: "/admin/seo/issues/run", need: key("content.publish") },
+  { methods: ["GET"], path: "/admin/seo/issues", need: key("content.view") },
+  // Product feeds (issues 504, 510): counts the storefront already publishes. Read only.
+  { methods: ["GET"], path: "/admin/seo/feeds", need: key("content.view") },
   // Lists the whole catalogue (products and their state): catalogue and content rights.
   {
     methods: ["GET"],

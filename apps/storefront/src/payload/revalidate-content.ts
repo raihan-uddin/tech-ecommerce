@@ -1,0 +1,83 @@
+import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from "payload";
+import { authorPath, guidePath } from "../lib/cms/paths.ts";
+import { tags } from "../lib/data/tags.ts";
+import { sign } from "../lib/revalidate.ts";
+
+// Drop the guides cache after a save (issue 519). `revalidateTag` helps when the CMS
+// and the shop are the same process. The shop container is not on the CMS Docker
+// network, so production refresh is the 10-minute ISR unless STOREFRONT_INTERNAL_URL
+// and REVALIDATE_SECRET are both set. A failed ping never fails the save.
+
+const HOOK_TIMEOUT_MS = 1500;
+
+async function dropCmsCache(paths: string[]): Promise<void> {
+  try {
+    const { revalidateTag } = await import("next/cache");
+    revalidateTag(tags.cmsPosts, { expire: 0 });
+  } catch {
+    // Collection tests load this file outside a Next server.
+  }
+  const base = process.env.STOREFRONT_INTERNAL_URL;
+  const secret = process.env.REVALIDATE_SECRET;
+  if (!base || !secret || secret.length < 32) return;
+  const body = JSON.stringify({ tags: [tags.cmsPosts], paths: ["/guides", ...paths] });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  try {
+    await fetch(new URL("/api/revalidate", base), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-revalidate-timestamp": timestamp,
+        "x-revalidate-signature": sign(secret, timestamp, body),
+      },
+      body,
+      signal: AbortSignal.timeout(HOOK_TIMEOUT_MS),
+    });
+  } catch {
+    // The shop may be unreachable. The page revalidate is the safety net.
+  }
+}
+
+/**
+ * The saved article's or author's own page (old and new slug), so an edit, a correction or an
+ * unpublish is purged at the edge in every language, not only the /guides hub.
+ */
+export function changedPaths(collection: string, doc: unknown, previousDoc?: unknown): string[] {
+  const path = collection === "posts" ? guidePath : collection === "authors" ? authorPath : null;
+  if (!path) return [];
+  const slugOf = (d: unknown) =>
+    d && typeof d === "object" && "slug" in d && typeof d.slug === "string" && d.slug
+      ? d.slug
+      : null;
+  const slugs = new Set([slugOf(doc), slugOf(previousDoc)].filter((s): s is string => !!s));
+  return [...slugs].map(path);
+}
+
+function schedule(context: unknown, paths: string[]): void {
+  if (
+    context &&
+    typeof context === "object" &&
+    "disableRevalidate" in context &&
+    context.disableRevalidate
+  ) {
+    return;
+  }
+  void dropCmsCache(paths);
+}
+
+export const revalidateContent: CollectionAfterChangeHook = ({
+  context,
+  collection,
+  doc,
+  previousDoc,
+}) => {
+  schedule(context, changedPaths(collection.slug, doc, previousDoc));
+};
+
+export const revalidateContentDelete: CollectionAfterDeleteHook = ({
+  context,
+  collection,
+  doc,
+}) => {
+  schedule(context, changedPaths(collection.slug, doc));
+};

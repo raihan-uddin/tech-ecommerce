@@ -21,6 +21,17 @@ export function validateSlug(value: unknown): true | string {
   return SLUG.test(value) ? true : "Use a-z, 0-9 and single hyphens only";
 }
 
+/** `page` and `type` are listing routes under /guides, so a post cannot use them. */
+const RESERVED_GUIDE_SLUGS = new Set(["page", "type"]);
+
+export function validateGuideSlug(value: unknown): true | string {
+  const base = validateSlug(value);
+  if (base !== true) return base;
+  return typeof value === "string" && RESERVED_GUIDE_SLUGS.has(value)
+    ? `"${value}" is reserved for the guides listing`
+    : true;
+}
+
 /** Optional https link (social profiles): never javascript: or plain http. */
 export function validateHttpsUrl(value: unknown): true | string {
   if (value === undefined || value === null || value === "") return true;

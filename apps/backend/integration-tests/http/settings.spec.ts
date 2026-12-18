@@ -403,6 +403,24 @@ medusaIntegrationTestRunner({
         ).toBe(400);
       });
 
+      it("saving replaces the whole value: a key left out is gone (module update merges objects)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const { defaults } = (await api.get("/admin/theme/options", opts(owner.headers))).data;
+        const flags = { ...defaults.flags };
+        delete flags.package_builder;
+        const theme = { palette: defaults.palette, hero: "a", flags };
+        const withFlag = { ...theme, flags: { ...flags, package_builder: true } };
+        expect((await postSetting("theme", withFlag, owner.headers)).status).toBe(200);
+        expect((await getSetting("theme", owner.headers)).data.value.flags.package_builder).toBe(
+          true,
+        );
+
+        expect((await postSetting("theme", theme, owner.headers)).status).toBe(200);
+        expect((await getSetting("theme", owner.headers)).data.value.flags).not.toHaveProperty(
+          "package_builder",
+        );
+      });
+
       it("theme: curated options only, theme keys per matrix, audited, live on the store API", async () => {
         const container = getContainer();
         const owner = await staffUser(container, "owner");

@@ -127,8 +127,9 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests
     runs-on: ubuntu-latest
-    # Usually 10–12 min; 15 was hit twice on 12 Dec (runner variance), so 25 gives headroom.
-    timeout-minutes: 25
+    # 20–24 min on 17 Dec (was 10–12 on 12 Dec; the suite keeps growing). 25 was hit twice on
+    # 17 Dec on slow runners, so 40 gives headroom. If it nears 30, split the suite in two jobs.
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:17.12-alpine

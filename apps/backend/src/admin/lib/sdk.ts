@@ -58,6 +58,7 @@ const KNOWN_BN: Record<string, string> = {
     "স্টোরফ্রন্টের ঠিকানা নেই, তাই সাইটম্যাপ পড়া যায়নি।",
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
+  "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
 };
 
 /**
