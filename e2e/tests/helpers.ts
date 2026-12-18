@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
@@ -192,6 +193,37 @@ export function clientConfig(): ClientShape | null {
   } catch {
     return null;
   }
+}
+
+/** The client's palettes (`clients/<CLIENT>/theme.json`): the first is the one it is built with. */
+export function palettes(): string[] {
+  const file = new URL(`../../clients/${process.env.CLIENT}/theme.json`, import.meta.url);
+  return (JSON.parse(readFileSync(file, "utf8")) as { themes: { id: string }[] }).themes.map(
+    (t) => t.id,
+  );
+}
+
+/**
+ * What "Publish" in Theme & Layout does, against the mock: the Store API answers `theme` (null =
+ * nothing published) and the storefront's `settings` tag is dropped (needs REVALIDATE_SECRET).
+ */
+export async function publishTheme(request: APIRequestContext, theme: object | null) {
+  const mock = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+  await request.post(`${mock}/__mock/theme`, theme ? { data: theme } : {});
+  const body = JSON.stringify({ tags: ["settings"] });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha256", process.env.REVALIDATE_SECRET!)
+    .update(`${timestamp}.${body}`)
+    .digest("hex");
+  const res = await request.post("/api/revalidate", {
+    headers: {
+      "content-type": "application/json",
+      "x-revalidate-timestamp": timestamp,
+      "x-revalidate-signature": `sha256=${signature}`,
+    },
+    data: body,
+  });
+  expect(res.status()).toBe(200);
 }
 
 /**
