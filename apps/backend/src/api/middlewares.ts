@@ -14,6 +14,7 @@ import { SetProductDocumentsBody } from "./admin/products/[id]/documents/route";
 import { UpdateMediaBody } from "./admin/media/[id]/route";
 import { UploadMediaBody } from "./admin/media/route";
 import { UploadThemeLogoBody } from "./admin/theme/logo/route";
+import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
@@ -612,6 +613,13 @@ export default defineMiddlewares({
       methods: ["POST"],
       bodyParser: { sizeLimit: "4mb" },
       middlewares: [validateAndTransformBody(UploadThemeLogoBody)],
+    },
+    // A payment method's logo (issue 1115): the same limits as a theme logo.
+    {
+      matcher: "/admin/settings/payments/logo",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "4mb" },
+      middlewares: [validateAndTransformBody(UploadPaymentLogoBody)],
     },
     {
       matcher: "/admin/products/:id/documents",

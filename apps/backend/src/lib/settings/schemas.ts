@@ -36,6 +36,7 @@ type SettingsPackage = {
   COURIER_SLUGS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
   PAYMENT_MARKS: readonly string[];
+  PAYMENT_METHOD_CODES: readonly ["cod", "showroom", "sslcommerz", "bkash"];
   paymentRules(saved: unknown): PaymentMethodRule[];
 };
 
@@ -48,6 +49,8 @@ export type PaymentMethodRule = {
   districts: string[];
   /** Customer's fee for an online method (issue 494), percent; always 0 for COD and showroom. */
   fee_percent: number;
+  /** The method's logo uploaded in Admin → Payments (issue 1115); absent = the built-in icon. */
+  logo?: { url: string; width: number; height: number };
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -66,6 +69,8 @@ export const defaultTheme = pkg.defaultTheme;
 export const PAYMENT_MARKS = pkg.PAYMENT_MARKS;
 /** Admin → Payments rules for every method, in checkout order (saved list, then defaults). */
 export const paymentRules = pkg.paymentRules;
+/** The payment methods the checkout can offer, by Store API code (#494). */
+export const PAYMENT_METHOD_CODES = pkg.PAYMENT_METHOD_CODES;
 
 type PaymentFeePackage = {
   paymentFee(base: number, percent: number): number;
