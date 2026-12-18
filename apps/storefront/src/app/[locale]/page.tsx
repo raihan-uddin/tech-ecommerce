@@ -77,6 +77,7 @@ import {
 import {
   extractAboutSummary,
   HOME_FAQ_LIMIT,
+  homeLayoutPlan,
   shopByNeedTiles,
   topBrandsForHome,
 } from "../../lib/home-sections.ts";
@@ -661,6 +662,26 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     hero = <Hero slides={slides} banners={banners} labels={heroLabels} />;
   }
 
+  // Home layout preset (Admin → Theme & layout, issue 362; Figma 140:2277): the same sections
+  // in another order and weight (homeLayoutPlan). Server components only, so no preset adds
+  // browser code.
+  const plan = homeLayoutPlan(theme.homeLayout, theme.hero);
+  const flash = deal ? <FlashDeals deal={deal} locale={locale} t={t} tProduct={tProduct} /> : null;
+  const categoryTiles = stripTiles(tree).map((c) => ({
+    id: c.id,
+    name: c.name,
+    href: href(c.path, locale),
+    icon: <CategoryIcon name={c.icon} />,
+    photo: data?.hero.get(c.handle)?.photo ?? null,
+  }));
+  let categoriesSection: ReactNode;
+  if (plan.categoryTiles) {
+    const { CategoryTiles } = await import("../../components/home/CategoryTiles.tsx");
+    categoriesSection = <CategoryTiles title={t("categories")} categories={categoryTiles} />;
+  } else {
+    categoriesSection = <CategoryStrip title={t("categories")} categories={categoryTiles} />;
+  }
+
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
       {jsonLd(
@@ -677,23 +698,16 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           home: localeUrl("/", locale, origin),
         }),
       )}
+      {plan.flashBeforeHero ? flash : null}
+
       {hero}
 
-      <CategoryStrip
-        title={t("categories")}
-        categories={stripTiles(tree).map((c) => ({
-          id: c.id,
-          name: c.name,
-          href: href(c.path, locale),
-          icon: <CategoryIcon name={c.icon} />,
-          photo: data?.hero.get(c.handle)?.photo ?? null,
-        }))}
-      />
+      {categoriesSection}
 
-      {/* Hero B has the trust row under its scene (246:14493). */}
-      {theme.hero === "b" ? null : <TrustStrip label={t("trust")} items={trust} />}
+      {/* Hero B has the trust row under its scene (246:14493); the Editorial layout has none. */}
+      {plan.trust ? <TrustStrip label={t("trust")} items={trust} /> : null}
 
-      {deal ? <FlashDeals deal={deal} locale={locale} t={t} tProduct={tProduct} /> : null}
+      {plan.flashAfterTrust ? flash : null}
 
       <ShopByPlace title={t("shopByPlace")} items={placeTiles} />
 
@@ -721,7 +735,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         )}
       </section>
 
-      <PromoBanners label={t("promos")} banners={promos} />
+      {plan.promos ? <PromoBanners label={t("promos")} banners={promos} /> : null}
 
       <TopBrands
         title={t("topBrands")}

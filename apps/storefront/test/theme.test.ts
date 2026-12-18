@@ -6,6 +6,8 @@ import { siteTheme } from "../src/lib/theme.ts";
 // exactly the build-time look (no extra CSS, the client's own data-theme).
 const palettes = JSON.parse(process.env.TN_PALETTES!) as Record<string, string>;
 const other = Object.keys(palettes)[0]!;
+/** The layout switches (issues 361–363) as the shop looked before they existed. */
+const LAYOUT_DEFAULTS = { header: "v2", homeLayout: "a", login: "c", headingFont: "inter" };
 const defaults = {
   palette: site.theme,
   flags: {
@@ -30,6 +32,7 @@ describe("siteTheme", () => {
         palette: site.theme,
         css: "",
         hero: "a",
+        ...LAYOUT_DEFAULTS,
         flags: defaults.flags,
         logos: {},
       });
@@ -53,6 +56,7 @@ describe("siteTheme", () => {
       palette: site.theme,
       css: "",
       hero: "a",
+      ...LAYOUT_DEFAULTS,
       flags: defaults.flags,
       logos: {},
     });

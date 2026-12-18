@@ -15,6 +15,7 @@ import {
   IconTruck,
   IconUser,
 } from "@technova/ui/icons";
+import type { HeaderVariant } from "@technova/clients/settings";
 import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
@@ -31,6 +32,7 @@ import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 import { WishlistLink } from "./WishlistLink.tsx";
 import { CompareLink } from "./CompareLink.tsx";
+import { BrowseCategoriesBar } from "./HeaderV1.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
 
@@ -58,6 +60,8 @@ export interface HeaderProps {
   menuDialogId: string;
   /** The EN | বাং switch (client component). */
   localeSwitch: ReactNode;
+  /** Desktop header style from Theme & Layout (issue 363); v2 unless the shop published v1. */
+  variant?: HeaderVariant | undefined;
 }
 
 /**
@@ -395,120 +399,124 @@ export function Header(p: HeaderProps) {
 
   return (
     <>
-      {/* Desktop: one banner landmark for the three rows. `contents` gives it no box of its own,
-          so the main bar still sticks to the page, not to this wrapper. */}
-      <header className="hidden lg:contents">
-        <div
-          id={SCRIM_ID}
-          data-mega-scrim
-          aria-hidden="true"
-          className="pointer-events-none invisible fixed inset-0 z-20 bg-overlay opacity-0 transition-opacity data-open:pointer-events-auto data-open:visible data-open:opacity-100 max-lg:hidden"
-        />
-        <div className="relative z-30 bg-surface-page max-lg:hidden">
-          <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
-            <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
-              {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
-              {phone}
-            </p>
-            {utility.map(([slug, path, label, Icon]) => (
-              <a
-                key={slug}
-                href={href(path, locale)}
-                className={cx(
-                  "inline-flex items-center gap-1.25 font-semibold whitespace-nowrap text-fg-secondary hover:text-brand-primary-text",
-                  focus,
-                )}
-              >
-                <Icon size={13} />
-                {label}
-              </a>
-            ))}
-            {p.localeSwitch}
+      {p.variant === "v1" ? (
+        <DesktopHeaderV1 {...p} utility={utility} />
+      ) : (
+        /* Desktop: one banner landmark for the three rows. `contents` gives it no box of its own,
+          so the main bar still sticks to the page, not to this wrapper. */
+        <header className="hidden lg:contents">
+          <div
+            id={SCRIM_ID}
+            data-mega-scrim
+            aria-hidden="true"
+            className="pointer-events-none invisible fixed inset-0 z-20 bg-overlay opacity-0 transition-opacity data-open:pointer-events-auto data-open:visible data-open:opacity-100 max-lg:hidden"
+          />
+          <div className="relative z-30 bg-surface-page max-lg:hidden">
+            <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
+              <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-secondary">
+                {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
+                {phone}
+              </p>
+              {utility.map(([slug, path, label, Icon]) => (
+                <a
+                  key={slug}
+                  href={href(path, locale)}
+                  className={cx(
+                    "inline-flex items-center gap-1.25 font-semibold whitespace-nowrap text-fg-secondary hover:text-brand-primary-text",
+                    focus,
+                  )}
+                >
+                  <Icon size={13} />
+                  {label}
+                </a>
+              ))}
+              {p.localeSwitch}
+            </div>
           </div>
-        </div>
-        <div className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
-          <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
-            {/* Logo slot (45:16762): 200x48, the logo at its own size, left and centred. */}
-            <a
-              href={href(routes.home, locale)}
-              className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
-            >
-              <Logo logo={p.logo} name={p.name} surface="dark" />
-            </a>
-            <SearchForm locale={locale} t={t} categories={p.categories} />
-            {/* Header actions (45:16779). */}
-            <div className="flex shrink-0 items-center gap-5.5">
-              <CompareLink
-                prefix={href(routes.compare, locale)}
-                className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
-                badgeClassName="top-px start-4.5 border-brand-primary-dark"
-                icon={
-                  <span className="flex h-8.5 w-9 pt-1.5">
-                    <IconCompare size={26} />
-                  </span>
-                }
-              />
-              {accountsLive ? (
-                <WishlistLink
-                  href={href(routes.accountWishlist, locale)}
+          <div className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
+            <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
+              {/* Logo slot (45:16762): 200x48, the logo at its own size, left and centred. */}
+              <a
+                href={href(routes.home, locale)}
+                className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
+              >
+                <Logo logo={p.logo} name={p.name} surface="dark" />
+              </a>
+              <SearchForm locale={locale} t={t} categories={p.categories} />
+              {/* Header actions (45:16779). */}
+              <div className="flex shrink-0 items-center gap-5.5">
+                <CompareLink
+                  prefix={href(routes.compare, locale)}
                   className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
                   badgeClassName="top-px start-4.5 border-brand-primary-dark"
-                  // The cart's 36x34 box: the 26 px icon low and left, the count over its top right.
                   icon={
                     <span className="flex h-8.5 w-9 pt-1.5">
-                      <IconHeart size={26} />
+                      <IconCompare size={26} />
                     </span>
                   }
                 />
-              ) : null}
-              {accountsLive ? (
-                <a
-                  href={href(routes.account, locale)}
-                  className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
-                >
-                  <IconUser size={26} />
-                  <span className="flex flex-col">
-                    <span className="text-body font-semibold">{t("account")}</span>
-                    <span className="text-caption text-fg-muted">
-                      <SignedIn yes={t("myAccount")} no={t("signIn")} />
+                {accountsLive ? (
+                  <WishlistLink
+                    href={href(routes.accountWishlist, locale)}
+                    className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
+                    badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                    // The cart's 36x34 box: the 26 px icon low and left, the count over its top right.
+                    icon={
+                      <span className="flex h-8.5 w-9 pt-1.5">
+                        <IconHeart size={26} />
+                      </span>
+                    }
+                  />
+                ) : null}
+                {accountsLive ? (
+                  <a
+                    href={href(routes.account, locale)}
+                    className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+                  >
+                    <IconUser size={26} />
+                    <span className="flex flex-col">
+                      <span className="text-body font-semibold">{t("account")}</span>
+                      <span className="text-caption text-fg-muted">
+                        <SignedIn yes={t("myAccount")} no={t("signIn")} />
+                      </span>
                     </span>
-                  </span>
+                  </a>
+                ) : null}
+                <CartLink
+                  href={href(routes.cart, locale)}
+                  label={t("cart")}
+                  className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
+                  badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                  // 36x34 box: the 26 px icon sits low and left, the count over its top right.
+                  icon={
+                    <span className="flex h-8.5 w-9 pt-1.5">
+                      <IconCart size={26} />
+                    </span>
+                  }
+                  showTotal
+                >
+                  <span className="text-body font-semibold">{t("cart")}</span>
+                </CartLink>
+              </div>
+              {p.builder ? (
+                <a
+                  href={href(routes.builder, locale)}
+                  className={cx(
+                    "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-4.5 py-3 text-body font-semibold text-fg-inverse",
+                    focus,
+                  )}
+                >
+                  <IconCpu size={18} />
+                  {t("builder")}
                 </a>
               ) : null}
-              <CartLink
-                href={href(routes.cart, locale)}
-                label={t("cart")}
-                className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
-                badgeClassName="top-px start-4.5 border-brand-primary-dark"
-                // 36x34 box: the 26 px icon sits low and left, the count over its top right.
-                icon={
-                  <span className="flex h-8.5 w-9 pt-1.5">
-                    <IconCart size={26} />
-                  </span>
-                }
-                showTotal
-              >
-                <span className="text-body font-semibold">{t("cart")}</span>
-              </CartLink>
             </div>
-            {p.builder ? (
-              <a
-                href={href(routes.builder, locale)}
-                className={cx(
-                  "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-4.5 py-3 text-body font-semibold text-fg-inverse",
-                  focus,
-                )}
-              >
-                <IconCpu size={18} />
-                {t("builder")}
-              </a>
-            ) : null}
           </div>
-        </div>
-        <div className="relative z-30 max-lg:hidden">
-          <CategoryBar locale={locale} t={t} categories={p.categories} megaMenus={p.megaMenus} />
-        </div>
-      </header>
+          <div className="relative z-30 max-lg:hidden">
+            <CategoryBar locale={locale} t={t} categories={p.categories} megaMenus={p.megaMenus} />
+          </div>
+        </header>
+      )}
 
       {/* Phones (Header / Mobile 198:10558): white, a 36 px row (icons keep 44 px tap areas) and
           the search below. Tablets (TT-01 255:32787, 255:32824): a dark bar with the search
@@ -604,5 +612,135 @@ export function Header(p: HeaderProps) {
         </nav>
       </header>
     </>
+  );
+}
+
+type UtilityLink = readonly [string, string, string, typeof IconTruck];
+
+/**
+ * Header V1 on desktop (Figma 12:3164, issue 363): a dark utility strip, a white main bar (logo
+ * for light backgrounds, the bordered search, round action buttons) and the brand-colour
+ * category bar with the "Browse categories" vertical mega menu (HeaderV1.tsx). Same links,
+ * counts and search as v2; phones and tablets keep the shared header below.
+ */
+function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[] }) {
+  const { locale, t } = p;
+  const action = cx(
+    "flex items-center gap-2.5 rounded-sm text-fg-primary hover:text-brand-primary-text",
+    focus,
+  );
+  // The 40 px soft circle behind each icon (12:3164).
+  const circle = (icon: ReactNode) => (
+    <span className="flex size-10 items-center justify-center rounded-full bg-surface-page">
+      {icon}
+    </span>
+  );
+  const onDark =
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg-inverse";
+  return (
+    <header className="hidden lg:contents" data-header="v1">
+      <div
+        id={SCRIM_ID}
+        data-mega-scrim
+        aria-hidden="true"
+        className="pointer-events-none invisible fixed inset-0 z-20 bg-overlay opacity-0 transition-opacity data-open:pointer-events-auto data-open:visible data-open:opacity-100 max-lg:hidden"
+      />
+      <div className="relative z-30 bg-surface-dark text-fg-inverse max-lg:hidden">
+        <div className="mx-auto flex max-w-page items-center gap-5 px-gutter py-1.75 text-caption">
+          <p className="flex min-w-0 flex-1 items-center gap-4 text-fg-inverse-muted">
+            {p.tagline ? <span className="truncate">{p.tagline}</span> : null}
+            {p.hotline ? (
+              <a
+                href={`tel:${p.hotline.replace(/[^\d+]/g, "")}`}
+                aria-label={t("call", { phone: p.hotline })}
+                className={cx(
+                  "inline-flex items-center gap-1.5 font-semibold text-fg-inverse",
+                  onDark,
+                )}
+              >
+                <IconPhone size={13} />
+                {p.hotline}
+              </a>
+            ) : null}
+          </p>
+          {/* Offers sits on the category bar in V1 (12:3164), not in the strip. */}
+          {p.utility
+            .filter(([slug]) => slug !== "offers")
+            .map(([slug, path, label, Icon]) => (
+              <a
+                key={slug}
+                href={href(path, locale)}
+                className={cx(
+                  "inline-flex items-center gap-1.25 font-semibold whitespace-nowrap text-fg-inverse hover:underline",
+                  onDark,
+                )}
+              >
+                <Icon size={13} />
+                {label}
+              </a>
+            ))}
+          {p.localeSwitch}
+        </div>
+      </div>
+      <div className="sticky top-0 z-40 border-b border-line-default bg-surface-card max-lg:hidden">
+        <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
+          <a
+            href={href(routes.home, locale)}
+            className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
+          >
+            <Logo logo={p.logo} name={p.name} />
+          </a>
+          <div className="flex min-w-0 flex-1 rounded-lg border-2 border-brand-primary">
+            <SearchForm locale={locale} t={t} categories={p.categories} />
+          </div>
+          <div className="flex shrink-0 items-center gap-4">
+            <CompareLink
+              prefix={href(routes.compare, locale)}
+              className={action}
+              badgeClassName="top-0 end-0 border-surface-card"
+              icon={circle(<IconCompare size={20} />)}
+            />
+            {accountsLive ? (
+              <WishlistLink
+                href={href(routes.accountWishlist, locale)}
+                className={action}
+                badgeClassName="top-0 end-0 border-surface-card"
+                icon={circle(<IconHeart size={20} />)}
+              />
+            ) : null}
+            {accountsLive ? (
+              <a href={href(routes.account, locale)} className={action}>
+                {circle(<IconUser size={20} />)}
+                <span className="flex flex-col">
+                  <span className="text-body font-semibold">{t("account")}</span>
+                  <span className="text-caption text-fg-secondary">
+                    <SignedIn yes={t("myAccount")} no={t("signIn")} />
+                  </span>
+                </span>
+              </a>
+            ) : null}
+            <CartLink
+              href={href(routes.cart, locale)}
+              label={t("cart")}
+              className={action}
+              badgeClassName="top-0 end-0 border-surface-card"
+              icon={circle(<IconCart size={20} />)}
+              showTotal
+            >
+              <span className="text-body font-semibold">{t("cart")}</span>
+            </CartLink>
+          </div>
+        </div>
+      </div>
+      <BrowseCategoriesBar
+        locale={locale}
+        t={t}
+        categories={p.categories}
+        megaMenus={p.megaMenus}
+        offers={p.offers}
+        builder={p.builder}
+        scrimId={SCRIM_ID}
+      />
+    </header>
   );
 }

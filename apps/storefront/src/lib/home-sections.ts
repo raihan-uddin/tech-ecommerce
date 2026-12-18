@@ -1,3 +1,4 @@
+import type { HeroVariant, HomeLayout } from "@technova/clients/settings";
 import { effectiveShopByNeed } from "@technova/clients/shop-by-need";
 import { normalizeBdMobile } from "@technova/ui";
 import type { Locale } from "next-intl";
@@ -10,6 +11,22 @@ import { addressLine, type BusinessSettings } from "./data/settings.ts";
 
 export const MAX_HOME_BRANDS = 8;
 export const HOME_FAQ_LIMIT = 4;
+
+/**
+ * What a home layout preset changes (issue 362, Figma 140:2277); every other section is in the
+ * same place in all three. A Classic grid (140:2278): icon strip, trust row, then the flash deal.
+ * B Editorial (140:3368): large photo category tiles; no trust row, flash deal or promo banners.
+ * C Deals-first (140:4610): the flash deal before the hero. Hero B brings its own trust row.
+ */
+export function homeLayoutPlan(layout: HomeLayout, hero: HeroVariant) {
+  return {
+    flashBeforeHero: layout === "c",
+    flashAfterTrust: layout === "a",
+    categoryTiles: layout === "b",
+    trust: layout !== "b" && hero !== "b",
+    promos: layout !== "b",
+  };
+}
 
 /**
  * The home "Shop by need" tiles (issue 1271): those saved in admin → Shop by need when the

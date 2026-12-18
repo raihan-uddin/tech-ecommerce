@@ -115,7 +115,14 @@ test("another palette: there on first paint, and it is the only one added to the
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
   await publish(
     request,
-    preset({ palette: "no-such-palette", radius: "soft", heading_font: "poppins" }),
+    preset({
+      palette: "no-such-palette",
+      radius: "soft",
+      heading_font: "roboto",
+      header: "v3",
+      home_layout: "d",
+      login: "z",
+    }),
   );
   const page = await html(request);
   expect(page).toContain(`data-theme="${palettes()[0]}"`);
@@ -309,4 +316,235 @@ test("hero C: the story card with hero A's content and no Quick quote form", asy
       expect([at, await axeViolations(page)]).toEqual([at, []]);
     }
   }
+});
+
+// Layout switches (issues 361–363, epic 855 PR 3): header style, home layout, login style and
+// heading font. Each is part of the published theme (draft → preview → publish → rollback).
+const LAYOUT_DEFAULTS = { header: "v2", home_layout: "a", login: "c", heading_font: "inter" };
+
+test("layout switches: a theme without them, or with their defaults, is today's page", async ({
+  request,
+}) => {
+  const parts = (page: string) =>
+    ["header", "main"].map((tag) => new RegExp(`<${tag}[\\s\\S]*?</${tag}>`).exec(page)?.[0]);
+  const pages: string[][] = [];
+  for (const theme of [preset(), preset(LAYOUT_DEFAULTS)]) {
+    await publish(request, theme);
+    pages.push([
+      ...parts(await html(request)).map(String),
+      ...parts(await html(request, "/account/login")).map(String),
+    ]);
+    expect(await html(request)).not.toContain("tn-theme");
+  }
+  // Same markup apart from React's generated ids.
+  const ids = (s: string) => s.replace(/_R_[\w-]+_|«[^»]+»|:R[\w-]+:/g, "");
+  expect(pages[1]!.map(ids)).toEqual(pages[0]!.map(ids));
+});
+
+test("header V1: the Browse categories menu works with keyboard and pointer, EN and বাংলা", async ({
+  request,
+  page,
+}) => {
+  await publish(request, preset({ header: "v1" }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const { locale, prefix } of LOCALES) {
+    const at = locale;
+    await page.goto(prefix || "/");
+    const label = (
+      read(`apps/storefront/messages/${locale}.json`) as {
+        header: Record<string, string>;
+      }
+    ).header.browseCategories!;
+    const button = page.getByRole("button", { name: label });
+    await expect(button, at).toHaveAttribute("aria-expanded", "false");
+    const panel = page.locator("#browse-nav-panel");
+    await expect(panel, at).toBeHidden();
+
+    // Keyboard: Enter opens, Tab walks into the first category and its sub-categories, Esc
+    // closes and returns focus to the button.
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(button, at).toHaveAttribute("aria-expanded", "true");
+    await expect(panel, at).toBeVisible();
+    await page.keyboard.press("Tab");
+    const first = panel.locator("li.group\\/cat").first();
+    await expect(first.locator("> a"), at).toBeFocused();
+    const group = first.getByRole("group");
+    if (await group.count()) {
+      await expect(group, at).toBeVisible();
+      await page.keyboard.press("Tab");
+      await expect(group.getByRole("link").first(), at).toBeFocused();
+    }
+    expect([at, await axeViolations(page)]).toEqual([at, []]);
+    await page.keyboard.press("Escape");
+    await expect(button, at).toHaveAttribute("aria-expanded", "false");
+    await expect(button, at).toBeFocused();
+    await expect(panel, at).toBeHidden();
+
+    // Pointer: a click opens; hovering another category with sub-categories shows its links.
+    await button.click();
+    const withSubs = panel.locator("li.group\\/cat:has([role=group])");
+    if ((await withSubs.count()) > 1) {
+      const second = withSubs.nth(1);
+      await second.locator("> a").hover();
+      await expect(second.getByRole("group"), at).toBeVisible();
+      await expect(withSubs.first().getByRole("group"), at).toBeHidden();
+    }
+    // A click outside closes it.
+    await page.mouse.click(5, 880);
+    await expect(button, at).toHaveAttribute("aria-expanded", "false");
+  }
+  // Phones keep the shared header.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator("header").getByRole("button", { name: "Menu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Browse categories" })).toBeHidden();
+});
+
+test("home layout B (Editorial): photo category tiles; no trust row, flash deal or promos", async ({
+  request,
+  page,
+}) => {
+  await publish(request, preset({ home_layout: "b" }));
+  for (const vp of VIEWPORTS) {
+    for (const { locale, prefix } of LOCALES) {
+      const at = `${vp.name} ${locale}`;
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto(prefix || "/");
+      const tiles = page.getByTestId("category-tiles");
+      await expect(tiles.getByRole("link").first(), at).toBeVisible();
+      expect(await tiles.getByRole("link").count(), at).toBeLessThanOrEqual(5);
+      await expect(page.getByRole("region", { name: message(locale, "trust") }), at).toHaveCount(0);
+      await expect(page.getByRole("region", { name: message(locale, "promos") }), at).toHaveCount(
+        0,
+      );
+      await expect(page.getByTestId("flash-deals"), at).toHaveCount(0);
+      expect([at, await axeViolations(page)]).toEqual([at, []]);
+    }
+  }
+});
+
+test("home layout C (Deals-first): the flash deal comes before the hero", async ({
+  request,
+  page,
+}) => {
+  // A live deal in the mock shop (flash-deals.spec.ts), dropped again at the end.
+  const deal = async (on: boolean) => {
+    await request.post(
+      `${MOCK}/__mock/flash-deal`,
+      on ? { data: { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] } } : {},
+    );
+    const body = JSON.stringify({ tags: ["listing", "settings"] });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    await request.post("/api/revalidate", {
+      headers: {
+        "content-type": "application/json",
+        "x-revalidate-timestamp": timestamp,
+        "x-revalidate-signature":
+          "sha256=" + createHmac("sha256", SECRET!).update(`${timestamp}.${body}`).digest("hex"),
+      },
+      data: body,
+    });
+  };
+  try {
+    await deal(true);
+    const order = async () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("main > section")]
+          .map((s) =>
+            s.matches("[data-testid=flash-deals]")
+              ? "flash"
+              : s.querySelector("h1")
+                ? "hero"
+                : null,
+          )
+          .filter(Boolean),
+      );
+    await publish(request, preset());
+    await expect.poll(async () => (await page.goto("/"), order())).toEqual(["hero", "flash"]);
+
+    await publish(request, preset({ home_layout: "c" }));
+    for (const { locale, prefix } of LOCALES) {
+      // The deal and the theme drop two cache tags; a page may be rebuilt on the next request.
+      await expect
+        .poll(async () => (await page.goto(prefix || "/"), order()), { message: locale })
+        .toEqual(["flash", "hero"]);
+      await expect(page.getByTestId("flash-deals"), locale).toHaveCount(1);
+      await expect(page.getByRole("region", { name: message(locale, "trust") })).toHaveCount(1);
+      expect([locale, await axeViolations(page)]).toEqual([locale, []]);
+    }
+  } finally {
+    await deal(false);
+  }
+});
+
+test("login styles A and B: the panel moves first, the form works the same", async ({
+  request,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const style of ["a", "b"] as const) {
+    await publish(request, preset({ login: style }));
+    for (const { locale, prefix } of LOCALES) {
+      const at = `${style} ${locale}`;
+      await page.goto(`${prefix}/account/login`);
+      await expect(page.locator("main"), at).toHaveAttribute("data-login-style", style);
+      const panel = page.getByTestId("auth-panel");
+      await expect(panel, at).toBeVisible();
+      // On screen the panel is left of the form; in the page it comes after it.
+      const form = page.locator("main form").first();
+      const [p, f] = await Promise.all([panel.boundingBox(), form.boundingBox()]);
+      expect(p!.x, at).toBeLessThan(f!.x);
+      await expect(page.getByRole("heading", { level: 1 }), at).toBeVisible();
+      expect([at, await axeViolations(page)]).toEqual([at, []]);
+    }
+  }
+  // Phones: the form alone, as in every style.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/account/login");
+  await expect(page.getByTestId("auth-panel")).toBeHidden();
+  await expect(page.locator("main form").first()).toBeVisible();
+});
+
+test("heading font: only the chosen font is downloaded, headings use it, Bangla keeps Hind Siliguri", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  for (const [key, family, other] of [
+    ["poppins", "Poppins", "montserrat"],
+    ["montserrat", "Montserrat", "poppins"],
+  ] as const) {
+    await publish(request, preset({ heading_font: key }));
+    // A fresh browser each time: no font from the other run is cached or still loading.
+    const context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
+    const fonts: string[] = [];
+    page.on("request", (r) => {
+      if (r.resourceType() === "font") fonts.push(r.url());
+    });
+    await page.goto("/");
+    await page.evaluate(() => document.fonts.ready);
+    const h = page.locator("main h1, main h2").first();
+    expect(await h.evaluate((el) => getComputedStyle(el).fontFamily)).toContain(family);
+    expect(
+      fonts.some((u) => u.includes(key)),
+      key,
+    ).toBe(true);
+    expect(
+      fonts.some((u) => u.includes(other)),
+      key,
+    ).toBe(false);
+    // Body text stays Inter.
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(
+      /^"?Inter/,
+    );
+    await page.goto("/bn");
+    const bn = page.locator("main h2").first();
+    expect(await bn.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("Hind Siliguri");
+    await context.close();
+  }
+  // Inter: no extra font and no theme CSS.
+  await publish(request, preset({ heading_font: "inter" }));
+  expect(await html(request)).not.toContain("tn-theme");
 });

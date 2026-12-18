@@ -334,6 +334,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 stores={!!settings && !!addressLine(settings, locale)}
                 offers={offers}
                 builder={theme.flags.package_builder}
+                variant={theme.header}
                 menuDialogId={MENU_ID}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
               />

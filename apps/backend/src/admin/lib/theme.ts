@@ -58,6 +58,132 @@ export const HERO_NAMES: Record<ThemeSettings["hero"], { label: Text; help: Text
   },
 };
 
+type Choice = { label: Text; help: Text };
+
+/**
+ * Layout switches (issues 361–363), each a designed option in Figma. `default` is what a theme
+ * saved before the switch existed shows (the look the shop had).
+ */
+export const LAYOUT_CHOICES = {
+  header: {
+    title: { en: "Header style (desktop)", bn: "হেডারের ধরন (ডেস্কটপ)" },
+    help: {
+      en: "The top of every page on computers. Phones and tablets keep the same header.",
+      bn: "কম্পিউটারে প্রতিটি পেজের উপরের অংশ। ফোন ও ট্যাবলেটে হেডার একই থাকে।",
+    },
+    default: "v2",
+    options: {
+      v2: {
+        label: { en: "v2 · Mega menu + search", bn: "v2 · মেগা মেনু + সার্চ" },
+        help: {
+          en: "Dark bar with the search, and a menu panel under each category.",
+          bn: "সার্চসহ গাঢ় বার, প্রতিটি ক্যাটাগরির নিচে মেনু প্যানেল।",
+        },
+      },
+      v1: {
+        label: { en: "V1 · Browse categories", bn: "V1 · সব ক্যাটাগরি" },
+        help: {
+          en: "White bar with the search, and a colour bar with one button that lists every category.",
+          bn: "সার্চসহ সাদা বার, আর রঙিন বারে একটি বাটন যা সব ক্যাটাগরি দেখায়।",
+        },
+      },
+    },
+  },
+  home_layout: {
+    title: { en: "Home layout", bn: "হোম পেজের লেআউট" },
+    help: {
+      en: "The order and weight of the home page sections. Your products, offers and photos stay the same.",
+      bn: "হোম পেজের অংশগুলোর ক্রম ও গুরুত্ব। আপনার পণ্য, অফার ও ছবি একই থাকে।",
+    },
+    default: "a",
+    options: {
+      a: {
+        label: { en: "A · Classic grid", bn: "A · ক্লাসিক গ্রিড" },
+        help: {
+          en: "Category icons, service highlights and the flash deal under the hero.",
+          bn: "হিরোর নিচে ক্যাটাগরি আইকন, সার্ভিসের তথ্য ও ফ্ল্যাশ ডিল।",
+        },
+      },
+      b: {
+        label: { en: "B · Editorial", bn: "B · এডিটোরিয়াল" },
+        help: {
+          en: "Large category photos and fewer rows: no flash deal or promo banners.",
+          bn: "বড় ক্যাটাগরি ছবি ও কম সারি: ফ্ল্যাশ ডিল বা প্রোমো ব্যানার নেই।",
+        },
+      },
+      c: {
+        label: { en: "C · Deals first", bn: "C · আগে ডিল" },
+        help: {
+          en: "The flash deal comes before the hero, for price-driven shoppers.",
+          bn: "হিরোর আগে ফ্ল্যাশ ডিল, দাম দেখে কেনা গ্রাহকদের জন্য।",
+        },
+      },
+    },
+  },
+  login: {
+    title: { en: "Sign-in page", bn: "সাইন-ইন পেজ" },
+    help: {
+      en: "The look of the sign-in, register and password pages on computers.",
+      bn: "কম্পিউটারে সাইন-ইন, রেজিস্টার ও পাসওয়ার্ড পেজের চেহারা।",
+    },
+    default: "c",
+    options: {
+      c: {
+        label: { en: "C · In-site", bn: "C · সাইটের ভেতরে" },
+        help: {
+          en: "The form card first, with a dark panel of your products beside it.",
+          bn: "আগে ফর্ম কার্ড, পাশে আপনার পণ্যের গাঢ় প্যানেল।",
+        },
+      },
+      a: {
+        label: { en: "A · Classic", bn: "A · ক্লাসিক" },
+        help: {
+          en: "A dark panel with your tagline and benefits, the form card beside it.",
+          bn: "আপনার ট্যাগলাইন ও সুবিধাসহ গাঢ় প্যানেল, পাশে ফর্ম কার্ড।",
+        },
+      },
+      b: {
+        label: { en: "B · Modern split", bn: "B · মডার্ন স্প্লিট" },
+        help: {
+          en: "A large photo panel, the form beside it without a card.",
+          bn: "বড় ছবির প্যানেল, পাশে কার্ড ছাড়া ফর্ম।",
+        },
+      },
+    },
+  },
+  heading_font: {
+    title: { en: "Heading font", bn: "শিরোনামের ফন্ট" },
+    help: {
+      en: "The font of page and section titles. Body text stays Inter; Bangla text and ৳ stay Hind Siliguri.",
+      bn: "পেজ ও অংশের শিরোনামের ফন্ট। সাধারণ লেখা Inter থাকে; বাংলা লেখা ও ৳ Hind Siliguri থাকে।",
+    },
+    default: "inter",
+    options: {
+      inter: {
+        label: { en: "Inter", bn: "Inter" },
+        help: { en: "The same font as the body text.", bn: "সাধারণ লেখার একই ফন্ট।" },
+      },
+      poppins: {
+        label: { en: "Poppins", bn: "Poppins" },
+        help: { en: "Rounded and friendly.", bn: "গোলাকার ও বন্ধুসুলভ।" },
+      },
+      montserrat: {
+        label: { en: "Montserrat", bn: "Montserrat" },
+        help: { en: "Wide and modern.", bn: "চওড়া ও আধুনিক।" },
+      },
+    },
+  },
+} as const satisfies {
+  [K in LayoutKey]: {
+    title: Text;
+    help: Text;
+    default: ThemeSettings[K];
+    options: Record<ThemeSettings[K], Choice>;
+  };
+};
+export type LayoutKey = "header" | "home_layout" | "login" | "heading_font";
+export const LAYOUT_KEYS = Object.keys(LAYOUT_CHOICES) as LayoutKey[];
+
 /** The four colours a palette card shows, plus the text colours for the preview buttons. */
 export const SWATCH_VARIABLES = {
   primary: "brand/primary",
@@ -113,7 +239,7 @@ export type ThemeDraft = {
 };
 export type ThemeVersion = {
   version: number;
-  value: ThemeSettings;
+  value: StoredTheme;
   note: string;
   by: string | null;
   by_email: string | null;
@@ -128,17 +254,23 @@ export const LIVE_BEFORE_VERSIONS_NOTE = "Live before versions";
 export const MAX_NOTE_LENGTH = 140;
 
 /**
- * Two themes are the same look when every choice matches, reading a missing `hero` as A and a
- * missing optional flag as off, so a theme saved before a switch existed is not a "change".
+ * A theme as stored: one saved before a switch existed has no value for it (`hero` and the
+ * layout switches read as their defaults).
  */
-export function sameTheme(
-  a: ThemeSettings | null | undefined,
-  b: ThemeSettings | null | undefined,
-) {
+export type StoredTheme = Omit<ThemeSettings, "hero" | LayoutKey> &
+  Partial<Pick<ThemeSettings, "hero" | LayoutKey>>;
+
+/**
+ * Two themes are the same look when every choice matches, reading a missing `hero` as A, a
+ * missing layout switch as its default and a missing optional flag as off, so a theme saved
+ * before a switch existed is not a "change".
+ */
+export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | null | undefined) {
   if (!a || !b) return a === b;
-  const norm = (t: ThemeSettings) => ({
+  const norm = (t: StoredTheme) => ({
     palette: t.palette,
     hero: t.hero ?? "a",
+    ...Object.fromEntries(LAYOUT_KEYS.map((k) => [k, t[k] ?? LAYOUT_CHOICES[k].default])),
     flags: Object.fromEntries(
       Object.keys(FLAG_NAMES)
         .sort()
@@ -185,6 +317,6 @@ export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 export const LOGO_ACCEPT = "image/png,image/webp,image/jpeg";
 
 /** The version a live theme came from: the newest version with the same look, if any. */
-export function liveVersion(versions: ThemeVersion[], live: ThemeSettings | null) {
+export function liveVersion(versions: ThemeVersion[], live: StoredTheme | null) {
   return versions.find((v) => sameTheme(v.value, live))?.version ?? null;
 }

@@ -294,7 +294,7 @@ export const couriersSettingsSchema = z.strictObject({
  * Theme & Layout (issue 353): what the shop may switch in admin. Designed options only, never
  * a free colour or size. `palette` is one of the ids in `clients/<id>/theme.json` (the designed
  * Figma modes); the backend checks it against that file on save. A new switch (card style,
- * heading font …) joins this schema as an enum once its options are drawn in Figma.
+ * corner radius …) joins this schema as an enum once its options are drawn in Figma.
  */
 
 /**
@@ -326,6 +326,37 @@ export const HERO_VARIANTS = ["a", "b", "c"] as const;
 export type HeroVariant = (typeof HERO_VARIANTS)[number];
 
 /**
+ * Desktop header styles (issue 363): `v2` the master header with a mega menu per category (45:16722,
+ * the default), `v1` the alternative header with a "Browse categories" vertical mega menu
+ * (12:3164). Phones and tablets keep the same header in both.
+ */
+export const HEADER_VARIANTS = ["v2", "v1"] as const;
+export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
+
+/**
+ * Home layout presets (issue 362, Figma 140:2277): `a` Classic grid (140:2278, the default),
+ * `b` Editorial (140:3368: photo category tiles, fewer product rows, no deals or promo rows),
+ * `c` Deals-first (140:4610: flash deals and the promo banners before the hero).
+ */
+export const HOME_LAYOUTS = ["a", "b", "c"] as const;
+export type HomeLayout = (typeof HOME_LAYOUTS)[number];
+
+/**
+ * Sign-in page styles (issue 363): `c` In-site (F-21c 252:47619, the default), `a` Classic
+ * (21a 121:16309: dark brand panel and a card), `b` Modern split (21 20:6810: photo panel).
+ */
+export const LOGIN_STYLES = ["c", "a", "b"] as const;
+export type LoginStyle = (typeof LOGIN_STYLES)[number];
+
+/**
+ * Heading font (issue 361, Figma A08 144:1531): `inter` (the body font, the default) or one of
+ * the display fonts the tokens ship (Poppins, Montserrat). Only the chosen one is downloaded;
+ * Bangla and ৳ keep Hind Siliguri.
+ */
+export const HEADING_FONTS = ["inter", "poppins", "montserrat"] as const;
+export type HeadingFont = (typeof HEADING_FONTS)[number];
+
+/**
  * One uploaded logo (issue 357): an https image on the shop's media host (the backend checks the
  * host, type and size on save) and its pixel size, read from the file on upload.
  */
@@ -355,6 +386,11 @@ export const themeSettingsSchema = z.strictObject({
     .max(60),
   /** A theme saved before the hero switch has no `hero`: it reads as hero A (issue 138). */
   hero: z.enum(HERO_VARIANTS).default("a"),
+  /** The switches below (issues 361–363) read as the look before they existed when absent. */
+  header: z.enum(HEADER_VARIANTS).default("v2"),
+  home_layout: z.enum(HOME_LAYOUTS).default("a"),
+  login: z.enum(LOGIN_STYLES).default("c"),
+  heading_font: z.enum(HEADING_FONTS).default("inter"),
   flags: z.strictObject({
     installation: z.boolean(),
     shopper_dark_mode: z.boolean(),
@@ -371,6 +407,10 @@ export function defaultTheme(client: Client): ThemeSettings {
   return {
     palette: client.theme.preset,
     hero: "a",
+    header: "v2",
+    home_layout: "a",
+    login: "c",
+    heading_font: "inter",
     flags: {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),

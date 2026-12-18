@@ -32,6 +32,7 @@ export {
   SPACING_STEPS,
 } from "./scales.ts";
 export { cssVar } from "./css.ts";
+export { DISPLAY_FONTS, displayStack, isDisplayFont, type DisplayFontKey } from "./fonts.ts";
 
 /** Attribute names the storefront sets on <html>. */
 export const THEME_ATTRIBUTE = "data-theme";
