@@ -1,5 +1,6 @@
 import { loadPalettes } from "./client";
 import { validateSetting } from "./settings/schemas";
+import { logoProblem } from "./theme-logos";
 
 // Theme drafts, versions and rollback (issue 354). Two more `shop_setting` rows next to `theme`
 // (no migration). Neither is a setting key, so `/admin/settings/:key` refuses both: they are read
@@ -86,6 +87,10 @@ export async function checkTheme(
   if (!(await loadPalettes()).some((p) => p.id === check.value.palette)) {
     return { ok: false, error: "palette: not one of this shop's" };
   }
+  // Uploaded logos (issue 357): still on this shop's media host and still an image. A rollback to
+  // a version whose logo was deleted is refused instead of publishing a broken image.
+  const logos = await logoProblem(check.value.logos, process.env.S3_FILE_URL);
+  if (logos) return { ok: false, error: logos };
   return { ok: true, value: check.value };
 }
 

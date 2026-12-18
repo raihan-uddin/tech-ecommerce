@@ -18,16 +18,22 @@ import { Help, NoAccess, PageHeader } from "../../../components/notices";
 import { shortDate } from "../../../lib/dates";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
+import { fileToBase64 } from "../../../lib/media";
 import { apiDelete, apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
   FLAG_NAMES,
   HERO_NAMES,
   LIVE_BEFORE_VERSIONS_NOTE,
   liveVersion,
+  LOGO_ACCEPT,
+  LOGO_NAMES,
+  LOGO_SLOTS,
+  MAX_LOGO_BYTES,
   MAX_NOTE_LENGTH,
   sameTheme,
   swatches,
   themeAccess,
+  type LogoSlot,
   type Palette,
   type Swatches,
   type ThemeDraft,
@@ -36,10 +42,12 @@ import {
   type ThemeVersion,
 } from "../../../lib/theme";
 
-// Theme & Layout (issues 358, 354): the shop's look, picked from curated presets only. Staff with
-// theme.edit save a draft (the shop does not change); theme.edit + theme.publish publish it with a
-// version note. The last 20 versions are kept and any can be published again (roll back). Every
-// draft save, discard, publish and roll back is in the activity log.
+// Theme & Layout (issues 358, 354, 357): the shop's look, picked from curated presets only, and
+// its logos. Staff with theme.edit save a draft (the shop does not change); theme.edit +
+// theme.publish publish it with a version note. The last 20 versions are kept and any can be
+// published again (roll back). "Preview draft" opens the shop with the saved draft for this
+// browser only. Every draft save, discard, publish, roll back, preview and logo upload is in the
+// activity log.
 
 const SWATCH_NAMES: { key: keyof Swatches; label: Pair }[] = [
   { key: "primary", label: { en: "Primary", bn: "প্রাইমারি" } },
@@ -106,6 +114,90 @@ function PaletteCards(props: {
         );
       })}
     </fieldset>
+  );
+}
+
+type ThemeLogo = NonNullable<NonNullable<ThemeSettings["logos"]>[LogoSlot]>;
+
+/**
+ * One logo slot (Figma A08 144:1531): the logo on the background it is made for, Upload and
+ * Remove. An upload goes to the media library at once; the shop changes only when a draft with it
+ * is published.
+ */
+function LogoSlotCard(props: {
+  slot: LogoSlot;
+  value: ThemeLogo | undefined;
+  darkBackground: string | undefined;
+  disabled: boolean;
+  onChange: (logo: ThemeLogo | undefined) => void;
+}) {
+  const { t } = useLang();
+  const name = LOGO_NAMES[props.slot];
+  const upload = useMutation({
+    mutationFn: async (file: File) =>
+      apiPost<ThemeLogo>("/admin/theme/logo", {
+        filename: file.name,
+        content: await fileToBase64(file),
+      }),
+    onSuccess: (logo) => props.onChange(logo),
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const id = `logo-${props.slot}`;
+  return (
+    <div className="border-ui-border-base flex flex-col gap-2 rounded-lg border p-3">
+      <div
+        className={
+          name.dark
+            ? "flex h-16 items-center justify-center rounded-md px-3"
+            : "bg-ui-bg-subtle flex h-16 items-center justify-center rounded-md px-3"
+        }
+        style={name.dark ? { background: props.darkBackground } : undefined}
+      >
+        {props.value ? (
+          <img src={props.value.url} alt="" className="max-h-12 w-auto max-w-full object-contain" />
+        ) : (
+          <Text
+            size="xsmall"
+            className={name.dark ? "text-ui-fg-on-inverted" : "text-ui-fg-subtle"}
+          >
+            {t({ en: "Built-in logo", bn: "আগের লোগো" })}
+          </Text>
+        )}
+      </div>
+      <Label htmlFor={id} size="small" weight="plus">
+        {t(name.label)}
+      </Label>
+      <Help {...name.help} />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          id={id}
+          type="file"
+          accept={LOGO_ACCEPT}
+          disabled={props.disabled || upload.isPending}
+          className="text-ui-fg-subtle w-full text-xs"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            if (file.size > MAX_LOGO_BYTES) {
+              toast.error(t({ en: "The logo is larger than 2 MB", bn: "লোগোটি 2 MB-এর বড়" }));
+              return;
+            }
+            upload.mutate(file);
+          }}
+        />
+        {props.value && !props.disabled && (
+          <Button
+            size="small"
+            variant="transparent"
+            type="button"
+            onClick={() => props.onChange(undefined)}
+          >
+            {t({ en: "Use the built-in logo", bn: "আগের লোগো ব্যবহার করুন" })}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -323,6 +415,23 @@ const ThemePage = () => {
     onError,
   });
 
+  const preview = useMutation({
+    // The tab is opened on the click itself (a later window.open is blocked as a pop-up) and sent
+    // to the shop once the link is ready; it cannot reach back to the admin (opener cleared).
+    mutationFn: async (tab: Window | null) => {
+      const res = await apiPost<{ url: string; expires_at: string }>("/admin/theme/preview", {});
+      return { ...res, tab };
+    },
+    onSuccess: ({ url, tab }) => {
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank", "noopener");
+    },
+    onError: (err, tab) => {
+      tab?.close();
+      onError(err);
+    },
+  });
+
   if (isLoading) return null;
   if (!access.view) return <NoAccess />;
   const error = options.error ?? saved.error ?? draftQ.error ?? versionsQ.error;
@@ -419,7 +528,37 @@ const ThemePage = () => {
                 {draft.updated_by_email ? ` · ${draft.updated_by_email}` : ""}
               </Text>
             )}
+            <span className="flex-1" />
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={!draft || preview.isPending}
+              isLoading={preview.isPending}
+              onClick={() => {
+                const tab = window.open("", "_blank");
+                if (tab) tab.opener = null;
+                preview.mutate(tab);
+              }}
+            >
+              {t({ en: "Preview draft", bn: "খসড়ার প্রিভিউ" })}
+            </Button>
           </span>
+          <Help
+            en={
+              !draft
+                ? "Save a draft to preview it on the shop."
+                : unsaved
+                  ? "Preview shows the saved draft. Save your changes first to see them."
+                  : "Opens the shop with the saved draft, for you only, for 30 minutes. Shoppers keep seeing the live look."
+            }
+            bn={
+              !draft
+                ? "দোকানে প্রিভিউ দেখতে আগে খসড়া সংরক্ষণ করুন।"
+                : unsaved
+                  ? "প্রিভিউতে সংরক্ষিত খসড়া দেখায়। পরিবর্তন দেখতে আগে সংরক্ষণ করুন।"
+                  : "সংরক্ষিত খসড়াসহ দোকান খোলে, শুধু আপনার জন্য, 30 মিনিট। গ্রাহকেরা লাইভ চেহারাই দেখেন।"
+            }
+          />
           {access.edit && (
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button
@@ -494,6 +633,44 @@ const ThemePage = () => {
           )}
         </div>
       </Container>
+
+      <Section
+        title={{ en: "Logos", bn: "লোগো" }}
+        help={{
+          en: "Upload once, used on every page. PNG, WebP or JPEG up to 2 MB, wide logos about 200 x 48 or larger. Empty = the logo the shop was built with.",
+          bn: "একবার আপলোড করুন, সব পেজে ব্যবহার হবে। PNG, WebP বা JPEG, সর্বোচ্চ 2 MB; চওড়া লোগো প্রায় 200 x 48 বা বড়। খালি = দোকানের আগের লোগো।",
+        }}
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          {LOGO_SLOTS.map((slot) => (
+            <LogoSlotCard
+              key={slot}
+              slot={slot}
+              value={theme.logos?.[slot]}
+              darkBackground={
+                swatches(figma, palettes.find((p) => p.id === theme.palette)?.figmaMode ?? "")
+                  ?.primaryDark
+              }
+              disabled={locked}
+              onChange={(logo) => {
+                const logos = { ...theme.logos };
+                if (logo) logos[slot] = logo;
+                else delete logos[slot];
+                set({ logos: Object.keys(logos).length ? logos : undefined });
+              }}
+            />
+          ))}
+          <div className="border-ui-border-base flex flex-col gap-2 rounded-lg border border-dashed p-3">
+            <Text size="small" weight="plus">
+              {t({ en: "Social share (OG)", bn: "সোশ্যাল শেয়ার (OG)" })}
+            </Text>
+            <Help
+              en="1200 x 630, made automatically: the dark header logo on the palette's header colour. Updated within a few minutes of a publish."
+              bn="1200 x 630, নিজে থেকে তৈরি: প্যালেটের হেডারের রঙে ডার্ক হেডার লোগো। প্রকাশের কয়েক মিনিটের মধ্যে আপডেট হয়।"
+            />
+          </div>
+        </div>
+      </Section>
 
       <Section
         title={{ en: "Colours", bn: "রং" }}

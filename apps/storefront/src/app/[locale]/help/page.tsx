@@ -12,7 +12,7 @@ import {
   type ContentSlug,
 } from "../../../lib/content.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
-import { siteTheme } from "../../../lib/theme.ts";
+import { currentTheme } from "../../../lib/theme-preview.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -72,7 +72,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
       pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
         hasContentPage(slug, locale),
       )}
-      packageBuilder={siteTheme(storefront?.theme).flags.package_builder}
+      packageBuilder={(await currentTheme(storefront?.theme)).flags.package_builder}
     />
   );
 }

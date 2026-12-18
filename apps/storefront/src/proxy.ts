@@ -10,6 +10,12 @@ import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
+import {
+  BYPASS_COOKIE,
+  hasPreviewCookie,
+  PREVIEW_COOKIE,
+  PREVIEW_HEADERS,
+} from "./lib/theme-preview-core.ts";
 
 // Path-based locale only: "/bn/…" is Bangla, everything else is English (rewritten internally to
 // the [locale] segment). No Accept-Language redirect.
@@ -118,6 +124,28 @@ export default async function proxy(request: NextRequest) {
   // N5 pre-launch lock (issue 628) takes over.
   if (!production) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  // An admin's theme preview (issue 358): whatever this browser gets is its own, never shared
+  // by a cache, never indexed. These win over next.config's edge `s-maxage` rules.
+  if (hasPreviewCookie(request.cookies)) {
+    for (const [name, value] of Object.entries(PREVIEW_HEADERS)) response.headers.set(name, value);
+    // Draft mode left over without its token (the token expired): end it, so this browser gets
+    // cached pages again from the next request.
+    // Not on the preview routes themselves: they set or clear it.
+    if (
+      !request.cookies.has(PREVIEW_COOKIE) &&
+      !request.nextUrl.pathname.startsWith("/api/theme-preview")
+    ) {
+      response.cookies.set({
+        name: BYPASS_COOKIE,
+        value: "",
+        path: "/",
+        httpOnly: true,
+        secure: process.env.NODE_ENV !== "development",
+        sameSite: "lax",
+        maxAge: 0,
+      });
+    }
   }
   return response;
 }

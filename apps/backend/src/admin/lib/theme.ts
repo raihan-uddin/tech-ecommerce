@@ -144,9 +144,45 @@ export function sameTheme(
         .sort()
         .map((k) => [k, Boolean((t.flags as Record<string, boolean | undefined>)[k])]),
     ),
+    // An empty slot and a missing `logos` are the same look (the built-in logo).
+    logos: LOGO_SLOTS.map((s) => t.logos?.[s]?.url ?? null),
   });
   return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
+
+/** Logo slots (issue 357, Figma A08): what each is for, shown on the slot. */
+export type LogoSlot = keyof NonNullable<ThemeSettings["logos"]>;
+export const LOGO_SLOTS: LogoSlot[] = ["light", "dark", "footer"];
+export const LOGO_NAMES: Record<LogoSlot, { label: Text; help: Text; dark: boolean }> = {
+  light: {
+    label: { en: "Header (light)", bn: "হেডার (লাইট)" },
+    help: {
+      en: "For light backgrounds: the phone header and the menu.",
+      bn: "হালকা ব্যাকগ্রাউন্ডের জন্য: ফোনের হেডার ও মেনু।",
+    },
+    dark: false,
+  },
+  dark: {
+    label: { en: "Header (dark)", bn: "হেডার (ডার্ক)" },
+    help: {
+      en: "For the dark header bar. Also the social share image and, without its own, the footer.",
+      bn: "গাঢ় হেডার বারের জন্য। সোশ্যাল শেয়ারের ছবিতেও, আর আলাদা লোগো না থাকলে ফুটারেও।",
+    },
+    dark: true,
+  },
+  footer: {
+    label: { en: "Footer", bn: "ফুটার" },
+    help: {
+      en: "For the dark footer. Empty = the dark header logo.",
+      bn: "গাঢ় ফুটারের জন্য। খালি থাকলে ডার্ক হেডারের লোগো।",
+    },
+    dark: true,
+  },
+};
+/** The server's limit for a logo (2 MB). */
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+/** What a logo may be (the server checks the bytes; SVG is not accepted). */
+export const LOGO_ACCEPT = "image/png,image/webp,image/jpeg";
 
 /** The version a live theme came from: the newest version with the same look, if any. */
 export function liveVersion(versions: ThemeVersion[], live: ThemeSettings | null) {

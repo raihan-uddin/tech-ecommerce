@@ -38,7 +38,9 @@ import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
-import { siteTheme } from "../../lib/theme.ts";
+import { themeLogoSets } from "../../lib/theme.ts";
+import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
+import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
 
 /** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
@@ -194,7 +196,10 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const offers = await offersLive(storefront?.campaign_pages);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
-  const theme = siteTheme(storefront?.theme);
+  // The published theme, or an admin's draft while previewing it (issue 358).
+  const [theme, preview] = await Promise.all([currentTheme(storefront?.theme), themePreview()]);
+  // Uploaded logos (issue 357) replace the built-in ones slot by slot.
+  const logos = themeLogoSets(theme, logo);
   const tree = buildCategoryTree(categories, locale);
   const helpCandidates: [ContentSlug, string, string][] = [
     ["how-to-buy", routes.howToBuy, tHeader("megaHowToBuy")],
@@ -271,6 +276,12 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           >
             {t("skipToContent")}
           </a>
+          {preview.active && (
+            <PreviewBar
+              text={t(preview.theme ? "previewBar" : "previewBarEmpty")}
+              exitLabel={t("previewExit")}
+            />
+          )}
           {/* Only the strings client components need are sent to the browser (error boundary, the
               header's cart, wishlist and compare counts). */}
           <NextIntlClientProvider
@@ -315,7 +326,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 locale={locale}
                 t={tHeader}
                 name={site.name}
-                logo={logo}
+                logo={logos.shell}
                 categories={tree}
                 megaMenus={megaMenus}
                 hotline={hotline}
@@ -332,7 +343,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 t={tFooter}
                 days={tDays}
                 name={site.name}
-                logo={logo}
+                logo={logos.footer}
                 categories={tree}
                 settings={settings}
                 installation={theme.flags.installation}
@@ -348,7 +359,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 t={tHeader}
                 categories={tree}
                 languageLabel={t("language")}
-                logo={logo}
+                logo={logos.shell}
                 name={site.name}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
                 offers={offers}

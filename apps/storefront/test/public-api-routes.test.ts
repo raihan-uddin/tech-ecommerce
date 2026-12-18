@@ -15,6 +15,9 @@ const PUBLIC = [
   "/api/account/orders/[id]/invoice",
   "/api/wishlist",
   "/api/builder/quote",
+  // An admin's theme preview link and the preview bar's Exit (issue 358).
+  "/api/theme-preview",
+  "/api/theme-preview/exit",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):

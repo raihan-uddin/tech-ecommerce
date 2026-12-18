@@ -219,6 +219,8 @@ export const SELF_AUDITED = [
   "/admin/theme/draft", // settings.theme_draft.save / discard in its workflow (issue 354)
   "/admin/theme/publish", // settings.theme.publish in publish-theme
   "/admin/theme/rollback/:version", // settings.theme.rollback in publish-theme
+  "/admin/theme/preview", // settings.theme.preview in the route, before the link (issue 358)
+  "/admin/theme/logo", // media.upload in the route, names and sizes only (issue 357)
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)

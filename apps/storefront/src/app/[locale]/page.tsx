@@ -88,7 +88,7 @@ import { seoTemplates } from "../../lib/seo-templates.ts";
 import { builderPaths } from "../../lib/builder/page.ts";
 import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
 import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/server.ts";
-import { siteTheme } from "../../lib/theme.ts";
+import { currentTheme } from "../../lib/theme-preview.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 
@@ -558,7 +558,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
   // exists in this catalogue render (never a dead link).
   // A tile that names a ready-made package opens it on the builder hub while the builder is on.
-  const builderOn = siteTheme(storefront?.theme).flags.package_builder;
+  const builderOn = (await currentTheme(storefront?.theme)).flags.package_builder;
   // A "factory" tile opens the survey card only while the hub shows it (surveys not off). The
   // ready-made prices are shared and cached, so this asks the builder at most once a minute.
   const factoryShown =
@@ -607,7 +607,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         .slice(0, HOME_FAQ_LIMIT)
     : [];
 
-  const theme = siteTheme(storefront?.theme);
+  const theme = await currentTheme(storefront?.theme);
   const trust = serviceHighlights(settings, locale, theme.flags.installation, tFooter, {
     kinds: TRUST_KINDS,
     // "Free delivery over ৳X" only when the shop set a threshold in admin (#964); else the

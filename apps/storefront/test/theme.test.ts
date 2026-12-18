@@ -31,6 +31,7 @@ describe("siteTheme", () => {
         css: "",
         hero: "a",
         flags: defaults.flags,
+        logos: {},
       });
     },
   );
@@ -48,7 +49,13 @@ describe("siteTheme", () => {
       card_style: "</style>",
       flags: { installation: "yes", shopper_dark_mode: 1, package_builder: "on" },
     });
-    expect(theme).toEqual({ palette: site.theme, css: "", hero: "a", flags: defaults.flags });
+    expect(theme).toEqual({
+      palette: site.theme,
+      css: "",
+      hero: "a",
+      flags: defaults.flags,
+      logos: {},
+    });
     expect(siteTheme({ palette: "constructor" }).palette).toBe(site.theme);
   });
 

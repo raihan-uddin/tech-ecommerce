@@ -16,7 +16,7 @@ import {
 } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
-import { siteTheme } from "../../../lib/theme.ts";
+import { currentTheme } from "../../../lib/theme-preview.ts";
 
 // Checkout shell (#205; T-07 198:7688): each page's own CheckoutHeader (it names that page's
 // step), then a slim footer. No menus, search or footer links: the logo is the only way out.
@@ -45,7 +45,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
     getBusinessSettings(),
     getStorefrontSettings(),
   ]);
-  const theme = siteTheme(storefront?.theme);
+  const theme = await currentTheme(storefront?.theme);
 
   return (
     <html

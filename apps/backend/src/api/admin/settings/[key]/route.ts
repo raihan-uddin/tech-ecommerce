@@ -12,6 +12,7 @@ import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
 import { staffEmail } from "../../../../lib/theme-history";
+import { logoProblem } from "../../../../lib/theme-logos";
 import { runThemePublish } from "../../../../workflows/settings/theme-history";
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
 
@@ -69,6 +70,14 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   if (key === "theme" && !(await loadPalettes()).some((p) => p.id === check.value.palette)) {
     res.status(400).json({ type: "invalid_data", message: "palette: not one of this shop's" });
     return;
+  }
+  // Theme logos (issue 357): images on this shop's media host only, as for home banners.
+  if (key === "theme") {
+    const problem = await logoProblem(check.value.logos, process.env.S3_FILE_URL);
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
   }
   if (key === "home_banners") {
     const problem = await bannerImageProblem(check.value, process.env.S3_FILE_URL);

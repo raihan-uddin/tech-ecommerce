@@ -325,6 +325,29 @@ export type ThemeFlag = keyof typeof FEATURE_FLAGS;
 export const HERO_VARIANTS = ["a", "b", "c"] as const;
 export type HeroVariant = (typeof HERO_VARIANTS)[number];
 
+/**
+ * One uploaded logo (issue 357): an https image on the shop's media host (the backend checks the
+ * host, type and size on save) and its pixel size, read from the file on upload.
+ */
+export const themeLogoSchema = z.strictObject({
+  url: z.string().max(500).startsWith("https://"),
+  width: z.number().int().min(1).max(4096),
+  height: z.number().int().min(1).max(4096),
+});
+export type ThemeLogo = z.output<typeof themeLogoSchema>;
+
+/**
+ * Logo slots (issue 357, Figma A08 144:1531): `light` for light backgrounds, `dark` for the header
+ * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`). The square
+ * mark (favicon and app icons) is a later step. An empty slot keeps the built-in logo.
+ */
+export const themeLogosSchema = z.strictObject({
+  light: themeLogoSchema.optional(),
+  dark: themeLogoSchema.optional(),
+  footer: themeLogoSchema.optional(),
+});
+export type ThemeLogos = z.output<typeof themeLogosSchema>;
+
 export const themeSettingsSchema = z.strictObject({
   palette: z
     .string()
@@ -338,6 +361,8 @@ export const themeSettingsSchema = z.strictObject({
     /** Optional: a theme saved before the builder existed has none (client.json decides). */
     package_builder: z.boolean().optional(),
   }),
+  /** Uploaded logos (issue 357); absent = the client's built-in logos. */
+  logos: themeLogosSchema.optional(),
 });
 export type ThemeSettings = z.output<typeof themeSettingsSchema>;
 
