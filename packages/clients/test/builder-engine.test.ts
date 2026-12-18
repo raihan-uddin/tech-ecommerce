@@ -512,7 +512,10 @@ describe("disk", () => {
 describe("surveillance disks (#1352)", () => {
   // The cheap desktop disk and a memory card come first on price and size; the surveillance disks
   // are the only ones offered while the shop has one that fits.
-  const desktop = part("hdd-desktop-4tb", "WD 4 TB Hard Disk (desktop)", 7500, { storage_tb: 4 });
+  const desktop = part("hdd-desktop-4tb", "WD 4 TB Hard Disk (desktop)", 7500, {
+    storage_tb: 4,
+    hdd_surveillance: false,
+  });
   const card = part("sd-128", "128 GB memory card", 600, { storage_tb: 0.128 });
   const rated = (id: string, tb: number, price: number) =>
     part(id, `Surveillance ${tb} TB`, price, { storage_tb: tb, hdd_surveillance: true });
@@ -539,11 +542,16 @@ describe("surveillance disks (#1352)", () => {
     expect(r.storage!.disks[0]!.surveillance).toBeUndefined();
   });
 
-  it("a disk with no value is not claimed to be a surveillance disk", () => {
+  it("a disk with no value counts as a recorder disk, but is not badged surveillance", () => {
     const unknown = part("hdd-unknown", "Hard Disk 4 TB", 7000, { storage_tb: 4 });
     const catalogue = [...without, unknown, rated("sv-4tb", 4, 10500)];
     const r = evaluate({ answers: home(4) }, catalogue, ctx());
-    expect(ids(r, "disk")).toEqual(["var_sv-4tb×1"]);
+    expect(ids(r, "disk")).toEqual(["var_hdd-unknown×1"]);
+    expect(
+      r.storage!.disks.find((d) => d.variant_id === "var_hdd-unknown")!.surveillance,
+    ).toBeUndefined();
+    const o = options("disk", { answers: home(4) }, catalogue, ctx());
+    expect(o.options.find((x) => x.variant_id === "var_hdd-unknown")!.disabled).toBe(false);
   });
 
   it("the Storage step disables the other disks and says why", () => {
@@ -551,10 +559,14 @@ describe("surveillance disks (#1352)", () => {
     const r = options("disk", { answers: home(4) }, catalogue, ctx());
     const byId = new Map(r.options.map((o) => [o.variant_id, o]));
     expect(byId.get("var_sv-4tb")!.disabled).toBe(false);
-    for (const id of ["var_hdd-desktop-4tb", "var_sd-128"]) {
-      expect(byId.get(id)!.disabled).toBe(true);
-      expect(byId.get(id)!.disabled_reason!.en).toContain("Not made for recorders");
-    }
+    expect(byId.get("var_hdd-desktop-4tb")!.disabled).toBe(true);
+    expect(byId.get("var_hdd-desktop-4tb")!.disabled_reason!.en).toBe(
+      "A desktop disk: not made for 24/7 recording",
+    );
+    expect(byId.get("var_sd-128")!.disabled).toBe(true);
+    expect(byId.get("var_sd-128")!.disabled_reason!.en).toBe(
+      "A memory card: the recorder takes a hard disk",
+    );
   });
 
   it("a surveillance disk the recorder cannot take does not disable the others", () => {

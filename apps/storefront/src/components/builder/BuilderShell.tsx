@@ -25,6 +25,7 @@ import {
   MAX_CAMERAS,
   seenPrices,
   STEPS,
+  withPlace,
   type BuilderState,
 } from "../../lib/builder/state.ts";
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
@@ -153,7 +154,11 @@ export function BuilderShell({
   const step = STEPS[state.step - 1]!;
   const go = (n: number) => setState((s) => ({ ...s, step: n }));
   const setAnswers = (next: Partial<BuilderState["answers"]>) =>
-    setState((s) => ({ ...s, answers: { ...s.answers, ...next } }));
+    setState((s) => {
+      // A new place brings its starting camera count (unless the customer changed the count).
+      const placed = next.place ? withPlace(s, next.place) : s;
+      return { ...placed, answers: { ...placed.answers, ...next } };
+    });
   const setPick = <K extends keyof Picks>(role: K, value: Picks[K] | undefined) =>
     setState((s) => {
       const picks = { ...s.picks };
@@ -240,21 +245,32 @@ export function BuilderShell({
     kind: "full" as const,
     state: { answers: state.answers, picks: state.picks, replace: state.replace },
   };
+  // Before the customer reaches Cameras the package is the place's starting sample: say so, and
+  // offer the next step instead of the cart.
+  const preview = state.step < STEPS.indexOf("cameras") + 1 && !state.picks.cameras;
   const summary = (id: string, collapseLines = false) =>
     result && !failed ? (
       <PackageSummary
         result={result}
-        title={t("yourPackage")}
-        context={context}
+        title={preview ? t("samplePackage") : t("yourPackage")}
+        // The desktop sidebar sits beside the page header, which already says this.
+        context={collapseLines ? undefined : context}
         busy={busy}
+        preview={preview}
         collapseLines={collapseLines}
         onFix={(fix) => setState((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
         incompleteActions={incomplete}
         call={call}
         whatsapp={whatsapp}
       >
-        <AddPackage source={packageSource} disabled={busy || result.status !== "ok"} />
-        {result.status === "ok" && !busy ? (
+        {preview ? (
+          <Button onClick={() => go(state.step + 1)} data-testid="package-preview-next">
+            {t("next", { step: t(`step_${STEPS[state.step]!}`) })}
+          </Button>
+        ) : (
+          <AddPackage source={packageSource} disabled={busy || result.status !== "ok"} />
+        )}
+        {!preview && result.status === "ok" && !busy ? (
           // The PDF quotation (issue 597): priced again by the server from this state.
           <a
             id={`${id}-pdf`}
@@ -271,7 +287,7 @@ export function BuilderShell({
         {result.status === "blocked" ? (
           <p className="text-caption text-status-danger-text">{t("blockedText")}</p>
         ) : null}
-        {waText ? (
+        {waText && !preview ? (
           <a
             id={`${id}-wa`}
             href={waText}

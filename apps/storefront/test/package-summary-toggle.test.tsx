@@ -82,9 +82,11 @@ describe("PackageSummary collapsed items toggle (issue 1342)", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("Show 7 items");
     expect(html).not.toContain('data-testid="package-lines"');
-    // Totals, checks and actions stay visible; no EMI line.
+    // Totals and actions stay visible; passing checks fold behind one line; no EMI line.
     expect(html).toContain('data-testid="package-total"');
-    expect(html).toContain('data-testid="package-checks"');
+    expect(html).toContain('data-testid="package-checks-toggle"');
+    expect(html).toContain("All checks passed");
+    expect(html).toMatch(/<ul[^>]*hidden=""[^>]*data-testid="package-checks"/);
     expect(html).toContain("Add package to cart");
     expect(html).not.toMatch(/\bEMI\b/i);
   });
