@@ -63,12 +63,20 @@ export async function getSaleBar(
       ),
       getCoupons(now),
     ]);
-    return pickSaleBar({
+    const offer = pickSaleBar({
       campaigns: toCampaigns(campaignPages),
       deal: deal?.flash_deal,
       coupons,
       now,
     });
+    // A cached page must not keep the bar after its offer ends (the browser would then remove it
+    // and the page would jump): the same read again, expiring at that end, so the page that
+    // renders the bar is rebuilt then (as getFlashDeal does for the deal's products).
+    const left = offer?.expiresAt ? Math.ceil((Date.parse(offer.expiresAt) - now) / 1000) : 0;
+    if (left > 0) {
+      await storeGet("/store/flash-deals", { tags: [tags.listing], revalidate: left + 1 });
+    }
+    return offer;
   } catch (err) {
     if (err instanceof MedusaUnavailableError) return null;
     throw err;

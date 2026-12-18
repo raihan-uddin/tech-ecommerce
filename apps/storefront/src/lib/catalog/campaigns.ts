@@ -148,35 +148,61 @@ export interface SaleBarOffer {
   endsAt: string | null;
   /** Where the bar links: the campaign's page, the deals page or the offers hub. */
   path: string;
-  /** A public coupon code to mention ("Use code …"), if one runs. */
-  coupon: { code: string; type: "fixed" | "percentage"; value: number } | null;
+  /** A public coupon code to mention ("Use code …"), if one runs; its end, or null if open. */
+  coupon: {
+    code: string;
+    type: "fixed" | "percentage";
+    value: number;
+    endsAt: string | null;
+  } | null;
+  /**
+   * When what the bar says stops being true: the earliest end of the offer and the coupon, or
+   * null when nothing ends. The cached page expires then, and the browser hides the bar at the
+   * offer's end (or the coupon's, for a coupon alone).
+   */
+  expiresAt: string | null;
 }
+
+/** A coupon as the offers hub lists it (`Coupon` in coupons.ts). */
+type BarCoupon = {
+  code: string;
+  type: "fixed" | "percentage";
+  value: number;
+  selectedProducts: boolean;
+  minimum: number | null;
+  endsAt: string | null;
+};
 
 /**
  * The sale bar from what really runs (no invented offers): the live campaign ending first, else
- * the live flash deal, each with the first public coupon; a coupon alone links to the offers hub.
- * Nothing running: no bar.
+ * the live flash deal; a coupon alone links to the offers hub. The bar has room for "Use code X —
+ * ৳Y off" only, so it names only a coupon without conditions (no minimum order, every product);
+ * the offers hub lists the others with their terms. Nothing running: no bar.
  */
 export function pickSaleBar(input: {
   campaigns: readonly Campaign[];
   deal: { ends_at: string; products: unknown[] } | null | undefined;
-  coupons: readonly { code: string; type: "fixed" | "percentage"; value: number }[];
+  coupons: readonly BarCoupon[];
   now: number;
 }): SaleBarOffer | null {
-  const first = input.coupons[0];
-  const coupon = first ? { code: first.code, type: first.type, value: first.value } : null;
+  const plain = input.coupons.find(
+    (c) => !c.selectedProducts && !c.minimum && (!c.endsAt || Date.parse(c.endsAt) > input.now),
+  );
+  const coupon = plain
+    ? { code: plain.code, type: plain.type, value: plain.value, endsAt: plain.endsAt }
+    : null;
+  const offer = (endsAt: string | null, path: string, title: Campaign["title"] | null) => {
+    const ends = [endsAt, coupon?.endsAt].filter((e): e is string => !!e);
+    const expiresAt = ends.length
+      ? ends.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
+      : null;
+    return { title, endsAt, path, coupon, expiresAt };
+  };
   const [campaign] = liveCampaigns(input.campaigns, input.now);
-  if (campaign) {
-    return {
-      title: campaign.title,
-      endsAt: campaign.endsAt,
-      path: campaignPath(campaign.slug),
-      coupon,
-    };
-  }
+  if (campaign) return offer(campaign.endsAt, campaignPath(campaign.slug), campaign.title);
   const deal = input.deal;
   if (deal && Date.parse(deal.ends_at) > input.now && deal.products.length > 0) {
-    return { title: null, endsAt: deal.ends_at, path: "/deals", coupon };
+    return offer(deal.ends_at, "/deals", null);
   }
-  return coupon ? { title: null, endsAt: null, path: "/offers", coupon } : null;
+  return coupon ? offer(null, "/offers", null) : null;
 }

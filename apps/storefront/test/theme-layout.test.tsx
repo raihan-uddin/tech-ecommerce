@@ -152,25 +152,42 @@ describe("home layout presets (issue 362)", () => {
       products: ["x"],
     } as unknown as Campaign;
     const deal = { ends_at: "2026-12-19T09:00:00Z", products: [{}] };
-    const coupon = { code: "SAVE5", type: "fixed" as const, value: 500 };
-    expect(pickSaleBar({ campaigns: [campaign], deal, coupons: [coupon], now })).toEqual({
+    const raw = {
+      code: "SAVE5",
+      type: "fixed" as const,
+      value: 500,
+      selectedProducts: false,
+      minimum: null,
+      endsAt: "2026-12-20T00:00:00Z",
+    };
+    const coupon = { code: "SAVE5", type: "fixed", value: 500, endsAt: "2026-12-20T00:00:00Z" };
+    // The coupon ends before the campaign: the bar expires with the coupon.
+    expect(pickSaleBar({ campaigns: [campaign], deal, coupons: [raw], now })).toEqual({
       title: campaign.title,
       endsAt: "2026-12-21T00:00:00Z",
       path: "/campaign/winter-sale",
       coupon,
+      expiresAt: "2026-12-20T00:00:00Z",
     });
     expect(pickSaleBar({ campaigns: [], deal, coupons: [], now })).toEqual({
       title: null,
       endsAt: deal.ends_at,
       path: "/deals",
       coupon: null,
+      expiresAt: deal.ends_at,
     });
-    expect(pickSaleBar({ campaigns: [], deal: null, coupons: [coupon], now })).toEqual({
+    expect(pickSaleBar({ campaigns: [], deal: null, coupons: [raw], now })).toEqual({
       title: null,
       endsAt: null,
       path: "/offers",
       coupon,
+      expiresAt: raw.endsAt,
     });
+    // An open-ended coupon alone: nothing ends, nothing to expire.
+    expect(
+      pickSaleBar({ campaigns: [], deal: null, coupons: [{ ...raw, endsAt: null }], now })
+        ?.expiresAt,
+    ).toBeNull();
     // An ended deal, an empty one or a campaign not started: no bar.
     const later = { ...campaign, startsAt: "2026-12-20T00:00:00Z" } as Campaign;
     expect(
@@ -183,6 +200,34 @@ describe("home layout presets (issue 362)", () => {
     ).toBeNull();
     expect(
       pickSaleBar({ campaigns: [], deal: { ...deal, products: [] }, coupons: [], now }),
+    ).toBeNull();
+  });
+
+  it("sale bar coupon: only one without conditions (the bar cannot show terms)", () => {
+    const now = Date.parse("2026-12-19T06:00:00Z");
+    const deal = { ends_at: "2026-12-19T09:00:00Z", products: [{}] };
+    const base = {
+      type: "percentage" as const,
+      value: 10,
+      selectedProducts: false,
+      minimum: null,
+      endsAt: null,
+    };
+    const minimum = { ...base, code: "MIN", minimum: 5000 };
+    const selected = { ...base, code: "SEL", selectedProducts: true };
+    const ended = { ...base, code: "OLD", endsAt: "2026-12-19T05:00:00Z" };
+    const plain = { ...base, code: "ALL" };
+    // Conditional coupons are skipped; the first plain one is named.
+    expect(
+      pickSaleBar({ campaigns: [], deal, coupons: [minimum, selected, ended, plain], now })?.coupon
+        ?.code,
+    ).toBe("ALL");
+    // None qualifies: the deal's bar has no coupon line, and a coupon alone makes no bar.
+    expect(
+      pickSaleBar({ campaigns: [], deal, coupons: [minimum, selected], now })?.coupon,
+    ).toBeNull();
+    expect(
+      pickSaleBar({ campaigns: [], deal: null, coupons: [minimum, selected], now }),
     ).toBeNull();
   });
 
@@ -205,7 +250,8 @@ describe("home layout presets (issue 362)", () => {
           title: { en: "Winter sale", bn: "শীতের সেল" },
           endsAt: "2026-12-21T00:00:00Z",
           path: "/campaign/winter-sale",
-          coupon: { code: "SAVE5", type: "percentage", value: 5 },
+          coupon: { code: "SAVE5", type: "percentage", value: 5, endsAt: null },
+          expiresAt: "2026-12-21T00:00:00Z",
         }}
       />,
     );

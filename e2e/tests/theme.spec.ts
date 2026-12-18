@@ -564,6 +564,45 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
   }
 });
 
+test("sale bar: a cached page drops the bar when its deal ends, with no new publish", async ({
+  request,
+}) => {
+  const revalidate = async () => {
+    const body = JSON.stringify({ tags: ["listing", "settings"] });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    await request.post("/api/revalidate", {
+      headers: {
+        "content-type": "application/json",
+        "x-revalidate-timestamp": timestamp,
+        "x-revalidate-signature":
+          "sha256=" + createHmac("sha256", SECRET!).update(`${timestamp}.${body}`).digest("hex"),
+      },
+      data: body,
+    });
+  };
+  const bar = 'data-testid="sale-bar"';
+  // A page that reads nothing about the deal itself: only the bar could make it expire.
+  const BAR_PAGE = "/about";
+  try {
+    // A deal ending in a few seconds; the theme and cache are refreshed once, now.
+    await request.post(`${MOCK}/__mock/flash-deal`, {
+      data: { ends_in: 6, products: [{ id: "prod_1" }] },
+    });
+    await request.post(`${MOCK}/__mock/theme`, { data: preset({ home_layout: "c" }) });
+    await revalidate();
+    await expect.poll(async () => (await html(request, BAR_PAGE)).includes(bar)).toBe(true);
+    // After the end, with no revalidation call: the cached page expires at the deal's end, so a
+    // fresh request is rebuilt without the bar (no bar for the browser to remove later).
+    await new Promise((r) => setTimeout(r, 7000));
+    await expect
+      .poll(async () => (await html(request, BAR_PAGE)).includes(bar), { timeout: 10_000 })
+      .toBe(false);
+  } finally {
+    await request.post(`${MOCK}/__mock/flash-deal`, {});
+    await revalidate();
+  }
+});
+
 test("login styles A and B: the panel moves first, the form works the same", async ({
   request,
   page,

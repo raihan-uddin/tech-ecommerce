@@ -47,10 +47,14 @@ export function CampaignTiles({ label, slides }: { label: string; slides: HeroSl
                     alt=""
                     fill
                     sizes="(min-width: 48rem) 33vw, 288px"
+                    // The row is in the hero's place: its first photo is the page's largest paint.
+                    {...(i === 0 ? { priority: true, fetchPriority: "high" as const } : {})}
                     className="object-cover"
                   />
+                  {/* A dark shade from the bottom, under the text, as on the category tiles:
+                      the words stay readable on a bright photo. */}
                   {s.artwork ? null : (
-                    <span className="absolute inset-0 bg-linear-to-r from-surface-dark/80 to-transparent" />
+                    <span className="absolute inset-0 bg-linear-to-t from-surface-dark via-surface-dark/70 via-45% to-transparent" />
                   )}
                 </span>
               ) : s.photo ? (
@@ -60,6 +64,7 @@ export function CampaignTiles({ label, slides }: { label: string; slides: HeroSl
                     alt=""
                     fill
                     sizes="128px"
+                    {...(i === 0 ? { priority: true, fetchPriority: "high" as const } : {})}
                     unoptimized={s.photo.endsWith(".svg")}
                     className="object-contain"
                   />

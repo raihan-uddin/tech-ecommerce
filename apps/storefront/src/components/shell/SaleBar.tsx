@@ -83,5 +83,8 @@ export function SaleBar({
       </a>
     </aside>
   );
-  return offer.endsAt ? <FlashDealGate endsAt={offer.endsAt}>{bar}</FlashDealGate> : bar;
+  // Hidden in the browser at the offer's end, or the coupon's for a coupon alone. The cached
+  // page expires at the same moment (getSaleBar), so a fresh page has no bar either.
+  const gate = offer.endsAt ?? offer.coupon?.endsAt;
+  return gate ? <FlashDealGate endsAt={gate}>{bar}</FlashDealGate> : bar;
 }
