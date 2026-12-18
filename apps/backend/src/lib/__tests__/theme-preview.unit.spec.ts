@@ -2,6 +2,7 @@ import {
   previewKey,
   PreviewKeyMissingError,
   previewStartUrl,
+  PREVIEW_LINK_TTL_MS,
   PREVIEW_TTL_MS,
   signPreviewToken,
   verifyPreviewToken,
@@ -53,6 +54,26 @@ describe("theme preview tokens", () => {
       expect(() => previewKey({ NODE_ENV })).toThrow(PreviewKeyMissingError);
     }
     expect(() => previewKey({ NODE_ENV: "test" })).not.toThrow();
+  });
+
+  it("link and session tokens have their own keys: one never passes for the other", () => {
+    const env = { COOKIE_SECRET: "unit-secret", NODE_ENV: "production" };
+    const linkKey = previewKey(env, "link");
+    expect(linkKey.equals(previewKey(env, "session"))).toBe(false);
+    expect(previewKey(env).equals(previewKey(env, "session"))).toBe(true);
+    const link = signPreviewToken("user_1", NOW, PREVIEW_LINK_TTL_MS, linkKey).token;
+    expect(verifyPreviewToken(link, NOW, linkKey)).not.toBeNull();
+    expect(verifyPreviewToken(link, NOW, key)).toBeNull();
+    const session = signPreviewToken("user_1", NOW, undefined, key).token;
+    expect(verifyPreviewToken(session, NOW, linkKey)).toBeNull();
+  });
+
+  it("a link lasts 60 seconds", () => {
+    const linkKey = previewKey({ COOKIE_SECRET: "unit-secret" }, "link");
+    expect(PREVIEW_LINK_TTL_MS).toBe(60_000);
+    const { token } = signPreviewToken("u", NOW, PREVIEW_LINK_TTL_MS, linkKey);
+    expect(verifyPreviewToken(token, NOW + 59_999, linkKey)).not.toBeNull();
+    expect(verifyPreviewToken(token, NOW + 60_000, linkKey)).toBeNull();
   });
 
   it("two tokens for the same user and time differ (nonce)", () => {

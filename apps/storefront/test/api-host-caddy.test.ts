@@ -27,3 +27,32 @@ describe("api host: customer auth", () => {
     );
   });
 });
+
+describe("api host: storefront-only Store routes", () => {
+  const raw = /^\s*@internal path_regexp (\S+)$/m.exec(api)?.[1] ?? "";
+  // Caddy's Go regexp spells case-insensitive as a (?i) prefix; JavaScript as the "i" flag.
+  const internal = new RegExp(raw.replace(/^\(\?i\)/, ""), raw.startsWith("(?i)") ? "i" : "");
+
+  it("closes the redirect list, the 404 log and the theme preview, also with a trailing slash", () => {
+    for (const path of [
+      "/store/redirects",
+      "/store/redirects/",
+      "/store/not-found",
+      "/store/not-found/",
+      "/store/theme/preview",
+      "/store/theme/preview/",
+      "/store/Theme/Preview",
+      "/store/theme/preview/session",
+      "/store/theme/preview/session/",
+    ])
+      expect([path, internal.test(path)]).toEqual([path, true]);
+    for (const path of [
+      "/store/products",
+      "/store/theme",
+      "/store/redirects-x",
+      "/store/settings/storefront",
+    ])
+      expect([path, internal.test(path)]).toEqual([path, false]);
+    expect(api.indexOf("handle @internal")).toBeLessThan(api.indexOf("handle @medusa"));
+  });
+});

@@ -1,23 +1,28 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-// Admin-only storefront preview of the saved theme draft (issue 358). The backend hands a staff
-// member a short-lived signed token; the storefront keeps it in an HttpOnly cookie and sends it
-// back on every page render to read the draft (`GET /store/theme/preview`). Customers never have
-// a token, so they always see the live theme.
+// Admin-only storefront preview of the saved theme draft (issue 358). Two tokens, each signed
+// with its own subkey of COOKIE_SECRET, so one can never stand in for the other:
+// - the LINK token (60 seconds) is all the admin hands out, in the start link's query (its CSP
+//   allows form posts to itself only). The storefront's start route exchanges it at once
+//   (`POST /store/theme/preview/session`) and redirects, so a copied or logged link is dead
+//   within a minute;
+// - the SESSION token (30 minutes) lives only in the storefront's HttpOnly cookie and is sent
+//   back on every page render to read the draft (`GET /store/theme/preview`).
+// Customers never have a token, so they always see the live theme. A token grants nothing but
+// reading the draft theme, while its staff member may (checked on every use).
 //
-// Token = base64url(JSON payload) "." base64url(HMAC-SHA256(payload)). The key is a subkey of
-// COOKIE_SECRET used for nothing else; there is no hard-coded fallback outside NODE_ENV=test,
-// so an installation without the secret cannot issue or accept preview tokens at all.
+// Token = base64url(JSON payload) "." base64url(HMAC-SHA256(payload)). There is no hard-coded
+// fallback key outside NODE_ENV=test, so an installation without the secret cannot issue or
+// accept preview tokens at all.
 
-/**
- * Header the storefront sends the token in on each render. The admin can hand it over only in
- * the start link's query (its CSP allows form posts to itself only); the storefront's start route
- * moves it into the cookie and redirects at once, with `Referrer-Policy: no-referrer`. A token
- * grants nothing but reading the draft theme, for 30 minutes, while its staff member may.
- */
+/** Header the storefront sends a token in (never a URL). */
 export const PREVIEW_TOKEN_HEADER = "x-theme-preview-token";
-/** How long a preview link and its cookie last. */
+/** How long a preview session (the storefront cookie) lasts. */
 export const PREVIEW_TTL_MS = 30 * 60 * 1000;
+/** How long the start link works: just long enough to open it. */
+export const PREVIEW_LINK_TTL_MS = 60 * 1000;
+/** `link`: the start link's token; `session`: the cookie's. Each has its own key. */
+export type PreviewPurpose = "link" | "session";
 /** Longest token accepted; a real one is about 150 characters. */
 export const MAX_TOKEN_LENGTH = 512;
 
@@ -38,13 +43,16 @@ export class PreviewKeyMissingError extends Error {
 }
 
 /**
- * The HMAC key: HMAC(COOKIE_SECRET, label). Read on every call so a test can change the env;
- * the derivation is one HMAC, cheap enough.
+ * The HMAC key for `purpose`: HMAC(COOKIE_SECRET, label). Read on every call so a test can change
+ * the env; the derivation is one HMAC, cheap enough.
  */
-export function previewKey(env: NodeJS.ProcessEnv = process.env): Buffer {
+export function previewKey(
+  env: NodeJS.ProcessEnv = process.env,
+  purpose: PreviewPurpose = "session",
+): Buffer {
   const base = env.COOKIE_SECRET || (env.NODE_ENV === "test" ? "test-only-cookie-secret" : "");
   if (!base) throw new PreviewKeyMissingError("COOKIE_SECRET is not set: theme preview is off");
-  return createHmac("sha256", base).update("technova:theme-preview:v1").digest();
+  return createHmac("sha256", base).update(`technova:theme-preview:${purpose}:v1`).digest();
 }
 
 const b64 = (buf: Buffer) => buf.toString("base64url");
@@ -53,7 +61,7 @@ function sign(body: string, key: Buffer): string {
   return b64(createHmac("sha256", key).update(body).digest());
 }
 
-/** A token for `userId`, valid for `ttlMs` from `now`. */
+/** A token for `userId`, valid for `ttlMs` from `now` (a session token unless `key` says otherwise). */
 export function signPreviewToken(
   userId: string,
   now = Date.now(),

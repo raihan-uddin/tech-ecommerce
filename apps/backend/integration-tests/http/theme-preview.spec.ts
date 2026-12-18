@@ -3,7 +3,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
-import { signPreviewToken } from "../../src/lib/theme-preview";
+import { previewKey, signPreviewToken } from "../../src/lib/theme-preview";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -47,6 +47,23 @@ medusaIntegrationTestRunner({
           validateStatus: () => true,
         });
       const tokenOf = (url: string) => new URL(url).searchParams.get("token")!;
+      /** What the storefront's start route does with the link's token. */
+      const exchange = (linkToken?: string) =>
+        api.post(
+          "/store/theme/preview/session",
+          {},
+          {
+            headers: { ...store, ...(linkToken ? { "x-theme-preview-token": linkToken } : {}) },
+            validateStatus: () => true,
+          },
+        );
+      /** A session token for a fresh link of `headers`' staff member. */
+      const sessionFor = async (headers: object) => {
+        const link = await api.post("/admin/theme/preview", {}, opts(headers));
+        const res = await exchange(tokenOf(link.data.url));
+        expect(res.status).toBe(200);
+        return res.data.token as string;
+      };
 
       let custom = 0;
       const withKeys = async (permissions: string[]) => {
@@ -76,7 +93,7 @@ medusaIntegrationTestRunner({
         palettes = options.palettes;
       });
 
-      it("preview: a link for this staff member that reads the saved draft; audited; no draft = 400", async () => {
+      it("preview: a 60-second link, exchanged for a 30-minute session that reads the saved draft; audited; no draft = 400", async () => {
         // Nothing to preview yet.
         const none = await api.post("/admin/theme/preview", {}, opts(owner.headers));
         expect(none.status).toBe(400);
@@ -89,13 +106,27 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(res.headers["cache-control"]).toBe("no-store");
         expect(res.data.url.startsWith(`${STOREFRONT}/api/theme-preview?token=`)).toBe(true);
-        const left = Date.parse(res.data.expires_at) - Date.now();
-        expect(left).toBeGreaterThan(29 * 60_000);
-        expect(left).toBeLessThanOrEqual(30 * 60_000);
+        const linkLeft = Date.parse(res.data.expires_at) - Date.now();
+        expect(linkLeft).toBeGreaterThan(50_000);
+        expect(linkLeft).toBeLessThanOrEqual(60_000);
+        const link = tokenOf(res.data.url);
 
-        const read = await readPreview(tokenOf(res.data.url));
+        // The link's token cannot read the draft itself: only a session token can.
+        expect((await readPreview(link)).status).toBe(401);
+        const ex = await exchange(link);
+        expect(ex.status).toBe(200);
+        expect(ex.headers["cache-control"]).toBe("private, no-store");
+        const session = ex.data.token as string;
+        expect(session).not.toBe(link);
+        const sessionLeft = Date.parse(ex.data.expires_at) - Date.now();
+        expect(sessionLeft).toBeGreaterThan(29 * 60_000);
+        expect(sessionLeft).toBeLessThanOrEqual(30 * 60_000);
+        // A session token is not a link: it cannot be exchanged again.
+        expect((await exchange(session)).status).toBe(401);
+
+        const read = await readPreview(session);
         expect(read.status).toBe(200);
-        expect(read.data).toEqual({ theme: draftValue, expires_at: res.data.expires_at });
+        expect(read.data).toEqual({ theme: draftValue, expires_at: ex.data.expires_at });
         expect(read.headers["cache-control"]).toBe("private, no-store");
         expect(read.headers["x-robots-tag"]).toBe("noindex, nofollow");
         // The live shop is unchanged.
@@ -110,42 +141,56 @@ medusaIntegrationTestRunner({
           entity_id: "theme",
           after: { expires_at: res.data.expires_at },
         });
-        // The token is never written to the audit log.
-        expect(JSON.stringify(entry)).not.toContain(tokenOf(res.data.url));
+        // No token is ever written to the audit log.
+        expect(JSON.stringify(entry)).not.toContain(link);
+        expect(JSON.stringify(entry)).not.toContain(session);
 
         // The draft is read on every use: a newer draft shows, a discarded one is null.
         const newer = { ...draftValue, hero: "b" };
         await api.post("/admin/theme/draft", { value: newer }, opts(owner.headers));
-        expect((await readPreview(tokenOf(res.data.url))).data.theme).toEqual(newer);
+        expect((await readPreview(session)).data.theme).toEqual(newer);
         await api.delete("/admin/theme/draft", opts(owner.headers));
-        expect((await readPreview(tokenOf(res.data.url))).data.theme).toBeNull();
+        expect((await readPreview(session)).data.theme).toBeNull();
       });
 
-      it("preview tokens: missing, forged, expired or revoked → 401", async () => {
+      it("preview tokens: missing, forged, expired (link after 60 s, session after 30 min) or revoked → 401", async () => {
         await api.post("/admin/theme/draft", { value: defaults }, opts(owner.headers));
         const viewer = await withKeys(["theme.view"]);
-        const res = await api.post("/admin/theme/preview", {}, opts(viewer.headers));
-        expect(res.status).toBe(200);
-        const token = tokenOf(res.data.url);
-        expect((await readPreview(token)).status).toBe(200);
+        const session = await sessionFor(viewer.headers);
+        expect((await readPreview(session)).status).toBe(200);
 
         expect((await readPreview()).status).toBe(401);
-        expect((await readPreview(`${token.slice(0, -2)}AA`)).status).toBe(401);
+        expect((await exchange()).status).toBe(401);
+        expect((await readPreview(`${session.slice(0, -2)}AA`)).status).toBe(401);
         expect((await readPreview("not-a-token")).status).toBe(401);
-        const expired = signPreviewToken(viewer.user.id, Date.now() - 31 * 60_000).token;
-        expect((await readPreview(expired)).status).toBe(401);
+        expect((await exchange("not-a-token")).status).toBe(401);
 
-        // Access removed: the same token stops working at once.
+        // A link older than 60 seconds is dead; a session older than 30 minutes too.
+        const linkKey = previewKey(process.env, "link");
+        const oldLink = signPreviewToken(viewer.user.id, Date.now() - 61_000, 60_000, linkKey);
+        expect((await exchange(oldLink.token)).status).toBe(401);
+        const freshLink = signPreviewToken(viewer.user.id, Date.now(), 60_000, linkKey);
+        expect((await exchange(freshLink.token)).status).toBe(200);
+        // A token signed with the session key is no link, and a link is no session.
+        expect((await exchange(signPreviewToken(viewer.user.id).token)).status).toBe(401);
+        expect((await readPreview(freshLink.token)).status).toBe(401);
+        const oldSession = signPreviewToken(viewer.user.id, Date.now() - 31 * 60_000).token;
+        expect((await readPreview(oldSession)).status).toBe(401);
+        // The session outlives its link: still readable after the link is long dead.
+        const longAfter = signPreviewToken(viewer.user.id, Date.now() - 29 * 60_000).token;
+        expect((await readPreview(longAfter)).status).toBe(200);
+
+        // Access removed: the same session and a fresh link stop working at once.
         const rbac = getContainer().resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
         await rbac.setUserRole(viewer.user.id, "warehouse_stock");
-        expect((await readPreview(token)).status).toBe(401);
+        expect((await readPreview(session)).status).toBe(401);
+        const linkAfter = signPreviewToken(viewer.user.id, Date.now(), 60_000, linkKey).token;
+        expect((await exchange(linkAfter)).status).toBe(401);
         // A deleted account too.
         const gone = await withKeys(["theme.view"]);
-        const goneToken = tokenOf(
-          (await api.post("/admin/theme/preview", {}, opts(gone.headers))).data.url,
-        );
+        const goneSession = await sessionFor(gone.headers);
         await getContainer().resolve(Modules.USER).deleteUsers([gone.user.id]);
-        expect((await readPreview(goneToken)).status).toBe(401);
+        expect((await readPreview(goneSession)).status).toBe(401);
       });
 
       it("RBAC: preview needs theme.view or theme.edit; logo upload needs theme.edit", async () => {

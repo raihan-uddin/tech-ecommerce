@@ -1,7 +1,7 @@
 import "server-only";
 import type { LogoAsset } from "@technova/ui";
 import { tags } from "./data/tags.ts";
-import { isOwnImageUrl } from "./theme.ts";
+import { isMediaImageUrl } from "./theme.ts";
 
 // The default social share image follows the published theme (issue 357): the header colour of
 // the published palette and the uploaded dark-background logo, else the build-time ones.
@@ -16,21 +16,52 @@ export function paletteColor(css: string, name: string): string | null {
   return m ? m[1]! : null;
 }
 
-/** Image types satori (next/og) draws as they are. */
-const DRAWABLE = new Set(["image/png", "image/jpeg"]);
 const MAX_BYTES = 2 * 1024 * 1024;
+/** Largest image sharp will decode (the backend's 4096 px a side). */
+const MAX_PIXELS = 4096 * 4096;
+
+export type LogoFormat = "png" | "jpeg" | "webp";
+
+/** A logo's type from its first bytes (PNG, JPEG or WebP: what the backend accepts), else null. */
+export function sniffLogo(buf: Buffer): LogoFormat | null {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) {
+    return "png";
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
+  if (
+    buf.length >= 12 &&
+    buf.toString("latin1", 0, 4) === "RIFF" &&
+    buf.toString("latin1", 8, 12) === "WEBP"
+  ) {
+    return "webp";
+  }
+  return null;
+}
 
 /**
- * An uploaded logo as a data URL `ImageResponse` can draw, or null on any problem (not on our
- * own domains, unreachable, not an image, too large). WebP and AVIF are turned into PNG first.
+ * Decodes the image with sharp (pixel limit, any decode error fails) and writes it again as PNG,
+ * or null when sharp sees another format than the bytes claimed. Nothing the server fetched is
+ * handed to the renderer as it came.
+ */
+export async function toCheckedPng(buf: Buffer, format: LogoFormat): Promise<Buffer | null> {
+  const sharp = (await import("sharp")).default;
+  const image = sharp(buf, { limitInputPixels: MAX_PIXELS, failOn: "error" });
+  const meta = await image.metadata();
+  if (meta.format !== format) return null;
+  return image.png().toBuffer();
+}
+
+/**
+ * An uploaded logo as a PNG data URL `ImageResponse` can draw, or null on any problem: not on
+ * the media host (media.<domain>, where uploads live), unreachable, too large, not a PNG, JPEG or
+ * WebP by its bytes (the Content-Type header is not trusted), or not decodable.
  */
 export async function logoDataUrl(
   logo: LogoAsset,
   fetchFn: typeof fetch = fetch,
-  toPng: (buf: Buffer) => Promise<Buffer> = async (buf) =>
-    (await import("sharp")).default(buf).png().toBuffer(),
+  toPng: (buf: Buffer, format: LogoFormat) => Promise<Buffer | null> = toCheckedPng,
 ): Promise<string | null> {
-  if (!isOwnImageUrl(logo.src)) return null;
+  if (!isMediaImageUrl(logo.src)) return null;
   try {
     // Kept in the data cache like the settings it comes from (the OG route renders per request).
     const res = await fetchFn(logo.src, {
@@ -40,12 +71,12 @@ export async function logoDataUrl(
       next: { tags: [tags.settings], revalidate: 600 },
     });
     if (!res.ok) return null;
-    const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-    if (!type.startsWith("image/") || type === "image/svg+xml") return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > MAX_BYTES) return null;
-    const png = DRAWABLE.has(type) ? buf : await toPng(buf);
-    return `data:${DRAWABLE.has(type) ? type : "image/png"};base64,${png.toString("base64")}`;
+    const format = sniffLogo(buf);
+    if (!format) return null;
+    const png = await toPng(buf, format);
+    return png ? `data:image/png;base64,${png.toString("base64")}` : null;
   } catch {
     return null;
   }

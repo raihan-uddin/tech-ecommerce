@@ -10,8 +10,10 @@ test.skip(
 );
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
-/** The token the mock accepts (e2e/mock/store-api.ts). */
-const TOKEN = `e2e-preview.${"A".repeat(43)}`;
+/** The start-link token the mock exchanges for a session (e2e/mock/store-api.ts). */
+const LINK = `e2e-link.${"L".repeat(43)}`;
+/** The session token it gives back: only ever in the cookie. */
+const SESSION = `e2e-preview.${"A".repeat(43)}`;
 
 /** The client's palettes: the first is the one the shop is built with. */
 function palettes(): string[] {
@@ -38,14 +40,20 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
   });
   expect(bad.status()).toBe(401);
 
-  const start = await page.goto(`/api/theme-preview?token=${TOKEN}`);
+  // A session token is no link: refused too.
+  const notLink = await request.get(`/api/theme-preview?token=${SESSION}`, { maxRedirects: 0 });
+  expect(notLink.status()).toBe(401);
+
+  const start = await page.goto(`/api/theme-preview?token=${LINK}`);
   expect(start?.ok()).toBe(true);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("html")).toHaveAttribute("data-theme", other!);
   const bar = page.getByRole("status").filter({ hasText: /unpublished theme|অপ্রকাশিত/ });
   await expect(bar).toBeVisible();
   const cookies = await page.context().cookies();
+  // The cookie holds the session token, never the link's.
   expect(cookies.find((c) => c.name === "tn_theme_preview")).toMatchObject({
+    value: SESSION,
     httpOnly: true,
     sameSite: "Lax",
     path: "/",

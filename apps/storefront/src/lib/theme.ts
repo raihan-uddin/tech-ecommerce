@@ -46,6 +46,17 @@ export function isOwnImageUrl(url: unknown, domains: readonly string[] = site.do
   return domains.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
+/**
+ * Stricter, for what this server itself fetches (the OG image's logo): https on the media host
+ * only, `media.<domain>` (the R2 bucket's address, the backend's S3_FILE_URL), never the shop or
+ * another subdomain.
+ */
+export function isMediaImageUrl(url: unknown, domains: readonly string[] = site.domains): boolean {
+  if (!isOwnImageUrl(url, domains)) return false;
+  const host = new URL(url as string).hostname.toLowerCase();
+  return domains.some((d) => host === `media.${d}`);
+}
+
 function readLogos(raw: unknown, domains: readonly string[]): SiteTheme["logos"] {
   if (!raw || typeof raw !== "object") return {};
   const out: SiteTheme["logos"] = {};

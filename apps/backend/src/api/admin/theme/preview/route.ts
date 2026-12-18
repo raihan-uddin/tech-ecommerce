@@ -3,6 +3,7 @@ import { auditActor } from "../../../../lib/audit/actor";
 import { recordAudit } from "../../../../lib/audit/record";
 import { THEME_DRAFT_KEY, type ThemeDraft } from "../../../../lib/theme-history";
 import {
+  PREVIEW_LINK_TTL_MS,
   PreviewKeyMissingError,
   previewKey,
   previewStartUrl,
@@ -13,8 +14,9 @@ import type ShopSettingsModuleService from "../../../../modules/shop-settings/se
 
 /**
  * POST /admin/theme/preview (`theme.view` or `theme.edit`, issue 358) → `{url, expires_at}`: a
- * link that opens the shop with the saved draft applied, for this staff member's browser only,
- * for 30 minutes. 400 when no draft is saved; 503 when the installation has no COOKIE_SECRET or
+ * link that opens the shop with the saved draft applied, for this staff member's browser only.
+ * The link works for 60 seconds (`expires_at`); opening it starts a 30-minute preview session in
+ * that browser (lib/theme-preview.ts). 400 when no draft is saved; 503 when the installation has no COOKIE_SECRET or
  * STOREFRONT_URL. Audited as `settings.theme.preview` before the link is handed out (fail-closed).
  * The token itself is never stored or logged.
  */
@@ -32,7 +34,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   }
   let key: Buffer;
   try {
-    key = previewKey();
+    key = previewKey(process.env, "link");
   } catch (err) {
     if (!(err instanceof PreviewKeyMissingError)) throw err;
     res
@@ -44,7 +46,13 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     res.status(401).json({ type: "unauthorized", message: "Sign in first" });
     return;
   }
-  const { token, expires_at } = signPreviewToken(actor.user_id, Date.now(), undefined, key);
+  // The link's own token: 60 seconds, its own key. Opening it starts the 30-minute session.
+  const { token, expires_at } = signPreviewToken(
+    actor.user_id,
+    Date.now(),
+    PREVIEW_LINK_TTL_MS,
+    key,
+  );
   const url = previewStartUrl(process.env.STOREFRONT_URL, token);
   if (!url) {
     res

@@ -63,6 +63,10 @@ describe("preview token and cookie rules", () => {
   it("return path: this site only", () => {
     expect(safeReturnPath("/cctv-camera?x=1")).toBe("/cctv-camera?x=1");
     expect(safeReturnPath("/bn")).toBe("/bn");
+    // ASCII only (a Location header): non-ASCII is percent-encoded, a lone surrogate is home.
+    expect(safeReturnPath("/€")).toBe("/%E2%82%AC");
+    expect(safeReturnPath("/bn/ক")).toBe("/bn/%E0%A6%95");
+    expect(safeReturnPath("/a\uD800")).toBe("/");
     for (const bad of [
       "https://evil.example",
       "//evil.example",
@@ -91,9 +95,16 @@ describe("GET /api/theme-preview", () => {
     return GET(new Request(`https://shop.example.test/api/theme-preview?${query}`));
   };
 
-  it("a valid token: draft mode on, HttpOnly cookie set, redirect without the token, no-store", async () => {
-    const expires = new Date(Date.now() + 30 * 60_000).toISOString();
-    fetchMock.mockResolvedValue({ theme: { palette: "x" }, expires_at: expires });
+  /** The backend's answer to the exchange: a separate 30-minute session token. */
+  const SESSION = `c2Vzc2lvbg.${"S".repeat(43)}`;
+  const exchanged = () =>
+    fetchMock.mockResolvedValue({
+      token: SESSION,
+      expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+
+  it("a valid link: exchanged for a session token, draft mode on, cookie set, redirect, no-store", async () => {
+    exchanged();
     const res = await start(`token=${TOKEN}&to=%2Fbn%2Fcctv-camera`);
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/bn/cctv-camera");
@@ -101,23 +112,43 @@ describe("GET /api/theme-preview", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(draft.enable).toHaveBeenCalledTimes(1);
+    // The cookie holds the session token, never the link's.
     expect(jar.set).toHaveBeenCalledWith(
       expect.objectContaining({
         name: PREVIEW_COOKIE,
-        value: TOKEN,
+        value: SESSION,
         httpOnly: true,
         sameSite: "lax",
         path: "/",
+        maxAge: expect.any(Number),
       }),
     );
-    // The token goes to the backend in a header, never in the URL.
+    expect(jar.set.mock.calls[0]![0].maxAge).toBeGreaterThan(29 * 60);
+    // The link's token goes to the backend in a header, never in the URL.
     expect(fetchMock).toHaveBeenCalledWith(
-      "/store/theme/preview",
+      "/store/theme/preview/session",
       expect.objectContaining({
+        method: "POST",
         headers: { "x-theme-preview-token": TOKEN },
         cache: "no-store",
       }),
     );
+  });
+
+  it("a non-ASCII return path (Bangla, €) is percent-encoded, never a 500", async () => {
+    exchanged();
+    for (const path of ["/€", "/bn/সিসিটিভি-ক্যামেরা"]) {
+      const res = await start(`token=${TOKEN}&to=${encodeURIComponent(path)}`);
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(encodeURI(path));
+      expect(decodeURI(res.headers.get("location")!)).toBe(path);
+    }
+  });
+
+  it("an exchange answer that is not a token is refused", async () => {
+    fetchMock.mockResolvedValue({ token: "junk", expires_at: "x" });
+    expect((await start(`token=${TOKEN}`)).status).toBe(401);
+    expect(jar.set).not.toHaveBeenCalled();
   });
 
   it("a rejected, malformed or missing token: 401, nothing set", async () => {
@@ -134,12 +165,24 @@ describe("GET /api/theme-preview", () => {
   });
 
   it("a redirect target on another host is ignored", async () => {
-    fetchMock.mockResolvedValue({
-      theme: null,
-      expires_at: new Date(Date.now() + 6e4).toISOString(),
-    });
+    exchanged();
     const res = await start(`token=${TOKEN}&to=${encodeURIComponent("//evil.example")}`);
     expect(res.headers.get("location")).toBe("/");
+  });
+});
+
+describe("GET /api/theme-preview/exit with a return path", () => {
+  it("a non-ASCII path (Bangla, €) is percent-encoded, never a 500", async () => {
+    const { GET } = await import("../src/app/api/theme-preview/exit/route.ts");
+    for (const path of ["/€", "/bn/সিসিটিভি-ক্যামেরা"]) {
+      const res = await GET(
+        new Request(
+          `https://shop.example.test/api/theme-preview/exit?to=${encodeURIComponent(path)}`,
+        ),
+      );
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(encodeURI(path));
+    }
   });
 });
 

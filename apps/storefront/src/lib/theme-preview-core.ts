@@ -72,7 +72,13 @@ export function safeReturnPath(raw: unknown): string {
   if (/^\/api(?:\/|$)/.test(raw) || raw.includes("\\")) return "/";
   // No control characters (a header split or a hidden redirect).
   if ([...raw].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) return "/";
-  return raw;
+  // A Location header is ASCII only: a Bangla or "€" path is percent-encoded (it arrives decoded
+  // from the query), else the Response constructor throws. A lone surrogate cannot be: home.
+  try {
+    return encodeURI(raw);
+  } catch {
+    return "/";
+  }
 }
 
 /** Whether a request carries either preview cookie (the proxy then marks it private + noindex). */

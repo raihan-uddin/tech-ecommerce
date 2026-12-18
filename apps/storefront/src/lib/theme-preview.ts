@@ -28,6 +28,26 @@ export async function fetchPreviewDraft(token: unknown): Promise<PreviewDraft | 
   }
 }
 
+/**
+ * Exchanges the start link's token (60 seconds) for a session token (30 minutes) with
+ * `POST /store/theme/preview/session`, or null when the link is malformed, expired, forged or
+ * revoked, or the backend is unreachable. The session token goes only into the HttpOnly cookie.
+ */
+export async function exchangePreviewLink(
+  linkToken: unknown,
+): Promise<{ token: string; expires_at: string } | null> {
+  if (!isPreviewTokenShape(linkToken)) return null;
+  try {
+    const res = await medusa().client.fetch<{ token: string; expires_at: string }>(
+      "/store/theme/preview/session",
+      { method: "POST", headers: { [PREVIEW_TOKEN_HEADER]: linkToken }, cache: "no-store" },
+    );
+    return res && isPreviewTokenShape(res.token) && typeof res.expires_at === "string" ? res : null;
+  } catch {
+    return null;
+  }
+}
+
 export type PreviewState =
   | { active: false }
   /** `theme` null = the link expired or no draft is saved: the page shows the live look. */

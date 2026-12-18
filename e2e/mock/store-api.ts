@@ -42,7 +42,8 @@ const stockNow = new Map<string, { stock_state: string; low_stock_qty?: number }
 let themeNow: unknown = null;
 /** The saved theme draft the admin-only preview shows (issue 358). */
 let themeDraftNow: unknown = null;
-/** The one preview token this mock accepts (shape as the backend signs them). */
+/** The one start-link token this mock exchanges, and the session token it gives for it. */
+const MOCK_LINK_TOKEN = `e2e-link.${"L".repeat(43)}`;
 const MOCK_PREVIEW_TOKEN = `e2e-preview.${"A".repeat(43)}`;
 
 /**
@@ -231,7 +232,16 @@ createServer((req, res) => {
     }
     case "/store/settings/business":
       return json(res, 200, { business: settings });
-    // Theme preview (issue 358): one valid token; the draft is set with /__mock/theme-draft.
+    // Theme preview (issue 358): the link token is exchanged for the session token, which reads
+    // the draft (set with /__mock/theme-draft).
+    case "/store/theme/preview/session":
+      if (req.method !== "POST" || req.headers["x-theme-preview-token"] !== MOCK_LINK_TOKEN) {
+        return json(res, 401, { type: "unauthorized", message: "Preview link expired" });
+      }
+      return json(res, 200, {
+        token: MOCK_PREVIEW_TOKEN,
+        expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+      });
     case "/store/theme/preview":
       if (req.headers["x-theme-preview-token"] !== MOCK_PREVIEW_TOKEN) {
         return json(res, 401, { type: "unauthorized", message: "Preview link expired" });

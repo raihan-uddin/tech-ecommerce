@@ -16,6 +16,7 @@ Short step lists for running one client installation. Design and background: `in
 | [catalogue-reimport.md](catalogue-reimport.md) | Refreshing prices from the ERP **before** launch |
 | [search-reindex.md](search-reindex.md) | After a deploy or import, or when search shows stale products |
 | [cache-purge.md](cache-purge.md) | A new price, stock state or setting does not show on the shop |
+| [theme-preview.md](theme-preview.md) | A theme preview link does not open, was shared by mistake, or the preview bar stays |
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
