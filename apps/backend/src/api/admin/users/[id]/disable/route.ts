@@ -1,5 +1,6 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { queueAccessSync } from "../../../../../lib/staff/cf-access";
 import { setStaffDisabledWorkflow } from "../../../../../workflows/staff/staff-access";
 
 /**
@@ -17,5 +18,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const { result } = await setStaffDisabledWorkflow(req.scope).run({
     input: { user_id: userId, disabled: true, actor: auditActor(req) },
   });
+  // Cloudflare Access follows: a switched-off account is taken out, a switched-on one let in.
+  queueAccessSync(req.scope, auditActor(req));
   res.json({ user_id: userId, disabled: result.disabled });
 }

@@ -1279,9 +1279,29 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
   const body = integrationBody(item.fields, edits);
   useUnsaved(`integration.${item.slug}`, !!body);
   const save = useMutation({
-    mutationFn: () => apiPost(`/admin/integrations/${item.slug}`, body!),
-    onSuccess: () => {
+    mutationFn: () =>
+      apiPost<{ access_sync?: "not_configured" | "unchanged" | "updated" | "failed" }>(
+        `/admin/integrations/${item.slug}`,
+        body!,
+      ),
+    onSuccess: (res) => {
       toast.success(t({ en: `${item.name} saved`, bn: `${item.name} সেভ হয়েছে` }));
+      // Cloudflare Access staff sync runs on save: say whether Cloudflare took it.
+      if (res?.access_sync === "failed") {
+        toast.error(
+          t({
+            en: "Cloudflare refused the sync. Check the account ID, group ID and token permission.",
+            bn: "Cloudflare সিঙ্ক নেয়নি। অ্যাকাউন্ট আইডি, গ্রুপ আইডি ও টোকেনের অনুমতি দেখুন।",
+          }),
+        );
+      } else if (res?.access_sync === "updated" || res?.access_sync === "unchanged") {
+        toast.success(
+          t({
+            en: "Staff emails are in step with Cloudflare Access",
+            bn: "স্টাফদের ইমেইল Cloudflare Access-এর সঙ্গে মিলানো হয়েছে",
+          }),
+        );
+      }
       setEdits({});
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },

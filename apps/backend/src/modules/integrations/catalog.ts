@@ -23,7 +23,7 @@ export type FieldDef = {
 
 export type ConnectorDef = {
   name: string;
-  category: "messaging" | "payments" | "couriers" | "analytics";
+  category: "messaging" | "payments" | "couriers" | "analytics" | "security";
   fields: readonly FieldDef[];
 };
 
@@ -116,6 +116,39 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         secret: true,
         required: true,
         schema: z.string().min(8).max(500),
+      },
+    ],
+  },
+  // Cloudflare Access staff sync: staff invited in the admin are let through the Access login
+  // to admin.<domain> automatically. The token needs only "Access: Organizations, Identity
+  // Providers, and Groups — Write" (account). It is encrypted and never sent to the storefront.
+  cloudflare_access: {
+    name: "Cloudflare Access (staff sync)",
+    category: "security",
+    fields: [
+      {
+        key: "account_id",
+        label: "Cloudflare account ID",
+        label_bn: "Cloudflare অ্যাকাউন্ট আইডি",
+        required: true,
+        schema: z.string().regex(/^[a-f0-9]{32}$/, "a 32-character account ID"),
+      },
+      {
+        key: "group_id",
+        label: "Access group ID (the group the admin policy includes)",
+        label_bn: "Access গ্রুপ আইডি (যে গ্রুপ অ্যাডমিন পলিসিতে আছে)",
+        required: true,
+        schema: z
+          .string()
+          .regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/, "a group UUID"),
+      },
+      {
+        key: "api_token",
+        label: "API token (Access groups: Write)",
+        label_bn: "API টোকেন (Access গ্রুপ: Write)",
+        secret: true,
+        required: true,
+        schema: z.string().min(20).max(200),
       },
     ],
   },

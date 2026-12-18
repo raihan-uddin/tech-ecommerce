@@ -50,6 +50,12 @@ medusaIntegrationTestRunner({
           // Search metrics (issue 587): read-only Search Console key and Bing, both empty.
           expect.objectContaining({ slug: "search_console", configured: false }),
           expect.objectContaining({ slug: "bing_webmaster", configured: false }),
+          // Cloudflare Access staff sync (owner, 18 Dec): off until the token is saved.
+          expect.objectContaining({
+            slug: "cloudflare_access",
+            category: "security",
+            configured: false,
+          }),
           expect.objectContaining({ slug: "ga4", configured: false }),
           // Payment gateways ship switched off and without keys.
           expect.objectContaining({ slug: "sslcommerz", category: "payments", configured: false }),

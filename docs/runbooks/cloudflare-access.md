@@ -10,7 +10,19 @@ Source: `docs/HANDOFF.md` §2 (owner decisions), `infra/README.md` §2, `infra/c
 
 The dashboard steps below are written from the design, not from a session in the dashboard: **menu names are unverified.**
 
-## Give someone access
+## Automatic staff sync (owner, 18 Dec 2026)
+Staff invited in the admin are let through Access by the shop itself. Switching an account off, deleting it or cancelling an invite takes the email out again, and a nightly job (04:15 Dhaka) removes invites that expired. The sync only removes emails it added itself: addresses typed into Cloudflare by hand (for example the owner's own) and every other rule stay as they are, and it never empties the group.
+
+**One-time setup** (about 5 minutes, in the client's Cloudflare account; menu names unverified):
+1. Zero Trust → Access → **Access groups** → Add a group: name `Shop staff`, rule *Include → Emails* → add the owner's own email (so the group is never empty) → Save. Open the group and copy its **ID** (a UUID).
+2. Access → Applications → the application for `admin.<domain>` → its **Allow** policy → *Include → Access groups* → `Shop staff`. Keep any emails already there.
+3. My Profile → API Tokens → Create token → Custom token: permission **Account · Access: Organizations, Identity Providers, and Groups · Edit (Write)**, account resources: this account only → Create. Copy the token (shown once).
+4. Copy the **Account ID** (Zero Trust or the account home page, right side).
+5. Admin → Settings → Business → Integrations → **Cloudflare Access (staff sync)**: paste the account ID, the group ID and the token → Save. The admin runs a sync at once and says *"Staff emails are in step with Cloudflare Access"*, or that Cloudflare refused (check the three values and the token permission).
+
+After that, invite people in the admin only. The audit log shows each sync as `staff.access_sync` (counts only). If the token is ever leaked: delete it in Cloudflare and save a new one ([rotate-secrets.md](rotate-secrets.md)).
+
+## Give someone access (by hand, without the sync)
 1. The owner (or the client's owner) confirms the person, their email address and their role.
 2. Cloudflare dashboard → Zero Trust → Access → Applications → the application for `admin.<domain>` → its policy → add the email address. Content writers need it too (for `/cms`); it also shows them the Medusa login page, where they have no account.
 3. Create their admin user with the right role (Owner does this in the admin; `apps/backend/README.md` "Staff roles").
@@ -19,6 +31,8 @@ The dashboard steps below are written from the design, not from a session in the
 Use the person's own address, never a shared mailbox: the Access log is the record of who came in.
 
 ## Remove someone (same day they leave)
+With the sync set up, step 3 (switch the account off) also does step 1.
+
 1. Remove their address from the Access policy of every application.
 2. Zero Trust → the user → revoke their sessions, so an open browser stops working. **Unverified.**
 3. Switch their admin account off (the Owner, in the admin). Removing Access alone leaves a working account behind it.
