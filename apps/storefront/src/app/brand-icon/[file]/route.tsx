@@ -5,19 +5,13 @@ import { MANIFEST_ICON_SIZES, MASKABLE_ICON } from "../../../lib/web-manifest.ts
 
 // 192 and 512 px PNG icons for the web app manifest (installable-app check), generated from the
 // published theme's square mark (issue 1423), else the client's favicon.svg, like the
-// apple-touch icon; rebuilt when admin settings change and at least every 10 minutes. The mark sits in the centre 60% so it survives a
+// apple-touch icon. Drawn per request from the cached settings and mark (`settings` tag): a
+// prerendered copy is not refreshed by that tag, and the new `?v=` address would then keep the old
+// icon. The mark sits in the centre 60% so it survives a
 // maskable crop. The .png in the path keeps the locale proxy off it (its matcher skips file extensions); /api is blocked by Caddy.
 // maskable-512.png (issue 1263): brand colour full bleed so Android can crop it to any shape, and a
 // card-coloured disc filling the 80% safe zone so the mark keeps its contrast on any brand colour.
-export const dynamic = "force-static";
-export const revalidate = 600;
-
-export function generateStaticParams() {
-  return [
-    ...MANIFEST_ICON_SIZES.map((size) => ({ file: `${size}.png` })),
-    { file: MASKABLE_ICON.file },
-  ];
-}
+export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const file = (await params).file;

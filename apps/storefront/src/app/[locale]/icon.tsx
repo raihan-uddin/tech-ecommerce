@@ -6,7 +6,7 @@ import { cachedMarkImageSrc, publishedMark } from "../../lib/theme-icons.ts";
 // 10 minutes; the links carry the mark's version so browsers fetch it again.
 export const size = { width: 48, height: 48 };
 export const contentType = "image/png";
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 export default async function Icon() {
   const src = await cachedMarkImageSrc(await publishedMark());

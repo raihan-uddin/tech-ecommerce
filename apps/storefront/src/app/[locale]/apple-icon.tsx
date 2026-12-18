@@ -6,7 +6,7 @@ import { cachedMarkImageSrc, publishedMark } from "../../lib/theme-icons.ts";
 // favicon.svg. Rebuilt when admin settings change and at least every 10 minutes.
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 export default async function AppleIcon() {
   const src = await cachedMarkImageSrc(await publishedMark());
