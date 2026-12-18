@@ -348,6 +348,11 @@ export const ROUTE_TABLE: Rule[] = [
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },
+  // Search metrics (issue 587): reading the snapshot is viewing. Refresh and the keyword list
+  // publish. The Search Console key is saved on the Integrations screen (settings.edit).
+  { methods: ["GET"], path: "/admin/seo/metrics", need: key("content.view") },
+  { methods: ["POST"], path: "/admin/seo/metrics/run", need: key("content.publish") },
+  { methods: ["POST"], path: "/admin/seo/metrics/settings", need: key("content.publish") },
   // Sitemap URL counts (issue 529). Counting reads the storefront and stores the snapshot.
   { methods: ["POST"], path: "/admin/seo/sitemaps", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/sitemaps", need: key("content.view") },

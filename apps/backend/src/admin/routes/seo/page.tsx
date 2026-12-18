@@ -28,6 +28,7 @@ import {
   SeoRedirectsCard,
 } from "../../components/seo-center-overview";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { SeoMetricsSection } from "../../components/seo-metrics-section";
 import { SeoIssuesSection } from "../../components/seo-issues-section";
 import { SeoFeedStatus } from "../../components/seo-feed-status";
 import { SeoTemplatesSection } from "../../components/seo-templates-section";
@@ -42,8 +43,9 @@ import { tokenFromPaste } from "../../lib/seo";
 // and the page rules behind it. Viewing needs `content.view`; submitting needs `content.publish`
 // (the server checks both and audits the submit). Search engines (issue 526): verification
 // tokens and a manual status per account, stored as the `seo` setting (audited settings route;
-// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`). Crawlers
-// (issue 520): the `robots` setting lists the crawlers robots.txt blocks; same rights.
+// read `settings.view` or `content.view`, save `settings.edit` or `content.publish`). Search
+// metrics (issue 587) read Search Console into a snapshot. Crawlers (issue 520): the `robots`
+// setting lists the crawlers robots.txt blocks; same rights.
 
 type IndexNowStatus = {
   enabled: boolean;
@@ -769,6 +771,7 @@ const SeoCenterPage = () => {
       </div>
       <div className="divide-y">
         <SeoIssuesSection />
+        <SeoMetricsSection />
         <SeoFeedStatus />
       </div>
       {can("catalogue.view") && <IndexingSection />}
