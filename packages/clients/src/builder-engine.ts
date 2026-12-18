@@ -131,9 +131,20 @@ export const isDisk = (p: Part) => (num(p, "storage_tb") ?? 0) > 0 && num(p, "ch
 /** A disk the maker sells for recorders (`hdd_surveillance`); unknown (no value) is not claimed. */
 export const isSurveillance = (p: Part) => p.attributes.hdd_surveillance === true;
 
-/** The surveillance disks of a list when there is at least one, else the list as it is. */
+/** Below this a "disk" is a memory card (microSD), not a recorder's hard disk. */
+const CARD_TB = 0.5;
+
+/**
+ * Not for a recorder: a memory card, or a disk staff marked as not made for 24/7 recording
+ * (`hdd_surveillance: false`, a desktop disk). The shop sells recorder disks, so a disk with no
+ * value counts as one: it is only not *badged* as surveillance (isSurveillance).
+ */
+const notForRecorders = (p: Part) =>
+  p.attributes.hdd_surveillance === false || num(p, "storage_tb")! < CARD_TB;
+
+/** The recorder disks of a list when there is at least one, else the list as it is. */
 const surveillanceOnly = (disks: Part[]): Part[] => {
-  const rated = disks.filter(isSurveillance);
+  const rated = disks.filter((p) => !notForRecorders(p));
   return rated.length ? rated : disks;
 };
 
@@ -1599,13 +1610,14 @@ export function options(
     .reduce((n, l) => n + l.quantity, 0);
   const need = poeNeedW(ip, ctx.settings);
 
-  // A surveillance disk the recorder takes and the shop can sell: other disks are then not offered.
+  // A recorder disk the recorder takes and the shop can sell: cards and desktop disks are then
+  // not offered.
   const ratedDiskFits =
     step === "disk" &&
     catalogue.some(
       (p) =>
         isDisk(p) &&
-        isSurveillance(p) &&
+        !notForRecorders(p) &&
         sellable(p, 1) &&
         (!recorder || num(p, "storage_tb")! <= num(recorder, "max_hdd_tb")!),
     );
@@ -1630,11 +1642,10 @@ export function options(
         `${recorder.title}-এর জন্য বড় (সর্বোচ্চ ${num(recorder, "max_hdd_tb")} TB)`,
       );
     }
-    if (step === "disk" && !isSurveillance(p) && ratedDiskFits) {
-      return t(
-        "Not made for recorders (a surveillance disk fits)",
-        "রেকর্ডারের জন্য তৈরি নয় (সার্ভেইল্যান্স ডিস্ক চলবে)",
-      );
+    if (step === "disk" && notForRecorders(p) && ratedDiskFits) {
+      return num(p, "storage_tb")! < CARD_TB
+        ? t("A memory card: the recorder takes a hard disk", "মেমোরি কার্ড: রেকর্ডারে হার্ড ডিস্ক লাগে")
+        : t("A desktop disk: not made for 24/7 recording", "ডেস্কটপ ডিস্ক: ২৪/৭ রেকর্ডিংয়ের জন্য নয়");
     }
     if (step === "poe_switch" && ip) {
       if (num(p, "poe_ports")! < ip)
