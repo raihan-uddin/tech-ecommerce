@@ -216,6 +216,9 @@ export const SELF_AUDITED = [
   "/admin/variants/:id/cost",
   "/admin/integrations/:slug", // names-only entry from update-integration-connector (#432)
   "/admin/settings/:key",
+  "/admin/theme/draft", // settings.theme_draft.save / discard in its workflow (issue 354)
+  "/admin/theme/publish", // settings.theme.publish in publish-theme
+  "/admin/theme/rollback/:version", // settings.theme.rollback in publish-theme
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
   "/admin/reviews/:id", // review.moderate in its workflow (issue 903)

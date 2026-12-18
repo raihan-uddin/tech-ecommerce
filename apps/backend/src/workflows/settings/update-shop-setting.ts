@@ -19,7 +19,7 @@ import type ShopSettingsModuleService from "../../modules/shop-settings/service"
 type Value = Record<string, unknown>;
 type Input = { key: string; value: Value; actor: AuditActor };
 
-const saveSettingStep = createStep(
+export const saveSettingStep = createStep(
   "save-shop-setting",
   async ({ key, value, actor }: Input, { container }) => {
     const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);

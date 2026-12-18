@@ -1,26 +1,45 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Palette as PaletteIcon } from "@medusajs/icons";
-import { Badge, Button, Container, Label, Switch, Text, toast, usePrompt } from "@medusajs/ui";
+import {
+  Badge,
+  Button,
+  Container,
+  Input,
+  Label,
+  Switch,
+  Text,
+  toast,
+  usePrompt,
+} from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import figma from "@technova/tokens/figma/variables.json";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Help, NoAccess, PageHeader } from "../../../components/notices";
+import { shortDate } from "../../../lib/dates";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
   FLAG_NAMES,
   HERO_NAMES,
+  LIVE_BEFORE_VERSIONS_NOTE,
+  liveVersion,
+  MAX_NOTE_LENGTH,
+  sameTheme,
   swatches,
   themeAccess,
   type Palette,
   type Swatches,
+  type ThemeDraft,
   type ThemeOptions,
   type ThemeSettings,
+  type ThemeVersion,
 } from "../../../lib/theme";
 
-// Theme & Layout (issue 358): the shop's look, picked from curated presets only. Publishing saves
-// the choices and the shop shows them at once; every publish is in the activity log.
+// Theme & Layout (issues 358, 354): the shop's look, picked from curated presets only. Staff with
+// theme.edit save a draft (the shop does not change); theme.edit + theme.publish publish it with a
+// version note. The last 20 versions are kept and any can be published again (roll back). Every
+// draft save, discard, publish and roll back is in the activity log.
 
 const SWATCH_NAMES: { key: keyof Swatches; label: Pair }[] = [
   { key: "primary", label: { en: "Primary", bn: "প্রাইমারি" } },
@@ -125,10 +144,71 @@ function Preview({ palette }: { palette: Palette | undefined }) {
   );
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Saved versions, newest first, with the live one marked and Roll back on the others. */
+function Versions(props: {
+  versions: ThemeVersion[];
+  live: number | null;
+  canRollback: boolean;
+  busy: boolean;
+  onRollback: (v: ThemeVersion) => void;
+}) {
+  const { t, lang } = useLang();
+  if (!props.versions.length) {
+    return (
+      <Help
+        en="No versions yet. Each publish from this screen is kept here (the last 20)."
+        bn="এখনো কোনো সংস্করণ নেই। এই স্ক্রিন থেকে প্রতিটি প্রকাশ এখানে থাকবে (শেষ 20টি)।"
+      />
+    );
+  }
+  return (
+    <ul className="divide-y">
+      {props.versions.map((v) => (
+        <li key={v.version} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <Text size="small" weight="plus">
+                v{v.version}
+              </Text>
+              {props.live === v.version && (
+                <Badge size="2xsmall" color="green">
+                  {t({ en: "Live", bn: "লাইভ" })}
+                </Badge>
+              )}
+              <Text size="small" className="break-words">
+                {typeof v.rollback_of === "number"
+                  ? t({
+                      en: `Rollback to v${v.rollback_of}`,
+                      bn: `v${v.rollback_of}-এ ফেরানো`,
+                    })
+                  : v.note === LIVE_BEFORE_VERSIONS_NOTE && v.by === null
+                    ? t({ en: "Live before versions", bn: "সংস্করণ চালুর আগের লাইভ চেহারা" })
+                    : v.note || t({ en: "Saved without a note", bn: "নোট ছাড়া সংরক্ষিত" })}
+              </Text>
+            </span>
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              {shortDate(v.at, lang)}
+              {v.by_email ? ` · ${v.by_email}` : ""}
+            </Text>
+          </div>
+          {props.canRollback && props.live !== v.version && (
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={props.busy}
+              onClick={() => props.onRollback(v)}
+            >
+              {t({ en: `Roll back to v${v.version}`, bn: `v${v.version}-এ ফিরে যান` })}
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const ThemePage = () => {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const prompt = usePrompt();
   const client = useQueryClient();
   const { me, isLoading } = usePermissions();
@@ -143,31 +223,110 @@ const ThemePage = () => {
     queryFn: () => apiGet<{ value: ThemeSettings | null }>("/admin/settings/theme"),
     enabled: access.view,
   });
+  const draftQ = useQuery({
+    queryKey: ["theme", "draft"],
+    queryFn: () => apiGet<{ draft: ThemeDraft | null }>("/admin/theme/draft"),
+    enabled: access.view,
+  });
+  const versionsQ = useQuery({
+    queryKey: ["theme", "versions"],
+    queryFn: () => apiGet<{ versions: ThemeVersion[] }>("/admin/theme/versions"),
+    enabled: access.view,
+  });
   // Until the shop publishes its own, the screen shows the look the shop was built with. A theme
   // published before the hero switch has no `hero`: the shop shows hero A.
-  const current =
-    saved.data && options.data ? { ...options.data.defaults, ...saved.data.value } : null;
+  const defaults = options.data?.defaults;
+  const live = saved.data && defaults ? { ...defaults, ...saved.data.value } : null;
+  const draft = draftQ.data?.draft ?? null;
+  const draftTheme = draft && defaults ? { ...defaults, ...draft.value } : null;
+  // The form starts from the saved draft, or the live look when there is none.
+  const base = draftQ.data ? (draftTheme ?? live) : null;
   const [theme, setTheme] = useState<ThemeSettings | null>(null);
+  const [note, setNote] = useState("");
+  // A reload (window focus, another tab's save) moves the form to the new draft or live look only
+  // when it holds no unsaved edits; unsaved edits are never wiped.
+  const shownBase = useRef<ThemeSettings | null>(null);
   useEffect(() => {
-    if (current) setTheme(current);
-  }, [JSON.stringify(current)]);
+    if (!base) return;
+    if (!theme || sameTheme(theme, shownBase.current)) setTheme(base);
+    shownBase.current = base;
+  }, [JSON.stringify(base)]);
 
-  const publish = useMutation({
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ["settings", "theme"] });
+    void client.invalidateQueries({ queryKey: ["theme", "draft"] });
+    void client.invalidateQueries({ queryKey: ["theme", "versions"] });
+  };
+  const onError = (err: unknown) => toast.error(t(errorText(err)));
+
+  const saveDraft = useMutation({
     mutationFn: (value: ThemeSettings) =>
-      apiPost<{ value: ThemeSettings }>("/admin/settings/theme", { value }),
+      apiPost<{ draft: ThemeDraft }>("/admin/theme/draft", { value }),
     onSuccess: (res) => {
-      client.setQueryData(["settings", "theme"], { value: res.value });
+      client.setQueryData(["theme", "draft"], { draft: res.draft });
       toast.success(
-        t({ en: "Published. The shop shows it now.", bn: "প্রকাশ হয়েছে। দোকানে এখনই দেখা যাচ্ছে।" }),
+        t({
+          en: "Draft saved. The shop has not changed.",
+          bn: "খসড়া সংরক্ষিত। দোকানে কিছু বদলায়নি।",
+        }),
       );
     },
-    onError: (err) => toast.error(t(errorText(err))),
+    onError,
+  });
+  const discard = useMutation({
+    mutationFn: () => apiDelete<{ draft: null }>("/admin/theme/draft"),
+    onSuccess: () => {
+      client.setQueryData(["theme", "draft"], { draft: null });
+      if (live) setTheme(live);
+      toast.success(t({ en: "Draft discarded", bn: "খসড়া বাদ দেওয়া হয়েছে" }));
+    },
+    onError,
+  });
+  const publish = useMutation({
+    mutationFn: (body: { value: ThemeSettings; note: string; draft_updated_at?: string }) =>
+      apiPost<{ value: ThemeSettings; version: number; draft_cleared: boolean }>(
+        "/admin/theme/publish",
+        body,
+      ),
+    onSuccess: (res, body) => {
+      setNote("");
+      refresh();
+      if (body.draft_updated_at && !res.draft_cleared) {
+        toast.info(
+          t({
+            en: "Someone saved a newer draft meanwhile; it was kept.",
+            bn: "এর মধ্যে কেউ নতুন খসড়া সংরক্ষণ করেছেন; সেটি রাখা হয়েছে।",
+          }),
+        );
+      }
+      toast.success(
+        t({
+          en: `Published as v${res.version}. The shop shows it now.`,
+          bn: `v${res.version} হিসেবে প্রকাশ হয়েছে। দোকানে এখনই দেখা যাচ্ছে।`,
+        }),
+      );
+    },
+    onError,
+  });
+  const rollback = useMutation({
+    mutationFn: (version: number) =>
+      apiPost<{ value: ThemeSettings; version: number }>(`/admin/theme/rollback/${version}`, {}),
+    onSuccess: (res) => {
+      refresh();
+      toast.success(
+        t({
+          en: `Rolled back. Live now as v${res.version}.`,
+          bn: `আগের সংস্করণে ফেরানো হয়েছে। এখন v${res.version} লাইভ।`,
+        }),
+      );
+    },
+    onError,
   });
 
   if (isLoading) return null;
   if (!access.view) return <NoAccess />;
-  const error = options.error ?? saved.error;
-  if (!theme || !current || !options.data) {
+  const error = options.error ?? saved.error ?? draftQ.error ?? versionsQ.error;
+  if (!theme || !live || !base || !defaults || !options.data) {
     return (
       <Container className="divide-y p-0">
         <PageHeader title={{ en: "Theme & layout", bn: "থিম ও লেআউট" }} />
@@ -176,22 +335,54 @@ const ThemePage = () => {
     );
   }
 
-  const { palettes, defaults } = options.data;
-  const dirty = !same(theme, current);
-  const locked = !access.publish || publish.isPending;
+  const { palettes } = options.data;
+  const versions = versionsQ.data?.versions ?? [];
+  const busy = saveDraft.isPending || discard.isPending || publish.isPending || rollback.isPending;
+  const unsaved = !sameTheme(theme, base);
+  const draftDiffers = !!draftTheme && !sameTheme(draftTheme, live);
+  const differsFromLive = !sameTheme(theme, live);
+  const locked = !access.edit || busy;
   const set = (patch: Partial<ThemeSettings>) => setTheme({ ...theme, ...patch });
+
+  const onDiscard = async () => {
+    const ok = await prompt({
+      title: t({ en: "Discard the draft?", bn: "খসড়া বাদ দেবেন?" }),
+      description: t({
+        en: "The saved draft is deleted and the screen shows the live look again. The shop does not change.",
+        bn: "সংরক্ষিত খসড়া মুছে যাবে এবং স্ক্রিনে আবার লাইভ চেহারা দেখাবে। দোকানে কিছু বদলাবে না।",
+      }),
+      confirmText: t({ en: "Discard", bn: "বাদ দিন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) discard.mutate();
+  };
   const onPublish = async () => {
     const ok = await prompt({
       title: t({ en: "Publish to the live shop?", bn: "লাইভ দোকানে প্রকাশ করবেন?" }),
       description: t({
-        en: "Every shopper sees the new look within a minute. The change is recorded in the activity log.",
-        bn: "এক মিনিটের মধ্যে সব গ্রাহক নতুন চেহারা দেখবেন। পরিবর্তনটি অ্যাক্টিভিটি লগে থাকবে।",
+        en: "Every shopper sees the new look within a minute. It is kept as a new version you can roll back to, and recorded in the activity log.",
+        bn: "এক মিনিটের মধ্যে সব গ্রাহক নতুন চেহারা দেখবেন। এটি নতুন সংস্করণ হিসেবে থাকবে, যাতে পরে ফিরে যাওয়া যায়, এবং অ্যাক্টিভিটি লগে থাকবে।",
       }),
       confirmText: t({ en: "Publish", bn: "প্রকাশ করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
       variant: "confirmation",
     });
-    if (ok) publish.mutate(theme);
+    if (ok) {
+      publish.mutate({ value: theme, note: note.trim(), draft_updated_at: draft?.updated_at });
+    }
+  };
+  const onRollback = async (v: ThemeVersion) => {
+    const ok = await prompt({
+      title: t({ en: `Roll back to v${v.version}?`, bn: `v${v.version}-এ ফিরে যাবেন?` }),
+      description: t({
+        en: "That look is published again as a new version and every shopper sees it within a minute. A saved draft is kept.",
+        bn: "ওই চেহারা নতুন সংস্করণ হিসেবে আবার প্রকাশ হবে এবং এক মিনিটের মধ্যে সব গ্রাহক দেখবেন। সংরক্ষিত খসড়া থেকে যাবে।",
+      }),
+      confirmText: t({ en: "Roll back", bn: "ফিরে যান" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      variant: "confirmation",
+    });
+    if (ok) rollback.mutate(v.version);
   };
 
   return (
@@ -200,51 +391,108 @@ const ThemePage = () => {
         <PageHeader
           title={{ en: "Theme & layout", bn: "থিম ও লেআউট" }}
           help={{
-            en: "How the shop looks. Pick from the designs made for this shop; nothing changes until you publish.",
-            bn: "দোকান দেখতে কেমন হবে। এই দোকানের জন্য তৈরি ডিজাইন থেকে বেছে নিন; প্রকাশ না করা পর্যন্ত কিছু বদলায় না।",
+            en: "How the shop looks. Pick from the designs made for this shop and save a draft; nothing changes for shoppers until it is published.",
+            bn: "দোকান দেখতে কেমন হবে। এই দোকানের জন্য তৈরি ডিজাইন থেকে বেছে খসড়া সংরক্ষণ করুন; প্রকাশ না করা পর্যন্ত গ্রাহকদের জন্য কিছু বদলায় না।",
           }}
         />
-        {access.publish && (
-          <div className="flex flex-wrap items-center justify-end gap-2 px-6 py-3">
-            {dirty && (
-              <Badge size="2xsmall" color="orange" role="status">
-                {t({ en: "Not published", bn: "প্রকাশ হয়নি" })}
+        <div className="flex flex-col gap-3 px-6 py-3" role="status">
+          <span className="flex flex-wrap items-center gap-2">
+            {draftDiffers ? (
+              <Badge size="2xsmall" color="orange">
+                {t({ en: "Draft differs from live", bn: "খসড়া লাইভ থেকে আলাদা" })}
+              </Badge>
+            ) : (
+              draft && (
+                <Badge size="2xsmall" color="grey">
+                  {t({ en: "Draft matches live", bn: "খসড়া লাইভের মতোই" })}
+                </Badge>
+              )
+            )}
+            {unsaved && (
+              <Badge size="2xsmall" color="blue">
+                {t({ en: "Unsaved changes", bn: "সংরক্ষণ হয়নি" })}
               </Badge>
             )}
-            <Button
-              variant="secondary"
-              size="small"
-              disabled={!dirty || publish.isPending}
-              onClick={() => setTheme(current)}
-            >
-              {t({ en: "Undo changes", bn: "পরিবর্তন বাদ দিন" })}
-            </Button>
-            <Button
-              variant="secondary"
-              size="small"
-              disabled={same(theme, defaults) || publish.isPending}
-              onClick={() => setTheme(defaults)}
-            >
-              {t({ en: "Back to the original look", bn: "আগের মূল চেহারায় ফিরুন" })}
-            </Button>
-            <Button
-              size="small"
-              disabled={!dirty}
-              isLoading={publish.isPending}
-              onClick={onPublish}
-            >
-              {t({ en: "Publish", bn: "প্রকাশ করুন" })}
-            </Button>
-          </div>
-        )}
-        {!access.publish && (
-          <div className="px-6 py-3">
+            {draft && (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {t({ en: "Draft saved", bn: "খসড়া সংরক্ষিত" })} {shortDate(draft.updated_at, lang)}
+                {draft.updated_by_email ? ` · ${draft.updated_by_email}` : ""}
+              </Text>
+            )}
+          </span>
+          {access.edit && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={!unsaved || busy}
+                onClick={() => setTheme(base)}
+              >
+                {t({ en: "Undo changes", bn: "পরিবর্তন বাদ দিন" })}
+              </Button>
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={sameTheme(theme, defaults) || busy}
+                onClick={() => setTheme(defaults)}
+              >
+                {t({ en: "Back to the original look", bn: "আগের মূল চেহারায় ফিরুন" })}
+              </Button>
+              {draft && (
+                <Button variant="danger" size="small" disabled={busy} onClick={onDiscard}>
+                  {t({ en: "Discard draft", bn: "খসড়া বাদ দিন" })}
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={!unsaved || busy}
+                isLoading={saveDraft.isPending}
+                onClick={() => saveDraft.mutate(theme)}
+              >
+                {t({ en: "Save draft", bn: "খসড়া সংরক্ষণ" })}
+              </Button>
+            </div>
+          )}
+          {access.publish && (
+            <div className="flex flex-wrap items-end justify-end gap-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:max-w-sm">
+                <Label htmlFor="theme-note" size="small">
+                  {t({ en: "Version note", bn: "সংস্করণের নোট" })}
+                </Label>
+                <Input
+                  id="theme-note"
+                  size="small"
+                  value={note}
+                  maxLength={MAX_NOTE_LENGTH}
+                  placeholder={t({ en: "e.g. Eid colours", bn: "যেমন: ঈদের রং" })}
+                  disabled={busy}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </div>
+              <Button
+                size="small"
+                disabled={!differsFromLive || !note.trim() || busy}
+                isLoading={publish.isPending}
+                onClick={onPublish}
+              >
+                {t({ en: "Publish", bn: "প্রকাশ করুন" })}
+              </Button>
+            </div>
+          )}
+          {access.edit && !access.publish && (
+            <Help
+              en="You can save a draft. The Owner publishes it to the shop."
+              bn="আপনি খসড়া সংরক্ষণ করতে পারবেন। মালিক সেটি দোকানে প্রকাশ করবেন।"
+            />
+          )}
+          {!access.edit && (
             <Help
               en="You can look, but only the Owner can change and publish the theme."
               bn="আপনি দেখতে পারবেন, তবে থিম বদলানো ও প্রকাশ করা শুধু মালিকের কাজ।"
             />
-          </div>
-        )}
+          )}
+        </div>
       </Container>
 
       <Section
@@ -306,7 +554,7 @@ const ThemePage = () => {
           <div key={flag} className="flex items-start gap-x-3">
             <Switch
               id={`flag-${flag}`}
-              checked={theme.flags[flag]}
+              checked={!!theme.flags[flag]}
               disabled={locked}
               onCheckedChange={(on) => set({ flags: { ...theme.flags, [flag]: on } })}
             />
@@ -316,6 +564,22 @@ const ThemePage = () => {
             </div>
           </div>
         ))}
+      </Section>
+
+      <Section
+        title={{ en: "Versions", bn: "সংস্করণ" }}
+        help={{
+          en: "Every publish, newest first. Rolling back publishes that look again as a new version.",
+          bn: "প্রতিটি প্রকাশ, নতুনটি আগে। আগের সংস্করণে ফিরলে সেই চেহারা নতুন সংস্করণ হিসেবে আবার প্রকাশ হয়।",
+        }}
+      >
+        <Versions
+          versions={versions}
+          live={liveVersion(versions, live)}
+          canRollback={access.publish}
+          busy={busy}
+          onRollback={onRollback}
+        />
       </Section>
     </div>
   );
