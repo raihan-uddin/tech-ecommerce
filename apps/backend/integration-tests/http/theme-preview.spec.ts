@@ -296,10 +296,50 @@ medusaIntegrationTestRunner({
         expect((await upload(png(400, 96), "dark")).status).toBe(201);
       });
 
-      it("square mark in the theme: square, at least 512 px, media host only; through draft and publish", async () => {
+      it("square mark in the theme: square, at least 512 px, media host only; draft → publish → versions → rollback", async () => {
         const withMark = (mark: object) => ({ ...defaults, logos: { mark } });
         const save = (value: object) =>
           api.post("/admin/theme/draft", { value }, opts(owner.headers));
+
+        // The media host answers the save checks (HEAD) as a 40 kB PNG.
+        const realFetch = global.fetch;
+        const spy = jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+          const url = typeof input === "string" ? input : input.toString();
+          if (!url.startsWith(`${MEDIA}/`)) return realFetch(input, init);
+          return new Response(null, {
+            status: 200,
+            headers: { "content-type": "image/png", "content-length": "40000" },
+          });
+        });
+        try {
+          const mark = { url: `${MEDIA}/mark.png`, width: 600, height: 600 };
+          expect((await save(withMark(mark))).status).toBe(200);
+          const published = await api.post(
+            "/admin/theme/publish",
+            { note: "mark" },
+            opts(owner.headers),
+          );
+          expect(published.status).toBe(200);
+          expect(published.data.value.logos).toEqual({ mark });
+          // Without the mark again, then roll back to the version with it.
+          const plain = await api.post(
+            "/admin/theme/publish",
+            { value: defaults, note: "no mark" },
+            opts(owner.headers),
+          );
+          expect(plain.status).toBe(200);
+          const back = await api.post(
+            `/admin/theme/rollback/${published.data.version}`,
+            {},
+            opts(owner.headers),
+          );
+          expect(back.status).toBe(200);
+          const live = (await api.get("/admin/settings/theme", opts(owner.headers))).data.value;
+          expect(live.logos).toEqual({ mark });
+        } finally {
+          spy.mockRestore();
+        }
+
         expect(
           (await save(withMark({ url: `${MEDIA}/m.png`, width: 600, height: 400 }))).status,
         ).toBe(400);
