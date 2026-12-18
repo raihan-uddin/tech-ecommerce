@@ -1,5 +1,6 @@
 import type {
   BuildResult,
+  CameraPick,
   CctvAnswers,
   Check,
   Option,
@@ -231,7 +232,14 @@ export function parseState(raw: unknown): BuilderState {
   const p = (s.picks && typeof s.picks === "object" ? s.picks : {}) as Record<string, unknown>;
   const picks: Picks = {};
   if (Array.isArray(p.cameras)) {
-    const list = p.cameras.map(pick).filter((x): x is NonNullable<typeof x> => !!x);
+    // A camera pick may name its group (#1344).
+    const list = p.cameras
+      .map((c: unknown): CameraPick | null => {
+        const one = pick(c);
+        const mount = (c as { mount?: unknown } | null)?.mount;
+        return one && (mount === "indoor" || mount === "outdoor") ? { ...one, mount } : one;
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x);
     if (list.length) picks.cameras = list;
   }
   for (const role of ["recorder", "disk"] as const) {
