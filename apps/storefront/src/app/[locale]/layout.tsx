@@ -32,7 +32,7 @@ import {
   getStorefrontSettings,
   ownL10n,
 } from "../../lib/data/settings.ts";
-import { offersLive } from "../../lib/data/offers.ts";
+import { getSaleBar, offersLive } from "../../lib/data/offers.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
@@ -246,6 +246,31 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     },
   });
   const hotline = settings?.hotline;
+  // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
+  // page while the shop has that layout and an offer runs. Imported only then.
+  let saleBar: ReactElement | null = null;
+  if (theme.homeLayout === "c") {
+    const offer = await getSaleBar(storefront?.campaign_pages);
+    if (offer) {
+      const { SaleBar } = await import("../../components/shell/SaleBar.tsx");
+      saleBar = (
+        <SaleBar
+          offer={offer}
+          locale={locale}
+          labels={{
+            region: tHeader("saleRegion"),
+            flash: tHeader("saleFlash"),
+            endsIn: tHeader("saleEndsIn"),
+            clock: tHeader.raw("saleClock") as string,
+            endsAt: (date) => tHeader("saleEndsAt", { date }),
+            code: (code, off) => tHeader("saleCode", { code, off }),
+            offAmount: (amount) => tHeader("saleOffAmount", { amount }),
+            offPercent: (n) => tHeader("saleOffPercent", { n }),
+          }}
+        />
+      );
+    }
+  }
   const switchProps = { locales: routing.locales, current: locale, label: t("language") };
   // Shopper dark mode (issue 360) sits beside the language switch, only when the shop allows it.
   // Otherwise the slot holds the language switch alone, exactly as before.
@@ -322,6 +347,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 }}
               />
               <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
+              {saleBar}
               <Header
                 locale={locale}
                 t={tHeader}
@@ -334,6 +360,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 stores={!!settings && !!addressLine(settings, locale)}
                 offers={offers}
                 builder={theme.flags.package_builder}
+                variant={theme.header}
                 menuDialogId={MENU_ID}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
               />

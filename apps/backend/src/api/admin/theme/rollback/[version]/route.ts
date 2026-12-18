@@ -4,6 +4,7 @@ import { auditActor } from "../../../../../lib/audit/actor";
 import { revalidateStorefront } from "../../../../../lib/settings/revalidate";
 import {
   checkTheme,
+  orThemeBusy,
   readVersions,
   staffEmail,
   THEME_VERSIONS_KEY,
@@ -36,15 +37,19 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     return;
   }
   const actor = auditActor(req);
-  const result = await runThemePublish(req.scope, {
-    value: check.value,
-    note: `Rollback to v${n}`,
-    actor,
-    actorEmail: await staffEmail(req.scope, actor.user_id),
-    action: "settings.theme.rollback",
-    rollbackOf: n,
-    clearDraftIfUpdatedAt: null,
-  });
+  const result = await orThemeBusy(
+    res,
+    runThemePublish(req.scope, {
+      value: check.value,
+      note: `Rollback to v${n}`,
+      actor,
+      actorEmail: await staffEmail(req.scope, actor.user_id),
+      action: "settings.theme.rollback",
+      rollbackOf: n,
+      clearDraftIfUpdatedAt: null,
+    }),
+  );
+  if (!result) return;
   void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   res.json({ value: result.value, version: result.version });
 }

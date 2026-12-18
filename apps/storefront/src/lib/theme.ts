@@ -1,5 +1,13 @@
 import "server-only";
-import type { HeroVariant, ThemeSettings } from "@technova/clients/settings";
+import type {
+  HeadingFont,
+  HeaderVariant,
+  HeroVariant,
+  HomeLayout,
+  LoginStyle,
+  ThemeSettings,
+} from "@technova/clients/settings";
+import { displayStack, isDisplayFont } from "@technova/tokens";
 import type { LogoAsset, LogoSet } from "@technova/ui";
 import { site } from "./site.ts";
 
@@ -20,6 +28,14 @@ export interface SiteTheme {
   css: string;
   /** Home hero version (issue 138); hero A unless the shop published B or C. */
   hero: HeroVariant;
+  /** Desktop header style (issue 363): v2 unless the shop published v1. */
+  header: HeaderVariant;
+  /** Home layout preset (issue 362): A unless the shop published B or C. */
+  homeLayout: HomeLayout;
+  /** Sign-in page style (issue 363): C (in-site) unless the shop published A or B. */
+  login: LoginStyle;
+  /** Heading font (issue 361): Inter, the body font, unless the shop published a display font. */
+  headingFont: HeadingFont;
   /** Feature flags (registry: `FEATURE_FLAGS` in @technova/clients). */
   flags: Required<ThemeSettings["flags"]>;
   /** Uploaded logos (issue 357), only the usable ones; an absent slot = the built-in logo. */
@@ -71,6 +87,25 @@ function readLogos(raw: unknown, domains: readonly string[]): SiteTheme["logos"]
   return out;
 }
 
+/** `value` when it is one of `others`, else the default (anything unknown keeps today's look). */
+function oneOf<D extends string, O extends string>(value: unknown, others: readonly O[], d: D) {
+  return (others as readonly unknown[]).includes(value) ? (value as O) : d;
+}
+
+/**
+ * CSS for a heading font other than Inter (issue 361): the switch sets the display-font token
+ * (`--tn-font-display`, the tokens' stack: the face, its metric-matched fallback so the swap does
+ * not move the page, then Inter and Hind Siliguri for Bangla and ৳) and h1–h3 use it. `:root:root`
+ * outranks a palette's own `displayFont`, which the storefront does not apply by itself. The face
+ * downloads only because a heading uses it, so only the chosen font is requested. "" for Inter:
+ * the default page gets no extra CSS.
+ */
+export function headingFontCss(font: HeadingFont): string {
+  return isDisplayFont(font)
+    ? `:root:root{--tn-font-display:${displayStack(font)}}:where(h1,h2,h3){font-family:var(--tn-font-display)}`
+    : "";
+}
+
 /**
  * `saved` is `storefront.theme` from the Store API. Every value is checked again here: anything
  * this build does not know (a palette from a newer release, a missing field) keeps the default.
@@ -95,7 +130,11 @@ export function siteTheme(
   return {
     palette,
     css: palette === defaults.palette ? "" : palettes[palette]!,
-    hero: s.hero === "b" || s.hero === "c" ? s.hero : "a",
+    hero: oneOf(s.hero, ["b", "c"], "a"),
+    header: oneOf(s.header, ["v1"], "v2"),
+    homeLayout: oneOf(s.home_layout, ["b", "c"], "a"),
+    login: oneOf(s.login, ["a", "b"], "c"),
+    headingFont: oneOf(s.heading_font, ["poppins", "montserrat"], "inter"),
     flags: {
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),

@@ -1,10 +1,11 @@
 import { Children, cloneElement, type ReactElement, type ReactNode } from "react";
 import { APPEARANCE_SCRIPT } from "../../lib/appearance.ts";
-import type { SiteTheme } from "../../lib/theme.ts";
+import { headingFontCss, type SiteTheme } from "../../lib/theme.ts";
 
 /**
  * The children of <html>: `body`, plus what Theme & Layout switched on (issue 353): the CSS of a
- * non-default palette (React moves the style into <head>), and for shopper dark mode
+ * non-default palette and of a heading font other than Inter (React moves the style into
+ * <head>), and for shopper dark mode
  * the script that applies a saved light / dark choice before paint and runs the switch. With
  * neither, the result is `body` itself, so the default page is the same element tree as before,
  * down to the ids React generates. A function, not a component, for that reason.
@@ -14,12 +15,13 @@ export function withTheme(
   body: ReactElement<{ children?: ReactNode }>,
 ): ReactElement {
   const darkMode = theme.flags.shopper_dark_mode;
-  if (!theme.css && !darkMode) return body;
+  const css = theme.css + headingFontCss(theme.headingFont);
+  if (!css && !darkMode) return body;
   return (
     <>
-      {theme.css ? (
+      {css ? (
         <style href="tn-theme" precedence="high">
-          {theme.css}
+          {css}
         </style>
       ) : null}
       {darkMode

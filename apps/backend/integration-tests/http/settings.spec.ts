@@ -108,6 +108,11 @@ medusaIntegrationTestRunner({
           expect(await settings.getSetting("theme")).toEqual({
             palette: (c as unknown as { theme: { preset: string } }).theme.preset,
             hero: "a",
+            // Layout switches start at today's look (#362, #363, #361).
+            header: "v2",
+            home_layout: "a",
+            login: "c",
+            heading_font: "inter",
             flags: {
               installation: (c as unknown as { features: { installation: boolean } }).features
                 .installation,
@@ -453,7 +458,8 @@ medusaIntegrationTestRunner({
         for (const bad of [
           { ...defaults, palette: "no-such-palette" },
           { ...defaults, radius: "soft" },
-          { ...defaults, heading_font: "poppins" },
+          { ...defaults, heading_font: "comic-sans" },
+          { ...defaults, home_layout: "z" },
           { ...defaults, primary: "red" },
           { ...defaults, flags: { ...defaults.flags, wishlist: true } },
         ]) {
@@ -461,7 +467,7 @@ medusaIntegrationTestRunner({
         }
 
         expect((await postSetting("theme", next, owner.headers)).status).toBe(200);
-        expect(await storeTheme()).toEqual(next);
+        expect(await storeTheme()).toMatchObject(next);
         const [entry] = await container
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "settings.theme.update" });

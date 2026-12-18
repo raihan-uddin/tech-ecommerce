@@ -2,13 +2,14 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../lib/audit/actor";
 import {
   checkTheme,
+  orThemeBusy,
   staffEmail,
   THEME_DRAFT_KEY,
   type ThemeDraft,
 } from "../../../../lib/theme-history";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
-import { saveThemeDraftWorkflow } from "../../../../workflows/settings/theme-history";
+import { runThemeDraftSave } from "../../../../workflows/settings/theme-history";
 
 const readDraft = (req: MedusaRequest) =>
   req.scope
@@ -22,7 +23,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
 /**
  * POST /admin/theme/draft {value} (`theme.edit`): saves the draft. The live shop does not change;
- * the value is checked like a publish (curated options, this shop's palettes). Audited.
+ * the value is checked like a publish (curated options, this shop's palettes). Audited. Saving and
+ * discarding take the theme lock like a publish; `409` when another one runs for over 10 s.
  */
 export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
   const check = await checkTheme(req.body?.value);
@@ -37,16 +39,18 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     updated_by_email: await staffEmail(req.scope, actor.user_id),
     updated_at: new Date().toISOString(),
   };
-  await saveThemeDraftWorkflow(req.scope).run({ input: { draft, actor } });
+  if (!(await orThemeBusy(res, runThemeDraftSave(req.scope, { draft, actor })))) return;
   res.json({ draft });
 }
 
 /** DELETE /admin/theme/draft (`theme.edit`): discards the draft. Audited when there was one. */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   if (await readDraft(req)) {
-    await saveThemeDraftWorkflow(req.scope).run({
-      input: { draft: null, actor: auditActor(req) },
-    });
+    const done = await orThemeBusy(
+      res,
+      runThemeDraftSave(req.scope, { draft: null, actor: auditActor(req) }),
+    );
+    if (!done) return;
   }
   res.json({ draft: null });
 }
