@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { site } from "../src/lib/site.ts";
 
 // The payment step's methods (issue 1115): an uploaded gateway logo reaches the form only when it
-// is on the shop's own domains (the media host); otherwise the method keeps its built-in icon.
+// is on the media host (media.<domain>, where uploads live); otherwise the method keeps its icon.
 vi.mock("server-only", () => ({}));
 vi.mock("../src/lib/medusa.ts", () => ({ medusa: () => ({}) }));
 vi.mock("../src/lib/backend-headers.ts", () => ({ backendClientHeaders: async () => ({}) }));
@@ -34,8 +34,10 @@ describe("paymentOptions logos", () => {
     ]);
   });
 
-  it("drops a logo from anywhere else", () => {
+  it("drops a logo from anywhere else, the shop's own other hosts included", () => {
     for (const url of [
+      `https://${site.domains[0]}/x.png`,
+      `https://cdn.${site.domains[0]}/x.png`,
       "https://evil.example/x.png",
       `http://media.${site.domains[0]}/x.png`,
       "javascript:alert(1)",

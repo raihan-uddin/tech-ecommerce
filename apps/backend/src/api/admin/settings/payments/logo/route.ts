@@ -17,8 +17,8 @@ export const UploadPaymentLogoBody = z
     /** The payment method the logo is for (recorded in the audit entry). */
     code: z.enum(PAYMENT_METHOD_CODES),
     filename: z.string().min(1).max(200),
-    /** The file's bytes, base64. */
-    content: z.string().min(1),
+    /** The file's bytes, base64: a 2 MB file is about 2.7 MB as base64. */
+    content: z.string().min(1).max(2_800_000),
   })
   .strict();
 
