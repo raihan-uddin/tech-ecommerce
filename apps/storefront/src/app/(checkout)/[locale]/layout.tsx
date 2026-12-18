@@ -16,7 +16,9 @@ import {
 } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { markVersion, publishedMark } from "../../../lib/theme-icons.ts";
 import { currentTheme } from "../../../lib/theme-preview.ts";
+import { siteIcons } from "../../../lib/web-manifest.ts";
 
 // Checkout shell (#205; T-07 198:7688): each page's own CheckoutHeader (it names that page's
 // step), then a slim footer. No menus, search or footer links: the logo is the only way out.
@@ -27,11 +29,15 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl()),
-  robots: { index: false, follow: false },
-  icons: { icon: [{ url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" }] },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    metadataBase: new URL(siteUrl()),
+    robots: { index: false, follow: false },
+    // The same icons as the shop: the published square mark (issue 1423), else the built-in ones.
+    icons: siteIcons(site, markVersion(await publishedMark())),
+    manifest: "/manifest.webmanifest",
+  };
+}
 
 export default async function CheckoutLayout({ children, params }: LayoutProps<"/[locale]">) {
   const { locale } = (await params) as { locale: Locale };

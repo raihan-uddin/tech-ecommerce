@@ -149,6 +149,8 @@ function applyRules(c: Cart, methods: { provider_id: string; code: string }[], l
         name: (locale === "bn" && r.name.bn) || r.name.en,
         districts: r.districts,
         fee_percent: r.fee_percent,
+        // The logo uploaded in Admin → Payments (issue 1115), as the backend passes it on.
+        logo: r.logo ?? null,
       };
     });
 }

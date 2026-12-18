@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { addFromProductPage } from "./helpers.ts";
 
@@ -16,6 +17,7 @@ type Rule = {
   min_order?: number | null;
   max_order?: number | null;
   districts?: string[];
+  logo?: { url: string; width: number; height: number };
 };
 const NAMES: Record<string, { en: string; bn: string }> = {
   cod: { en: "Cash on Delivery", bn: "ক্যাশ অন ডেলিভারি" },
@@ -196,4 +198,42 @@ test("above COD's maximum order, home delivery (COD only) is not offered", async
   await page.goto("/checkout");
   await expect(page.getByRole("radio", { name: /Store Pickup/ })).toBeVisible();
   await expect(page.getByRole("radio", { name: /Home delivery/ })).toHaveCount(0);
+});
+
+test("a logo uploaded in Admin → Payments shows in the method's tile; others keep their icon (issue 1115)", async ({
+  page,
+  isMobile,
+}) => {
+  const file = new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url);
+  const domain = (JSON.parse(readFileSync(file, "utf8")) as { domains: string[] }).domains[0];
+  const logo = { url: `https://media.${domain}/e2e-bkash.png`, width: 1, height: 1 };
+  // A 1 px PNG stands in for the upload (the media host is not reachable in e2e).
+  const PIXEL =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  await page.route(`https://media.${domain}/**`, (r) =>
+    r.fulfill({ status: 200, contentType: "image/png", body: Buffer.from(PIXEL, "base64") }),
+  );
+  const cartId = await cartWithRules(page, isMobile, [
+    { code: "bkash", name: { en: "bKash", bn: "bKash" }, logo },
+    { code: "cod" },
+  ]);
+  await page.request.post(`${MOCK}/__mock/carts/${cartId}/gateway`, {
+    data: { state: "unpaid", gateways: ["bkash"] },
+  });
+  for (const [path, delivery, cash] of [
+    ["/checkout", /Home delivery/, /Cash on Delivery/],
+    ["/bn/checkout", /হোম ডেলিভারি/, /ক্যাশ অন ডেলিভারি/],
+  ] as const) {
+    await page.goto(path);
+    await page.getByRole("radio", { name: delivery }).check();
+    const bkash = page.locator("label", { has: page.getByRole("radio", { name: /bKash/ }) });
+    const img = bkash.locator("img");
+    await expect(img).toHaveAttribute("src", logo.url);
+    await expect(img).toHaveAttribute("alt", "");
+    await expect(img).toBeVisible();
+    expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+    const cod = page.locator("label", { has: page.getByRole("radio", { name: cash }) });
+    await expect(cod.locator("img")).toHaveCount(0);
+    await expect(cod.locator("svg")).toHaveCount(1);
+  }
 });

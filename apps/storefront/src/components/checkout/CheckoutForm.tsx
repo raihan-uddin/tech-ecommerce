@@ -127,7 +127,7 @@ const FIELD_ORDER: CheckoutField[] = [
 ];
 /** AddressFields names its inputs `address.<field>`. */
 const ADDRESS_FIELDS: CheckoutField[] = ["division", "district", "area", "line"];
-/** The tile of each method. Gateway logos need an upload in admin, which does not exist yet. */
+/** The tile of each method until a logo is uploaded in Admin → Payments (issue 1115). */
 const PAYMENT_ICON: Record<PaymentCode, ReactNode> = {
   cod: <IconPackage size={16} />,
   showroom: <IconHome size={16} />,
@@ -614,11 +614,12 @@ export function CheckoutForm(p: CheckoutFormProps) {
                       setPay(code);
                       reportPayment(code);
                     }}
-                    options={options.map(({ code, name }) => ({
+                    options={options.map(({ code, name, logo }) => ({
                       value: code,
                       title: name,
                       description: t(`${code}Text`),
                       icon: PAYMENT_ICON[code],
+                      logo,
                     }))}
                   />
                 ))}

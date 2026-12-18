@@ -157,6 +157,17 @@ export const checkoutSettingsSchema = z.strictObject({
 export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
 export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 
+/**
+ * An image staff uploaded to the media library (theme logos, payment method logos): an https URL
+ * (the backend checks the media host, type and size on save) and its pixel size, read from the
+ * file on upload.
+ */
+export const uploadedImageSchema = z.strictObject({
+  url: z.string().max(500).startsWith("https://"),
+  width: z.number().int().min(1).max(4096),
+  height: z.number().int().min(1).max(4096),
+});
+
 /** A district id from the checkout's district list (`@technova/ui` bd-geo), e.g. "dhaka". */
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
@@ -185,6 +196,12 @@ export const paymentMethodRuleSchema = z
      * rounded up to whole taka. Rules saved before the fee existed read as 0.
      */
     fee_percent: feePercent.default(0),
+    /**
+     * The method's logo on the payment step (issue 1115; Figma T-07 198:7760 "Gateway logo
+     * (uploaded in admin)"): an image on the shop's media host and its pixel size. Absent = the
+     * built-in icon.
+     */
+    logo: uploadedImageSchema.optional(),
   })
   .refine((m) => m.min_order === null || m.max_order === null || m.min_order <= m.max_order, {
     message: "the minimum order is above the maximum",
@@ -362,22 +379,24 @@ export type HeadingFont = (typeof HEADING_FONTS)[number];
  * One uploaded logo (issue 357): an https image on the shop's media host (the backend checks the
  * host, type and size on save) and its pixel size, read from the file on upload.
  */
-export const themeLogoSchema = z.strictObject({
-  url: z.string().max(500).startsWith("https://"),
-  width: z.number().int().min(1).max(4096),
-  height: z.number().int().min(1).max(4096),
-});
+export const themeLogoSchema = uploadedImageSchema;
 export type ThemeLogo = z.output<typeof themeLogoSchema>;
 
 /**
  * Logo slots (issue 357, Figma A08 144:1531): `light` for light backgrounds, `dark` for the header
- * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`). The square
- * mark (favicon and app icons) is a later step. An empty slot keeps the built-in logo.
+ * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`), `mark` (issue
+ * 1423: the square mark the favicon, apple-touch and web-manifest icons are drawn from; square,
+ * at least 512 px). An empty slot keeps the built-in logo or icons.
  */
+export const MIN_MARK_SIDE = 512;
 export const themeLogosSchema = z.strictObject({
   light: themeLogoSchema.optional(),
   dark: themeLogoSchema.optional(),
   footer: themeLogoSchema.optional(),
+  mark: themeLogoSchema
+    .refine((m) => m.width === m.height, "the square mark must be square")
+    .refine((m) => m.width >= MIN_MARK_SIDE, `the square mark must be at least ${MIN_MARK_SIDE} px`)
+    .optional(),
 });
 export type ThemeLogos = z.output<typeof themeLogosSchema>;
 

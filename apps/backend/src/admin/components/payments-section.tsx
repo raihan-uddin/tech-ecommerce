@@ -15,7 +15,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "./notices";
 import { useLang, type Text as Pair } from "../lib/i18n";
+import { fileToBase64 } from "../lib/media";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { LOGO_ACCEPT, MAX_LOGO_BYTES } from "../lib/theme";
 import {
   feeValue,
   hasFee,
@@ -48,6 +50,85 @@ const METHOD_LABEL: Record<string, Pair> = {
 };
 
 const DISTRICT_IDS = BD_DIVISIONS.flatMap((d) => d.districts.map((x) => x.id));
+
+type PaymentLogoValue = NonNullable<PaymentRule["logo"]>;
+
+/**
+ * A method's logo on the checkout (issue 1115; Figma T-07 198:7760 "Gateway logo (uploaded in
+ * admin)"): the official mark the gateway gives the shop, shown in a 30 px tile. Uploaded at once
+ * to the media library; the checkout changes when the settings are saved. Empty = the built-in
+ * icon.
+ */
+function PaymentLogo(props: {
+  code: string;
+  value: PaymentLogoValue | undefined;
+  disabled: boolean;
+  onChange: (logo: PaymentLogoValue | undefined) => void;
+}) {
+  const { t } = useLang();
+  const upload = useMutation({
+    mutationFn: async (file: File) =>
+      apiPost<PaymentLogoValue>("/admin/settings/payments/logo", {
+        code: props.code,
+        filename: file.name,
+        content: await fileToBase64(file),
+      }),
+    onSuccess: (logo) => props.onChange(logo),
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const id = `pay-${props.code}-logo`;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="border-ui-border-base bg-ui-bg-base flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+        {props.value ? (
+          <img src={props.value.url} alt="" className="size-full object-contain" />
+        ) : (
+          <Text size="xsmall" className="text-ui-fg-subtle px-1 text-center">
+            {t({ en: "Icon", bn: "আইকন" })}
+          </Text>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-y-1">
+        <Label htmlFor={id} size="small">
+          {t({ en: "Logo on the checkout", bn: "চেকআউটে লোগো" })}
+        </Label>
+        <Help
+          en="The method's official logo, square works best. PNG, WebP or JPEG up to 2 MB. Empty = the built-in icon."
+          bn="পদ্ধতির অফিশিয়াল লোগো, বর্গাকার হলে ভালো দেখায়। PNG, WebP বা JPEG, সর্বোচ্চ 2 MB। খালি = নিজস্ব আইকন।"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            id={id}
+            type="file"
+            accept={LOGO_ACCEPT}
+            disabled={props.disabled || upload.isPending}
+            className="text-ui-fg-subtle text-xs"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.size > MAX_LOGO_BYTES) {
+                toast.error(t({ en: "The logo is larger than 2 MB", bn: "লোগোটি 2 MB-এর বড়" }));
+                return;
+              }
+              upload.mutate(file);
+            }}
+          />
+          {props.value && !props.disabled && (
+            <Button
+              size="small"
+              variant="transparent"
+              type="button"
+              onClick={() => props.onChange(undefined)}
+            >
+              {t({ en: "Use the built-in icon", bn: "নিজস্ব আইকন ব্যবহার করুন" })}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Admin → Payments (#494): the order the checkout lists the payment methods in, the name it
@@ -272,13 +353,24 @@ export function PaymentsSection({
                     </div>
                   )}
                 </div>
+                <PaymentLogo
+                  code={m.code}
+                  value={m.logo}
+                  disabled={!canEdit}
+                  onChange={(logo) => {
+                    const next = { ...m };
+                    if (logo) next.logo = logo;
+                    else delete next.logo;
+                    setValue((v) => ({ methods: v.methods.map((x, k) => (k === i ? next : x)) }));
+                  }}
+                />
                 <div className="flex flex-col gap-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Text size="small">
                       {districts
                         ? t({
                             en: `Only for delivery to ${districts} of 64 districts`,
-                            bn: `শুধু ৬৪টির মধ্যে ${districts}টি জেলায় ডেলিভারিতে`,
+                            bn: `শুধু 64টির মধ্যে ${districts}টি জেলায় ডেলিভারিতে`,
                           })
                         : t({ en: "Every district", bn: "সব জেলা" })}
                     </Text>

@@ -112,7 +112,9 @@ describe("admin payment rules (#494)", () => {
       rules.every((r) => r.min_order === null && r.max_order === null && !r.districts.length),
     ).toBe(true);
     const bn = applyPaymentRules([cod], rules, cart(10_000_000, "sylhet"), "bn");
-    expect(bn).toEqual([{ ...cod, name: "ক্যাশ অন ডেলিভারি", districts: [], fee_percent: 0 }]);
+    expect(bn).toEqual([
+      { ...cod, name: "ক্যাশ অন ডেলিভারি", districts: [], fee_percent: 0, logo: null },
+    ]);
   });
 
   it("keeps a saved order and appends methods the saved list lacks", () => {
@@ -127,6 +129,17 @@ describe("admin payment rules (#494)", () => {
     ).toEqual([
       ["bkash", 1.5],
       ["cod", 0],
+    ]);
+  });
+
+  it("passes each method's uploaded logo to the page, null without one (issue 1115)", () => {
+    const logo = { url: "https://media.shop.test/bkash.png", width: 120, height: 120 };
+    const rules = [rule("bkash", { logo }), rule("cod")];
+    expect(
+      applyPaymentRules([cod, bkash], rules, cart(1000), "en").map((m) => [m.code, m.logo]),
+    ).toEqual([
+      ["bkash", logo],
+      ["cod", null],
     ]);
   });
 
