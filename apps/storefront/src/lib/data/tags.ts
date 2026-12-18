@@ -14,4 +14,6 @@ export const tags = {
   redirects: "redirects",
   /** Ready-made package prices of the package builder hub (also dropped with `listing`). */
   builder: "builder",
+  /** Published guides, authors and their images (issue 519). */
+  cmsPosts: "cms:posts",
 } as const;

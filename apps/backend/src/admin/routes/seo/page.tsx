@@ -21,6 +21,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { SeoMetricsSection } from "../../components/seo-metrics-section";
+import { SeoIssuesSection } from "../../components/seo-issues-section";
+import { SeoFeedStatus } from "../../components/seo-feed-status";
 import { SeoTemplatesSection } from "../../components/seo-templates-section";
 import { shortDate } from "../../lib/dates";
 import { useLang, type Text as Pair } from "../../lib/i18n";
@@ -743,10 +745,12 @@ const SeoCenterPage = () => {
           bn: "সার্চ ইঞ্জিনে শপ কীভাবে দেখায়।",
         }}
       />
+      <SeoIssuesSection />
       <IndexNowSection />
       <SearchEnginesSection />
       {/* When the A09 screen lands, fill SeoKpiRow from this snapshot instead of a second section. */}
       <SeoMetricsSection />
+      <SeoFeedStatus />
       <CrawlersSection />
       <SeoTemplatesSection />
       {can("catalogue.view") && <IndexingSection />}

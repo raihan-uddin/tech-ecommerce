@@ -355,6 +355,11 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/seo/metrics/settings", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/oauth/:provider/start", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/oauth/:provider/callback", need: key("content.publish") },
+  // SEO issues report (issue 529). Running it saves the report and its clock, so it publishes.
+  { methods: ["POST"], path: "/admin/seo/issues/run", need: key("content.publish") },
+  { methods: ["GET"], path: "/admin/seo/issues", need: key("content.view") },
+  // Product feeds (issues 504, 510): counts the storefront already publishes. Read only.
+  { methods: ["GET"], path: "/admin/seo/feeds", need: key("content.view") },
   // Lists the whole catalogue (products and their state): catalogue and content rights.
   {
     methods: ["GET"],

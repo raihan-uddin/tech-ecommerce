@@ -62,6 +62,7 @@ const KNOWN_BN: Record<string, string> = {
   "The keyword list can have at most 50 keywords.":
     "কীওয়ার্ডের তালিকায় সর্বোচ্চ ৫০টি কীওয়ার্ড থাকতে পারে।",
   "Unknown search account.": "অজানা সার্চ অ্যাকাউন্ট।",
+  "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
 };
 
 /**

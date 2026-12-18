@@ -235,6 +235,7 @@ export const SELF_AUDITED = [
   "/admin/seo/indexnow", // seo.indexnow.submit_all in the route (issue 523)
   "/admin/seo/metrics/run", // seo.metrics.refresh in the route (issue 587)
   "/admin/seo/metrics/settings", // seo.metrics.settings in the route (issue 587)
+  "/admin/seo/issues/run", // seo.issues.run in the route (issue 529)
   "/admin/products/:id/attributes",
   "/admin/categories/:id/attributes", // category.attributes.update in its workflow (#969, #1082)
   "/admin/attributes/:id", // attribute.update in its workflow (#1125)
