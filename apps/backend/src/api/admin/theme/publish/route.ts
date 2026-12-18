@@ -4,6 +4,7 @@ import { auditActor } from "../../../../lib/audit/actor";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import {
   checkTheme,
+  orThemeBusy,
   readNote,
   staffEmail,
   THEME_DRAFT_KEY,
@@ -18,7 +19,8 @@ import { runThemePublish } from "../../../../workflows/settings/theme-history";
  * `value`, or the saved draft when no value is sent, the live theme. The whole value is replaced,
  * a version is added with the note, the draft is cleared (only if it is still the one
  * published: `draft_updated_at`, else it is kept), the storefront is revalidated and the
- * change is audited (`settings.theme.publish`).
+ * change is audited (`settings.theme.publish`). `draft_kept` says whether a draft is still saved
+ * afterwards. `409` when another publish holds the theme lock for over 10 s (issue 1420).
  */
 export async function POST(
   req: MedusaRequest<{ value?: unknown; note?: unknown; draft_updated_at?: unknown }>,
@@ -49,15 +51,24 @@ export async function POST(
     return;
   }
   const actor = auditActor(req);
-  const result = await runThemePublish(req.scope, {
-    value: check.value,
-    note: note.note,
-    actor,
-    actorEmail: await staffEmail(req.scope, actor.user_id),
-    action: "settings.theme.publish",
-    rollbackOf: null,
-    clearDraftIfUpdatedAt: draftAt,
-  });
+  const result = await orThemeBusy(
+    res,
+    runThemePublish(req.scope, {
+      value: check.value,
+      note: note.note,
+      actor,
+      actorEmail: await staffEmail(req.scope, actor.user_id),
+      action: "settings.theme.publish",
+      rollbackOf: null,
+      clearDraftIfUpdatedAt: draftAt,
+    }),
+  );
+  if (!result) return;
   void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
-  res.json({ value: result.value, version: result.version, draft_cleared: result.draftCleared });
+  res.json({
+    value: result.value,
+    version: result.version,
+    draft_cleared: result.draftCleared,
+    draft_kept: result.draftKept,
+  });
 }

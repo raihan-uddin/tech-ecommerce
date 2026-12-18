@@ -14,6 +14,7 @@ import {
   readVersions,
   THEME_DRAFT_KEY,
   THEME_VERSIONS_KEY,
+  ThemeLockBusyError,
   type ThemeDraft,
   type ThemeValue,
 } from "../../lib/theme-history";
@@ -90,7 +91,8 @@ export const LIVE_BEFORE_VERSIONS_NOTE = "Live before versions";
 /**
  * Adds the new version. On the first publish with versions, the look that was live until then is
  * added first (note "Live before versions"), so the first publish can be rolled back too. The
- * undo removes only the entries this step added; anything another publish added stays.
+ * undo puts back the list as it was before, including an oldest entry dropped to keep 20 (issue
+ * 1420). That is safe because the step runs under the theme lock: no other publish wrote since.
  */
 const addThemeVersionStep = createStep(
   "add-theme-version",
@@ -98,7 +100,6 @@ const addThemeVersionStep = createStep(
     const { row } = await readRow(container, THEME_VERSIONS_KEY);
     let list = readVersions(row?.value);
     const at = new Date().toISOString();
-    const added: number[] = [];
     if (!list.items.length && input.previousLive) {
       const first = addVersion(list, {
         value: input.previousLive,
@@ -109,7 +110,6 @@ const addThemeVersionStep = createStep(
         rollback_of: null,
       });
       list = first.list;
-      added.push(first.version);
     }
     const next = addVersion(list, {
       value: input.value,
@@ -119,35 +119,35 @@ const addThemeVersionStep = createStep(
       at,
       rollback_of: input.rollbackOf,
     });
-    added.push(next.version);
-    await putRow(container, THEME_VERSIONS_KEY, next.list, input.actor.user_id);
-    return new StepResponse({ version: next.version }, added);
+    const previous = await putRow(container, THEME_VERSIONS_KEY, next.list, input.actor.user_id);
+    return new StepResponse({ version: next.version }, { previous });
   },
-  async (added, { container }) => {
-    if (!added?.length) return;
-    const { row } = await readRow(container, THEME_VERSIONS_KEY);
-    if (!row) return;
-    const list = readVersions(row.value);
-    const items = list.items.filter((v) => !added.includes(v.version));
-    await putRow(container, THEME_VERSIONS_KEY, { ...list, items }, row.updated_by ?? null);
+  async (undo, { container }) => {
+    if (!undo) return;
+    await putRow(
+      container,
+      THEME_VERSIONS_KEY,
+      undo.previous?.value ?? null,
+      undo.previous?.updated_by ?? null,
+    );
   },
 );
 
 /**
  * Clears the draft after a publish, but only the draft that was published: when `ifUpdatedAt`
  * no longer matches (someone saved a newer draft meanwhile) or is null, the draft is kept.
+ * `kept` says whether a draft is still saved afterwards (none when it was discarded meanwhile).
  */
 const clearDraftStep = createStep(
   "clear-theme-draft",
   async (input: { ifUpdatedAt: string | null; actor: AuditActor }, { container }) => {
-    if (!input.ifUpdatedAt) return new StepResponse({ cleared: false }, null);
     const { row } = await readRow(container, THEME_DRAFT_KEY);
     const draft = row?.value as ThemeDraft | undefined;
-    if (!draft || draft.updated_at !== input.ifUpdatedAt) {
-      return new StepResponse({ cleared: false }, null);
+    if (!input.ifUpdatedAt || !draft || draft.updated_at !== input.ifUpdatedAt) {
+      return new StepResponse({ cleared: false, kept: !!draft }, null);
     }
     const previous = await putRow(container, THEME_DRAFT_KEY, null, input.actor.user_id);
-    return new StepResponse({ cleared: true }, previous);
+    return new StepResponse({ cleared: true, kept: false }, previous);
   },
   async (previous, { container }) => {
     if (previous) await putRow(container, THEME_DRAFT_KEY, previous.value, previous.updated_by);
@@ -211,28 +211,61 @@ export const publishThemeWorkflow = createWorkflow("publish-theme", (input: Publ
       previous: saved.previous,
       version: added.version,
       draftCleared: draft.cleared,
+      draftKept: draft.kept,
     })),
   );
 });
 
-/** Any number that is the same for every process: the advisory lock id of theme publishes. */
-const THEME_PUBLISH_LOCK = 354_855;
+/** Any number that is the same for every process: the advisory lock id of theme writes. */
+export const THEME_LOCK = 354_855;
+/** How long a publish or draft save waits for another one before it answers 409 (issue 1420). */
+export const THEME_LOCK_WAIT_MS = 10_000;
 
 type Knex = {
   transaction<T>(
-    fn: (trx: { raw(sql: string, b?: unknown[]): Promise<unknown> }) => Promise<T>,
+    fn: (trx: {
+      raw(sql: string, b?: unknown[]): Promise<{ rows: { locked: boolean }[] }>;
+    }) => Promise<T>,
   ): Promise<T>;
 };
 
 /**
- * Runs the publish workflow while holding a Postgres advisory lock (transaction-scoped, on its
- * own connection), so publishes, rollbacks and direct saves from any server process run one at a
- * time and every one sees the version list the previous one wrote.
+ * Runs `fn` while holding a Postgres advisory lock (transaction-scoped, on its own connection),
+ * so theme publishes, rollbacks, direct saves and draft saves from any server process run one at
+ * a time. A caller that finds the lock taken gives its connection back and tries again with a
+ * growing pause (issue 1420): waiting never holds a pool connection, so many callers at once
+ * cannot starve the holder. After `waitMs` it throws `ThemeLockBusyError` (409), nothing changed;
+ * routes answer it with `orThemeBusy`.
+ */
+export async function withThemeLock<T>(
+  container: MedusaContainer,
+  fn: () => Promise<T>,
+  waitMs = THEME_LOCK_WAIT_MS,
+): Promise<T> {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
+  const deadline = Date.now() + waitMs;
+  for (let pause = 25; ; pause = Math.min(pause * 2, 400)) {
+    const outcome = await pg.transaction(async (trx) => {
+      const { rows } = await trx.raw("select pg_try_advisory_xact_lock(?) as locked", [THEME_LOCK]);
+      return rows[0]?.locked
+        ? { done: true as const, value: await fn() }
+        : { done: false as const };
+    });
+    if (outcome.done) return outcome.value;
+    if (Date.now() + pause > deadline) {
+      throw new ThemeLockBusyError();
+    }
+    // Jitter, so callers that collided do not retry in step.
+    await new Promise((r) => setTimeout(r, pause * (0.5 + Math.random())));
+  }
+}
+
+/**
+ * Runs the publish workflow under the theme lock, so every publish sees the version list the
+ * previous one wrote and a draft save never lands between the draft check and its clear.
  */
 export async function runThemePublish(container: MedusaContainer, input: PublishThemeInput) {
-  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
-  return pg.transaction(async (trx) => {
-    await trx.raw("select pg_advisory_xact_lock(?)", [THEME_PUBLISH_LOCK]);
+  return withThemeLock(container, async () => {
     const { result } = await publishThemeWorkflow(container).run({ input });
     return result;
   });
@@ -261,3 +294,11 @@ export const saveThemeDraftWorkflow = createWorkflow("save-theme-draft", (input:
   );
   return new WorkflowResponse(input.draft);
 });
+
+/** Saves or discards the draft under the theme lock (issue 1420), so it cannot race a publish. */
+export async function runThemeDraftSave(container: MedusaContainer, input: DraftInput) {
+  return withThemeLock(container, async () => {
+    await saveThemeDraftWorkflow(container).run({ input });
+    return true;
+  });
+}

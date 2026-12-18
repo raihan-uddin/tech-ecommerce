@@ -1,3 +1,5 @@
+import type { MedusaResponse } from "@medusajs/framework/http";
+import { MedusaError } from "@medusajs/framework/utils";
 import { loadPalettes } from "./client";
 import { validateSetting } from "./settings/schemas";
 import { logoProblem } from "./theme-logos";
@@ -107,5 +109,29 @@ export async function staffEmail(
     return (await users.retrieveUser(userId)).email ?? null;
   } catch {
     return null;
+  }
+}
+
+/** Answer of a theme write that waited too long for the theme lock (issue 1420). */
+export const THEME_LOCK_BUSY = "Another publish is running, try again";
+
+/** Thrown by `withThemeLock` after its wait; nothing was changed. */
+export class ThemeLockBusyError extends MedusaError {
+  constructor() {
+    super(MedusaError.Types.CONFLICT, THEME_LOCK_BUSY);
+  }
+}
+
+/**
+ * Runs a theme write for a route: `undefined` after answering `409` with `THEME_LOCK_BUSY` when
+ * the lock stayed taken (Medusa's error handler would replace the message), else its result.
+ */
+export async function orThemeBusy<T>(res: MedusaResponse, work: Promise<T>) {
+  try {
+    return await work;
+  } catch (e) {
+    if (!(e instanceof ThemeLockBusyError)) throw e;
+    res.status(409).json({ type: "conflict", message: THEME_LOCK_BUSY });
+    return undefined;
   }
 }
