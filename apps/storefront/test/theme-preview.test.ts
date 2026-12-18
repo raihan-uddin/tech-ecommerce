@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { site } from "../src/lib/site.ts";
 import {
   BYPASS_COOKIE,
   hasPreviewCookie,
@@ -232,7 +233,11 @@ describe("proxy", () => {
   const run = async (cookie?: string, path = "/api/health") => {
     const { default: proxy } = await import("../src/proxy.ts");
     return proxy(
-      new NextRequest(`https://tmebd.com${path}`, cookie ? { headers: { cookie } } : undefined),
+      // The client's own production host (from its client.json), whichever client is built.
+      new NextRequest(
+        `https://${site.domains[0]}${path}`,
+        cookie ? { headers: { cookie } } : undefined,
+      ),
     );
   };
 
