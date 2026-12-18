@@ -85,13 +85,23 @@ test("another palette: there on first paint, and it is the only one the page dow
     expect([href, /\[data-theme=|--tn-brand-primary:/.test(css)]).toEqual([href, false]);
   }
 
-  // Colours follow the palette: the header bar is not the default palette's.
-  await page.goto("/");
-  const bar = () =>
-    page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--tn-brand-primary-dark"),
+  // Colours follow the palette: a token the two palettes set differently (tokens build output;
+  // they may share some, such as the header bar colour) has the chosen palette's value.
+  const built = JSON.parse(
+    readFileSync(new URL("../../packages/tokens/dist/tokens.json", import.meta.url), "utf8"),
+  ) as { themes: { id: string; colors: { light: Record<string, string> } }[] };
+  const light = (id: string) => built.themes.find((t) => t.id === id)!.colors.light;
+  const token = Object.keys(light(other!)).find(
+    (k) => light(other!)[k] !== light(palettes()[0]!)[k],
+  )!;
+  const value = () =>
+    page.evaluate(
+      (name) =>
+        getComputedStyle(document.documentElement).getPropertyValue(name).trim().toLowerCase(),
+      `--tn-${token}`,
     );
-  const chosen = await bar();
+  await page.goto("/");
+  expect(await value()).toBe(light(other!)[token]!.toLowerCase());
 
   for (const path of [
     "/",
@@ -109,7 +119,7 @@ test("another palette: there on first paint, and it is the only one the page dow
 
   await publish(request, preset());
   await page.goto("/");
-  expect(await bar()).not.toBe(chosen);
+  expect(await value()).toBe(light(palettes()[0]!)[token]!.toLowerCase());
 });
 
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
