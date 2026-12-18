@@ -25,3 +25,12 @@ load_env() {
     export "$key=$value"
   done < "$file"
 }
+
+# db_app_role: the Medusa login role, the user part of DATABASE_URL (postgres://medusa:…@…), e.g.
+# "medusa". Refuses anything that is not a plain Postgres identifier.
+db_app_role() {
+  local role
+  role=$(printf '%s' "${DATABASE_URL:-}" | sed -nE 's#^postgres(ql)?://([^:@/]+)[:@].*#\2#p')
+  [[ $role =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || { echo "✖ cannot read the app role from DATABASE_URL" >&2; return 1; }
+  echo "$role"
+}

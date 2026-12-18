@@ -1,0 +1,34 @@
+-- Undo audit-owner.sql (issue 669): the app role owns the audit log again, as before the change,
+-- and the drop guard is removed. The append-only triggers and the hash chain stay. Used by
+-- restore.sh before a restore (pg_restore --clean must drop and recreate the table as the app
+-- role), for a migration that changes audit_entry, and as the rollback. The next deploy (or
+-- audit-owner.sql by hand) protects the audit log again.
+--
+-- Run as a superuser on the Medusa database, with PGOPTIONS='-c technova.audit_app_role=medusa'.
+-- Idempotent. Runbook: docs/runbooks/audit-db-role.md.
+
+DROP EVENT TRIGGER IF EXISTS technova_audit_no_drop;
+DROP SCHEMA IF EXISTS technova_guard CASCADE;
+
+DO $$
+DECLARE
+  app text := current_setting('technova.audit_app_role', true);
+  fn regprocedure;
+BEGIN
+  IF app IS NULL OR app !~ '^[a-z_][a-z0-9_]{0,62}$' THEN
+    RAISE EXCEPTION 'set technova.audit_app_role to the app''s database role (e.g. medusa)';
+  END IF;
+  IF to_regclass('public.audit_entry') IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('ALTER TABLE public.audit_entry OWNER TO %I', app);
+  FOR fn IN
+    SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public' AND p.proname LIKE 'audit\_entry\_%'
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, app);
+  END LOOP;
+  -- The owner's own rights (revoked by audit-owner.sql) come back with the ownership; grant them
+  -- explicitly too, as a table created by the app always had them.
+  EXECUTE format('GRANT ALL ON TABLE public.audit_entry TO %I', app);
+END $$;

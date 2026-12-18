@@ -16,6 +16,8 @@ node_modules/
 # Database dumps
 *.sql
 *.dump
+# …but not the SQL scripts the deploy runs (audit log owner role, #669)
+!infra/postgres/*.sql
 
 # Large raw image downloads (re-creatable; the served set lives in storefront/public/p)
 data/tmebd/images/

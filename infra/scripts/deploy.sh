@@ -6,7 +6,7 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: pre-deploy backup -> pull -> migrate -> up --wait -> smoke test; on failure the
+# Steps: pre-deploy backup -> pull -> migrate -> audit log owner role -> up --wait -> smoke test; on failure the
 # previous release is started again (database rollback = restore the pre-deploy dump, README).
 # Production needs the owner's approval before this runs.
 set -euo pipefail
@@ -177,6 +177,17 @@ check_access_env() {
     || die "CF_ACCESS_AUD in $ENV_FILE must be the Access application AUD tag(s), comma separated, no spaces (infra/README.md §5a)"
 }
 
+# The audit log owned by its own DB role, the app role limited to INSERT and SELECT (#669):
+# infra/postgres/audit-owner.sql as the Postgres superuser, after every migration run.
+# Idempotent; a no-op before the audit table exists.
+audit_owner_setup() { # <version>
+  local app
+  app=$(db_app_role) || return 1
+  compose "$1" exec -T -e PGOPTIONS="-c technova.audit_app_role=$app" postgres \
+    psql -U postgres -d medusa -v ON_ERROR_STOP=1 --single-transaction -q -f - \
+    < "$(release_dir "$1")/infra/postgres/audit-owner.sql"
+}
+
 fetch_release "$VERSION"
 check_access_env
 compose "$VERSION" config --quiet
@@ -193,6 +204,10 @@ fi
 log "medusa migrations"
 compose "$VERSION" run --rm --no-deps medusa-server medusa db:migrate
 # Payload migrations join here once the storefront image exists (apps/storefront, #15).
+
+log "audit log owner role (#669)"
+audit_owner_setup "$VERSION" \
+  || log "  ⚠⚠⚠ audit log owner setup FAILED: the app still works, but its DB role can change the audit log. Fix and run it again (docs/runbooks/audit-db-role.md)."
 
 if [ "$FIRST_INSTALL" = true ] && [ -z "${MEILI_SEARCH_KEY:-}" ]; then
   log "creating Meilisearch keys (printed below, not logged)"

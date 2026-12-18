@@ -1,0 +1,285 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { recordAudits } from "../../src/lib/audit/record";
+import { Migration20261219090000 } from "../../src/modules/audit-log/migrations/Migration20261219090000";
+
+jest.setTimeout(180 * 1000);
+
+// Issue 669: the audit log owned by `audit_owner`, the app role limited to INSERT and SELECT
+// (infra/postgres/audit-owner.sql, run by deploy.sh as the superuser), and the hash chain
+// (migration Migration20261219090000). The throwaway test database stands in for production: a
+// fresh role plays the app, and owns the database as `medusa` does in production (so it is the
+// owner of schema public too, the case the drop guard is for).
+const SQL_DIR = join(__dirname, "../../../../infra/postgres");
+const setupSql = readFileSync(join(SQL_DIR, "audit-owner.sql"), "utf8");
+const releaseSql = readFileSync(join(SQL_DIR, "audit-owner-release.sql"), "utf8");
+
+type Trx = {
+  raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+type Pg = Trx & { transaction: <T>(fn: (trx: Trx) => Promise<T>) => Promise<T> };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ getContainer }) => {
+    describe("audit log DB role and hash chain (issue 669)", () => {
+      const app = `audit_app_${Date.now().toString(36)}`;
+      let pg: Pg;
+      let database: string;
+      let superuser: string;
+
+      /** Runs `sql` as the superuser with the app role's name set, in one transaction. */
+      const asSuperuser = (sql: string) =>
+        pg.transaction(async (trx) => {
+          await trx.raw(`select set_config('technova.audit_app_role', ?, true)`, [app]);
+          await trx.raw(sql);
+        });
+      /** Runs `sql` as the app role (in one transaction that is then rolled back on error). */
+      const asApp = (sql: string, bindings?: unknown[]) =>
+        pg.transaction(async (trx) => {
+          await trx.raw(`set local role "${app}"`);
+          return (await trx.raw(sql, bindings)).rows;
+        });
+      const insertAsApp = (action: string) =>
+        asApp(
+          `insert into "audit_entry" ("id", "action", "entity_type", "after") values (?, ?, 'test', ?::jsonb) returning *`,
+          [
+            `audit_${action}_${Math.random().toString(36).slice(2)}`,
+            action,
+            JSON.stringify({ n: 1 }),
+          ],
+        );
+      const verify = async () =>
+        (await pg.raw(`select * from "audit_entry_verify_chain"()`)).rows as {
+          seq: string;
+          entry_id: string;
+          problem: string;
+        }[];
+
+      beforeAll(async () => {
+        pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+        superuser = (await pg.raw(`select current_user as su`)).rows[0]!.su as string;
+        await pg.raw(`create role "${app}" nologin`);
+      });
+
+      // The runner gives every test a fresh copy of the database: make the app role its owner
+      // (and so the owner of schema public), as `medusa` is in production.
+      beforeEach(async () => {
+        database = (await pg.raw(`select current_database() as db`)).rows[0]!.db as string;
+        await pg.raw(`alter database "${database}" owner to "${app}"`);
+        await pg.raw(`grant usage on schema public to "${app}"`);
+      });
+
+      afterAll(async () => {
+        await pg.raw(`alter database "${database}" owner to "${superuser}"`);
+        await asSuperuser(releaseSql);
+        await pg.raw(`drop owned by "${app}"`);
+        await pg.raw(`drop role "${app}"`);
+      });
+
+      it("setup runs twice without change (idempotent) and refuses a missing or superuser app role", async () => {
+        await asSuperuser(setupSql);
+        await asSuperuser(setupSql);
+        const owner = await pg.raw(
+          `select pg_get_userbyid(relowner) as owner from pg_class where oid = 'public.audit_entry'::regclass`,
+        );
+        expect(owner.rows[0]!.owner).toBe("audit_owner");
+        const fns = await pg.raw(
+          `select p.proname, pg_get_userbyid(p.proowner) as owner from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'audit\\_entry\\_%' order by 1`,
+        );
+        expect(fns.rows.map((r) => [r.proname, r.owner])).toEqual([
+          ["audit_entry_append_only", "audit_owner"],
+          ["audit_entry_chain", "audit_owner"],
+          ["audit_entry_no_truncate", "audit_owner"],
+          ["audit_entry_row_hash", "audit_owner"],
+          ["audit_entry_verify_chain", "audit_owner"],
+        ]);
+        const grants = await pg.raw(
+          `select privilege_type from information_schema.role_table_grants where table_name = 'audit_entry' and grantee = ? order by 1`,
+          [app],
+        );
+        expect(grants.rows.map((r) => r.privilege_type)).toEqual(["INSERT", "SELECT"]);
+        expect(
+          (
+            await pg.raw(
+              `select evtenabled from pg_event_trigger where evtname = 'technova_audit_no_drop'`,
+            )
+          ).rows[0]?.evtenabled,
+        ).toBe("O");
+
+        await expect(
+          pg.transaction(async (trx) => {
+            await trx.raw(`select set_config('technova.audit_app_role', 'no_such_role_669', true)`);
+            await trx.raw(setupSql);
+          }),
+        ).rejects.toThrow(/does not exist/);
+        await expect(
+          pg.transaction(async (trx) => {
+            await trx.raw(`select set_config('technova.audit_app_role', ?, true)`, [superuser]);
+            await trx.raw(setupSql);
+          }),
+        ).rejects.toThrow(/superuser/);
+      });
+
+      it("the app role can still insert and read entries; the chain is filled by the database", async () => {
+        await asSuperuser(setupSql);
+        const [row] = await insertAsApp("test.insert");
+        expect(row).toMatchObject({ action: "test.insert", entity_type: "test" });
+        expect(row!.hash).toMatch(/^[0-9a-f]{64}$/);
+        const read = await asApp(`select "id", "hash" from "audit_entry" where "id" = ?`, [
+          row!.id,
+        ]);
+        expect(read).toEqual([{ id: row!.id, hash: row!.hash }]);
+        // The Medusa service (the app's own write path) works the same.
+        await recordAudits(getContainer(), { user_id: null, role: null }, [
+          { action: "test.service", entity_type: "test" },
+        ]);
+        expect(
+          (
+            await asApp(
+              `select count(*)::int as n from "audit_entry" where "action" = 'test.service'`,
+            )
+          )[0],
+        ).toEqual({ n: 1 });
+      });
+
+      it("the app role cannot update, delete, truncate, disable or replace the guards, or drop the log", async () => {
+        await asSuperuser(setupSql);
+        const [row] = await insertAsApp("test.keep");
+        const id = row!.id as string;
+        const refused: [string, RegExp][] = [
+          [`update "audit_entry" set "action" = 'x' where "id" = '${id}'`, /permission denied/],
+          [`delete from "audit_entry" where "id" = '${id}'`, /permission denied/],
+          [`truncate "audit_entry"`, /permission denied/],
+          [`alter table "audit_entry" disable trigger all`, /must be owner/],
+          [`alter table "audit_entry" disable trigger "audit_entry_append_only"`, /must be owner/],
+          [`alter table "audit_entry" owner to current_user`, /must be owner/],
+          [`set session_replication_role = replica`, /permission denied/],
+          [
+            `create or replace function "audit_entry_append_only"() returns trigger language plpgsql as $$ begin return old; end $$`,
+            /must be owner/,
+          ],
+          // A grant without the grant option only warns; the update after it is still refused.
+          [
+            `grant update, delete on "audit_entry" to current_user; update "audit_entry" set "action" = 'x' where "id" = '${id}'`,
+            /permission denied/,
+          ],
+          // As the owner of schema public the role could drop these; the event trigger refuses.
+          [`drop table "audit_entry" cascade`, /audit log cannot be dropped/],
+          [`drop function "audit_entry_append_only"() cascade`, /audit log cannot be dropped/],
+          [
+            `drop trigger "audit_entry_append_only" on "audit_entry"`,
+            /must be owner|audit log cannot be dropped/,
+          ],
+          [`alter event trigger technova_audit_no_drop disable`, /must be owner|permission denied/],
+          [`drop schema technova_guard cascade`, /must be owner|permission denied/],
+        ];
+        for (const [sql, error] of refused) {
+          const outcome = await asApp(sql).then(
+            () => "accepted",
+            (e: Error) => e.message,
+          );
+          expect([sql, outcome]).toEqual([sql, expect.stringMatching(error)]);
+        }
+        // Even with the test-only truncate switch the app role is refused.
+        await expect(
+          pg.transaction(async (trx) => {
+            await trx.raw(`set local role "${app}"`);
+            await trx.raw(`set local technova.audit_allow_truncate = 'on'`);
+            await trx.raw(`truncate "audit_entry"`);
+          }),
+        ).rejects.toThrow(/permission denied/);
+        expect(await asApp(`select "action" from "audit_entry" where "id" = ?`, [id])).toEqual([
+          { action: "test.keep" },
+        ]);
+        expect(await verify()).toEqual([]);
+      });
+
+      it("hash chain: consecutive, linked, not forgeable by the writer; a changed or removed row is reported", async () => {
+        await asSuperuser(setupSql);
+        // Several rows in one statement chain in order too.
+        await asApp(
+          `insert into "audit_entry" ("id", "action", "entity_type") values ('audit_c1', 'test.c', 'test'), ('audit_c2', 'test.c', 'test')`,
+        );
+        // Values the writer sends for the chain are replaced by the database's own.
+        await asApp(
+          `insert into "audit_entry" ("id", "action", "entity_type", "chain_seq", "prev_hash", "hash") values ('audit_c3', 'test.c', 'test', 999, 'forged', 'forged')`,
+        );
+        const rows = (
+          await pg.raw(
+            `select "id", "chain_seq"::int as seq, "prev_hash", "hash" from "audit_entry" where "id" like 'audit_c%' order by "chain_seq"`,
+          )
+        ).rows;
+        expect(rows.map((r) => r.id)).toEqual(["audit_c1", "audit_c2", "audit_c3"]);
+        expect(rows[1]!.seq).toBe((rows[0]!.seq as number) + 1);
+        expect(rows[2]!.seq).toBe((rows[1]!.seq as number) + 1);
+        expect(rows[1]!.prev_hash).toBe(rows[0]!.hash);
+        expect(rows[2]!.prev_hash).toBe(rows[1]!.hash);
+        expect(rows[2]!.hash).not.toBe("forged");
+        expect(await verify()).toEqual([]);
+
+        // A superuser (the only one left who can) edits a row: the chain reports it.
+        const tamper = (sql: string) =>
+          pg.transaction(async (trx) => {
+            await trx.raw(`alter table "audit_entry" disable trigger "audit_entry_append_only"`);
+            await trx.raw(sql);
+            await trx.raw(`alter table "audit_entry" enable trigger "audit_entry_append_only"`);
+          });
+        await tamper(`update "audit_entry" set "action" = 'test.edited' where "id" = 'audit_c2'`);
+        expect(await verify()).toEqual([
+          {
+            seq: String(rows[1]!.seq),
+            entry_id: "audit_c2",
+            problem: "row changed after it was written",
+          },
+        ]);
+        // A removed row leaves a gap and a broken link.
+        await tamper(`delete from "audit_entry" where "id" = 'audit_c2'`);
+        expect((await verify()).map((p) => [p.entry_id, p.problem])).toEqual([
+          ["audit_c3", "rows missing before this one"],
+          ["audit_c3", "link to the previous row does not match"],
+        ]);
+      });
+
+      it("release (rollback) gives the log back to the app role; setup protects it again", async () => {
+        await asSuperuser(setupSql);
+        await asSuperuser(releaseSql);
+        expect(
+          (
+            await pg.raw(
+              `select pg_get_userbyid(relowner) as owner from pg_class where oid = 'public.audit_entry'::regclass`,
+            )
+          ).rows[0]!.owner,
+        ).toBe(app);
+        expect(
+          (await pg.raw(`select 1 from pg_event_trigger where evtname = 'technova_audit_no_drop'`))
+            .rows,
+        ).toEqual([]);
+        // Still append-only after the release: the triggers stay.
+        const [row] = await insertAsApp("test.released");
+        await expect(
+          asApp(`update "audit_entry" set "action" = 'x' where "id" = ?`, [row!.id]),
+        ).rejects.toThrow(/append-only/);
+        await asSuperuser(setupSql);
+        await expect(
+          asApp(`update "audit_entry" set "action" = 'x' where "id" = ?`, [row!.id]),
+        ).rejects.toThrow(/permission denied/);
+      });
+
+      it("the hash-chain migration's down() refuses while chained rows exist", async () => {
+        await asSuperuser(setupSql);
+        await insertAsApp("test.down");
+        const sql: string[] = [];
+        const migration = Object.create(Migration20261219090000.prototype) as {
+          addSql: (q: string) => void;
+          down: () => Promise<void>;
+        };
+        migration.addSql = (q) => sql.push(q);
+        await migration.down();
+        await expect(pg.raw(sql[0]!)).rejects.toThrow(/refusing to drop the hash chain/);
+      });
+    });
+  },
+});
