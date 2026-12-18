@@ -28,6 +28,9 @@
       "css-what@<8.1.0": "8.1.0",
       "uuid@<11.1.1": "11.1.1",
       "happy-dom@<21.0.4": "21.0.4"
+    },
+    "patchedDependencies": {
+      "@medusajs/dashboard@2.23.1": "patches/@medusajs__dashboard@2.23.1.patch"
     }
   },
   "devDependencies": {
