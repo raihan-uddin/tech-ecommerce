@@ -15,7 +15,7 @@ import {
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconCheck, IconInfo, IconMinus, IconPlus, IconX } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   byMetre,
   CABLE_M_MAX,
@@ -352,6 +352,7 @@ export function SystemStep({
   choose: (system: SystemType) => void;
 }) {
   const t = useTranslations("builder");
+  const id = useId();
   return (
     <fieldset className="flex min-w-0 flex-col gap-3" data-testid="system-step">
       <legend className="float-left mb-1 w-full text-h3 text-fg-primary">
@@ -377,6 +378,7 @@ export function SystemStep({
               <button
                 type="button"
                 aria-pressed={on}
+                aria-describedby={`${id}-${sys}-tags`}
                 onClick={() => choose(sys)}
                 className="flex min-h-11 items-center gap-3 rounded-card text-start outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring"
               >
@@ -391,7 +393,7 @@ export function SystemStep({
                 </span>
                 <span className="text-h3 text-fg-primary">{t(`systemCard_${sys}`)}</span>
               </button>
-              <span className="flex flex-wrap items-center gap-2">
+              <span id={`${id}-${sys}-tags`} className="flex flex-wrap items-center gap-2">
                 {suggested === sys ? (
                   <span
                     data-testid="system-suggested"
@@ -490,11 +492,9 @@ export function RecorderStep({
       current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
       legend={t("recorderQuestion")}
       intro={t("recorderIntro")}
-      // The cameras the recorder takes (4G ones record elsewhere): the estimate counts them.
-      recorded={
-        result?.storage?.assumed.cameras ??
-        state.answers.cameras.indoor + state.answers.cameras.outdoor
-      }
+      // The cameras the recorder takes, as the engine counted them (4G ones record elsewhere).
+      // Without an estimate there is no count: the spare-channel line is left out, not guessed.
+      recorded={result?.storage?.assumed.cameras}
       onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
     />
   );
@@ -511,6 +511,8 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
   const days = result?.answers.target_days ?? state.answers.target_days ?? 30;
   const storage = result?.storage ?? null;
   const assumed = storage?.assumed;
+  const diskId = state.picks.disk?.variant_id ?? inPackage(result, "disk");
+  const diskLabel = storage?.disks.find((d) => d.variant_id === diskId)?.label;
   return (
     <div className="flex flex-col gap-5">
       {/* P-03 (#1339): days first, then the mode cards, then how the estimate is made. */}
@@ -530,6 +532,15 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
               {t("daysChip", { days: formatNumber(d) })}
             </button>
           ))}
+          {/* The shop's default (settings) may be a count with no chip: say it, press none. */}
+          {!TARGET_DAYS.includes(days) ? (
+            <span
+              data-testid="days-custom"
+              className="inline-flex min-h-11 items-center rounded-lg border border-dashed border-line-strong px-3 text-body text-fg-secondary md:min-h-10"
+            >
+              {t("daysCustom", { days: formatNumber(days) })}
+            </span>
+          ) : null}
         </div>
       </fieldset>
       <fieldset className="flex min-w-0 flex-col gap-2">
@@ -571,14 +582,14 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
           <span className="text-caption font-semibold text-fg-secondary">{t("calcTitle")}</span>
           <span className="font-semibold text-fg-primary">
             {assumed.resolution_mp !== null
-              ? t("calcCameras", {
+              ? t(assumed.settings_bitrate ? "calcCameras" : "calcCamerasNoCodec", {
                   count: assumed.cameras,
                   n: formatNumber(assumed.cameras),
                   mp: decimal(assumed.resolution_mp),
                   mbps: decimal(assumed.bitrate_mbps),
                   gb: decimal(storage.gb_per_day),
                 })
-              : t("calcCamerasMixed", {
+              : t(assumed.settings_bitrate ? "calcCamerasMixed" : "calcCamerasMixedNoCodec", {
                   count: assumed.cameras,
                   n: formatNumber(assumed.cameras),
                   mbps: decimal(assumed.bitrate_mbps),
@@ -590,10 +601,9 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
               days: formatNumber(storage.target_days),
               tb: decimal(storage.need_tb),
             })}
-            {storage.disk_tb !== null
-              ? ` → ${t(storage.disk_tb >= storage.need_tb ? "calcDisk_fits" : "calcDisk_short", {
-                  tb: decimal(storage.disk_tb),
-                })}`
+            {/* The verdict is the engine's label for the disk in the package (never a TB sum). */}
+            {storage.disk_tb !== null && diskLabel
+              ? ` → ${t(`calcDisk_${diskLabel}`, { tb: decimal(storage.disk_tb) })}`
               : null}
           </span>
         </div>

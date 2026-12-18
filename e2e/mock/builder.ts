@@ -325,7 +325,13 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
             days_motion: diskDays(disk, total, "motion"),
             target_days: targetDays,
             // The "How we calculate" box (#1339): every camera 2MP at 2 Mbps, motion × 3.
-            assumed: { cameras: total, resolution_mp: 2, bitrate_mbps: 2, motion_multiplier: 3 },
+            assumed: {
+              cameras: total,
+              resolution_mp: 2,
+              bitrate_mbps: 2,
+              motion_multiplier: 3,
+              settings_bitrate: true,
+            },
             need_tb:
               Math.round((40 * targetDays) / (answers.recording === "motion" ? 3 : 1) / 100) / 10,
             disks: [DISK_1, DISK_2].map((i) => {
@@ -418,6 +424,16 @@ function options(step: string, answers: Answers, picks: Picks) {
     };
   };
   if (step === "recorder") {
+    // "costs ৳N more / ৳N less / the same today", as the engine words it (#1338 review M1).
+    const upCost = () => {
+      const d = part(NVR_16).price - part(NVR_8).price;
+      const n = `৳${Math.abs(d).toLocaleString("en-US")}`;
+      return d > 0
+        ? msg(`costs ${n} more today`, `আজ ${n} বেশি`)
+        : d < 0
+          ? msg(`costs ${n} less today`, `আজ ${n} কম`)
+          : msg("costs the same today", "আজ একই দাম");
+    };
     return [
       card(NVR_8, {
         disabled: total > 8,
@@ -438,8 +454,8 @@ function options(step: string, answers: Answers, picks: Picks) {
           ? {
               suggested: true,
               suggested_reason: msg(
-                `Why upgrade? Adding camera 9 later to an 8-channel recorder means buying a new recorder. The 16-channel costs ৳${part(NVR_16).price - part(NVR_8).price} more today.`,
-                `কেন বড়টি? 8-চ্যানেল রেকর্ডারে পরে 9তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। 16-চ্যানেলেরটি আজ মাত্র ৳${part(NVR_16).price - part(NVR_8).price} বেশি।`,
+                `Why upgrade? Adding camera 9 later to an 8-channel recorder means buying a new recorder. The 16-channel ${upCost().en}.`,
+                `কেন বড়টি? 8-চ্যানেল রেকর্ডারে পরে 9তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। 16-চ্যানেলেরটির দাম ${upCost().bn}।`,
               ),
             }
           : {}),

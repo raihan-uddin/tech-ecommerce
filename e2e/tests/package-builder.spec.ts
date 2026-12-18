@@ -1843,7 +1843,8 @@ test.describe("on", () => {
     await expect(calc).toContainText("4 cameras × 2 MP H.265 (≈ 2 Mbps) ≈ 40 GB per day on 24/7");
     await expect(calc).toContainText("30 days 24/7 ≈ 1.2 TB → 1 TB is less than that");
     await page.getByRole("button", { name: "7 days", exact: true }).click();
-    await expect(calc).toContainText("7 days 24/7 ≈ 0.3 TB → 1 TB gives you room to spare");
+    // The verdict is the engine's label for the disk in the package (review M2): "just enough".
+    await expect(calc).toContainText("7 days 24/7 ≈ 0.3 TB → 1 TB is just enough");
     await page.getByRole("button", { name: /On motion only/ }).click();
     await expect(calc).toContainText("7 days on motion ≈ 0.1 TB");
     // The mock's recommended disk carries the engine's suggestion.
