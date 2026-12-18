@@ -356,9 +356,31 @@ test("header V1: the Browse categories menu works with keyboard and pointer, EN 
       }
     ).header.browseCategories!;
     const button = page.getByRole("button", { name: label });
+    // The state appears once the script takes over (the HTML has none).
     await expect(button, at).toHaveAttribute("aria-expanded", "false");
     const panel = page.locator("#browse-nav-panel");
     await expect(panel, at).toBeHidden();
+
+    // Closed, nothing of the menu can be reached: Tab from the button leaves the menu, and the
+    // page under the bar takes clicks (no transparent links over the hero).
+    await button.focus();
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest("#browse-nav")), at).toBe(
+      false,
+    );
+    for (const [x, y] of [
+      [300, 260],
+      [700, 300],
+      [1100, 400],
+    ]) {
+      expect(
+        await page.evaluate(
+          ([px, py]) => !!document.elementFromPoint(px!, py!)?.closest("#browse-nav-panel"),
+          [x, y],
+        ),
+        `${at} ${x},${y}`,
+      ).toBe(false);
+    }
 
     // Keyboard: Enter opens, Tab walks into the first category and its sub-categories, Esc
     // closes and returns focus to the button.
@@ -401,6 +423,32 @@ test("header V1: the Browse categories menu works with keyboard and pointer, EN 
   await expect(page.getByRole("button", { name: "Browse categories" })).toBeHidden();
 });
 
+test("header V1: the Browse menu's browser code is sent only when V1 is chosen", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  /** Whether any script the page loads contains `text` (a fresh browser: nothing cached). */
+  const scriptsContain = async (text: string) => {
+    const context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
+    const bodies: Promise<string>[] = [];
+    page.on("response", (r) => {
+      if (r.request().resourceType() === "script") bodies.push(r.text().catch(() => ""));
+    });
+    await page.goto("/", { waitUntil: "networkidle" });
+    const found = (await Promise.all(bodies)).some((b) => b.includes(text));
+    await context.close();
+    return found;
+  };
+  // The selector only BrowseMenu uses.
+  const marker = "[data-browse-trigger]";
+  await publish(request, preset());
+  expect(await scriptsContain(marker), "default header").toBe(false);
+  await publish(request, preset({ header: "v1" }));
+  expect(await scriptsContain(marker), "header V1").toBe(true);
+});
+
 test("home layout B (Editorial): photo category tiles; no trust row, flash deal or promos", async ({
   request,
   page,
@@ -424,7 +472,7 @@ test("home layout B (Editorial): photo category tiles; no trust row, flash deal 
   }
 });
 
-test("home layout C (Deals-first): the flash deal comes before the hero", async ({
+test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles instead of the hero", async ({
   request,
   page,
 }) => {
@@ -454,25 +502,63 @@ test("home layout C (Deals-first): the flash deal comes before the hero", async 
           .map((s) =>
             s.matches("[data-testid=flash-deals]")
               ? "flash"
-              : s.querySelector("h1")
-                ? "hero"
-                : null,
+              : s.matches("[data-testid=campaign-tiles]")
+                ? "tiles"
+                : s.querySelector("h1")
+                  ? "hero"
+                  : null,
           )
           .filter(Boolean),
       );
+    // Layout A with the same deal: no sale bar, the hero first. Read without a browser: a page
+    // would prefetch /bn, and a render still running when the theme changes can be cached as new.
     await publish(request, preset());
-    await expect.poll(async () => (await page.goto("/"), order())).toEqual(["hero", "flash"]);
+    const classic = await html(request);
+    expect(classic).not.toContain('data-testid="sale-bar"');
+    expect(classic).not.toContain('data-testid="campaign-tiles"');
 
     await publish(request, preset({ home_layout: "c" }));
-    for (const { locale, prefix } of LOCALES) {
-      // The deal and the theme drop two cache tags; a page may be rebuilt on the next request.
-      await expect
-        .poll(async () => (await page.goto(prefix || "/"), order()), { message: locale })
-        .toEqual(["flash", "hero"]);
-      await expect(page.getByTestId("flash-deals"), locale).toHaveCount(1);
-      await expect(page.getByRole("region", { name: message(locale, "trust") })).toHaveCount(1);
-      expect([locale, await axeViolations(page)]).toEqual([locale, []]);
+    for (const vp of VIEWPORTS) {
+      for (const { locale, prefix } of LOCALES) {
+        const at = `${vp.name} ${locale}`;
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        // The deal and the theme drop two cache tags; a page may be rebuilt on the next request.
+        await expect
+          .poll(async () => (await page.goto(prefix || "/"), order()), { message: at })
+          .toEqual(["flash", "tiles"]);
+        const tiles = page.getByTestId("campaign-tiles").getByRole("link");
+        expect(await tiles.count(), at).toBeGreaterThan(0);
+        expect(await tiles.count(), at).toBeLessThanOrEqual(3);
+        await expect(tiles.first(), at).toBeVisible();
+        // The trust row is in the page once, as in layout A (phones hide it, as they always have).
+        expect(
+          await page.evaluate(
+            (name) => document.querySelectorAll(`main [aria-label="${name}"]`).length,
+            message(locale, "trust"),
+          ),
+          at,
+        ).toBe(1);
+        // The sale bar: above the header, the live deal and its time left, one link to it.
+        const bar = page.getByTestId("sale-bar");
+        await expect(bar, at).toBeVisible();
+        expect(
+          await bar.evaluate(
+            (el) =>
+              !!(
+                el.compareDocumentPosition(document.querySelector("header")!) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+              ),
+          ),
+          at,
+        ).toBe(true);
+        await expect(bar.getByRole("link"), at).toHaveAttribute("href", `${prefix}/deals`);
+        await expect(bar.getByTestId("sale-bar-clock"), at).toHaveText(/^\d\d\D+\d\d\D+\d\d/);
+        expect([at, await axeViolations(page)]).toEqual([at, []]);
+      }
     }
+    // The bar is on every page while the layout is C and an offer runs.
+    await page.goto("/cctv-camera/ip-camera");
+    await expect(page.getByTestId("sale-bar")).toBeVisible();
   } finally {
     await deal(false);
   }
@@ -495,6 +581,16 @@ test("login styles A and B: the panel moves first, the form works the same", asy
       const form = page.locator("main form").first();
       const [p, f] = await Promise.all([panel.boundingBox(), form.boundingBox()]);
       expect(p!.x, at).toBeLessThan(f!.x);
+      // B (20:6810) draws the form without a card: no border or shadow around it.
+      if (style === "b") {
+        expect(
+          await form.evaluate((el) => {
+            const s = getComputedStyle(el.closest("section")!);
+            return [s.borderTopWidth, s.boxShadow];
+          }),
+          at,
+        ).toEqual(["0px", "none"]);
+      }
       await expect(page.getByRole("heading", { level: 1 }), at).toBeVisible();
       expect([at, await axeViolations(page)]).toEqual([at, []]);
     }

@@ -93,13 +93,17 @@ function oneOf<D extends string, O extends string>(value: unknown, others: reado
 }
 
 /**
- * CSS for a heading font other than Inter (issue 361): h1–h3 in the display font from the
- * tokens (its metric-matched fallback first, so the swap does not move the page; Bangla and ৳
- * fall through to Hind Siliguri). The face downloads only because a heading uses it, so only the
- * chosen font is requested. "" for Inter: the default page gets no extra CSS.
+ * CSS for a heading font other than Inter (issue 361): the switch sets the display-font token
+ * (`--tn-font-display`, the tokens' stack: the face, its metric-matched fallback so the swap does
+ * not move the page, then Inter and Hind Siliguri for Bangla and ৳) and h1–h3 use it. `:root:root`
+ * outranks a palette's own `displayFont`, which the storefront does not apply by itself. The face
+ * downloads only because a heading uses it, so only the chosen font is requested. "" for Inter:
+ * the default page gets no extra CSS.
  */
 export function headingFontCss(font: HeadingFont): string {
-  return isDisplayFont(font) ? `:where(h1,h2,h3){font-family:${displayStack(font)}}` : "";
+  return isDisplayFont(font)
+    ? `:root:root{--tn-font-display:${displayStack(font)}}:where(h1,h2,h3){font-family:var(--tn-font-display)}`
+    : "";
 }
 
 /**

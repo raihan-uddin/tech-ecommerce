@@ -5,12 +5,18 @@ import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { href } from "../../lib/catalog/categories.ts";
 import { getPanelPhotos } from "../../lib/data/auth-panel.ts";
 import { getBusinessSettings, getStorefrontSettings, ownL10n } from "../../lib/data/settings.ts";
 import { site } from "../../lib/site.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
+
+/** The published login style, or the admin's draft while previewing (issue 358); once a request. */
+const loginStyle = cache(
+  async (): Promise<LoginStyle> =>
+    (await currentTheme((await getStorefrontSettings())?.theme)).login,
+);
 
 /**
  * Sign-in page frame, in the login style the shop picked in Theme & layout (issue 363):
@@ -27,11 +33,6 @@ import { currentTheme } from "../../lib/theme-preview.ts";
  * already shows the logo, so these pages do not draw a second one. The panel has no links, so
  * placing it first on screen does not change the reading or focus order.
  */
-/** The published login style, or the admin's draft while previewing (issue 358). */
-async function loginStyle(): Promise<LoginStyle> {
-  return (await currentTheme((await getStorefrontSettings())?.theme)).login;
-}
-
 export async function AuthShell({
   locale,
   crumb,
@@ -54,18 +55,17 @@ export async function AuthShell({
   back?: ReactNode;
   children: ReactNode;
 }) {
-  const [t, tCommon, tCategory, messages, settings, style, panelPhotos] = await Promise.all([
+  const [t, tCommon, tCategory, messages, settings, style, photos] = await Promise.all([
     getTranslations({ locale, namespace: "auth" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
     getBusinessSettings(),
     loginStyle(),
-    // The shop's own panel image (client.json `auth.panelImage`) replaces the product photos.
-    site.authPanelImage ? [] : getPanelPhotos(),
+    // The shop's own panel image (client.json `auth.panelImage`) replaces the product photos;
+    // style A draws none, so they are not read for it.
+    site.authPanelImage ? [] : loginStyle().then((s) => (s === "a" ? [] : getPanelPhotos())),
   ]);
-  // Style A draws no photos.
-  const photos = style === "a" ? [] : panelPhotos;
   // The client's own tagline when it has one; otherwise a neutral line (no shop's claims here).
   const panelTitle = ownL10n(settings?.tagline, locale) ?? t("panelTitle");
   const card = style !== "b";
@@ -87,8 +87,7 @@ export async function AuthShell({
               "lg:rounded-auth lg:border lg:border-line-default lg:bg-surface-card lg:px-16 lg:pt-10 lg:pb-12 lg:shadow-dropdown",
             style === "c" && "xl:w-auth-card xl:shrink-0",
             style === "a" && "xl:min-w-0 xl:flex-1 xl:justify-center",
-            style === "b" &&
-              "xl:w-auth-panel xl:shrink-0 xl:justify-center lg:rounded-panel lg:bg-surface-card lg:px-12 lg:py-10",
+            style === "b" && "xl:w-auth-panel xl:shrink-0 xl:justify-center xl:px-12",
           )}
         >
           <p className="order-last text-body text-fg-secondary xl:order-first xl:self-end">

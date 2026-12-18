@@ -5,7 +5,7 @@ import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import type { MegaMenuData } from "../../lib/catalog/mega-menu.ts";
 import { routes } from "../../lib/routes.ts";
 import { CategoryIcon } from "../CategoryIcon.tsx";
-import { BrowseMenu } from "./BrowseMenu.tsx";
+import { BrowseMenuLazy } from "./BrowseMenuLazy.tsx";
 import type { HeaderT } from "./Header.tsx";
 
 const focus =
@@ -44,16 +44,18 @@ export function BrowseCategoriesBar({
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-on-primary",
   );
   const caption = "text-caption font-semibold uppercase [:lang(bn)_&]:normal-case";
-  // The open panel: by the script (data-open), or without JS by hover and focus-within.
+  // The open panel: by the script (data-open), or without JS by hover and focus-within. Closed
+  // it is display:none, so nothing in it can be clicked or reached with Tab.
   const shown = cx(
-    "group-data-open/browse:visible group-data-open/browse:opacity-100",
-    "in-[nav:not([data-enhanced])]:group-focus-within/browse:visible in-[nav:not([data-enhanced])]:group-focus-within/browse:opacity-100",
-    "in-[nav:not([data-enhanced])]:group-hover/browse:visible in-[nav:not([data-enhanced])]:group-hover/browse:opacity-100",
+    "group-data-open/browse:block",
+    "in-[nav:not([data-enhanced])]:group-focus-within/browse:block",
+    "in-[nav:not([data-enhanced])]:group-hover/browse:block",
   );
-  // A category's sub-panel: while its row is hovered or focused, and the first one while no row is.
+  // A category's sub-panel: while its row is hovered or focused, and the first one while no row
+  // is. Hidden ones are display:none too.
   const subShown = cx(
-    "group-hover/cat:visible group-focus-within/cat:visible",
-    "[ul:not(:has(>li:hover,>li:focus-within))>li:first-child>&]:visible",
+    "group-hover/cat:flex group-focus-within/cat:flex",
+    "[ul:not(:has(>li:hover,>li:focus-within))>li:first-child>&]:flex",
   );
   return (
     <div className="relative z-30 bg-brand-primary max-lg:hidden">
@@ -63,7 +65,8 @@ export function BrowseCategoriesBar({
           <button
             type="button"
             data-browse-trigger
-            aria-expanded="false"
+            // No aria-expanded in the HTML: without JS hover and focus open the panel, so the state
+            // would be wrong. BrowseMenu adds it when it takes over.
             aria-controls={`${NAV_ID}-panel`}
             className={cx(
               "flex min-h-11 w-65 cursor-pointer items-center gap-2.5 bg-brand-primary-dark px-4 text-body font-semibold text-brand-on-primary",
@@ -77,7 +80,7 @@ export function BrowseCategoriesBar({
             id={`${NAV_ID}-panel`}
             data-browse-panel
             className={cx(
-              "invisible absolute inset-x-gutter top-full z-30 overflow-hidden rounded-b-tile bg-surface-card opacity-0 shadow-overlay transition-opacity",
+              "absolute inset-x-gutter top-full z-30 hidden overflow-hidden rounded-b-tile bg-surface-card shadow-overlay",
               shown,
             )}
           >
@@ -123,7 +126,7 @@ export function BrowseCategoriesBar({
                         role="group"
                         aria-label={c.name}
                         className={cx(
-                          "invisible absolute start-65 end-0 top-0 flex h-full gap-8 overflow-y-auto px-8 py-7",
+                          "absolute start-65 end-0 top-0 hidden h-full gap-8 overflow-y-auto px-8 py-7",
                           subShown,
                         )}
                       >
@@ -208,7 +211,7 @@ export function BrowseCategoriesBar({
               })}
             </ul>
           </div>
-          <BrowseMenu navId={NAV_ID} scrimId={scrimId} />
+          <BrowseMenuLazy navId={NAV_ID} scrimId={scrimId} />
         </nav>
         <ul className="flex min-w-0 flex-1 items-center gap-0.5 ps-2">
           {categories.slice(0, QUICK_LINKS).map((c, i) => (

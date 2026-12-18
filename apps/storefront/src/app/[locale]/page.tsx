@@ -628,10 +628,18 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         t("heroSlideOf", { n: formatNumber(n), total: formatNumber(total) }),
     },
   };
+  // Home layout preset (Admin → Theme & layout, issue 362; Figma 140:2277): the same sections
+  // in another order and weight (homeLayoutPlan). Server components only, so no preset adds
+  // browser code.
+  const plan = homeLayoutPlan(theme.homeLayout, theme.hero);
   // The hero version the shop published (Admin → Theme & layout, issue 138). Each one is imported
-  // only when chosen, so the client code of the others (hero A's slide tabs) is not sent.
+  // only when chosen, so the client code of the others (hero A's slide tabs) is not sent. The
+  // Deals-first layout shows the slides as three campaign tiles instead (140:4610).
   let hero: ReactNode;
-  if (theme.hero === "b") {
+  if (plan.campaignTiles) {
+    const { CampaignTiles } = await import("../../components/home/CampaignTiles.tsx");
+    hero = <CampaignTiles label={t("campaignTiles")} slides={slides} />;
+  } else if (theme.hero === "b") {
     const [{ HeroB }, tHeader] = await Promise.all([
       import("../../components/home/HeroB.tsx"),
       getTranslations({ locale, namespace: "header" }),
@@ -662,10 +670,6 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     hero = <Hero slides={slides} banners={banners} labels={heroLabels} />;
   }
 
-  // Home layout preset (Admin → Theme & layout, issue 362; Figma 140:2277): the same sections
-  // in another order and weight (homeLayoutPlan). Server components only, so no preset adds
-  // browser code.
-  const plan = homeLayoutPlan(theme.homeLayout, theme.hero);
   const flash = deal ? <FlashDeals deal={deal} locale={locale} t={t} tProduct={tProduct} /> : null;
   const categoryTiles = stripTiles(tree).map((c) => ({
     id: c.id,
@@ -698,7 +702,10 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
           home: localeUrl("/", locale, origin),
         }),
       )}
-      {plan.flashBeforeHero ? flash : null}
+      {/* Without the hero (Deals-first) the page keeps one h1: the shop's name. */}
+      {plan.hero ? null : <h1 className="sr-only">{name}</h1>}
+
+      {plan.flashFirst ? flash : null}
 
       {hero}
 

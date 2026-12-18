@@ -139,3 +139,44 @@ export function secondsToNextChange(
   const next = [Date.parse(c.startsAt), Date.parse(c.endsAt)].find((t) => t > now);
   return next === undefined ? undefined : Math.max(1, Math.ceil((next - now) / 1000));
 }
+
+/** What the Deals-first sale bar shows (home layout C, Figma 140:4610, issue 362). */
+export interface SaleBarOffer {
+  /** The running campaign's title, or null for the flash deal or a coupon alone. */
+  title: Campaign["title"] | null;
+  /** End of the campaign or deal, for the countdown; null when only a coupon runs. */
+  endsAt: string | null;
+  /** Where the bar links: the campaign's page, the deals page or the offers hub. */
+  path: string;
+  /** A public coupon code to mention ("Use code …"), if one runs. */
+  coupon: { code: string; type: "fixed" | "percentage"; value: number } | null;
+}
+
+/**
+ * The sale bar from what really runs (no invented offers): the live campaign ending first, else
+ * the live flash deal, each with the first public coupon; a coupon alone links to the offers hub.
+ * Nothing running: no bar.
+ */
+export function pickSaleBar(input: {
+  campaigns: readonly Campaign[];
+  deal: { ends_at: string; products: unknown[] } | null | undefined;
+  coupons: readonly { code: string; type: "fixed" | "percentage"; value: number }[];
+  now: number;
+}): SaleBarOffer | null {
+  const first = input.coupons[0];
+  const coupon = first ? { code: first.code, type: first.type, value: first.value } : null;
+  const [campaign] = liveCampaigns(input.campaigns, input.now);
+  if (campaign) {
+    return {
+      title: campaign.title,
+      endsAt: campaign.endsAt,
+      path: campaignPath(campaign.slug),
+      coupon,
+    };
+  }
+  const deal = input.deal;
+  if (deal && Date.parse(deal.ends_at) > input.now && deal.products.length > 0) {
+    return { title: null, endsAt: deal.ends_at, path: "/deals", coupon };
+  }
+  return coupon ? { title: null, endsAt: null, path: "/offers", coupon } : null;
+}

@@ -1,6 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { CampaignTiles } from "../src/components/home/CampaignTiles.tsx";
 import { CategoryTiles } from "../src/components/home/CategoryTiles.tsx";
+import { SaleBar } from "../src/components/shell/SaleBar.tsx";
+import { pickSaleBar, type Campaign } from "../src/lib/catalog/campaigns.ts";
 import type { HeaderT } from "../src/components/shell/Header.tsx";
 import { BrowseCategoriesBar } from "../src/components/shell/HeaderV1.tsx";
 import { withTheme } from "../src/components/shell/ThemeCss.tsx";
@@ -54,7 +57,9 @@ describe("heading font (issue 361)", () => {
       ["montserrat", "Montserrat", "Poppins"],
     ] as const) {
       const css = headingFontCss(key);
-      expect(css).toMatch(/^:where\(h1,h2,h3\)\{font-family:/);
+      // The display-font token, above a palette's own, and h1–h3 use the token.
+      expect(css).toMatch(/^:root:root\{--tn-font-display:/);
+      expect(css).toContain(":where(h1,h2,h3){font-family:var(--tn-font-display)}");
       expect(css).toContain(`"${family}", "${family} Fallback"`);
       // Bangla and ৳ fall through to Hind Siliguri; the other display font is never named.
       expect(css).toContain('"Hind Siliguri"');
@@ -73,9 +78,11 @@ describe("heading font (issue 361)", () => {
 });
 
 describe("home layout presets (issue 362)", () => {
-  it("A Classic grid: icon strip, trust row, then the flash deal; promos stay", () => {
+  it("A Classic grid: hero, icon strip, trust row, then the flash deal; promos stay", () => {
     expect(homeLayoutPlan("a", "a")).toEqual({
-      flashBeforeHero: false,
+      flashFirst: false,
+      hero: true,
+      campaignTiles: false,
       flashAfterTrust: true,
       categoryTiles: false,
       trust: true,
@@ -84,22 +91,133 @@ describe("home layout presets (issue 362)", () => {
   });
   it("B Editorial: photo tiles; no trust row, flash deal or promos", () => {
     expect(homeLayoutPlan("b", "a")).toEqual({
-      flashBeforeHero: false,
+      flashFirst: false,
+      hero: true,
+      campaignTiles: false,
       flashAfterTrust: false,
       categoryTiles: true,
       trust: false,
       promos: false,
     });
   });
-  it("C Deals-first: the flash deal before the hero, once", () => {
-    const plan = homeLayoutPlan("c", "a");
-    expect(plan.flashBeforeHero).toBe(true);
-    expect(plan.flashAfterTrust).toBe(false);
-    expect(plan.trust).toBe(true);
-    expect(plan.promos).toBe(true);
+  it("C Deals-first: the flash deal first, campaign tiles instead of the hero, once each", () => {
+    for (const hero of ["a", "b", "c"] as const) {
+      expect(homeLayoutPlan("c", hero)).toEqual({
+        flashFirst: true,
+        hero: false,
+        campaignTiles: true,
+        flashAfterTrust: false,
+        categoryTiles: false,
+        // No hero, so the trust row is the page's own even with hero B chosen.
+        trust: true,
+        promos: true,
+      });
+    }
   });
-  it("hero B brings its own trust row in every layout", () => {
-    for (const l of ["a", "b", "c"] as const) expect(homeLayoutPlan(l, "b").trust).toBe(false);
+  it("hero B brings its own trust row where it is shown", () => {
+    expect(homeLayoutPlan("a", "b").trust).toBe(false);
+    expect(homeLayoutPlan("b", "b").trust).toBe(false);
+  });
+
+  it("Deals-first campaign tiles: the first three slides, one link each, tokens only", () => {
+    const slides = Array.from({ length: 4 }, (_, i) => ({
+      tab: `Tab ${i}`,
+      title: `Offer ${i}`,
+      photo: i === 1 ? null : `/p${i}.webp`,
+      image: i === 2 ? "/brand/banners/b.webp" : undefined,
+      artwork: i === 2,
+      cta: { label: "Shop now", href: `/c${i}` },
+    }));
+    const html = renderToStaticMarkup(<CampaignTiles label="Current offers" slides={slides} />);
+    expect(html).toContain('<section aria-label="Current offers" data-testid="campaign-tiles">');
+    expect([...html.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "/c0",
+      "/c1",
+      "/c2",
+    ]);
+    // An artwork banner: its words are in the image, the link is named by the title.
+    expect(html).toContain('<span class="sr-only">Offer 2</span>');
+    expect(html).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+    expect(renderToStaticMarkup(<CampaignTiles label="x" slides={[]} />)).toBe("");
+  });
+
+  it("sale bar: only what runs, campaign first, then the deal, then a coupon alone", () => {
+    const now = Date.parse("2026-12-19T06:00:00Z");
+    const campaign = {
+      slug: "winter-sale",
+      enabled: true,
+      title: { en: "Winter sale", bn: "শীতের সেল" },
+      startsAt: "2026-12-18T00:00:00Z",
+      endsAt: "2026-12-21T00:00:00Z",
+      products: ["x"],
+    } as unknown as Campaign;
+    const deal = { ends_at: "2026-12-19T09:00:00Z", products: [{}] };
+    const coupon = { code: "SAVE5", type: "fixed" as const, value: 500 };
+    expect(pickSaleBar({ campaigns: [campaign], deal, coupons: [coupon], now })).toEqual({
+      title: campaign.title,
+      endsAt: "2026-12-21T00:00:00Z",
+      path: "/campaign/winter-sale",
+      coupon,
+    });
+    expect(pickSaleBar({ campaigns: [], deal, coupons: [], now })).toEqual({
+      title: null,
+      endsAt: deal.ends_at,
+      path: "/deals",
+      coupon: null,
+    });
+    expect(pickSaleBar({ campaigns: [], deal: null, coupons: [coupon], now })).toEqual({
+      title: null,
+      endsAt: null,
+      path: "/offers",
+      coupon,
+    });
+    // An ended deal, an empty one or a campaign not started: no bar.
+    const later = { ...campaign, startsAt: "2026-12-20T00:00:00Z" } as Campaign;
+    expect(
+      pickSaleBar({
+        campaigns: [later],
+        deal: { ends_at: "2026-12-19T05:00:00Z", products: [{}] },
+        coupons: [],
+        now,
+      }),
+    ).toBeNull();
+    expect(
+      pickSaleBar({ campaigns: [], deal: { ...deal, products: [] }, coupons: [], now }),
+    ).toBeNull();
+  });
+
+  it("sale bar markup: one link, the clock hidden from screen readers, the end in words", () => {
+    const labels = {
+      region: "Current offer",
+      flash: "Flash Deals",
+      endsIn: "ends in",
+      clock: "{d}d : {h}h : {m}m",
+      endsAt: (date: string) => `Ends ${date}`,
+      code: (code: string, off: string) => `Use code ${code} — ${off}`,
+      offAmount: (amount: string) => `${amount} off`,
+      offPercent: (n: string) => `${n}% off`,
+    };
+    const html = renderToStaticMarkup(
+      <SaleBar
+        locale="en"
+        labels={labels}
+        offer={{
+          title: { en: "Winter sale", bn: "শীতের সেল" },
+          endsAt: "2026-12-21T00:00:00Z",
+          path: "/campaign/winter-sale",
+          coupon: { code: "SAVE5", type: "percentage", value: 5 },
+        }}
+      />,
+    );
+    expect(html).toContain('<aside aria-label="Current offer" data-testid="sale-bar"');
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain('href="/campaign/winter-sale"');
+    expect(html).toContain("Winter sale");
+    expect(html).toMatch(
+      /<span aria-hidden="true" data-testid="sale-bar-clock"[^>]*>--d : --h : --m</,
+    );
+    expect(html).toContain('<time dateTime="2026-12-21T00:00:00Z">Ends ');
+    expect(html).toContain("Use code SAVE5 — 5% off");
   });
 
   it("Editorial category tiles: five, photos first, links and labels from the catalogue", () => {
@@ -148,10 +266,16 @@ describe("header V1 category bar (issue 363)", () => {
       />,
     );
 
-  it("a disclosure button for the vertical menu, closed until opened", () => {
+  it("a disclosure button for the vertical menu; the panel is display:none until opened", () => {
     const html = render();
+    // No state in the HTML (without JS hover and focus open it); BrowseMenu adds aria-expanded.
+    expect(html).not.toContain("aria-expanded");
+    expect(html).toMatch(/id="browse-nav-panel" data-browse-panel="true" class="[^"]*\bhidden\b/);
+    // Hidden by display, never by visibility: a visible child of an invisible parent stays
+    // clickable and reachable with Tab.
+    expect(html).not.toMatch(/[\s"]invisible[\s"]|:visible[\s"]|opacity-0/);
     expect(html).toMatch(
-      /<button type="button" data-browse-trigger="true" aria-expanded="false" aria-controls="browse-nav-panel"/,
+      /<button type="button" data-browse-trigger="true" aria-controls="browse-nav-panel"/,
     );
     expect(html).toContain("browseCategories");
     expect(html).toContain('id="browse-nav-panel"');

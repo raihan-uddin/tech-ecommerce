@@ -32,7 +32,6 @@ import { SearchSuggest } from "./SearchSuggest.tsx";
 import { SignedIn } from "./SignedIn.tsx";
 import { WishlistLink } from "./WishlistLink.tsx";
 import { CompareLink } from "./CompareLink.tsx";
-import { BrowseCategoriesBar } from "./HeaderV1.tsx";
 
 export type HeaderT = Awaited<ReturnType<typeof getTranslations<"header">>>;
 
@@ -623,8 +622,10 @@ type UtilityLink = readonly [string, string, string, typeof IconTruck];
  * category bar with the "Browse categories" vertical mega menu (HeaderV1.tsx). Same links,
  * counts and search as v2; phones and tablets keep the shared header below.
  */
-function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[] }) {
+async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[] }) {
   const { locale, t } = p;
+  // Imported only on this branch, so the Browse menu's browser code is sent only with V1.
+  const { BrowseCategoriesBar } = await import("./HeaderV1.tsx");
   const action = cx(
     "flex items-center gap-2.5 rounded-sm text-fg-primary hover:text-brand-primary-text",
     focus,

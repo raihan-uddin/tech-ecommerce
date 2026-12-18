@@ -114,8 +114,8 @@ export const LAYOUT_CHOICES = {
       c: {
         label: { en: "C · Deals first", bn: "C · আগে ডিল" },
         help: {
-          en: "The flash deal comes before the hero, for price-driven shoppers.",
-          bn: "হিরোর আগে ফ্ল্যাশ ডিল, দাম দেখে কেনা গ্রাহকদের জন্য।",
+          en: "A sale bar above the header, the flash deal first, and your first three hero slides as small offer tiles instead of the hero. For price-driven shoppers.",
+          bn: "হেডারের উপরে সেল বার, প্রথমে ফ্ল্যাশ ডিল, আর হিরোর বদলে আপনার প্রথম তিনটি হিরো স্লাইড ছোট অফার টাইল হিসেবে। দাম দেখে কেনা গ্রাহকদের জন্য।",
         },
       },
     },

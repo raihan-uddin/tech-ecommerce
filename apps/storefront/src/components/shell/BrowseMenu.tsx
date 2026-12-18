@@ -18,6 +18,9 @@ export function BrowseMenu({ navId, scrimId }: { navId: string; scrimId: string 
     if (!nav || !button) return;
     const scrim = document.getElementById(scrimId);
     nav.setAttribute("data-enhanced", "");
+    // The server sends no state (without JS, hover and focus open the panel); from here it is
+    // a real disclosure.
+    button.setAttribute("aria-expanded", "false");
 
     const set = (open: boolean) => {
       nav.toggleAttribute("data-open", open);
@@ -46,6 +49,7 @@ export function BrowseMenu({ navId, scrimId }: { navId: string; scrimId: string 
     return () => {
       set(false);
       nav.removeAttribute("data-enhanced");
+      button.removeAttribute("aria-expanded");
       button.removeEventListener("click", onClick);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", onFocusIn);

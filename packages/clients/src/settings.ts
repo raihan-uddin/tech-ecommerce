@@ -293,8 +293,9 @@ export const couriersSettingsSchema = z.strictObject({
 /**
  * Theme & Layout (issue 353): what the shop may switch in admin. Designed options only, never
  * a free colour or size. `palette` is one of the ids in `clients/<id>/theme.json` (the designed
- * Figma modes); the backend checks it against that file on save. A new switch (card style,
- * corner radius …) joins this schema as an enum once its options are drawn in Figma.
+ * Figma modes); the backend checks it against that file on save. A new switch joins this schema
+ * as an enum once its options are drawn in Figma. Card style and corner radius are not switches
+ * (dropped from epic 855 by the owner, 19 Dec 2026).
  */
 
 /**
@@ -336,7 +337,8 @@ export type HeaderVariant = (typeof HEADER_VARIANTS)[number];
 /**
  * Home layout presets (issue 362, Figma 140:2277): `a` Classic grid (140:2278, the default),
  * `b` Editorial (140:3368: photo category tiles, fewer product rows, no deals or promo rows),
- * `c` Deals-first (140:4610: flash deals and the promo banners before the hero).
+ * `c` Deals-first (140:4610: a sale bar above the header, the flash deal first, then three
+ * compact campaign tiles from the hero slides instead of the hero).
  */
 export const HOME_LAYOUTS = ["a", "b", "c"] as const;
 export type HomeLayout = (typeof HOME_LAYOUTS)[number];
