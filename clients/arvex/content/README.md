@@ -21,7 +21,7 @@ The wording is Arvex's own: no sentence is copied from another client's pages. T
 
 - **Payment:** cash only. Cash on delivery, or cash at the showroom when the customer collects. No online payment is mentioned.
 - **Delivery:** the charges come from admin settings (`{{delivery.insideDhaka}}`, `{{delivery.outsideDhaka}}`); showroom pickup is free. No delivery time is promised.
-- **Returns:** no refunds; a problem with a product is handled case by case, by phone or at the showroom.
+- **Returns (owner, 18 Dec 2026, like Star Tech):** an online order that arrives with a manufacturing fault is replaced if reported within 24 hours of delivery (box intact, an unbroken unboxing video from receiving the parcel to opening it, checked at the showroom); no change-of-mind returns; a refund only when a faulty product cannot be replaced, within 3–10 working days. Return period in admin Support: 1 day.
 - **Warranty:** the manufacturer's warranty, claimed through the showroom with the invoice.
 - **Installation:** offered on request (About us); no booking flow is described.
 - **Privacy:** names the courier, Brevo (email), Google Analytics (only after consent), YouTube (only when a product video is played) and the error-monitoring service.
@@ -29,7 +29,7 @@ The wording is Arvex's own: no sentence is copied from another client's pages. T
 
 ## Not in the pages, on purpose
 
-No founding year, company history, awards, brand authorisations, legal numbers, delivery times, return window or data-retention period. Add them only when Arvex gives them.
+No founding year, company history, awards, brand authorisations, legal numbers, delivery times or data-retention period. Add them only when Arvex gives them.
 
 ## To confirm with Arvex
 

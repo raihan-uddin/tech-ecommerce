@@ -4,31 +4,58 @@ slug: warranty
 locale: en
 status: approved
 seo_title: "Returns and warranty"
-seo_description: "What {{business.tradingName}} does when a product has a fault, and how to claim the manufacturer's warranty through our showroom."
+seo_description: "How {{business.tradingName}} replaces a product that arrives faulty, when a refund is given, and how to claim the manufacturer's warranty."
 ---
 
 # Returns and warranty
 
 ## In short
 
-- We do not pay refunds. If a product has a problem, tell us and we will look at your case.
+- A product that arrives with a manufacturing fault is replaced. Tell us **within 24 hours of delivery**.
+- **Record an unboxing video** from the moment you receive the parcel until the product is out of the box. We need it for any claim about a faulty, wrong, damaged or missing item.
+- We do not take a product back because it is no longer wanted or does not suit your setup.
+- A refund is given only when we cannot replace a faulty product, within 3 to 10 working days.
 - Every product is covered by its manufacturer's warranty. A claim needs the invoice.
-- Returns are arranged by phone or in the showroom, not through a form on the website.
 
-## Returns
+## Bought at the showroom
 
-**{{business.tradingName}} does not give refunds.** When something is wrong with a product bought from us, we deal with it one case at a time, **over the phone or at the showroom**. The website has no return form.
+Check the product in front of our staff before you leave. After that, a problem is handled under the manufacturer's warranty.
 
-1. Call {{contact.hotline}} and give your order number, or bring the product to our showroom.
-2. Describe the problem. We inspect the product and tell you what we can do.
+## Unboxing video
+
+To claim for an online order, you need a video of the parcel being opened:
+
+- Start recording **before you accept the parcel** from the delivery person, and keep recording until the product is out of the box.
+- Record in **one take, without cuts or edits**. The sealed parcel, its label with the order number, the opening and the product must all be clearly visible.
+- Keep the video until your claim is settled, and send it to us when you report the problem.
+
+Without such a video we cannot accept a claim that an item was faulty on arrival, wrong, damaged or missing. The manufacturer's warranty does not need the video.
+
+## Faulty on arrival (online orders)
+
+If a product you ordered online has a manufacturing fault when it arrives:
+
+1. Call {{contact.hotline}} **within 24 hours of delivery**, give your order number and send us your unboxing video.
+2. Keep the product free of scratches, and keep the box, every accessory and the invoice. A scratched product or a damaged box cannot be replaced.
+3. Bring the product to our showroom. Our technicians examine it, and if the fault is confirmed we replace it with the same product.
 
 Showroom: {{address.full}}
 
-Until your case is closed, hold on to the product, the box, every accessory and the invoice.
+If you would rather we collect the product, the delivery charge applies: inside Dhaka or outside Dhaka, as shown at checkout. If we sent the wrong item, collecting it costs you nothing.
 
-### A wrong or damaged item
+## At the door
 
-Did the parcel contain the wrong item, a damaged one, or less than you ordered? Call us **without delay**, on the day of delivery if possible.
+- **Check the parcel before you accept it.** Do not accept a parcel that is broken or torn: tell the delivery person and call us. A parcel accepted with visible damage is at your own risk.
+- If the box does not look like the product you ordered, do not open it or use the product. Call us. A product that has been opened and used, or whose box was damaged, is not replaced.
+
+## What is not returned
+
+- A product that works but is no longer wanted, or does not suit your device or setup. Please read the product details before you order, or call us to ask.
+- Software and software licences, once bought.
+
+## Refunds
+
+When we accept a return for a confirmed reason and cannot replace the product with the same or an equal one, we refund it **within 3 to 10 working days**. A refund to a mobile wallet or a card can take longer, and any fee the payment service charges for the refund is deducted.
 
 ## Warranty
 
@@ -36,12 +63,12 @@ The warranty on our products is the **manufacturer's warranty**. Its length is s
 
 Making a claim:
 
-1. Come to the showroom with the product and its **invoice**, plus the warranty card if it came with one. If you would rather send it by courier, call us first.
+1. Come to the showroom with the product, its **box** and its **invoice**, plus the warranty card if it came with one. If you would rather send it by courier, call us first.
 2. We examine the product and forward it for repair or replacement, as the manufacturer's warranty terms allow.
 
-The manufacturer sets how long a claim takes. We give you an estimate when we receive the product.
+The manufacturer sets how long a claim takes; parts sometimes have to be imported. We give you an estimate when we receive the product.
 
-What is covered is also for the manufacturer to decide. As a rule, a warranty excludes physical damage, burning, water damage and power-surge damage, and it no longer applies when the serial number or warranty sticker has been removed or damaged.
+What is covered is also for the manufacturer to decide. As a rule, a warranty excludes physical damage, burning, water damage and power-surge damage, and it no longer applies when the serial number or warranty sticker has been removed or damaged. We are not responsible for data stored on a product sent for repair: please back it up first.
 
 ## Still have a question?
 
@@ -49,4 +76,4 @@ Call {{contact.hotline}} or visit the showroom.
 
 Opening hours: {{hours}}
 
-Last updated: 12 December 2026
+Last updated: 18 December 2026

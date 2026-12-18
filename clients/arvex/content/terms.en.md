@@ -13,7 +13,7 @@ seo_description: "The terms that apply when you order from {{business.tradingNam
 
 - An order placed on the website counts once we have confirmed it with you by phone.
 - Payment is in cash, on delivery or when you collect from the showroom.
-- No refunds. The manufacturer's warranty covers the products we sell.
+- A product that arrives faulty is replaced if you tell us within 24 hours of delivery; refunds only when it cannot be replaced. The manufacturer's warranty covers the products we sell.
 
 By using {{site.url}} or buying from {{business.legalName}} ("we"), you agree to the terms below.
 
@@ -42,7 +42,7 @@ Changed your mind? Call {{contact.hotline}} as early as you can. An order can be
 
 ## Returns and warranty
 
-Refunds are not given. If a product has a problem, we deal with it case by case through our showroom, and every product has its manufacturer's warranty. The [Returns and warranty](/warranty) page explains how.
+A product ordered online that arrives with a manufacturing fault is replaced after we check it, if you tell us within 24 hours of delivery and send an unboxing video recorded from receiving the parcel to opening it. Products are not taken back because they are no longer wanted or do not suit your setup. A refund is given only when we cannot replace a faulty product. Every product has its manufacturer's warranty. The [Returns and warranty](/warranty) page explains how.
 
 ## Your account
 
