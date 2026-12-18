@@ -166,9 +166,12 @@ medusaIntegrationTestRunner({
             `grant update, delete on "audit_entry" to current_user; update "audit_entry" set "action" = 'x' where "id" = '${id}'`,
             /permission denied/,
           ],
-          // As the owner of schema public the role could drop these; the event trigger refuses.
-          [`drop table "audit_entry" cascade`, /audit log cannot be dropped/],
-          [`drop function "audit_entry_append_only"() cascade`, /audit log cannot be dropped/],
+          // Schema public is no longer the app role's, and the event trigger would refuse anyway.
+          [`drop table "audit_entry" cascade`, /must be owner|audit log cannot be dropped/],
+          [
+            `drop function "audit_entry_append_only"() cascade`,
+            /must be owner|audit log cannot be dropped/,
+          ],
           [
             `drop trigger "audit_entry_append_only" on "audit_entry"`,
             /must be owner|audit log cannot be dropped/,
@@ -266,6 +269,152 @@ medusaIntegrationTestRunner({
         await expect(
           asApp(`update "audit_entry" set "action" = 'x' where "id" = ?`, [row!.id]),
         ).rejects.toThrow(/permission denied/);
+      });
+
+      // Security review of PR 1446: each attack below worked against the first version.
+      describe("review attacks (search_path hijack, CVE-2018-1058 pattern)", () => {
+        it("H1: a lookalike pg_event_trigger_dropped_objects() in front of pg_catalog does not open the drop guard", async () => {
+          await asSuperuser(setupSql);
+          // As the app (database owner): a lookalike that reports nothing dropped.
+          const shadow = `create function public.pg_event_trigger_dropped_objects() returns table(object_identity text, object_type text) language sql as $$ select null::text, null::text where false $$`;
+          await asApp(shadow);
+          // The app role no longer owns schema public, so it cannot drop what it does not own…
+          const byApp = await asApp(
+            `set local search_path = public, pg_catalog; drop table public.audit_entry cascade`,
+          ).then(
+            () => "accepted",
+            (e: Error) => e.message,
+          );
+          expect(byApp).toMatch(/must be owner|permission denied|audit log cannot be dropped/);
+          // …and the guard ignores the lookalike even for a superuser session that has it first.
+          const bySuperuser = await pg
+            .transaction(async (trx) => {
+              await trx.raw(`set local search_path = public, pg_catalog`);
+              await trx.raw(`drop table public.audit_entry cascade`);
+            })
+            .then(
+              () => "accepted",
+              (e: Error) => e.message,
+            );
+          expect(bySuperuser).toMatch(/audit log cannot be dropped/);
+          expect(
+            (await pg.raw(`select to_regclass('public.audit_entry') is not null as ok`)).rows[0]!
+              .ok,
+          ).toBe(true);
+        });
+
+        it("H1: schema public belongs to the superuser; the app keeps USAGE and CREATE for its own tables", async () => {
+          await asSuperuser(setupSql);
+          const row = (
+            await pg.raw(
+              `select pg_get_userbyid(nspowner) as owner, has_schema_privilege(?, 'public', 'USAGE') as usage, has_schema_privilege(?, 'public', 'CREATE') as create from pg_namespace where nspname = 'public'`,
+              [app, app],
+            )
+          ).rows[0]!;
+          expect(row).toEqual({ owner: superuser, usage: true, create: true });
+          // What a migration does with its own tables still works.
+          await asApp(
+            `create table public.app_owned_669 (id int); alter table public.app_owned_669 add column x int; drop table public.app_owned_669`,
+          );
+        });
+
+        it("H2: the app role cannot create or change schemas (a schema named after a superuser would come first in its search_path)", async () => {
+          await asSuperuser(setupSql);
+          for (const sql of [
+            `create schema postgres`,
+            `create schema "${superuser}"`,
+            `create schema if not exists anything_669`,
+            `alter schema public rename to public_669`,
+          ]) {
+            const outcome = await asApp(sql).then(
+              () => "accepted",
+              (e: Error) => e.message,
+            );
+            expect([sql, outcome]).toEqual([
+              sql,
+              expect.stringMatching(/only a superuser may create or change schemas|must be owner/),
+            ]);
+          }
+          expect(
+            (
+              await pg.raw(
+                `select evtenabled from pg_event_trigger where evtname = 'technova_no_schema_ddl'`,
+              )
+            ).rows[0]?.evtenabled,
+          ).toBe("O");
+        });
+
+        it("H2: every audit_entry function has a fixed search_path; a lookalike sha256 in front of pg_catalog cannot forge the chain", async () => {
+          await asSuperuser(setupSql);
+          const config = (
+            await pg.raw(
+              `select p.proname, array_to_string(p.proconfig, ';') as config from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'technova_guard') and (p.proname like 'audit\\_entry\\_%' or p.proname = 'no_schema_ddl') order by 1`,
+            )
+          ).rows;
+          expect(config.map((r) => r.proname)).toEqual([
+            "audit_entry_append_only",
+            "audit_entry_chain",
+            "audit_entry_no_drop",
+            "audit_entry_no_truncate",
+            "audit_entry_row_hash",
+            "audit_entry_verify_chain",
+            "no_schema_ddl",
+          ]);
+          for (const r of config) {
+            expect([r.proname, r.config]).toEqual([
+              r.proname,
+              expect.stringMatching(/^search_path=pg_catalog, (public, )?pg_temp$/),
+            ]);
+          }
+          // The app plants a lookalike sha256 in public and puts public first: the stored hash is
+          // still the real one, so the chain verifies.
+          await asApp(
+            `create function public.sha256(bytea) returns bytea language sql as $$ select '\\x00'::bytea $$`,
+          );
+          await pg.transaction(async (trx) => {
+            await trx.raw(`set local role "${app}"`);
+            await trx.raw(`set local search_path = public, pg_catalog`);
+            await trx.raw(
+              `insert into public.audit_entry ("id", "action", "entity_type") values ('audit_shadow', 'test.shadow', 'test')`,
+            );
+          });
+          const stored = (
+            await pg.raw(`select "hash" from public.audit_entry where "id" = 'audit_shadow'`)
+          ).rows[0]!.hash as string;
+          expect(stored).toMatch(/^[0-9a-f]{64}$/);
+          expect(stored).not.toBe("00");
+          expect(await verify()).toEqual([]);
+        });
+
+        it("L1: a second run changes nothing (no catalog writes, so a normal deploy takes no lock)", async () => {
+          await asSuperuser(setupSql);
+          const state = async () =>
+            (
+              await pg.raw(
+                `select (select xmin::text from pg_class where oid = 'public.audit_entry'::regclass) as tbl, (select xmin::text from pg_namespace where nspname = 'public') as ns, (select string_agg(xmin::text, ',' order by proname) from pg_proc where proname like 'audit\\_entry\\_%') as fns`,
+              )
+            ).rows[0];
+          const before = await state();
+          await asSuperuser(setupSql);
+          expect(await state()).toEqual(before);
+        });
+
+        it("L3: two rows cannot share a chain position", async () => {
+          await asSuperuser(setupSql);
+          await insertAsApp("test.unique");
+          const dup = await pg
+            .transaction(async (trx) => {
+              await trx.raw(`alter table public.audit_entry disable trigger "audit_entry_chain"`);
+              await trx.raw(
+                `insert into public.audit_entry ("id", "action", "entity_type", "chain_seq") select 'audit_dup', 'test.dup', 'test', max("chain_seq") from public.audit_entry`,
+              );
+            })
+            .then(
+              () => "accepted",
+              (e: Error) => e.message,
+            );
+          expect(dup).toMatch(/duplicate key value violates unique constraint/);
+        });
       });
 
       it("the hash-chain migration's down() refuses while chained rows exist", async () => {
