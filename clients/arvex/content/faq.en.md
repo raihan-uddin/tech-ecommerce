@@ -60,9 +60,9 @@ Open the parcel while the delivery person is still there. If the packaging is br
 
 ## Returns and warranty
 
-### Can I get a refund?
+### Can I return a product or get a refund?
 
-No. We do not give refunds. If a product bought from us has a problem, we look at your case individually, **by phone or at the showroom**. The website has no return form. Read more under [Returns and warranty](/warranty).
+If a product ordered online arrives with a manufacturing fault, call us **within 24 hours of delivery** with your **unboxing video** (one take, from receiving the parcel to the product out of the box) and we replace it after checking it at the showroom. We do not take back a product that is no longer wanted or does not suit your setup. A refund is given only when we cannot replace a faulty product. Read more under [Returns and warranty](/warranty).
 
 ### The wrong item arrived, or it is damaged. What should I do?
 
