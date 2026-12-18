@@ -94,7 +94,7 @@ interface Answers {
   priorities?: string[];
 }
 interface Picks {
-  cameras?: { variant_id?: string; quantity?: number }[];
+  cameras?: { variant_id?: string; quantity?: number; mount?: string }[];
   recorder?: { variant_id?: string };
   disk?: { variant_id?: string };
   poe_switch?: { variant_id?: string } | null;
@@ -115,7 +115,7 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   const total = indoor + outdoor;
   const checks: Record<string, unknown>[] = [];
   const lines: Record<string, unknown>[] = [];
-  const line = (role: string, i: number, quantity: number, auto: boolean) => {
+  const line = (role: string, i: number, quantity: number, auto: boolean, mount?: string) => {
     const p = part(i);
     lines.push({
       role,
@@ -128,17 +128,25 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       unit_price: p.price,
       total: p.price * quantity,
       auto,
+      ...(mount ? { mount } : {}),
     });
   };
-  // A camera the customer picked (one model for every camera); a sold-out pick is never used.
-  const pickedAny = fixtureOf(picks.cameras?.[0]?.variant_id, [CAM_IN, CAM_OUT, CAM_ALT]);
-  const picked = pickedAny !== undefined && !soldOut(pickedAny) ? pickedAny : undefined;
+  // Camera picks by group (#1344: every pick names its mount), or an older pick of one model for
+  // every camera; a sold-out pick is never used.
+  const byMount = !!picks.cameras?.length && picks.cameras.every((c) => c.mount);
+  const usable = (id: string | undefined) => {
+    const i = fixtureOf(id, [CAM_IN, CAM_OUT, CAM_ALT]);
+    return i !== undefined && !soldOut(i) ? i : undefined;
+  };
+  const picked = byMount ? undefined : usable(picks.cameras?.[0]?.variant_id);
+  const pickFor = (m: string) =>
+    byMount ? usable(picks.cameras!.find((c) => c.mount === m)?.variant_id) : undefined;
   // Otherwise indoor and outdoor models in order of preference; a sold-out one gives way to the
   // next, and no camera left in stock makes the package incomplete (the hub then shows nothing).
   // Quality-first or audio wish prefers the higher-priced alternate camera so e2e sees API pricing.
   const preferAlt = answers.priorities?.[0] === "quality" || answers.audio === true;
-  const camIn = inStock(preferAlt ? [CAM_ALT, CAM_IN] : [CAM_IN, CAM_ALT]);
-  const camOut = inStock(preferAlt ? [CAM_ALT, CAM_OUT] : [CAM_OUT, CAM_ALT]);
+  const camIn = pickFor("indoor") ?? inStock(preferAlt ? [CAM_ALT, CAM_IN] : [CAM_IN, CAM_ALT]);
+  const camOut = pickFor("outdoor") ?? inStock(preferAlt ? [CAM_ALT, CAM_OUT] : [CAM_OUT, CAM_ALT]);
   const noCamera =
     picked === undefined &&
     ((indoor > 0 && camIn === undefined) || (outdoor > 0 && camOut === undefined));
@@ -149,8 +157,19 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
     } else if (camIn === camOut && camIn !== undefined) {
       if (total) line("camera", camIn, total, false);
     } else {
-      if (indoor) line("camera", camIn!, indoor, false);
-      if (outdoor) line("camera", camOut!, outdoor, false);
+      if (indoor) line("camera", camIn!, indoor, false, "indoor");
+      if (outdoor) line("camera", camOut!, outdoor, false, "outdoor");
+    }
+    // Mount check (#1344): prod_2 is the indoor-only camera.
+    if (outdoor && (picked ?? camOut) === CAM_IN) {
+      checks.push({
+        id: "camera_mount",
+        level: "warn",
+        message: msg(
+          `${part(CAM_IN).title} is not made for outdoors (no outdoor or IP66 rating): choose an outdoor camera for the ${outdoor} outdoor spots.`,
+          `${part(CAM_IN).title} বাইরের জন্য নয় (আউটডোর বা IP66 রেটিং নেই): বাইরের ${outdoor}টি জায়গার জন্য আউটডোর ক্যামেরা বেছে নিন।`,
+        ),
+      });
     }
     // A part sold out between pricing and the cart add: the cart refuses it (all or nothing).
     if (answers.place === "warehouse") line("camera", SOLD_OUT, 1, false);
@@ -414,10 +433,56 @@ function options(step: string, answers: Answers, picks: Picks) {
   if (step === "disk")
     return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
   if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
-  if (step === "cameras")
-    return [CAM_IN, CAM_OUT, CAM_ALT, SOLD_OUT].map((i) =>
-      card(i, { attrs: { resolution_mp: 2 + (i % 3), signal: "ip" } }),
-    );
+  if (step === "cameras") {
+    // Groups (#1344): prod_2 indoors only, prod_3 outdoors only, prod_6 and the sold-out prod_0
+    // both. Per group: the change for that group's count against its camera now, and badges
+    // (the camera the mock picks is the best match; prod_6 is the best value otherwise).
+    const counts: Record<string, number> = {
+      indoor: Number(answers.cameras?.indoor ?? 0),
+      outdoor: Number(answers.cameras?.outdoor ?? 0),
+    };
+    const where: Record<number, string[]> = {
+      [CAM_IN]: ["indoor"],
+      [CAM_OUT]: ["outdoor"],
+      [CAM_ALT]: ["indoor", "outdoor"],
+      [SOLD_OUT]: ["indoor", "outdoor"],
+    };
+    const cams = pkg.lines.filter((l) => l.role === "camera") as {
+      variant_id: string;
+      unit_price: number;
+      mount?: string;
+    }[];
+    const nowFor = (m: string) => (cams.find((l) => l.mount === m) ?? cams.find((l) => !l.mount))!;
+    const best = (m: string) => {
+      const preferAlt = answers.priorities?.[0] === "quality" || answers.audio === true;
+      return inStock(
+        preferAlt
+          ? [CAM_ALT, m === "indoor" ? CAM_IN : CAM_OUT]
+          : [m === "indoor" ? CAM_IN : CAM_OUT, CAM_ALT],
+      );
+    };
+    return [CAM_IN, CAM_OUT, CAM_ALT, SOLD_OUT].map((i) => {
+      const c = card(i, { attrs: { resolution_mp: 2 + (i % 3), signal: "ip" } });
+      const mounts: Record<string, object> = {};
+      for (const m of where[i]!) {
+        if (!counts[m]) continue;
+        const badge =
+          i === SOLD_OUT
+            ? undefined
+            : i === best(m)
+              ? "best_match"
+              : i === CAM_ALT
+                ? "best_value"
+                : undefined;
+        mounts[m] = {
+          price_difference: (c.price ?? 0) * counts[m]! - (nowFor(m)?.unit_price ?? 0) * counts[m]!,
+          ...(c.disabled ? { disabled_reason: c.disabled_reason } : {}),
+          ...(badge ? { badge } : {}),
+        };
+      }
+      return { ...c, mounts };
+    });
+  }
   return [];
 }
 
