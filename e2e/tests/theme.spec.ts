@@ -716,6 +716,25 @@ test("square mark and logos (issue 1423): versioned PNG icons, no SVG; the check
   const ico = await request.get("/favicon.ico");
   expect(ico.status()).toBe(200);
   expect(ico.headers()["content-type"]).toBe("image/png");
+  // Cacheable by browsers and the edge, with an ETag (security review of PR 1440, M1).
+  for (const path of [
+    "/favicon.ico",
+    "/apple-icon",
+    "/brand-icon/512.png?v=x",
+    "/manifest.webmanifest",
+  ]) {
+    const res = await request.get(path);
+    expect([path, res.status()]).toEqual([path, 200]);
+    expect([path, res.headers()["cache-control"]]).toEqual([
+      path,
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400",
+    ]);
+  }
+  const etag = ico.headers()["etag"]!;
+  expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+  expect(
+    (await request.get("/favicon.ico?v=other", { headers: { "if-none-match": etag } })).status(),
+  ).toBe(304);
 
   // Checkout header: the uploaded dark-background logo. Uploads are not reachable in e2e.
   await page.route(`https://media.${domain}/**`, (r) => r.fulfill({ status: 404 }));
