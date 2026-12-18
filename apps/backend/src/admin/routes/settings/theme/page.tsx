@@ -23,6 +23,8 @@ import { apiDelete, apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
   FLAG_NAMES,
   HERO_NAMES,
+  LAYOUT_CHOICES,
+  LAYOUT_KEYS,
   LIVE_BEFORE_VERSIONS_NOTE,
   liveVersion,
   LOGO_ACCEPT,
@@ -728,6 +730,38 @@ const ThemePage = () => {
           ))}
         </fieldset>
       </Section>
+
+      {LAYOUT_KEYS.map((key) => {
+        const choice = LAYOUT_CHOICES[key];
+        const options = Object.entries(choice.options) as [string, { label: Pair; help: Pair }][];
+        return (
+          <Section key={key} title={choice.title} help={choice.help}>
+            <fieldset disabled={locked} className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <legend className="sr-only">{t(choice.title)}</legend>
+              {options.map(([value, option]) => (
+                <label
+                  key={value}
+                  className="border-ui-border-base has-[:checked]:border-ui-border-interactive has-[:focus-visible]:shadow-borders-focus flex cursor-pointer flex-col gap-1 rounded-lg border p-3"
+                >
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={key}
+                      value={value}
+                      checked={(theme[key] ?? choice.default) === value}
+                      onChange={() => set({ [key]: value } as Partial<ThemeSettings>)}
+                    />
+                    <Text size="small" weight="plus">
+                      {t(option.label)}
+                    </Text>
+                  </span>
+                  <Help {...option.help} />
+                </label>
+              ))}
+            </fieldset>
+          </Section>
+        );
+      })}
 
       <Section
         title={{ en: "Features", bn: "ফিচার" }}

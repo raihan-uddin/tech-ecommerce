@@ -1,6 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { liveVersion, sameTheme, SWATCH_VARIABLES, swatches, themeAccess } from "../theme";
+import {
+  LAYOUT_CHOICES,
+  LAYOUT_KEYS,
+  liveVersion,
+  sameTheme,
+  SWATCH_VARIABLES,
+  swatches,
+  themeAccess,
+} from "../theme";
 
 const ROOT = path.resolve(__dirname, "../../../../../..");
 const figma = JSON.parse(
@@ -75,5 +83,49 @@ describe("sameTheme / liveVersion (issue 354)", () => {
     expect(liveVersion(versions, { ...base, palette: "p2" })).toBe(2);
     expect(liveVersion(versions, { ...base, palette: "p9" })).toBeNull();
     expect(liveVersion([], base)).toBeNull();
+  });
+});
+
+describe("layout switches (issues 361–363)", () => {
+  // The shared schema the routes validate with (`@technova/clients/settings`).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { validateSetting, defaultTheme } = require("../../../lib/settings/schemas") as {
+    validateSetting(key: string, value: unknown): { ok: boolean; value?: Record<string, unknown> };
+    defaultTheme(client: unknown): Record<string, unknown>;
+  };
+  const saved = {
+    palette: "p1",
+    hero: "a" as const,
+    flags: { installation: true, shopper_dark_mode: false },
+  };
+
+  it("the screen offers exactly the options the server accepts, and defaults to today's look", () => {
+    for (const key of LAYOUT_KEYS) {
+      const choice = LAYOUT_CHOICES[key];
+      for (const value of Object.keys(choice.options)) {
+        expect(validateSetting("theme", { ...saved, [key]: value }).ok).toBe(true);
+      }
+      expect(validateSetting("theme", { ...saved, [key]: "other" }).ok).toBe(false);
+      // A theme saved without the switch reads as its default, on the server and on the screen.
+      expect(validateSetting("theme", saved).value?.[key]).toBe(choice.default);
+    }
+    const client = { theme: { preset: "p1" }, features: { installation: true } };
+    const defaults = defaultTheme(client);
+    for (const key of LAYOUT_KEYS) expect(defaults[key]).toBe(LAYOUT_CHOICES[key].default);
+  });
+
+  it("a missing switch is its default, so an older theme is not a change", () => {
+    const full = {
+      ...saved,
+      header: "v2",
+      home_layout: "a",
+      login: "c",
+      heading_font: "inter",
+    } as const;
+    expect(sameTheme(saved, full)).toBe(true);
+    expect(sameTheme(saved, { ...full, header: "v1" })).toBe(false);
+    expect(sameTheme(full, { ...full, home_layout: "c" })).toBe(false);
+    expect(sameTheme(full, { ...full, login: "a" })).toBe(false);
+    expect(sameTheme(full, { ...full, heading_font: "poppins" })).toBe(false);
   });
 });

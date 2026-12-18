@@ -107,6 +107,10 @@ describe("shop settings schemas (#367)", () => {
     expect(theme).toEqual({
       palette: client.theme.preset,
       hero: "a",
+      header: "v2",
+      home_layout: "a",
+      login: "c",
+      heading_font: "inter",
       flags: {
         installation: client.features.installation,
         shopper_dark_mode: false,
@@ -121,10 +125,9 @@ describe("shop settings schemas (#367)", () => {
     const base = defaultSettings(loadClient(listClients()[0])).theme;
     const ok = (patch: object) => validateSetting("theme", { ...base, ...patch }).ok;
     expect(ok({})).toBe(true);
-    // Not designed yet, so not a switch: corners, card style, heading font.
+    // Not designed yet, so not a switch: corners, card style.
     expect(ok({ radius: "soft" })).toBe(false);
     expect(ok({ card_style: "flat" })).toBe(false);
-    expect(ok({ heading_font: "poppins" })).toBe(false);
     expect(ok({ palette: "rgb(1,2,3)" })).toBe(false);
     expect(ok({ primary: "red" })).toBe(false);
     expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);
@@ -141,6 +144,32 @@ describe("shop settings schemas (#367)", () => {
     }
     for (const hero of ["d", "A", "dynamic", "", null, 1, ["b"]]) {
       expect(parse({ hero }).ok).toBe(false);
+    }
+  });
+
+  it("theme layout switches (issues 361–363): designed options only; absent = the look before", () => {
+    const { palette, flags } = defaultSettings(loadClient(listClients()[0])).theme;
+    const saved = { palette, hero: "a", flags };
+    const parse = (patch: object) => validateSetting("theme", { ...saved, ...patch });
+    // A theme saved before these switches existed keeps today's look.
+    expect(parse({})).toMatchObject({
+      ok: true,
+      value: { header: "v2", home_layout: "a", login: "c", heading_font: "inter" },
+    });
+    const designed = {
+      header: ["v2", "v1"],
+      home_layout: ["a", "b", "c"],
+      login: ["a", "b", "c"],
+      heading_font: ["inter", "poppins", "montserrat"],
+    };
+    for (const [key, values] of Object.entries(designed)) {
+      for (const v of values) {
+        expect(parse({ [key]: v })).toMatchObject({ ok: true, value: { [key]: v } });
+      }
+      // Free values, other casing, wrong types: refused (curated presets only).
+      for (const v of ["d", "V1", "Poppins", "roboto", "", null, 1, [values[0]]]) {
+        expect(parse({ [key]: v }).ok).toBe(false);
+      }
     }
   });
 });

@@ -76,7 +76,9 @@ export const FONT_FILES: FontFile[] = [
     unicodeRange: INTER_LATIN_RANGE,
     preload: true,
   },
-  ...([600, 700] as const).map((w) => ({
+  // Poppins is not a variable font: every weight a heading may use (Regular to Bold), so a
+  // lighter heading never takes the 600 face (issue 361). A face downloads only when used.
+  ...([400, 500, 600, 700] as const).map((w) => ({
     file: `poppins-latin-${w}.woff2`,
     from: `node_modules/@fontsource/poppins/files/poppins-latin-${w}-normal.woff2`,
     family: "Poppins",
