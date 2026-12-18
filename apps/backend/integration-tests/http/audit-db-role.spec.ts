@@ -51,6 +51,8 @@ medusaIntegrationTestRunner({
             JSON.stringify({ n: 1 }),
           ],
         );
+      /** A SQL string literal (doubled single quotes), for a function body in a test. */
+      const quoteLiteral = (s: string) => `'${s.replace(/'/g, "''")}'`;
       /** The setup as the superuser, returning the WARNINGs it raised (e.g. a re-created function). */
       const setupWarnings = async (): Promise<string[]> => {
         const client = (
@@ -493,6 +495,45 @@ medusaIntegrationTestRunner({
           );
         });
 
+        it("L1: bodies are compared exactly: a comment that swallows the lock, or whitespace moved, is re-created", async () => {
+          await setupWarnings();
+          const original = (
+            await pg.raw(
+              `select prosrc from pg_proc where oid = 'public.audit_entry_chain()'::regprocedure`,
+            )
+          ).rows[0]!.prosrc as string;
+          expect(original).not.toContain("--");
+          const variants = [
+            // The advisory lock moved into a line comment: the chain would fork under concurrency.
+            original.replace(
+              "begin\n  perform",
+              "begin\n  -- One writer at a time, so each row links to the row committed just before it. perform",
+            ),
+            // Only whitespace moved (equal once whitespace is folded): still not the expected text.
+            original.replace("begin\n  perform", "begin  perform"),
+          ];
+          for (const body of variants) {
+            expect(body).not.toBe(original);
+            await asSuperuser(releaseSql);
+            await pg.transaction(async (trx) => {
+              await trx.raw(`set local role "${app}"`);
+              await trx.raw(
+                `create or replace function public.audit_entry_chain() returns trigger language plpgsql set search_path = pg_catalog, public, pg_temp as ${quoteLiteral(body)}`,
+              );
+            });
+            expect(await setupWarnings()).toEqual([
+              expect.stringMatching(/audit_entry_chain\(\) was missing or not as expected/),
+            ]);
+            expect(
+              (
+                await pg.raw(
+                  `select prosrc from pg_proc where oid = 'public.audit_entry_chain()'::regprocedure`,
+                )
+              ).rows[0]!.prosrc,
+            ).toBe(original);
+          }
+        });
+
         it("N1: an extra audit_entry_* function the app planted stops the setup; nothing is adopted", async () => {
           await setupWarnings();
           await asSuperuser(releaseSql);
@@ -569,6 +610,22 @@ medusaIntegrationTestRunner({
               `create table public.app_parent (id text primary key); alter table public.audit_entry add constraint audit_fk foreign key ("entity_id") references public.app_parent (id) on delete cascade`,
               `alter table public.audit_entry drop constraint audit_fk; drop table public.app_parent`,
               /foreign-key/,
+            ],
+            // L2 of the second re-check: inheritance and column types.
+            [
+              `create table public.audit_entry_child () inherits (public.audit_entry)`,
+              `drop table public.audit_entry_child`,
+              /not a plain table/,
+            ],
+            [
+              `create table public.app_base (); alter table public.audit_entry inherit public.app_base`,
+              `alter table public.audit_entry no inherit public.app_base; drop table public.app_base`,
+              /not a plain table/,
+            ],
+            [
+              `create domain public.app_text as text check (value <> 'x'); alter table public.audit_entry add column "extra" public.app_text`,
+              `alter table public.audit_entry drop column "extra"; drop domain public.app_text`,
+              /columns of non-built-in types: extra public\.app_text/,
             ],
           ];
           for (const [attack, undo, error] of cases) {

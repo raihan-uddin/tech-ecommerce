@@ -47,7 +47,6 @@ declare
   last_seq bigint;
   last_hash text;
 begin
-  -- One writer at a time, so each row links to the row committed just before it.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('technova.audit_entry_chain'));
   select a."chain_seq", a."hash" into last_seq, last_hash from public."audit_entry" a
     where a."chain_seq" is not null order by a."chain_seq" desc limit 1;

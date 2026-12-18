@@ -70,7 +70,7 @@ Expected, line by line:
 8. `0` (chain intact)
 9. the newest link, e.g. `seq=1234 hash=…`
 
-Anything else: run the setup by hand (next to last section). It re-creates a known function that was changed and stops with a clear message on anything it does not know (an extra trigger, function, rule, row security, foreign key, or a default that calls a non-built-in function). Find out who added it before removing it.
+Anything else: run the setup by hand (next to last section). It re-creates a known function that was changed and stops with a clear message on anything it does not know (an extra trigger, function, rule, row security, foreign key, inheritance or partitioning, a column of a non-built-in type, or a default that calls a non-built-in function). Find out who added it before removing it.
 
 ## Compare the chain with what already left the server
 

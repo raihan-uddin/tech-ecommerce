@@ -140,8 +140,8 @@ DECLARE
   tbl oid := pg_catalog.to_regclass('public.audit_entry');
   owner_oid oid;
   -- The five functions the migrations create, by exact signature, with their expected
-  -- definitions (Migration20261203100008 and Migration20261219090000). Compared with whitespace
-  -- runs folded; re-created from these when they differ.
+  -- definitions (Migration20261203100008 and Migration20261219090000), compared exactly (a body
+  -- with its whitespace moved can mean something else); re-created from these when they differ.
   fns text[][] := ARRAY[
     ARRAY['public.audit_entry_append_only()', 'RETURNS trigger LANGUAGE plpgsql VOLATILE',
       $b$ begin raise exception 'audit_entry is append-only'; end; $b$],
@@ -161,7 +161,6 @@ declare
   last_seq bigint;
   last_hash text;
 begin
-  -- One writer at a time, so each row links to the row committed just before it.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('technova.audit_entry_chain'));
   select a."chain_seq", a."hash" into last_seq, last_hash from public."audit_entry" a
     where a."chain_seq" is not null order by a."chain_seq" desc limit 1;
@@ -198,7 +197,6 @@ end $b$]
   fn oid;
   i int;
   bad text;
-  norm text;
 BEGIN
   IF tbl IS NULL THEN
     RAISE NOTICE 'audit_entry does not exist yet: nothing to do';
@@ -212,12 +210,11 @@ BEGIN
   -- language, volatility) = re-created from the expected definition.
   FOR i IN 1 .. pg_catalog.array_length(fns, 1) LOOP
     fn := pg_catalog.to_regprocedure(fns[i][1]);
-    norm := pg_catalog.btrim(pg_catalog.regexp_replace(fns[i][3], '\s+', ' ', 'g'));
     IF fn IS NULL OR NOT EXISTS (
       SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_language l ON l.oid = p.prolang
       WHERE p.oid = fn AND NOT p.prosecdef AND NOT p.proleakproof
         AND p.proconfig = ARRAY['search_path=pg_catalog, public, pg_temp']
-        AND pg_catalog.btrim(pg_catalog.regexp_replace(p.prosrc, '\s+', ' ', 'g')) = norm
+        AND p.prosrc = fns[i][3]
         AND l.lanname = CASE WHEN fns[i][2] LIKE '%LANGUAGE sql%' THEN 'sql' ELSE 'plpgsql' END
         AND p.provolatile = CASE WHEN fns[i][2] LIKE '%STABLE' THEN 's' ELSE 'v' END
     ) THEN
@@ -254,6 +251,20 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM pg_catalog.pg_trigger t WHERE t.tgrelid = tbl AND NOT t.tgisinternal) <> 3 THEN
     RAISE EXCEPTION 'audit log: a known trigger is missing (expected audit_entry_append_only, audit_entry_no_truncate, audit_entry_chain)';
+  END IF;
+  -- A plain table: not a partition, no parent, no children (rows in a child table would sit
+  -- outside its rights and triggers).
+  IF (SELECT relkind <> 'r' OR relispartition FROM pg_catalog.pg_class WHERE oid = tbl)
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_inherits WHERE inhrelid = tbl OR inhparent = tbl) THEN
+    RAISE EXCEPTION 'audit log: the table is not a plain table (partition or inheritance)';
+  END IF;
+  -- Every column a built-in type (no domain or type the app made, with its own checks or casts).
+  SELECT pg_catalog.string_agg(a.attname || ' ' || pg_catalog.format_type(a.atttypid, a.atttypmod), ', ') INTO bad
+  FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_type ty ON ty.oid = a.atttypid
+  WHERE a.attrelid = tbl AND a.attnum > 0 AND NOT a.attisdropped
+    AND ty.typnamespace <> 'pg_catalog'::regnamespace;
+  IF bad IS NOT NULL THEN
+    RAISE EXCEPTION 'audit log: columns of non-built-in types: %', bad;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_catalog.pg_rewrite WHERE ev_class = tbl) THEN
     RAISE EXCEPTION 'audit log: the table has rewrite rules';
