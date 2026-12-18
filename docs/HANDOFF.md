@@ -1,6 +1,57 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 18 Dec 2026 (morning, v0.16.0 live on Arvex). Read this first in any new session. **Start with §0-dec18**, then §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 18 Dec 2026 (afternoon, v0.17.1 live on Arvex). Read this first in any new session. **Start with §0-dec18-afternoon**, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
+
+**Live on Arvex: v0.17.1** (tag on 046ca33c, deployed 07:54 UTC). v0.17.0 (5dbc8a54) went out at 06:50 UTC. Both passed CI on `main`, the deploy smoke test and live checks.
+
+**v0.17.0 holds:**
+- **#1404 builder** (owner review of the live builder; issues #1405–#1409):
+  - a place sets the starting cameras (home 4, shop 4, office 8, factory/warehouse 16; a count the customer changed is kept);
+  - steps 1–2 show "Starting package (sample)" with Next instead of Add to cart;
+  - the recording estimate shows once; passing checks fold;
+  - recorder filters: channels and brand chips, best 8 + Show all;
+  - **untagged disks count as recorder disks** (only memory cards and `hdd_surveillance: false` are disabled).
+- **#1413 product JSON-LD** (#1410, Search Console "Merchant listings"):
+  - Offer `shippingDetails` to BD at the outside-Dhaka fee, free over the free-delivery total, no delivery time;
+  - `hasMerchantReturnPolicy` from admin Support "Replacement period (days)": a finite window, or `MerchantReturnNotPermitted` when empty.
+- **#1414 returns policy (owner, "like Star Tech")**: faulty on arrival is replaced if reported **within 24 h of delivery** with an **unbroken unboxing video**, box intact, checked at the showroom; no change-of-mind returns; software never; refunds only when not replaceable, 3–10 working days. Applies to Arvex warranty/FAQ/terms in EN and BN (Latin digits). **Live setting: Replacement period = 1** (set 18 Dec), so JSON-LD now shows a 1-day window.
+- **#1395 SEO Center A09 screen**, and **#1397 Search Console metrics**: the lead reworked it to a read-only service account (JSON key in the encrypted connector, `webmasters.readonly`, JWT); Business Profile is "awaiting Google API access"; Run now has a 5-min cooldown and a 60 s budget.
+- **#1415 admin fixes** found while inviting staff live:
+  - **Log out** didn't return to sign-in (upstream medusajs/medusa#17285): `pnpm patch` of `@medusajs/dashboard@2.23.1` in `patches/`, copied into the backend image. **Remove it when Medusa ships the fix.**
+  - Waiting invites now show their role (`GET /admin/staff/invites`).
+  - **Invites are emailed** (subscriber on invite.created/resent, straight to Brevo).
+- **#1416 Cloudflare Access staff sync** (owner chose "automatic"):
+  - connector "Cloudflare Access (staff sync)" keeps the Access rule group **Shop staff** in step with active staff + waiting invites;
+  - it only removes emails it added and never empties the group; nightly 04:15 Dhaka;
+  - set up and verified live on 18 Dec: the group is included in the admin's reusable policy, and the token is an **account** API token with Access groups Edit, **IP-restricted to the server**;
+  - **if the server's IP changes, edit the token's IP filter.** Runbook: `docs/runbooks/cloudflare-access.md`.
+
+**v0.17.1 holds:**
+- **#1417:** the admin's "Forgot password" now emails staff a reset link (`auth.password_reset`, `actor_type user`, switched-on accounts only, 15 min). Tested live on the owner's account (201, sent; awaiting the owner's inbox confirmation).
+- Stale docs fixed: Lighthouse on main only, no staging, Node 26, the lead merges, architecture status, staff guide roles.
+
+**Search Console (owner, 18 Dec):** 2 non-critical Merchant listings issues are fixed by #1413 (validate after a recrawl). Product snippets "review/aggregateRating" come only from real reviews (#1411, no code). Indexing (#1412) was checked:
+- the 273 noindex pages are by design (no photo, or `/bn` untranslated);
+- robots 2 = filter + search; redirect 1 = http→https;
+- **do not "Validate fix" the noindex row.** Photos are the lever.
+
+**Staff:** the TMEBD CEO is invited as **Manager** and is in the Shop staff group. **Owner to do:** Resend the invite (it predates the invite email), then change the role to Owner after acceptance (Owner cannot be invited directly, by design).
+
+**Search Console metrics setup (half done, 18 Dec):**
+- Done: Google Cloud project `arvex-seo`, Search Console API enabled, and a service account with no project roles.
+- **Left:**
+  1. Add the service account as a **Restricted** user in Search Console. It failed with "email not found", which is Google propagation; retry later.
+  2. **The owner** creates the JSON key and pastes it with property `sc-domain:<domain>` (the lead must not create or handle the key).
+- Bing key is optional; the SEO Center does not call Bing.
+
+**Wiki (owner, 18 Dec):** github.com/<repo>/wiki, **public**. 45 pages: staff guide (12), admin screens (23), developer guide (9), Home + sidebar. Drafted by 3 helper agents, reviewed and scanned for secrets by the lead. Wiki repo: `tech-ecommerce.wiki.git`. **Update it when features change.**
+
+**Open:**
+- Grok 3 staff-access PRs (none yet; #290 first, security review each).
+- Photos for 587 products.
+- Recheck Search Console counts in about 2 weeks (#1412).
 
 ## 0-dec18. Overnight 17→18 Dec: v0.13.0 → v0.16.0 live, Grok sessions, settings merge bug (18 Dec 2026)
 
