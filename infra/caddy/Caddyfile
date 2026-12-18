@@ -74,8 +74,9 @@ http://www.{$DOMAIN}:8080 {
 http://{$DOMAIN}:8080 {
 	import common
 	# The storefront's own browser-facing routes: the header cart count, the header search
-	# suggestions, the customer's invoice PDF and the wishlist (hearts and header count). Handled before the /api block below (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist|builder/quote)$
+	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
+	# quote and an admin's theme preview start and exit (issue 358). Handled before the /api block below (the first matching handle wins).
+	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist|builder/quote|theme-preview|theme-preview/exit)$
 	handle @public_api {
 		import upstream storefront:3000
 	}
@@ -172,9 +173,9 @@ http://api.{$DOMAIN}:8080 {
 	handle @customer_auth_not_post {
 		respond 405
 	}
-	# The redirect list and the 404 log are for the storefront only, which asks Medusa over the
-	# Docker network.
-	@internal path /store/redirects /store/not-found
+	# The redirect list, the 404 log and the theme preview draft (issue 358) are for the storefront
+	# only, which asks Medusa over the Docker network.
+	@internal path /store/redirects /store/not-found /store/theme/preview
 	handle @internal {
 		respond 404
 	}

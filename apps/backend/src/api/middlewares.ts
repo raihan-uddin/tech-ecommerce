@@ -13,6 +13,7 @@ import { AttachMediaBody } from "./admin/media/attach/route";
 import { SetProductDocumentsBody } from "./admin/products/[id]/documents/route";
 import { UpdateMediaBody } from "./admin/media/[id]/route";
 import { UploadMediaBody } from "./admin/media/route";
+import { UploadThemeLogoBody } from "./admin/theme/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
@@ -604,6 +605,13 @@ export default defineMiddlewares({
       methods: ["POST"],
       bodyParser: { sizeLimit: "30mb" },
       middlewares: [validateAndTransformBody(UploadMediaBody)],
+    },
+    // A theme logo (issue 357): one image of at most 2 MB, about 2.7 MB as base64.
+    {
+      matcher: "/admin/theme/logo",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "4mb" },
+      middlewares: [validateAndTransformBody(UploadThemeLogoBody)],
     },
     {
       matcher: "/admin/products/:id/documents",

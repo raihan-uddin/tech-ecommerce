@@ -278,6 +278,12 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/theme/rollback/:version",
     need: all("theme.edit", "theme.publish"),
   },
+  // Storefront preview of the saved draft (issue 358): whoever may look at the theme screen may
+  // look at its draft on the shop. The link is for their own browser only.
+  { methods: ["POST"], path: "/admin/theme/preview", need: any("theme.view", "theme.edit") },
+  // A logo for a theme logo slot (issue 357): goes to the media library, but nothing on the shop
+  // changes until a draft with it is published, so theme.edit (no media.edit needed).
+  { methods: ["POST"], path: "/admin/theme/logo", need: key("theme.edit") },
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
   // The login page's shop name and logo: public before sign-in (PUBLIC_ADMIN_PATHS), any staff after.
   { methods: ["GET"], path: "/admin/login-brand", need: SIGNED_IN },

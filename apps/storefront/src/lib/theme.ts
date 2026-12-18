@@ -1,5 +1,6 @@
 import "server-only";
 import type { HeroVariant, ThemeSettings } from "@technova/clients/settings";
+import type { LogoAsset, LogoSet } from "@technova/ui";
 import { site } from "./site.ts";
 
 // Theme & Layout (issue 353): the look the shop published in admin, applied on the server so
@@ -8,6 +9,9 @@ import { site } from "./site.ts";
 
 /** The client's other palettes, id → CSS (next.config.ts). The default one is in the bundle. */
 const PALETTES: Record<string, string> = JSON.parse(process.env.TN_PALETTES ?? "{}");
+
+/** Logo slots staff can upload (issue 357). */
+export type ThemeLogoSlot = "light" | "dark" | "footer";
 
 export interface SiteTheme {
   /** `data-theme` on <html>. */
@@ -18,6 +22,42 @@ export interface SiteTheme {
   hero: HeroVariant;
   /** Feature flags (registry: `FEATURE_FLAGS` in @technova/clients). */
   flags: Required<ThemeSettings["flags"]>;
+  /** Uploaded logos (issue 357), only the usable ones; an absent slot = the built-in logo. */
+  logos: Partial<Record<ThemeLogoSlot, LogoAsset>>;
+}
+
+/**
+ * Whether `url` may be shown as a logo: https on one of the client's domains or a subdomain
+ * (media.<domain>, where uploads live). The backend checks the same on save; this keeps a value
+ * from elsewhere (an older release, a hand edit) off the page and inside the CSP's img-src.
+ */
+export function isOwnImageUrl(url: unknown, domains: readonly string[] = site.domains): boolean {
+  if (typeof url !== "string" || url.length > 500) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase();
+  return domains.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+function readLogos(raw: unknown, domains: readonly string[]): SiteTheme["logos"] {
+  if (!raw || typeof raw !== "object") return {};
+  const out: SiteTheme["logos"] = {};
+  for (const slot of ["light", "dark", "footer"] as const) {
+    const l = (raw as Record<string, unknown>)[slot] as
+      { url?: unknown; width?: unknown; height?: unknown } | undefined;
+    if (!l || typeof l !== "object" || !isOwnImageUrl(l.url, domains)) continue;
+    const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 4096;
+    if (!ok(l.width) || !ok(l.height)) continue;
+    out[slot] = { src: l.url as string, width: l.width as number, height: l.height as number };
+  }
+  return out;
 }
 
 /**
@@ -31,6 +71,7 @@ export function siteTheme(
     palette: site.theme,
     installation: site.features.installation,
     packageBuilder: site.features.packageBuilder,
+    domains: site.domains as readonly string[],
   },
 ): SiteTheme {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<ThemeSettings>;
@@ -49,5 +90,38 @@ export function siteTheme(
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),
       package_builder: flag(s.flags?.package_builder, defaults.packageBuilder),
     },
+    logos: readLogos(s.logos, defaults.domains ?? site.domains),
+  };
+}
+
+/** `asset` scaled down (never up) to fit a `maxW` × `maxH` slot. */
+export function fitLogo(asset: LogoAsset, maxW: number, maxH: number): LogoAsset {
+  const scale = Math.min(1, maxW / asset.width, maxH / asset.height);
+  return {
+    src: asset.src,
+    width: Math.max(1, Math.round(asset.width * scale)),
+    height: Math.max(1, Math.round(asset.height * scale)),
+  };
+}
+
+/** Header logo slot in Figma (45:16762, 17:5194): 200 × 48. */
+const SLOT = { width: 200, height: 48 };
+
+/**
+ * The logos the shell shows: each uploaded slot replaces the built-in one, fitted to the 200 × 48
+ * logo slot; an empty slot keeps the built-in logo. The footer uses its own upload, then the
+ * dark-background one.
+ */
+export function themeLogoSets(
+  theme: Pick<SiteTheme, "logos">,
+  builtIn: LogoSet,
+): { shell: LogoSet; footer: LogoSet } {
+  const fit = (a: LogoAsset | undefined) => a && fitLogo(a, SLOT.width, SLOT.height);
+  const light = fit(theme.logos.light) ?? builtIn.light;
+  const dark = fit(theme.logos.dark) ?? builtIn.dark ?? builtIn.light;
+  const footerDark = fit(theme.logos.footer) ?? dark;
+  return {
+    shell: { light, dark },
+    footer: { light, dark: footerDark },
   };
 }

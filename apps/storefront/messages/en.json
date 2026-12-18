@@ -10,7 +10,10 @@
     "notifications": "Notifications",
     "dismiss": "Dismiss",
     "vatIncluded": "Prices include {rate}% VAT",
-    "vatExcluded": "Prices exclude {rate}% VAT"
+    "vatExcluded": "Prices exclude {rate}% VAT",
+    "previewBar": "Preview of an unpublished theme. Only you can see it.",
+    "previewBarEmpty": "Theme preview: the link has expired or no draft is saved, so this is the live look.",
+    "previewExit": "Exit preview"
   },
   "home": {
     "heroEyebrow": "Genuine · official warranty",
