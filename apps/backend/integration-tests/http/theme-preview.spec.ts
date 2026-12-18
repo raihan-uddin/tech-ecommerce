@@ -265,11 +265,96 @@ medusaIntegrationTestRunner({
           (
             await api.post(
               "/admin/theme/logo",
-              { filename: "a.png", content: png(1, 1).toString("base64"), slot: "dark" },
+              { filename: "a.png", content: png(1, 1).toString("base64"), kind: "dark" },
               opts(owner.headers),
             )
           ).status,
         ).toBe(400);
+      });
+
+      it("square mark upload (issue 1423): square and at least 512 px, same byte checks; audited", async () => {
+        const upload = (bytes: Buffer, slot: string = "mark") =>
+          api.post(
+            "/admin/theme/logo",
+            { filename: "mark.png", content: bytes.toString("base64"), slot },
+            opts(owner.headers),
+          );
+        const res = await upload(png(600, 600));
+        expect(res.status).toBe(201);
+        expect(res.data).toMatchObject({ width: 600, height: 600 });
+        expect((await audits("media.upload"))[0]).toMatchObject({
+          actor_user_id: owner.user.id,
+          after: { purpose: "theme.logo" },
+        });
+        expect((await upload(png(1024, 512))).status).toBe(400);
+        expect((await upload(png(256, 256))).status).toBe(400);
+        expect(
+          (await upload(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status,
+        ).toBe(400);
+        expect((await upload(png(600, 600), "favicon")).status).toBe(400);
+        // A wide logo slot keeps its own rules (no square needed).
+        expect((await upload(png(400, 96), "dark")).status).toBe(201);
+      });
+
+      it("square mark in the theme: square, at least 512 px, media host only; through draft and publish", async () => {
+        const withMark = (mark: object) => ({ ...defaults, logos: { mark } });
+        const save = (value: object) =>
+          api.post("/admin/theme/draft", { value }, opts(owner.headers));
+        expect(
+          (await save(withMark({ url: `${MEDIA}/m.png`, width: 600, height: 400 }))).status,
+        ).toBe(400);
+        expect(
+          (await save(withMark({ url: `${MEDIA}/m.png`, width: 256, height: 256 }))).status,
+        ).toBe(400);
+        const foreign = await save(
+          withMark({ url: "https://evil.example.test/m.png", width: 600, height: 600 }),
+        );
+        expect(foreign.status).toBe(400);
+        expect(JSON.stringify(foreign.data)).toMatch(/logos\.mark/);
+      });
+
+      it("Package Builder in a draft preview (issue 1423): on only with a valid session token of a draft that switches it on", async () => {
+        const quote = (token?: string) =>
+          api.post(
+            "/store/builder/cctv/quick-quote",
+            { place: "home", cameras: 2, mount: "indoor" },
+            {
+              headers: { ...store, ...(token ? { "x-theme-preview-token": token } : {}) },
+              validateStatus: () => true,
+            },
+          );
+        const flags = defaults.flags as Record<string, boolean>;
+        const off = { ...defaults, flags: { ...flags, package_builder: false } };
+        const on = { ...defaults, flags: { ...flags, package_builder: true } };
+        // The live shop has the builder off.
+        expect(
+          (await api.post("/admin/theme/publish", { value: off, note: "off" }, opts(owner.headers)))
+            .status,
+        ).toBe(200);
+        expect((await quote()).status).toBe(404);
+
+        // A draft that switches it on: only the previewing staff member gets past the gate.
+        await api.post("/admin/theme/draft", { value: on }, opts(owner.headers));
+        const session = await sessionFor(owner.headers);
+        expect((await quote(session)).status).not.toBe(404);
+        expect((await quote()).status).toBe(404);
+        // A start-link token, a forged one and an expired one do not open it.
+        const link = tokenOf(
+          (await api.post("/admin/theme/preview", {}, opts(owner.headers))).data.url,
+        );
+        expect((await quote(link)).status).toBe(404);
+        expect((await quote(`${session.slice(0, -2)}AA`)).status).toBe(404);
+        const expired = signPreviewToken(
+          owner.user.id,
+          Date.now() - 60 * 60_000,
+          60_000,
+          previewKey(),
+        );
+        expect((await quote(expired.token)).status).toBe(404);
+
+        // The draft switches it off again: closed for the preview too.
+        await api.post("/admin/theme/draft", { value: off }, opts(owner.headers));
+        expect((await quote(session)).status).toBe(404);
       });
 
       it("logos in the theme: only this shop's media host, checked on draft, publish and the direct save", async () => {

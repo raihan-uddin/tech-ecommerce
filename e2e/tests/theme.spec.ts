@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations, clientHome, inCatalogue } from "./helpers.ts";
+import { addFromProductPage, axeViolations, clientHome, inCatalogue } from "./helpers.ts";
 
 // Theme & Layout (issue 353): what the shop publishes in admin shows on the storefront, and with
 // nothing published the shop looks as it was built. The theme is one setting for the whole shop,
@@ -682,4 +682,52 @@ test("heading font: only the chosen font is downloaded, headings use it, Bangla 
   // Inter: no extra font and no theme CSS.
   await publish(request, preset({ heading_font: "inter" }));
   expect(await html(request)).not.toContain("tn-theme");
+});
+
+test("square mark and logos (issue 1423): versioned PNG icons, no SVG; the checkout header uses the upload", async ({
+  request,
+  page,
+  isMobile,
+}) => {
+  const file = new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url);
+  const domain = (JSON.parse(readFileSync(file, "utf8")) as { domains: string[] }).domains[0];
+  const mark = { url: `https://media.${domain}/e2e-mark.png`, width: 512, height: 512 };
+  const dark = { url: `https://media.${domain}/e2e-dark.png`, width: 400, height: 96 };
+  await publish(request, preset({ logos: { mark, dark } }));
+
+  // Icons: every PNG carries the mark's version; the built-in SVG is gone.
+  await expect
+    .poll(async () => (await (await request.get("/manifest.webmanifest")).json()).icons)
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ src: expect.stringMatching(/^\/brand-icon\/512\.png\?v=\w+$/) }),
+      ]),
+    );
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  for (const icon of manifest.icons) {
+    expect(icon.type).toBe("image/png");
+    expect(icon.src).toMatch(/\?v=[0-9a-f]{10}$/);
+  }
+  const home = await html(request);
+  expect(home).toMatch(/<link rel="icon" href="\/favicon\.ico\?v=[0-9a-f]{10}"/);
+  expect(home).toMatch(/<link rel="apple-touch-icon" href="\/apple-icon\?v=[0-9a-f]{10}"/);
+  expect(home).not.toContain('type="image/svg+xml"');
+  // The upload cannot be fetched here: the icon still answers, from the built-in favicon.
+  const ico = await request.get("/favicon.ico");
+  expect(ico.status()).toBe(200);
+  expect(ico.headers()["content-type"]).toBe("image/png");
+
+  // Checkout header: the uploaded dark-background logo. Uploads are not reachable in e2e.
+  await page.route(`https://media.${domain}/**`, (r) => r.fulfill({ status: 404 }));
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.goto("/checkout");
+  await expect(page.locator(`header img[src="${dark.url}"]`)).toBeAttached();
+
+  // Back to the built-in icons and logo.
+  await publish(request, preset());
+  await expect
+    .poll(async () => (await (await request.get("/manifest.webmanifest")).json()).icons[0].type)
+    .toBe("image/svg+xml");
+  await page.goto("/checkout");
+  await expect(page.locator(`header img[src="${dark.url}"]`)).toHaveCount(0);
 });
