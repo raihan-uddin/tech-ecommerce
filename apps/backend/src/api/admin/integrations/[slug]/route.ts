@@ -9,9 +9,14 @@ import type IntegrationsModuleService from "../../../../modules/integrations/ser
 import { prepareValues } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
-/** Field keys and values are checked against catalog.ts by `prepareValues`. */
+/**
+ * Field keys and values are checked against catalog.ts by `prepareValues`, each with its own
+ * limit. This outer cap fits a Google service account JSON key (about 2.4 KB, issue 587).
+ */
 export const UpdateConnectorBody = z
-  .object({ values: z.record(z.string(), z.string().max(1000)) })
+  .object({
+    values: z.record(z.string(), z.string().max(10_000)).refine((v) => Object.keys(v).length <= 20),
+  })
   .strict();
 
 async function view(req: MedusaRequest) {
