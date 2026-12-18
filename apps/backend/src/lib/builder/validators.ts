@@ -1,5 +1,6 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
+import { previewDraft } from "../theme-preview-access";
 import { builderEnabled } from "./index";
 
 /** Request bodies of the builder routes (contract: `@technova/clients/builder`). */
@@ -113,9 +114,20 @@ export const OptionsQuery = z.object({
 
 /**
  * 404 while the builder is off: the theme's `package_builder` switch (Admin → Theme & layout,
- * the same flag the storefront reads), else the client's `features.packageBuilder`.
+ * the same flag the storefront reads), else the client's `features.packageBuilder`. A staff
+ * member previewing a draft that switches the builder on (issue 1423: a valid preview SESSION
+ * token in `x-theme-preview-token`, checked like `GET /store/theme/preview`) may use it too.
  */
 export async function builderOn(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   if (await builderEnabled(req.scope)) return next();
+  const draft = await previewDraft(req);
+  if (draft.ok && draftBuilderOn(draft.theme)) return next();
   res.status(404).json({ type: "not_found", message: "The package builder is not available." });
+}
+
+/** Whether a theme draft switches the builder on (only an explicit `true`). */
+export function draftBuilderOn(theme: unknown): boolean {
+  return (
+    (theme as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true
+  );
 }

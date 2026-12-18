@@ -3,6 +3,7 @@ import { routing } from "../../../../i18n/routing.ts";
 import { ipHeaders } from "../../../../lib/auth-session.ts";
 import { decodeState } from "../../../../lib/builder/state.ts";
 import { serverEnv } from "../../../../lib/env.ts";
+import { previewTokenHeaders } from "../../../../lib/theme-preview.ts";
 
 // GET /api/builder/quote?p=<builder state>&locale=en|bn (issue 597): the package's PDF
 // quotation. The backend prices the package again from the answers and picks (never prices
@@ -28,6 +29,8 @@ export async function GET(request: Request) {
       headers: {
         // The shopper's IP only (per-IP limits); never their session: a quote is not personal.
         ...(await ipHeaders()),
+        // In an admin's draft preview the builder may be on for them only (issue 1423).
+        ...(await previewTokenHeaders()),
         "content-type": "application/json",
         ...(env.MEDUSA_PUBLISHABLE_KEY
           ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }

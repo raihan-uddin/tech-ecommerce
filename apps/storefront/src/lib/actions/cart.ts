@@ -21,6 +21,7 @@ import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
+import { previewTokenHeaders } from "../theme-preview.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -269,7 +270,8 @@ export async function addBuilderPackage(input: PackageInput): Promise<PackageSta
     const cartId = await usableCart(headers);
     await medusa().client.fetch(`/store/carts/${cartId}/packages`, {
       method: "POST",
-      headers,
+      // In an admin's draft preview the builder may be on for them only (issue 1423).
+      headers: { ...headers, ...(await previewTokenHeaders()) },
       body: {
         source: { kind: "evaluate", request: { answers: input.answers, picks: input.picks } },
         ...(input.replace ? { replace: input.replace } : {}),
