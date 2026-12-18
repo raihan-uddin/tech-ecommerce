@@ -172,7 +172,7 @@ export function SeoTemplatesSection() {
       <PageHeader
         level="h2"
         langSwitch={false}
-        title={{ en: "Titles and descriptions", bn: "টাইটেল ও বিবরণ" }}
+        title={{ en: "Title and meta templates", bn: "টাইটেল ও মেটা টেমপ্লেট" }}
         help={{
           en: "Templates for the search result title and description of each page type. Leave a field empty to keep the built-in text. Titles get “| shop name” at the end automatically.",
           bn: "প্রতিটি পেজের ধরন অনুযায়ী সার্চ ফলাফলের টাইটেল ও বিবরণের টেমপ্লেট। নির্ধারিত লেখা রাখতে ঘর খালি রাখুন। টাইটেলের শেষে “| শপের নাম” নিজে থেকেই যোগ হয়।",

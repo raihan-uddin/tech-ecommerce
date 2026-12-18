@@ -353,6 +353,9 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/seo/metrics", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/metrics/run", need: key("content.publish") },
   { methods: ["POST"], path: "/admin/seo/metrics/settings", need: key("content.publish") },
+  // Sitemap URL counts (issue 529). Counting reads the storefront and stores the snapshot.
+  { methods: ["POST"], path: "/admin/seo/sitemaps", need: key("content.publish") },
+  { methods: ["GET"], path: "/admin/seo/sitemaps", need: key("content.view") },
   // SEO issues report (issue 529). Running it saves the report and its clock, so it publishes.
   { methods: ["POST"], path: "/admin/seo/issues/run", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/issues", need: key("content.view") },

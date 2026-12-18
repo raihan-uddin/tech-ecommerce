@@ -59,6 +59,10 @@ const KNOWN_BN: Record<string, string> = {
     "গত ৫ মিনিটের মধ্যে মেট্রিক্স রিফ্রেশ হয়েছে। একটু পরে আবার চেষ্টা করুন।",
   "The keyword list can have at most 50 keywords.":
     "কীওয়ার্ডের তালিকায় সর্বোচ্চ ৫০টি কীওয়ার্ড থাকতে পারে।",
+  "The storefront address is not set, so the sitemaps could not be read.":
+    "স্টোরফ্রন্টের ঠিকানা নেই, তাই সাইটম্যাপ পড়া যায়নি।",
+  "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
+  "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
 };
 
