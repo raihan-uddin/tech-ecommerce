@@ -10,7 +10,7 @@ import {
 } from "../../../../../lib/theme-history";
 import { SHOP_SETTINGS_MODULE } from "../../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../../modules/shop-settings/service";
-import { publishThemeWorkflow } from "../../../../../workflows/settings/theme-history";
+import { runThemePublish } from "../../../../../workflows/settings/theme-history";
 
 /**
  * POST /admin/theme/rollback/:version (`theme.edit` + `theme.publish`, issue 354): publishes that
@@ -36,16 +36,14 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     return;
   }
   const actor = auditActor(req);
-  const { result } = await publishThemeWorkflow(req.scope).run({
-    input: {
-      value: check.value,
-      note: `Rollback to v${n}`,
-      actor,
-      actorEmail: await staffEmail(req.scope, actor.user_id),
-      action: "settings.theme.rollback",
-      rollbackOf: n,
-      clearDraft: false,
-    },
+  const result = await runThemePublish(req.scope, {
+    value: check.value,
+    note: `Rollback to v${n}`,
+    actor,
+    actorEmail: await staffEmail(req.scope, actor.user_id),
+    action: "settings.theme.rollback",
+    rollbackOf: n,
+    clearDraftIfUpdatedAt: null,
   });
   void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   res.json({ value: result.value, version: result.version });

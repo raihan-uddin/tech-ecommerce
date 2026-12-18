@@ -13,7 +13,7 @@ import {
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import figma from "@technova/tokens/figma/variables.json";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Help, NoAccess, PageHeader } from "../../../components/notices";
 import { shortDate } from "../../../lib/dates";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
@@ -22,6 +22,7 @@ import { apiDelete, apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
   FLAG_NAMES,
   HERO_NAMES,
+  LIVE_BEFORE_VERSIONS_NOTE,
   liveVersion,
   MAX_NOTE_LENGTH,
   sameTheme,
@@ -175,7 +176,14 @@ function Versions(props: {
                 </Badge>
               )}
               <Text size="small" className="break-words">
-                {v.note || t({ en: "Saved without a note", bn: "নোট ছাড়া সংরক্ষিত" })}
+                {typeof v.rollback_of === "number"
+                  ? t({
+                      en: `Rollback to v${v.rollback_of}`,
+                      bn: `v${v.rollback_of}-এ ফেরানো`,
+                    })
+                  : v.note === LIVE_BEFORE_VERSIONS_NOTE && v.by === null
+                    ? t({ en: "Live before versions", bn: "সংস্করণ চালুর আগের লাইভ চেহারা" })
+                    : v.note || t({ en: "Saved without a note", bn: "নোট ছাড়া সংরক্ষিত" })}
               </Text>
             </span>
             <Text size="xsmall" className="text-ui-fg-subtle">
@@ -235,8 +243,13 @@ const ThemePage = () => {
   const base = draftQ.data ? (draftTheme ?? live) : null;
   const [theme, setTheme] = useState<ThemeSettings | null>(null);
   const [note, setNote] = useState("");
+  // A reload (window focus, another tab's save) moves the form to the new draft or live look only
+  // when it holds no unsaved edits; unsaved edits are never wiped.
+  const shownBase = useRef<ThemeSettings | null>(null);
   useEffect(() => {
-    if (base) setTheme(base);
+    if (!base) return;
+    if (!theme || sameTheme(theme, shownBase.current)) setTheme(base);
+    shownBase.current = base;
   }, [JSON.stringify(base)]);
 
   const refresh = () => {
@@ -270,11 +283,22 @@ const ThemePage = () => {
     onError,
   });
   const publish = useMutation({
-    mutationFn: (body: { value: ThemeSettings; note: string }) =>
-      apiPost<{ value: ThemeSettings; version: number }>("/admin/theme/publish", body),
-    onSuccess: (res) => {
+    mutationFn: (body: { value: ThemeSettings; note: string; draft_updated_at?: string }) =>
+      apiPost<{ value: ThemeSettings; version: number; draft_cleared: boolean }>(
+        "/admin/theme/publish",
+        body,
+      ),
+    onSuccess: (res, body) => {
       setNote("");
       refresh();
+      if (body.draft_updated_at && !res.draft_cleared) {
+        toast.info(
+          t({
+            en: "Someone saved a newer draft meanwhile; it was kept.",
+            bn: "এর মধ্যে কেউ নতুন খসড়া সংরক্ষণ করেছেন; সেটি রাখা হয়েছে।",
+          }),
+        );
+      }
       toast.success(
         t({
           en: `Published as v${res.version}. The shop shows it now.`,
@@ -343,7 +367,9 @@ const ThemePage = () => {
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
       variant: "confirmation",
     });
-    if (ok) publish.mutate({ value: theme, note: note.trim() });
+    if (ok) {
+      publish.mutate({ value: theme, note: note.trim(), draft_updated_at: draft?.updated_at });
+    }
   };
   const onRollback = async (v: ThemeVersion) => {
     const ok = await prompt({

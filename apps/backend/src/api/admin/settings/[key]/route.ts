@@ -12,7 +12,7 @@ import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
 import { staffEmail } from "../../../../lib/theme-history";
-import { publishThemeWorkflow } from "../../../../workflows/settings/theme-history";
+import { runThemePublish } from "../../../../workflows/settings/theme-history";
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
 
 /** Keys whose change the storefront shows (header, footer, checkout): revalidate `settings`. */
@@ -109,17 +109,17 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   // version list too (empty note, audited as before as `settings.theme.update`; a draft stays).
   const { result } =
     key === "theme"
-      ? await publishThemeWorkflow(req.scope).run({
-          input: {
+      ? {
+          result: await runThemePublish(req.scope, {
             value: check.value,
             note: "",
             actor,
             actorEmail: await staffEmail(req.scope, actor.user_id),
             action: "settings.theme.update",
             rollbackOf: null,
-            clearDraft: false,
-          },
-        })
+            clearDraftIfUpdatedAt: null,
+          }),
+        }
       : await updateShopSettingWorkflow(req.scope).run({
           input: { key, value: check.value, actor },
         });

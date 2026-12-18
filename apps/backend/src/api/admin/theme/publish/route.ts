@@ -11,16 +11,17 @@ import {
 } from "../../../../lib/theme-history";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
-import { publishThemeWorkflow } from "../../../../workflows/settings/theme-history";
+import { runThemePublish } from "../../../../workflows/settings/theme-history";
 
 /**
  * POST /admin/theme/publish {note, value?} (`theme.edit` + `theme.publish`, issue 354): makes
  * `value`, or the saved draft when no value is sent, the live theme. The whole value is replaced,
- * a version is added with the note, the draft is cleared, the storefront is revalidated and the
+ * a version is added with the note, the draft is cleared (only if it is still the one
+ * published: `draft_updated_at`, else it is kept), the storefront is revalidated and the
  * change is audited (`settings.theme.publish`).
  */
 export async function POST(
-  req: MedusaRequest<{ value?: unknown; note?: unknown }>,
+  req: MedusaRequest<{ value?: unknown; note?: unknown; draft_updated_at?: unknown }>,
   res: MedusaResponse,
 ) {
   const note = readNote(req.body?.note, true);
@@ -29,6 +30,8 @@ export async function POST(
     return;
   }
   let raw = req.body?.value;
+  // The draft is cleared only if it is still the one the screen showed (or the one published).
+  let draftAt = typeof req.body?.draft_updated_at === "string" ? req.body.draft_updated_at : null;
   if (raw === undefined) {
     const draft = await req.scope
       .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
@@ -38,6 +41,7 @@ export async function POST(
       return;
     }
     raw = draft.value;
+    draftAt = draft.updated_at;
   }
   const check = await checkTheme(raw);
   if (!check.ok) {
@@ -45,17 +49,15 @@ export async function POST(
     return;
   }
   const actor = auditActor(req);
-  const { result } = await publishThemeWorkflow(req.scope).run({
-    input: {
-      value: check.value,
-      note: note.note,
-      actor,
-      actorEmail: await staffEmail(req.scope, actor.user_id),
-      action: "settings.theme.publish",
-      rollbackOf: null,
-      clearDraft: true,
-    },
+  const result = await runThemePublish(req.scope, {
+    value: check.value,
+    note: note.note,
+    actor,
+    actorEmail: await staffEmail(req.scope, actor.user_id),
+    action: "settings.theme.publish",
+    rollbackOf: null,
+    clearDraftIfUpdatedAt: draftAt,
   });
   void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
-  res.json({ value: result.value, version: result.version });
+  res.json({ value: result.value, version: result.version, draft_cleared: result.draftCleared });
 }

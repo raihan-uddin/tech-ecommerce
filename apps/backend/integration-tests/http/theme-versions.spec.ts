@@ -2,8 +2,11 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
+import { replaceSettingValue } from "../../src/lib/shop-setting-value";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
@@ -112,25 +115,37 @@ medusaIntegrationTestRunner({
           opts(owner.headers),
         );
         expect(published.status).toBe(200);
-        expect(published.data).toMatchObject({ value: draftValue, version: 1 });
+        // v1 is the look that was live before versions (so the first publish can be rolled back).
+        expect(published.data).toMatchObject({
+          value: draftValue,
+          version: 2,
+          draft_cleared: true,
+        });
         expect(await storeTheme()).toEqual(draftValue);
         expect((await api.get("/admin/theme/draft", opts(owner.headers))).data.draft).toBeNull();
         const versions = (await api.get("/admin/theme/versions", opts(owner.headers))).data
           .versions;
         expect(versions).toEqual([
           expect.objectContaining({
-            version: 1,
+            version: 2,
             note: "Eid colours",
             value: draftValue,
             by: owner.user.id,
             by_email: owner.user.email,
             rollback_of: null,
           }),
+          expect.objectContaining({
+            version: 1,
+            note: "Live before versions",
+            value: before,
+            by: null,
+            rollback_of: null,
+          }),
         ]);
         expect((await audits("settings.theme.publish"))[0]).toMatchObject({
           actor_user_id: owner.user.id,
           before: expect.objectContaining({ palette: before.palette }),
-          after: expect.objectContaining({ ...draftValue, version: 1, note: "Eid colours" }),
+          after: expect.objectContaining({ ...draftValue, version: 2, note: "Eid colours" }),
         });
 
         // Nothing left to publish.
@@ -156,6 +171,13 @@ medusaIntegrationTestRunner({
       });
 
       it("rollback publishes an old version as a new one, audited; a draft is kept", async () => {
+        // The live look before versions: this shop's own defaults (the seed may use another
+        // client's palette when CLIENT differs from the first client).
+        const container = getContainer();
+        const [row] = await container
+          .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+          .listShopSettings({ key: "theme" });
+        await replaceSettingValue(container, row!.id, defaults);
         const v1 = { ...defaults, palette: palettes[1]!.id };
         const v2 = { ...defaults, hero: "c" };
         for (const [value, note] of [
@@ -174,22 +196,130 @@ medusaIntegrationTestRunner({
         expect((await api.post("/admin/theme/rollback/x", {}, opts(owner.headers))).status).toBe(
           404,
         );
-        const rolled = await api.post("/admin/theme/rollback/1", {}, opts(owner.headers));
+        const rolled = await api.post("/admin/theme/rollback/2", {}, opts(owner.headers));
         expect(rolled.status).toBe(200);
-        expect(rolled.data).toMatchObject({ value: v1, version: 3 });
+        expect(rolled.data).toMatchObject({ value: v1, version: 4 });
         expect(await storeTheme()).toEqual(v1);
         const versions = (await api.get("/admin/theme/versions", opts(owner.headers))).data
           .versions;
-        expect(versions.map((v: { version: number }) => v.version)).toEqual([3, 2, 1]);
-        expect(versions[0]).toMatchObject({ note: "Rollback to v1", rollback_of: 1, value: v1 });
+        expect(versions.map((v: { version: number }) => v.version)).toEqual([4, 3, 2, 1]);
+        expect(versions[0]).toMatchObject({ note: "Rollback to v2", rollback_of: 2, value: v1 });
         expect((await api.get("/admin/theme/draft", opts(owner.headers))).data.draft.value).toEqual(
           draftValue,
         );
         expect((await audits("settings.theme.rollback"))[0]).toMatchObject({
           actor_user_id: owner.user.id,
           before: expect.objectContaining({ hero: "c" }),
-          after: expect.objectContaining({ palette: v1.palette, version: 3 }),
+          after: expect.objectContaining({ palette: v1.palette, version: 4 }),
         });
+
+        // The look live before the first publish can be restored too.
+        const seeded = versions.find((v: { version: number }) => v.version === 1).value;
+        expect((await api.post("/admin/theme/rollback/1", {}, opts(owner.headers))).status).toBe(
+          200,
+        );
+        expect(await storeTheme()).toEqual(seeded);
+      });
+
+      it("rollback refuses a version whose palette is no longer this shop's; live unchanged", async () => {
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        await settings.createShopSettings({
+          key: "theme_versions",
+          value: {
+            next: 2,
+            items: [
+              {
+                version: 1,
+                value: { ...defaults, palette: "no-such-palette" },
+                note: "old",
+                by: null,
+                by_email: null,
+                at: new Date().toISOString(),
+                rollback_of: null,
+              },
+            ],
+          },
+        });
+        const before = await storeTheme();
+        const res = await api.post("/admin/theme/rollback/1", {}, opts(owner.headers));
+        expect(res.status).toBe(400);
+        expect(res.data.message).toMatch(/palette/);
+        expect(await storeTheme()).toEqual(before);
+        expect(
+          (await api.get("/admin/theme/versions", opts(owner.headers))).data.versions,
+        ).toHaveLength(1);
+      });
+
+      it("the draft and version rows are not reachable through /admin/settings/:key", async () => {
+        for (const key of ["theme_draft", "theme_versions"]) {
+          expect((await api.get(`/admin/settings/${key}`, opts(owner.headers))).status).toBe(400);
+          expect(
+            (
+              await api.post(
+                `/admin/settings/${key}`,
+                { value: { next: 1, items: [] } },
+                opts(owner.headers),
+              )
+            ).status,
+          ).toBe(400);
+        }
+      });
+
+      it("publish clears only the draft it published: a newer draft is kept", async () => {
+        const a = { ...defaults, hero: "b" };
+        const b = { ...defaults, hero: "c" };
+        const first = (await api.post("/admin/theme/draft", { value: a }, opts(owner.headers))).data
+          .draft;
+        await new Promise((r) => setTimeout(r, 5));
+        await api.post("/admin/theme/draft", { value: b }, opts(owner.headers));
+
+        // The screen still showed draft A when it published.
+        const stale = await api.post(
+          "/admin/theme/publish",
+          { value: a, note: "A", draft_updated_at: first.updated_at },
+          opts(owner.headers),
+        );
+        expect(stale.status).toBe(200);
+        expect(stale.data.draft_cleared).toBe(false);
+        expect(await storeTheme()).toEqual(a);
+        const kept = (await api.get("/admin/theme/draft", opts(owner.headers))).data.draft;
+        expect(kept.value).toEqual(b);
+
+        // A value sent without draft_updated_at never clears a draft.
+        const plain = await api.post(
+          "/admin/theme/publish",
+          { value: a, note: "again" },
+          opts(owner.headers),
+        );
+        expect(plain.data.draft_cleared).toBe(false);
+
+        // Publishing with the current draft's time clears it.
+        const current = await api.post(
+          "/admin/theme/publish",
+          { value: b, note: "B", draft_updated_at: kept.updated_at },
+          opts(owner.headers),
+        );
+        expect(current.data.draft_cleared).toBe(true);
+        expect((await api.get("/admin/theme/draft", opts(owner.headers))).data.draft).toBeNull();
+      });
+
+      it("concurrent publishes each get their own version", async () => {
+        const values = ["a", "b", "c", "b", "a"].map((hero) => ({ ...defaults, hero }));
+        const results = await Promise.all(
+          values.map((value, i) =>
+            api.post("/admin/theme/publish", { value, note: `p${i}` }, opts(owner.headers)),
+          ),
+        );
+        expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+        const numbers = results.map((r) => r.data.version);
+        expect(new Set(numbers).size).toBe(5);
+        const versions = (await api.get("/admin/theme/versions", opts(owner.headers))).data
+          .versions;
+        // 5 publishes + the look live before versions, none lost.
+        expect(versions).toHaveLength(6);
+        expect(versions.map((v: { note: string }) => v.note).sort()).toEqual(
+          ["Live before versions", "p0", "p1", "p2", "p3", "p4"].sort(),
+        );
       });
 
       it("keeps the last 20 versions", async () => {
@@ -202,9 +332,10 @@ medusaIntegrationTestRunner({
         }
         const versions = (await api.get("/admin/theme/versions", opts(owner.headers))).data
           .versions;
+        // 22 publishes + the look live before versions = 23; the newest 20 are kept.
         expect(versions).toHaveLength(20);
-        expect(versions[0].version).toBe(22);
-        expect(versions[19].version).toBe(3);
+        expect(versions[0].version).toBe(23);
+        expect(versions[19].version).toBe(4);
       });
 
       it("the old direct save still works and is kept as a version (no note)", async () => {
@@ -213,9 +344,9 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(await storeTheme()).toEqual(value);
         const [v] = (await api.get("/admin/theme/versions", opts(owner.headers))).data.versions;
-        expect(v).toMatchObject({ version: 1, note: "", value });
+        expect(v).toMatchObject({ version: 2, note: "", value });
         expect((await audits("settings.theme.update"))[0]).toMatchObject({
-          after: expect.objectContaining({ hero: "b", version: 1 }),
+          after: expect.objectContaining({ hero: "b", version: 2 }),
         });
       });
 

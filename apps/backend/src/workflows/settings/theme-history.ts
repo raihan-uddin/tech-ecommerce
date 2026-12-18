@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -79,40 +80,74 @@ type VersionInput = {
   actor: AuditActor;
   actorEmail: string | null;
   rollbackOf: number | null;
+  /** The live theme before this publish (null = never saved). */
+  previousLive: ThemeValue | null;
 };
 
+/** Note of the version that keeps the look published before versions existed (issue 354). */
+export const LIVE_BEFORE_VERSIONS_NOTE = "Live before versions";
+
+/**
+ * Adds the new version. On the first publish with versions, the look that was live until then is
+ * added first (note "Live before versions"), so the first publish can be rolled back too. The
+ * undo removes only the entries this step added; anything another publish added stays.
+ */
 const addThemeVersionStep = createStep(
   "add-theme-version",
   async (input: VersionInput, { container }) => {
     const { row } = await readRow(container, THEME_VERSIONS_KEY);
-    const { list, version } = addVersion(readVersions(row?.value), {
+    let list = readVersions(row?.value);
+    const at = new Date().toISOString();
+    const added: number[] = [];
+    if (!list.items.length && input.previousLive) {
+      const first = addVersion(list, {
+        value: input.previousLive,
+        note: LIVE_BEFORE_VERSIONS_NOTE,
+        by: null,
+        by_email: null,
+        at,
+        rollback_of: null,
+      });
+      list = first.list;
+      added.push(first.version);
+    }
+    const next = addVersion(list, {
       value: input.value,
       note: input.note,
       by: input.actor.user_id,
       by_email: input.actorEmail,
-      at: new Date().toISOString(),
+      at,
       rollback_of: input.rollbackOf,
     });
-    const previous = await putRow(container, THEME_VERSIONS_KEY, list, input.actor.user_id);
-    return new StepResponse({ version }, previous);
+    added.push(next.version);
+    await putRow(container, THEME_VERSIONS_KEY, next.list, input.actor.user_id);
+    return new StepResponse({ version: next.version }, added);
   },
-  async (previous, { container }) => {
-    await putRow(
-      container,
-      THEME_VERSIONS_KEY,
-      previous?.value ?? null,
-      previous?.updated_by ?? null,
-    );
+  async (added, { container }) => {
+    if (!added?.length) return;
+    const { row } = await readRow(container, THEME_VERSIONS_KEY);
+    if (!row) return;
+    const list = readVersions(row.value);
+    const items = list.items.filter((v) => !added.includes(v.version));
+    await putRow(container, THEME_VERSIONS_KEY, { ...list, items }, row.updated_by ?? null);
   },
 );
 
-/** The draft row is removed after a publish from the screen; a direct save leaves it alone. */
+/**
+ * Clears the draft after a publish, but only the draft that was published: when `ifUpdatedAt`
+ * no longer matches (someone saved a newer draft meanwhile) or is null, the draft is kept.
+ */
 const clearDraftStep = createStep(
   "clear-theme-draft",
-  async (input: { clear: boolean; actor: AuditActor }, { container }) => {
-    if (!input.clear) return new StepResponse(null, null);
+  async (input: { ifUpdatedAt: string | null; actor: AuditActor }, { container }) => {
+    if (!input.ifUpdatedAt) return new StepResponse({ cleared: false }, null);
+    const { row } = await readRow(container, THEME_DRAFT_KEY);
+    const draft = row?.value as ThemeDraft | undefined;
+    if (!draft || draft.updated_at !== input.ifUpdatedAt) {
+      return new StepResponse({ cleared: false }, null);
+    }
     const previous = await putRow(container, THEME_DRAFT_KEY, null, input.actor.user_id);
-    return new StepResponse(null, previous);
+    return new StepResponse({ cleared: true }, previous);
   },
   async (previous, { container }) => {
     if (previous) await putRow(container, THEME_DRAFT_KEY, previous.value, previous.updated_by);
@@ -127,12 +162,14 @@ export type PublishThemeInput = {
   /** `settings.theme.publish`, `settings.theme.rollback` or `settings.theme.update` (direct save). */
   action: string;
   rollbackOf: number | null;
-  clearDraft: boolean;
+  /** `updated_at` of the draft being published; it is cleared only if still that one. */
+  clearDraftIfUpdatedAt: string | null;
 };
 
 /**
  * Publishes a theme: replaces the live `theme` value, adds a version (last 20 kept), clears the
- * draft when asked, and audits the change with the version number and note.
+ * published draft, and audits the change with the version number and note. Run it through
+ * `runThemePublish` so two publishes never interleave.
  */
 export const publishThemeWorkflow = createWorkflow("publish-theme", (input: PublishThemeInput) => {
   const saved = saveSettingStep(
@@ -143,16 +180,20 @@ export const publishThemeWorkflow = createWorkflow("publish-theme", (input: Publ
     })),
   );
   const added = addThemeVersionStep(
-    transform({ input }, ({ input }) => ({
+    transform({ input, saved }, ({ input, saved }) => ({
       value: input.value,
       note: input.note,
       actor: input.actor,
       actorEmail: input.actorEmail,
       rollbackOf: input.rollbackOf,
+      previousLive: saved.previous,
     })),
   );
-  clearDraftStep(
-    transform({ input }, ({ input }) => ({ clear: input.clearDraft, actor: input.actor })),
+  const draft = clearDraftStep(
+    transform({ input }, ({ input }) => ({
+      ifUpdatedAt: input.clearDraftIfUpdatedAt,
+      actor: input.actor,
+    })),
   );
   recordAuditStep(
     transform({ input, saved, added }, ({ input, saved, added }) => ({
@@ -165,13 +206,37 @@ export const publishThemeWorkflow = createWorkflow("publish-theme", (input: Publ
     })),
   );
   return new WorkflowResponse(
-    transform({ saved, added }, ({ saved, added }) => ({
+    transform({ saved, added, draft }, ({ saved, added, draft }) => ({
       value: saved.value,
       previous: saved.previous,
       version: added.version,
+      draftCleared: draft.cleared,
     })),
   );
 });
+
+/** Any number that is the same for every process: the advisory lock id of theme publishes. */
+const THEME_PUBLISH_LOCK = 354_855;
+
+type Knex = {
+  transaction<T>(
+    fn: (trx: { raw(sql: string, b?: unknown[]): Promise<unknown> }) => Promise<T>,
+  ): Promise<T>;
+};
+
+/**
+ * Runs the publish workflow while holding a Postgres advisory lock (transaction-scoped, on its
+ * own connection), so publishes, rollbacks and direct saves from any server process run one at a
+ * time and every one sees the version list the previous one wrote.
+ */
+export async function runThemePublish(container: MedusaContainer, input: PublishThemeInput) {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
+  return pg.transaction(async (trx) => {
+    await trx.raw("select pg_advisory_xact_lock(?)", [THEME_PUBLISH_LOCK]);
+    const { result } = await publishThemeWorkflow(container).run({ input });
+    return result;
+  });
+}
 
 type DraftInput = { draft: ThemeDraft | null; actor: AuditActor };
 

@@ -121,6 +121,9 @@ export type ThemeVersion = {
   rollback_of: number | null;
 };
 
+/** The server's note on the look that was live before the first versioned publish. */
+export const LIVE_BEFORE_VERSIONS_NOTE = "Live before versions";
+
 /** Longest version note (the server's limit too). */
 export const MAX_NOTE_LENGTH = 140;
 
