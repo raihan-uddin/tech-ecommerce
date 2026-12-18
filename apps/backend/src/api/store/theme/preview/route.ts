@@ -1,13 +1,5 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { THEME_DRAFT_KEY, type ThemeDraft } from "../../../../lib/theme-history";
-import {
-  PREVIEW_TOKEN_HEADER,
-  PreviewKeyMissingError,
-  verifyPreviewToken,
-} from "../../../../lib/theme-preview";
-import { mayPreview } from "../../../../lib/theme-preview-access";
-import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
-import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
+import { previewDraft } from "../../../../lib/theme-preview-access";
 
 /**
  * GET /store/theme/preview (issue 358), header `x-theme-preview-token` = a SESSION token (from
@@ -20,22 +12,14 @@ import type ShopSettingsModuleService from "../../../../modules/shop-settings/se
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.set("Cache-Control", "private, no-store");
   res.set("X-Robots-Tag", "noindex, nofollow");
-  let payload: ReturnType<typeof verifyPreviewToken>;
-  try {
-    payload = verifyPreviewToken(req.get(PREVIEW_TOKEN_HEADER));
-  } catch (err) {
-    if (err instanceof PreviewKeyMissingError) {
+  const draft = await previewDraft(req);
+  if (!draft.ok) {
+    if (draft.reason === "unavailable") {
       res.status(503).json({ type: "unavailable", message: "Theme preview is not set up" });
-      return;
+    } else {
+      res.status(401).json({ type: "unauthorized", message: "Preview expired or not valid" });
     }
-    throw err;
-  }
-  if (!payload || !(await mayPreview(req.scope, payload.u))) {
-    res.status(401).json({ type: "unauthorized", message: "Preview expired or not valid" });
     return;
   }
-  const draft = await req.scope
-    .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
-    .getSetting<ThemeDraft>(THEME_DRAFT_KEY);
-  res.json({ theme: draft?.value ?? null, expires_at: new Date(payload.exp).toISOString() });
+  res.json({ theme: draft.theme, expires_at: new Date(draft.exp).toISOString() });
 }

@@ -19,4 +19,16 @@ describe("EvaluateBody", () => {
   it("still refuses unknown fields", () => {
     expect(EvaluateBody.safeParse({ answers, other: 1 }).success).toBe(false);
   });
+
+  it("a camera pick may name its group (#1344), nothing else", () => {
+    const cam = (extra: object) => ({
+      answers,
+      picks: { cameras: [{ variant_id: "var_a", quantity: 2, ...extra }] },
+    });
+    expect(EvaluateBody.safeParse(cam({ mount: "outdoor" })).success).toBe(true);
+    expect(EvaluateBody.safeParse(cam({})).success).toBe(true);
+    expect(EvaluateBody.safeParse(cam({ mount: "roof" })).success).toBe(false);
+    const recorder = { variant_id: "var_r", quantity: 1, mount: "indoor" };
+    expect(EvaluateBody.safeParse({ answers, picks: { recorder } }).success).toBe(false);
+  });
 });

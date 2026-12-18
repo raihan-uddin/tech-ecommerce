@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
+  addFromProductPage,
   axeViolations,
   clientHome,
   inCatalogue,
@@ -692,4 +693,71 @@ test("heading font: only the chosen font is downloaded, headings use it, Bangla 
   // Inter: no extra font, the default palette only.
   await publish(request, preset({ heading_font: "inter" }));
   expectOnlyPalette(await html(request), palettes()[0]!);
+});
+
+test("square mark and logos (issue 1423): versioned PNG icons, no SVG; the checkout header uses the upload", async ({
+  request,
+  page,
+  isMobile,
+}) => {
+  const file = new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url);
+  const domain = (JSON.parse(readFileSync(file, "utf8")) as { domains: string[] }).domains[0];
+  const mark = { url: `https://media.${domain}/e2e-mark.png`, width: 512, height: 512 };
+  const dark = { url: `https://media.${domain}/e2e-dark.png`, width: 400, height: 96 };
+  await publish(request, preset({ logos: { mark, dark } }));
+
+  // Icons: every PNG carries the mark's version; the built-in SVG is gone.
+  await expect
+    .poll(async () => (await (await request.get("/manifest.webmanifest")).json()).icons)
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ src: expect.stringMatching(/^\/brand-icon\/512\.png\?v=\w+$/) }),
+      ]),
+    );
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  for (const icon of manifest.icons) {
+    expect(icon.type).toBe("image/png");
+    expect(icon.src).toMatch(/\?v=[0-9a-f]{10}$/);
+  }
+  const home = await html(request);
+  expect(home).toMatch(/<link rel="icon" href="\/favicon\.ico\?v=[0-9a-f]{10}"/);
+  expect(home).toMatch(/<link rel="apple-touch-icon" href="\/apple-icon\?v=[0-9a-f]{10}"/);
+  expect(home).not.toContain('type="image/svg+xml"');
+  // The upload cannot be fetched here: the icon still answers, from the built-in favicon.
+  const ico = await request.get("/favicon.ico");
+  expect(ico.status()).toBe(200);
+  expect(ico.headers()["content-type"]).toBe("image/png");
+  // Cacheable by browsers and the edge, with an ETag (security review of PR 1440, M1).
+  for (const path of [
+    "/favicon.ico",
+    "/apple-icon",
+    "/brand-icon/512.png?v=x",
+    "/manifest.webmanifest",
+  ]) {
+    const res = await request.get(path);
+    expect([path, res.status()]).toEqual([path, 200]);
+    expect([path, res.headers()["cache-control"]]).toEqual([
+      path,
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400",
+    ]);
+  }
+  const etag = ico.headers()["etag"]!;
+  expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+  expect(
+    (await request.get("/favicon.ico?v=other", { headers: { "if-none-match": etag } })).status(),
+  ).toBe(304);
+
+  // Checkout header: the uploaded dark-background logo. Uploads are not reachable in e2e.
+  await page.route(`https://media.${domain}/**`, (r) => r.fulfill({ status: 404 }));
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.goto("/checkout");
+  await expect(page.locator(`header img[src="${dark.url}"]`)).toBeAttached();
+
+  // Back to the built-in icons and logo.
+  await publish(request, preset());
+  await expect
+    .poll(async () => (await (await request.get("/manifest.webmanifest")).json()).icons[0].type)
+    .toBe("image/svg+xml");
+  await page.goto("/checkout");
+  await expect(page.locator(`header img[src="${dark.url}"]`)).toHaveCount(0);
 });

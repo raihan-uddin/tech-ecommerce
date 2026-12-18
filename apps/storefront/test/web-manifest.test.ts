@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { themeColor } from "../src/lib/brand-image.ts";
 import { site } from "../src/lib/site.ts";
-import { viewportThemeColor, webManifest } from "../src/lib/web-manifest.ts";
+import { siteIcons, viewportThemeColor, webManifest } from "../src/lib/web-manifest.ts";
 
 describe("web manifest (issue 705)", () => {
   const m = webManifest(site, {
@@ -67,5 +67,35 @@ describe("theme-color meta (issue 1263)", () => {
     expect(brand).toMatch(/^#[0-9a-f]{6}$/i);
     expect(themeColor("brand-primary", "dark")).toMatch(/^#[0-9a-f]{6}$/i);
     expect(themeColor("surface-page", "dark")).not.toBe(page);
+  });
+});
+
+describe("icons from the uploaded square mark (issue 1423)", () => {
+  const colors = { theme: themeColor("brand-primary"), background: themeColor("surface-page") };
+
+  it("no mark: the manifest and icon links are exactly the built-in ones", () => {
+    expect(webManifest(site, colors, null)).toEqual(webManifest(site, colors));
+    expect(siteIcons(site, null)).toEqual({
+      icon: [
+        { url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" },
+        { url: "/favicon.ico", sizes: "48x48", type: "image/png" },
+      ],
+      apple: { url: "/apple-icon", sizes: "180x180", type: "image/png" },
+    });
+  });
+
+  it("a mark: PNG icons only, each address carrying the mark's version", () => {
+    const m = webManifest(site, colors, "abc123");
+    expect(m.icons?.map((i) => i.src)).toEqual([
+      "/favicon.ico?v=abc123",
+      "/apple-icon?v=abc123",
+      "/brand-icon/192.png?v=abc123",
+      "/brand-icon/512.png?v=abc123",
+      "/brand-icon/maskable-512.png?v=abc123",
+    ]);
+    expect(siteIcons(site, "abc123")).toEqual({
+      icon: [{ url: "/favicon.ico?v=abc123", sizes: "48x48", type: "image/png" }],
+      apple: { url: "/apple-icon?v=abc123", sizes: "180x180", type: "image/png" },
+    });
   });
 });
