@@ -143,7 +143,8 @@ The old shop's URL shapes are not documented anywhere in the repo (and its live 
 `deploy.sh` runs `postgres/audit-owner.sql` as the Postgres superuser after the migrations:
 
 - `audit_owner` (no login) owns `audit_entry` and its trigger functions; the app role keeps only INSERT and SELECT.
-- Schema `public` belongs to the superuser; the app keeps USAGE and CREATE.
+- The database and schema `public` belong to the superuser; the app keeps CONNECT, TEMPORARY and CREATE on the database and USAGE and CREATE on `public`.
+- Only the five known functions are adopted (re-created when changed); anything else unexpected on the table stops the setup.
 - Two event triggers stop anyone but a superuser dropping the audit log, or creating or changing schemas.
 
 The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` releases the protection before a restore and applies it again on exit. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.

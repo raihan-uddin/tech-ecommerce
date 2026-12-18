@@ -3,7 +3,8 @@
 Background: `docs/architecture/environments.md` §5.1. In short:
 
 - `audit_owner` (no login) owns `audit_entry` and its trigger functions; the app role (`medusa`) may only INSERT and SELECT.
-- Schema `public` belongs to the Postgres superuser; the app role keeps USAGE and CREATE (its migrations work) but cannot drop what it does not own.
+- The database and schema `public` belong to the Postgres superuser; the app role keeps CONNECT, TEMPORARY and CREATE on the database and USAGE and CREATE on `public` (its migrations work), but cannot drop the database or anything it does not own.
+- The setup adopts only the five known functions (re-created when changed) and stops on anything else it does not expect on the table.
 - Two event triggers: one stops anyone but a superuser dropping the audit log, the other stops anyone but a superuser creating or changing schemas.
 - Each new row is hash-chained.
 
@@ -47,19 +48,29 @@ dc exec -T -e PGOPTIONS="-c search_path=pg_catalog" postgres psql -U postgres -d
   select pg_catalog.string_agg(privilege_type, ',' order by privilege_type) from information_schema.role_table_grants
     where table_schema = 'public' and table_name = 'audit_entry' and grantee = 'medusa';
   select pg_catalog.pg_get_userbyid(nspowner) from pg_catalog.pg_namespace where nspname = 'public';
-  select pg_catalog.string_agg(evtname || '=' || evtenabled, ',' order by evtname) from pg_catalog.pg_event_trigger;
+  select pg_catalog.pg_get_userbyid(datdba) from pg_catalog.pg_database where datname = pg_catalog.current_database();
+  select pg_catalog.string_agg(evtname || '=' || evtenabled::text, ',' order by evtname) from pg_catalog.pg_event_trigger;
+  select pg_catalog.string_agg(tgname || '=' || tgenabled::text, ',' order by tgname) from pg_catalog.pg_trigger
+    where tgrelid = 'public.audit_entry'::regclass and not tgisinternal;
+  select pg_catalog.string_agg(p.proname || '=' || pg_catalog.pg_get_userbyid(p.proowner) || (case when p.prosecdef then '!definer' else '' end), ',' order by p.proname)
+    from pg_catalog.pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'audit\_entry\_%';
   select count(*) from public.audit_entry_verify_chain();
   select coalesce((select 'seq=' || chain_seq || ' hash=' || hash from public.audit_entry where chain_seq is not null order by chain_seq desc limit 1), 'none');"
 ```
 
 Expected, line by line:
 
-1. `audit_owner`
-2. `INSERT,SELECT`
-3. `postgres`
-4. `technova_audit_no_drop=O,technova_no_schema_ddl=O`
-5. `0` (chain intact)
-6. the newest link, e.g. `seq=1234 hash=…`
+1. `audit_owner` (the table's owner)
+2. `INSERT,SELECT` (the app role's rights)
+3. `postgres` (schema `public`)
+4. `postgres` (the database)
+5. `technova_audit_no_drop=O,technova_no_schema_ddl=O`
+6. `audit_entry_append_only=O,audit_entry_chain=O,audit_entry_no_truncate=O`
+7. `audit_entry_append_only=audit_owner,audit_entry_chain=audit_owner,audit_entry_no_truncate=audit_owner,audit_entry_row_hash=audit_owner,audit_entry_verify_chain=audit_owner` (exactly these five, no `!definer`)
+8. `0` (chain intact)
+9. the newest link, e.g. `seq=1234 hash=…`
+
+Anything else: run the setup by hand (next to last section). It re-creates a known function that was changed and stops with a clear message on anything it does not know (an extra trigger, function, rule, row security, foreign key, or a default that calls a non-built-in function). Find out who added it before removing it.
 
 ## Compare the chain with what already left the server
 
@@ -114,7 +125,7 @@ Run **Check** after the restore.
 
 Only if the setup itself causes a problem. Run `audit-owner-release.sql` as in "A migration that changes `audit_entry`", step 1. Afterwards:
 
-- The app role owns the audit log again, as before #669.
+- The app role owns the database, the audit log and its five functions again, as before #669.
 - Schema `public` belongs to the database owner again (the Postgres default).
 - The guards are gone.
 - The append-only triggers, the hash chain and the functions' fixed search_path stay.
