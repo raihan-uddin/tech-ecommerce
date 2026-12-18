@@ -68,6 +68,18 @@ describe("theme-color meta (issue 1263)", () => {
     expect(themeColor("brand-primary", "dark")).toMatch(/^#[0-9a-f]{6}$/i);
     expect(themeColor("surface-page", "dark")).not.toBe(page);
   });
+
+  it("issue 1448: each palette's own colours; a palette this build lacks gives the default", () => {
+    const palettes = JSON.parse(process.env.TN_PALETTES!) as Record<string, string>;
+    expect(Object.keys(palettes).length).toBeGreaterThan(1);
+    for (const [id, css] of Object.entries(palettes)) {
+      // The palette's light value, as the page's inline CSS sets it.
+      const light = /--tn-brand-primary:\s*(#[0-9a-fA-F]+)/.exec(css)![1];
+      expect([id, themeColor("brand-primary", "light", id)]).toEqual([id, light]);
+    }
+    expect(themeColor("brand-primary", "light", "no-such-palette")).toBe(brand);
+    expect(themeColor("brand-primary", "light", site.theme)).toBe(brand);
+  });
 });
 
 describe("icons from the uploaded square mark (issue 1423)", () => {

@@ -22,6 +22,14 @@ export async function publishedMark(): Promise<LogoAsset | undefined> {
 }
 
 /**
+ * The published theme's palette (issue 1448): the colours of the icons and the web manifest. Never
+ * the preview draft, for the same reason as the mark.
+ */
+export async function publishedPalette(): Promise<string> {
+  return siteTheme((await getStorefrontSettings())?.theme).palette;
+}
+
+/**
  * The image every icon draws: the uploaded mark checked and re-encoded as a 512 px PNG (media
  * host only, type by its bytes, decoded by sharp with a pixel limit), else the built-in
  * favicon.svg. An unreachable or broken upload falls back to the built-in one.

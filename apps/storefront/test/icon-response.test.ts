@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   draws: 0,
   mark: undefined as { src: string; width: number; height: number } | undefined,
+  palette: "default",
+  colors: [] as string[],
   cache: new Map<string, unknown>(),
 }));
 vi.mock("server-only", () => ({}));
@@ -31,9 +33,15 @@ vi.mock("next/cache", () => ({
 }));
 vi.mock("../src/lib/theme-icons.ts", () => ({
   publishedMark: async () => state.mark,
+  publishedPalette: async () => state.palette,
   cachedMarkImageSrc: async () => "data:image/png;base64,AAAA",
 }));
-vi.mock("../src/lib/brand-image.ts", () => ({ themeColor: () => "token" }));
+vi.mock("../src/lib/brand-image.ts", () => ({
+  themeColor: (name: string, _appearance: string, palette: string) => {
+    state.colors.push(`${palette}:${name}`);
+    return "token";
+  },
+}));
 
 const { GET } = await import("../src/app/brand-icon/[file]/route.tsx");
 const get = (file: string, query = "", headers: Record<string, string> = {}) =>
@@ -45,6 +53,8 @@ describe("icon responses", () => {
   beforeEach(() => {
     state.draws = 0;
     state.mark = undefined;
+    state.palette = "default";
+    state.colors = [];
     state.cache.clear();
   });
 
@@ -86,5 +96,15 @@ describe("icon responses", () => {
     expect(state.draws).toBe(3);
     expect((await get("1024.png")).status).toBe(404);
     expect(state.draws).toBe(3);
+  });
+
+  it("issue 1448: drawn in the published palette's colours; a new palette draws again", async () => {
+    await get("maskable-512.png");
+    expect(state.colors).toEqual(["default:brand-primary", "default:surface-card"]);
+    state.palette = "other";
+    state.colors = [];
+    await get("maskable-512.png");
+    expect(state.draws).toBe(2);
+    expect(state.colors).toEqual(["other:brand-primary", "other:surface-card"]);
   });
 });
