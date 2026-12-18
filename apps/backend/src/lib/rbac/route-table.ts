@@ -348,13 +348,11 @@ export const ROUTE_TABLE: Rule[] = [
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },
-  // Search metrics (issue 587): reading the snapshot is viewing. Refresh, the keyword list,
-  // and the Google sign-in redirect publish. The callback exchanges a code and stores a token.
+  // Search metrics (issue 587): reading the snapshot is viewing. Refresh and the keyword list
+  // publish. The Search Console key is saved on the Integrations screen (settings.edit).
   { methods: ["GET"], path: "/admin/seo/metrics", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/metrics/run", need: key("content.publish") },
   { methods: ["POST"], path: "/admin/seo/metrics/settings", need: key("content.publish") },
-  { methods: ["GET"], path: "/admin/seo/oauth/:provider/start", need: key("content.publish") },
-  { methods: ["GET"], path: "/admin/seo/oauth/:provider/callback", need: key("content.publish") },
   // SEO issues report (issue 529). Running it saves the report and its clock, so it publishes.
   { methods: ["POST"], path: "/admin/seo/issues/run", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/issues", need: key("content.view") },

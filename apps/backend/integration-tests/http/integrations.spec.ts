@@ -47,6 +47,9 @@ medusaIntegrationTestRunner({
         const list = await call("get", "/admin/integrations", headers);
         expect(list.data.integrations).toEqual([
           expect.objectContaining({ slug: "email", name: expect.any(String), configured: true }),
+          // Search metrics (issue 587): read-only Search Console key and Bing, both empty.
+          expect.objectContaining({ slug: "search_console", configured: false }),
+          expect.objectContaining({ slug: "bing_webmaster", configured: false }),
           expect.objectContaining({ slug: "ga4", configured: false }),
           // Payment gateways ship switched off and without keys.
           expect.objectContaining({ slug: "sslcommerz", category: "payments", configured: false }),

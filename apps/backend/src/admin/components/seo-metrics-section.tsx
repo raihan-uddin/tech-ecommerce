@@ -17,7 +17,7 @@ const LINK = "text-ui-fg-interactive hover:underline";
 const BING_CITATIONS = "https://www.bing.com/webmasters/aiperformance";
 
 type Outcome = "success" | "incomplete" | "failed" | "never";
-type ShowroomStatus = "not_connected" | "pending" | "verified";
+type ShowroomStatus = "awaiting_access";
 type QueryRow = { query: string; clicks: number; impressions: number; position: number };
 type KeywordRow = { keyword: string; impressions: number; position: number | null };
 
@@ -39,9 +39,9 @@ type MetricsState = {
   map: { locations: { id: string; location: string }[] };
   showrooms: { id: string; name: string }[];
   accounts: {
-    search_console: { client_saved: boolean; connected: boolean };
+    search_console: { connected: boolean };
     bing_webmaster: { connected: boolean };
-    business_profile: { client_saved: boolean; connected: boolean };
+    business_profile: "awaiting_access";
   };
 };
 
@@ -52,58 +52,43 @@ const OUTCOME: Record<Outcome, { label: Pair; color: "grey" | "orange" | "green"
   failed: { label: { en: "Failed", bn: "ব্যর্থ" }, color: "red" },
 };
 
-const SHOWROOM: Record<ShowroomStatus, { label: Pair; color: "grey" | "orange" | "green" }> = {
-  not_connected: { label: { en: "Not connected", bn: "সংযুক্ত নয়" }, color: "grey" },
-  pending: { label: { en: "Pending", bn: "অপেক্ষমাণ" }, color: "orange" },
-  verified: { label: { en: "Verified", bn: "যাচাই হয়েছে" }, color: "green" },
+const AWAITING: Pair = { en: "Awaiting Google API access", bn: "Google API অনুমতির অপেক্ষায়" };
+const SHOWROOM: Record<ShowroomStatus, { label: Pair; color: "grey" }> = {
+  awaiting_access: { label: AWAITING, color: "grey" },
 };
 
 const NO_IMPRESSIONS: Pair = { en: "No impressions", bn: "কোনো ইমপ্রেশন নেই" };
 const NOT_CONNECTED: Pair = { en: "Not connected", bn: "সংযুক্ত নয়" };
-const SAVE_FIRST: Pair = {
-  en: "Save the client id and secret under Settings → Integrations first.",
-  bn: "আগে Settings → Integrations-এ ক্লায়েন্ট আইডি ও সিক্রেট সেভ করুন।",
-};
-
 function keywordRow(keyword: string, rows: KeywordRow[]): KeywordRow | undefined {
   const key = keyword.toLocaleLowerCase("en");
   return rows.find((row) => row.keyword.toLocaleLowerCase("en") === key);
 }
 
-function ConnectAccount({
-  name,
-  href,
-  saved,
-  connected,
-}: {
-  name: string;
-  href: string;
-  saved: boolean;
-  connected: boolean;
-}) {
+/** Search Console and Business Profile: a status only. The key is saved under Integrations. */
+function Account({ name, status }: { name: string; status: "connected" | "off" | "awaiting" }) {
   const { t } = useLang();
-  const { can } = usePermissions();
   return (
     <div className="flex flex-col gap-y-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Text size="small" weight="plus">
           {name}
         </Text>
-        <Badge size="2xsmall" color={connected ? "green" : "grey"}>
-          {t(connected ? { en: "Connected", bn: "সংযুক্ত" } : NOT_CONNECTED)}
+        <Badge size="2xsmall" color={status === "connected" ? "green" : "grey"}>
+          {t(
+            status === "connected"
+              ? { en: "Connected", bn: "সংযুক্ত" }
+              : status === "awaiting"
+                ? AWAITING
+                : NOT_CONNECTED,
+          )}
         </Badge>
-        {can("content.publish") &&
-          (saved ? (
-            <a href={href}>{t({ en: "Connect", bn: "সংযোগ করুন" })}</a>
-          ) : (
-            <Button size="small" variant="secondary" type="button" disabled>
-              {t({ en: "Connect", bn: "সংযোগ করুন" })}
-            </Button>
-          ))}
       </div>
-      {can("content.publish") && !saved && (
+      {status === "off" && (
         <Text size="small" className="text-ui-fg-subtle">
-          {t(SAVE_FIRST)}
+          {t({
+            en: "Add a read-only service account to the property, then paste its JSON key under Settings → Integrations.",
+            bn: "প্রোপার্টিতে শুধু-দেখার একটি সার্ভিস অ্যাকাউন্ট যোগ করুন, তারপর এর JSON কী Settings → Integrations-এ বসান।",
+          })}
         </Text>
       )}
     </div>
@@ -216,18 +201,11 @@ export function SeoMetricsSection() {
             </Text>
           </div>
 
-          <ConnectAccount
+          <Account
             name="Google Search Console"
-            href="/admin/seo/oauth/search-console/start"
-            saved={data.accounts.search_console.client_saved}
-            connected={data.accounts.search_console.connected}
+            status={data.accounts.search_console.connected ? "connected" : "off"}
           />
-          <ConnectAccount
-            name="Google Business Profile"
-            href="/admin/seo/oauth/business-profile/start"
-            saved={data.accounts.business_profile.client_saved}
-            connected={data.accounts.business_profile.connected}
-          />
+          <Account name="Google Business Profile" status="awaiting" />
 
           <div className="flex flex-col gap-y-1">
             <div className="flex flex-wrap items-center gap-x-2">
@@ -335,7 +313,8 @@ export function SeoMetricsSection() {
             )}
             {data.showrooms.map((showroom) => {
               const status =
-                metrics.showrooms.find((row) => row.id === showroom.id)?.status ?? "not_connected";
+                metrics.showrooms.find((row) => row.id === showroom.id)?.status ??
+                "awaiting_access";
               return (
                 <div key={showroom.id} className="flex flex-col gap-y-1">
                   <div className="flex flex-wrap items-center gap-x-2">
@@ -367,8 +346,8 @@ export function SeoMetricsSection() {
             })}
             <Text size="small" className="text-ui-fg-subtle">
               {t({
-                en: "Paste each showroom's Business Profile location, such as locations/123. This does not create a listing.",
-                bn: "প্রতিটি শোরুমের Business Profile লোকেশন বসান, যেমন locations/123। এতে কোনো লিস্টিং তৈরি হয় না।",
+                en: "Optional: paste each showroom's Business Profile location, such as locations/123, ready for when Google grants API access. Nothing is sent to Google.",
+                bn: "ঐচ্ছিক: প্রতিটি শোরুমের Business Profile লোকেশন বসান, যেমন locations/123, Google API অনুমতি দিলে কাজে লাগবে। Google-এ কিছু পাঠানো হয় না।",
               })}
             </Text>
             {canPublish && (

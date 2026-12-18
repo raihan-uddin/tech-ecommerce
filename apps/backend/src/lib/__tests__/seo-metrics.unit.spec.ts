@@ -1,35 +1,41 @@
-import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { generateKeyPairSync, createVerify } from "node:crypto";
 import { CONNECTORS } from "../../modules/integrations/catalog";
-import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import { SELF_AUDITED } from "../audit/core-writes";
 import { findRule, matches } from "../rbac/route-table";
 import {
-  authorizeUrl,
+  PROPERTY,
+  RUN_COOLDOWN_MS,
   collectMetrics,
+  cooldownLeft,
   defaultProperty,
-  exchangeAuthCode,
-  finishOauth,
   httpOrigin,
   keywordPositions,
   metricsWindow,
   normalizeGbpMap,
   normalizeKeywords,
-  oauthHmacKey,
   parseIndexed,
   parseQueryRows,
   parseSearchAnalytics,
-  parseVerification,
-  readOauthState,
-  signOauthState,
+  parseServiceAccount,
+  serviceAccountAssertion,
+  showroomIds,
   topQueries,
   type SeoMetrics,
 } from "../seo-metrics";
 import { config as jobConfig } from "../../jobs/seo-metrics";
 
-const REFRESH = "refresh-token-fixture";
-const SECRET = "client-secret-fixture";
 const ACCESS = "access-token-fixture";
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const PEM = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+const EMAIL = "metrics@fixture-project.iam.gserviceaccount.com";
+const KEY_JSON = JSON.stringify({
+  type: "service_account",
+  client_email: EMAIL,
+  private_key: PEM,
+  token_uri: "https://attacker.example/token",
+});
+const account = parseServiceAccount(KEY_JSON)!;
+const PEM_BODY = PEM.split("\n")[1]!;
 
 const previous = (over: Partial<SeoMetrics> = {}): SeoMetrics => ({
   generated_at: "2026-12-01T00:00:00.000Z",
@@ -48,30 +54,94 @@ const previous = (over: Partial<SeoMetrics> = {}): SeoMetrics => ({
 });
 
 describe("search metrics (issue 587)", () => {
-  it("keeps the OAuth state for ten minutes and rejects a tampered or expired one", () => {
-    const key = "technova-local-dev-only";
-    const exp = Date.now() + 60_000;
-    const state = signOauthState("search_console", exp, key);
-    expect(readOauthState(state, key, exp - 1)).toBe("search_console");
-    expect(readOauthState(state, key, exp + 1)).toBeNull();
-    const flipped = state.slice(0, -1) + (state.endsWith("a") ? "b" : "a");
-    expect(readOauthState(flipped, key)).toBeNull();
-    expect(readOauthState(state, "other-key")).toBeNull();
+  it("reads only a service account key, and signs a read-only request for Google's token host", () => {
+    expect(account.clientEmail).toBe(EMAIL);
+    expect(parseServiceAccount("not json")).toBeNull();
+    expect(
+      parseServiceAccount(
+        JSON.stringify({ type: "authorized_user", client_email: EMAIL, private_key: PEM }),
+      ),
+    ).toBeNull();
+    expect(
+      parseServiceAccount(
+        JSON.stringify({ type: "service_account", client_email: "x", private_key: PEM }),
+      ),
+    ).toBeNull();
+    expect(
+      parseServiceAccount(
+        JSON.stringify({ type: "service_account", client_email: EMAIL, private_key: "abc" }),
+      ),
+    ).toBeNull();
+
+    const now = new Date("2026-12-18T03:00:00.000Z");
+    const jwt = serviceAccountAssertion(account, now);
+    const [header, claims, signature] = jwt.split(".");
+    const verify = createVerify("RSA-SHA256").update(`${header}.${claims}`);
+    expect(verify.verify(publicKey, signature!, "base64url")).toBe(true);
+    expect(JSON.parse(Buffer.from(header!, "base64url").toString())).toEqual({
+      alg: "RS256",
+      typ: "JWT",
+    });
+    const body = JSON.parse(Buffer.from(claims!, "base64url").toString());
+    expect(body).toEqual({
+      iss: EMAIL,
+      scope: "https://www.googleapis.com/auth/webmasters.readonly",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now.getTime() / 1000,
+      exp: now.getTime() / 1000 + 3600,
+    });
+    expect(jwt).not.toContain(PEM_BODY);
   });
 
-  it("puts the client id on the Google sign-in URL and leaves the secret and refresh token off it", () => {
-    const url = authorizeUrl({
-      clientId: "client-id-fixture",
-      redirectUri: "http://127.0.0.1:9000/admin/seo/oauth/search-console/callback",
-      scope: "https://www.googleapis.com/auth/webmasters.readonly",
-      state: "state-fixture",
-    });
-    expect(url.startsWith("https://accounts.google.com/o/oauth2/v2/auth?")).toBe(true);
-    expect(url).toContain("client_id=client-id-fixture");
-    expect(url).not.toContain("client_secret");
-    expect(url).not.toContain("refresh");
-    expect(url).not.toContain(SECRET);
-    expect(url).not.toContain(REFRESH);
+  it("keeps the key secret in the connector, accepts only a service account, and has no Business Profile connector", () => {
+    const fields = CONNECTORS.search_console!.fields;
+    expect(fields.map((field) => field.key)).toEqual(["service_account_json", "property"]);
+    expect(fields.find((field) => field.key === "service_account_json")!.secret).toBe(true);
+    const keyField = fields.find((field) => field.key === "service_account_json")!;
+    expect(keyField.schema.safeParse(KEY_JSON).success).toBe(true);
+    expect(keyField.schema.safeParse('{"refresh_token":"abc"}').success).toBe(false);
+    expect(CONNECTORS.business_profile).toBeUndefined();
+    expect(
+      CONNECTORS.bing_webmaster!.fields.filter((field) => field.secret).map((f) => f.key),
+    ).toEqual(["api_key"]);
+  });
+
+  it("takes a property as sc-domain:<host> or https://<host>/ only", () => {
+    for (const ok of [
+      "sc-domain:arvexit.com",
+      "https://arvexit.com/",
+      "https://www.shop.example:8443/",
+    ]) {
+      expect(PROPERTY.test(ok)).toBe(true);
+    }
+    for (const bad of [
+      "http://arvexit.com/",
+      "https://arvexit.com",
+      "https://arvexit.com/bn/",
+      "sc-domain:localhost",
+      "https://a b/",
+      "javascript:alert(1)",
+    ]) {
+      expect(PROPERTY.test(bad)).toBe(false);
+    }
+  });
+
+  it("waits 5 minutes after a run before Run now may start again", () => {
+    const now = Date.parse("2026-12-18T03:00:00.000Z");
+    expect(cooldownLeft(null, now)).toBe(0);
+    expect(cooldownLeft("garbage", now)).toBe(0);
+    expect(cooldownLeft(new Date(now - 60_000).toISOString(), now)).toBe(RUN_COOLDOWN_MS - 60_000);
+    expect(cooldownLeft(new Date(now - RUN_COOLDOWN_MS).toISOString(), now)).toBe(0);
+  });
+
+  it("gives showrooms ids from their names, not their order", () => {
+    expect(showroomIds(["Gulshan Showroom", "Mirpur", "Mirpur", "শোরুম"])).toEqual([
+      "gulshan-showroom",
+      "mirpur",
+      "mirpur-2",
+      "showroom",
+    ]);
+    expect(showroomIds(["Mirpur", "Gulshan Showroom"])[1]).toBe("gulshan-showroom");
   });
 
   it("uses the last 28 Dhaka dates ending yesterday", () => {
@@ -92,19 +162,19 @@ describe("search metrics (issue 587)", () => {
       normalizeGbpMap(
         {
           locations: [
-            { id: "0", location: "locations/abc" },
-            { id: "0", location: "locations/dup" },
+            { id: "gulshan", location: "locations/abc" },
+            { id: "gulshan", location: "locations/dup" },
             { id: "9", location: "locations/nope" },
-            { id: "1", location: "not-a-location" },
-            { id: "1", location: "locations/ok_1" },
+            { id: "mirpur", location: "not-a-location" },
+            { id: "mirpur", location: "locations/ok_1" },
           ],
         },
-        ["0", "1"],
+        ["gulshan", "mirpur"],
       ),
     ).toEqual({
       locations: [
-        { id: "0", location: "locations/abc" },
-        { id: "1", location: "locations/ok_1" },
+        { id: "gulshan", location: "locations/abc" },
+        { id: "mirpur", location: "locations/ok_1" },
       ],
     });
   });
@@ -162,47 +232,37 @@ describe("search metrics (issue 587)", () => {
     expect(parseIndexed({})).toBeNull();
   });
 
-  it("treats a completed Business Profile verification as verified", () => {
-    expect(parseVerification({ verifications: [{ state: "COMPLETED" }] })).toBe("verified");
-    expect(parseVerification({ verifications: [{ state: "VERIFIED" }] })).toBe("verified");
-    expect(parseVerification({ verifications: [{ state: "PENDING" }] })).toBe("pending");
-  });
-
   it("refuses a redirect origin that carries a username or password", () => {
     expect(httpOrigin("http://user:pass@127.0.0.1:9000/admin")).toBeNull();
     expect(httpOrigin("ftp://127.0.0.1")).toBeNull();
     expect(httpOrigin("http://127.0.0.1:9000/app")).toBe("http://127.0.0.1:9000");
     expect(defaultProperty("https://shop.example")).toBe("https://shop.example/");
     expect(defaultProperty(null)).toBeNull();
-    expect(oauthHmacKey({ NODE_ENV: "production" })).toBeNull();
-    expect(oauthHmacKey({ NODE_ENV: "test" })).toBe("technova-local-dev-only");
   });
 
-  it("marks the new connector secrets and leaves the client id plain", () => {
-    const secretKeys = (slug: "search_console" | "bing_webmaster" | "business_profile") =>
-      CONNECTORS[slug]!.fields.filter((field) => field.secret).map((field) => field.key);
-    expect(secretKeys("search_console")).toEqual(["client_secret", "refresh_token"]);
-    expect(
-      CONNECTORS.search_console!.fields.find((field) => field.key === "client_id")!.secret,
-    ).toBeUndefined();
-    expect(secretKeys("bing_webmaster")).toEqual(["api_key"]);
-    expect(secretKeys("business_profile")).toEqual(["client_secret", "refresh_token"]);
-  });
-
-  it("talks to Google with a bearer token and keeps the previous numbers when Google refuses", async () => {
-    const calls: { url: string; method: string; auth: string }[] = [];
+  it("signs in with the service account, sends only reads, and keeps the previous numbers when Google refuses", async () => {
+    const calls: { url: string; method: string; auth: string; body: string }[] = [];
     const fetchFn = jest.fn(async (url: string | URL, init?: RequestInit) => {
       const href = String(url);
       const headers = init?.headers as Record<string, string> | undefined;
-      calls.push({ url: href, method: init?.method ?? "GET", auth: headers?.authorization ?? "" });
-      expect(href).not.toContain(REFRESH);
-      expect(href).not.toContain(SECRET);
+      const body = String(init?.body ?? "");
+      calls.push({
+        url: href,
+        method: init?.method ?? "GET",
+        auth: headers?.authorization ?? "",
+        body,
+      });
+      expect(href).not.toContain(PEM_BODY);
+      expect(body).not.toContain(PEM_BODY);
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
       expect(new URL(href).host).toMatch(/googleapis\.com$/);
       if (href === "https://oauth2.googleapis.com/token") {
-        expect(String(init?.body)).toContain(REFRESH);
+        const form = new URLSearchParams(body);
+        expect(form.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
+        expect(form.get("assertion")?.split(".")).toHaveLength(3);
         return { ok: true, status: 200, json: async () => ({ access_token: ACCESS }) };
       }
-      if (href.includes("/searchAnalytics/query") && !String(init?.body).includes("dimensions")) {
+      if (href.includes("/searchAnalytics/query") && !body.includes("dimensions")) {
         return {
           ok: true,
           status: 200,
@@ -220,55 +280,47 @@ describe("search metrics (issue 587)", () => {
       }
       if (href.endsWith("/sitemaps")) {
         expect(init?.method).toBeUndefined();
-        return { ok: false, status: 500, json: async () => ({ error: REFRESH }) };
-      }
-      if (href.startsWith("https://mybusinessverifications.googleapis.com/")) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ verifications: [{ state: "COMPLETED" }] }),
-        };
+        return { ok: false, status: 500, json: async () => ({}) };
       }
       throw new Error(`unexpected ${href}`);
     });
 
     const now = new Date("2026-12-18T03:00:00.000Z");
-    const login = { clientId: "client-id-fixture", clientSecret: SECRET, refreshToken: REFRESH };
     const ok = await collectMetrics({
       fetchFn: fetchFn as unknown as typeof fetch,
       now,
-      gsc: { ...login, property: "https://shop.example/" },
-      gbpToken: login,
+      gsc: { ...account, property: "https://shop.example/" },
       bingConnected: true,
       keywords: ["cctv"],
-      showrooms: [{ id: "0", name: "Showroom" }],
-      locations: [{ id: "0", location: "locations/abc" }],
+      showrooms: [{ id: "gulshan", name: "Gulshan" }],
+      locations: [{ id: "gulshan", location: "locations/abc" }],
       previous: previous(),
     });
     expect(ok.clicks_28d).toBe(4);
     expect(ok.indexed).toBe(7);
     expect(ok.keywords).toEqual([{ keyword: "cctv", impressions: 10, position: 2.5 }]);
-    expect(ok.showrooms[0]?.status).toBe("verified");
-    expect(ok.bing_connected).toBe(true);
-    expect(calls.some((call) => call.url.includes("bing.com"))).toBe(false);
-    expect(calls.some((call) => call.url.includes("sitemaps.submit"))).toBe(false);
+    expect(ok.showrooms).toEqual([
+      { id: "gulshan", name: "Gulshan", location: "locations/abc", status: "awaiting_access" },
+    ]);
+    expect(ok.last_outcome).toBe("success");
+    expect(calls.some((call) => /bing\.com|mybusiness/.test(call.url))).toBe(false);
+    expect(calls.some((call) => call.url.includes("attacker"))).toBe(false);
     for (const call of calls) {
       if (call.url === "https://oauth2.googleapis.com/token") continue;
       expect(call.auth).toBe(`Bearer ${ACCESS}`);
     }
-    expect(JSON.stringify(ok)).not.toContain(REFRESH);
-    expect(JSON.stringify(ok)).not.toContain(SECRET);
+    expect(JSON.stringify(ok)).not.toContain(PEM_BODY);
+    expect(JSON.stringify(ok)).not.toContain(ACCESS);
 
     const refused = jest.fn(async () => ({
       ok: false,
       status: 401,
-      json: async () => ({ error: REFRESH, access_token: ACCESS }),
+      json: async () => ({ access_token: ACCESS }),
     }));
     const kept = await collectMetrics({
       fetchFn: refused as unknown as typeof fetch,
       now,
-      gsc: { ...login, property: "https://shop.example/" },
-      gbpToken: null,
+      gsc: { ...account, property: "https://shop.example/" },
       bingConnected: false,
       keywords: ["new keyword"],
       showrooms: [],
@@ -278,11 +330,33 @@ describe("search metrics (issue 587)", () => {
     expect(kept.clicks_28d).toBe(42);
     expect(kept.keywords).toEqual([{ keyword: "old", impressions: 5, position: 3 }]);
     expect(kept.last_outcome).toBe("failed");
-    expect(JSON.stringify(kept)).not.toContain(REFRESH);
     expect(JSON.stringify(kept)).not.toContain(ACCESS);
   });
 
-  it("does not call Bing, and clears Search Console numbers when that account is disconnected", async () => {
+  it("stops the whole run when its time budget runs out", async () => {
+    const budget = new AbortController();
+    const fetchFn = jest.fn(async (_url: string | URL, init?: RequestInit) => {
+      budget.abort();
+      expect(init?.signal?.aborted).toBe(true);
+      throw new Error("aborted");
+    });
+    const next = await collectMetrics({
+      fetchFn: fetchFn as unknown as typeof fetch,
+      now: new Date("2026-12-18T03:00:00.000Z"),
+      gsc: { ...account, property: "https://shop.example/" },
+      bingConnected: false,
+      keywords: [],
+      showrooms: [],
+      locations: [],
+      previous: previous(),
+      budget: budget.signal,
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(next.last_outcome).toBe("failed");
+    expect(next.clicks_28d).toBe(42);
+  });
+
+  it("does not call Google or Bing, and clears Search Console numbers, when no key is saved", async () => {
     const fetchFn = jest.fn(async () => {
       throw new Error("a search engine was called");
     });
@@ -290,10 +364,9 @@ describe("search metrics (issue 587)", () => {
       fetchFn: fetchFn as unknown as typeof fetch,
       now: new Date("2026-12-18T03:00:00.000Z"),
       gsc: null,
-      gbpToken: null,
       bingConnected: true,
       keywords: ["cctv"],
-      showrooms: [{ id: "0", name: "Showroom" }],
+      showrooms: [{ id: "gulshan", name: "Gulshan" }],
       locations: [],
       previous: previous(),
     });
@@ -301,85 +374,21 @@ describe("search metrics (issue 587)", () => {
     expect(next.bing_connected).toBe(true);
     expect(next.clicks_28d).toBeNull();
     expect(next.keywords).toEqual([{ keyword: "cctv", impressions: 0, position: null }]);
-    expect(next.showrooms[0]?.status).toBe("not_connected");
+    expect(next.showrooms[0]?.status).toBe("awaiting_access");
     expect(next.last_outcome).toBe("success");
   });
 
-  it("exchanges the code at Google's token host and does not repeat a refused body", async () => {
-    const fetchFn = jest.fn(async (url: string | URL, init?: RequestInit) => {
-      expect(String(url)).toBe("https://oauth2.googleapis.com/token");
-      expect(String(url)).not.toContain(SECRET);
-      expect(String(init?.body)).toContain("auth-code-fixture");
-      return { ok: false, status: 400, json: async () => ({ error: SECRET }) };
-    });
-    await expect(
-      exchangeAuthCode({
-        code: "auth-code-fixture",
-        clientId: "client-id-fixture",
-        clientSecret: SECRET,
-        redirectUri: "http://127.0.0.1:9000/cb",
-        fetchFn: fetchFn as unknown as typeof fetch,
-      }),
-    ).rejects.toThrow("Google did not accept the saved sign-in.");
-  });
-
-  it("redacts a token if the sign-in exchange throws one", async () => {
-    const warnings: string[] = [];
-    const container = {
-      resolve(key: string) {
-        if (key === ContainerRegistrationKeys.LOGGER) {
-          return { warn: (message: string) => warnings.push(message) };
-        }
-        if (key === INTEGRATIONS_MODULE) {
-          return {
-            getRow: async () => ({
-              id: "intc_test",
-              slug: "search_console",
-              settings: { client_id: "client-id-fixture", client_secret: SECRET },
-              credentials: null,
-              last_test_at: null,
-              last_test_ok: null,
-              last_test_message: null,
-            }),
-          };
-        }
-        throw new Error(`unexpected resolve ${key}`);
-      },
-    } as unknown as MedusaContainer;
-    const state = signOauthState("search_console", Date.now() + 60_000, "technova-local-dev-only");
-    const path = await finishOauth(
-      container,
-      "search-console",
-      { code: "auth-code-fixture", state },
-      (async () => {
-        throw new Error(`rejected ${REFRESH}`);
-      }) as unknown as typeof fetch,
-      { user_id: "user_1", role: "content_seo" },
-      { NODE_ENV: "test", BACKEND_PUBLIC_URL: "http://127.0.0.1:9000" },
-    );
-    expect(path).toBe("/app/seo");
-    expect(warnings).toEqual(["[seo] oauth callback failed: rejected"]);
-    expect(warnings.join(" ")).not.toContain(REFRESH);
-  });
-
-  it("publishes the refresh and the settings, and only views the snapshot", () => {
+  it("publishes the refresh and the settings, only views the snapshot, and has no sign-in routes", () => {
     expect(findRule("GET", "/admin/seo/metrics")?.need).toEqual({ all: ["content.view"] });
     expect(findRule("POST", "/admin/seo/metrics/run")?.need).toEqual({ all: ["content.publish"] });
     expect(findRule("POST", "/admin/seo/metrics/settings")?.need).toEqual({
       all: ["content.publish"],
     });
-    expect(findRule("GET", "/admin/seo/oauth/search-console/start")?.need).toEqual({
-      all: ["content.publish"],
-    });
-    expect(findRule("GET", "/admin/seo/oauth/business-profile/callback")?.need).toEqual({
-      all: ["content.publish"],
-    });
+    expect(findRule("GET", "/admin/seo/oauth/search-console/start")).toBeUndefined();
+    expect(findRule("GET", "/admin/seo/oauth/business-profile/callback")).toBeUndefined();
     expect(findRule("POST", "/admin/seo/metrics")).toBeUndefined();
     expect(SELF_AUDITED.some((path) => matches(path, "/admin/seo/metrics/run"))).toBe(true);
     expect(SELF_AUDITED.some((path) => matches(path, "/admin/seo/metrics/settings"))).toBe(true);
-    expect(
-      SELF_AUDITED.some((path) => matches(path, "/admin/seo/oauth/search-console/callback")),
-    ).toBe(false);
     expect(jobConfig).toEqual({ name: "seo-metrics", schedule: "0 22 * * *" });
   });
 });

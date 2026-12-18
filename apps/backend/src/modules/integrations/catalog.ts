@@ -1,4 +1,5 @@
 import { z } from "@medusajs/framework/zod";
+import { PROPERTY, parseServiceAccount } from "../../lib/google-service-account";
 import { PAYMENT_CONNECTORS } from "./payment-connectors";
 
 /**
@@ -76,44 +77,29 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       },
     ],
   },
-  // Search Console (#587). The client secret and refresh token are encrypted. The client id is
-  // not a secret (Google puts it on the sign-in URL). Staff save the id and secret here; the SEO
-  // page's Connect button stores the refresh token. Nothing here is sent to the storefront.
+  // Search Console (#587). A read-only service account: staff add its email as a user on the
+  // property and paste its JSON key here (encrypted). The shop asks only for webmasters.readonly.
+  // Nothing here is sent to the storefront.
   search_console: {
     name: "Google Search Console",
     category: "analytics",
     fields: [
       {
-        key: "client_id",
-        label: "OAuth client ID",
-        label_bn: "OAuth ক্লায়েন্ট আইডি",
-        required: true,
-        schema: z.string().min(10).max(200),
-      },
-      {
-        key: "client_secret",
-        label: "OAuth client secret",
-        label_bn: "OAuth ক্লায়েন্ট সিক্রেট",
+        key: "service_account_json",
+        label: "Service account JSON key (read-only access to the property)",
+        label_bn: "সার্ভিস অ্যাকাউন্টের JSON কী (প্রোপার্টিতে শুধু দেখার অনুমতি)",
         secret: true,
         required: true,
-        schema: z.string().min(8).max(500),
-      },
-      {
-        key: "refresh_token",
-        label: "Refresh token (filled by Connect)",
-        label_bn: "রিফ্রেশ টোকেন (Connect দিয়ে ভর্তি হয়)",
-        secret: true,
-        schema: z.string().min(8).max(2000),
+        schema: z
+          .string()
+          .max(10_000)
+          .refine((raw) => parseServiceAccount(raw) !== null, "a Google service account JSON key"),
       },
       {
         key: "property",
         label: "Property (https://shop/ or sc-domain:shop). Empty uses the shop address.",
         label_bn: "প্রোপার্টি (https://shop/ বা sc-domain:shop)। ফাঁকা থাকলে শপের ঠিকানা।",
-        schema: z
-          .string()
-          .min(1)
-          .max(200)
-          .regex(/^(https:\/\/\S+|sc-domain:[a-z0-9.-]+)$/i, "a URL-prefix or sc-domain property"),
+        schema: z.string().max(200).regex(PROPERTY, "https://<host>/ or sc-domain:<host>"),
       },
     ],
   },
@@ -130,36 +116,6 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
         secret: true,
         required: true,
         schema: z.string().min(8).max(500),
-      },
-    ],
-  },
-  // Business Profile (#587). Same OAuth shape as Search Console, scope business.manage.
-  // The SEO page maps each showroom. This never creates a listing.
-  business_profile: {
-    name: "Google Business Profile",
-    category: "analytics",
-    fields: [
-      {
-        key: "client_id",
-        label: "OAuth client ID",
-        label_bn: "OAuth ক্লায়েন্ট আইডি",
-        required: true,
-        schema: z.string().min(10).max(200),
-      },
-      {
-        key: "client_secret",
-        label: "OAuth client secret",
-        label_bn: "OAuth ক্লায়েন্ট সিক্রেট",
-        secret: true,
-        required: true,
-        schema: z.string().min(8).max(500),
-      },
-      {
-        key: "refresh_token",
-        label: "Refresh token (filled by Connect)",
-        label_bn: "রিফ্রেশ টোকেন (Connect দিয়ে ভর্তি হয়)",
-        secret: true,
-        schema: z.string().min(8).max(2000),
       },
     ],
   },
