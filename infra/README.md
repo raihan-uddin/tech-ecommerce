@@ -1,5 +1,7 @@
 # infra/: production and staging, on any host
 
+> **Current practice (18 Dec 2026):** one production installation per client and **no separate staging** (HANDOFF: Cloudflare's free certificate covers one subdomain level). The staging steps below stay valid for a client that adds one; today releases are checked by CI on `main` before tagging.
+
 One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`. Step-by-step runbooks (deploy, rollback, restore, secrets, …): `docs/runbooks/`.
 
 | Path | What |

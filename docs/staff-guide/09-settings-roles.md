@@ -30,8 +30,10 @@ Bangla address fields start empty: until you fill them the Bangla shop shows the
 **Settings → Roles & staff** (Owner).
 
 - **Invite** a person with their own email and pick **one role**: Owner, Order manager, Content & SEO, Writer and so on. `[screenshot]`
-- The person also needs their **email added to Cloudflare Access** for the admin (ask the lead developer, or follow `docs/runbooks/cloudflare-access.md`).
-- **When someone leaves, the same day:** switch their account off here, and have them removed from Cloudflare Access. Both.
+- The person gets an **invite email** with a link (it works once; **Resend** sends a new one). If no email arrives, Settings → Users → Invite → … → *Copy invite link* and send it yourself.
+- **Cloudflare Access** (the email code before the admin login): once *Integrations → Cloudflare Access (staff sync)* is saved, inviting someone lets their email through automatically. Without the sync, add the email by hand (`docs/runbooks/cloudflare-access.md`).
+- **When someone leaves, the same day:** switch their account off here. With the sync, this also takes their email out of Cloudflare Access; without it, remove it there by hand too.
+- **Forgot password:** staff use *Forgot password* on the admin sign-in page and get an email link that works once, for 15 minutes.
 - The last active Owner cannot be switched off or demoted.
 - Our own support account (Developer role) stays switched off. You switch it on for a support session and off afterwards.
 - Use named accounts only. No shared logins.

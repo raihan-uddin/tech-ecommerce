@@ -11,11 +11,11 @@ import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
 /**
- * Where an invite is accepted: the admin host (`admin.<shop domain>`, the Caddy and Cloudflare
- * Access layout) at `/app/invite?token=`, the path the admin's own "Copy invite link" uses.
- * Locally (a localhost shop) the backend serves the admin itself. Null without a shop address.
+ * A page of the admin app: the admin host (`admin.<shop domain>`, the Caddy and Cloudflare
+ * Access layout) under `/app`, with `?token=`. Locally (a localhost shop) the backend serves the
+ * admin itself. Null without a shop address.
  */
-export function adminInviteUrl(env: NodeJS.ProcessEnv, token: string): string | null {
+export function adminAppUrl(env: NodeJS.ProcessEnv, path: string, token: string): string | null {
   let shop: URL;
   try {
     shop = new URL(env.STOREFRONT_URL ?? "");
@@ -27,10 +27,14 @@ export function adminInviteUrl(env: NodeJS.ProcessEnv, token: string): string | 
   const base = local
     ? (env.MEDUSA_BACKEND_URL ?? "http://localhost:9000")
     : `https://admin.${host}`;
-  const url = new URL("/app/invite", base);
+  const url = new URL(`/app${path}`, base);
   url.searchParams.set("token", token);
   return url.href;
 }
+
+/** Where an invite is accepted: the path the admin's own "Copy invite link" uses. */
+export const adminInviteUrl = (env: NodeJS.ProcessEnv, token: string) =>
+  adminAppUrl(env, "/invite", token);
 
 /**
  * Email a staff invite's accept link (invite.created / invite.resent). Goes straight to Brevo:

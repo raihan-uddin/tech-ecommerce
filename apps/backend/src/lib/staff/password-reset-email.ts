@@ -1,0 +1,63 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { sendBrevoEmail, type BrevoConfig } from "../email/brevo";
+import { storeInfo } from "../email/order-emails";
+import { renderStaffPasswordReset } from "../email/templates";
+import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import type IntegrationsModuleService from "../../modules/integrations/service";
+import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
+import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+import { adminAppUrl } from "./invite-email";
+
+/** Core's reset token lasts 15 minutes (generate-reset-password-token workflow). */
+export const STAFF_RESET_TTL_MINUTES = 15;
+
+export type PasswordResetEvent = { entity_id?: unknown; actor_type?: unknown; token?: unknown };
+
+/**
+ * Email a staff member the admin's reset link (`auth.password_reset` for `user`). Core answers
+ * the request the same way whether or not the account exists; this sends only to an existing,
+ * switched-on staff account. Straight to Brevo: the token is never stored elsewhere or logged.
+ */
+export async function sendStaffPasswordReset(
+  container: MedusaContainer,
+  data: PasswordResetEvent,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<"sent" | "skipped" | "no_connector" | "no_url"> {
+  if (data.actor_type !== "user") return "skipped";
+  if (typeof data.entity_id !== "string" || typeof data.token !== "string") return "skipped";
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  const email = data.entity_id.trim().toLowerCase();
+  const [user] = await container
+    .resolve(Modules.USER)
+    .listUsers({ email }, { select: ["id", "email"], take: 1 });
+  if (!user) return "skipped";
+  const [security] = await container
+    .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+    .listStaffSecurities({ user_id: user.id });
+  if (security?.disabled) return "skipped";
+
+  const connector = await container
+    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+    .getConfig("email");
+  if (!connector) {
+    logger.warn("staff password reset: the email connector is not configured; no link sent");
+    return "no_connector";
+  }
+  const url = adminAppUrl(env, "/reset-password", data.token);
+  if (!url) {
+    logger.error("staff password reset: STOREFRONT_URL is not set; no link sent");
+    return "no_url";
+  }
+  const message = renderStaffPasswordReset({
+    store: await storeInfo(container, "en"),
+    reset_url: url,
+    ttl_minutes: STAFF_RESET_TTL_MINUTES,
+  });
+  await sendBrevoEmail(connector.values as unknown as BrevoConfig, {
+    to: [{ email: user.email }],
+    ...message,
+    tags: ["staff-password-reset"],
+  });
+  return "sent";
+}

@@ -488,3 +488,31 @@ export function renderStaffInvite(data: {
     data.store,
   );
 }
+
+/**
+ * Staff password reset (admin "Forgot password", English). Sent straight to Brevo like the
+ * customer reset: the one-time link never sits in the notification table.
+ */
+export function renderStaffPasswordReset(data: {
+  store: OrderEmailData["store"];
+  reset_url: string;
+  ttl_minutes: number;
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const subject = `Reset your ${data.store.name} admin password`;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: "Someone asked to reset the password of the shop admin account for this email address.",
+      },
+      { link: { label: "Choose a new password", href: data.reset_url } },
+      {
+        p: `The link works once, for ${data.ttl_minutes} minutes. The admin first asks you to sign in with this email address and a one-time code.`,
+      },
+      { p: "Did not ask for this? Ignore this email: your password stays as it is." },
+    ],
+    data.store,
+  );
+}

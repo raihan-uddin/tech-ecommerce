@@ -4,9 +4,9 @@ Issue #265. A GitHub Actions job (`.github/workflows/lighthouse.yml`) runs Light
 
 ## When it runs
 
-- On a pull request that changes the storefront, `packages/ui`, `packages/tokens`, `packages/clients`, `clients/tmebd`, `e2e/mock` or its own files.
-- By hand: Actions tab, Lighthouse, Run workflow.
-- It is **not a required check** (about 8 minutes). Look at it on pull requests that touch pages.
+- On every push to `main` (since 17 Dec 2026, CI by area: pull requests no longer run it, to save about 8 minutes each).
+- By hand: Actions tab, Lighthouse, Run workflow. Run it on a pull request branch that changes page weight or layout.
+- It is **not a required check**. Look at the `main` run after merging page changes.
 
 ## What it measures
 
