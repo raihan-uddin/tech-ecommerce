@@ -134,6 +134,17 @@ describe("shop settings schemas (#367)", () => {
     expect(ok({ flags: { installation: true } })).toBe(false);
   });
 
+  it("theme square mark (issue 1423): square, at least 512 px, https", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const ok = (mark: object) => validateSetting("theme", { ...base, logos: { mark } }).ok;
+    const url = "https://media.example.test/m.png";
+    expect(ok({ url, width: 512, height: 512 })).toBe(true);
+    expect(ok({ url, width: 4096, height: 4096 })).toBe(true);
+    expect(ok({ url, width: 600, height: 400 })).toBe(false);
+    expect(ok({ url, width: 256, height: 256 })).toBe(false);
+    expect(ok({ url: "http://media.example.test/m.png", width: 512, height: 512 })).toBe(false);
+  });
+
   it("theme hero (issue 138): a, b or c; a theme saved without one is hero A", () => {
     const { palette, flags } = defaultSettings(loadClient(listClients()[0])).theme;
     const saved = { palette, flags };

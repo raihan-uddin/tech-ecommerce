@@ -494,8 +494,14 @@ createServer((req, res) => {
       req.on("end", () => resolve(JSON.parse(raw || "{}") as Record<string, unknown>));
     });
   if (handleWishlist(req, res, url, readJson)) return;
-  // The package builder (builder.ts, issue 582): on only while the published theme switches it on.
+  // The package builder (builder.ts, issue 582): on only while the published theme switches it on,
+  // or for an admin previewing a draft that does (the preview session token, issue 1423).
+  const draftBuilderOn =
+    req.headers["x-theme-preview-token"] === MOCK_PREVIEW_TOKEN &&
+    (themeDraftNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder ===
+      true;
   const builderOn =
+    draftBuilderOn ||
     (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
   if (
     handleBuilder(req, res, url, builderOn, json, (id) => stockNow.get(id)?.stock_state === "out")

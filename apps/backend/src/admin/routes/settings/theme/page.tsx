@@ -140,6 +140,8 @@ function LogoSlotCard(props: {
       apiPost<ThemeLogo>("/admin/theme/logo", {
         filename: file.name,
         content: await fileToBase64(file),
+        // The server checks each slot's own rules (the square mark: square, at least 512 px).
+        slot: props.slot,
       }),
     onSuccess: (logo) => props.onChange(logo),
     onError: (e) => toast.error(t(errorText(e))),
@@ -162,7 +164,11 @@ function LogoSlotCard(props: {
             size="xsmall"
             className={name.dark ? "text-ui-fg-on-inverted" : "text-ui-fg-subtle"}
           >
-            {t({ en: "Built-in logo", bn: "আগের লোগো" })}
+            {t(
+              props.slot === "mark"
+                ? { en: "Built-in icon", bn: "আগের আইকন" }
+                : { en: "Built-in logo", bn: "আগের লোগো" },
+            )}
           </Text>
         )}
       </div>
@@ -195,7 +201,11 @@ function LogoSlotCard(props: {
             type="button"
             onClick={() => props.onChange(undefined)}
           >
-            {t({ en: "Use the built-in logo", bn: "আগের লোগো ব্যবহার করুন" })}
+            {t(
+              props.slot === "mark"
+                ? { en: "Use the built-in icon", bn: "আগের আইকন ব্যবহার করুন" }
+                : { en: "Use the built-in logo", bn: "আগের লোগো ব্যবহার করুন" },
+            )}
           </Button>
         )}
       </div>
@@ -203,15 +213,41 @@ function LogoSlotCard(props: {
   );
 }
 
-/** A product card drawn with the chosen palette. Decoration only. */
-function Preview({ palette }: { palette: Palette | undefined }) {
+/**
+ * A product card drawn with the chosen palette, under a header bar with the uploaded square mark
+ * and dark-background logo (issue 1423; a bar stands in for the built-in logo). Decoration only.
+ */
+function Preview({
+  palette,
+  logos,
+}: {
+  palette: Palette | undefined;
+  logos: ThemeSettings["logos"];
+}) {
   const { t } = useLang();
   const c = palette && swatches(figma, palette.figmaMode);
   if (!c) return null;
   return (
     <div aria-hidden className="border-ui-border-base overflow-hidden rounded-lg border">
-      <div className="px-3 py-2" style={{ background: c.primaryDark }}>
-        <span className="block h-2 w-24 rounded" style={{ background: c.highlight }} />
+      <div className="flex items-center gap-2 px-3 py-2" style={{ background: c.primaryDark }}>
+        {logos?.mark && (
+          <img
+            src={logos.mark.url}
+            alt=""
+            data-testid="preview-mark"
+            className="h-6 w-6 rounded object-contain"
+          />
+        )}
+        {logos?.dark ? (
+          <img
+            src={logos.dark.url}
+            alt=""
+            data-testid="preview-logo"
+            className="h-6 w-auto max-w-[12rem] object-contain"
+          />
+        ) : (
+          <span className="block h-2 w-24 rounded" style={{ background: c.highlight }} />
+        )}
       </div>
       <div className="bg-ui-bg-subtle p-3">
         <div className="border-ui-border-base bg-ui-bg-base shadow-elevation-card-rest flex flex-col gap-2 rounded-xl border p-3">
@@ -648,11 +684,11 @@ const ThemePage = () => {
       <Section
         title={{ en: "Logos", bn: "লোগো" }}
         help={{
-          en: "Upload once, used on every page. PNG, WebP or JPEG up to 2 MB, wide logos about 200 x 48 or larger. Empty = the logo the shop was built with.",
-          bn: "একবার আপলোড করুন, সব পেজে ব্যবহার হবে। PNG, WebP বা JPEG, সর্বোচ্চ 2 MB; চওড়া লোগো প্রায় 200 x 48 বা বড়। খালি = দোকানের আগের লোগো।",
+          en: "Upload once, used on every page. PNG, WebP or JPEG up to 2 MB, wide logos about 200 x 48 or larger, the square mark at least 512 x 512. Empty = the logo the shop was built with.",
+          bn: "একবার আপলোড করুন, সব পেজে ব্যবহার হবে। PNG, WebP বা JPEG, সর্বোচ্চ 2 MB; চওড়া লোগো প্রায় 200 x 48 বা বড়, বর্গাকার মার্ক কমপক্ষে 512 x 512। খালি = দোকানের আগের লোগো।",
         }}
       >
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-5">
           {LOGO_SLOTS.map((slot) => (
             <LogoSlotCard
               key={slot}
@@ -696,7 +732,7 @@ const ThemePage = () => {
           disabled={locked}
           onChange={(palette) => set({ palette })}
         />
-        <Preview palette={palettes.find((p) => p.id === theme.palette)} />
+        <Preview palette={palettes.find((p) => p.id === theme.palette)} logos={theme.logos} />
       </Section>
 
       <Section

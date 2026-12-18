@@ -18,8 +18,8 @@ import { site } from "./site.ts";
 /** The client's other palettes, id → CSS (next.config.ts). The default one is in the bundle. */
 const PALETTES: Record<string, string> = JSON.parse(process.env.TN_PALETTES ?? "{}");
 
-/** Logo slots staff can upload (issue 357). */
-export type ThemeLogoSlot = "light" | "dark" | "footer";
+/** Logo slots staff can upload (issue 357); `mark`: the square icon mark (issue 1423). */
+export type ThemeLogoSlot = "light" | "dark" | "footer" | "mark";
 
 export interface SiteTheme {
   /** `data-theme` on <html>. */
@@ -76,12 +76,14 @@ export function isMediaImageUrl(url: unknown, domains: readonly string[] = site.
 function readLogos(raw: unknown, domains: readonly string[]): SiteTheme["logos"] {
   if (!raw || typeof raw !== "object") return {};
   const out: SiteTheme["logos"] = {};
-  for (const slot of ["light", "dark", "footer"] as const) {
+  for (const slot of ["light", "dark", "footer", "mark"] as const) {
     const l = (raw as Record<string, unknown>)[slot] as
       { url?: unknown; width?: unknown; height?: unknown } | undefined;
     if (!l || typeof l !== "object" || !isOwnImageUrl(l.url, domains)) continue;
     const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 4096;
     if (!ok(l.width) || !ok(l.height)) continue;
+    // The square mark: square and at least 512 px, as the backend checks on save.
+    if (slot === "mark" && (l.width !== l.height || (l.width as number) < 512)) continue;
     out[slot] = { src: l.url as string, width: l.width as number, height: l.height as number };
   }
   return out;

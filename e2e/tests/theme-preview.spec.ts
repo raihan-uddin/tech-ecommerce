@@ -79,3 +79,37 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
 
   await request.post(`${MOCK}/__mock/theme-draft`);
 });
+
+test("a draft that switches the Package Builder on: the builder for the previewing browser only (issue 1423)", async ({
+  page,
+  browser,
+  request,
+}) => {
+  // The live shop has the builder off (nothing published in this project).
+  test.skip((await request.get("/package-builder")).status() !== 404, "the builder is live");
+  await request.post(`${MOCK}/__mock/theme-draft`, {
+    data: {
+      palette: palettes()[0],
+      hero: "a",
+      flags: { installation: true, shopper_dark_mode: false, package_builder: true },
+    },
+  });
+  await page.goto(`/api/theme-preview?token=${LINK}`);
+  await page.goto("/package-builder");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // Priced by the Store API, which accepted the preview token.
+  await expect(page.getByTestId("package-home").getByTestId("package-price")).toContainText("৳");
+  await expect(page.locator('header a[href$="/package-builder"]').first()).toBeAttached();
+
+  // A customer at the same moment: still a 404, and the Store API stays closed without the token.
+  const customer = await browser.newContext();
+  expect((await customer.request.get("/package-builder")).status()).toBe(404);
+  await customer.close();
+  expect((await request.post(`${MOCK}/store/builder/cctv/evaluate`, { data: {} })).status()).toBe(
+    404,
+  );
+
+  await page.goto("/api/theme-preview/exit");
+  expect((await page.request.get("/package-builder")).status()).toBe(404);
+  await request.post(`${MOCK}/__mock/theme-draft`);
+});

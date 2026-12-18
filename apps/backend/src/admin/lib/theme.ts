@@ -284,7 +284,7 @@ export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | nu
 
 /** Logo slots (issue 357, Figma A08): what each is for, shown on the slot. */
 export type LogoSlot = keyof NonNullable<ThemeSettings["logos"]>;
-export const LOGO_SLOTS: LogoSlot[] = ["light", "dark", "footer"];
+export const LOGO_SLOTS: LogoSlot[] = ["light", "dark", "footer", "mark"];
 export const LOGO_NAMES: Record<LogoSlot, { label: Text; help: Text; dark: boolean }> = {
   light: {
     label: { en: "Header (light)", bn: "হেডার (লাইট)" },
@@ -309,6 +309,14 @@ export const LOGO_NAMES: Record<LogoSlot, { label: Text; help: Text; dark: boole
       bn: "গাঢ় ফুটারের জন্য। খালি থাকলে ডার্ক হেডারের লোগো।",
     },
     dark: true,
+  },
+  mark: {
+    label: { en: "Square mark (icon)", bn: "বর্গাকার মার্ক (আইকন)" },
+    help: {
+      en: "The browser tab icon and the app icon on phones. Square, at least 512 x 512 px. Changes when published (not in a preview).",
+      bn: "ব্রাউজার ট্যাবের আইকন ও ফোনের অ্যাপ আইকন। বর্গাকার, কমপক্ষে 512 x 512 px। প্রকাশ করলে বদলায় (প্রিভিউতে নয়)।",
+    },
+    dark: false,
   },
 };
 /** The server's limit for a logo (2 MB). */

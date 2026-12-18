@@ -1,7 +1,8 @@
 import { imageUrlsProblem } from "./home-banners";
 
 // Logo slots of Theme & Layout (issue 357). Staff upload a logo for light backgrounds, one for
-// dark backgrounds (the header bar) and one for the footer; each is a media
+// dark backgrounds (the header bar), one for the footer and a square mark for the favicon and app
+// icons (issue 1423); each is a media
 // library image on the public media host, saved in the theme value as {url, width, height}, so it
 // goes through draft → publish → versions → rollback with the rest of the theme. An empty slot
 // keeps the client's built-in logo.
@@ -10,8 +11,23 @@ import { imageUrlsProblem } from "./home-banners";
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 /** Largest side we accept, in pixels. */
 export const MAX_LOGO_SIDE = 4096;
-export const LOGO_SLOTS = ["light", "dark", "footer"] as const;
+/** `mark` (issue 1423): the square mark the favicon and app icons are drawn from. */
+export const LOGO_SLOTS = ["light", "dark", "footer", "mark"] as const;
 export type LogoSlot = (typeof LOGO_SLOTS)[number];
+/** Smallest side of the square mark: the web manifest's largest icon is 512 px. */
+export const MIN_MARK_SIDE = 512;
+
+/**
+ * Why an image cannot be the square mark, or null: it must be square and at least 512 px a side
+ * (the manifest's largest icon), so no icon is drawn from an enlarged or stretched image.
+ */
+export function markSizeProblem(size: ImageSize): string | null {
+  if (size.width !== size.height) return "The square mark must be square (as wide as it is tall).";
+  if (size.width < MIN_MARK_SIDE) {
+    return `The square mark must be at least ${MIN_MARK_SIDE} x ${MIN_MARK_SIDE} px.`;
+  }
+  return null;
+}
 
 export type ImageSize = { width: number; height: number };
 

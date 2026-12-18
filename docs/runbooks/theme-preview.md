@@ -8,10 +8,12 @@ Use it when staff ask about **Admin → Settings → Theme & layout → Preview 
 2. Opening it exchanges it, once, for a **30-minute preview session**. The session lives only in an HttpOnly cookie in that browser.
 3. That browser then shows the **saved** draft with the preview bar. **Exit preview** ends the session.
 4. Every other visitor sees the live shop. Preview pages are never cached and never indexed.
+5. A draft that switches the **Package Builder** on opens the builder for the previewing browser only: its pages, prices, PDF quote and Add to cart (issue 1423). Shoppers still get a 404 until it is published.
+6. The **browser tab icon and app icons** (square mark) are not previewed: they change only when the theme is published, because browsers keep icons in their own cache.
 
 ## A leaked link
 
-**What it shows:** a copied preview link (chat, screenshot, browser history, a log) shows only the **draft look**: colours, hero version, feature switches and logos. It gives no admin access, no customer or order data and no way to change anything.
+**What it shows:** a copied preview link (chat, screenshot, browser history, a log) shows only the **draft look**: colours, hero version, feature switches and logos, and the Package Builder when the draft switches it on. It gives no admin access, no customer or order data and no way to change anything.
 
 **How long it works:** the link is dead **60 seconds** after it was made. A session that someone started with it before then lasts at most 30 minutes.
 
