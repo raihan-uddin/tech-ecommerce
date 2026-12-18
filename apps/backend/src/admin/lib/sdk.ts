@@ -54,6 +54,10 @@ const KNOWN_BN: Record<string, string> = {
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
+  "The storefront address is not set, so the sitemaps could not be read.":
+    "স্টোরফ্রন্টের ঠিকানা নেই, তাই সাইটম্যাপ পড়া যায়নি।",
+  "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
+  "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
 };
 

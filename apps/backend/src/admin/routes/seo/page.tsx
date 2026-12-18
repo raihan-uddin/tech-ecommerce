@@ -19,6 +19,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { CRAWLERS, type CrawlerId } from "@technova/clients/robots";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  SeoCenterActions,
+  SeoCrawlingCard,
+  SeoFeedCard,
+  SeoIssuesCard,
+  SeoKpiRow,
+  SeoRedirectsCard,
+} from "../../components/seo-center-overview";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { SeoIssuesSection } from "../../components/seo-issues-section";
 import { SeoFeedStatus } from "../../components/seo-feed-status";
@@ -739,16 +747,30 @@ const SeoCenterPage = () => {
       <PageHeader
         title={{ en: "SEO Center", bn: "SEO সেন্টার" }}
         help={{
-          en: "How the shop shows up in search engines.",
-          bn: "সার্চ ইঞ্জিনে শপ কীভাবে দেখায়।",
+          en: "Search Console, Bing, and Business Profile are not connected yet. Indexed pages, average position, clicks, and AI citations stay blank until they are.",
+          bn: "Search Console, Bing ও Business Profile এখনো সংযুক্ত নয়। ইনডেক্স করা পেজ, গড় অবস্থান, ক্লিক ও AI উদ্ধৃতি ততক্ষণ খালি থাকে।",
         }}
+        actions={<SeoCenterActions />}
       />
-      <SeoIssuesSection />
-      <IndexNowSection />
-      <SearchEnginesSection />
-      <SeoFeedStatus />
-      <CrawlersSection />
-      <SeoTemplatesSection />
+      <SeoKpiRow />
+      <div className="grid lg:grid-cols-2 lg:divide-x">
+        <div className="divide-y">
+          <SeoTemplatesSection />
+          <SeoIssuesCard />
+          <SeoRedirectsCard />
+        </div>
+        <div className="divide-y">
+          <SeoCrawlingCard />
+          <IndexNowSection />
+          <CrawlersSection />
+          <SearchEnginesSection />
+          <SeoFeedCard />
+        </div>
+      </div>
+      <div className="divide-y">
+        <SeoIssuesSection />
+        <SeoFeedStatus />
+      </div>
       {can("catalogue.view") && <IndexingSection />}
     </Container>
   );

@@ -348,6 +348,9 @@ export const ROUTE_TABLE: Rule[] = [
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
   { methods: ["GET"], path: "/admin/seo/indexnow", need: key("content.view") },
   { methods: ["POST"], path: "/admin/seo/indexnow", need: key("content.publish") },
+  // Sitemap URL counts (issue 529). Counting reads the storefront and stores the snapshot.
+  { methods: ["POST"], path: "/admin/seo/sitemaps", need: key("content.publish") },
+  { methods: ["GET"], path: "/admin/seo/sitemaps", need: key("content.view") },
   // SEO issues report (issue 529). Running it saves the report and its clock, so it publishes.
   { methods: ["POST"], path: "/admin/seo/issues/run", need: key("content.publish") },
   { methods: ["GET"], path: "/admin/seo/issues", need: key("content.view") },
