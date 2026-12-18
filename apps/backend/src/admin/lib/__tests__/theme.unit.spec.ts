@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { SWATCH_VARIABLES, swatches, themeAccess } from "../theme";
+import { liveVersion, sameTheme, SWATCH_VARIABLES, swatches, themeAccess } from "../theme";
 
 const ROOT = path.resolve(__dirname, "../../../../../..");
 const figma = JSON.parse(
@@ -31,10 +31,49 @@ describe("palette swatches", () => {
 
 describe("themeAccess", () => {
   const me = (permissions: string[]) => ({ role: "custom", permissions });
-  it("viewing needs theme.view; publishing needs theme.edit and theme.publish", () => {
-    expect(themeAccess(undefined)).toEqual({ view: false, publish: false });
-    expect(themeAccess(me(["theme.view"]))).toEqual({ view: true, publish: false });
-    expect(themeAccess(me(["theme.view", "theme.edit"])).publish).toBe(false);
+  it("viewing needs theme.view; drafts theme.edit; publishing theme.edit and theme.publish", () => {
+    expect(themeAccess(undefined)).toEqual({ view: false, edit: false, publish: false });
+    expect(themeAccess(me(["theme.view"]))).toEqual({ view: true, edit: false, publish: false });
+    expect(themeAccess(me(["theme.view", "theme.edit"]))).toEqual({
+      view: true,
+      edit: true,
+      publish: false,
+    });
+    expect(themeAccess(me(["theme.view", "theme.publish"])).publish).toBe(false);
     expect(themeAccess(me(["theme.view", "theme.edit", "theme.publish"])).publish).toBe(true);
+  });
+});
+
+describe("sameTheme / liveVersion (issue 354)", () => {
+  const base = {
+    palette: "p1",
+    hero: "a" as const,
+    flags: { installation: true, shopper_dark_mode: false, package_builder: false },
+  };
+  it("compares every choice; a missing hero is A and a missing flag is off", () => {
+    expect(sameTheme(base, { ...base })).toBe(true);
+    expect(sameTheme(base, { ...base, palette: "p2" })).toBe(false);
+    expect(sameTheme(base, { ...base, hero: "b" })).toBe(false);
+    expect(sameTheme(base, { ...base, flags: { ...base.flags, installation: false } })).toBe(false);
+    const old = { palette: "p1", flags: { installation: true, shopper_dark_mode: false } };
+    expect(sameTheme(base, old as unknown as typeof base)).toBe(true);
+    expect(sameTheme(null, null)).toBe(true);
+    expect(sameTheme(base, null)).toBe(false);
+  });
+  it("the live version is the newest one with the live look", () => {
+    const v = (version: number, palette: string) => ({
+      version,
+      value: { ...base, palette },
+      note: "",
+      by: null,
+      by_email: null,
+      at: "2026-12-18T00:00:00.000Z",
+      rollback_of: null,
+    });
+    const versions = [v(3, "p1"), v(2, "p2"), v(1, "p1")];
+    expect(liveVersion(versions, base)).toBe(3);
+    expect(liveVersion(versions, { ...base, palette: "p2" })).toBe(2);
+    expect(liveVersion(versions, { ...base, palette: "p9" })).toBeNull();
+    expect(liveVersion([], base)).toBeNull();
   });
 });

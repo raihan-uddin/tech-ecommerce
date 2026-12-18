@@ -263,6 +263,21 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
+  // Theme drafts, versions and rollback (issue 354): a draft never reaches the shop, so saving or
+  // discarding it is theme.edit alone; publishing and rollback change the live shop: both keys.
+  { methods: ["GET"], path: "/admin/theme/draft", need: key("theme.view") },
+  { methods: ["POST", "DELETE"], path: "/admin/theme/draft", need: key("theme.edit") },
+  { methods: ["GET"], path: "/admin/theme/versions", need: key("theme.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/theme/publish",
+    need: all("theme.edit", "theme.publish"),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/theme/rollback/:version",
+    need: all("theme.edit", "theme.publish"),
+  },
   { methods: ["GET"], path: "/admin/me/permissions", need: SIGNED_IN },
   // The login page's shop name and logo: public before sign-in (PUBLIC_ADMIN_PATHS), any staff after.
   { methods: ["GET"], path: "/admin/login-brand", need: SIGNED_IN },

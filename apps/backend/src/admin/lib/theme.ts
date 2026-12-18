@@ -91,8 +91,61 @@ export function swatches(figma: FigmaExport, figmaMode: string): Swatches | null
   return out as Swatches;
 }
 
-/** What the signed-in role may do here (the server enforces both). */
+/**
+ * What the signed-in role may do here (the server enforces all three): look, save or discard a
+ * draft (theme.edit), publish and roll back (theme.edit + theme.publish).
+ */
 export function themeAccess(me: MyPermissions | undefined) {
   const has = (k: string) => !!me?.permissions.includes(k);
-  return { view: has("theme.view"), publish: has("theme.edit") && has("theme.publish") };
+  return {
+    view: has("theme.view"),
+    edit: has("theme.edit"),
+    publish: has("theme.edit") && has("theme.publish"),
+  };
+}
+
+/** Theme drafts and versions (issue 354), as `/admin/theme/draft` and `/versions` return them. */
+export type ThemeDraft = {
+  value: ThemeSettings;
+  updated_by: string | null;
+  updated_by_email: string | null;
+  updated_at: string;
+};
+export type ThemeVersion = {
+  version: number;
+  value: ThemeSettings;
+  note: string;
+  by: string | null;
+  by_email: string | null;
+  at: string;
+  rollback_of: number | null;
+};
+
+/** Longest version note (the server's limit too). */
+export const MAX_NOTE_LENGTH = 140;
+
+/**
+ * Two themes are the same look when every choice matches, reading a missing `hero` as A and a
+ * missing optional flag as off, so a theme saved before a switch existed is not a "change".
+ */
+export function sameTheme(
+  a: ThemeSettings | null | undefined,
+  b: ThemeSettings | null | undefined,
+) {
+  if (!a || !b) return a === b;
+  const norm = (t: ThemeSettings) => ({
+    palette: t.palette,
+    hero: t.hero ?? "a",
+    flags: Object.fromEntries(
+      Object.keys(FLAG_NAMES)
+        .sort()
+        .map((k) => [k, Boolean((t.flags as Record<string, boolean | undefined>)[k])]),
+    ),
+  });
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
+/** The version a live theme came from: the newest version with the same look, if any. */
+export function liveVersion(versions: ThemeVersion[], live: ThemeSettings | null) {
+  return versions.find((v) => sameTheme(v.value, live))?.version ?? null;
 }

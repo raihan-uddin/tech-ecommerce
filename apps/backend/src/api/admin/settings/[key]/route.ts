@@ -11,6 +11,8 @@ import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas"
 import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
+import { staffEmail } from "../../../../lib/theme-history";
+import { publishThemeWorkflow } from "../../../../workflows/settings/theme-history";
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
 
 /** Keys whose change the storefront shows (header, footer, checkout): revalidate `settings`. */
@@ -102,9 +104,25 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
       return;
     }
   }
-  const { result } = await updateShopSettingWorkflow(req.scope).run({
-    input: { key, value: check.value, actor: auditActor(req) },
-  });
+  const actor = auditActor(req);
+  // Theme (issue 354): a direct save is published like the screen's Publish, so it is kept in the
+  // version list too (empty note, audited as before as `settings.theme.update`; a draft stays).
+  const { result } =
+    key === "theme"
+      ? await publishThemeWorkflow(req.scope).run({
+          input: {
+            value: check.value,
+            note: "",
+            actor,
+            actorEmail: await staffEmail(req.scope, actor.user_id),
+            action: "settings.theme.update",
+            rollbackOf: null,
+            clearDraft: false,
+          },
+        })
+      : await updateShopSettingWorkflow(req.scope).run({
+          input: { key, value: check.value, actor },
+        });
   if (STOREFRONT_KEYS.has(key)) {
     void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   }
