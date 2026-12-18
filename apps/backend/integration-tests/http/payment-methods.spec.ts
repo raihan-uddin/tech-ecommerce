@@ -67,6 +67,7 @@ medusaIntegrationTestRunner({
             name: "Cash on Delivery",
             districts: [],
             fee_percent: 0,
+            logo: null,
           };
           const showroom = {
             provider_id: SHOWROOM_PROVIDER,
@@ -74,6 +75,7 @@ medusaIntegrationTestRunner({
             name: "Pay at showroom",
             districts: [],
             fee_percent: 0,
+            logo: null,
           };
 
           expect(await methods()).toEqual({
