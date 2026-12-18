@@ -84,10 +84,6 @@ const nextConfig: NextConfig = {
   // and head-only prefetches clear predictedFrom so the cache miss loops indefinitely (issue 968).
   // Disabling optimisticRouting restores server /_tree resolution while keeping prefetch intact.
   experimental: { optimisticRouting: false },
-  turbopack: {
-    // Only the active client's theme CSS is bundled (data-theme on <html> = client theme.preset).
-    resolveAlias: { "client-theme.css": `@technova/tokens/themes/${site.theme}.css` },
-  },
 };
 
 const withIntl = createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);

@@ -31,8 +31,8 @@ export function loadSite(
 /**
  * The client's colour palettes for Theme & Layout (issue 359): palette id → CSS, from the tokens
  * build (`CLIENT=<id> pnpm --filter @technova/tokens build`), the default one included. Kept on
- * the server; a page inlines exactly one (lib/theme.ts). Only the root not-found and global-error
- * pages, which have no theme data, load the default one as "client-theme.css".
+ * the server; a page inlines exactly one (lib/theme.ts), the root not-found page the default one.
+ * The last-resort global-error page links /palette.css instead (app/palette.css/route.ts).
  */
 export function loadPaletteCss(id: string): Record<string, string> {
   const dir = fileURLToPath(new URL("../../../../packages/tokens/dist/themes/", import.meta.url));

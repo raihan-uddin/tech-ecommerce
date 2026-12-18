@@ -61,6 +61,11 @@ test("nothing published, or the defaults published: the built look, its palette 
     expectOnlyPalette(page, palettes()[0]!);
     expect(page).not.toContain("tn_appearance");
   }
+  // The last-resort error page's stylesheet: the default palette, and no page names it.
+  const sheet = await request.get("/palette.css");
+  expect(sheet.headers()["content-type"]).toContain("text/css");
+  expectOnlyPalette(`<style data-href="tn-theme">${await sheet.text()}</style>`, palettes()[0]!);
+  expect(await html(request)).not.toContain("palette.css");
 
   await page.goto("/");
   await expect(page.getByRole("switch")).toHaveCount(0);
@@ -77,11 +82,12 @@ test("another palette: there on first paint, and it is the only one the page dow
   const first = await html(request);
   expect(first).toContain(`data-theme="${other}"`);
   // One palette in the page: the chosen one, inline. The stylesheets (the same files for every
-  // palette, so no extra request) have no palette colours at all (issue 359 bundle check).
+  // palette, so no extra request) have no palette colours at all (issue 359 bundle check). Every
+  // CSS file the page names counts: linked, preloaded, or in the page data for later.
   expectOnlyPalette(first, other!);
-  const sheets = [...first.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)];
-  expect(sheets.length).toBeGreaterThan(0);
-  for (const [, href] of sheets) {
+  const sheets = new Set(first.match(/\/_next\/static\/[\w/.-]+?\.css/g));
+  expect(sheets.size).toBeGreaterThan(0);
+  for (const href of sheets) {
     const css = await (await request.get(href!)).text();
     expect([href, /\[data-theme=|--tn-brand-primary:/.test(css)]).toEqual([href, false]);
   }

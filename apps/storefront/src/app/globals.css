@@ -8,7 +8,8 @@
 /* Self-hosted Inter + Hind Siliguri (Bangla and ৳). */
 @import "@technova/tokens/fonts.css";
 /* No palette colours here: the locale layouts inline the one palette in use (lib/theme.ts,
-   issue 359). Only the root not-found and global-error pages import "client-theme.css". */
+   issue 359). The root not-found page inlines the default one; global-error links
+   /palette.css (app/palette.css/route.ts). */
 
 @layer base {
   body {
