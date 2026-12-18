@@ -24,6 +24,35 @@ export const PLACE_RANGE: Record<Place, string> = {
   other: "",
 };
 
+/**
+ * The cameras a place starts with (indoor / outdoor), inside its range above. Home, shop and
+ * office match the ready-made packages (packages.ts); factory and warehouse start at 16.
+ */
+export const PLACE_CAMERAS: Record<Place, { indoor: number; outdoor: number }> = {
+  home: { indoor: 2, outdoor: 2 },
+  shop: { indoor: 3, outdoor: 1 },
+  office: { indoor: 6, outdoor: 2 },
+  factory: { indoor: 8, outdoor: 8 },
+  warehouse: { indoor: 8, outdoor: 8 },
+  other: { indoor: 2, outdoor: 2 },
+};
+
+/**
+ * A new place, with that place's starting cameras while the customer still has the old place's
+ * starting count (a count they changed is kept). New cameras drop the camera pick.
+ */
+export function withPlace(state: BuilderState, place: Place): BuilderState {
+  const { answers } = state;
+  if (answers.place === place) return state;
+  const from = PLACE_CAMERAS[answers.place];
+  const untouched =
+    answers.cameras.indoor === from.indoor && answers.cameras.outdoor === from.outdoor;
+  if (!untouched) return { ...state, answers: { ...answers, place } };
+  const picks = { ...state.picks };
+  delete picks.cameras;
+  return { ...state, picks, answers: { ...answers, place, cameras: { ...PLACE_CAMERAS[place] } } };
+}
+
 /** The spots of Quick quote Q2 (P-00) and whether a camera there sits indoors or outdoors. */
 export const SPOTS = [
   ["main_gate", "outdoor"],
@@ -106,7 +135,7 @@ export const STEPS = [
 export type StepId = (typeof STEPS)[number];
 
 export const DEFAULT_STATE: BuilderState = {
-  answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+  answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, // PLACE_CAMERAS.home
   picks: {},
   step: 1,
 };
@@ -241,14 +270,23 @@ export function decodeState(value: string | null | undefined): BuilderState {
   }
 }
 
-/** Camera list filters (#1376): resolution band, brand, colour at night. */
+/**
+ * Camera and recorder list filters (#1376): resolution band, brand, colour at night (cameras),
+ * channel count (recorders).
+ */
 export interface CameraFilters {
   mp: "low" | "4" | "high" | null;
   brand: string | null;
   night: boolean;
+  channels: number | null;
 }
-export const NO_CAMERA_FILTERS: CameraFilters = { mp: null, brand: null, night: false };
-/** How many cameras show before "Show all" (#1376). */
+export const NO_CAMERA_FILTERS: CameraFilters = {
+  mp: null,
+  brand: null,
+  night: false,
+  channels: null,
+};
+/** How many cameras (or recorders) show before "Show all" (#1376). */
 export const CAMERAS_SHOWN = 8;
 
 const mpBand = (o: Option): CameraFilters["mp"] => {
@@ -271,7 +309,8 @@ export function cameraView(
     (o) =>
       (f.mp === null || mpBand(o) === f.mp) &&
       (f.brand === null || o.brand === f.brand) &&
-      (!f.night || o.attributes.night_colour === true),
+      (!f.night || o.attributes.night_colour === true) &&
+      (f.channels === null || Number(o.attributes.channels) === f.channels),
   );
   const shown = all ? [...match] : match.slice(0, CAMERAS_SHOWN);
   const picked = current ? list.find((o) => o.variant_id === current) : undefined;
@@ -280,21 +319,44 @@ export function cameraView(
 }
 
 /** The filter chips worth showing for this list: bands and brands present, most cameras first. */
-export function cameraFilterChoices(list: readonly Option[]): {
+export interface FilterChoices {
   mp: NonNullable<CameraFilters["mp"]>[];
   brands: string[];
   night: boolean;
-} {
-  const bands = new Set(list.map(mpBand));
+  channels: number[];
+}
+
+function topBrands(list: readonly Option[]): string[] {
   const count = new Map<string, number>();
   for (const o of list) if (o.brand) count.set(o.brand, (count.get(o.brand) ?? 0) + 1);
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 6)
+    .map(([b]) => b);
+}
+
+export function cameraFilterChoices(list: readonly Option[]): FilterChoices {
+  const bands = new Set(list.map(mpBand));
   return {
     mp: (["low", "4", "high"] as const).filter((b) => bands.has(b)),
-    brands: [...count.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 6)
-      .map(([b]) => b),
+    brands: topBrands(list),
     night: list.some((o) => o.attributes.night_colour === true),
+    channels: [],
+  };
+}
+
+/** Recorder chips: the channel counts and brands in the list (choosable ones count too). */
+export function recorderFilterChoices(list: readonly Option[]): FilterChoices {
+  const channels = new Set<number>();
+  for (const o of list) {
+    const n = Number(o.attributes.channels);
+    if (Number.isInteger(n) && n > 0) channels.add(n);
+  }
+  return {
+    mp: [],
+    brands: topBrands(list),
+    night: false,
+    channels: [...channels].sort((a, b) => a - b),
   };
 }
 

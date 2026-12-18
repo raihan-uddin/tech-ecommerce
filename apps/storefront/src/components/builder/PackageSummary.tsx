@@ -97,6 +97,7 @@ export function PackageSummary({
   incompleteActions,
   call,
   whatsapp,
+  preview = false,
   children,
 }: {
   result: BuildResult;
@@ -115,6 +116,11 @@ export function PackageSummary({
   /** The shop's hotline and WhatsApp, shown while installation is priced over the phone. */
   call?: InstallCall | null;
   whatsapp?: string | null;
+  /**
+   * A sample before the customer has chosen cameras (steps 1-2): a note instead of the checks and
+   * the recording estimate, so it does not read as their finished package.
+   */
+  preview?: boolean;
   children?: ReactNode;
 }) {
   const t = useTranslations("builder");
@@ -123,9 +129,17 @@ export function PackageSummary({
   const [all, setAll] = useState(false);
   const showList = !collapseLines || all;
   const lines = collapseLines || all ? result.lines : result.lines.slice(0, SHOWN);
-  const checks = customerChecks(result.checks);
-  const problems = checks.filter((c) => c.level !== "ok");
   const { installation, totals, storage } = result;
+  const storageShown = !compact && !preview && !!storage && storage.days_continuous !== null;
+  // The recording estimate line below says the same as a passing storage_days check: one is enough.
+  const checks = customerChecks(result.checks).filter(
+    (c) => !(storageShown && c.id === "storage_days" && c.level === "ok"),
+  );
+  const problems = checks.filter((c) => c.level !== "ok");
+  // Sidebar: all-passed checks fold behind one line; any problem keeps the list open.
+  const [checksOpen, setChecksOpen] = useState(false);
+  const checksId = useId();
+  const foldChecks = collapseLines && !problems.length;
 
   return (
     <section
@@ -137,6 +151,11 @@ export function PackageSummary({
       <header className="flex flex-col gap-0.5">
         <h2 className="text-h3 text-fg-primary">{title}</h2>
         {context ? <p className="text-caption text-fg-secondary">{context}</p> : null}
+        {preview ? (
+          <p className="text-caption text-fg-secondary" data-testid="package-preview-note">
+            {t("sampleNote")}
+          </p>
+        ) : null}
       </header>
 
       {result.status === "incomplete" ? (
@@ -271,12 +290,41 @@ export function PackageSummary({
         </div>
       </dl>
 
-      {checks.length ? (
+      {/* A sample still says what is wrong (a recorder they own that is too small, #1335). */}
+      {checks.length && (!preview || problems.length) ? (
         <div className="flex flex-col gap-2 rounded-card bg-surface-page p-3">
-          <h3 className="text-body font-semibold text-fg-primary">
-            {problems.length ? t("checksTitle") : t("allPassed")}
-          </h3>
-          <ul className="flex flex-col gap-1.5" data-testid="package-checks">
+          {foldChecks ? (
+            <button
+              type="button"
+              aria-expanded={checksOpen}
+              aria-controls={checksId}
+              onClick={() => setChecksOpen((open) => !open)}
+              data-testid="package-checks-toggle"
+              className={cx(
+                "flex min-h-6 items-center justify-between gap-2 rounded-xs text-start text-body font-semibold text-fg-primary",
+                focus,
+              )}
+            >
+              <span className="inline-flex items-center gap-2">
+                <IconCheck size={14} className="text-status-success-text" />
+                {t("checksPassed", { n: formatNumber(checks.length) })}
+              </span>
+              <IconChevronDown
+                size={16}
+                className={cx("text-fg-secondary transition-transform", checksOpen && "rotate-180")}
+              />
+            </button>
+          ) : (
+            <h3 className="text-body font-semibold text-fg-primary">
+              {problems.length ? t("checksTitle") : t("allPassed")}
+            </h3>
+          )}
+          <ul
+            id={checksId}
+            hidden={foldChecks && !checksOpen}
+            className="flex flex-col gap-1.5"
+            data-testid="package-checks"
+          >
             {(compact ? checks.slice(0, 4) : checks).map((c, i) => (
               <CheckRow key={`${c.id}-${i}`} check={c} onFix={onFix} busy={busy} />
             ))}
@@ -284,7 +332,7 @@ export function PackageSummary({
         </div>
       ) : null}
 
-      {!compact && result.swaps.length ? (
+      {!compact && !preview && result.swaps.length ? (
         <div className="flex flex-col gap-1.5">
           <h3 className="text-body font-semibold text-fg-primary">{t("swapsTitle")}</h3>
           <ul className="flex flex-col gap-1.5 text-caption" data-testid="package-swaps">
@@ -307,7 +355,7 @@ export function PackageSummary({
         </div>
       ) : null}
 
-      {!compact && storage && storage.days_continuous !== null ? (
+      {storageShown && storage && storage.days_continuous !== null ? (
         <p className="text-caption text-fg-secondary" data-testid="package-storage">
           <span className="font-semibold text-fg-primary">{t("storageTitle")}: </span>
           {t("storageLine", {

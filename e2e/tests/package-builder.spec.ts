@@ -525,7 +525,7 @@ test.describe("on", () => {
 
   test("a package is all or nothing: one refused part, nothing added", async ({ page }) => {
     await page.goto(
-      `/package-builder/cctv?p=${p({ answers: { place: "warehouse", cameras: { indoor: 2, outdoor: 1 } }, picks: {}, step: 1 })}`,
+      `/package-builder/cctv?p=${p({ answers: { place: "warehouse", cameras: { indoor: 2, outdoor: 1 } }, picks: {}, step: 3 })}`,
     );
     const side = page.locator("aside").getByTestId("package-summary");
     await expect(side).toHaveAttribute("data-status", "ok");
@@ -1019,7 +1019,10 @@ test.describe("on", () => {
       await expect(side.getByTestId("package-lines")).toHaveCount(0);
       // Totals, checks and actions stay visible; no EMI line.
       await expect(side.getByTestId("package-total")).toContainText("৳");
-      await expect(side.getByTestId("package-checks")).toBeVisible();
+      // All passing: the checks fold behind one line (18 Dec); a problem keeps them open.
+      await expect(
+        side.getByTestId("package-checks-toggle").or(side.getByTestId("package-checks")).first(),
+      ).toBeVisible();
       await expect(side).not.toContainText(/\bEMI\b/i);
       const label = (await toggle.innerText()).trim();
       const match = label.match(showRe);
@@ -1196,7 +1199,7 @@ test.describe("on", () => {
         if (c.group === "cabling" || c.group === "service") {
           // Delivery only was chosen: the review's service line says so again.
           await expect(page.locator("aside").getByTestId("package-summary")).toContainText(
-            prefix ? /নিজে/ : "you install",
+            prefix ? /আপনি বসাবেন/ : "you install",
           );
         }
         const decoded = JSON.parse(
@@ -1471,6 +1474,26 @@ test.describe("on", () => {
         page.getByTestId("own-channels").getByRole("button", { pressed: true }),
       ).toHaveCount(1);
     }
+  });
+
+  test("step 1 (18 Dec): a place brings its cameras; the panel is a sample until Cameras", async ({
+    page,
+  }) => {
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 1 })}`,
+    );
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side.getByRole("heading", { name: "Starting package (sample)" })).toBeVisible();
+    await expect(side.getByTestId("package-preview-note")).toBeVisible();
+    await expect(side.getByRole("button", { name: "Add package to cart" })).toHaveCount(0);
+    await expect(side.getByTestId("package-preview-next")).toHaveText("Next: System");
+    await page.getByRole("button", { name: /^Office Reception/ }).click();
+    await expect(page.locator("main header p").first()).toContainText("8 cameras");
+    await page.getByRole("button", { name: /^Factory/ }).click();
+    await expect(page.locator("main header p").first()).toContainText("16 cameras");
+    await page.locator("main").getByRole("button", { name: "Cameras", exact: true }).click();
+    await expect(side.getByRole("heading", { name: "Your package" })).toBeVisible();
+    await expect(side.getByRole("button", { name: "Add package to cart" })).toBeVisible();
   });
 
   test("step 1 (#1335): Warehouse and Other still build (or say what is missing); a place card can be chosen", async ({
