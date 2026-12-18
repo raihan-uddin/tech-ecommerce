@@ -29,22 +29,38 @@ echo "This REPLACES database '$DB' of '$COMPOSE_PROJECT_NAME' with $FILE."
 read -r -p "Type the project name ($COMPOSE_PROJECT_NAME) to continue: " answer
 [ "$answer" = "$COMPOSE_PROJECT_NAME" ] || { echo "Cancelled."; exit 1; }
 
-# Superuser psql on the Medusa database, with the app role's name for the audit-owner scripts.
+# Superuser psql on the Medusa database, with the app role's name for the audit-owner scripts and
+# search_path=pg_catalog (nothing the app role created can stand in for a built-in).
 audit_sql() { # <file>
-  docker exec -i -e PGOPTIONS="-c technova.audit_app_role=$APP_ROLE" "$PG" \
-    psql -U postgres -d medusa -v ON_ERROR_STOP=1 --single-transaction -q -f - < "$1"
+  docker exec -i -e PGOPTIONS="-c technova.audit_app_role=$APP_ROLE -c search_path=pg_catalog" \
+    "$PG" psql -U postgres -d medusa -v ON_ERROR_STOP=1 --single-transaction -q -f - < "$1"
 }
+
+# On any exit: remove the decrypted dump from the container, and once the audit log was released
+# (below), protect it again, whether the restore worked or not (#669 review L2).
+RELEASED=false
+on_exit() {
+  docker exec "$PG" rm -f /tmp/restore.dump /tmp/restore.toc || true
+  if [ "$RELEASED" = true ]; then
+    if audit_sql "$SQL_DIR/audit-owner.sql"; then
+      echo "✔ audit log owned by audit_owner again (the app role: INSERT and SELECT only)."
+    else
+      echo "⚠⚠⚠ the audit log is NOT protected: run audit-owner.sql by hand (docs/runbooks/audit-db-role.md)." >&2
+    fi
+  fi
+}
+trap on_exit EXIT
 
 if [ "$DB" = medusa ]; then
   APP_ROLE=$(db_app_role)
   # The audit log belongs to audit_owner (#669): give it back to the app role so pg_restore
-  # --clean (run as the app role) can drop and recreate it; protected again below.
+  # --clean (run as the app role) can drop and recreate it; protected again on exit.
+  RELEASED=true
   audit_sql "$SQL_DIR/audit-owner-release.sql"
 fi
 
 # The dump is read twice (its table of contents, then the data), so it is decrypted into a file
 # inside the Postgres container (pg_restore needs to seek in it), removed on exit.
-trap 'docker exec "$PG" rm -f /tmp/restore.dump /tmp/restore.toc' EXIT
 age -d -i "$IDENTITY" "$FILE" | docker exec -i "$PG" sh -c 'umask 077 && cat > /tmp/restore.dump'
 # Leave out what only a superuser may create (the audit log's drop guard, #669): pg_restore runs
 # as the app role. audit-owner.sql recreates it afterwards.
@@ -56,8 +72,4 @@ docker exec "$PG" sh -c "umask 077 && pg_restore -l /tmp/restore.dump \
 docker exec "$PG" pg_restore -U postgres -d "$DB" --clean --if-exists --no-owner \
   --no-privileges --role "$DB" --exit-on-error -L /tmp/restore.toc /tmp/restore.dump
 
-if [ "$DB" = medusa ]; then
-  audit_sql "$SQL_DIR/audit-owner.sql"
-  echo "✔ audit log owned by audit_owner again (the app role: INSERT and SELECT only)."
-fi
 echo "✔ restored $DB from $FILE. Start the apps again and run the smoke test."
