@@ -9,6 +9,7 @@ import {
   CAMERAS_SHOWN,
   cameraFilterChoices,
   cameraView,
+  recorderFilterChoices,
   NO_CAMERA_FILTERS,
   priceDifference,
   type BuilderState,
@@ -82,8 +83,16 @@ export function OptionList({
   const [filters, setFilters] = useState<CameraFilters>(NO_CAMERA_FILTERS);
   const [all, setAll] = useState(false);
   const chipsRef = useRef<HTMLDivElement>(null);
-  const cameras = step === "cameras" && list ? cameraView(list, filters, current, all) : null;
-  const choices = step === "cameras" && list ? cameraFilterChoices(list) : null;
+  // Recorders get the same treatment (channel count and brand chips).
+  const filterable = step === "cameras" || step === "recorder";
+  const cameras = filterable && list ? cameraView(list, filters, current, all) : null;
+  const choices =
+    filterable && list
+      ? step === "recorder"
+        ? recorderFilterChoices(list)
+        : cameraFilterChoices(list)
+      : null;
+  const noun = step === "recorder" ? "recorders" : "cameras";
   const setFilter = (next: Partial<CameraFilters>) => {
     setFilters((f) => ({ ...f, ...next }));
     setAll(false);
@@ -143,8 +152,8 @@ export function OptionList({
               ref={chipsRef}
               tabIndex={-1}
               role="group"
-              aria-label={t("camerasFilters")}
-              data-testid="camera-filters"
+              aria-label={t(`${noun}Filters`)}
+              data-testid={step === "recorder" ? "recorder-filters" : "camera-filters"}
             >
               {choices.mp.map((b) => (
                 <button
@@ -155,6 +164,17 @@ export function OptionList({
                   className={filterChip(filters.mp === b)}
                 >
                   {t(`camerasMp_${b}`)}
+                </button>
+              ))}
+              {choices.channels.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={filters.channels === n}
+                  onClick={() => setFilter({ channels: filters.channels === n ? null : n })}
+                  className={filterChip(filters.channels === n)}
+                >
+                  {t("recordersChannels", { n: formatNumber(n) })}
                 </button>
               ))}
               {choices.brands.map((b) => (
@@ -183,7 +203,7 @@ export function OptionList({
           ) : null}
           {cameras && !cameras.matching ? (
             <p className="text-body text-fg-secondary" data-testid="camera-no-match">
-              {t("camerasNoMatch")}{" "}
+              {t(`${noun}NoMatch`)}{" "}
               <button
                 type="button"
                 onClick={() => {
@@ -336,7 +356,7 @@ export function OptionList({
               type="button"
               onClick={() => setAll((a) => !a)}
               aria-expanded={all}
-              data-testid="cameras-show-all"
+              data-testid={step === "recorder" ? "recorders-show-all" : "cameras-show-all"}
               className={cx(
                 "min-h-11 self-start rounded-lg border border-line-default px-4 text-body font-semibold text-fg-primary hover:border-brand-primary",
                 focusRing,
@@ -344,7 +364,7 @@ export function OptionList({
             >
               {all
                 ? t("camerasShowFewer")
-                : t("camerasShowAll", {
+                : t(`${noun}ShowAll`, {
                     count: cameras.matching,
                     n: formatNumber(cameras.matching),
                   })}
