@@ -1676,7 +1676,7 @@
     "attr_hdd_bays": "{value, select, 1 {1 disk bay} other {{value} disk bays}}",
     "diskDays": "About {days} days of recording (estimate)",
     "diskRecommended": "Recommended",
-    "diskTooSmall": "Fewer days than you asked for",
+    "diskTooSmall": "Too small for {days} days",
     "stockLow": "Only a few left",
     "chosen": "In your package",
     "samePrice": "Same price",

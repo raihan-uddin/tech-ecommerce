@@ -103,6 +103,7 @@ export function OptionList({
   disks,
   groups,
   recorded,
+  targetDays,
 }: {
   step: OptionStep;
   state: Pick<BuilderState, "answers" | "picks">;
@@ -120,6 +121,8 @@ export function OptionList({
   groups?: readonly CameraGroup[];
   /** Recorder step: the cameras the recorder takes, for the spare-channel line (#1338). */
   recorded?: number;
+  /** Storage step: the days asked, for "Too small for 30 days" (P-03). */
+  targetDays?: number;
 }) {
   const t = useTranslations("builder");
   const text = useText();
@@ -316,7 +319,9 @@ export function OptionList({
                         <span>{t("diskDays", { days: formatNumber(disk.days) })}</span>
                         {/* The engine's own pick says "Recommended" above; the labels say the rest. */}
                         {disk.label === "too_small" ? (
-                          <span className={pill("danger")}>{t("diskTooSmall")}</span>
+                          <span className={pill("danger")}>
+                            {t("diskTooSmall", { days: formatNumber(targetDays ?? 30) })}
+                          </span>
                         ) : disk.label === "just_enough" ? (
                           <span className={pill("success")}>{t("diskJustEnough")}</span>
                         ) : !o.suggested ? (

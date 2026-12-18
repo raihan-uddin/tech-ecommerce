@@ -608,6 +608,7 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
           legend={t("diskQuestion")}
           onChoose={(id) => setPick("disk", id ? one(id) : undefined)}
           disks={result?.storage?.disks ?? []}
+          targetDays={days}
         />
       )}
       <p className="text-caption text-fg-secondary">{t("estimateNote")}</p>
