@@ -520,6 +520,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     ).rejects.toThrow(/shop's pages/);
   });
 
+  // Several draft saves, each one reading pages and versions. CI's Postgres needs more than 5s.
   it("refuses a menu link that would 404, and shows the menu only after publish", async () => {
     const { emptyCatalogue } = await import("../src/lib/cms/menu-target.ts");
     const writer = await user(`writer-${run}@example.test`);
@@ -664,7 +665,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     });
     const still = await payload.findGlobal({ slug: "menus", overrideAccess: false, locale: "en" });
     expect(still.megaItems?.[0]?.label).toBe("Privacy");
-  });
+  }, 30_000);
 
   it("a never-published draft keeps the file; only an unpublished page is hidden (review H1)", async () => {
     const { loadPageSnapshot } = await import("../src/lib/cms/page-snapshot.ts");
