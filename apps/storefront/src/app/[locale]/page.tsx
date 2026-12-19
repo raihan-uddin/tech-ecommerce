@@ -1,6 +1,5 @@
-import { ButtonLink, formatNumber, logoSetFrom, SectionTitle, Tabs } from "@technova/ui";
+import { formatNumber, logoSetFrom, SectionTitle } from "@technova/ui";
 import type { Metadata } from "next";
-import type { GaList } from "../../lib/analytics.ts";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { connection } from "next/server";
@@ -9,6 +8,10 @@ import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
 import { HomeGuides } from "../../components/home/HomeGuides.tsx";
+import { HomeTabPanel } from "../../components/home/HomeTabPanel.tsx";
+import { HomeTabs, type HomeTabItem } from "../../components/home/HomeTabs.tsx";
+import { loadHomeTabs } from "../../lib/actions/home-tabs.tsx";
+import { CATEGORY_TABS, categoryTabs, homeTabRows, type HomeTab } from "../../lib/home-tabs.ts";
 import { CategoryStrip } from "../../components/home/CategoryStrip.tsx";
 import { FlashDeals } from "../../components/home/FlashDeals.tsx";
 import {
@@ -22,8 +25,7 @@ import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
 import { TopBrands } from "../../components/home/TopBrands.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
 import { WhatsAppFloat } from "../../components/home/WhatsAppFloat.tsx";
-import { ProductGrid } from "../../components/ProductGrid.tsx";
-import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
+import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import {
   buildCategoryTree,
@@ -35,12 +37,10 @@ import {
   type CategoryRecord,
 } from "../../lib/catalog/categories.ts";
 import {
-  categoryRow,
   featured,
   featuredPool,
   featuredSubtitle,
   toCardProduct,
-  type CardProduct,
   type ProductRecord,
 } from "../../lib/catalog/products.ts";
 import {
@@ -61,11 +61,8 @@ import {
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
-import {
-  listFeaturedProducts,
-  listProducts,
-  listProductsForSitemap,
-} from "../../lib/data/products.ts";
+import { catalogProducts } from "../../lib/data/catalog-memory.ts";
+import { listFeaturedProducts, listProducts } from "../../lib/data/products.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -92,17 +89,10 @@ import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/serve
 import { currentTheme } from "../../lib/theme-preview.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
+import { siteAlternates } from "../../lib/bangla-site.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
 // rows, promo banners. Further sections (brands, showroom, FAQ) follow with Payload content.
-
-interface HomeTab {
-  id: string;
-  label: string;
-  products: CardProduct[];
-  /** "View all" under a category tab. */
-  more?: { href: string; label: string };
-}
 
 // Two rows of five on desktop (198:230).
 const FEATURED = 10;
@@ -110,13 +100,6 @@ const FEATURED = 10;
 // products, a page at a time, until FEATURED indexable cards are available.
 const PAGE = 100;
 const MAX_SCAN = 500;
-// Product tabs (198:217): "All" (the featured products), then the first five categories of the
-// category strip that have products. Cards per category tab (two desktop rows), and how many of a category's newest
-// products are read to find that many indexable ones.
-const ROW = 10;
-const CATEGORY_TABS = 5;
-const ROW_POOL = 30;
-
 async function featuredCandidates() {
   const [flagged, newest] = await Promise.all([listFeaturedProducts(FEATURED), newestCandidates()]);
   return featuredPool<ProductRecord>(flagged, newest);
@@ -183,7 +166,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
     // The brand name alone says nothing in a search result: name + what the shop sells.
     title: { absolute: title },
     description,
-    alternates: pageAlternates("/", loc, origin, routing.locales),
+    alternates: await siteAlternates("/", loc, origin, routing.locales),
     ...socialMetadata({
       title,
       description,
@@ -193,36 +176,6 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
       siteName: site.name,
     }),
   };
-}
-
-/** Newest products of the first categories of the strip, for the category tabs (issue 143, 881). */
-async function categoryRows(categories: CategoryRecord[], counts: ReadonlyMap<string, number>) {
-  // Only CATEGORY_TABS tiles become tabs, so tiles are fetched that many at a time, in strip
-  // order, until that many rows have a card to show (issue 974). A tile whose products are all
-  // noindex (no photo yet) is skipped as before and the next tile fills its place.
-  const tops = tabCategories(buildCategoryTree(categories, routing.defaultLocale), counts);
-  const rows: { id: string; products: Awaited<ReturnType<typeof listProducts>>["products"] }[] = [];
-  let shown = 0;
-  for (let i = 0; i < tops.length && shown < CATEGORY_TABS;) {
-    const take = CATEGORY_TABS - shown;
-    const batch = await Promise.all(
-      tops.slice(i, i + take).map(async (top) => ({
-        id: top.id,
-        products: (
-          await listProducts({
-            categoryIds: descendantIds(categories, top.id),
-            limit: ROW_POOL,
-            order: "-created_at",
-          })
-        ).products,
-      })),
-    );
-    i += take;
-    rows.push(...batch);
-    // The same test the tabs use below: the row has at least one card.
-    shown += batch.filter((row) => categoryRow(row.products.map(toCardProduct), 1).length).length;
-  }
-  return rows;
 }
 
 // Hero slides and side banners (issue 879): how many of a category's products are read for its
@@ -326,7 +279,7 @@ async function load(home: HomeBanners) {
     const [categories, products, all, brands] = await Promise.all([
       listCategories(),
       featuredCandidates(),
-      listProductsForSitemap(),
+      catalogProducts(),
       loadBrandsSafe(),
     ]);
     const counts = categoryProductCounts(
@@ -334,7 +287,7 @@ async function load(home: HomeBanners) {
       all.map((p) => (p.categories ?? []).map((c) => c.id)),
     );
     const [rows, hero] = await Promise.all([
-      categoryRows(categories, counts),
+      homeTabRows(),
       categoryPicks(categories, counts, home),
     ]);
     return { categories, products, rows, hero, topBrands: topBrandsForHome(brands, all) };
@@ -481,17 +434,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         cta: { label: t("bannerCta"), href: href(c.path, locale) },
       }));
   const cards = data ? data.products.map(toCardProduct) : [];
-  const grid = (products: CardProduct[], priorityCount = 0, gaList?: GaList) => (
-    <ProductGrid
-      products={products}
-      locale={locale}
-      t={tProduct}
-      priorityCount={priorityCount}
-      {...(gaList ? { gaList } : {})}
-    />
-  );
-  // Every tab is rendered on the server (Tabs keeps inactive panels in the HTML, hidden), so the
-  // cached page is the same for every visitor. Tabs without products are left out.
+  // Product tabs (198:217): "All" (the featured products), then the first five categories of
+  // the category strip that have products. Only "All" is in the page: a category tab's cards
+  // are loaded when a shopper is about to open it (issue 1449), from the same cached rows.
   const featuredRow = featured(cards, FEATURED);
   // "Hand-picked…" only when staff flagged products in the row (review of #951).
   const subtitle = featuredSubtitle(
@@ -499,44 +444,42 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
     site.featuredSubtitle ? pickL10n(site.featuredSubtitle, locale) : undefined,
     t("featuredSubtitle"),
   );
-  const tabs = [
-    { id: "featured", label: t("all"), products: featuredRow },
-    ...(data?.rows ?? []).flatMap((row): HomeTab[] => {
-      const node = nodes.find((c) => c.id === row.id);
-      return node
-        ? [
-            {
-              id: node.handle,
-              label: node.name,
-              products: categoryRow(row.products.map(toCardProduct), ROW),
-              more: {
-                href: href(node.path, locale),
-                label: t("viewAllIn", { category: node.name }),
-              },
-            },
-          ]
-        : [];
-    }),
+  const categoryTabList = categoryTabs(data?.rows ?? [], locale, (category) =>
+    t("viewAllIn", { category }),
+  );
+  const tabs: HomeTabItem[] = [
+    ...(featuredRow.length
+      ? [
+          {
+            id: "featured",
+            label: t("all"),
+            products: featuredRow,
+          } satisfies HomeTab,
+        ]
+      : []),
+    ...categoryTabList,
   ]
-    .filter((tab) => tab.products.length)
     .slice(0, 1 + CATEGORY_TABS)
-    .map(({ id, label, products, more }: HomeTab, i) => ({
-      id,
-      label,
-      panel: more ? (
-        // The grid keeps the section's width whatever its cards hold; only the link is centred.
-        <div className="flex flex-col gap-5">
-          {/* GA4 (issue 552): only the tab open on arrival is a viewed list; the others are hidden. */}
-          {grid(products, 0, i === 0 ? { id: `home_${id}`, name: label } : undefined)}
-          <ButtonLink href={more.href} variant="secondary" className="self-center">
-            {more.label}
-          </ButtonLink>
-        </div>
-      ) : (
-        // The first row can be on the first phone screen (a hero without a photo): not lazy, as
-        // it can be the LCP element (issue 1098).
-        grid(products, 2, i === 0 ? { id: `home_${id}`, name: label } : undefined)
-      ),
+    .map((tab, i) => ({
+      id: tab.id,
+      label: tab.label,
+      ...(tab.more ? { more: tab.more } : {}),
+      // The first tab is in the page. Its first row can be on the first phone screen (a hero
+      // without a photo): not lazy, as it can be the LCP element (issue 1098). GA4 (issue
+      // 552): only the tab open on arrival is a viewed list.
+      ...(i === 0
+        ? {
+            panel: (
+              <HomeTabPanel
+                tab={tab}
+                locale={locale}
+                t={tProduct}
+                priorityCount={tab.more ? 0 : 2}
+                gaList={{ id: `home_${tab.id}`, name: tab.label }}
+              />
+            ),
+          }
+        : {}),
     }));
   const promos: PromoBanner[] = homeLists.promoBanners.flatMap((b) => {
     // A banner whose category this catalogue does not have is left out (no dead link).
@@ -559,7 +502,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
   // exists in this catalogue render (never a dead link).
   // A tile that names a ready-made package opens it on the builder hub while the builder is on.
-  const builderOn = (await currentTheme(storefront?.theme)).flags.package_builder;
+  const builderOn = (await currentTheme()).flags.package_builder;
   // A "factory" tile opens the survey card only while the hub shows it (surveys not off). The
   // ready-made prices are shared and cached, so this asks the builder at most once a minute.
   const factoryShown =
@@ -608,7 +551,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         .slice(0, HOME_FAQ_LIMIT)
     : [];
 
-  const theme = await currentTheme(storefront?.theme);
+  const theme = await currentTheme();
   const trust = serviceHighlights(settings, locale, theme.flags.installation, tFooter, {
     kinds: TRUST_KINDS,
     // "Free delivery over ৳X" only when the shop set a threshold in admin (#964); else the
@@ -738,7 +681,16 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         ) : tabs.length === 0 ? (
           <p className="text-fg-secondary">{t("empty")}</p>
         ) : (
-          <Tabs variant="chip" label={t("productTabs")} items={tabs} />
+          <HomeTabs
+            items={tabs}
+            load={loadHomeTabs.bind(null, locale)}
+            labels={{
+              list: t("productTabs"),
+              loading: t("tabLoading"),
+              error: t("tabError"),
+              retry: t("tabRetry"),
+            }}
+          />
         )}
       </section>
 

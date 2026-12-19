@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { flushPurge } from "../../cloudflare-purge";
-import { revalidateStorefront } from "../revalidate";
+import { revalidateStorefront, THEME_REPURGE_MS } from "../revalidate";
 
 const logger = { warn: jest.fn() } as never;
 
@@ -80,6 +80,50 @@ describe("storefront revalidation (#367, ADR 0006)", () => {
     ).toEqual({
       hosts: ["shop.example"],
     });
+
+    // A theme publish (its own tag, issue 1454) purges the whole host too.
+    await revalidateStorefront(["theme"], logger, env, (async () =>
+      Response.json({ purge: [] })) as never);
+    await flushPurge(env, cf as never);
+    expect(
+      JSON.parse((cf.mock.calls[2] as unknown as [string, RequestInit])[1].body as string),
+    ).toEqual({
+      hosts: ["shop.example"],
+    });
+  });
+
+  it("a theme publish purges the shop host again 10 s later (stale page at the edge, issue 1454)", async () => {
+    jest.useFakeTimers();
+    try {
+      const env = {
+        STOREFRONT_URL: "https://shop.example",
+        REVALIDATE_SECRET: "s3cret",
+        CF_ZONE_ID: "zone",
+        CF_PURGE_TOKEN: "tok",
+      };
+      const log = { warn: jest.fn(), info: jest.fn() } as never;
+      const answer = (async () => Response.json({ purge: [] })) as never;
+      const cf = jest.fn(async () => new Response("{}", { status: 200 }));
+      await revalidateStorefront(["theme"], log, env, answer);
+      // The first purge, as for settings.
+      expect(await flushPurge(env, cf as never)).toBe(1);
+      // Nothing more until the storefront has had time to render the new look.
+      jest.advanceTimersByTime(THEME_REPURGE_MS - 1);
+      expect(await flushPurge(env, cf as never)).toBe(0);
+      jest.advanceTimersByTime(1);
+      expect(await flushPurge(env, cf as never)).toBe(1);
+      expect(
+        JSON.parse((cf.mock.calls[1] as unknown as [string, RequestInit])[1].body as string),
+      ).toEqual({ hosts: ["shop.example"] });
+
+      // A settings change is purged once; without Cloudflare nothing is scheduled.
+      await revalidateStorefront(["settings"], log, env, answer);
+      await revalidateStorefront(["theme"], log, { ...env, CF_ZONE_ID: "" }, answer);
+      await flushPurge(env, cf as never);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("skips without config and never throws on network errors", async () => {

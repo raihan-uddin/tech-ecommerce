@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { freshen } from "./helpers.ts";
 
 // CCTV Package Builder in বাংলা (issue 598; Bangla frames 258:32859 … 258:33722, phone 250:16528).
 // Every /bn builder page and state shows no English UI text: only product names (model names,
@@ -28,6 +29,9 @@ const ALLOWED = new Set([
   "TB",
   "GB",
   "MP",
+  // The storage box (#1339, P-03 Bangla): the codec "H.265" and the bitrate unit.
+  "H",
+  "Mbps",
   "SATA",
   "PVC",
   "Cat",
@@ -104,12 +108,17 @@ function texts(value: unknown, path = "$"): { path: string; en: string; bn: stri
 
 test.beforeAll(async ({ request }) => {
   await request.post(`${MOCK}/__mock/theme`, { data: { flags: { package_builder: true } } });
-  await revalidate(request, ["settings", "builder"]);
+  await revalidate(request, ["theme", "settings", "builder"]);
+  // The switch is part of the theme, served stale once after a publish (issue 1454).
+  await freshen(
+    request,
+    PAGES.map(([, path]) => path),
+  );
 });
 
 test.afterAll(async ({ request }) => {
   await request.post(`${MOCK}/__mock/theme`, {});
-  await revalidate(request, ["settings", "builder"]);
+  await revalidate(request, ["theme", "settings", "builder"]);
 });
 
 const office = { place: "office", cameras: { indoor: 6, outdoor: 4 } };

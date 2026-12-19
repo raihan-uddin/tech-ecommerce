@@ -5,7 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { FaqItems } from "../../../../components/category/CategorySupplement.tsx";
-import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { categoryFaqs } from "../../../../lib/catalog/category-bottom.ts";
 import { descendantIds, href, pricesUpdatedBucket } from "../../../../lib/catalog/categories.ts";
@@ -33,6 +33,7 @@ import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // Price list /price-list/{category} (technical-seo-spec §2-§4; T-09 198:9056, T48 171:5319,
 // M28 137:1793). Issue 1075 matches those frames. Not shown, because nothing in the catalogue
@@ -139,7 +140,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return {
     title,
     description,
-    alternates: pageAlternates(
+    alternates: await siteAlternates(
       path,
       locale,
       origin,

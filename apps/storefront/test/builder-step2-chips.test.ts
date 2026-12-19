@@ -18,6 +18,8 @@ vi.mock("../src/lib/actions/builder.ts", () => ({
 const RESULT: BuildResult = {
   builder: "cctv",
   status: "ok",
+  suggested_system: "analog",
+  addon_offers: [],
   answers: {} as BuildResult["answers"],
   lines: [],
   checks: [],
@@ -131,7 +133,8 @@ describe("Cameras step (step 3 since issue 1376): What matters most chips and sp
     expect(html).not.toContain('data-testid="priorities"');
     expect(html).not.toContain("What matters most?");
     expect(html).not.toContain("Lowest price");
-    expect(html).not.toContain("Sharper picture");
+    // The IP card says "Sharper picture (4MP and up)" (#1337); the chip label is not there.
+    expect(html).not.toContain(">Sharper picture<");
     expect(html).not.toContain("Same brand throughout");
   });
 });

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import Image from "next/image";
+import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { CompareRemove, CompareView } from "../../../components/compare/CompareView.tsx";
 import { CompareSearch } from "../../../components/compare/CompareSearch.tsx";
@@ -28,6 +29,7 @@ import { listCategories } from "../../../lib/data/categories.ts";
 import { getDetailProductsByIds } from "../../../lib/data/products.ts";
 import { getReviews } from "../../../lib/data/reviews.ts";
 import { routes } from "../../../lib/routes.ts";
+import { themeFlags } from "../../../lib/theme-preview.ts";
 
 // Reads the request (the `ids` query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -75,6 +77,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ComparePage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
+  // The shop switched compare off (Theme & layout, issue 1426): the tool is closed.
+  if (!(await themeFlags()).compare) notFound();
   const ids = parseCompareIds((await searchParams).ids);
   const [t, tProduct, tPdp, tCommon, tCategory, records, messages, categories] = await Promise.all([
     getTranslations({ locale, namespace: "compare" }),
@@ -103,6 +107,8 @@ export default async function ComparePage({ params, searchParams }: Props) {
     buildCategoryTree(categories, locale),
     products.map((p) => p.detail.categoryIds),
   );
+  // Product reviews off (Theme & layout, issue 1428): no rating row.
+  const showRatings = (await themeFlags()).reviews;
   const ratings = await Promise.all(
     products.map((p) =>
       getReviews(p.detail.id, p.detail.handle)
@@ -133,25 +139,29 @@ export default async function ComparePage({ params, searchParams }: Props) {
     value ?? (bool === undefined ? "" : bool ? tPdp("yes") : tPdp("no"));
 
   const rows: (CompareRow & { cell?: (i: number) => ReactNode })[] = [
-    {
-      ...compareRow(
-        t("rating"),
-        ratings.map((r) => (r?.average ? `${r.average} ${r.count}` : null)),
-      ),
-      cell: (i) => {
-        const r = ratings[i];
-        return r?.average ? (
-          <Rating
-            value={r.average}
-            count={r.count}
-            size="sm"
-            label={`${t("rating")} ${r.average}/5, ${r.count}`}
-          />
-        ) : (
-          <span className="text-fg-muted">{t("noRating")}</span>
-        );
-      },
-    },
+    ...(showRatings
+      ? [
+          {
+            ...compareRow(
+              t("rating"),
+              ratings.map((r) => (r?.average ? `${r.average} ${r.count}` : null)),
+            ),
+            cell: (i: number) => {
+              const r = ratings[i];
+              return r?.average ? (
+                <Rating
+                  value={r.average}
+                  count={r.count}
+                  size="sm"
+                  label={`${t("rating")} ${r.average}/5, ${r.count}`}
+                />
+              ) : (
+                <span className="text-fg-muted">{t("noRating")}</span>
+              );
+            },
+          },
+        ]
+      : []),
     {
       ...compareRow(
         t("availability"),

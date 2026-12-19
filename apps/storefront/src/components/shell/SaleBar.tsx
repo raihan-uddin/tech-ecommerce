@@ -5,7 +5,7 @@ import { href } from "../../lib/catalog/categories.ts";
 import type { SaleBarOffer } from "../../lib/catalog/campaigns.ts";
 import { formatDealEnd } from "../../lib/catalog/flash-deal.ts";
 import { FlashDealGate } from "../home/FlashCountdown.tsx";
-import { SaleBarClock } from "./SaleBarClock.tsx";
+import { SaleBarClockLazy } from "./SaleBarClockLazy.tsx";
 
 export interface SaleBarLabels {
   /** The bar's landmark name. */
@@ -69,7 +69,7 @@ export function SaleBar({
             {offer.endsAt ? (
               <>
                 <span className="font-semibold">{labels.endsIn}</span>
-                <SaleBarClock endsAt={offer.endsAt} template={labels.clock} />
+                <SaleBarClockLazy endsAt={offer.endsAt} template={labels.clock} />
                 <span className="sr-only">
                   <time dateTime={offer.endsAt}>
                     {labels.endsAt(formatDealEnd(offer.endsAt, locale))}
@@ -79,7 +79,16 @@ export function SaleBar({
             ) : null}
           </span>
         ) : null}
-        {coupon ? <span className="font-medium">{coupon}</span> : null}
+        {coupon ? (
+          offer.coupon?.endsAt ? (
+            // A coupon that ends before the offer goes from an open tab at its own end (#1437).
+            <FlashDealGate endsAt={offer.coupon.endsAt}>
+              <span className="font-medium">{coupon}</span>
+            </FlashDealGate>
+          ) : (
+            <span className="font-medium">{coupon}</span>
+          )
+        ) : null}
       </a>
     </aside>
   );

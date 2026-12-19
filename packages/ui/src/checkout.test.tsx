@@ -387,6 +387,33 @@ describe("PaymentMethodGroup", () => {
     expect(await axeViolations(container)).toEqual([]);
   });
 
+  it("an uploaded gateway logo replaces the theme-colour icon tile; the name stays the label (issue 1115)", async () => {
+    const { container } = render(
+      <PaymentMethodGroup
+        legend="Mobile wallets"
+        name="payment"
+        value="bkash"
+        onChange={() => {}}
+        options={[
+          { value: "bkash", title: "bKash", icon: <svg data-icon="phone" />, logo: "/m/bkash.png" },
+          { value: "cod", title: "Cash on Delivery", icon: <svg data-icon="box" /> },
+        ]}
+      />,
+    );
+    const bkash = screen.getByRole("radio", { name: "bKash" }).closest("label")!;
+    const img = bkash.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("/m/bkash.png");
+    expect(img.getAttribute("alt")).toBe("");
+    expect(bkash.querySelector("[data-icon]")).toBeNull();
+    // The logo's tile is the card colour, not the brand fill the icon tile uses.
+    expect(img.parentElement!.className).toContain("bg-surface-card");
+    expect(img.parentElement!.className).not.toContain("bg-brand-primary");
+    const cod = screen.getByRole("radio", { name: "Cash on Delivery" }).closest("label")!;
+    expect(cod.querySelector("img")).toBeNull();
+    expect(cod.querySelector('[data-icon="box"]')).not.toBeNull();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
   it("keeps every group name for screen readers where tablets hide it (TT-04)", () => {
     render(<Step />);
     for (const name of ["Pay later", "Mobile wallets"]) {

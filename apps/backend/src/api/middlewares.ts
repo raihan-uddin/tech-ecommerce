@@ -14,9 +14,11 @@ import { SetProductDocumentsBody } from "./admin/products/[id]/documents/route";
 import { UpdateMediaBody } from "./admin/media/[id]/route";
 import { UploadMediaBody } from "./admin/media/route";
 import { UploadThemeLogoBody } from "./admin/theme/logo/route";
+import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
+import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
   packageLineGuard,
@@ -54,6 +56,7 @@ import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
+import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import {
   StoreCreateAlert,
@@ -238,6 +241,10 @@ noteTurnstileConfig();
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
+const wishlistOn = requireThemeFlag("wishlist");
+// Reviews and questions (issues 1428, 1429): 404 for shoppers while the shop has them off.
+const reviewsOn = requireThemeFlag("reviews");
+const qnaOn = requireThemeFlag("qna");
 const wishlistLimit = (name: string) => ({
   name,
   windowSec: 600,
@@ -613,6 +620,13 @@ export default defineMiddlewares({
       bodyParser: { sizeLimit: "4mb" },
       middlewares: [validateAndTransformBody(UploadThemeLogoBody)],
     },
+    // A payment method's logo (issue 1115): the same limits as a theme logo.
+    {
+      matcher: "/admin/settings/payments/logo",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "4mb" },
+      middlewares: [validateAndTransformBody(UploadPaymentLogoBody)],
+    },
     {
       matcher: "/admin/products/:id/documents",
       methods: ["POST"],
@@ -808,8 +822,14 @@ export default defineMiddlewares({
     },
     {
       matcher: "/store/products/:id/reviews",
+      methods: ["GET"],
+      middlewares: [reviewsOn],
+    },
+    {
+      matcher: "/store/products/:id/reviews",
       methods: ["POST"],
       middlewares: [
+        reviewsOn,
         reviewIpGuard,
         customerOnly,
         turnstile,
@@ -820,12 +840,18 @@ export default defineMiddlewares({
     {
       matcher: "/store/products/:id/reviews/mine",
       methods: ["GET"],
-      middlewares: [customerOnly],
+      middlewares: [reviewsOn, customerOnly],
+    },
+    {
+      matcher: "/store/products/:id/questions",
+      methods: ["GET"],
+      middlewares: [qnaOn],
     },
     {
       matcher: "/store/products/:id/questions",
       methods: ["POST"],
       middlewares: [
+        qnaOn,
         reviewIpGuard,
         customerOnly,
         turnstile,
@@ -840,7 +866,20 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
-      middlewares: [gatewaySessionGuard, paymentFeeOnSession],
+      middlewares: [showroomSessionGuard, gatewaySessionGuard, paymentFeeOnSession],
+    },
+    // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
+    // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.
+    { matcher: "/store/shipping-options", methods: ["GET"], middlewares: [hidePickupOptions] },
+    {
+      matcher: "/store/shipping-options/:id/calculate",
+      methods: ["POST"],
+      middlewares: [pickupShippingGuard],
+    },
+    {
+      matcher: "/store/carts/:id/shipping-methods",
+      methods: ["POST"],
+      middlewares: [pickupShippingGuard],
     },
     {
       matcher: "/hooks/payment/sslcommerz_default",
@@ -923,16 +962,18 @@ export default defineMiddlewares({
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     // Wishlist (issue 196): signed in only; the routes read and change only the session
-    // customer's own rows. Writes are limited per IP and per customer.
+    // customer's own rows. Writes are limited per IP and per customer. 404 while the shop has
+    // the wishlist off (Theme & layout, issue 1427); the saved items are kept.
     {
       matcher: "/store/customers/me/wishlist",
       methods: ["GET"],
-      middlewares: [authenticate("customer", ["session", "bearer"])],
+      middlewares: [wishlistOn, authenticate("customer", ["session", "bearer"])],
     },
     {
       matcher: "/store/customers/me/wishlist",
       methods: ["POST"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(StoreAddWishlist),
         rateLimit(wishlistLimit("wishlist-add")),
@@ -942,6 +983,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/wishlist/:variant_id",
       methods: ["DELETE"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("wishlist-remove")),
       ],
@@ -951,6 +993,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/wishlist/:variant_id/price-alert",
       methods: ["POST"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(StoreWatchWishlistPrice),
         rateLimit(wishlistLimit("wishlist-price-alert")),
@@ -960,6 +1003,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/wishlist/:variant_id/price-alert",
       methods: ["DELETE"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("wishlist-price-alert")),
       ],
@@ -1219,6 +1263,12 @@ export default defineMiddlewares({
     { matcher: "/store/filter-pages", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
     // "X vs Y" pages (issue 194): read by the storefront server, like the filter pages.
     { matcher: "/store/comparisons", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
+    // Brand hub best-sellers (issue 165): read by the storefront server, cached for an hour.
+    {
+      matcher: "/store/brands/:handle/best-sellers",
+      methods: ["GET"],
+      middlewares: [PUBLIC_LIMITS.filterPages],
+    },
     {
       matcher: "/store/filter-pages/resolve",
       methods: ["GET"],

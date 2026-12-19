@@ -63,7 +63,8 @@ export interface DeliveryCardProps {
   fallbackRows?: { title: string; text: string }[];
   /** "Free home delivery on orders over ৳5,000"; absent when the shop has no free delivery. */
   freeLine?: string;
-  pickup: { title: string; text: string; link?: { href: string; label: string } };
+  /** Absent while store pickup is switched off (Theme & layout, issue 1434). */
+  pickup?: { title: string; text: string; link?: { href: string; label: string } } | undefined;
   cod: { title: string; text: string };
   labels: {
     title: string;
@@ -196,22 +197,24 @@ export function DeliveryCard({
             ) : null}
           </>
         )}
-        <Line icon={<IconHome size={18} />} title={pickup.title}>
-          <span className={caption} data-testid="pickup-text">
-            {pickup.text}
-            {pickup.link ? (
-              <>
-                {" · "}
-                <a
-                  href={pickup.link.href}
-                  className="tap-target rounded-xs font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                >
-                  {pickup.link.label}
-                </a>
-              </>
-            ) : null}
-          </span>
-        </Line>
+        {pickup ? (
+          <Line icon={<IconHome size={18} />} title={pickup.title}>
+            <span className={caption} data-testid="pickup-text">
+              {pickup.text}
+              {pickup.link ? (
+                <>
+                  {" · "}
+                  <a
+                    href={pickup.link.href}
+                    className="tap-target rounded-xs font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  >
+                    {pickup.link.label}
+                  </a>
+                </>
+              ) : null}
+            </span>
+          </Line>
+        ) : null}
         <Line icon={<IconCard size={18} />} title={cod.title}>
           <span className={caption}>{cod.text}</span>
         </Line>

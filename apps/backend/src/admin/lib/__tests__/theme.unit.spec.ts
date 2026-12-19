@@ -1,13 +1,20 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
+  BANGLA_SITE_WARNING,
+  banglaSiteChanges,
+  FLAG_NAMES,
   LAYOUT_CHOICES,
   LAYOUT_KEYS,
   liveVersion,
   sameTheme,
+  shownFlags,
   SWATCH_VARIABLES,
   swatches,
   themeAccess,
+  withDefaultOnFlags,
+  type StoredTheme,
+  type ThemeSettings,
 } from "../theme";
 
 const ROOT = path.resolve(__dirname, "../../../../../..");
@@ -66,7 +73,47 @@ describe("sameTheme / liveVersion (issue 354)", () => {
     const old = { palette: "p1", flags: { installation: true, shopper_dark_mode: false } };
     expect(sameTheme(base, old as unknown as typeof base)).toBe(true);
     expect(sameTheme(null, null)).toBe(true);
+    // Wishlist, compare, reviews and Q&A (issues 1426–1429) were live before their switches:
+    // missing = on.
+    const allOn = { wishlist: true, compare: true, reviews: true, qna: true };
+    expect(
+      sameTheme(
+        old as unknown as typeof base,
+        {
+          ...base,
+          flags: { ...base.flags, ...allOn },
+        } as typeof base,
+      ),
+    ).toBe(true);
+    expect(
+      sameTheme(
+        old as unknown as typeof base,
+        {
+          ...base,
+          flags: { ...base.flags, reviews: false },
+        } as typeof base,
+      ),
+    ).toBe(false);
+    expect(
+      sameTheme(
+        old as unknown as typeof base,
+        { ...base, flags: { ...base.flags, wishlist: true, compare: true } } as typeof base,
+      ),
+    ).toBe(true);
+    expect(
+      sameTheme(
+        old as unknown as typeof base,
+        { ...base, flags: { ...base.flags, wishlist: false } } as typeof base,
+      ),
+    ).toBe(false);
     expect(sameTheme(base, null)).toBe(false);
+  });
+  it("store pickup (issue 1434): a theme saved without the flag has pickup on", () => {
+    expect(sameTheme(base, { ...base, flags: { ...base.flags, store_pickup: true } })).toBe(true);
+    expect(sameTheme(base, { ...base, flags: { ...base.flags, store_pickup: false } })).toBe(false);
+    expect(withDefaultOnFlags<StoredTheme>(base).flags.store_pickup).toBe(true);
+    const off = { ...base, flags: { ...base.flags, store_pickup: false } };
+    expect(withDefaultOnFlags(off).flags.store_pickup).toBe(false);
   });
   it("the live version is the newest one with the live look", () => {
     const v = (version: number, palette: string) => ({
@@ -127,5 +174,45 @@ describe("layout switches (issues 361–363)", () => {
     expect(sameTheme(full, { ...full, home_layout: "c" })).toBe(false);
     expect(sameTheme(full, { ...full, login: "a" })).toBe(false);
     expect(sameTheme(full, { ...full, heading_font: "poppins" })).toBe(false);
+  });
+});
+
+describe("Bangla site switch (issue 1435)", () => {
+  const old = {
+    palette: "p1",
+    hero: "a" as const,
+    flags: { installation: true, shopper_dark_mode: false },
+  };
+
+  it("a theme saved before the switch shows it on, and is the same look as one with it on", () => {
+    expect(withDefaultOnFlags(old).flags).toMatchObject({ bangla_site: true });
+    const on = { ...old, flags: { ...old.flags, bangla_site: true } };
+    const off = { ...old, flags: { ...old.flags, bangla_site: false } };
+    expect(sameTheme(old as StoredTheme, on as StoredTheme)).toBe(true);
+    expect(sameTheme(old as StoredTheme, off as StoredTheme)).toBe(false);
+  });
+
+  it("a client built without Bangla gets no Bangla site switch", () => {
+    const on = withDefaultOnFlags(old) as unknown as ThemeSettings;
+    expect(shownFlags(on)).toContain("bangla_site");
+    const none = { ...on, flags: { ...on.flags, bangla_site: false } };
+    expect(shownFlags(none)).not.toContain("bangla_site");
+    expect(shownFlags(none)).toContain("installation");
+  });
+
+  it("the Bangla site switch carries a warning in both languages, asked when it changes", () => {
+    expect(FLAG_NAMES.bangla_site.label.bn).toBeTruthy();
+    expect(BANGLA_SITE_WARNING.en).toMatch(/removes the Bangla pages from Google.*weeks/);
+    expect(BANGLA_SITE_WARNING.bn).toMatch(/Google/);
+    // Latin digits in the admin's Bangla text.
+    expect(BANGLA_SITE_WARNING.bn + FLAG_NAMES.bangla_site.help.bn).not.toMatch(/[০-৯]/);
+    const on = withDefaultOnFlags(old) as unknown as ThemeSettings;
+    const off = { ...on, flags: { ...on.flags, bangla_site: false } };
+    expect(banglaSiteChanges(off, on)).toBe(true);
+    expect(banglaSiteChanges(on, off)).toBe(true);
+    expect(banglaSiteChanges(on, { ...on, palette: "p2" } as ThemeSettings)).toBe(false);
+    // A theme saved before the switch is not a change once its default-on flags are filled in.
+    const full = { ...on, flags: { ...on.flags, bangla_site: true } };
+    expect(banglaSiteChanges(on, full)).toBe(false);
   });
 });

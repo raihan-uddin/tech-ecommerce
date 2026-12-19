@@ -7,24 +7,26 @@ import type {
   LoginStyle,
   ThemeSettings,
 } from "@technova/clients/settings";
+import { themeFlagValue } from "@technova/clients/settings";
 import { displayStack, isDisplayFont } from "@technova/tokens";
 import type { LogoAsset, LogoSet } from "@technova/ui";
 import { site } from "./site.ts";
 
 // Theme & Layout (issue 353): the look the shop published in admin, applied on the server so
 // cached pages are the same for every visitor. With nothing published (or nothing changed) the
-// result is the build-time look and no extra CSS at all.
+// result is the build-time look. The page carries the CSS of that one palette only, inline
+// (issue 359): no stylesheet holds palette colours, so no other palette is ever downloaded.
 
-/** The client's other palettes, id → CSS (next.config.ts). The default one is in the bundle. */
+/** The client's palettes, id → CSS (next.config.ts), the default one included. */
 const PALETTES: Record<string, string> = JSON.parse(process.env.TN_PALETTES ?? "{}");
 
-/** Logo slots staff can upload (issue 357). */
-export type ThemeLogoSlot = "light" | "dark" | "footer";
+/** Logo slots staff can upload (issue 357); `mark`: the square icon mark (issue 1423). */
+export type ThemeLogoSlot = "light" | "dark" | "footer" | "mark";
 
 export interface SiteTheme {
   /** `data-theme` on <html>. */
   palette: string;
-  /** Inline CSS of a non-default palette; "" for the default one (it is in the bundle). */
+  /** Inline CSS of the palette, the default one too (no stylesheet has palette colours). */
   css: string;
   /** Home hero version (issue 138); hero A unless the shop published B or C. */
   hero: HeroVariant;
@@ -76,12 +78,14 @@ export function isMediaImageUrl(url: unknown, domains: readonly string[] = site.
 function readLogos(raw: unknown, domains: readonly string[]): SiteTheme["logos"] {
   if (!raw || typeof raw !== "object") return {};
   const out: SiteTheme["logos"] = {};
-  for (const slot of ["light", "dark", "footer"] as const) {
+  for (const slot of ["light", "dark", "footer", "mark"] as const) {
     const l = (raw as Record<string, unknown>)[slot] as
       { url?: unknown; width?: unknown; height?: unknown } | undefined;
     if (!l || typeof l !== "object" || !isOwnImageUrl(l.url, domains)) continue;
     const ok = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 4096;
     if (!ok(l.width) || !ok(l.height)) continue;
+    // The square mark: square and at least 512 px, as the backend checks on save.
+    if (slot === "mark" && (l.width !== l.height || (l.width as number) < 512)) continue;
     out[slot] = { src: l.url as string, width: l.width as number, height: l.height as number };
   }
   return out;
@@ -118,6 +122,8 @@ export function siteTheme(
     installation: site.features.installation,
     packageBuilder: site.features.packageBuilder,
     domains: site.domains as readonly string[],
+    /** The build has /bn (client.json `features.bangla`); the switch can only turn it off. */
+    bangla: (site.locales as readonly string[]).includes("bn"),
   },
 ): SiteTheme {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<ThemeSettings>;
@@ -129,7 +135,7 @@ export function siteTheme(
     typeof value === "boolean" ? value : fallback;
   return {
     palette,
-    css: palette === defaults.palette ? "" : palettes[palette]!,
+    css: palettes[palette] ?? "",
     hero: oneOf(s.hero, ["b", "c"], "a"),
     header: oneOf(s.header, ["v1"], "v2"),
     homeLayout: oneOf(s.home_layout, ["b", "c"], "a"),
@@ -139,6 +145,14 @@ export function siteTheme(
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),
       package_builder: flag(s.flags?.package_builder, defaults.packageBuilder),
+      // Default-on switches (`DEFAULT_ON_FLAGS`): a theme saved before them keeps them on.
+      store_pickup: themeFlagValue(s.flags, "store_pickup"),
+      wishlist: themeFlagValue(s.flags, "wishlist"),
+      compare: themeFlagValue(s.flags, "compare"),
+      reviews: themeFlagValue(s.flags, "reviews"),
+      qna: themeFlagValue(s.flags, "qna"),
+      // Bangla site (issue 1435): default-on, and never on in a build without /bn.
+      bangla_site: defaults.bangla && themeFlagValue(s.flags, "bangla_site"),
     },
     logos: readLogos(s.logos, defaults.domains ?? site.domains),
   };

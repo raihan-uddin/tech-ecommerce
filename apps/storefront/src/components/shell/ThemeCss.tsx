@@ -3,12 +3,12 @@ import { APPEARANCE_SCRIPT } from "../../lib/appearance.ts";
 import { headingFontCss, type SiteTheme } from "../../lib/theme.ts";
 
 /**
- * The children of <html>: `body`, plus what Theme & Layout switched on (issue 353): the CSS of a
- * non-default palette and of a heading font other than Inter (React moves the style into
- * <head>), and for shopper dark mode
- * the script that applies a saved light / dark choice before paint and runs the switch. With
- * neither, the result is `body` itself, so the default page is the same element tree as before,
- * down to the ids React generates. A function, not a component, for that reason.
+ * The children of <html>: `body`, plus the look from Theme & Layout (issue 353): the CSS of the
+ * palette in use, the default one too (issue 359: no stylesheet has palette colours, so a page
+ * carries one palette), and of a heading font other than Inter (React moves the style into
+ * <head>, before the first paint), and for shopper dark mode the script that applies a saved
+ * light / dark choice before paint and runs the switch. Every page has a palette, so the result
+ * is always the style and `body` (only a build without palettes, the typecheck one, has neither).
  */
 export function withTheme(
   theme: SiteTheme,

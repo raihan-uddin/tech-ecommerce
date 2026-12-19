@@ -1,7 +1,15 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
-import { axeViolations, clientHome, inCatalogue } from "./helpers.ts";
+import { expect, test, type APIRequestContext, type Browser } from "@playwright/test";
+import {
+  addFromProductPage,
+  axeViolations,
+  clientHome,
+  inCatalogue,
+  palettes,
+  publishTheme as publish,
+  typeArea,
+} from "./helpers.ts";
 
 // Theme & Layout (issue 353): what the shop publishes in admin shows on the storefront, and with
 // nothing published the shop looks as it was built. The theme is one setting for the whole shop,
@@ -15,14 +23,6 @@ test.describe.configure({ mode: "serial" });
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 
-/** The client's palettes: the first is the one the shop is built with. */
-function palettes(): string[] {
-  const file = new URL(`../../clients/${process.env.CLIENT}/theme.json`, import.meta.url);
-  return (JSON.parse(readFileSync(file, "utf8")) as { themes: { id: string }[] }).themes.map(
-    (t) => t.id,
-  );
-}
-
 const preset = (patch: object = {}) => ({
   palette: palettes()[0],
   hero: "a",
@@ -30,48 +30,68 @@ const preset = (patch: object = {}) => ({
   ...patch,
 });
 
-/** What "Publish" does: the Store API answers the new theme and the `settings` tag is dropped. */
-async function publish(request: APIRequestContext, theme: object | null) {
-  await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
-  const body = JSON.stringify({ tags: ["settings"] });
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const res = await request.post("/api/revalidate", {
-    headers: {
-      "content-type": "application/json",
-      "x-revalidate-timestamp": timestamp,
-      "x-revalidate-signature":
-        "sha256=" + createHmac("sha256", SECRET!).update(`${timestamp}.${body}`).digest("hex"),
-    },
-    data: body,
+const html = async (request: APIRequestContext, path = "/") => (await request.get(path)).text();
+
+/** Whether any script `path` loads contains `text` (a fresh browser: nothing cached). */
+async function scriptsContain(
+  browser: Browser,
+  baseURL: string | undefined,
+  text: string,
+  path = "/",
+) {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  const bodies: Promise<string>[] = [];
+  page.on("response", (r) => {
+    if (r.request().resourceType() === "script") bodies.push(r.text().catch(() => ""));
   });
-  expect(res.status()).toBe(200);
+  await page.goto(path, { waitUntil: "networkidle" });
+  const found = (await Promise.all(bodies)).some((b) => b.includes(text));
+  await context.close();
+  return found;
 }
 
-const html = async (request: APIRequestContext, path = "/") => (await request.get(path)).text();
+/**
+ * Issue 359: every page carries exactly one palette, inline in the theme style; no stylesheet has
+ * palette colours. Checks that the style holds only `palette`, and nothing else Theme & Layout
+ * adds (a heading font), so this is the look of that palette and no more.
+ */
+function expectOnlyPalette(page: string, palette: string) {
+  const style = /<style[^>]*data-href="tn-theme"[^>]*>(.*?)<\/style>/s.exec(page)?.[1] ?? "";
+  expect(new Set(style.match(/\[data-theme="[^"]+"\]/g))).toEqual(
+    new Set([`[data-theme="${palette}"]`]),
+  );
+  expect(style).not.toContain(":where(h1,h2,h3)");
+}
 
 test.afterAll(async ({ request }) => {
   await publish(request, null);
 });
 
-test("nothing published, or the defaults published: the built look and no theme CSS", async ({
+test("nothing published, or the defaults published: the built look, its palette only", async ({
   request,
   page,
 }) => {
   const built = `<html lang="en" data-theme="${palettes()[0]}" data-appearance="light">`;
-  // The first publish of the defaults changes nothing: same <html>, no theme CSS, no script.
+  // The first publish of the defaults changes nothing: same <html>, the default palette, no script.
   for (const theme of [null, preset()]) {
     await publish(request, theme);
     const page = await html(request);
     expect(page).toContain(built);
-    expect(page).not.toContain("tn-theme");
+    expectOnlyPalette(page, palettes()[0]!);
     expect(page).not.toContain("tn_appearance");
   }
+  // The last-resort error page's stylesheet: the default palette, and no page names it.
+  const sheet = await request.get("/palette.css");
+  expect(sheet.headers()["content-type"]).toContain("text/css");
+  expectOnlyPalette(`<style data-href="tn-theme">${await sheet.text()}</style>`, palettes()[0]!);
+  expect(await html(request)).not.toContain("palette.css");
 
   await page.goto("/");
   await expect(page.getByRole("switch")).toHaveCount(0);
 });
 
-test("another palette: there on first paint, and it is the only one added to the page", async ({
+test("another palette: there on first paint, and it is the only one the page downloads", async ({
   request,
   page,
 }) => {
@@ -81,17 +101,45 @@ test("another palette: there on first paint, and it is the only one added to the
   // Server-rendered: the first bytes already carry the palette, so there is no flash.
   const first = await html(request);
   expect(first).toContain(`data-theme="${other}"`);
-  // One palette in the page: the chosen one. (The default one stays in the bundled stylesheet.)
-  const style = /<style[^>]*data-href="tn-theme"[^>]*>(.*?)<\/style>/s.exec(first)?.[1] ?? "";
-  expect(style.match(/\[data-theme="[^"]+"\]/g)?.every((s) => s.includes(other!))).toBe(true);
+  // One palette in the page: the chosen one, inline. The stylesheets (the same files for every
+  // palette, so no extra request) have no palette colours at all (issue 359 bundle check). Every
+  // CSS file the page names counts: linked, preloaded, or in the page data for later.
+  expectOnlyPalette(first, other!);
+  const sheets = new Set(first.match(/\/_next\/static\/[\w/.-]+?\.css/g));
+  expect(sheets.size).toBeGreaterThan(0);
+  for (const href of sheets) {
+    const css = await (await request.get(href!)).text();
+    expect([href, /\[data-theme=|--tn-brand-primary:/.test(css)]).toEqual([href, false]);
+  }
 
-  // Colours follow the palette: the header bar is not the default palette's.
-  await page.goto("/");
-  const bar = () =>
-    page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--tn-brand-primary-dark"),
+  // Colours follow the palette: a token the two palettes set differently (tokens build output;
+  // they may share some, such as the header bar colour) has the chosen palette's value.
+  const built = JSON.parse(
+    readFileSync(new URL("../../packages/tokens/dist/tokens.json", import.meta.url), "utf8"),
+  ) as { themes: { id: string; colors: { light: Record<string, string> } }[] };
+  const light = (id: string) => built.themes.find((t) => t.id === id)!.colors.light;
+  const token = Object.keys(light(other!)).find(
+    (k) => light(other!)[k] !== light(palettes()[0]!)[k],
+  )!;
+  const value = () =>
+    page.evaluate(
+      (name) =>
+        getComputedStyle(document.documentElement).getPropertyValue(name).trim().toLowerCase(),
+      `--tn-${token}`,
     );
-  const chosen = await bar();
+  await page.goto("/");
+  expect(await value()).toBe(light(other!)[token]!.toLowerCase());
+  // The browser bar and the installed app follow the published palette too (issue 1448).
+  const brandColours = async (id: string) => {
+    const brand = light(id)["brand-primary"]!;
+    expect(await html(request)).toMatch(
+      new RegExp(`<meta name="theme-color"[^>]*content="${brand}"`, "i"),
+    );
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest.theme_color).toBe(brand);
+    expect(manifest.background_color).toBe(light(id)["surface-page"]);
+  };
+  await brandColours(other!);
 
   for (const path of [
     "/",
@@ -109,7 +157,36 @@ test("another palette: there on first paint, and it is the only one added to the
 
   await publish(request, preset());
   await page.goto("/");
-  expect(await bar()).not.toBe(chosen);
+  expect(await value()).toBe(light(palettes()[0]!)[token]!.toLowerCase());
+  await brandColours(palettes()[0]!);
+});
+
+// Issue 1454: a publish drops only the `theme` tag, served stale while it refreshes. The first
+// request after it is answered at once from the old page (no render on the shopper's time), the
+// next ones show the new look. Settings (delivery, payments) still expire at once:
+// free-delivery-off.spec.ts sees a delivery change on the very first request.
+test("a publish is served stale once, then the new look: no shopper waits for a render", async ({
+  request,
+}) => {
+  const [built, other] = palettes();
+  const paths = ["/", "/bn", "/hikvision-ipc2102-4mp"];
+  for (const [from, to, theme] of [
+    [built, other, preset({ palette: other })],
+    [other, built, null],
+  ] as const) {
+    for (const path of paths) await html(request, path);
+    await publish(request, theme, ["theme"]);
+    for (const path of paths) {
+      const first = await request.get(path);
+      expect([path, first.headers()["x-nextjs-cache"]]).toEqual([path, "STALE"]);
+      expect(await first.text()).toContain(`data-theme="${from}"`);
+      await expect
+        .poll(async () => (await html(request, path)).includes(`data-theme="${to}"`), {
+          message: path,
+        })
+        .toBe(true);
+    }
+  }
 });
 
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
@@ -126,7 +203,7 @@ test("a value the shop was not built with keeps the default look", async ({ requ
   );
   const page = await html(request);
   expect(page).toContain(`data-theme="${palettes()[0]}"`);
-  expect(page).not.toContain("tn-theme");
+  expectOnlyPalette(page, palettes()[0]!);
 });
 
 test("installation switched off: the shop stops mentioning installation", async ({
@@ -334,7 +411,7 @@ test("layout switches: a theme without them, or with their defaults, is today's 
       ...parts(await html(request)).map(String),
       ...parts(await html(request, "/account/login")).map(String),
     ]);
-    expect(await html(request)).not.toContain("tn-theme");
+    expectOnlyPalette(await html(request), palettes()[0]!);
   }
   // Same markup apart from React's generated ids.
   const ids = (s: string) => s.replace(/_R_[\w-]+_|«[^»]+»|:R[\w-]+:/g, "");
@@ -428,25 +505,12 @@ test("header V1: the Browse menu's browser code is sent only when V1 is chosen",
   browser,
   baseURL,
 }) => {
-  /** Whether any script the page loads contains `text` (a fresh browser: nothing cached). */
-  const scriptsContain = async (text: string) => {
-    const context = await browser.newContext({ baseURL });
-    const page = await context.newPage();
-    const bodies: Promise<string>[] = [];
-    page.on("response", (r) => {
-      if (r.request().resourceType() === "script") bodies.push(r.text().catch(() => ""));
-    });
-    await page.goto("/", { waitUntil: "networkidle" });
-    const found = (await Promise.all(bodies)).some((b) => b.includes(text));
-    await context.close();
-    return found;
-  };
   // The selector only BrowseMenu uses.
   const marker = "[data-browse-trigger]";
   await publish(request, preset());
-  expect(await scriptsContain(marker), "default header").toBe(false);
+  expect(await scriptsContain(browser, baseURL, marker), "default header").toBe(false);
   await publish(request, preset({ header: "v1" }));
-  expect(await scriptsContain(marker), "header V1").toBe(true);
+  expect(await scriptsContain(browser, baseURL, marker), "header V1").toBe(true);
 });
 
 test("home layout B (Editorial): photo category tiles; no trust row, flash deal or promos", async ({
@@ -475,6 +539,8 @@ test("home layout B (Editorial): photo category tiles; no trust row, flash deal 
 test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles instead of the hero", async ({
   request,
   page,
+  browser,
+  baseURL,
 }) => {
   // A live deal in the mock shop (flash-deals.spec.ts), dropped again at the end.
   const deal = async (on: boolean) => {
@@ -482,7 +548,7 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
       `${MOCK}/__mock/flash-deal`,
       on ? { data: { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] } } : {},
     );
-    const body = JSON.stringify({ tags: ["listing", "settings"] });
+    const body = JSON.stringify({ tags: ["listing", "settings", "theme"] });
     const timestamp = String(Math.floor(Date.now() / 1000));
     await request.post("/api/revalidate", {
       headers: {
@@ -516,6 +582,8 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
     const classic = await html(request);
     expect(classic).not.toContain('data-testid="sale-bar"');
     expect(classic).not.toContain('data-testid="campaign-tiles"');
+    // The sale bar's clock code is sent only with a bar (issue 362): not to layout A.
+    expect(await scriptsContain(browser, baseURL, "sale-bar-clock"), "layout A").toBe(false);
 
     await publish(request, preset({ home_layout: "c" }));
     for (const vp of VIEWPORTS) {
@@ -559,6 +627,7 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
     // The bar is on every page while the layout is C and an offer runs.
     await page.goto("/cctv-camera/ip-camera");
     await expect(page.getByTestId("sale-bar")).toBeVisible();
+    expect(await scriptsContain(browser, baseURL, "sale-bar-clock"), "layout C").toBe(true);
   } finally {
     await deal(false);
   }
@@ -568,7 +637,7 @@ test("sale bar: a cached page drops the bar when its deal ends, with no new publ
   request,
 }) => {
   const revalidate = async () => {
-    const body = JSON.stringify({ tags: ["listing", "settings"] });
+    const body = JSON.stringify({ tags: ["listing", "settings", "theme"] });
     const timestamp = String(Math.floor(Date.now() / 1000));
     await request.post("/api/revalidate", {
       headers: {
@@ -679,7 +748,198 @@ test("heading font: only the chosen font is downloaded, headings use it, Bangla 
     expect(await bn.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("Hind Siliguri");
     await context.close();
   }
-  // Inter: no extra font and no theme CSS.
+  // Inter: no extra font, the default palette only.
   await publish(request, preset({ heading_font: "inter" }));
-  expect(await html(request)).not.toContain("tn-theme");
+  expectOnlyPalette(await html(request), palettes()[0]!);
+});
+
+test("square mark and logos (issue 1423): versioned PNG icons, no SVG; the checkout header uses the upload", async ({
+  request,
+  page,
+  isMobile,
+}) => {
+  const file = new URL(`../../clients/${process.env.CLIENT}/client.json`, import.meta.url);
+  const domain = (JSON.parse(readFileSync(file, "utf8")) as { domains: string[] }).domains[0];
+  const mark = { url: `https://media.${domain}/e2e-mark.png`, width: 512, height: 512 };
+  const dark = { url: `https://media.${domain}/e2e-dark.png`, width: 400, height: 96 };
+  await publish(request, preset({ logos: { mark, dark } }));
+
+  // Icons: every PNG carries the mark's version; the built-in SVG is gone.
+  await expect
+    .poll(async () => (await (await request.get("/manifest.webmanifest")).json()).icons)
+    .toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ src: expect.stringMatching(/^\/brand-icon\/512\.png\?v=\w+$/) }),
+      ]),
+    );
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  for (const icon of manifest.icons) {
+    expect(icon.type).toBe("image/png");
+    expect(icon.src).toMatch(/\?v=[0-9a-f]{10}$/);
+  }
+  const home = await html(request);
+  expect(home).toMatch(/<link rel="icon" href="\/favicon\.ico\?v=[0-9a-f]{10}"/);
+  expect(home).toMatch(/<link rel="apple-touch-icon" href="\/apple-icon\?v=[0-9a-f]{10}"/);
+  expect(home).not.toContain('type="image/svg+xml"');
+  // The upload cannot be fetched here: the icon still answers, from the built-in favicon.
+  const ico = await request.get("/favicon.ico");
+  expect(ico.status()).toBe(200);
+  expect(ico.headers()["content-type"]).toBe("image/png");
+  // Cacheable by browsers and the edge, with an ETag (security review of PR 1440, M1).
+  for (const path of [
+    "/favicon.ico",
+    "/apple-icon",
+    "/brand-icon/512.png?v=x",
+    "/manifest.webmanifest",
+  ]) {
+    const res = await request.get(path);
+    expect([path, res.status()]).toEqual([path, 200]);
+    expect([path, res.headers()["cache-control"]]).toEqual([
+      path,
+      "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400",
+    ]);
+  }
+  const etag = ico.headers()["etag"]!;
+  expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+  expect(
+    (await request.get("/favicon.ico?v=other", { headers: { "if-none-match": etag } })).status(),
+  ).toBe(304);
+
+  // Checkout header: the uploaded dark-background logo. Uploads are not reachable in e2e.
+  await page.route(`https://media.${domain}/**`, (r) => r.fulfill({ status: 404 }));
+  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+  await page.goto("/checkout");
+  await expect(page.locator(`header img[src="${dark.url}"]`)).toBeAttached();
+
+  // Back to the built-in icons and logo.
+  await publish(request, preset());
+  await expect
+    .poll(async () => (await (await request.get("/manifest.webmanifest")).json()).icons[0].type)
+    .toBe("image/svg+xml");
+  await page.goto("/checkout");
+  await expect(page.locator(`header img[src="${dark.url}"]`)).toHaveCount(0);
+});
+
+// Store pickup switch (issue 1434): off removes every pickup entry point (product page line,
+// footer "Pay at showroom", the checkout's pickup card and showroom payment) and checkout is home
+// delivery only; on brings them back. The mock refuses pickup while off, like the backend.
+for (const lang of [
+  { prefix: "", pickup: /Store Pickup/, showroom: /Pay at showroom/, add: "Add to Cart" },
+  { prefix: "/bn", pickup: /শোরুম থেকে পিকআপ/, showroom: /শোরুমে পেমেন্ট/, add: "কার্টে যোগ করুন" },
+]) {
+  test(`store pickup off and on (${lang.prefix || "en"})`, async ({ page, request, isMobile }) => {
+    const product = `${lang.prefix}/hikvision-ipc2102-4mp`;
+    const footer = page.getByRole("contentinfo");
+    const delivery = page.getByTestId("delivery-card").filter({ visible: true });
+    try {
+      await publish(request, preset({ flags: { ...preset().flags, store_pickup: false } }));
+      await page.goto(product);
+      await expect(delivery).toHaveCount(1);
+      await expect(delivery.getByTestId("pickup-text")).toHaveCount(0);
+      await expect(footer.getByText(lang.showroom)).toHaveCount(0);
+      await addFromProductPage(page, product, isMobile, lang.add);
+      await page.goto(`${lang.prefix}/checkout`);
+      await expect(page.getByRole("radio", { name: lang.pickup })).toHaveCount(0);
+      await expect(page.getByRole("radio", { name: lang.showroom })).toHaveCount(0);
+
+      await publish(request, preset({ flags: { ...preset().flags, store_pickup: true } }));
+      await page.goto(product);
+      await expect(delivery.getByTestId("pickup-text")).toHaveCount(1);
+      await expect(footer.getByText(lang.showroom)).toHaveCount(1);
+      await page.goto(`${lang.prefix}/checkout`);
+      await page.getByRole("radio", { name: lang.pickup }).check();
+      await expect(page.getByRole("radio", { name: lang.showroom })).toBeChecked();
+    } finally {
+      await publish(request, preset());
+    }
+  });
+}
+
+test("store pickup off: a home-delivery order still goes through", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  try {
+    await publish(request, preset({ flags: { ...preset().flags, store_pickup: false } }));
+    await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+    await page.goto("/checkout");
+    await page.getByLabel("Full name").fill("Rahim Ahmed");
+    await page
+      .getByLabel("Mobile number")
+      .fill(`017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`);
+    await expect(page.getByRole("radio", { name: /Home delivery/ })).toBeChecked();
+    await page.getByLabel("Division").selectOption("dhaka");
+    await page.getByLabel("District").selectOption("dhaka");
+    await typeArea(page, "Upazila / Thana", "Mirpur");
+    await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+    await page.getByLabel(/I agree to the/).check();
+    await page.getByRole("button", { name: "Place Order" }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(
+      page.getByText("Please pay ৳3,260 in cash when you receive your order."),
+    ).toBeVisible();
+  } finally {
+    await publish(request, preset());
+  }
+});
+
+test("Bangla site off (issue 1435): English only, /bn answers 302; switched on again, all returns", async ({
+  request,
+  page,
+}) => {
+  const product = "/hikvision-ipc2102-4mp";
+  const canonical = (s: string) => /<link rel="canonical" href="([^"]+)"/.exec(s)?.[1];
+  const hreflangBn = /hreflang="bn"/i;
+  const switches = page.locator('nav[aria-label="Language"]');
+  const status = async (path: string) => {
+    const res = await request.get(path, { maxRedirects: 0 });
+    return [res.status(), res.headers()["location"]?.replace(/^https?:\/\/[^/]+/, "")];
+  };
+
+  // Today's shop: the switch, hreflang, the /bn pages and bn.xml.
+  await publish(request, preset());
+  const before = { home: await html(request), product: await html(request, product) };
+  expect(before.home).toMatch(hreflangBn);
+  expect(before.product).toMatch(hreflangBn);
+  await page.goto("/");
+  await expect(switches.first()).toBeAttached();
+  expect((await status("/bn"))[0]).toBe(200);
+  expect(await html(request, "/sitemap.xml")).toContain("/sitemaps/bn.xml");
+
+  await publish(request, preset({ flags: { ...preset().flags, bangla_site: false } }));
+  // 302 (temporary, never 301) to the same page in English, the query kept.
+  await expect.poll(() => status("/bn")).toEqual([302, "/"]);
+  expect(await status(`/bn${product}?ref=x`)).toEqual([302, `${product}?ref=x`]);
+  // A guide article may be Bangla-only, so it is not redirected here (the page decides; the CMS
+  // is off in e2e, so it is a 404).
+  expect((await status("/bn/guides/best-2mp-cameras"))[0]).toBe(404);
+  expect((await request.get("/bn/brands", { maxRedirects: 0 })).headers()["cache-control"]).toBe(
+    "public, max-age=300",
+  );
+  // No hreflang, no switch (header and phone menu), no /bn in the sitemaps; canonical unchanged.
+  await expect.poll(async () => hreflangBn.test(await html(request))).toBe(false);
+  const after = { home: await html(request), product: await html(request, product) };
+  expect(after.product).not.toMatch(hreflangBn);
+  expect(canonical(after.home)).toBe(canonical(before.home));
+  expect(canonical(after.product)).toBe(canonical(before.product));
+  expect(after.home).not.toMatch(/href="\/bn[/"]/);
+  await page.goto("/");
+  await expect(switches).toHaveCount(0);
+  await expect(page.locator("dialog").getByText("Language", { exact: true })).toHaveCount(0);
+  await expect.poll(() => html(request, "/sitemap.xml")).not.toContain("/sitemaps/bn.xml");
+  const pages = await html(request, "/sitemaps/pages.xml");
+  expect(pages).toContain("<loc>");
+  expect(pages).not.toContain("/bn");
+  expect(await html(request, "/sitemaps/bn.xml")).not.toContain("<loc>");
+  expect((await status(product))[0]).toBe(200);
+
+  // On again: everything returns.
+  await publish(request, preset({ flags: { ...preset().flags, bangla_site: true } }));
+  await expect.poll(async () => (await status("/bn"))[0]).toBe(200);
+  await expect.poll(async () => hreflangBn.test(await html(request))).toBe(true);
+  await page.goto("/");
+  await expect(switches.first()).toBeAttached();
+  await expect.poll(() => html(request, "/sitemap.xml")).toContain("/sitemaps/bn.xml");
+  expect(await html(request, "/sitemaps/bn.xml")).toContain("<loc>");
 });

@@ -6,6 +6,7 @@ import en from "./messages/en.json" with { type: "json" };
 import { mergeMessages } from "./src/i18n/message-overrides.ts";
 import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
+import { siteForBrowser } from "./src/lib/site-config.ts";
 import {
   loadContent,
   loadMessageOverrides,
@@ -25,14 +26,16 @@ const nextConfig: NextConfig = {
   // TN_MESSAGES: the client's message overrides, {} for none (i18n/message-overrides.ts).
   env: {
     TN_SITE: JSON.stringify(site),
+    // The few fields client components read (lib/site-browser.ts): never the whole config.
+    TN_SITE_BROWSER: JSON.stringify(siteForBrowser(site)),
     TN_CONTENT: JSON.stringify(loadContent(site.id)),
     TN_MESSAGES: JSON.stringify(messageOverrides),
     // global-error.tsx is a client component, so it is in every page's JS: it gets only the two
     // groups it shows, not the whole English catalogue (issue 1098).
     TN_GLOBAL_ERROR: JSON.stringify({ notFound: enMessages.notFound, error: enMessages.error }),
-    // The client's non-default palettes, read on the server only (lib/theme.ts, issue 359).
+    // The client's palettes, read on the server only; a page inlines one (lib/theme.ts, issue 359).
     // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
-    TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id, site.theme)),
+    TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id)),
   },
   transpilePackages: ["@technova/ui"],
   poweredByHeader: false,
@@ -84,10 +87,6 @@ const nextConfig: NextConfig = {
   // and head-only prefetches clear predictedFrom so the cache miss loops indefinitely (issue 968).
   // Disabling optimisticRouting restores server /_tree resolution while keeping prefetch intact.
   experimental: { optimisticRouting: false },
-  turbopack: {
-    // Only the active client's theme CSS is bundled (data-theme on <html> = client theme.preset).
-    resolveAlias: { "client-theme.css": `@technova/tokens/themes/${site.theme}.css` },
-  },
 };
 
 const withIntl = createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);

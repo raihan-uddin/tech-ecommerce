@@ -14,6 +14,7 @@ import {
   options,
   poeNeedW,
   quickQuote,
+  UNITS_SOLD_MIN,
   type EngineContext,
   type Part,
 } from "../src/builder-engine.ts";
@@ -146,6 +147,8 @@ const SETTINGS: BuilderSettings = {
     cat6_per_m: "var_cat6",
     coax_per_m: "var_coax",
     conduit_per_m: "var_conduit",
+    rack: null,
+    monitor: null,
   },
 };
 const ctx = (over: Partial<EngineContext> = {}): EngineContext => ({
@@ -1861,5 +1864,224 @@ describe("camera groups, mount check and badges (#1344)", () => {
       r.options.find((o) => o.variant_id === id)!.mounts!.outdoor!.badge;
     expect(badge("var_hac-b2a51")).toBe("best_match");
     expect(badge("var_hac-b1a21")).toBe("lowest_price");
+  });
+});
+
+describe("units sold on the cameras step (#1439)", () => {
+  const sold = (units: Record<string, number | null>) =>
+    CATALOGUE.map((p) => (p.variant_id in units ? { ...p, units_sold: units[p.variant_id] } : p));
+  const unitsOf = (r: ReturnType<typeof options>, id: string) =>
+    r.options.find((o) => o.variant_id === id)!.units_sold;
+
+  it("shows the count from the minimum up; below it, zero or unknown is null", () => {
+    expect(UNITS_SOLD_MIN).toBe(10);
+    const catalogue = sold({
+      "var_hac-b2a51": 382,
+      "var_hac-b1a21": UNITS_SOLD_MIN,
+      "var_hac-t1a21": UNITS_SOLD_MIN - 1,
+      "var_ds-2ce56d0t": 0,
+    });
+    const unknown = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1700, analogOut, {
+      units_sold: null,
+    });
+    const absent = part("y", "Dahua HAC-HDW1200 2MP Dome", 1500, analogIn);
+    const r = options("cameras", { answers: home(2, 2) }, [...catalogue, unknown, absent], ctx());
+    expect(unitsOf(r, "var_hac-b2a51")).toBe(382);
+    expect(unitsOf(r, "var_hac-b1a21")).toBe(10);
+    expect(unitsOf(r, "var_hac-t1a21")).toBeNull();
+    expect(unitsOf(r, "var_ds-2ce56d0t")).toBeNull();
+    expect(unitsOf(r, "var_x")).toBeNull();
+    expect(unitsOf(r, "var_y")).toBeNull();
+  });
+
+  it("is a cameras-step field only, and never changes the badges", () => {
+    const catalogue = sold({ "var_hac-b1a21": 500, var_xvr1b04: 500 });
+    const r = options("cameras", { answers: home(2, 2) }, catalogue, ctx());
+    expect(r.options.find((o) => o.variant_id === "var_hac-b2a51")!.mounts!.outdoor!.badge).toBe(
+      "best_value",
+    );
+    const rec = options("recorder", { answers: home(2, 2) }, catalogue, ctx());
+    expect(rec.options.every((o) => !("units_sold" in o))).toBe(true);
+  });
+});
+
+describe("suggested system (#1337)", () => {
+  it("HD analog when an analog package builds, and it stays when the customer picks IP", () => {
+    expect(evaluate({ answers: home(4) }, CATALOGUE, ctx()).suggested_system).toBe("analog");
+    const ip = evaluate({ answers: home(2, 0, { system: "ip" }) }, CATALOGUE, ctx());
+    expect(ip.answers.system).toBe("ip");
+    expect(ip.suggested_system).toBe("analog");
+  });
+
+  it("IP when only IP cameras meet the wishes (colour at night)", () => {
+    const night = CATALOGUE.map((p) =>
+      p.variant_id === "var_ds-2cd1121"
+        ? { ...p, attributes: { ...p.attributes, night_colour: true } }
+        : p,
+    );
+    const r = evaluate({ answers: home(2, 0, { colour_at_night: true }) }, night, ctx());
+    expect(r.suggested_system).toBe("ip");
+  });
+
+  it("quick quote says the system it built", () => {
+    expect(quickQuote({ place: "home", indoor: 2, outdoor: 2 }, CATALOGUE, ctx())).toMatchObject({
+      status: "ok",
+      suggested_system: "analog",
+    });
+  });
+});
+
+describe("storage estimate assumptions (#1339)", () => {
+  it("4 × 2MP: says 4 cameras at 2MP, 2 Mbps, motion ×3, and the TB needed", () => {
+    const r = evaluate({ answers: home(4, 0, { recording: "motion" }) }, CATALOGUE, ctx());
+    expect(r.storage!.assumed).toEqual({
+      cameras: 4,
+      resolution_mp: 2,
+      bitrate_mbps: 2,
+      motion_multiplier: 3,
+      settings_bitrate: true,
+    });
+    // 86.4 GB a day × 30 days ÷ 3 on motion ≈ 0.9 TB (the Figma sample).
+    expect(r.storage!.need_tb).toBe(0.9);
+    const allDay = evaluate({ answers: home(4) }, CATALOGUE, ctx());
+    expect(allDay.storage!.need_tb).toBe(2.6);
+  });
+
+  it("a camera's own bitrate figure means the codec is not claimed", () => {
+    const own = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21"
+        ? { ...p, attributes: { ...p.attributes, bitrate_mbps_est: 3 } }
+        : p,
+    );
+    const r = evaluate({ answers: home(4) }, own, ctx());
+    expect(r.storage!.assumed).toMatchObject({ bitrate_mbps: 3, settings_bitrate: false });
+  });
+
+  it("mixed resolutions: no single resolution, the average bitrate", () => {
+    const picks = {
+      cameras: [
+        { variant_id: "var_hac-t1a21", quantity: 2 },
+        { variant_id: "var_hac-b2a51", quantity: 2 },
+      ],
+    };
+    const r = evaluate({ answers: home(4), picks }, CATALOGUE, ctx());
+    expect(r.storage!.assumed.resolution_mp).toBeNull();
+    expect(r.storage!.assumed.cameras).toBe(4);
+    expect(r.storage!.assumed.bitrate_mbps).toBeGreaterThan(2);
+  });
+});
+
+describe("suggested options (#1338)", () => {
+  it("recorder: the 8-channel is suggested over a full 4-channel, with why and the price", () => {
+    const r = options("recorder", { answers: home(4) }, CATALOGUE, ctx());
+    const eight = r.options.find((o) => o.variant_id === "var_xvr1b08")!;
+    expect(eight.suggested).toBe(true);
+    expect(eight.suggested_reason!.en).toBe(
+      "Why upgrade? Adding camera 5 later to a 4-channel recorder means buying a new recorder. The 8-channel costs ৳700 more today.",
+    );
+    expect(eight.suggested_reason!.bn).not.toMatch(/[০-৯]/);
+    expect(r.options.filter((o) => o.suggested)).toHaveLength(1);
+  });
+
+  it("recorder: still suggested after the customer picks it", () => {
+    const picks = { recorder: { variant_id: "var_xvr1b08", quantity: 1 } };
+    const r = options("recorder", { answers: home(4), picks }, CATALOGUE, ctx());
+    expect(r.options.find((o) => o.variant_id === "var_xvr1b08")!.suggested).toBe(true);
+  });
+
+  it("recorder: a cheaper or same-price next size says less or the same, never more", () => {
+    const priced = (price: number) =>
+      CATALOGUE.map((p) => (p.variant_id === "var_xvr1b08" ? { ...p, price } : p));
+    const why = (price: number) =>
+      options("recorder", { answers: home(4) }, priced(price), ctx()).options.find(
+        (o) => o.variant_id === "var_xvr1b08",
+      )!.suggested_reason!;
+    expect(why(3000).en).toContain("The 8-channel costs ৳300 less today.");
+    expect(why(3000).bn).toContain("আজ ৳300 কম");
+    expect(why(3300).en).toContain("The 8-channel costs the same today.");
+    expect(why(3300).bn).toContain("আজ একই দাম");
+    expect(why(4000).bn).toContain("আজ ৳700 বেশি");
+    expect(why(4000).bn).not.toContain("মাত্র");
+  });
+
+  it("recorder: nothing suggested when channels are spare", () => {
+    const r = options("recorder", { answers: home(3) }, CATALOGUE, ctx());
+    expect(r.options.some((o) => o.suggested)).toBe(false);
+  });
+
+  it("disk: the first disk recommended for the days asked, no extra reason", () => {
+    const r = options("disk", { answers: home(4) }, CATALOGUE, ctx());
+    const s = r.options.filter((o) => o.suggested);
+    expect(s.map((o) => o.variant_id)).toEqual(["var_hdd-4tb"]);
+    expect(s[0]!.suggested_reason).toBeUndefined();
+  });
+});
+
+describe("add-ons: rack and monitor (#1341)", () => {
+  const rack = part("rack4u", "Server Rack 4U", 4800, {}, { brand: null });
+  const monitor = part("mon17", "Gigasonic 17 inch Monitor", 3500, {}, { brand: null });
+  const offered = ctx({
+    settings: {
+      ...SETTINGS,
+      accessories: { ...SETTINGS.accessories, rack: "var_rack4u", monitor: "var_mon17" },
+    },
+  });
+  const catalogue = [...CATALOGUE, rack, monitor];
+
+  it("offers what staff chose, with price and stock; nothing when none chosen", () => {
+    const r = evaluate({ answers: home(4) }, catalogue, offered);
+    expect(r.addon_offers).toEqual([
+      {
+        id: "rack",
+        variant_id: "var_rack4u",
+        title: "Server Rack 4U",
+        price: 4800,
+        in_stock: true,
+      },
+      {
+        id: "monitor",
+        variant_id: "var_mon17",
+        title: "Gigasonic 17 inch Monitor",
+        price: 3500,
+        in_stock: true,
+      },
+    ]);
+    expect(evaluate({ answers: home(4) }, catalogue, ctx()).addon_offers).toEqual([]);
+  });
+
+  it("never added unasked; one line each when asked, in the total", () => {
+    const plain = evaluate({ answers: home(4) }, catalogue, offered);
+    expect(line(plain, "rack")).toEqual([]);
+    const answers = home(4, 0, { addons: ["rack", "monitor"] });
+    const asked = evaluate({ answers }, catalogue, offered);
+    expect(ids(asked, "rack")).toEqual(["var_rack4u×1"]);
+    expect(ids(asked, "monitor")).toEqual(["var_mon17×1"]);
+    expect(line(asked, "rack")[0]!.auto).toBe(false);
+    expect(asked.totals.items - plain.totals.items).toBe(8300);
+    expect(check(asked, "addon")).toBeUndefined();
+  });
+
+  it("asked but out of stock: a warning, no line, no substitute", () => {
+    const out = [...CATALOGUE, { ...rack, stock: "out" as const, available: 0 }, monitor];
+    const r = evaluate({ answers: home(4, 0, { addons: ["rack"] }) }, out, offered);
+    expect(line(r, "rack")).toEqual([]);
+    expect(r.status).toBe("ok");
+    expect(check(r, "addon")).toMatchObject({ level: "warn" });
+    expect(check(r, "addon")!.message.en).toContain("server rack");
+    expect(r.addon_offers.find((o) => o.id === "rack")!.in_stock).toBe(false);
+  });
+
+  it("asked but not offered by the shop: a warning", () => {
+    const r = evaluate({ answers: home(4, 0, { addons: ["monitor"] }) }, catalogue, ctx());
+    expect(line(r, "monitor")).toEqual([]);
+    expect(check(r, "addon")!.message.bn).toContain("মনিটর");
+  });
+
+  it("settings saved before add-ons existed read as not offered", () => {
+    const old = { ...DEFAULT_BUILDER_SETTINGS.accessories } as Record<string, unknown>;
+    delete old.rack;
+    delete old.monitor;
+    const parsed = builderSettingsSchema.parse({ ...DEFAULT_BUILDER_SETTINGS, accessories: old });
+    expect(parsed.accessories).toMatchObject({ rack: null, monitor: null });
   });
 });

@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/ut
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
 import { currentPrices } from "../price-history";
+import { linkLocale } from "../bangla-site";
 import { storeInfo, type PriceAlertRef } from "./order-emails";
 import type { PriceDropData } from "./templates";
 
@@ -47,7 +48,8 @@ export async function priceDropData(
         .join(" · "),
       price,
       target: alert.target_amount,
-      url: `${store.url}${locale === "bn" ? "/bn" : ""}/${v.product.handle}`,
+      // No /bn link while the Bangla site is off (issue 1435).
+      url: `${store.url}${(await linkLocale(container, locale)) === "bn" ? "/bn" : ""}/${v.product.handle}`,
     },
   };
 }

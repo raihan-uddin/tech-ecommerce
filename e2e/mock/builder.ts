@@ -66,6 +66,8 @@ const DISK_1 = 10;
 const DISK_2 = 11;
 const POE = 14;
 const CABLE = 36;
+/** Stand-ins for the step 6 add-ons (#1341). */
+const ADDON: Record<"rack" | "monitor", number> = { rack: 22, monitor: 21 };
 const DEFAULT_CABLE_M: Record<string, number> = {
   home: 25,
   shop: 25,
@@ -92,6 +94,7 @@ interface Answers {
   colour_at_night?: boolean;
   audio?: boolean;
   priorities?: string[];
+  addons?: string[];
 }
 interface Picks {
   cameras?: { variant_id?: string; quantity?: number; mount?: string }[];
@@ -209,6 +212,11 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   ) {
     line("cable", CABLE, Math.round(total * cableM), true);
   }
+  // Add-ons the customer asked for (#1341): one each, never unasked.
+  if (!incomplete) {
+    for (const id of answers.addons ?? [])
+      if (id in ADDON) line(id, ADDON[id as "rack"]!, 1, false);
+  }
   const self = answers.installation?.choice === "self";
   const targetDays = answers.target_days ?? 30;
   // Wishes no fixture camera can answer (none has night colour data): a `preference` warning.
@@ -296,6 +304,16 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
       cable_m_per_camera: cableM,
       installation: { choice: self ? "self" : "install", ...answers.installation },
     },
+    // System step tag (#1337): the mock always suggests HD analog (its own default is IP).
+    suggested_system: "analog",
+    // Step 6 add-ons the shop offers (#1341): fixtures stand in for a rack and a monitor.
+    addon_offers: (["rack", "monitor"] as const).map((id) => ({
+      id,
+      variant_id: part(ADDON[id]).id,
+      title: part(ADDON[id]).title,
+      price: part(ADDON[id]).price,
+      in_stock: !soldOut(ADDON[id]),
+    })),
     lines,
     checks,
     swaps:
@@ -322,6 +340,16 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
             days_continuous: diskDays(disk, total, "continuous"),
             days_motion: diskDays(disk, total, "motion"),
             target_days: targetDays,
+            // The "How we calculate" box (#1339): every camera 2MP at 2 Mbps, motion × 3.
+            assumed: {
+              cameras: total,
+              resolution_mp: 2,
+              bitrate_mbps: 2,
+              motion_multiplier: 3,
+              settings_bitrate: true,
+            },
+            need_tb:
+              Math.round((40 * targetDays) / (answers.recording === "motion" ? 3 : 1) / 100) / 10,
             disks: [DISK_1, DISK_2].map((i) => {
               const days = diskDays(i, total, answers.recording);
               return {
@@ -412,6 +440,16 @@ function options(step: string, answers: Answers, picks: Picks) {
     };
   };
   if (step === "recorder") {
+    // "costs ৳N more / ৳N less / the same today", as the engine words it (#1338 review M1).
+    const upCost = () => {
+      const d = part(NVR_16).price - part(NVR_8).price;
+      const n = `৳${Math.abs(d).toLocaleString("en-US")}`;
+      return d > 0
+        ? msg(`costs ${n} more today`, `আজ ${n} বেশি`)
+        : d < 0
+          ? msg(`costs ${n} less today`, `আজ ${n} কম`)
+          : msg("costs the same today", "আজ একই দাম");
+    };
     return [
       card(NVR_8, {
         disabled: total > 8,
@@ -425,13 +463,29 @@ function options(step: string, answers: Answers, picks: Picks) {
           : {}),
         attrs: { channels: 8, signal: "ip" },
       }),
-      card(NVR_16, { attrs: { channels: 16, signal: "ip" } }),
+      {
+        ...card(NVR_16, { attrs: { channels: 16, signal: "ip" } }),
+        // #1338: exactly 8 cameras fill the 8-port recorder, so the 16-port is suggested.
+        ...(total === 8
+          ? {
+              suggested: true,
+              suggested_reason: msg(
+                `Why upgrade? Adding camera 9 later to an 8-channel recorder means buying a new recorder. The 16-channel ${upCost().en}.`,
+                `কেন বড়টি? 8-চ্যানেল রেকর্ডারে পরে 9তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। 16-চ্যানেলেরটির দাম ${upCost().bn}।`,
+              ),
+            }
+          : {}),
+      },
       card(NVR_OUT, { attrs: { channels: 16, signal: "ip" } }),
       card(NVR_ON_REQUEST, { attrs: { channels: 32, signal: "ip" }, onRequest: true }),
     ];
   }
   if (step === "disk")
-    return [DISK_1, DISK_2].map((i) => card(i, { attrs: { storage_tb: DISK_TB[i]! } }));
+    return [DISK_1, DISK_2].map((i) => ({
+      ...card(i, { attrs: { storage_tb: DISK_TB[i]! } }),
+      // #1338: the 2 TB is the one the mock calls "recommended".
+      ...(i === DISK_2 ? { suggested: true } : {}),
+    }));
   if (step === "poe_switch") return [card(POE, { attrs: { poe_ports: 8 } })];
   if (step === "cameras") {
     // Groups (#1344): prod_2 indoors only, prod_3 outdoors only, prod_6 and the sold-out prod_0
@@ -480,7 +534,8 @@ function options(step: string, answers: Answers, picks: Picks) {
           ...(badge ? { badge } : {}),
         };
       }
-      return { ...c, mounts };
+      // "N sold" (#1439): the backend sends it from 10 units up, else null.
+      return { ...c, mounts, units_sold: i === CAM_ALT ? 382 : null };
     });
   }
   return [];

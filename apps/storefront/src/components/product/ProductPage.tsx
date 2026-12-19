@@ -19,7 +19,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { permanentRedirect } from "next/navigation";
 import { WhatsAppFloat } from "../home/WhatsAppFloat.tsx";
-import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
+import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
@@ -97,6 +97,7 @@ import { TrackRecentView } from "./TrackRecentView.tsx";
 import { TrackEvent } from "../analytics/TrackEvent.tsx";
 import { itemFromProduct, itemsParams } from "../../lib/analytics.ts";
 import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
+import { siteAlternates } from "../../lib/bangla-site.ts";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
 // Server-rendered; only the gallery and the add-to-cart form are client components.
@@ -160,7 +161,7 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
     // this page then has no hreflang set of its own (that is the canonical page's).
     alternates: p.canonicalPath
       ? { canonical: localeUrl(p.canonicalPath, locale, origin) }
-      : pageAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
+      : await siteAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
     ...socialMetadata({
       locale,
       title,
@@ -273,6 +274,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const bulk = bulkTable(quantityPrices);
   const tReviews = await getTranslations({ locale, namespace: "reviews" });
   const tCompare = await getTranslations({ locale, namespace: "compare" });
+  // Theme & layout switches: installation wording, compare (issue 1426), wishlist (issue 1427).
+  const shop = (await currentTheme()).flags;
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -286,6 +289,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const flags = demandFlags(storefront?.demand);
   // A discontinued model is not restocked, so there is nothing to notify about (issue 314).
   const demand = { ...flags, notify: flags.notify && !p.discontinued };
+  // Store pickup switched off in Theme & layout (issue 1434): no pickup line.
+  const pickupOn = (await currentTheme()).flags.store_pickup;
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   // Delivery Options (T-03 198:3769; issue 906): fees only from the storefront settings.
@@ -315,14 +320,18 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       {...(fees.freeOver !== null
         ? { freeLine: t("freeOver", { amount: formatPrice(fees.freeOver) }) }
         : {})}
-      pickup={{
-        title: t("pickup"),
-        // "Free · See our stores" fits one line of the 300 px column; the place is in the title.
-        text: fee(fees.pickup) ?? t("pickupText"),
-        ...(hasShowroomInfo(business, locale)
-          ? { link: { href: href(routes.stores, locale), label: t("ourStores") } }
-          : {}),
-      }}
+      pickup={
+        pickupOn
+          ? {
+              title: t("pickup"),
+              // "Free · See our stores" fits one line of the 300 px column; the place is in the title.
+              text: fee(fees.pickup) ?? t("pickupText"),
+              ...(hasShowroomInfo(business, locale)
+                ? { link: { href: href(routes.stores, locale), label: t("ourStores") } }
+                : {}),
+            }
+          : undefined
+      }
       cod={{ title: t("cod"), text: t("codText") }}
       labels={{
         title: t("delivery"),
@@ -1022,7 +1031,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
         )}
 
-        {(await currentTheme(storefront?.theme)).flags.installation ? (
+        {shop.installation ? (
           <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
             <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
             {t("installation")}
@@ -1043,21 +1052,23 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             t("priceDropAlert"),
             true,
           )}
-          {/* Add to Compare (issue 193). */}
-          <CompareButton
-            productId={p.id}
-            variant="link"
-            comparePrefix={href(routes.compare, locale)}
-            labels={{
-              toggle: tProduct("compareFor", { title: p.title }),
-              text: tProduct("compareAdd"),
-              full: tCompare("full", { max: String(COMPARE_MAX) }),
-              added: tCompare("added"),
-              view: tCompare("view"),
-            }}
-          />
-          {/* 198:3457: Add to Wishlist (issue 196), for the variant on show. */}
-          {p.variantId ? (
+          {/* Add to Compare (issue 193), while the shop has compare on (issue 1426). */}
+          {shop.compare ? (
+            <CompareButton
+              productId={p.id}
+              variant="link"
+              comparePrefix={href(routes.compare, locale)}
+              labels={{
+                toggle: tProduct("compareFor", { title: p.title }),
+                text: tProduct("compareAdd"),
+                full: tCompare("full", { max: String(COMPARE_MAX) }),
+                added: tCompare("added"),
+                view: tCompare("view"),
+              }}
+            />
+          ) : null}
+          {/* 198:3457: Add to Wishlist (issue 196), for the variant on show (switch: issue 1427). */}
+          {p.variantId && shop.wishlist ? (
             <WishlistButton
               key={p.variantId}
               variantId={p.variantId}
@@ -1204,36 +1215,45 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </div>
                 ),
               },
-              // Reviews and questions (issue 903; T-03 198:3675, 198:3758).
-              {
-                id: REVIEWS_TAB,
-                label: reviews.summary.count
-                  ? tReviews("tabReviews", { n: formatNumber(reviews.summary.count) })
-                  : tReviews("tabReviewsNone"),
-                panel: (
-                  <ReviewsPanel
-                    productId={p.id}
-                    reviews={reviews}
-                    store={site.name}
-                    locale={locale}
-                    messages={messages}
-                  />
-                ),
-              },
-              {
-                id: QUESTIONS_TAB,
-                label: questions.count
-                  ? tReviews("tabQuestions", { n: formatNumber(questions.count) })
-                  : tReviews("tabQuestionsNone"),
-                panel: (
-                  <QuestionsPanel
-                    productId={p.id}
-                    questions={questions}
-                    locale={locale}
-                    messages={messages}
-                  />
-                ),
-              },
+              // Reviews and questions (issue 903; T-03 198:3675, 198:3758), each while the shop
+              // has it on (Theme & layout, issues 1428, 1429).
+              ...(shop.reviews
+                ? [
+                    {
+                      id: REVIEWS_TAB,
+                      label: reviews.summary.count
+                        ? tReviews("tabReviews", { n: formatNumber(reviews.summary.count) })
+                        : tReviews("tabReviewsNone"),
+                      panel: (
+                        <ReviewsPanel
+                          productId={p.id}
+                          reviews={reviews}
+                          store={site.name}
+                          locale={locale}
+                          messages={messages}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+              ...(shop.qna
+                ? [
+                    {
+                      id: QUESTIONS_TAB,
+                      label: questions.count
+                        ? tReviews("tabQuestions", { n: formatNumber(questions.count) })
+                        : tReviews("tabQuestionsNone"),
+                      panel: (
+                        <QuestionsPanel
+                          productId={p.id}
+                          questions={questions}
+                          locale={locale}
+                          messages={messages}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
           {hasOurTake(content, compareLinks.length) ? (
@@ -1345,16 +1365,20 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             products={more}
             hrefOf={(path) => href(path, locale)}
             perMetre={tProduct("perMetre")}
-            compare={{
-              prefix: href(routes.compare, locale),
-              toggle: (title) => tProduct("compareFor", { title }),
-              labels: {
-                text: tProduct("comparePlus"),
-                full: tCompare("full", { max: String(COMPARE_MAX) }),
-                added: tCompare("added"),
-                view: tCompare("view"),
-              },
-            }}
+            compare={
+              shop.compare
+                ? {
+                    prefix: href(routes.compare, locale),
+                    toggle: (title) => tProduct("compareFor", { title }),
+                    labels: {
+                      text: tProduct("comparePlus"),
+                      full: tCompare("full", { max: String(COMPARE_MAX) }),
+                      added: tCompare("added"),
+                      view: tCompare("view"),
+                    },
+                  }
+                : undefined
+            }
             className="max-lg:hidden"
           />
         </aside>

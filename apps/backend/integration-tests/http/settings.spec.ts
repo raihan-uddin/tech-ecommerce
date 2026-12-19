@@ -119,6 +119,15 @@ medusaIntegrationTestRunner({
               shopper_dark_mode: false,
               package_builder: (c as unknown as { features: { packageBuilder: boolean } }).features
                 .packageBuilder,
+              // Store pickup starts on, as before the switch existed (#1434).
+              store_pickup: true,
+              // On by default (issues 1426, 1427).
+              wishlist: true,
+              compare: true,
+              reviews: true,
+              qna: true,
+              // The Bangla site starts as client.json `features.bangla` (#1435).
+              bangla_site: (c as unknown as { features: { bangla: boolean } }).features.bangla,
             },
           });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;
@@ -461,7 +470,8 @@ medusaIntegrationTestRunner({
           { ...defaults, heading_font: "comic-sans" },
           { ...defaults, home_layout: "z" },
           { ...defaults, primary: "red" },
-          { ...defaults, flags: { ...defaults.flags, wishlist: true } },
+          { ...defaults, flags: { ...defaults.flags, reward_points: true } },
+          { ...defaults, flags: { ...defaults.flags, wishlist: "off" } },
         ]) {
           expect((await postSetting("theme", bad, owner.headers)).status).toBe(400);
         }
@@ -775,6 +785,8 @@ medusaIntegrationTestRunner({
           cat6_per_m: null,
           coax_per_m: null,
           conduit_per_m: null,
+          rack: null,
+          monitor: null,
         });
 
         // Reading: settings.view (Manager yes, Writer no). Writing: settings.edit only.

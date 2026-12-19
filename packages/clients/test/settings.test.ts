@@ -4,9 +4,11 @@ import {
   bdMobile,
   businessSettingsSchema,
   defaultSettings,
+  DEFAULT_ON_FLAGS,
   validateDelivery,
   SETTINGS_SCHEMAS,
   validateSetting,
+  themeFlagValue,
 } from "../src/settings.ts";
 
 describe("shop settings schemas (#367)", () => {
@@ -115,6 +117,12 @@ describe("shop settings schemas (#367)", () => {
         installation: client.features.installation,
         shopper_dark_mode: false,
         package_builder: client.features.packageBuilder,
+        store_pickup: true,
+        wishlist: true,
+        compare: true,
+        reviews: true,
+        qna: true,
+        bangla_site: client.features.bangla,
       },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -130,8 +138,82 @@ describe("shop settings schemas (#367)", () => {
     expect(ok({ card_style: "flat" })).toBe(false);
     expect(ok({ palette: "rgb(1,2,3)" })).toBe(false);
     expect(ok({ primary: "red" })).toBe(false);
-    expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);
+    expect(ok({ flags: { ...base.flags, reward_points: true } })).toBe(false);
     expect(ok({ flags: { installation: true } })).toBe(false);
+  });
+
+  it("theme store_pickup (issue 1434): a boolean; a theme saved without it is valid", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const ok = (flags: object) => validateSetting("theme", { ...base, flags }).ok;
+    expect(ok({ ...base.flags, store_pickup: false })).toBe(true);
+    expect(ok({ ...base.flags, store_pickup: true })).toBe(true);
+    const before: Record<string, unknown> = { ...base.flags };
+    delete before.store_pickup;
+    expect(ok(before)).toBe(true);
+    expect(ok({ ...base.flags, store_pickup: "off" })).toBe(false);
+    expect(DEFAULT_ON_FLAGS).toContain("store_pickup");
+  });
+
+  it("theme wishlist and compare (issues 1426, 1427): booleans, read as on when a saved theme has none", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const check = (flags: object) => validateSetting("theme", { ...base, flags });
+    const flagsOf = (r: ReturnType<typeof check>) => r.ok && (r.value as typeof base).flags;
+    const old: Record<string, unknown> = { ...base.flags };
+    delete old.wishlist;
+    delete old.compare;
+    // Valid without them, and they read as on (DEFAULT_ON_FLAGS); no key is added on save.
+    expect(flagsOf(check(old))).toEqual(old);
+    expect(themeFlagValue(old, "wishlist")).toBe(true);
+    expect(themeFlagValue(old, "compare")).toBe(true);
+    expect(DEFAULT_ON_FLAGS).toEqual(expect.arrayContaining(["wishlist", "compare"]));
+    const off = check({ ...old, wishlist: false, compare: false });
+    expect(flagsOf(off)).toMatchObject({ wishlist: false, compare: false });
+    expect(themeFlagValue(flagsOf(off), "wishlist")).toBe(false);
+    expect(check({ ...old, wishlist: "off" }).ok).toBe(false);
+    expect(check({ ...old, compare: 0 }).ok).toBe(false);
+  });
+
+  it("theme reviews and qna (issues 1428, 1429): booleans, on when a saved theme has none", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const check = (flags: object) => validateSetting("theme", { ...base, flags });
+    const flagsOf = (r: ReturnType<typeof check>) => r.ok && (r.value as typeof base).flags;
+    const old: Record<string, unknown> = { ...base.flags };
+    delete old.reviews;
+    delete old.qna;
+    expect(flagsOf(check(old))).toEqual(old);
+    expect(themeFlagValue(old, "reviews")).toBe(true);
+    expect(themeFlagValue(old, "qna")).toBe(true);
+    const off = check({ ...old, reviews: false, qna: false });
+    expect(flagsOf(off)).toMatchObject({ reviews: false, qna: false });
+    expect(check({ ...old, reviews: "no" }).ok).toBe(false);
+    expect(check({ ...old, qna: null }).ok).toBe(false);
+  });
+
+  it("theme bangla_site (issue 1435): a boolean; a theme saved without it is valid", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const parse = (bangla_site: unknown) =>
+      validateSetting("theme", { ...base, flags: { ...base.flags, bangla_site } });
+    expect(parse(true)).toMatchObject({ ok: true, value: { flags: { bangla_site: true } } });
+    expect(parse(false)).toMatchObject({ ok: true, value: { flags: { bangla_site: false } } });
+    for (const bad of ["off", 0, 1, null]) expect(parse(bad).ok).toBe(false);
+    const older = { ...base.flags };
+    delete older.bangla_site;
+    const saved = validateSetting("theme", { ...base, flags: older });
+    expect(saved.ok).toBe(true);
+    expect(saved).not.toHaveProperty("value.flags.bangla_site");
+    // A missing value reads as on (the admin and storefront fill it in).
+    expect(DEFAULT_ON_FLAGS).toContain("bangla_site");
+  });
+
+  it("theme square mark (issue 1423): square, at least 512 px, https", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const ok = (mark: object) => validateSetting("theme", { ...base, logos: { mark } }).ok;
+    const url = "https://media.example.test/m.png";
+    expect(ok({ url, width: 512, height: 512 })).toBe(true);
+    expect(ok({ url, width: 4096, height: 4096 })).toBe(true);
+    expect(ok({ url, width: 600, height: 400 })).toBe(false);
+    expect(ok({ url, width: 256, height: 256 })).toBe(false);
+    expect(ok({ url: "http://media.example.test/m.png", width: 512, height: 512 })).toBe(false);
   });
 
   it("theme hero (issue 138): a, b or c; a theme saved without one is hero A", () => {

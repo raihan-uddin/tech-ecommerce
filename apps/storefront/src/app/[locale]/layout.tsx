@@ -1,5 +1,4 @@
 import "../globals.css";
-import "client-theme.css";
 import { formatNumber, logoSetFrom, ToastProvider } from "@technova/ui";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
@@ -23,7 +22,7 @@ import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import { listBrands } from "../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../lib/data/products.ts";
+import { catalogProducts } from "../../lib/data/catalog-memory.ts";
 import { getFilterPages } from "../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../lib/data/redirects.ts";
 import {
@@ -39,6 +38,8 @@ import { serverEnv } from "../../lib/env.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
 import { themeLogoSets } from "../../lib/theme.ts";
+import { markVersion, publishedMark } from "../../lib/theme-icons.ts";
+import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
@@ -85,11 +86,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   if (!hasLocale(routing.locales, locale)) return {};
   const t = await getTranslations({ locale, namespace: "meta" });
   // Search Console / Bing verification tags from admin (issue 526), production domain only.
-  const verification = verificationMeta(
-    (await getStorefrontSettings())?.seo_verification,
-    siteUrl(),
-    site.domains,
-  );
+  const storefront = await getStorefrontSettings();
+  const verification = verificationMeta(storefront?.seo_verification, siteUrl(), site.domains);
   // Canonical + hreflang are set per page (pageAlternates), never inherited from here.
   return {
     ...(verification ? { verification } : {}),
@@ -97,14 +95,11 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
     title: { default: site.name, template: `%s | ${site.name}` },
     description: t("description", { store: site.name }),
     // icon.tsx (48 px PNG, also /favicon.ico) and apple-icon.tsx in this folder are generated from
-    // favicon.svg at build. Listed explicitly: a config `icons` replaces the file-based links.
-    icons: {
-      icon: [
-        { url: `/brand/${site.logos.favicon}`, type: "image/svg+xml" },
-        { url: "/favicon.ico", sizes: "48x48", type: "image/png" },
-      ],
-      apple: { url: "/apple-icon", sizes: "180x180", type: "image/png" },
-    },
+    // the published square mark (issue 1423), else favicon.svg. Listed explicitly: a config
+    // `icons` replaces the file-based links. Never the preview draft's mark.
+    icons: siteIcons(site, markVersion(await publishedMark())),
+    // app/manifest.webmanifest/route.ts (a route handler, so it is not linked by itself).
+    manifest: "/manifest.webmanifest",
   };
 }
 
@@ -150,7 +145,8 @@ async function loadFilterPages() {
 /** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
 async function loadMenuCatalog() {
   try {
-    const [products, brands] = await Promise.all([listProductsForSitemap(), listBrands()]);
+    // In memory, refreshed off-request (issue 1455).
+    const [products, brands] = await Promise.all([catalogProducts(), listBrands()]);
     return { products, brands };
   } catch (err) {
     if (err instanceof MedusaUnavailableError) await connection();
@@ -197,7 +193,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
   // The published theme, or an admin's draft while previewing it (issue 358).
-  const [theme, preview] = await Promise.all([currentTheme(storefront?.theme), themePreview()]);
+  const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
   const logos = themeLogoSets(theme, logo);
   const tree = buildCategoryTree(categories, locale);
@@ -271,7 +267,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       );
     }
   }
-  const switchProps = { locales: routing.locales, current: locale, label: t("language") };
+  // No language switch while the Bangla site is off (issue 1435): one locale renders nothing.
+  const shownLocales = theme.flags.bangla_site ? routing.locales : [routing.defaultLocale];
+  const switchProps = { locales: shownLocales, current: locale, label: t("language") };
   // Shopper dark mode (issue 360) sits beside the language switch, only when the shop allows it.
   // Otherwise the slot holds the language switch alone, exactly as before.
   const withDarkSwitch = (localeSwitch: ReactElement) =>
@@ -283,6 +281,11 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     ) : (
       localeSwitch
     );
+  // The phone menu's language row only when it has a switch in it.
+  const menuSwitch =
+    shownLocales.length > 1 || theme.flags.shopper_dark_mode
+      ? withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)
+      : null;
 
   return (
     <html
@@ -360,6 +363,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 stores={!!settings && !!addressLine(settings, locale)}
                 offers={offers}
                 builder={theme.flags.package_builder}
+                wishlist={theme.flags.wishlist}
+                compare={theme.flags.compare}
                 variant={theme.header}
                 menuDialogId={MENU_ID}
                 localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} />)}
@@ -379,6 +384,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
+                showroomPay={theme.flags.store_pickup}
               />
               <MobileMenu
                 id={MENU_ID}
@@ -388,7 +394,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 languageLabel={t("language")}
                 logo={logos.shell}
                 name={site.name}
-                localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
+                localeSwitch={menuSwitch}
                 offers={offers}
               />
               <BottomNav

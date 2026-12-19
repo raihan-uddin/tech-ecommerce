@@ -41,13 +41,21 @@ export function sniffLogo(buf: Buffer): LogoFormat | null {
 /**
  * Decodes the image with sharp (pixel limit, any decode error fails) and writes it again as PNG,
  * or null when sharp sees another format than the bytes claimed. Nothing the server fetched is
- * handed to the renderer as it came.
+ * handed to the renderer as it came. `side`: fitted inside a square of that many pixels (the
+ * square mark's app icons, issue 1423), with transparent bars should it not be square.
  */
-export async function toCheckedPng(buf: Buffer, format: LogoFormat): Promise<Buffer | null> {
+export async function toCheckedPng(
+  buf: Buffer,
+  format: LogoFormat,
+  side?: number,
+): Promise<Buffer | null> {
   const sharp = (await import("sharp")).default;
   const image = sharp(buf, { limitInputPixels: MAX_PIXELS, failOn: "error" });
   const meta = await image.metadata();
   if (meta.format !== format) return null;
+  if (side) {
+    image.resize(side, side, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } });
+  }
   return image.png().toBuffer();
 }
 
@@ -63,12 +71,12 @@ export async function logoDataUrl(
 ): Promise<string | null> {
   if (!isMediaImageUrl(logo.src)) return null;
   try {
-    // Kept in the data cache like the settings it comes from (the OG route renders per request).
+    // Kept in the data cache like the theme it comes from (`theme` tag, issue 1454).
     const res = await fetchFn(logo.src, {
       redirect: "error",
       signal: AbortSignal.timeout(5000),
       cache: "force-cache",
-      next: { tags: [tags.settings], revalidate: 600 },
+      next: { tags: [tags.theme], revalidate: 600 },
     });
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());

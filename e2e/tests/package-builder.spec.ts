@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations, axeSource } from "./helpers.ts";
+import { axeViolations, axeSource, freshen } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
@@ -38,7 +38,9 @@ async function revalidate(request: APIRequestContext, tags: string[]) {
 
 async function publish(request: APIRequestContext, theme: object | null) {
   await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
-  await revalidate(request, ["settings"]);
+  await revalidate(request, ["theme", "settings"]);
+  // The switch is part of the theme, served stale once after a publish (issue 1454).
+  await freshen(request, ["/", ...PAGES, ...PAGES.map((x) => `/bn${x}`)]);
 }
 
 /** The ?p= value of a builder state (same encoding as the storefront). */
@@ -1018,13 +1020,19 @@ test.describe("on", () => {
     page,
   }) => {
     for (const [prefix, indoorLabel, outdoorLabel, match, value] of [
-      ["", "Indoor · 2 cameras", "Outdoor · 2 cameras", "In stock · best match", "Best value"],
+      [
+        "",
+        "Indoor · 2 cameras",
+        "Outdoor · 2 cameras",
+        "In stock · best match",
+        "Best value · 382 sold",
+      ],
       [
         "/bn",
         "ভেতরে · 2টি ক্যামেরা",
         "বাইরে · 2টি ক্যামেরা",
         "স্টকে আছে · সবচেয়ে মানানসই",
-        "সেরা ভ্যালু",
+        "সেরা ভ্যালু · 382টি বিক্রি",
       ],
     ] as const) {
       await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);
@@ -1627,6 +1635,9 @@ test.describe("on", () => {
     await expect(page.getByTestId("cable-length-text")).toHaveText(
       "≈ 25 m per camera for this place",
     );
+    // P-02d: the line and its change link sit inside the cable card, once.
+    await expect(cableRow.getByTestId("cable-length-line")).toBeVisible();
+    await expect(page.getByTestId("cable-length-line")).toHaveCount(1);
 
     // The toggle points at the stepper only while it is shown.
     const toggle = page.getByRole("button", { name: "change length" });
@@ -1766,6 +1777,140 @@ test.describe("on", () => {
         );
       }
     }
+  });
+
+  test("system step (#1337): analog and IP cards, the suggested tag stays put, hybrid from the note, EN and বাংলা", async ({
+    page,
+  }) => {
+    const at = (prefix: string) =>
+      `${prefix}/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 2 })}`;
+    await page.goto(at(""));
+    const step = page.getByTestId("system-step");
+    const card = (sys: string) => step.locator(`[data-system="${sys}"]`);
+    // The mock prices IP by default; the API suggests HD analog.
+    await expect(card("ip").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(card("analog").getByTestId("system-suggested")).toHaveText("Suggested for you");
+    await expect(step.getByTestId("system-suggested")).toHaveCount(1);
+    await expect(card("ip")).toContainText("One cable for video and power (PoE)");
+    const total = page.locator("aside").getByTestId("package-total");
+    const before = await total.innerText();
+    // The whole card is the target (the button covers it): a click on the card chooses it.
+    await card("analog").click({ position: { x: 40, y: 120 } });
+    await expect(card("analog").getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    await expect(total).not.toHaveText(before);
+    await card("ip").getByRole("button").click();
+    await expect(card("analog").getByTestId("system-suggested")).toBeVisible();
+    // Cameras of both kinds: the note's button picks a hybrid recorder.
+    await step.getByRole("button", { name: "Choose both kinds" }).click();
+    await expect(step.getByRole("button", { name: "Choose both kinds" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(card("ip").getByRole("button")).toHaveAttribute("aria-pressed", "false");
+    await page.goto(at("/bn"));
+    await expect(page.getByTestId("system-step")).toContainText("HD অ্যানালগ নাকি IP ক্যামেরা?");
+    await expect(page.getByTestId("system-suggested")).toHaveText("আপনার জন্য সাজেস্টেড");
+  });
+
+  test("recorder step (#1338): spare channels, full on day one, the suggested size and why", async ({
+    page,
+  }) => {
+    const at = (indoor: number, outdoor: number) =>
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor, outdoor } }, picks: {}, step: 4 })}`;
+    await page.goto(at(2, 2));
+    const list = page.getByTestId("options-recorder");
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    await expect(list.locator('[data-option="variant_31"]').getByTestId("spare-line")).toHaveText(
+      "4 spare channels · add cameras later without a new recorder",
+    );
+    await expect(list.getByTestId("option-suggested")).toHaveCount(0);
+    await expect(list.getByTestId("suggested-reason")).toHaveCount(0);
+    // Eight cameras fill the 8-port recorder: it says so, and the API suggests the 16-port.
+    await page.goto(at(4, 4));
+    await expect(list).toHaveAttribute("aria-busy", "false");
+    const eight = list.locator('[data-option="variant_31"]');
+    await expect(eight.getByTestId("spare-line")).toHaveText(
+      "Exactly 8 cameras · no room to add more",
+    );
+    await expect(eight.getByTestId("recorder-full")).toHaveText("Full on day one");
+    await expect(
+      list.locator('[data-option="variant_30"]').getByTestId("option-suggested"),
+    ).toContainText("Recommended");
+    await expect(list.getByTestId("suggested-reason")).toContainText(
+      "Why upgrade? Adding camera 9 later to an 8-channel recorder",
+    );
+  });
+
+  test("storage step (#1339): days 7–60, mode cards and the How we calculate box follow the API", async ({
+    page,
+  }) => {
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } }, picks: {}, step: 5 })}`,
+    );
+    for (const d of ["7 days", "15 days", "30 days", "60 days"])
+      await expect(page.getByRole("button", { name: d, exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "90 days" })).toHaveCount(0);
+    const calc = page.getByTestId("storage-calc");
+    await expect(calc).toContainText("4 cameras × 2 MP H.265 (≈ 2 Mbps) ≈ 40 GB per day on 24/7");
+    await expect(calc).toContainText("30 days 24/7 ≈ 1.2 TB → 1 TB is less than that");
+    await page.getByRole("button", { name: "7 days", exact: true }).click();
+    // The verdict is the engine's label for the disk in the package (review M2): "just enough".
+    await expect(calc).toContainText("7 days 24/7 ≈ 0.3 TB → 1 TB is just enough");
+    await page.getByRole("button", { name: /On motion only/ }).click();
+    await expect(calc).toContainText("7 days on motion ≈ 0.1 TB");
+    // The mock's recommended disk carries the engine's suggestion.
+    await expect(
+      page
+        .getByTestId("options-disk")
+        .locator('[data-option="variant_11"]')
+        .getByTestId("option-suggested"),
+    ).toBeVisible();
+  });
+
+  test("step 6 (#1341): parts as cards, rack and monitor only when asked, in the link and on Review", async ({
+    page,
+  }) => {
+    const state = (extra: object = {}) =>
+      p({
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, system: "analog", ...extra },
+        picks: {},
+        step: 6,
+      });
+    await page.goto(`/package-builder/cctv?p=${state()}`);
+    // The engine's parts are cards with the "Auto-added" tag (P-02d).
+    const cable = page.getByTestId("step-lines").locator('[data-role="cable"]');
+    await expect(cable).toContainText("Auto-added");
+    const addons = page.getByTestId("addons");
+    await expect(addons.locator("[data-addon]")).toHaveCount(2);
+    const rack = addons.locator('[data-addon="rack"]').getByRole("checkbox");
+    await expect(rack).not.toBeChecked();
+    const side = page.locator("aside").getByTestId("package-summary");
+    const total = side.getByTestId("package-total");
+    const before = await total.innerText();
+    await rack.check();
+    await expect(total).not.toHaveText(before);
+    const asked = () => {
+      const v = new URL(page.url()).searchParams.get("p") ?? "";
+      const json = JSON.parse(Buffer.from(v, "base64url").toString() || "{}");
+      return (json.answers?.addons ?? []) as string[];
+    };
+    await expect.poll(asked).toEqual(["rack"]);
+    // In the link: a reload keeps it ticked.
+    await page.reload();
+    await expect(
+      page.getByTestId("addons").locator('[data-addon="rack"]').getByRole("checkbox"),
+    ).toBeChecked();
+    // Review lists it under Cabling & power.
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, system: "analog", addons: ["rack"] }, picks: {}, step: 7 })}`,
+    );
+    await expect(page.getByTestId("review").locator('[data-group="cabling"]')).toContainText(
+      "Hikvision IPC2122",
+    );
+    // Unticked: gone again.
+    await page.goto(`/package-builder/cctv?p=${state({ addons: ["rack"] })}`);
+    await page.getByTestId("addons").locator('[data-addon="rack"]').getByRole("checkbox").uncheck();
+    await expect(total).toHaveText(before);
   });
 
   test("no axe violations, EN and বাংলা", async ({ page }) => {

@@ -89,10 +89,15 @@ test("brand page: only that brand's products, own title, canonical, JSON-LD, cat
     await expect(chips.getByRole("link")).toHaveAccessibleName("Dahua CCTV Camera See all");
   }
 
-  // No partner badge, survey claim, or a "best-selling" ranking the catalogue cannot support.
-  await expect(main).not.toContainText("Official Partner");
+  // No claim without data (#165): Dahua has no tick, no series, one product sold (too few for a
+  // ranking) and no pick of its own. No survey or warranty stat either.
+  await expect(main).not.toContainText(/official\b.*\bpartner/i);
+  await expect(main).not.toContainText(/genuine/i);
   await expect(main).not.toContainText("Free site survey");
-  await expect(main).not.toContainText("Best-selling");
+  await expect(main).not.toContainText(/best-selling|recommended dahua products/i);
+  await expect(main.getByTestId("brand-badges")).toHaveCount(0);
+  await expect(main.getByTestId("brand-best-sellers")).toHaveCount(0);
+  await expect(main.getByRole("navigation", { name: "Dahua series" })).toHaveCount(0);
   await noOverflow(page);
   expect(await axeViolations(page)).toEqual([]);
 });
@@ -112,6 +117,89 @@ test("brand page: sort is canonical to the plain URL, in-stock filter is noindex
   for (const path of ["/brand/no-such-brand", "/brand/dahua?page=2", "/brand/dahua?page=x"]) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
+});
+
+test("brand hub (#165): ticked badges, series chips and best-sellers from delivered orders", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/brand/hikvision");
+  const main = page.locator("main");
+  // Both ticks set in admin: both badges, inside the hero above the H1.
+  const badges = main.getByTestId("brand-badges");
+  await expect(badges.getByRole("listitem")).toHaveText([
+    "✓ Genuine Hikvision products in Bangladesh",
+    "✓ Official Hikvision partner",
+  ]);
+  await expect(main.locator("header").getByTestId("brand-badges")).toBeVisible();
+
+  const series = main.getByRole("navigation", { name: "Hikvision series" });
+  await expect(series.getByRole("link")).toHaveText(["AcuSense", "Recorders"]);
+  await expect(series.getByRole("link", { name: "AcuSense" })).toHaveAttribute(
+    "href",
+    "/search?q=acusense",
+  );
+  await expect(series.getByRole("link", { name: "Recorders" })).toHaveAttribute(
+    "href",
+    "/recorder/nvr?brand=hikvision",
+  );
+
+  // Ranked by delivered units; the out-of-stock best-seller is left out; five cards (four on phones).
+  const best = main.getByTestId("brand-best-sellers");
+  await expect(
+    best.getByRole("heading", { level: 2, name: "Best-selling Hikvision products" }),
+  ).toBeVisible();
+  await expect(best).toContainText("Ranked by delivered orders in the last 30 days");
+  const cards = best.getByTestId("product-grid").locator(":scope > li");
+  // `h3` (not the heading role): the fifth card is hidden on phones but still in the page.
+  await expect(cards.locator("h3")).toHaveText([
+    "Hikvision IPC2102-4MP IP Camera",
+    "Hikvision IPC2117-4MP IP Camera",
+    "Hikvision IPC2122-3MP IP Camera",
+    "Hikvision IPC2107-3MP IP Camera",
+    "Hikvision IPC2127-2MP IP Camera",
+  ]);
+  await expect(cards.nth(4)).toBeVisible({ visible: !isMobile });
+  await expect(best).not.toContainText("IPC2112");
+  // JSON-LD unchanged: one breadcrumb and the listing's ItemList.
+  expect(await jsonLdTypes(page)).toEqual(["BreadcrumbList", "ItemList"]);
+  await noOverflow(page);
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test("brand hub (#165) /bn: Bangla badges and series label, Latin digits", async ({ page }) => {
+  await page.goto("/bn/brand/hikvision");
+  const main = page.locator("main");
+  await expect(main.getByTestId("brand-badges").getByRole("listitem")).toHaveText([
+    "✓ বাংলাদেশে আসল Hikvision পণ্য",
+    "✓ Hikvision-এর অফিসিয়াল পার্টনার",
+  ]);
+  const series = main.getByRole("navigation", { name: "Hikvision সিরিজ" });
+  // The Bangla label where staff wrote one, else the English one; links keep /bn.
+  await expect(series.getByRole("link")).toHaveText(["অ্যাকুসেন্স", "Recorders"]);
+  await expect(series.getByRole("link").first()).toHaveAttribute("href", "/bn/search?q=acusense");
+  const best = main.getByTestId("brand-best-sellers");
+  await expect(best).toContainText("গত 30 দিনে ডেলিভারি হওয়া অর্ডার অনুযায়ী সাজানো");
+  await noOverflow(page);
+  expect(await axeViolations(page)).toEqual([]);
+});
+
+test("brand hub (#165): no sales, the shop's own pick as Recommended; no badges without a tick", async ({
+  page,
+}) => {
+  await page.goto("/brand/uniview");
+  const main = page.locator("main");
+  await expect(main.getByTestId("brand-badges")).toHaveCount(0);
+  await expect(main).not.toContainText(/official\b.*\bpartner|genuine|best-selling/i);
+  const best = main.getByTestId("brand-best-sellers");
+  await expect(
+    best.getByRole("heading", { level: 2, name: "Recommended Uniview products" }),
+  ).toBeVisible();
+  await expect(best).toContainText("Picked by our team");
+  // The pick's out-of-stock product is left out.
+  await expect(
+    best.getByTestId("product-grid").locator(":scope > li").getByRole("heading"),
+  ).toHaveText(["Uniview IPC2106-2MP IP Camera", "Uniview IPC2111-4MP IP Camera"]);
 });
 
 test("filter landing page: indexable, self-canonical, own H1 and intro, brand applied", async ({

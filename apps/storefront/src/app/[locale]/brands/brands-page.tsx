@@ -6,7 +6,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { cache } from "react";
 import { BrandLetterNav } from "../../../components/brands/BrandLetterNav.tsx";
 import { BrandSearchInput } from "../../../components/brands/BrandSearchInput.tsx";
-import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
   BRAND_LETTERS,
@@ -18,11 +18,12 @@ import {
 } from "../../../lib/catalog/brand-hub.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../../lib/data/products.ts";
+import { catalogProducts } from "../../../lib/data/catalog-memory.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
 // no partner flag, so that line would be a claim we cannot support. The count on each card is
@@ -35,7 +36,7 @@ type Props = PageProps<"/[locale]/brands">;
 
 const loadIndex = cache(async (locale: Locale, rawQuery: string | string[] | undefined) => {
   const query = brandSearchQuery(rawQuery);
-  const [brands, products] = await Promise.all([listBrands(), listProductsForSitemap()]);
+  const [brands, products] = await Promise.all([listBrands(), catalogProducts()]);
   const counts = brandProductCounts(products.map((p) => ({ brandHandle: p.brand?.handle })));
   const items: BrandIndexItem[] = brands.flatMap((b) => {
     const count = counts.get(b.handle) ?? 0;
@@ -58,7 +59,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return {
     title,
     description,
-    alternates: pageAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
+    alternates: await siteAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
     ...socialMetadata({
       locale,
       title,

@@ -90,6 +90,22 @@ const ACCESSORIES: { key: AccessoryKey; label: Pair; help: Pair }[] = [
       bn: "গ্রাহক কনডুইট চাইলে ব্যবহার হয়; এই পণ্যের দাম প্রতি মিটারে ধরা হয়।",
     },
   },
+  {
+    key: "rack",
+    label: { en: "Server rack (optional add-on)", bn: "সার্ভার র‍্যাক (ঐচ্ছিক)" },
+    help: {
+      en: "Offered on step 6 only when chosen here; added only when the customer ticks it.",
+      bn: "এখানে বাছলেই ধাপ 6-এ দেখানো হয়; গ্রাহক টিক দিলে তবেই যোগ হয়।",
+    },
+  },
+  {
+    key: "monitor",
+    label: { en: "Monitor (optional add-on)", bn: "মনিটর (ঐচ্ছিক)" },
+    help: {
+      en: "Offered on step 6 only when chosen here; added only when the customer ticks it.",
+      bn: "এখানে বাছলেই ধাপ 6-এ দেখানো হয়; গ্রাহক টিক দিলে তবেই যোগ হয়।",
+    },
+  },
 ];
 
 const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));

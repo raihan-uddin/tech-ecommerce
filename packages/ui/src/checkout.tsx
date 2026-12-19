@@ -129,6 +129,11 @@ export interface PaymentMethodOption {
   description?: ReactNode;
   /** Shown in the tile beside the name, e.g. <IconCard size={16} />. */
   icon?: ReactNode;
+  /**
+   * The method's own logo uploaded in admin (T-07 198:7760 "Gateway logo (uploaded in admin)"),
+   * drawn in the tile instead of `icon`: on the card colour, never a copied brand colour.
+   */
+  logo?: string;
 }
 
 export interface PaymentMethodGroupProps {
@@ -195,7 +200,21 @@ export function PaymentMethodGroup({
               onChange={() => onChange(o.value)}
               className="size-4 shrink-0 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface-card checked:border-5 checked:border-brand-primary focus-visible:outline-none max-lg:absolute max-lg:inset-0 max-lg:size-full max-lg:opacity-0"
             />
-            {o.icon ? (
+            {o.logo ? (
+              <span
+                aria-hidden
+                className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line-default bg-surface-card md:max-lg:hidden lg:size-7.5"
+              >
+                {/* Decorative (the name follows); an upload of any shape fits the tile. */}
+                <img
+                  src={o.logo}
+                  alt=""
+                  width={30}
+                  height={30}
+                  className="size-full object-contain"
+                />
+              </span>
+            ) : o.icon ? (
               <span
                 aria-hidden
                 className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-primary text-brand-on-primary md:max-lg:hidden lg:size-7.5"

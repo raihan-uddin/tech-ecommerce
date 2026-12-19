@@ -1,4 +1,4 @@
-import { Button, Drawer, Heading, Text, toast } from "@medusajs/ui";
+import { Button, Drawer, Heading, Label, Switch, Text, toast } from "@medusajs/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -6,7 +6,9 @@ import {
   brandPatch,
   CONTENT_LIMITS,
   contentErrors,
+  emptySeries,
   type BrandForm,
+  type SeriesChip,
 } from "../lib/content";
 import { useLang, type Text as Copy } from "../lib/i18n";
 import { apiPost, errorText } from "../lib/sdk";
@@ -17,7 +19,8 @@ const L = CONTENT_LIMITS;
 
 /**
  * The brand page's own text (issue 164): intro, the heading and text under the products, the
- * questions and answers, and the search overrides. Saved through `POST /admin/brands/:id/content`,
+ * questions and answers, the search overrides, and the hub's badges, series chips and best-seller
+ * pick (issue 165). Saved through `POST /admin/brands/:id/content`,
  * which checks every value with the storefront's own read rules and records who changed what.
  * Needs `catalogue.edit`, or `catalogue.edit_content` with `content.publish` (Content & SEO).
  */
@@ -144,6 +147,80 @@ export function BrandContentDrawer({
 
           <div className="flex flex-col gap-y-3">
             {section(
+              { en: "Badges", bn: "ব্যাজ" },
+              {
+                en: "Shown at the top of the brand page only when ticked. Tick only what is true for your shop.",
+                bn: "টিক দিলে তবেই ব্র্যান্ড পেজের উপরে দেখায়। আপনার দোকানের জন্য যা সত্যি শুধু তা-ই টিক দিন।",
+              },
+            )}
+            <div className="flex items-center justify-between gap-x-4">
+              <Label htmlFor="brand_official_partner">
+                {t({
+                  en: `Official partner: “Official ${brand.name} partner”`,
+                  bn: `অফিসিয়াল পার্টনার: “${brand.name}-এর অফিসিয়াল পার্টনার”`,
+                })}
+              </Label>
+              <Switch
+                id="brand_official_partner"
+                checked={form.official_partner}
+                disabled={!canEdit}
+                onCheckedChange={(official_partner) => set({ official_partner })}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-x-4">
+              <Label htmlFor="brand_genuine">
+                {t({
+                  en: `Genuine products: “Genuine ${brand.name} products in Bangladesh”`,
+                  bn: `আসল পণ্য: “বাংলাদেশে আসল ${brand.name} পণ্য”`,
+                })}
+              </Label>
+              <Switch
+                id="brand_genuine"
+                checked={form.genuine}
+                disabled={!canEdit}
+                onCheckedChange={(genuine) => set({ genuine })}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-y-3">
+            {section(
+              { en: "Series", bn: "সিরিজ" },
+              {
+                en: `Up to ${L.series} chips under the categories, such as WizSense. Each opens a page of this shop: a filtered category (/cctv-camera?attr_series=wizsense) or a search (/search?q=wizsense). Without a Bangla label the English one is shown.`,
+                bn: `ক্যাটাগরির নিচে সর্বোচ্চ ${L.series}টি চিপ, যেমন WizSense। প্রতিটি এই দোকানের একটি পেজ খোলে: ফিল্টার করা ক্যাটাগরি (/cctv-camera?attr_series=wizsense) বা সার্চ (/search?q=wizsense)। বাংলা নাম না দিলে ইংরেজিটি দেখায়।`,
+              },
+            )}
+            <SeriesFields
+              series={form.series}
+              onChange={(series) => set({ series })}
+              errors={errors}
+              disabled={!canEdit}
+            />
+          </div>
+
+          <div className="flex flex-col gap-y-3">
+            {section(
+              { en: "Best-sellers", bn: "বেস্ট সেলার" },
+              {
+                en: "The page ranks the brand's products by what was delivered in the last 30 days. When too few have sales, it shows these products instead, as “Recommended”. Product handles (the part of the link after the /), one per line, in order. Empty: the section is hidden.",
+                bn: "গত ৩০ দিনে যা ডেলিভারি হয়েছে, সেই অনুযায়ী পেজ ব্র্যান্ডের পণ্য সাজায়। বিক্রি খুব কম হলে এর বদলে এই পণ্যগুলো “প্রস্তাবিত” হিসেবে দেখায়। পণ্যের হ্যান্ডেল (লিংকে / এর পরের অংশ), প্রতি লাইনে একটি, ক্রম অনুযায়ী। ফাঁকা রাখলে অংশটি দেখাবে না।",
+              },
+            )}
+            <TextField
+              id="brand_best_sellers"
+              label={{ en: "Our pick (product handles)", bn: "আমাদের বাছাই (পণ্যের হ্যান্ডেল)" }}
+              value={form.best_sellers}
+              rows={4}
+              placeholder="dahua-dh-ipc-hfw1230s"
+              disabled={!canEdit}
+              error={errors.best_sellers ?? errors["best_sellers.0"]}
+              onChange={(best_sellers) => set({ best_sellers })}
+            />
+          </div>
+
+          <div className="flex flex-col gap-y-3">
+            {section(
               { en: "Search engines (SEO)", bn: "সার্চ ইঞ্জিন (SEO)" },
               {
                 en: "Leave empty to use the brand name, its product count and its categories.",
@@ -183,5 +260,88 @@ export function BrandContentDrawer({
         </Drawer.Footer>
       </Drawer.Content>
     </Drawer>
+  );
+}
+
+/** Series chip rows: English and Bangla label and the link, with add and remove. */
+function SeriesFields({
+  series,
+  onChange,
+  errors,
+  disabled,
+}: {
+  series: SeriesChip[];
+  onChange: (series: SeriesChip[]) => void;
+  errors: Record<string, Copy>;
+  disabled: boolean;
+}) {
+  const { t } = useLang();
+  const setRow = (i: number, next: SeriesChip) =>
+    onChange(series.map((s, n) => (n === i ? next : s)));
+  // Errors are keyed by the row's place among the rows that are sent (blank rows are left out).
+  const blank = (s: SeriesChip) => ![s.label.en, s.label.bn, s.href].some((v) => v.trim());
+  const sentIndex = (i: number) => series.slice(0, i).filter((s) => !blank(s)).length;
+  return (
+    <>
+      {series.map((row, i) => (
+        <fieldset key={i} className="flex flex-col gap-y-3 rounded-md border p-3">
+          <legend className="px-1">
+            <Text as="span" size="small" weight="plus">
+              {t({ en: `Series ${i + 1}`, bn: `সিরিজ ${i + 1}` })}
+            </Text>
+          </legend>
+          <TextField
+            id={`brand_series_${i}_en`}
+            label={{ en: "Label (English)", bn: "নাম (ইংরেজি)" }}
+            value={row.label.en}
+            max={L.series_label}
+            disabled={disabled}
+            error={errors[`series.${sentIndex(i)}.label.en`]}
+            onChange={(en) => setRow(i, { ...row, label: { ...row.label, en } })}
+          />
+          <TextField
+            id={`brand_series_${i}_bn`}
+            label={{ en: "Label (Bangla)", bn: "নাম (বাংলা)" }}
+            value={row.label.bn}
+            max={L.series_label}
+            lang="bn"
+            disabled={disabled}
+            error={errors[`series.${sentIndex(i)}.label.bn`]}
+            onChange={(bn) => setRow(i, { ...row, label: { ...row.label, bn } })}
+          />
+          <TextField
+            id={`brand_series_${i}_href`}
+            label={{ en: "Link", bn: "লিংক" }}
+            value={row.href}
+            placeholder="/search?q=wizsense"
+            disabled={disabled}
+            error={errors[`series.${sentIndex(i)}.href`]}
+            onChange={(href) => setRow(i, { ...row, href })}
+          />
+          {!disabled && (
+            <div className="flex justify-end">
+              <Button
+                size="small"
+                variant="transparent"
+                onClick={() => onChange(series.filter((_, n) => n !== i))}
+              >
+                {t({ en: `Remove series ${i + 1}`, bn: `সিরিজ ${i + 1} মুছুন` })}
+              </Button>
+            </div>
+          )}
+        </fieldset>
+      ))}
+      {!disabled && series.length < L.series && (
+        <div>
+          <Button
+            size="small"
+            variant="secondary"
+            onClick={() => onChange([...series, emptySeries()])}
+          >
+            {t({ en: "Add a series", bn: "সিরিজ যোগ করুন" })}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }

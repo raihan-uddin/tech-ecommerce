@@ -10,11 +10,15 @@ import { CategorySupplement } from "../../../../components/category/CategorySupp
 import { ListingControls } from "../../../../components/category/ListingControls.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { NoPhoto } from "../../../../components/product/NoPhoto.tsx";
-import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import {
+  bestSellersSection,
+  brandBadges,
   brandCategoryTiles,
   brandLogoSrc,
+  brandPick,
+  brandSeries,
   brandTopCategories,
   type BrandHubProduct,
 } from "../../../../lib/catalog/brand-hub.ts";
@@ -27,10 +31,13 @@ import {
   parseListing,
   type ListingState,
 } from "../../../../lib/catalog/listing.ts";
+import { toCardProduct } from "../../../../lib/catalog/products.ts";
+import { getBrandBestSellers } from "../../../../lib/data/brand-best-sellers.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../../../lib/data/products.ts";
+import { catalogProducts } from "../../../../lib/data/catalog-memory.ts";
 import { getFilterPages } from "../../../../lib/data/filter-pages.ts";
+import { getCardProductsByHandles } from "../../../../lib/data/products.ts";
 import { getCachedRedirectRules } from "../../../../lib/data/redirects.ts";
 import { isCleanQuery } from "../../../../lib/query-route.ts";
 import { brandPath, brandsPath } from "../../../../lib/routes.ts";
@@ -40,13 +47,16 @@ import { seoOverrides, socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
-// Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662). Dark hero, category photo tiles for
-// the brand's curated landing pages, the product grid, then the brand's own "why buy" block and
-// FAQ when staff wrote them (issue 164, brand `content`). Series chips, a "best-selling / last 30
-// days" line and warranty and survey stats are not shown: the catalogue has no data for them
-// (lib/catalog/brand-hub.ts). The grid keeps sort, in-stock and paging so a brand with more
-// products than the five cards in the frame can still be browsed.
+// Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662, T47 171:4732). Dark hero with the
+// "Genuine" and "Official partner" badges when staff ticked them, category photo tiles for the
+// brand's curated landing pages, the series chips staff entered, the best-sellers (units delivered
+// in the last 30 days, or the staff pick; issue 165), the product grid, then the brand's own
+// "why buy" block and FAQ when staff wrote them (issue 164, brand `content`). Warranty and survey
+// stats are not shown: there is no data for them (lib/catalog/brand-hub.ts). The grid keeps sort,
+// in-stock and paging so a brand with more products than the five cards in the frame can still
+// be browsed.
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -85,7 +95,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     getTranslations({ locale, namespace: "brand" }),
     getTranslations({ locale, namespace: "category" }),
     listCategories(),
-    listProductsForSitemap(),
+    catalogProducts(),
   ]);
   const seo = listingSeo(state);
   // The brand's own search title and description (issue 164), per language, win.
@@ -132,7 +142,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(
+    alternates: await siteAlternates(
       path,
       locale,
       origin,
@@ -172,7 +182,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
       getTranslations({ locale, namespace: "product" }),
       getMessages({ locale }),
       listCategories(),
-      listProductsForSitemap(),
+      catalogProducts(),
       getCachedRedirectRules(),
       getFilterPages(),
     ]);
@@ -194,6 +204,21 @@ export default async function BrandPage({ params, searchParams }: Props) {
   // The brand's own block and questions under the products (issue 164), as on a category page.
   const bottom = categoryBottom(brand.content, locale);
   const faqs = categoryFaqs(brand.content, locale);
+  // Issue 165: badges, series chips and best-sellers only from what staff set or real sales.
+  const badges = brandBadges(brand.content);
+  const series = brandSeries(brand.content, locale);
+  const ranked = await getBrandBestSellers(brand.handle);
+  const pick = brandPick(
+    brand.content,
+    new Set(catalogue.filter((p) => p.brand?.handle === brand.handle).map((p) => p.handle)),
+  );
+  const cards = new Map(
+    (await getCardProductsByHandles([...new Set([...ranked, ...pick])]))
+      .map(toCardProduct)
+      .map((c) => [c.path, c] as const),
+  );
+  const cardsOf = (handles: string[]) => handles.flatMap((h) => cards.get(`/${h}`) ?? []);
+  const best = bestSellersSection(cardsOf(ranked), cardsOf(pick));
   const sortLabels: Record<ListingState["sort"], string> = {
     recommended: tCategory("sortRecommended"),
     price_asc: tCategory("sortPriceAsc"),
@@ -233,6 +258,22 @@ export default async function BrandPage({ params, searchParams }: Props) {
 
       <header className="flex flex-col gap-6 rounded-hero bg-surface-hero p-5 text-fg-inverse md:flex-row md:items-center md:justify-between md:p-12">
         <div className="flex min-w-0 flex-col gap-4">
+          {badges.genuine || badges.officialPartner ? (
+            <ul className="flex flex-wrap gap-2" data-testid="brand-badges">
+              {badges.genuine ? (
+                <li className="rounded-full bg-surface-card px-3 py-1.5 text-caption font-semibold text-fg-primary">
+                  <span aria-hidden="true">✓ </span>
+                  {t("badgeGenuine", { brand: brand.name })}
+                </li>
+              ) : null}
+              {badges.officialPartner ? (
+                <li className="rounded-full bg-surface-card px-3 py-1.5 text-caption font-semibold text-fg-primary">
+                  <span aria-hidden="true">✓ </span>
+                  {t("badgePartner", { brand: brand.name })}
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
           <h1 className="text-hero-sm md:text-hero">{title}</h1>
           {intro ? <p className="max-w-xl text-body-lg text-fg-inverse-muted">{intro}</p> : null}
           <dl className="flex flex-wrap gap-x-8 gap-y-3">
@@ -309,6 +350,58 @@ export default async function BrandPage({ params, searchParams }: Props) {
             ))}
           </ul>
         </nav>
+      ) : null}
+
+      {series.length ? (
+        <nav aria-labelledby="brand-series" className="flex flex-col gap-4">
+          <h2 id="brand-series" className="text-h2 text-fg-primary">
+            {t("seriesHeading", { brand: brand.name })}
+          </h2>
+          <ul className="flex flex-wrap gap-2.5">
+            {series.map((chip) => (
+              <li key={chip.path + chip.label}>
+                <a
+                  href={href(chip.path, locale)}
+                  className={cx(
+                    "tap-target inline-flex items-center rounded-full border border-line-default bg-surface-card px-3 py-1.5 text-caption font-semibold text-fg-primary hover:border-line-strong",
+                    focusRing,
+                  )}
+                >
+                  {chip.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+
+      {best ? (
+        <section
+          aria-labelledby="brand-best"
+          className="flex flex-col gap-4"
+          data-testid="brand-best-sellers"
+        >
+          <div className="flex flex-col gap-1">
+            <h2 id="brand-best" className="text-h2 text-fg-primary">
+              {t(best.kind === "sales" ? "bestSellersHeading" : "pickHeading", {
+                brand: brand.name,
+              })}
+            </h2>
+            <p className="text-body text-fg-secondary">
+              {t(best.kind === "sales" ? "bestSellersNote" : "pickNote")}
+            </p>
+          </div>
+          <ProductGrid
+            products={best.items}
+            locale={locale}
+            t={tProduct}
+            columns={5}
+            quickView={{ cart: messages.cart }}
+            gaList={{ id: "brand_best_sellers", name: `${brand.name} best-sellers` }}
+            // M27 shows four cards in two rows; T-08 and T47 show all five.
+            className="max-md:[&>li:nth-child(5)]:hidden"
+          />
+        </section>
       ) : null}
 
       <section aria-labelledby="brand-products" className="flex flex-col gap-4">

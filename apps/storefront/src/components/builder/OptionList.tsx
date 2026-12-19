@@ -9,8 +9,17 @@ import type {
   OptionStep,
 } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
+import { IconInfo } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { stepOptions } from "../../lib/actions/builder.ts";
 import {
   CAMERAS_SHOWN,
@@ -23,6 +32,7 @@ import {
   type CameraFilters,
 } from "../../lib/builder/state.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { CartThumb } from "../cart/CartThumb.tsx";
 import { useText } from "./PackageSummary.tsx";
 
 const focusRing =
@@ -35,6 +45,15 @@ const filterChip = (on: boolean) =>
       ? "border-brand-primary bg-brand-primary text-brand-on-primary"
       : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
     focusRing,
+  );
+
+/** A small tag on a choice card (P-02c, P-03). */
+const pill = (tone: "success" | "warning" | "danger") =>
+  cx(
+    "w-fit rounded-xs px-2 py-0.5 text-caption font-semibold",
+    tone === "success" && "bg-status-success-soft text-status-success-text",
+    tone === "warning" && "bg-status-warning-soft text-status-warning-text",
+    tone === "danger" && "bg-status-danger-soft text-status-danger-text",
   );
 
 const focusWithin =
@@ -75,6 +94,16 @@ function cardOf(o: Option, mount?: Mount) {
 }
 
 /**
+ * Whether the shop offers "Notify me" (Business & legal → Stock, #323), set by the builder page;
+ * off hides the Notify me link of out-of-stock choices (#1430).
+ */
+const NotifyMeContext = createContext(true);
+
+export function NotifyMeProvider({ on, children }: { on: boolean; children: ReactNode }) {
+  return <NotifyMeContext.Provider value={on}>{children}</NotifyMeContext.Provider>;
+}
+
+/**
  * The choices of one step (P-02 steps 4-6): every product the API lists, as radio cards with
  * price, the change to the total and stock. Out-of-stock or incompatible ones stay listed but
  * disabled, with the API's reason. `none` adds a "None" choice (no PoE switch). Choosing one
@@ -91,6 +120,8 @@ export function OptionList({
   none,
   disks,
   groups,
+  recorded,
+  targetDays,
 }: {
   step: OptionStep;
   state: Pick<BuilderState, "answers" | "picks">;
@@ -106,8 +137,13 @@ export function OptionList({
   disks?: readonly DiskOption[];
   /** Cameras step: one list per mount (#1344) instead of one for every camera. */
   groups?: readonly CameraGroup[];
+  /** Recorder step: the cameras the recorder takes, for the spare-channel line (#1338). */
+  recorded?: number;
+  /** Storage step: the days asked, for "Too small for 30 days" (P-03). */
+  targetDays?: number;
 }) {
   const t = useTranslations("builder");
+  const notifyMe = useContext(NotifyMeContext);
   const text = useText();
   const locale = useLocale();
   const name = useId();
@@ -169,6 +205,8 @@ export function OptionList({
     const radio = `${name}-${id}`;
     const view = filterable ? cameraView(options, filters, picked, !!all[id]) : null;
     const shown = view ? view.shown : options;
+    // "Why upgrade?" (#1338): the engine's reason for its suggestion, under the list.
+    const why = options.find((o) => o.suggested_reason)?.suggested_reason;
     return (
       <>
         {view && !view.matching ? (
@@ -216,11 +254,17 @@ export function OptionList({
             const disk = disks?.find((d) => d.variant_id === o.variant_id);
             const reasonId = `${radio}-${o.variant_id}-why`;
             const attrs = SHOWN_ATTRS.filter((k) => o.attributes[k] !== undefined);
+            // Recorders: channels left over for later cameras (#1338).
+            const channels = Number(o.attributes.channels);
+            const spare =
+              step === "recorder" && recorded && Number.isInteger(channels) && channels >= recorded
+                ? channels - recorded
+                : null;
             return (
               <li key={o.variant_id} data-option={o.variant_id} data-disabled={card.disabled}>
                 <label
                   className={cx(
-                    "flex min-h-11 items-start gap-3 rounded-card border p-4 text-body",
+                    "flex min-h-11 items-start gap-3 rounded-card border p-4 text-body max-md:flex-wrap",
                     card.disabled
                       ? "cursor-not-allowed border-line-default bg-surface-page"
                       : chosen
@@ -239,6 +283,13 @@ export function OptionList({
                     onChange={() => choose(o.variant_id)}
                     className="mt-1 size-4 shrink-0 accent-brand-primary"
                   />
+                  {/* Product photo (#1338), decorative: the title names it. */}
+                  <CartThumb
+                    src={o.thumbnail ?? undefined}
+                    size={56}
+                    card
+                    className={cx("border border-line-default", card.disabled && "opacity-60")}
+                  />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span
                       lang="en"
@@ -256,25 +307,46 @@ export function OptionList({
                           .join(" · ")}
                       </span>
                     ) : null}
+                    {spare !== null && !card.disabled ? (
+                      <span className="text-caption text-fg-secondary" data-testid="spare-line">
+                        {spare === 0
+                          ? t("recorderSpareNone", { count: recorded!, n: formatNumber(recorded!) })
+                          : t("recorderSpare", { count: spare, n: formatNumber(spare) })}
+                      </span>
+                    ) : null}
                     {card.badge ? (
                       <span
                         data-testid="option-badge"
                         data-badge={card.badge}
-                        className="w-fit rounded-xs bg-status-success-soft px-2 py-0.5 text-caption font-semibold text-status-success-text"
+                        className={pill("success")}
                       >
-                        {t(`badge_${card.badge}`)}
+                        {card.badge === "best_value" && o.units_sold
+                          ? t("badge_best_value_sold", { n: formatNumber(o.units_sold) })
+                          : t(`badge_${card.badge}`)}
+                      </span>
+                    ) : null}
+                    {o.suggested && !card.disabled ? (
+                      <span data-testid="option-suggested" className={pill("success")}>
+                        {t("optionSuggested")}
+                        {card.diff ? ` · ${priceDifference(card.diff, "")}` : ""}
+                      </span>
+                    ) : spare === 0 && !card.disabled ? (
+                      <span data-testid="recorder-full" className={pill("warning")}>
+                        {t("recorderFull")}
                       </span>
                     ) : null}
                     {disk ? (
-                      <span className="text-caption text-fg-secondary">
-                        {t("diskDays", { days: formatNumber(disk.days) })}
-                        {disk.label === "recommended" ? (
-                          <span className="font-semibold text-status-success-text">
-                            {" "}
-                            · {t("diskRecommended")}
+                      <span className="flex flex-wrap items-center gap-2 text-caption text-fg-secondary">
+                        <span>{t("diskDays", { days: formatNumber(disk.days) })}</span>
+                        {/* The engine's own pick says "Recommended" above; the labels say the rest. */}
+                        {disk.label === "too_small" ? (
+                          <span className={pill("danger")}>
+                            {t("diskTooSmall", { days: formatNumber(targetDays ?? 30) })}
                           </span>
-                        ) : disk.label === "too_small" ? (
-                          <span className="text-status-warning-text"> · {t("diskTooSmall")}</span>
+                        ) : disk.label === "just_enough" ? (
+                          <span className={pill("success")}>{t("diskJustEnough")}</span>
+                        ) : !o.suggested ? (
+                          <span className={pill("success")}>{t("diskRecommended")}</span>
                         ) : null}
                       </span>
                     ) : null}
@@ -287,7 +359,7 @@ export function OptionList({
                     ) : null}
                     {/* Out of stock: it cannot be chosen, but the shopper can ask to be told
                         when it is back (the product page's Notify me form). */}
-                    {card.disabled && o.stock === "out" ? (
+                    {card.disabled && o.stock === "out" && notifyMe ? (
                       <a
                         href={`${href(o.path, locale)}#notify`}
                         data-testid="notify-me"
@@ -307,7 +379,9 @@ export function OptionList({
                   </span>
                   {/* Price on request (the API sends null with the reason): no price, no difference. */}
                   {o.price === null ? null : (
-                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+                    // Phones (PM-01): the price drops under the text, lined up with it, so the
+                    // name keeps the card's width; from md up it sits on the right.
+                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums max-md:basis-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:pl-24">
                       <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
                       <span
                         className={cx(
@@ -324,6 +398,15 @@ export function OptionList({
             );
           })}
         </ul>
+        {why ? (
+          <p
+            data-testid="suggested-reason"
+            className="flex items-start gap-2 rounded-card border border-line-default bg-surface-page p-3 text-body text-fg-secondary"
+          >
+            <IconInfo size={16} className="mt-1 shrink-0" aria-hidden />
+            <span>{text(why)}</span>
+          </p>
+        ) : null}
         {view && (all[id] ? view.matching > CAMERAS_SHOWN : view.shown.length < view.matching) ? (
           <button
             type="button"

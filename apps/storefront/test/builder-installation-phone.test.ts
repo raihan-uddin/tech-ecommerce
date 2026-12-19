@@ -45,6 +45,8 @@ const result = (installation: BuildResult["installation"]): BuildResult =>
   ({
     builder: "cctv",
     status: "ok",
+    suggested_system: "analog",
+    addon_offers: [],
     answers: {} as BuildResult["answers"],
     lines: [line(1, 4000), line(2, 6000)],
     checks: [],

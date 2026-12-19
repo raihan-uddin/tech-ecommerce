@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AddPackage } from "../../../components/builder/AddPackage.tsx";
-import { localePath, localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localePath, localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
 import { InstallationCall } from "../../../components/builder/InstallationCall.tsx";
@@ -14,6 +14,7 @@ import { encodeState } from "../../../lib/builder/state.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Package builder hub /package-builder (issue 575; P-01 224:6774): what the builder does, the CCTV
 // builder (the only one so far: Figma's other three cards wait for their builders), ready-made
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: pageAlternates(builderPaths.hub, locale, origin, routing.locales),
+    alternates: await siteAlternates(builderPaths.hub, locale, origin, routing.locales),
     ...socialMetadata({
       title,
       description,

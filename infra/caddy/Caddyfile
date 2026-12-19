@@ -182,6 +182,9 @@ http://api.{$DOMAIN}:8080 {
 	}
 	@medusa path /store/* /auth/customer/* /hooks/* /health
 	handle @medusa {
+		# A theme preview session token opens the Package Builder for a draft (issue 1423). Only the
+		# storefront sends it, over the Docker network: dropped from every request on this host.
+		request_header -x-theme-preview-token
 		import upstream medusa-server:9000
 	}
 	handle {

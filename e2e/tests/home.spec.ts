@@ -236,6 +236,12 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   const html = await (await request.get("/")).text();
   expect(html).toMatch(/role="tab"[^>]*aria-selected="true"/);
   expect(html).toContain('data-testid="product-grid"');
+  // Only the first tab's cards are in the page (issue 1449): the others load when wanted. Without
+  // JavaScript each category tab is a "View all" link away.
+  const section = html.slice(html.indexOf('aria-labelledby="home-featured"'));
+  const featuredHtml = section.slice(0, section.indexOf("</section>"));
+  expect(featuredHtml.match(/<article/g)).toHaveLength(10);
+  expect(featuredHtml).toMatch(/<noscript>[\s\S]*View all in CCTV Camera[\s\S]*<\/noscript>/);
 
   await page.goto("/");
   const region = page.getByRole("region", { name: "Featured Products" });
@@ -270,6 +276,51 @@ test("product tabs: first tab server-rendered, tabs switch by click and arrow ke
   await expect(
     region.getByRole("tabpanel").getByRole("link", { name: "View all in CCTV Camera" }),
   ).toHaveAttribute("href", "/cctv-camera");
+});
+
+// Issue 1449: a category tab's cards are fetched when a shopper points at the tab, so they are
+// ready when it opens; a failed load says so and Retry loads it.
+test("product tabs: a category tab loads on intent; a failed load offers Retry", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!mock || isMobile, "phones show no tabs");
+  await page.goto("/");
+  const region = page.getByRole("region", { name: "Featured Products" });
+  // Loads fail until the shopper has seen the message.
+  let fail = true;
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (fail && req.method() === "POST" && req.headers()["next-action"]) return route.abort();
+    return route.fallback();
+  });
+  const tab = region.getByRole("tab", { name: "IP Camera" });
+  // Pointing at the tab loads it (that tab only, issue 1449 review).
+  await tab.hover();
+  await tab.click();
+  const panel = region.getByRole("tabpanel");
+  await expect(panel.getByRole("alert")).toHaveText("These products could not be loaded.");
+  // A way forward even then: the category's own page.
+  await expect(panel.getByRole("link", { name: "View all in IP Camera" })).toHaveAttribute(
+    "href",
+    "/cctv-camera/ip-camera",
+  );
+  // Each call asks for one tab only.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) asked.push(r.postData() ?? "");
+  });
+  fail = false;
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("article").first()).toBeVisible();
+  await expect(panel.locator("[aria-busy=true]")).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "View all in IP Camera" })).toBeVisible();
+  // Another tab: loaded when opened.
+  await region.getByRole("tab", { name: "NVR", exact: true }).click();
+  await expect(panel.getByRole("article").first()).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+  // The body is the bound locale, then the ids: one id each time.
+  for (const body of asked) expect(JSON.parse(body).at(-1)).toHaveLength(1);
 });
 
 // Figma 198:230: five 232 px columns under the heading, whatever the tab. A tab with few products

@@ -241,6 +241,90 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("brand hub extras (#165): partner and genuine ticks, series, pick; validated, audited, store read", async () => {
+        const id = (await post("/admin/brands", { name: "Dahua" })).data.brand.id;
+        const path = `/admin/brands/${id}/content`;
+        // The pick may hold only this brand's products: the PoE switch is made a Dahua product;
+        // a second product belongs to another brand.
+        await post(`/admin/products/${productId}`, { additional_data: { brand_id: id } });
+        const own = (await get(`/admin/products/${productId}`)).data.product.handle as string;
+        const other = (await post("/admin/brands", { name: "Uniview" })).data.brand.id;
+        const { result } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              {
+                title: "Uniview camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 3000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        await post(`/admin/products/${result[0]!.id}`, { additional_data: { brand_id: other } });
+        const foreign = result[0]!.handle;
+        const series = [
+          { label: { en: "WizSense", bn: "উইজসেন্স" }, href: "/cctv-camera?attr_series=wizsense" },
+        ];
+        const saved = await post(path, {
+          official_partner: true,
+          genuine: true,
+          series,
+          best_sellers: [own],
+        });
+        expect(saved.status).toBe(200);
+        // Untick one: false is kept as false (the badge shows only for true).
+        expect((await post(path, { genuine: false })).status).toBe(200);
+
+        expect((await get(`/admin/brands/${id}`)).data.brand.content).toEqual({
+          official_partner: true,
+          genuine: false,
+          series,
+          best_sellers: [own],
+        });
+
+        // Another brand's product, or an unknown handle: refused, named in both languages; the
+        // saved pick is unchanged.
+        const refused = await post(path, { best_sellers: [own, foreign, "no-such-product"] });
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toContain(`${foreign}, no-such-product`);
+        expect(refused.data.message).toContain("এই ব্র্যান্ডের পণ্য নয়");
+        expect(refused.data.message).not.toContain(`${own},`);
+        expect((await get(`/admin/brands/${id}`)).data.brand.content.best_sellers).toEqual([own]);
+
+        for (const bad of [
+          { official_partner: "yes" },
+          { series: [{ label: { en: "X", bn: "" }, href: "https://elsewhere.example" }] },
+          { series: [{ label: { en: "", bn: "" }, href: "/search?q=x" }] },
+          { best_sellers: ["a", "a"] },
+        ]) {
+          expect((await post(path, bad)).status).toBe(400);
+        }
+
+        const writer = await staffUser(getContainer(), "writer");
+        expect((await post(path, { official_partner: false }, writer.headers)).status).toBe(403);
+
+        const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries(
+          { entity_id: id, action: "brand.content.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(entries).toHaveLength(2);
+        expect(entries[0]).toMatchObject({
+          actor_user_id: owner.user.id,
+          before: { official_partner: null, genuine: null, series: null, best_sellers: null },
+          after: { official_partner: true, genuine: true, series },
+        });
+        expect(entries[1]).toMatchObject({ before: { genuine: true }, after: { genuine: false } });
+      });
+
       it("product brand via additional_data: set, change, clear; delete blocked while linked", async () => {
         const a = (await post("/admin/brands", { name: "Ruijie" })).data.brand;
         const b = (await post("/admin/brands", { name: "Reyee" })).data.brand;

@@ -23,6 +23,15 @@ function palettes(): string[] {
   );
 }
 
+/** A palette's light `brand-primary` from the tokens build (the theme-color meta's value). */
+function brand(palette: string): string {
+  const file = new URL("../../packages/tokens/dist/tokens.json", import.meta.url);
+  const built = JSON.parse(readFileSync(file, "utf8")) as {
+    themes: { id: string; colors: { light: Record<string, string> } }[];
+  };
+  return built.themes.find((t) => t.id === palette)!.colors.light["brand-primary"]!;
+}
+
 test("the draft for the previewing browser only, never cached; Exit ends it", async ({
   page,
   browser,
@@ -50,6 +59,13 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
   await expect(page.locator("html")).toHaveAttribute("data-theme", other!);
   const bar = page.getByRole("status").filter({ hasText: /unpublished theme|অপ্রকাশিত/ });
   await expect(bar).toBeVisible();
+  // The browser bar colour follows the draft (issue 1448); the manifest and icons never do.
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    "content",
+    brand(other!),
+  );
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest.theme_color).toBe(brand(built!));
   const cookies = await page.context().cookies();
   // The cookie holds the session token, never the link's.
   expect(cookies.find((c) => c.name === "tn_theme_preview")).toMatchObject({
@@ -69,6 +85,10 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
   await shopper.goto("/");
   await expect(shopper.locator("html")).toHaveAttribute("data-theme", built!);
   await expect(shopper.getByText(/unpublished theme/)).toHaveCount(0);
+  await expect(shopper.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    "content",
+    brand(built!),
+  );
   await customer.close();
 
   // Exit: back to the live look, cookie gone.
@@ -77,5 +97,72 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
   await expect(page.getByText(/unpublished theme/)).toHaveCount(0);
   expect((await page.context().cookies()).some((c) => c.name === "tn_theme_preview")).toBe(false);
 
+  await request.post(`${MOCK}/__mock/theme-draft`);
+});
+
+test("a draft that switches the Package Builder on: the builder for the previewing browser only (issue 1423)", async ({
+  page,
+  browser,
+  request,
+}) => {
+  // The live shop has the builder off (nothing published in this project).
+  test.skip((await request.get("/package-builder")).status() !== 404, "the builder is live");
+  await request.post(`${MOCK}/__mock/theme-draft`, {
+    data: {
+      palette: palettes()[0],
+      hero: "a",
+      flags: { installation: true, shopper_dark_mode: false, package_builder: true },
+    },
+  });
+  await page.goto(`/api/theme-preview?token=${LINK}`);
+  await page.goto("/package-builder");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // Priced by the Store API, which accepted the preview token.
+  await expect(page.getByTestId("package-home").getByTestId("package-price")).toContainText("৳");
+  await expect(page.locator('header a[href$="/package-builder"]').first()).toBeAttached();
+
+  // A customer at the same moment: still a 404, and the Store API stays closed without the token.
+  const customer = await browser.newContext();
+  expect((await customer.request.get("/package-builder")).status()).toBe(404);
+  await customer.close();
+  expect((await request.post(`${MOCK}/store/builder/cctv/evaluate`, { data: {} })).status()).toBe(
+    404,
+  );
+
+  await page.goto("/api/theme-preview/exit");
+  expect((await page.request.get("/package-builder")).status()).toBe(404);
+  await request.post(`${MOCK}/__mock/theme-draft`);
+});
+
+test("a draft that switches the Bangla site off: no switch or hreflang for the previewing browser only (issue 1435)", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const switches = 'nav[aria-label="Language"]';
+  await request.post(`${MOCK}/__mock/theme-draft`, {
+    data: {
+      palette: palettes()[0],
+      hero: "a",
+      flags: { installation: true, shopper_dark_mode: false, bangla_site: false },
+    },
+  });
+  await page.goto(`/api/theme-preview?token=${LINK}`);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(switches)).toHaveCount(0);
+  await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveCount(0);
+  // The proxy follows the published switch only, so the admin can still open /bn while previewing.
+  expect((await page.request.get("/bn", { maxRedirects: 0 })).status()).toBe(200);
+
+  // A customer at the same moment: the live shop, with its language switch.
+  const customer = await browser.newContext();
+  const shopper = await customer.newPage();
+  await shopper.goto("/");
+  await expect(shopper.locator(switches).first()).toBeAttached();
+  await customer.close();
+
+  await page.goto("/api/theme-preview/exit");
+  await page.goto("/");
+  await expect(page.locator(switches).first()).toBeAttached();
   await request.post(`${MOCK}/__mock/theme-draft`);
 });

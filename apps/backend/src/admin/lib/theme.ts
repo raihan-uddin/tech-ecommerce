@@ -1,4 +1,4 @@
-import type { ThemeSettings } from "@technova/clients/settings";
+import { DEFAULT_ON_FLAGS, type ThemeSettings } from "@technova/clients/settings";
 import type { Text } from "./i18n";
 import type { MyPermissions } from "./permissions";
 
@@ -31,7 +31,98 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
       bn: "দোকানের হেডারে লাইট / ডার্ক সুইচ যোগ করে।",
     },
   },
+  store_pickup: {
+    label: { en: "Store pickup", bn: "স্টোর পিকআপ" },
+    help: {
+      en: "Lets shoppers collect orders at the showroom and pay there. Off: checkout offers home delivery only; orders already placed for pickup are not changed.",
+      bn: "গ্রাহকরা শোরুম থেকে অর্ডার নিতে ও সেখানে টাকা দিতে পারেন। বন্ধ থাকলে চেকআউটে শুধু হোম ডেলিভারি থাকে; আগে দেওয়া পিকআপ অর্ডার বদলায় না।",
+    },
+  },
+  wishlist: {
+    label: { en: "Wishlist", bn: "উইশলিস্ট" },
+    help: {
+      en: "The heart in the header, on product cards and product pages, and the account's wishlist page. Switching it off keeps every saved item. Price-drop alerts already set from the wishlist keep working and can be cancelled under Account → Alerts.",
+      bn: "হেডার, পণ্যের কার্ড ও পণ্যের পেজের হার্ট এবং অ্যাকাউন্টের উইশলিস্ট পেজ। বন্ধ করলেও সেভ করা সব পণ্য থেকে যায়। উইশলিস্ট থেকে চালু করা দাম কমার অ্যালার্ট চলতে থাকে এবং অ্যাকাউন্ট → অ্যালার্ট থেকে বাতিল করা যায়।",
+    },
+  },
+  compare: {
+    label: { en: "Compare products", bn: "পণ্য তুলনা" },
+    help: {
+      en: "The compare icon in the header, the Compare buttons on product cards and product pages, and the compare page. Your X vs Y pages stay.",
+      bn: "হেডারের তুলনা আইকন, পণ্যের কার্ড ও পণ্যের পেজের তুলনা বাটন এবং তুলনার পেজ। আপনার X বনাম Y পেজগুলো থাকে।",
+    },
+  },
+  reviews: {
+    label: { en: "Product reviews", bn: "পণ্যের রিভিউ" },
+    help: {
+      en: "The star rating under the product name, the Reviews tab and the rating search engines show. Switching it off keeps every review; staff can still moderate them.",
+      bn: "পণ্যের নামের নিচের স্টার রেটিং, রিভিউ ট্যাব এবং সার্চ ইঞ্জিনে দেখানো রেটিং। বন্ধ করলেও সব রিভিউ থেকে যায়; স্টাফ তখনও সেগুলো যাচাই করতে পারেন।",
+    },
+  },
+  qna: {
+    label: { en: "Product questions & answers", bn: "পণ্যের প্রশ্ন ও উত্তর" },
+    help: {
+      en: "The Questions tab on product pages, where shoppers ask and you answer. Switching it off keeps every question and answer.",
+      bn: "পণ্যের পেজের প্রশ্ন ট্যাব, যেখানে গ্রাহক প্রশ্ন করেন ও আপনি উত্তর দেন। বন্ধ করলেও সব প্রশ্ন ও উত্তর থেকে যায়।",
+    },
+  },
+  bangla_site: {
+    label: { en: "Bangla site (/bn)", bn: "বাংলা সাইট (/bn)" },
+    help: {
+      en: "Shows the Bangla version of the shop at /bn and the language switch. When off, /bn pages send shoppers to the same page in English and search engines get the English pages only. The admin stays in both languages.",
+      bn: "/bn ঠিকানায় দোকানের বাংলা সংস্করণ ও ভাষা পরিবর্তনের সুইচ দেখায়। বন্ধ থাকলে /bn পেজগুলো গ্রাহককে একই পেজের ইংরেজি সংস্করণে পাঠায় এবং সার্চ ইঞ্জিন শুধু ইংরেজি পেজ পায়। অ্যাডমিন দুই ভাষাতেই থাকে।",
+    },
+  },
 };
+
+/**
+ * A flag as the shop reads it: a saved value, else on for a flag added after themes were
+ * published (`DEFAULT_ON_FLAGS`, issue 1434), else off.
+ */
+export function flagOn(flags: Partial<ThemeSettings["flags"]>, flag: keyof ThemeSettings["flags"]) {
+  const value = flags[flag];
+  return typeof value === "boolean"
+    ? value
+    : (DEFAULT_ON_FLAGS as readonly string[]).includes(flag);
+}
+
+/** `theme` with each default-on flag it has no value for filled in as on. */
+export function withDefaultOnFlags<T extends { flags: Partial<ThemeSettings["flags"]> }>(
+  theme: T,
+): T {
+  const missing = DEFAULT_ON_FLAGS.filter((f) => typeof theme.flags[f] !== "boolean");
+  if (!missing.length) return theme;
+  return {
+    ...theme,
+    flags: { ...theme.flags, ...Object.fromEntries(missing.map((f) => [f, true])) },
+  };
+}
+
+/**
+ * The Bangla site switch is a long-term decision, not a quick test (lead, 19 Dec 2026): shown under
+ * the switch, and confirmed before a draft, publish or rollback changes it.
+ */
+export const BANGLA_SITE_WARNING: Text = {
+  en: "Turning this off removes the Bangla pages from Google; after turning it back on, Google can take weeks to list them again.",
+  bn: "এটি বন্ধ করলে বাংলা পেজগুলো Google থেকে সরে যায়; আবার চালু করার পর Google-এ সেগুলো আবার দেখাতে কয়েক সপ্তাহ লাগতে পারে।",
+};
+
+/**
+ * The feature switches the screen offers: every flag, except the Bangla site for a client built
+ * without Bangla (client.json `features.bangla` false, the default theme's seed): there is no /bn
+ * to switch on.
+ */
+export function shownFlags(defaults: ThemeSettings): (keyof ThemeSettings["flags"])[] {
+  const all = Object.keys(FLAG_NAMES) as (keyof ThemeSettings["flags"])[];
+  return all.filter((flag) => flag !== "bangla_site" || defaults.flags.bangla_site !== false);
+}
+
+type FlagsOf = { flags: Partial<ThemeSettings["flags"]> };
+
+/** Whether `next` turns the Bangla site on or off compared with `current` (a missing value is on). */
+export function banglaSiteChanges(next: FlagsOf, current: FlagsOf): boolean {
+  return flagOn(next.flags, "bangla_site") !== flagOn(current.flags, "bangla_site");
+}
 
 /** Home hero versions (Figma 246:14417). Only the chosen one is sent to shoppers. */
 export const HERO_NAMES: Record<ThemeSettings["hero"], { label: Text; help: Text }> = {
@@ -257,13 +348,13 @@ export const MAX_NOTE_LENGTH = 140;
  * A theme as stored: one saved before a switch existed has no value for it (`hero` and the
  * layout switches read as their defaults).
  */
-export type StoredTheme = Omit<ThemeSettings, "hero" | LayoutKey> &
-  Partial<Pick<ThemeSettings, "hero" | LayoutKey>>;
+export type StoredTheme = Omit<ThemeSettings, "hero" | LayoutKey | "flags"> &
+  Partial<Pick<ThemeSettings, "hero" | LayoutKey>> & { flags: Partial<ThemeSettings["flags"]> };
 
 /**
  * Two themes are the same look when every choice matches, reading a missing `hero` as A, a
- * missing layout switch as its default and a missing optional flag as off, so a theme saved
- * before a switch existed is not a "change".
+ * missing layout switch as its default and a missing optional flag as off (on for a default-on
+ * flag), so a theme saved before a switch existed is not a "change".
  */
 export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | null | undefined) {
   if (!a || !b) return a === b;
@@ -274,7 +365,7 @@ export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | nu
     flags: Object.fromEntries(
       Object.keys(FLAG_NAMES)
         .sort()
-        .map((k) => [k, Boolean((t.flags as Record<string, boolean | undefined>)[k])]),
+        .map((k) => [k, flagOn(t.flags, k as keyof ThemeSettings["flags"])]),
     ),
     // An empty slot and a missing `logos` are the same look (the built-in logo).
     logos: LOGO_SLOTS.map((s) => t.logos?.[s]?.url ?? null),
@@ -284,7 +375,7 @@ export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | nu
 
 /** Logo slots (issue 357, Figma A08): what each is for, shown on the slot. */
 export type LogoSlot = keyof NonNullable<ThemeSettings["logos"]>;
-export const LOGO_SLOTS: LogoSlot[] = ["light", "dark", "footer"];
+export const LOGO_SLOTS: LogoSlot[] = ["light", "dark", "footer", "mark"];
 export const LOGO_NAMES: Record<LogoSlot, { label: Text; help: Text; dark: boolean }> = {
   light: {
     label: { en: "Header (light)", bn: "হেডার (লাইট)" },
@@ -309,6 +400,14 @@ export const LOGO_NAMES: Record<LogoSlot, { label: Text; help: Text; dark: boole
       bn: "গাঢ় ফুটারের জন্য। খালি থাকলে ডার্ক হেডারের লোগো।",
     },
     dark: true,
+  },
+  mark: {
+    label: { en: "Square mark (icon)", bn: "বর্গাকার মার্ক (আইকন)" },
+    help: {
+      en: "The browser tab icon and the app icon on phones. Square, at least 512 x 512 px. Changes when published (not in a preview).",
+      bn: "ব্রাউজার ট্যাবের আইকন ও ফোনের অ্যাপ আইকন। বর্গাকার, কমপক্ষে 512 x 512 px। প্রকাশ করলে বদলায় (প্রিভিউতে নয়)।",
+    },
+    dark: false,
   },
 };
 /** The server's limit for a logo (2 MB). */

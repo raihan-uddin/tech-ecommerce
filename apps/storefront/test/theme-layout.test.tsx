@@ -1,5 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// The clock's own chunk (next/dynamic) renders nothing in a plain static render; the markup is the
+// clock's. The real server render with the chunk is checked in e2e (theme.spec.ts, layout C).
+vi.mock("../src/components/shell/SaleBarClockLazy.tsx", async () => ({
+  SaleBarClockLazy: (await import("../src/components/shell/SaleBarClock.tsx")).SaleBarClock,
+}));
 import { CampaignTiles } from "../src/components/home/CampaignTiles.tsx";
 import { CategoryTiles } from "../src/components/home/CategoryTiles.tsx";
 import { SaleBar } from "../src/components/shell/SaleBar.tsx";
@@ -46,10 +51,12 @@ describe("siteTheme layout switches", () => {
 });
 
 describe("heading font (issue 361)", () => {
-  it("Inter adds nothing: the default page has no theme CSS", () => {
+  it("Inter adds nothing: the default page has only its palette's CSS", () => {
     expect(headingFontCss("inter")).toBe("");
-    const body = <body>page</body>;
-    expect(withTheme(siteTheme(null), body)).toBe(body);
+    const theme = siteTheme(null);
+    const html = renderToStaticMarkup(<html>{withTheme(theme, <body>page</body>)}</html>);
+    expect(html).toContain(theme.css);
+    expect(html).not.toContain(":where(h1,h2,h3)");
   });
   it("a display font: only that family, for h1–h3, with its fallback and Hind Siliguri", () => {
     for (const [key, family, other] of [
@@ -68,11 +75,12 @@ describe("heading font (issue 361)", () => {
       expect(css).not.toMatch(/#[0-9a-f]{3,6}|\d+px|<\//i);
     }
   });
-  it("the page gets one inline style with the heading font, and the default palette stays", () => {
+  it("the page gets one inline style: the default palette and the heading font", () => {
     const theme = siteTheme({ palette: "none", flags: {}, heading_font: "poppins" });
-    expect(theme.css).toBe("");
+    expect(theme.css).toBe(siteTheme(null).css);
     const html = renderToStaticMarkup(<html>{withTheme(theme, <body>page</body>)}</html>);
     expect(html).toContain("Poppins");
+    expect(html).toContain(theme.css);
     expect(html.match(/<style/g)).toHaveLength(1);
   });
 });

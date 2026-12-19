@@ -10,6 +10,8 @@ const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
+const VISUAL = /visual\.spec\.ts$/;
+const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -18,6 +20,8 @@ const SHOP_SETTINGS = [
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
   CAMPAIGNS,
+  VISUAL,
+  FEATURE_SWITCHES,
 ];
 
 export default defineConfig({
@@ -99,6 +103,22 @@ export default defineConfig({
       name: "campaigns",
       testMatch: CAMPAIGNS,
       dependencies: ["package-builder-bangla"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // Screenshot baselines per palette (issue 364): publishes every palette, so it runs last.
+    // One folder per platform; CI compares the Linux ones (e2e/README.md "Screenshot baselines").
+    {
+      name: "visual",
+      testMatch: VISUAL,
+      dependencies: ["campaigns"],
+      snapshotPathTemplate: "{testDir}/visual-baselines/{platform}/{arg}{ext}",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    // Feature switches (#1426–#1430) hide whole features across the shop, so they run alone, last.
+    {
+      name: "feature-switches",
+      testMatch: FEATURE_SWITCHES,
+      dependencies: ["visual"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

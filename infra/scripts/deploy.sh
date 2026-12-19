@@ -146,6 +146,24 @@ smoke_test() {
   return $ok
 }
 
+# Warm-up after a good deploy (issue 1455): a new container starts with an empty page and data
+# cache, so the first shopper on each page would wait for its first render. GET only, one at a
+# time, bounded: /, /bn, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
+# of the child sitemaps the index (/sitemap.xml) lists (warm-up.mjs, read by node from stdin).
+# Through Caddy inside the Docker network, as the smoke test. At most 10 s a page, 60 s a
+# sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy.
+warm_up() { # <version>
+  local v=$1
+  [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]] || return 0
+  log "warm-up (GET, one at a time)"
+  # compose() spelled out: `timeout` cannot run a shell function.
+  RELEASE="$v" timeout "${WARM_TIMEOUT:-300}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+    -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
+    exec -T medusa-server node --input-type=module - http://caddy:8080 "$DOMAIN" \
+    "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" < "$SCRIPTS/warm-up.mjs" 2>&1 \
+    | tee -a "$LOG" || log "  ⚠ warm-up did not finish"
+}
+
 # First install: Meilisearch keys scoped to the products index. The public key can only search.
 create_meili_keys() {
   local v=$1 name actions
@@ -241,6 +259,7 @@ rollback() {
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
+warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"

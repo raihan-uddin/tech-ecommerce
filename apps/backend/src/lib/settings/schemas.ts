@@ -34,10 +34,21 @@ type SettingsPackage = {
   ): { ok: true; value: { free_over: number | null } } | { ok: false; error: string };
   defaultSettings(client: unknown): Record<SettingKey, Record<string, unknown>>;
   COURIER_SLUGS: readonly string[];
+  BUILDER_ACCESSORY_KEYS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
   PAYMENT_MARKS: readonly string[];
+  PAYMENT_METHOD_CODES: readonly ["cod", "showroom", "sslcommerz", "bkash"];
   paymentRules(saved: unknown): PaymentMethodRule[];
+  DEFAULT_ON_FLAGS: readonly DefaultOnFlag[];
+  themeFlagValue(flags: unknown, flag: string): boolean;
 };
+
+/**
+ * Theme switches that read as on when a saved theme has no value (`DEFAULT_ON_FLAGS` in
+ * @technova/clients; a unit test keeps this type equal to that list).
+ */
+export type DefaultOnFlag =
+  "store_pickup" | "wishlist" | "compare" | "reviews" | "qna" | "bangla_site";
 
 /** One payment method's admin rules (#494; `paymentMethodRuleSchema` in @technova/clients). */
 export type PaymentMethodRule = {
@@ -48,6 +59,8 @@ export type PaymentMethodRule = {
   districts: string[];
   /** Customer's fee for an online method (issue 494), percent; always 0 for COD and showroom. */
   fee_percent: number;
+  /** The method's logo uploaded in Admin → Payments (issue 1115); absent = the built-in icon. */
+  logo?: { url: string; width: number; height: number };
 };
 
 const specifier: string = "@technova/clients/settings";
@@ -60,12 +73,19 @@ export const validateDelivery = pkg.validateDelivery;
 export const defaultSettings = pkg.defaultSettings;
 /** Couriers with a tracking URL template (#684); the shipment form adds "other". */
 export const COURIER_SLUGS = pkg.COURIER_SLUGS;
+/** The Builder rules accessory slots (#1341), from the shared defaults. */
+export const BUILDER_ACCESSORY_KEYS = pkg.BUILDER_ACCESSORY_KEYS;
 
 export const defaultTheme = pkg.defaultTheme;
+/** Default-on theme switches and how a saved theme's flag reads (issues 1426, 1427, 1434). */
+export const DEFAULT_ON_FLAGS = pkg.DEFAULT_ON_FLAGS;
+export const themeFlagValue = pkg.themeFlagValue;
 /** The footer's online payment marks, in display order (issue 945). */
 export const PAYMENT_MARKS = pkg.PAYMENT_MARKS;
 /** Admin → Payments rules for every method, in checkout order (saved list, then defaults). */
 export const paymentRules = pkg.paymentRules;
+/** The payment methods the checkout can offer, by Store API code (#494). */
+export const PAYMENT_METHOD_CODES = pkg.PAYMENT_METHOD_CODES;
 
 type PaymentFeePackage = {
   paymentFee(base: number, percent: number): number;

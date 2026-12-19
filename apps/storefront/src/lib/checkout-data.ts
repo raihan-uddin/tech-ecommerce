@@ -4,6 +4,7 @@ import { paymentFeeOf } from "@technova/clients/payment-fee";
 import { backendClientHeaders } from "./backend-headers.ts";
 import { gatewayPayment, isPaymentCode, type PaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
+import { isMediaImageUrl } from "./theme.ts";
 
 // Per-cart checkout reads, uncached. Fees are the shipping options' live prices (seeded from
 // client.json, edited in admin): never hard-coded in the storefront.
@@ -51,6 +52,8 @@ export interface PaymentMethod {
   districts: string[];
   /** The online-payment fee in percent (Admin → Payments, issue 494); 0 = none. */
   fee_percent?: number;
+  /** The logo uploaded in Admin → Payments (issue 1115); null = the built-in icon. */
+  logo?: { url: string; width: number; height: number } | null;
 }
 export interface PaymentMethods {
   shipping: "delivery" | "pickup" | null;
@@ -64,6 +67,8 @@ export type PaymentOption = {
   districts: string[];
   /** The fee the backend charges with this method, in percent; 0 = none (issue 494). */
   feePercent: number;
+  /** The uploaded logo's address (issue 1115), only on the media host (media.<domain>); else none. */
+  logo?: string;
 };
 
 /**
@@ -92,6 +97,7 @@ export const paymentOptions = (methods: PaymentMethod[]): PaymentOption[] =>
             name: m.name,
             districts: m.districts ?? [],
             feePercent: m.fee_percent ?? 0,
+            ...(isMediaImageUrl(m.logo?.url) ? { logo: m.logo!.url } : {}),
           },
         ]
       : [],

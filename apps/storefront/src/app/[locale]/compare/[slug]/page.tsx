@@ -16,7 +16,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
 import { NoPhoto } from "../../../../components/product/NoPhoto.tsx";
-import { localePath, localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localePath, localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import {
@@ -36,9 +36,11 @@ import { getComparisons } from "../../../../lib/data/comparisons.ts";
 import { getProduct } from "../../../../lib/data/products.ts";
 import { tags } from "../../../../lib/data/tags.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { themeFlags } from "../../../../lib/theme-preview.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // "X vs Y" comparison page /compare/{a}-vs-{b} (issue 194; F-49 252:60422, tablets T49 171:6245,
 // phones M29 137:1904): the staff's short answer with a byline (read time, prices checked today),
@@ -97,7 +99,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(comparison.path, locale, origin, indexable ? routing.locales : []),
+    alternates: await siteAlternates(
+      comparison.path,
+      locale,
+      origin,
+      indexable ? routing.locales : [],
+    ),
     ...socialMetadata({
       title,
       description,
@@ -143,9 +150,11 @@ export default async function ComparisonPage({ params }: Props) {
   const origin = siteUrl();
   const best = cheaper(a.card.price, b.card.price);
   const content = comparison.content;
+  // The compare tool is left out of the trail while the shop has it off (issue 1426).
+  const tool = (await themeFlags()).compare;
   const crumbs = [
     { name: tCommon("home"), path: "/" },
-    { name: t("compare"), path: routes.compare },
+    ...(tool ? [{ name: t("compare"), path: routes.compare }] : []),
     { name: t("short", names), path: comparison.path },
   ];
   const updated = comparison.updatedAt ? formatDate(comparison.updatedAt, locale) : null;
@@ -366,11 +375,9 @@ export default async function ComparisonPage({ params }: Props) {
       <Breadcrumb
         className="max-lg:hidden"
         label={tCategory("breadcrumb")}
-        items={[
-          { label: crumbs[0]!.name, href: href("/", locale) },
-          { label: crumbs[1]!.name, href: href(routes.compare, locale) },
-          { label: crumbs[2]!.name },
-        ]}
+        items={crumbs.map((c, i) =>
+          i < crumbs.length - 1 ? { label: c.name, href: href(c.path, locale) } : { label: c.name },
+        )}
       />
       <header className="flex max-w-3xl flex-col gap-2">
         <h1 className="text-h4 font-bold text-fg-primary md:text-h1">{t("title", names)}</h1>

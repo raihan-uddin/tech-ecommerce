@@ -6,6 +6,7 @@ import {
   loadPaletteCss,
   loadSite,
 } from "./src/lib/site-load.ts";
+import { siteForBrowser } from "./src/lib/site-config.ts";
 
 // Same build-time client config as next.config.ts (CLIENT, else the first client folder).
 const site = loadSite(process.env.CLIENT ?? listClients()[0]);
@@ -14,9 +15,10 @@ export default defineConfig({
   test: {
     env: {
       TN_SITE: JSON.stringify(site),
+      TN_SITE_BROWSER: JSON.stringify(siteForBrowser(site)),
       TN_CONTENT: JSON.stringify(loadContent(site.id)),
       TN_MESSAGES: JSON.stringify(loadMessageOverrides(site.id)),
-      TN_PALETTES: JSON.stringify(loadPaletteCss(site.id, site.theme)),
+      TN_PALETTES: JSON.stringify(loadPaletteCss(site.id)),
     },
   },
   resolve: {

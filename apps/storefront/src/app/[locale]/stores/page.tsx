@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { StoreLocator } from "../../../components/stores/Showrooms.tsx";
-import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { routes } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { loadShowroom } from "../../../lib/showrooms-page.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Store locator (F-37 252:55944, M31 138:1583, issue 932). Indexable when a showroom is published.
 
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: pageAlternates(routes.stores, locale, origin, outlet ? routing.locales : []),
+    alternates: await siteAlternates(routes.stores, locale, origin, outlet ? routing.locales : []),
     ...socialMetadata({
       locale,
       title,

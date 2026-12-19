@@ -73,3 +73,15 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
     featuredSubtitle: client.home.featuredSubtitle,
   };
 }
+
+/** The fields browser code reads (lib/site-browser.ts, issue 1449), as next.config inlines them. */
+export function siteForBrowser(site: SiteConfig) {
+  return {
+    id: site.id,
+    theme: site.theme,
+    domains: site.domains,
+    locales: site.locales,
+    defaultLocale: site.defaultLocale,
+    features: { packageBuilder: site.features.packageBuilder },
+  };
+}

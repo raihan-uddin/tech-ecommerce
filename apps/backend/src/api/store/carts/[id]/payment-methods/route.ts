@@ -11,6 +11,7 @@ import {
   type Shipping,
 } from "../../../../../lib/payment-rule";
 import { offeredGateways } from "../../../../../lib/payments/gateway-config";
+import { storePickupEnabled } from "../../../../../lib/store-pickup";
 import { paymentRules } from "../../../../../lib/settings/schemas";
 import { SHOP_SETTINGS_MODULE } from "../../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../../modules/shop-settings/service";
@@ -25,7 +26,8 @@ type CartRow = {
 
 /**
  * GET /store/carts/:id/payment-methods (#625): which payment methods the payment step shows.
- * Delivery → cash on delivery; store pickup → pay at showroom; then any online gateway that is
+ * Delivery → cash on delivery; store pickup → pay at showroom (none while pickup is switched off
+ * in Theme & layout, issue 1434); then any online gateway that is
  * switched on (#494). The first method is the default. Only methods enabled on the cart's
  * region are listed. The same rule is enforced again when the cart completes
  * (workflows/hooks/payment-matches-shipping.ts), so this list is for display only.
@@ -111,6 +113,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       ),
     ]),
   ) as Record<Shipping, OfferedMethod[]>;
+  // Store pickup switched off (issue 1434): nothing to pay at the showroom with.
+  if (!(await storePickupEnabled(req.scope))) byShipping.pickup = [];
 
   res.json({
     shipping,

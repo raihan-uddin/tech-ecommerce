@@ -157,6 +157,17 @@ export const checkoutSettingsSchema = z.strictObject({
 export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
 export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 
+/**
+ * An image staff uploaded to the media library (theme logos, payment method logos): an https URL
+ * (the backend checks the media host, type and size on save) and its pixel size, read from the
+ * file on upload.
+ */
+export const uploadedImageSchema = z.strictObject({
+  url: z.string().max(500).startsWith("https://"),
+  width: z.number().int().min(1).max(4096),
+  height: z.number().int().min(1).max(4096),
+});
+
 /** A district id from the checkout's district list (`@technova/ui` bd-geo), e.g. "dhaka". */
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
@@ -185,6 +196,12 @@ export const paymentMethodRuleSchema = z
      * rounded up to whole taka. Rules saved before the fee existed read as 0.
      */
     fee_percent: feePercent.default(0),
+    /**
+     * The method's logo on the payment step (issue 1115; Figma T-07 198:7760 "Gateway logo
+     * (uploaded in admin)"): an image on the shop's media host and its pixel size. Absent = the
+     * built-in icon.
+     */
+    logo: uploadedImageSchema.optional(),
   })
   .refine((m) => m.min_order === null || m.max_order === null || m.min_order <= m.max_order, {
     message: "the minimum order is above the maximum",
@@ -267,6 +284,11 @@ export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
 });
 
+/** The Builder rules accessory slots (#1341: 7 with rack and monitor), from the defaults. */
+export const BUILDER_ACCESSORY_KEYS: readonly string[] = Object.keys(
+  DEFAULT_BUILDER_SETTINGS.accessories,
+);
+
 /** Courier slugs with a public tracking page (#624's list in `GET /admin/couriers`, minus "other"). */
 export const COURIER_SLUGS = [
   "pathao",
@@ -319,8 +341,69 @@ export const FEATURE_FLAGS = {
     areas: ["storefront"],
     seed: (c: Client) => c.features.darkMode,
   },
+  store_pickup: {
+    description:
+      "Store pickup at the showroom: the checkout option, Pay at showroom, product and footer lines, Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
+  // Wishlist and compare (issues 1426, 1427): on unless the shop switches them off.
+  wishlist: {
+    description:
+      "Wishlist: header heart, card and product page buttons, /account/wishlist, Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
+  compare: {
+    description: "Compare products: header icon, card and product page buttons, the /compare tool",
+    areas: ["storefront"],
+    seed: () => true,
+  },
+  // Product reviews and questions (issues 1428, 1429): on unless the shop switches them off.
+  reviews: {
+    description: "Product reviews: rating line, Reviews tab, AggregateRating JSON-LD, Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
+  qna: {
+    description: "Product questions and answers: the Questions tab and its Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
+  bangla_site: {
+    description:
+      "Bangla site at /bn: the language switch, hreflang and the /bn sitemap (off: /bn answers 302 to English)",
+    areas: ["storefront", "backend"],
+    seed: (c: Client) => c.features.bangla,
+  },
 } as const;
 export type ThemeFlag = keyof typeof FEATURE_FLAGS;
+
+/**
+ * Flags that read as on when a saved theme has no value for them: switches added after themes
+ * were already published, for a feature the shop had before (issue 1434). Everything else reads
+ * a missing flag as before.
+ */
+export const DEFAULT_ON_FLAGS = [
+  "store_pickup",
+  // Wishlist and compare (issues 1426, 1427).
+  "wishlist",
+  "compare",
+  // Product reviews and questions (issues 1428, 1429).
+  "reviews",
+  "qna",
+  // Bangla site (issue 1435).
+  "bangla_site",
+] as const satisfies readonly ThemeFlag[];
+export type DefaultOnFlag = (typeof DEFAULT_ON_FLAGS)[number];
+
+/** Whether a saved theme's `flags` leave `flag` on: its value, else on for a default-on flag. */
+export function themeFlagValue(flags: unknown, flag: ThemeFlag): boolean {
+  const value = (flags as Record<string, unknown> | null | undefined)?.[flag];
+  return typeof value === "boolean"
+    ? value
+    : (DEFAULT_ON_FLAGS as readonly string[]).includes(flag);
+}
 
 /** Home hero versions drawn in Figma (246:14417): A slider, B scene + search, C story. */
 export const HERO_VARIANTS = ["a", "b", "c"] as const;
@@ -362,22 +445,24 @@ export type HeadingFont = (typeof HEADING_FONTS)[number];
  * One uploaded logo (issue 357): an https image on the shop's media host (the backend checks the
  * host, type and size on save) and its pixel size, read from the file on upload.
  */
-export const themeLogoSchema = z.strictObject({
-  url: z.string().max(500).startsWith("https://"),
-  width: z.number().int().min(1).max(4096),
-  height: z.number().int().min(1).max(4096),
-});
+export const themeLogoSchema = uploadedImageSchema;
 export type ThemeLogo = z.output<typeof themeLogoSchema>;
 
 /**
  * Logo slots (issue 357, Figma A08 144:1531): `light` for light backgrounds, `dark` for the header
- * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`). The square
- * mark (favicon and app icons) is a later step. An empty slot keeps the built-in logo.
+ * bar and other dark surfaces, `footer` (the dark footer; falls back to `dark`), `mark` (issue
+ * 1423: the square mark the favicon, apple-touch and web-manifest icons are drawn from; square,
+ * at least 512 px). An empty slot keeps the built-in logo or icons.
  */
+export const MIN_MARK_SIDE = 512;
 export const themeLogosSchema = z.strictObject({
   light: themeLogoSchema.optional(),
   dark: themeLogoSchema.optional(),
   footer: themeLogoSchema.optional(),
+  mark: themeLogoSchema
+    .refine((m) => m.width === m.height, "the square mark must be square")
+    .refine((m) => m.width >= MIN_MARK_SIDE, `the square mark must be at least ${MIN_MARK_SIDE} px`)
+    .optional(),
 });
 export type ThemeLogos = z.output<typeof themeLogosSchema>;
 
@@ -398,6 +483,16 @@ export const themeSettingsSchema = z.strictObject({
     shopper_dark_mode: z.boolean(),
     /** Optional: a theme saved before the builder existed has none (client.json decides). */
     package_builder: z.boolean().optional(),
+    /** Optional: a theme saved before this switch has none and keeps pickup on (issue 1434). */
+    store_pickup: z.boolean().optional(),
+    /** Optional: a theme saved before these switches keeps them on (DEFAULT_ON_FLAGS; 1426, 1427). */
+    wishlist: z.boolean().optional(),
+    compare: z.boolean().optional(),
+    /** Optional as well (DEFAULT_ON_FLAGS; 1428, 1429). */
+    reviews: z.boolean().optional(),
+    qna: z.boolean().optional(),
+    /** Optional as well (DEFAULT_ON_FLAGS; 1435). */
+    bangla_site: z.boolean().optional(),
   }),
   /** Uploaded logos (issue 357); absent = the client's built-in logos. */
   logos: themeLogosSchema.optional(),
@@ -417,6 +512,12 @@ export function defaultTheme(client: Client): ThemeSettings {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
       package_builder: FEATURE_FLAGS.package_builder.seed(client),
+      store_pickup: FEATURE_FLAGS.store_pickup.seed(),
+      wishlist: FEATURE_FLAGS.wishlist.seed(),
+      compare: FEATURE_FLAGS.compare.seed(),
+      reviews: FEATURE_FLAGS.reviews.seed(),
+      qna: FEATURE_FLAGS.qna.seed(),
+      bangla_site: FEATURE_FLAGS.bangla_site.seed(client),
     },
   };
 }

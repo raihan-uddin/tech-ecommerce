@@ -4,13 +4,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { hasLocale, type Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
+import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { guideCatalogue } from "../data/cms.ts";
 import { socialMetadata } from "../seo-metadata.ts";
 import { site, siteUrl } from "../site.ts";
 import { guideHreflangLocales, guidesView, type GuidesView } from "./present.ts";
 import type { GuideType, LocaleCode } from "./types.ts";
+import { siteAlternates } from "../bangla-site.ts";
 
 const LOCALES = routing.locales.filter(
   (locale): locale is LocaleCode => locale === "en" || locale === "bn",
@@ -54,7 +55,7 @@ export async function guidesMetadata(
   return {
     title,
     description,
-    alternates: pageAlternates(
+    alternates: await siteAlternates(
       view.path,
       locale,
       origin,

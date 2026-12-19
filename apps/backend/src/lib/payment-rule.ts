@@ -92,6 +92,8 @@ export type OfferedMethod = {
   districts: string[];
   /** The customer's fee for this method in percent (issue 494); 0 = none. */
   fee_percent: number;
+  /** The logo uploaded in Admin → Payments (issue 1115), or null for the built-in icon. */
+  logo: { url: string; width: number; height: number } | null;
 };
 
 /**
@@ -119,5 +121,6 @@ export function applyPaymentRules(
       name: (locale === "bn" && rule?.name.bn) || rule?.name.en || m.code,
       districts: rule?.districts ?? [],
       fee_percent: rule?.fee_percent ?? 0,
+      logo: rule?.logo ?? null,
     }));
 }

@@ -575,6 +575,30 @@ medusaIntegrationTestRunner({
         expect(await statuses()).toEqual({ "one@example.com": "failed" });
       });
 
+      it("back in stock: Notify me off sends nothing and keeps the alerts; on again sends them (#1430)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const row = await settings.createShopSettings({
+          key: "demand",
+          value: { notify_me: false, product_requests: true },
+        });
+
+        await restock(5);
+        await sweepStockAlerts(container); // the scheduled job does not send either
+        expect(await statuses()).toEqual({ "one@example.com": "active" }); // kept, not cancelled
+        expect(brevo.sent).toHaveLength(0);
+
+        await settings.updateShopSettings({
+          id: row.id,
+          value: { notify_me: true, product_requests: true },
+        });
+        await sweepStockAlerts(container);
+        expect(await statuses(noneSending)).toEqual({ "one@example.com": "notified" });
+        expect(brevo.sent).toHaveLength(1);
+      });
+
       it("store: a demand toggle that is off refuses new sign-ups and requests", async () => {
         const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
         const body = { variant_id: variantId, email: "one@example.com" };

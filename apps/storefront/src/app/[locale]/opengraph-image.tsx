@@ -1,15 +1,15 @@
 import { logoSetFrom } from "@technova/ui";
 import { ImageResponse } from "next/og";
 import { brandDataUrl, themeColor } from "../../lib/brand-image.ts";
-import { getStorefrontSettings } from "../../lib/data/settings.ts";
+import { getPublishedTheme } from "../../lib/data/settings.ts";
 import { logoDataUrl, paletteColor } from "../../lib/og-theme.ts";
 import { site } from "../../lib/site.ts";
 import { siteTheme } from "../../lib/theme.ts";
 
 // Default Open Graph image (product pages set their own photo): the dark-background logo on the
 // header colour. It follows the published theme (issue 357): the palette's header colour and the
-// uploaded dark logo when there is one, else the build-time logo and colour. Rebuilt when admin
-// settings change (`settings` tag) and at least every 10 minutes. Never the preview draft.
+// uploaded dark logo when there is one, else the build-time logo and colour. Rebuilt when the
+// theme is published (`theme` tag, issue 1454) and at least every 10 minutes. Never the preview draft.
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = site.name;
@@ -20,7 +20,7 @@ const HEIGHT = 160;
 const MAX_WIDTH = 1100;
 
 export default async function OpengraphImage() {
-  const theme = siteTheme((await getStorefrontSettings())?.theme);
+  const theme = siteTheme(await getPublishedTheme());
   const background =
     (theme.css && paletteColor(theme.css, "brand-primary-dark")) ||
     themeColor("brand-primary-dark");

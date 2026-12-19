@@ -32,28 +32,32 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       backend: ${{ steps.diff.outputs.backend }}
       storefront: ${{ steps.diff.outputs.storefront }}
+      visual: ${{ steps.diff.outputs.visual }}
     steps:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          code=true backend=true storefront=true
+          code=true backend=true storefront=true visual=true
           if [ -n "$PR" ] && files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
             echo "$files"
-            code=false backend=false storefront=false
+            code=false backend=false storefront=false visual=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
-                apps/storefront/* | e2e/* | packages/ui/* | packages/tokens/*) code=true storefront=true ;;
-                # Shared code, client config and anything else (lockfile, CI, scripts): both.
-                *) code=true backend=true storefront=true ;;
+                # The per-palette screenshots (issue 364) only for what can change the look.
+                e2e/tests/visual* | e2e/mock/* | e2e/playwright.config.ts) code=true storefront=true visual=true ;;
+                e2e/*) code=true storefront=true ;;
+                apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
+                # Shared code, client config and anything else (lockfile, CI, scripts): all.
+                *) code=true backend=true storefront=true visual=true ;;
               esac
             done <<< "$files"
           fi
-          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "code=$code"; echo "backend=$backend"; echo "storefront=$storefront"; echo "visual=$visual"; } | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: lint · typecheck · test · build (every client)
@@ -247,6 +251,8 @@ jobs:
       MEDUSA_PUBLISHABLE_KEY: pk_mock
       E2E_BASE_URL: http://127.0.0.1:3000
       E2E_MOCK: "1"
+      # visual.spec.ts (issue 364): only when the storefront, UI, tokens or client files change.
+      E2E_VISUAL: ${{ !(needs.changes.result == 'success' && needs.changes.outputs.visual == 'false') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -334,6 +340,7 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+            e2e/tests/visual-baselines/linux
             storefront.log
             storefront-meili.log
             mock.log

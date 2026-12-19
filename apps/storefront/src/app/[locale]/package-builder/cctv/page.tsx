@@ -3,10 +3,13 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { BuilderShell } from "../../../../components/builder/BuilderShell.tsx";
+import { NotifyMeProvider } from "../../../../components/builder/OptionList.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../../lib/builder/page.ts";
 import { evaluate } from "../../../../lib/builder/server.ts";
 import { decodeState } from "../../../../lib/builder/state.ts";
+import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
+import { demandFlags } from "../../../../lib/demand.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 
@@ -49,17 +52,19 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
   const raw = (await searchParams).p;
   const p = typeof raw === "string" ? raw : null;
   const state = decodeState(p);
-  const [t, tCommon, tCategory, messages, contact, initial] = await Promise.all([
+  const [t, tCommon, tCategory, messages, contact, storefront, initial] = await Promise.all([
     getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
     builderContact(locale),
+    getStorefrontSettings(),
     evaluate({
       answers: state.answers,
       ...(Object.keys(state.picks).length ? { picks: state.picks } : {}),
     }).catch(() => null),
   ]);
+  const { notify } = demandFlags(storefront?.demand);
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-5 px-gutter py-5 md:gap-6">
       <Breadcrumb
@@ -71,14 +76,16 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
         ]}
       />
       <NextIntlClientProvider messages={{ builder: messages.builder }}>
-        <BuilderShell
-          initialState={state}
-          initialResult={initial}
-          fromLink={p !== null}
-          contact={contact.contact}
-          call={contact.call}
-          whatsapp={contact.whatsapp}
-        />
+        <NotifyMeProvider on={notify}>
+          <BuilderShell
+            initialState={state}
+            initialResult={initial}
+            fromLink={p !== null}
+            contact={contact.contact}
+            call={contact.call}
+            whatsapp={contact.whatsapp}
+          />
+        </NotifyMeProvider>
       </NextIntlClientProvider>
     </main>
   );

@@ -31,8 +31,12 @@ export interface TabsProps {
 
 /**
  * WAI-ARIA tabs (automatic activation): one tab stop, arrow keys move and
- * select, Home/End jump. All panels are rendered (inactive ones `hidden`) so
- * their content stays in the HTML for SEO. Client component.
+ * select, Home/End jump. All panels are rendered (inactive ones `hidden`), so
+ * content passed as a panel stays in the HTML for SEO. A caller may pass a
+ * placeholder instead and fill it later: the home product tabs load a
+ * category's cards when a shopper is about to open it (issue 1449), and those
+ * products stay linked from their category pages, the menu and the sitemap.
+ * Client component.
  */
 export function Tabs({
   items,
@@ -102,6 +106,7 @@ export function Tabs({
               type="button"
               role="tab"
               id={`${base}-tab-${t.id}`}
+              data-tab-id={t.id}
               aria-selected={active}
               aria-controls={`${base}-panel-${t.id}`}
               tabIndex={active ? 0 : -1}

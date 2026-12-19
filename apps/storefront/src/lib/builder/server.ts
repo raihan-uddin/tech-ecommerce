@@ -10,12 +10,11 @@ import type {
 } from "@technova/clients/builder";
 import { unstable_cache } from "next/cache";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { getStorefrontSettings } from "../data/settings.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { tags } from "../data/tags.ts";
 import { READY_PACKAGES } from "./packages.ts";
 import { medusa } from "../medusa.ts";
-import { siteTheme } from "../theme.ts";
+import { currentTheme, previewTokenHeaders } from "../theme-preview.ts";
 
 // The CCTV Package Builder's Store API (contract: @technova/clients/builder). Prices, stock and
 // totals always come from these answers; the storefront never works them out itself.
@@ -25,10 +24,17 @@ import { siteTheme } from "../theme.ts";
 
 /**
  * The builder is on: the published theme's `package_builder` switch, else the client's
- * `features.packageBuilder` (the backend decides the same way, so pages and API agree).
+ * `features.packageBuilder` (the backend decides the same way, so pages and API agree). In an
+ * admin's draft preview, the draft's switch (issue 1423; the backend follows the preview token).
  */
 export async function builderOn(): Promise<boolean> {
-  return siteTheme((await getStorefrontSettings())?.theme).flags.package_builder;
+  return (await currentTheme()).flags.package_builder;
+}
+
+/** A shopper's headers (their IP) plus, in an admin's draft preview, the preview token. */
+async function shopperHeaders(): Promise<Record<string, string>> {
+  const [shopper, preview] = await Promise.all([backendClientHeaders(), previewTokenHeaders()]);
+  return { ...shopper, ...preview };
 }
 
 /** POST to a builder route, never cached (prices are today's). null = the builder is off (404). */
@@ -68,7 +74,7 @@ export async function options(
         answers: JSON.stringify(req.answers),
         ...(req.picks && Object.keys(req.picks).length ? { picks: JSON.stringify(req.picks) } : {}),
       },
-      headers: await backendClientHeaders(),
+      headers: await shopperHeaders(),
       cache: "no-store",
     });
   } catch (err) {
@@ -78,8 +84,7 @@ export async function options(
 }
 
 /** A shopper's package, asked with the shopper's IP. */
-export const evaluate = async (req: EvaluateRequest) =>
-  evaluateWith(req, await backendClientHeaders());
+export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await shopperHeaders());
 
 /** Quick quote (P-00): place, the exact indoor / outdoor split and the customer's wishes. */
 const quickPackageWith = (req: QuickQuoteRequest, headers: Record<string, string>) =>
@@ -87,7 +92,7 @@ const quickPackageWith = (req: QuickQuoteRequest, headers: Record<string, string
 
 /** Quick quote for one shopper (their answers, their IP). */
 export const quickPackage = async (req: QuickQuoteRequest) =>
-  quickPackageWith(req, await backendClientHeaders());
+  quickPackageWith(req, await shopperHeaders());
 
 /**
  * A ready-made package (hub): the same for every viewer, so asked without a viewer's IP and
@@ -101,10 +106,20 @@ export const sharedQuickPackage = unstable_cache(
   { revalidate: 60, tags: [tags.builder, tags.listing] },
 );
 
-/** The hub's ready-made packages, priced (null where the engine could not answer). Shared, cached. */
-export const readyPackagesPriced = () =>
-  Promise.all(
+/**
+ * The hub's ready-made packages, priced (null where the engine could not answer). Shared, cached;
+ * in an admin's draft preview asked with the preview token and never cached (the builder may be
+ * off for everyone else).
+ */
+export async function readyPackagesPriced() {
+  const preview = await previewTokenHeaders();
+  const priced = Object.keys(preview).length
+    ? (place: Place, cameras: { indoor: number; outdoor: number }) =>
+        quickPackageWith({ place, ...cameras }, preview)
+    : sharedQuickPackage;
+  return Promise.all(
     READY_PACKAGES.map((p) =>
-      sharedQuickPackage(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
+      priced(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
     ),
   );
+}

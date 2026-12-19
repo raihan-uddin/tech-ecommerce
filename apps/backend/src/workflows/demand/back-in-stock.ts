@@ -9,6 +9,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
+import { demandSettings } from "../../lib/demand-settings";
 import { DEMAND_MODULE } from "../../modules/demand";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
@@ -65,6 +66,9 @@ const markStep = createStep(
   async ({ variant_ids }: { variant_ids: string[] }, { container }) => {
     const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
     const none = { ids: [] as string[], send: [] as string[] };
+    // "Notify me" switched off (Business & legal → Stock, #1430): no new emails, and the alerts
+    // stay `active`, so switching it back on sends them (the retry job sweeps waiting alerts).
+    if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
       { select: ["id", "variant_id", "email"], order: { created_at: "ASC" } },

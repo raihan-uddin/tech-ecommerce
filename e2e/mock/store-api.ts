@@ -11,6 +11,8 @@ import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
 import { handleReviews } from "./reviews.ts";
 import {
+  brandBestSellers,
+  brandContent,
   categories,
   comparisons,
   filterPages,
@@ -52,6 +54,13 @@ const MOCK_PREVIEW_TOKEN = `e2e-preview.${"A".repeat(43)}`;
  * to the fixture default (৳5,000). The storefront shows it after its `settings` tag is revalidated.
  */
 let freeOverNow: number | null | undefined = undefined;
+
+/**
+ * Test hook (feature-switches.spec.ts): the shop's demand switches (Business & legal → Stock,
+ * #323, #1430). POST /__mock/demand with `{ notify_me?, product_requests? }`; an empty body goes
+ * back to both on. The storefront shows it after its `settings` tag is revalidated.
+ */
+let demandNow = storefront.demand;
 
 /**
  * Test hook (footer-settings.spec.ts): the gateways' "Show at checkout" switches as the shop set
@@ -267,6 +276,7 @@ createServer((req, res) => {
             freeOverNow === undefined
               ? storefront.delivery
               : { ...storefront.delivery, free_over: freeOverNow },
+          demand: demandNow,
           theme: themeNow,
           campaign_pages: { campaigns: campaignsNow },
           ...paymentMarks(gatewaysNow),
@@ -304,6 +314,15 @@ createServer((req, res) => {
       req.on("data", (c) => (raw += c));
       req.on("end", () => {
         gatewaysNow = raw ? (JSON.parse(raw) as GatewaySwitches) : GATEWAYS_ON;
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/demand": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        demandNow = { ...storefront.demand, ...(raw ? JSON.parse(raw) : {}) };
         json(res, 200, { ok: true });
       });
       return;
@@ -376,7 +395,9 @@ createServer((req, res) => {
     case "/store/comparisons":
       return json(res, 200, { comparisons });
     case "/store/brands": {
-      const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()];
+      const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()].map(
+        (b) => ({ ...b, content: brandContent[b.handle] ?? null }),
+      );
       return json(res, 200, { brands: list, count: list.length, limit, offset });
     }
     // Meilisearch stand-in on the same port (mock/meili.ts): search-only key required.
@@ -444,6 +465,15 @@ createServer((req, res) => {
       price_history: variant && points ? [{ variant_id: variant.id, points }] : [],
     });
   }
+  // Brand hub best-sellers (issue 165): ranked handles only; unknown brand 404.
+  const bestFor = /^\/store\/brands\/([^/]+)\/best-sellers$/.exec(url.pathname);
+  if (bestFor) {
+    const handle = decodeURIComponent(bestFor[1]!);
+    if (!products.some((p) => p.brand.handle === handle)) {
+      return json(res, 404, { message: "Brand not found" });
+    }
+    return json(res, 200, { products: brandBestSellers[handle] ?? [] });
+  }
   // Facet definitions (§1.3) + real latest price update timestamp (issue 976).
   const facetsFor = /^\/store\/categories\/([^/]+)\/facets$/.exec(url.pathname);
   if (facetsFor) {
@@ -480,7 +510,18 @@ createServer((req, res) => {
   // package is priced by builder.ts, only while the theme switches the builder on (issue 594).
   const builderOnNow =
     (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
-  if (handleCarts(req, res, url, (source) => (builderOnNow ? packageForCart(source) : null)))
+  // Store pickup follows the published theme's `store_pickup` (issue 1434; unset = on).
+  const pickupOnNow =
+    (themeNow as { flags?: { store_pickup?: unknown } } | null)?.flags?.store_pickup !== false;
+  if (
+    handleCarts(
+      req,
+      res,
+      url,
+      (source) => (builderOnNow ? packageForCart(source) : null),
+      pickupOnNow,
+    )
+  )
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
@@ -494,8 +535,14 @@ createServer((req, res) => {
       req.on("end", () => resolve(JSON.parse(raw || "{}") as Record<string, unknown>));
     });
   if (handleWishlist(req, res, url, readJson)) return;
-  // The package builder (builder.ts, issue 582): on only while the published theme switches it on.
+  // The package builder (builder.ts, issue 582): on only while the published theme switches it on,
+  // or for an admin previewing a draft that does (the preview session token, issue 1423).
+  const draftBuilderOn =
+    req.headers["x-theme-preview-token"] === MOCK_PREVIEW_TOKEN &&
+    (themeDraftNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder ===
+      true;
   const builderOn =
+    draftBuilderOn ||
     (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
   if (
     handleBuilder(req, res, url, builderOn, json, (id) => stockNow.get(id)?.stock_state === "out")

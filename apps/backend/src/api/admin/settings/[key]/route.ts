@@ -12,7 +12,7 @@ import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
 import { orThemeBusy, staffEmail } from "../../../../lib/theme-history";
-import { logoProblem } from "../../../../lib/theme-logos";
+import { logoProblem, paymentLogosProblem } from "../../../../lib/theme-logos";
 import { runThemePublish } from "../../../../workflows/settings/theme-history";
 import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
 
@@ -55,6 +55,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * Medusa's VAT rate in sync; `business` highlights may also be changed by Content & SEO.
  * `theme` (issue 353) needs `theme.edit` + `theme.publish` and is live on the shop at once.
  * `home_banners` (issue 1081): uploaded photos must be on the media host, images, ≤ 2 MB.
+ * `payments` (issue 1115): method logos likewise.
  * `shop_by_need` (issue 1271): every tile's category must exist.
  * `builder` (issue 566): the Builder rules; every accessory must be an existing product variant.
  * `campaign_pages` (issue 244): photos as home banners; categories and products must exist.
@@ -74,6 +75,14 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   // Theme logos (issue 357): images on this shop's media host only, as for home banners.
   if (key === "theme") {
     const problem = await logoProblem(check.value.logos, process.env.S3_FILE_URL);
+    if (problem) {
+      res.status(400).json({ type: "invalid_data", message: problem });
+      return;
+    }
+  }
+  // Payment method logos (issue 1115): uploaded images on this shop's media host, as theme logos.
+  if (key === "payments") {
+    const problem = await paymentLogosProblem(check.value, process.env.S3_FILE_URL);
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });
       return;
@@ -137,7 +146,12 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
         });
   if (!result) return; // 409 sent: another theme publish held the lock (issue 1420).
   if (STOREFRONT_KEYS.has(key)) {
-    void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+    // The theme has its own tag, served stale while it refreshes (issue 1454); everything else on
+    // `settings` (delivery, payments, business details) expires at once.
+    void revalidateStorefront(
+      [key === "theme" ? "theme" : "settings"],
+      req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+    );
   }
   // A new low-stock threshold changes product states: search index and product pages follow.
   if (key === "stock" && result.previous?.in_stock_min !== result.value.in_stock_min) {
