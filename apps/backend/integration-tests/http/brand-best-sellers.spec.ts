@@ -141,6 +141,13 @@ medusaIntegrationTestRunner({
           await handleOf(variant.balun!),
         ]);
 
+        // Out of stock now (tracked, nothing on hand): left out by the server.
+        const products = getContainer().resolve("product");
+        await products.updateProductVariants(variant.cam!, { manage_inventory: true });
+        expect((await bestSellers("dahua")).data.products).toEqual([await handleOf(variant.xvr!)]);
+        await products.updateProductVariants(variant.cam!, { manage_inventory: false });
+        expect((await bestSellers("dahua")).data.products).toHaveLength(2);
+
         // A product taken off sale leaves the list.
         await getContainer()
           .resolve("product")

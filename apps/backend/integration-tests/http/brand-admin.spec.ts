@@ -244,6 +244,32 @@ medusaIntegrationTestRunner({
       it("brand hub extras (#165): partner and genuine ticks, series, pick; validated, audited, store read", async () => {
         const id = (await post("/admin/brands", { name: "Dahua" })).data.brand.id;
         const path = `/admin/brands/${id}/content`;
+        // The pick may hold only this brand's products: the PoE switch is made a Dahua product;
+        // a second product belongs to another brand.
+        await post(`/admin/products/${productId}`, { additional_data: { brand_id: id } });
+        const own = (await get(`/admin/products/${productId}`)).data.product.handle as string;
+        const other = (await post("/admin/brands", { name: "Uniview" })).data.brand.id;
+        const { result } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              {
+                title: "Uniview camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 3000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        await post(`/admin/products/${result[0]!.id}`, { additional_data: { brand_id: other } });
+        const foreign = result[0]!.handle;
         const series = [
           { label: { en: "WizSense", bn: "উইজসেন্স" }, href: "/cctv-camera?attr_series=wizsense" },
         ];
@@ -251,7 +277,7 @@ medusaIntegrationTestRunner({
           official_partner: true,
           genuine: true,
           series,
-          best_sellers: ["dahua-cam-a", "dahua-cam-b"],
+          best_sellers: [own],
         });
         expect(saved.status).toBe(200);
         // Untick one: false is kept as false (the badge shows only for true).
@@ -261,8 +287,17 @@ medusaIntegrationTestRunner({
           official_partner: true,
           genuine: false,
           series,
-          best_sellers: ["dahua-cam-a", "dahua-cam-b"],
+          best_sellers: [own],
         });
+
+        // Another brand's product, or an unknown handle: refused, named in both languages; the
+        // saved pick is unchanged.
+        const refused = await post(path, { best_sellers: [own, foreign, "no-such-product"] });
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toContain(`${foreign}, no-such-product`);
+        expect(refused.data.message).toContain("এই ব্র্যান্ডের পণ্য নয়");
+        expect(refused.data.message).not.toContain(`${own},`);
+        expect((await get(`/admin/brands/${id}`)).data.brand.content.best_sellers).toEqual([own]);
 
         for (const bad of [
           { official_partner: "yes" },

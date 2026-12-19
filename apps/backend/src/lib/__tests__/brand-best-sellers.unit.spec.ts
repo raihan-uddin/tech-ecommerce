@@ -1,11 +1,16 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import {
   BEST_SELLERS_LIMIT,
+  BEST_SELLERS_RETURNED,
   cachedBrandBestSellers,
   rankBrandBestSellers,
   resetBrandBestSellersCache,
+  sellableBestSellers,
 } from "../brand-best-sellers";
 import { UNITS_SOLD_TTL_MS } from "../builder/units-sold";
+import { getStockState } from "../stock-state";
+
+jest.mock("../stock-state", () => ({ getStockState: jest.fn() }));
 
 // Brand hub best-sellers (issue 165): units per variant (the #1458 rules, tested in
 // builder/__tests__/units-sold.unit.spec.ts) summed per published product, ranked per brand.
@@ -50,17 +55,20 @@ describe("brand best-sellers (issue 165)", () => {
         { variant_id: "var_gone", units: 9 },
       ],
       [
-        { variant_id: "var_a1", handle: "cam-a", brand_id: "brand_1" },
-        { variant_id: "var_a2", handle: "cam-a", brand_id: "brand_1" },
-        { variant_id: "var_b", handle: "cam-b", brand_id: "brand_1" },
-        { variant_id: "var_c", handle: "cam-c", brand_id: "brand_2" },
-        { variant_id: "var_d", handle: "cam-d", brand_id: "brand_2" },
+        { variant_id: "var_a1", product_id: "p_a", handle: "cam-a", brand_id: "brand_1" },
+        { variant_id: "var_a2", product_id: "p_a", handle: "cam-a", brand_id: "brand_1" },
+        { variant_id: "var_b", product_id: "p_b", handle: "cam-b", brand_id: "brand_1" },
+        { variant_id: "var_c", product_id: "p_c", handle: "cam-c", brand_id: "brand_2" },
+        { variant_id: "var_d", product_id: "p_d", handle: "cam-d", brand_id: "brand_2" },
       ],
     );
     const ranked = await rankBrandBestSellers(container);
     // cam-a 5 and cam-b 4; an unpublished product (var_gone) has no row and is left out.
-    expect(ranked.get("brand_1")).toEqual(["cam-a", "cam-b"]);
-    expect(ranked.get("brand_2")).toEqual(["cam-c", "cam-d"]);
+    expect(ranked.get("brand_1")?.map((p) => p.handle)).toEqual(["cam-a", "cam-b"]);
+    expect(ranked.get("brand_2")).toEqual([
+      { id: "p_c", handle: "cam-c" },
+      { id: "p_d", handle: "cam-d" },
+    ]);
   });
 
   it("keeps the first 20 of a brand and asks nothing more when nothing sold", async () => {
@@ -70,7 +78,12 @@ describe("brand best-sellers (issue 165)", () => {
     }));
     const { container } = fakeContainer(
       many,
-      many.map((u, i) => ({ variant_id: u.variant_id, handle: `p-${i}`, brand_id: "brand_1" })),
+      many.map((u, i) => ({
+        variant_id: u.variant_id,
+        product_id: `prod_${i}`,
+        handle: `p-${i}`,
+        brand_id: "brand_1",
+      })),
     );
     expect((await rankBrandBestSellers(container)).get("brand_1")).toHaveLength(BEST_SELLERS_LIMIT);
 
@@ -95,5 +108,24 @@ describe("brand best-sellers (issue 165)", () => {
     const ok = fakeContainer([]);
     await cachedBrandBestSellers(ok.container);
     expect(ok.raw).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns only products that can be sold now, at most 10 handles", async () => {
+    const ranked = Array.from({ length: 14 }, (_, i) => ({ id: `prod_${i}`, handle: `p-${i}` }));
+    jest
+      .mocked(getStockState)
+      .mockResolvedValue(
+        Object.fromEntries(
+          ranked.map((p, i) => [
+            p.id,
+            { stock_state: i === 0 || i === 2 ? "out" : i === 3 ? "low" : "in", variants: {} },
+          ]),
+        ) as never,
+      );
+    const { container } = fakeContainer([]);
+    const handles = await sellableBestSellers(container, ranked);
+    expect(handles).toHaveLength(BEST_SELLERS_RETURNED);
+    expect(handles.slice(0, 3)).toEqual(["p-1", "p-3", "p-4"]);
+    expect(await sellableBestSellers(container, [])).toEqual([]);
   });
 });
