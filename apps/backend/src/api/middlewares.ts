@@ -363,6 +363,13 @@ const PUBLIC_LIMITS = {
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
 
+/** A message that carries a file costs storage: 5 per IP per hour (invalid ones too). */
+const contactFileLimit = rateLimit({ name: "contact-file", windowSec: 3600, perIp: 5 });
+const contactFileIpGuard = (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) =>
+  (req.body as { attachment?: unknown } | undefined)?.attachment
+    ? contactFileLimit(req, res, next)
+    : next();
+
 /**
  * A staff save of `seo_noindex` through the core product route makes the flag staff-owned: the
  * loader's `seo_noindex_auto` reasons are deleted (empty string = remove, Medusa merges
@@ -913,6 +920,7 @@ export default defineMiddlewares({
       bodyParser: { sizeLimit: "8mb" },
       middlewares: [
         contactIpGuard,
+        contactFileIpGuard,
         turnstile,
         validateAndTransformBody(StoreContactMessage),
         rateLimit({
