@@ -103,6 +103,7 @@ medusaIntegrationTestRunner({
             "builder",
             "campaign_pages",
             "shop_by_need",
+            "notifications",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -951,6 +952,58 @@ medusaIntegrationTestRunner({
           actor_user_id: developer.user.id,
           after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
         });
+      });
+
+      it("notifications (issue 368): settings.view reads, settings.edit writes, unknown variables are 400", async () => {
+        const container = getContainer();
+        expect(await settings.getSetting("notifications")).toEqual({ templates: {} });
+        const manager = await staffUser(container, "manager");
+        const orders = await staffUser(container, "order_manager");
+        const seo = await staffUser(container, "content_seo");
+        const developer = await staffUser(container, "developer");
+        expect((await getSetting("notifications", orders.headers)).status).toBe(403);
+        expect((await getSetting("notifications", manager.headers)).data.value).toEqual({
+          templates: {},
+        });
+        const value = {
+          templates: {
+            order_placed: {
+              email: {
+                enabled: true,
+                subject: { en: "Order {order_no}", bn: "অর্ডার {order_no}" },
+                body: { en: "Hi {customer_name}", bn: "হ্যালো {customer_name}" },
+              },
+              sms: { enabled: false, body: { en: "", bn: "" } },
+            },
+          },
+        };
+        expect((await postSetting("notifications", value, manager.headers)).status).toBe(403);
+        expect((await postSetting("notifications", value, seo.headers)).status).toBe(403);
+        const unknown = await postSetting(
+          "notifications",
+          {
+            templates: {
+              order_placed: {
+                email: {
+                  enabled: true,
+                  subject: { en: "Hi {hack}", bn: "" },
+                  body: { en: "", bn: "" },
+                },
+              },
+            },
+          },
+          developer.headers,
+        );
+        expect(unknown.status).toBe(400);
+        expect(unknown.data.message).toMatch(/unknown variable \{hack\}/);
+        expect((await postSetting("notifications", value, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("notifications")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.notifications.update" });
+        expect(entry).toMatchObject({ actor_user_id: developer.user.id, after: value });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.notifications).toBeUndefined();
       });
     });
   },
