@@ -53,8 +53,15 @@
 # keys, its issuer, its Access application (AUD) and its expiry. Only a 2xx lets the request
 # through; a refused token answers its 403, and an unreachable verifier answers 502 (closed).
 # So a tunnel hostname added without an Access policy, or a forged token, never reaches the app.
+# ADMIN_ACCESS=off in the env file switches this check off for Medusa's admin (owner decision,
+# 19 Dec 2026): its own rate-limited logins (and two-factor) are then the door. The CMS (/cms and
+# the Next.js files it loads) stays behind Access in every mode: Payload has no second factor
+# (security review of #1474, M1). Only the exact value "off" does it: unset or any other value
+# keeps the check everywhere (fail closed). Read at start: changing it needs `up -d caddy`
+# (recreate), not a reload. Order: docs/runbooks/cloudflare-access.md "Turning Access off".
 (cloudflare_access) {
-	forward_auth access-verify:9100 {
+	@cloudflare_access expression `"{$ADMIN_ACCESS:on}" != "off" || path('/cms', '/cms/*', '/_next/*')`
+	forward_auth @cloudflare_access access-verify:9100 {
 		uri /verify
 	}
 }
@@ -192,7 +199,7 @@ http://api.{$DOMAIN}:8080 {
 	}
 }
 
-# Medusa admin UI and admin API, behind Access.
+# Medusa admin UI and admin API, behind Access (unless ADMIN_ACCESS=off).
 # Medusa admin's response headers (admin. host, Medusa's paths only).
 (medusa_headers) {
 	import security_headers "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
@@ -205,6 +212,8 @@ http://admin.{$DOMAIN}:8080 {
 	# limiting what the app loads. It is set on Medusa's paths only: the CMS (/cms, /_next/*) keeps
 	# the strict policy its own app sends (security review of #1308).
 	import cloudflare_access
+	# Never in search results, with or without Access in front.
+	header X-Robots-Tag "noindex, nofollow"
 	# The admin signs in with /auth/user/emailpass, then POST /auth/session turns the token into its
 	# session cookie (DELETE on sign-out); without it the login form spins and resets. Medusa 2.23's
 	# admin also calls /auth/mfa/* (two-factor factors and challenges) and /auth/verification/* around
@@ -221,6 +230,12 @@ http://admin.{$DOMAIN}:8080 {
 	@cms path /cms /cms/* /_next/*
 	handle @cms {
 		import upstream storefront-cms:3000
+	}
+	handle /robots.txt {
+		respond <<TXT
+			User-agent: *
+			Disallow: /
+			TXT 200
 	}
 	handle / {
 		import medusa_headers

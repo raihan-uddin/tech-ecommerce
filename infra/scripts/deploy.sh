@@ -60,10 +60,10 @@ http_status() { # <version> <host> <path> [extra wget args]
     "http://127.0.0.1:8080$path" 2>&1 | awk '/HTTP\/[0-9.]+ [0-9]+/ { for (i = 1; i <= NF; i++) if ($i ~ /^HTTP\//) code = $(i + 1) } END { print code }'
 }
 
-expect() { # <version> <expected status> <host> <path> [extra wget args]
+expect() { # <version> <expected status, or several as 200|302> <host> <path> [extra wget args]
   local v=$1 want=$2 host=$3 path=$4 got; shift 4
   got=$(http_status "$v" "$host" "$path" "$@")
-  if [ "$got" = "$want" ]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
+  if [[ -n $got && "|$want|" == *"|$got|"* ]]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
 }
 
 # True when Caddy passed the request to an upstream (reverse_proxy adds "Via: … Caddy"),
@@ -106,20 +106,16 @@ check_private_bucket() { # <version>
 smoke_test() {
   local v=$1 ok=0
   expect "$v" 200 "api.$DOMAIN" /health || ok=1
-  # The admin must never be reachable on the public API host, nor without Cloudflare Access.
+  # The admin must never be reachable on the public API host.
   expect "$v" 404 "api.$DOMAIN" /app || ok=1
   expect "$v" 404 "api.$DOMAIN" /admin/users || ok=1
   expect "$v" 404 "api.$DOMAIN" /auth/user/emailpass || ok=1
-  expect "$v" 403 "admin.$DOMAIN" /app || ok=1
-  expect "$v" 403 "admin.$DOMAIN" /cms || ok=1
-  # A well-formed but invalid Access token is refused at the origin too (issue 676: Caddy asks
-  # access-verify, which checks the signature, issuer, AUD and expiry).
-  expect "$v" 403 "admin.$DOMAIN" /app \
-    --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
-  expect "$v" 403 "admin.$DOMAIN" /cms \
-    --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
-  # Local-file exports are never public (security review M4). On admin. no request gets that far
-  # without a valid Access token (checked just above); Caddy's allow-list refuses /static/* there too.
+  expect "$v" 404 "api.$DOMAIN" /auth/session || ok=1
+  # admin.: 403 without a valid Cloudflare Access token, or its own logins with ADMIN_ACCESS=off
+  # (smoke_admin in lib.sh).
+  smoke_admin "$v" || ok=1
+  # Local-file exports are never public (security review M4). Caddy's allow-list refuses
+  # /static/* on admin. too.
   expect "$v" 404 "api.$DOMAIN" /static/private-smoke-test.csv || ok=1
   check_private_bucket "$v" || ok=1
   # The CMS (Payload: /cms, /cms/api) and /admin, /api are never served on the shop host...
@@ -221,6 +217,19 @@ compose "$VERSION" pull --quiet
 
 # Data services first (no-op when already running).
 compose "$VERSION" up -d --wait postgres redis meilisearch
+
+# Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol
+# two-factor, a staff account has no two-factor, or the CMS has no account (admin_off_problem).
+if ! admin_access_on; then
+  psql_n() { compose "$VERSION" exec -T postgres psql -U postgres -d "$1" -Atqc "$2" 2>/dev/null || true; }
+  cms_users=$(psql_n payload 'select count(*) from users')
+  no_mfa=$(psql_n medusa "select count(*) from \"user\" u where u.deleted_at is null and not exists (
+    select 1 from auth_identity ai join auth_mfa_factor f on f.auth_identity_id = ai.id
+    where ai.app_metadata->>'user_id' = u.id and ai.deleted_at is null
+      and f.status = 'enabled' and f.deleted_at is null)")
+  problem=$(admin_off_problem "$cms_users" "$no_mfa") || die "$problem"
+  if [ -n "$problem" ]; then log "$problem"; fi
+fi
 
 if [ "$FIRST_INSTALL" = false ]; then
   log "pre-deploy backup"

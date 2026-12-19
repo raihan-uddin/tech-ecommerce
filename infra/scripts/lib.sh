@@ -26,6 +26,64 @@ load_env() {
   done < "$file"
 }
 
+# ADMIN_ACCESS (owner decision, 19 Dec 2026): the Cloudflare Access check in front of Medusa's
+# admin on admin. is on unless the env file says exactly "off" (infra/caddy/Caddyfile applies the
+# same rule). The CMS (/cms) stays behind Access in every mode (security review of #1474, M1).
+admin_access_on() { [ "${ADMIN_ACCESS:-on}" != off ]; }
+
+# The admin. part of deploy.sh's smoke test. Uses the caller's expect() and log().
+smoke_admin() { # <version>
+  local v=$1 ok=0
+  if admin_access_on; then
+    expect "$v" 403 "admin.$DOMAIN" /app || ok=1
+    # A well-formed but invalid Access token is refused at the origin too (issue 676: Caddy asks
+    # access-verify, which checks the signature, issuer, AUD and expiry).
+    expect "$v" 403 "admin.$DOMAIN" /app \
+      --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
+  else
+    log "  ⚠⚠⚠ ADMIN_ACCESS=off: admin.$DOMAIN/app is NOT behind Cloudflare Access, its own logins are the only door"
+    log "  ⚠⚠⚠ docs/runbooks/cloudflare-access.md \"Turning it back on\" restores it"
+    # The admin's own login page (wget follows redirects: the last status counts).
+    expect "$v" "200|301|302|307|308" "admin.$DOMAIN" /app || ok=1
+    # Never indexed: Caddy's own robots.txt on admin. (which also sends X-Robots-Tag noindex).
+    expect "$v" 200 "admin.$DOMAIN" /robots.txt || ok=1
+    # Medusa's local-file paths are never served on admin. either (security review M4).
+    expect "$v" 404 "admin.$DOMAIN" /static/private-smoke-test.csv || ok=1
+  fi
+  # The CMS: behind Access in both modes, also against a forged token.
+  expect "$v" 403 "admin.$DOMAIN" /cms || ok=1
+  expect "$v" 403 "admin.$DOMAIN" /cms \
+    --header "Cf-Access-Jwt-Assertion: smoke.test.token" || ok=1
+  return $ok
+}
+
+# Before ADMIN_ACCESS=off is deployed (security review of #1474, M1c, L3 and its re-check):
+# prints why it must not go ahead and returns 1, else returns 0 (printing a warning, if any).
+# <cms users>: how many CMS accounts exist; <no mfa>: how many staff accounts have no two-factor
+# ("" or anything not a number = unknown).
+admin_off_problem() { # <cms users> <no mfa>
+  admin_access_on && return 0
+  if [ -z "${AUTH_MFA_ENCRYPTION_KEY:-}" ]; then
+    echo "ADMIN_ACCESS=off needs AUTH_MFA_ENCRYPTION_KEY, so staff can enrol two-factor sign-in (production.env.example)"
+    return 1
+  fi
+  # A CMS with no account offers "create the first user" (who becomes its owner) to whoever opens it.
+  if [[ ",${COMPOSE_PROFILES:-}," == *,cms,* && ! ${1:-} =~ ^[1-9][0-9]*$ ]]; then
+    echo "ADMIN_ACCESS=off while the CMS has no account (or it could not be counted): create the owner's CMS account first"
+    return 1
+  fi
+  if [ "${2:-}" != 0 ]; then
+    local n=${2:-}
+    [[ $n =~ ^[0-9]+$ ]] || n="an unknown number of"
+    if [ "${ADMIN_ACCESS_ALLOW_NO_MFA:-}" != yes ]; then
+      echo "ADMIN_ACCESS=off while $n staff account(s) have no two-factor sign-in: enrol or remove them first (docs/runbooks/cloudflare-access.md), or set ADMIN_ACCESS_ALLOW_NO_MFA=yes to accept the risk"
+      return 1
+    fi
+    echo "⚠⚠⚠ ADMIN_ACCESS_ALLOW_NO_MFA=yes: admin. is open to the internet while $n staff account(s) have no two-factor sign-in"
+  fi
+  return 0
+}
+
 # db_app_role: the Medusa login role, the user part of DATABASE_URL (postgres://medusa:…@…), e.g.
 # "medusa". Refuses anything that is not a plain Postgres identifier.
 db_app_role() {

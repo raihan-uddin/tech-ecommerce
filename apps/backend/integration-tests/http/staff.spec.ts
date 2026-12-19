@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -21,6 +22,8 @@ medusaIntegrationTestRunner({
       let rbac: StaffRbacModuleService;
 
       beforeEach(async () => {
+        // Every test registers from one IP: start each with fresh sign-in counters (#1474).
+        resetRateLimits();
         const container = getContainer();
         await seedRoles(container);
         rbac = container.resolve(STAFF_RBAC_MODULE);
