@@ -7,9 +7,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // ADMIN_ACCESS (owner decision, 19 Dec 2026): admin.<domain> imports the Cloudflare Access check
 // (forward_auth to access-verify, issue 676) unless the env file says exactly ADMIN_ACCESS=off.
-// Runs the real pinned Caddy image (skipped without Docker). No access-verify or Medusa runs here,
-// so a request the check would send to the verifier answers 502 (closed), and admin.'s own
-// robots.txt (answered by Caddy) is reachable only when the check is off.
+// The CMS (/cms, /_next) stays behind the check in every mode (security review of #1474, M1).
+// Runs the real pinned Caddy image (skipped without Docker) next to a stand-in verifier that
+// refuses everything (403); no app runs, so a request passed straight on answers 502.
 
 const root = new URL("../../../", import.meta.url).pathname;
 const caddyfilePath = join(root, "infra/caddy/Caddyfile");
@@ -52,14 +52,40 @@ function send(host: string, path: string, method = "GET") {
   });
 }
 
+// A stand-in verifier on the same Docker network that refuses everything with 403, so a request
+// the check sends there answers 403, while one passed straight to a (missing) app answers 502.
+const net = `${name}-net`;
+const verifier = `${name}-verifier`;
+
 async function start(env: string[]) {
   port = await freePort();
+  execFileSync("docker", ["network", "create", net], { stdio: "ignore" });
+  execFileSync("docker", [
+    "run",
+    "-d",
+    "--rm",
+    "--name",
+    verifier,
+    "--network",
+    net,
+    "--network-alias",
+    "access-verify",
+    image!,
+    "caddy",
+    "respond",
+    "--listen",
+    ":9100",
+    "--status",
+    "403",
+  ]);
   execFileSync("docker", [
     "run",
     "-d",
     "--rm",
     "--name",
     name,
+    "--network",
+    net,
     "-p",
     `127.0.0.1:${port}:8080`,
     "-e",
@@ -79,7 +105,10 @@ async function start(env: string[]) {
   }
   throw new Error("Caddy did not start");
 }
-const stop = () => spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+const stop = () => {
+  spawnSync("docker", ["rm", "-f", name, verifier], { stdio: "ignore" });
+  spawnSync("docker", ["network", "rm", net], { stdio: "ignore" });
+};
 
 /** The adapted JSON config Caddy builds from the Caddyfile with these env values. */
 function adapt(env: string[]): string {
@@ -113,9 +142,13 @@ describe("ADMIN_ACCESS in the repo files", () => {
     expect(site("http://{$DOMAIN}:8080")).not.toMatch(/cloudflare_access/);
   });
 
-  it("the check is skipped only for the exact value off (default on)", () => {
-    expect(caddyfile).toContain('@cloudflare_access expression `"{$ADMIN_ACCESS:on}" != "off"`');
+  it("the check is skipped only for the exact value off (default on), never for the CMS", () => {
+    expect(caddyfile).toContain(
+      "@cloudflare_access expression `\"{$ADMIN_ACCESS:on}\" != \"off\" || path('/cms', '/cms/*', '/_next/*')`",
+    );
     expect(caddyfile).toMatch(/forward_auth @cloudflare_access access-verify:9100 \{/);
+    // Everything the CMS container is sent on admin. is inside that path list.
+    expect(admin).toMatch(/^\s*@cms path \/cms \/cms\/\* \/_next\/\*$/m);
   });
 
   it("admin. is never indexed, in either mode", () => {
@@ -128,6 +161,9 @@ describe("ADMIN_ACCESS in the repo files", () => {
     expect(compose).toContain("ADMIN_ACCESS: ${ADMIN_ACCESS:-on}");
     const env = readFileSync(join(root, "infra/production.env.example"), "utf8");
     expect(/^ADMIN_ACCESS=on$/m.test(env)).toBe(true);
+    // Staff two-factor (review of #1474, M1c): passed to the backend, never a value in git.
+    expect(compose).toContain("AUTH_MFA_ENCRYPTION_KEY: ${AUTH_MFA_ENCRYPTION_KEY:-}");
+    expect(/^AUTH_MFA_ENCRYPTION_KEY=$/m.test(env)).toBe(true);
   });
 });
 
@@ -144,9 +180,9 @@ describe.skipIf(!hasDocker || !image)("ADMIN_ACCESS in Caddy (pinned image)", ()
       beforeAll(() => start(env), 60_000);
       afterAll(stop);
 
-      it("every admin. request goes to the verifier first (502 here: closed)", async () => {
-        for (const path of ["/robots.txt", "/app", "/cms", "/auth/user/emailpass"]) {
-          expect([path, (await send(`admin.${DOMAIN}`, path)).status]).toEqual([path, 502]);
+      it("every admin. request goes to the verifier first (its 403 here)", async () => {
+        for (const path of ["/robots.txt", "/app", "/cms", "/auth/user/emailpass", "/auth/mfa/x"]) {
+          expect([path, (await send(`admin.${DOMAIN}`, path)).status]).toEqual([path, 403]);
         }
       });
     });
@@ -163,11 +199,28 @@ describe.skipIf(!hasDocker || !image)("ADMIN_ACCESS in Caddy (pinned image)", ()
       expect(res.headers["x-robots-tag"]).toBe("noindex, nofollow");
     });
 
-    it("the admin's paths go straight to the apps (502 here: none is running), others 404", async () => {
-      expect((await send(`admin.${DOMAIN}`, "/app")).status).toBe(502);
-      expect((await send(`admin.${DOMAIN}`, "/cms")).status).toBe(502);
+    it("Medusa's admin goes straight to Medusa (502 here: none is running), others 404", async () => {
+      for (const path of ["/app", "/app/login", "/auth/user/emailpass", "/auth/mfa/x"]) {
+        expect([path, (await send(`admin.${DOMAIN}`, path)).status]).toEqual([path, 502]);
+      }
       expect((await send(`admin.${DOMAIN}`, "/static/x.csv")).status).toBe(404);
       expect((await send(`admin.${DOMAIN}`, "/")).headers.location).toBe("/app");
+    });
+
+    it("the CMS stays behind the Access check, however the path is spelt", async () => {
+      for (const path of [
+        "/cms",
+        "/cms/",
+        "/cms/login",
+        "/cms/api/users/login",
+        "/CMS/api/users/login",
+        "//cms/api/users/login",
+        "/cms/%2e%2e/cms/api/users/login",
+        "/_next/static/x.js",
+      ]) {
+        const res = await send(`admin.${DOMAIN}`, path, "POST");
+        expect([path, res.status]).toEqual([path, 403]);
+      }
     });
 
     it("the admin stays off the api. and shop hosts", async () => {

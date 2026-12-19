@@ -53,12 +53,14 @@
 # keys, its issuer, its Access application (AUD) and its expiry. Only a 2xx lets the request
 # through; a refused token answers its 403, and an unreachable verifier answers 502 (closed).
 # So a tunnel hostname added without an Access policy, or a forged token, never reaches the app.
-# ADMIN_ACCESS=off in the env file switches this check off (owner decision, 19 Dec 2026): the
-# admin's own logins are then the only door (rate-limited, see the backend's middlewares and the
-# CMS login route). Only the exact value "off" does it: unset or any other value keeps the check
-# (fail closed). Order matters: docs/runbooks/cloudflare-access.md "Turning Access off".
+# ADMIN_ACCESS=off in the env file switches this check off for Medusa's admin (owner decision,
+# 19 Dec 2026): its own rate-limited logins (and two-factor) are then the door. The CMS (/cms and
+# the Next.js files it loads) stays behind Access in every mode: Payload has no second factor
+# (security review of #1474, M1). Only the exact value "off" does it: unset or any other value
+# keeps the check everywhere (fail closed). Read at start: changing it needs `up -d caddy`
+# (recreate), not a reload. Order: docs/runbooks/cloudflare-access.md "Turning Access off".
 (cloudflare_access) {
-	@cloudflare_access expression `"{$ADMIN_ACCESS:on}" != "off"`
+	@cloudflare_access expression `"{$ADMIN_ACCESS:on}" != "off" || path('/cms', '/cms/*', '/_next/*')`
 	forward_auth @cloudflare_access access-verify:9100 {
 		uri /verify
 	}

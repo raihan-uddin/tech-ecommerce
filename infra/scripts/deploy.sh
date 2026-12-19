@@ -199,6 +199,20 @@ compose "$VERSION" pull --quiet
 # Data services first (no-op when already running).
 compose "$VERSION" up -d --wait postgres redis meilisearch
 
+# Medusa's admin without Cloudflare Access (ADMIN_ACCESS=off): refuse while staff cannot enrol
+# two-factor or the CMS has no account, and say how many staff have no two-factor yet.
+if ! admin_access_on; then
+  psql_n() { compose "$VERSION" exec -T postgres psql -U postgres -d "$1" -Atqc "$2" 2>/dev/null || true; }
+  problem=$(admin_off_problem "$(psql_n payload 'select count(*) from users')") || die "$problem"
+  no_mfa=$(psql_n medusa "select count(*) from \"user\" u where u.deleted_at is null and not exists (
+    select 1 from auth_identity ai join auth_mfa_factor f on f.auth_identity_id = ai.id
+    where ai.app_metadata->>'user_id' = u.id and ai.deleted_at is null
+      and f.status = 'enabled' and f.deleted_at is null)")
+  if [ "${no_mfa:-?}" != 0 ]; then
+    log "⚠⚠⚠ ADMIN_ACCESS=off and ${no_mfa:-an unknown number of} staff account(s) have no two-factor sign-in: enrol them or remove them (docs/runbooks/cloudflare-access.md)"
+  fi
+fi
+
 if [ "$FIRST_INSTALL" = false ]; then
   log "pre-deploy backup"
   "$SCRIPTS/backup.sh" "$ENV_DIR" "predeploy-$VERSION"
