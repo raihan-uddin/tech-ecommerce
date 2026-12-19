@@ -50,6 +50,10 @@ Test page: build, then open `demo/index.html` and switch theme and appearance (n
 
 The storefront follows Figma's exact colours in light and dark. `text-muted` (#64748B light, #94A3B8 dark), `status-success` and `status-success-text` (#16A34A) and `status-danger-text` (#DC2626) are the Figma variables, although some of their text pairs are below WCAG AA (muted on page 4.36, success text 3.30, danger text on page 4.42). Pairs that use one of these tokens (`FIGMA_WINS` in `src/contrast.ts`) are **advisory** while the token has exactly Figma's value for that appearance: the build reports them and does not fail. Any other value, and every other text pair, still blocks the build. `text-inverse-muted` (#CBD5E1) is the subtitle colour Figma uses raw on dark surfaces; its pairs on the header bar and footer are blocking (a theme that fails gets an override in its theme file).
 
+## Payload CMS admin (issue 589)
+
+The build also writes `dist/payload-admin/<theme id>.css` (`payloadAdminCss` in `src/css.ts`): the theme's `brand-primary`, `brand-on-primary` and `focus-ring` for light (`:root`) and dark (`html[data-theme="dark"]`, Payload's attribute), `--font-body` = the token sans stack, a 2 px focus outline, and Payload's primary button in the brand colour (95% brightness on hover, as `packages/ui` Button). Payload's neutrals are kept. The storefront inlines the client's default palette's file in the CMS admin (`apps/storefront/src/payload/admin-theme.ts`); `test/payload-admin.test.ts` checks every value against the tokens for each client.
+
 ## Theme & Layout (issue 353)
 
 What a shop may switch in admin is only what is designed in Figma:
