@@ -81,6 +81,11 @@ export interface FooterProps {
   guides?: boolean;
   /** "Pay at showroom" mark; off while store pickup is switched off (issue 1434). */
   showroomPay?: boolean;
+  /**
+   * Published CMS footer columns (issue 533). Locale-free paths. When set, they replace the
+   * customer-care, shop and company columns. Opening hours move under the brand block.
+   */
+  columns?: readonly { title: string; links: readonly { label: string; href: string }[] }[];
 }
 
 /**
@@ -105,6 +110,7 @@ export function Footer({
   paymentGateway,
   guides = false,
   showroomPay = true,
+  columns,
 }: FooterProps) {
   const marks = knownMarks(paymentMarks);
   const gateway = securedGateway(marks, paymentGateway);
@@ -241,20 +247,9 @@ export function Footer({
               ))}
             </ul>
           ) : null}
-        </div>
-
-        <Column title={t("customerCare")}>
-          {careLinks.map(([key, path]) => (
-            <li key={key}>
-              <a href={href(path, locale)} className={cx(link, tall)}>
-                {t(key)}
-              </a>
-            </li>
-          ))}
-          {hours.length ? (
-            <li className="mt-2">
+          {columns && hours.length ? (
+            <div className="mt-2">
               <h3 className="text-body font-semibold">{t("hours")}</h3>
-              {/* Day and time side by side: the day column is as wide as its longest label. */}
               <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption text-fg-inverse-subtle">
                 {hours.map((h) => (
                   <div key={h.from} className="contents">
@@ -270,31 +265,78 @@ export function Footer({
                   {pickL10n(s?.holiday_note, locale)}
                 </p>
               ) : null}
-            </li>
+            </div>
           ) : null}
-        </Column>
+        </div>
 
-        <Column title={t("shop")}>
-          {categories.map((c) => (
-            <li key={c.id}>
-              <a href={href(c.path, locale)} className={cx(link, tall)}>
-                {c.name}
-              </a>
-            </li>
-          ))}
-        </Column>
+        {columns ? (
+          columns.map((column, i) => (
+            <Column key={`${column.title}-${i}`} title={column.title}>
+              {column.links.map((item) => (
+                <li key={`${item.href}-${item.label}`}>
+                  <a href={href(item.href, locale)} className={cx(link, tall)}>
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </Column>
+          ))
+        ) : (
+          <>
+            <Column title={t("customerCare")}>
+              {careLinks.map(([key, path]) => (
+                <li key={key}>
+                  <a href={href(path, locale)} className={cx(link, tall)}>
+                    {t(key)}
+                  </a>
+                </li>
+              ))}
+              {hours.length ? (
+                <li className="mt-2">
+                  <h3 className="text-body font-semibold">{t("hours")}</h3>
+                  {/* Day and time side by side: the day column is as wide as its longest label. */}
+                  <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption text-fg-inverse-subtle">
+                    {hours.map((h) => (
+                      <div key={h.from} className="contents">
+                        <dt>{h.from === h.to ? days(h.from) : `${days(h.from)}–${days(h.to)}`}</dt>
+                        <dd className="tabular-nums">
+                          {h.closed ? t("closed") : `${h.open}–${h.close}`}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {pickL10n(s?.holiday_note, locale) ? (
+                    <p className="mt-1 text-caption text-fg-inverse-subtle">
+                      {pickL10n(s?.holiday_note, locale)}
+                    </p>
+                  ) : null}
+                </li>
+              ) : null}
+            </Column>
 
-        {companyLinks.length ? (
-          <Column title={t("company")}>
-            {companyLinks.map(([key, path]) => (
-              <li key={key}>
-                <a href={href(path, locale)} className={cx(link, tall)}>
-                  {t(key)}
-                </a>
-              </li>
-            ))}
-          </Column>
-        ) : null}
+            <Column title={t("shop")}>
+              {categories.map((c) => (
+                <li key={c.id}>
+                  <a href={href(c.path, locale)} className={cx(link, tall)}>
+                    {c.name}
+                  </a>
+                </li>
+              ))}
+            </Column>
+
+            {companyLinks.length ? (
+              <Column title={t("company")}>
+                {companyLinks.map(([key, path]) => (
+                  <li key={key}>
+                    <a href={href(path, locale)} className={cx(link, tall)}>
+                      {t(key)}
+                    </a>
+                  </li>
+                ))}
+              </Column>
+            ) : null}
+          </>
+        )}
       </div>
 
       {/* Bottom bar (3:273): the legal block takes the free width, the payment block its own. */}

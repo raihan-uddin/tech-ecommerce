@@ -21,6 +21,7 @@ import { buildMegaMenus, type MegaMenuLink } from "../../lib/catalog/mega-menu.t
 import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
+import { cmsNavigation } from "../../lib/data/cms-menus.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { catalogProducts } from "../../lib/data/catalog-memory.ts";
 import { getFilterPages } from "../../lib/data/filter-pages.ts";
@@ -35,6 +36,7 @@ import { getSaleBar, offersLive } from "../../lib/data/offers.ts";
 import { routes } from "../../lib/routes.ts";
 import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
+import { showroomFromSettings } from "../../lib/showrooms.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
 import { themeLogoSets } from "../../lib/theme.ts";
@@ -241,6 +243,16 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       summarySubs: (count) => tHeader("megaSummarySubs", { count: formatNumber(count) }),
     },
   });
+  const outlet = settings ? showroomFromSettings(settings, "en") : undefined;
+  // A published CMS menu replaces the generated bar and footer columns (issue 533).
+  const cmsNav = await cmsNavigation({
+    locale,
+    categories: tree,
+    brandHandles: menuCatalog.brands.map((brand) => brand.handle),
+    storeSlugs: outlet ? [outlet.slug] : [],
+  });
+  const navCategories = cmsNav?.nav?.categories ?? tree;
+  const navMenus = cmsNav?.nav?.megaMenus ?? megaMenus;
   const hotline = settings?.hotline;
   // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
   // page while the shop has that layout and an offer runs. Imported only then.
@@ -356,8 +368,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 t={tHeader}
                 name={site.name}
                 logo={logos.shell}
-                categories={tree}
-                megaMenus={megaMenus}
+                categories={navCategories}
+                megaMenus={navMenus}
                 hotline={hotline}
                 tagline={ownL10n(settings?.tagline, locale)}
                 stores={!!settings && !!addressLine(settings, locale)}
@@ -385,12 +397,13 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
                 showroomPay={theme.flags.store_pickup}
+                columns={cmsNav?.footer ?? undefined}
               />
               <MobileMenu
                 id={MENU_ID}
                 locale={locale}
                 t={tHeader}
-                categories={tree}
+                categories={navCategories}
                 languageLabel={t("language")}
                 logo={logos.shell}
                 name={site.name}

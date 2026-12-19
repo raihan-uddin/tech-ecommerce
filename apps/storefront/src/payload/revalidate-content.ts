@@ -1,4 +1,8 @@
-import type { CollectionAfterChangeHook, CollectionAfterDeleteHook } from "payload";
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  GlobalAfterChangeHook,
+} from "payload";
 import { authorPath, guidePath } from "../lib/cms/paths.ts";
 import { tags } from "../lib/data/tags.ts";
 import { sign } from "../lib/revalidate.ts";
@@ -155,4 +159,47 @@ export const revalidatePagesDelete: CollectionAfterDeleteHook = ({ context, doc 
     return;
   }
   void dropPageCache(pagePaths(doc));
+};
+
+/** The menu is on every page (issue 533). Same ping rules as the info pages. */
+async function dropMenuCache(): Promise<void> {
+  try {
+    const { revalidateTag } = await import("next/cache");
+    revalidateTag(tags.cmsMenus, { expire: 0 });
+  } catch {
+    // Global tests load this file outside a Next server.
+  }
+  const base = process.env.STOREFRONT_INTERNAL_URL;
+  const secret = process.env.REVALIDATE_SECRET;
+  if (!base || !secret || secret.length < 32) return;
+  const body = JSON.stringify({ tags: [tags.cmsMenus], paths: ["/"] });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  try {
+    await fetch(new URL("/api/revalidate", base), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-revalidate-timestamp": timestamp,
+        "x-revalidate-signature": sign(secret, timestamp, body),
+      },
+      body,
+      signal: AbortSignal.timeout(HOOK_TIMEOUT_MS),
+    });
+  } catch {
+    // The shop may be unreachable. The 10-minute revalidate is the safety net.
+  }
+}
+
+export const revalidateMenus: GlobalAfterChangeHook = ({ context, doc, previousDoc }) => {
+  if (
+    context &&
+    typeof context === "object" &&
+    "disableRevalidate" in context &&
+    context.disableRevalidate
+  ) {
+    return;
+  }
+  // Publish or unpublish only: a draft save or autosave changes nothing on the shop (review M1).
+  if (!changesPublicState(doc, previousDoc)) return;
+  void dropMenuCache();
 };

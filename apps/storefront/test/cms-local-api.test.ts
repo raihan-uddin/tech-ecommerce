@@ -520,6 +520,153 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     ).rejects.toThrow(/shop's pages/);
   });
 
+  // Several draft saves, each one reading pages and versions. CI's Postgres needs more than 5s.
+  it("refuses a menu link that would 404, and shows the menu only after publish", async () => {
+    const { emptyCatalogue } = await import("../src/lib/cms/menu-target.ts");
+    const writer = await user(`writer-${run}@example.test`);
+    const editor = await user(`content_seo-${run}@example.test`);
+    const asWriter = { user: writer, overrideAccess: false as const };
+    const quiet = { context: { disableRevalidate: true } };
+    // Payload's top-level message names the field. The sentence staff read is on the field error.
+    const fieldError = async (run: () => Promise<unknown>, pattern: RegExp) => {
+      const error = await run().then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(error).toMatchObject({
+        data: { errors: [expect.objectContaining({ message: expect.stringMatching(pattern) })] },
+      });
+    };
+
+    // A draft save keeps a bad link and lists it as a warning (review L2); publishing refuses it.
+    type LinkType = "category" | "brand" | "page" | "path";
+    const draftWarnings = async (
+      megaItems: { label: string; link: { type: LinkType; value: string } }[],
+      context: Record<string, unknown> = quiet.context,
+    ) => {
+      await payload.updateGlobal({
+        slug: "menus",
+        draft: true,
+        locale: "en",
+        data: { megaItems },
+        context,
+        ...asWriter,
+      });
+      const draft = await payload.findGlobal({
+        slug: "menus",
+        draft: true,
+        overrideAccess: true,
+        locale: "en",
+      });
+      return draft.linkWarnings ?? null;
+    };
+    const returnsLink = [
+      { label: "Returns", link: { type: "page" as LinkType, value: "returns" } },
+    ];
+    expect(await draftWarnings(returnsLink)).toMatch(/^megaItems\.0\.link\.value: .*not published/);
+    expect(
+      await draftWarnings([
+        { label: "Away", link: { type: "path", value: "https://example.com" } },
+      ]),
+    ).toMatch(/starts with/);
+    expect(
+      await draftWarnings([{ label: "Cameras", link: { type: "category", value: "cctv" } }], {
+        disableRevalidate: true,
+        menuCatalogue: emptyCatalogue({ catalogue: false }),
+      }),
+    ).toMatch(/unreachable/);
+    await fieldError(
+      () =>
+        payload.updateGlobal({
+          slug: "menus",
+          locale: "en",
+          data: { _status: "published", megaItems: returnsLink },
+          user: editor,
+          overrideAccess: false,
+          ...quiet,
+        }),
+      /not published/,
+    );
+    // A seeded page that was never published still has its Markdown file, so its link is fine.
+    const content = process.env.TN_CONTENT;
+    process.env.TN_CONTENT = JSON.stringify({
+      returns: { en: { title: "Returns", status: "approved", body: "x" } },
+    });
+    try {
+      expect(await draftWarnings(returnsLink)).toBeNull();
+    } finally {
+      if (content === undefined) delete process.env.TN_CONTENT;
+      else process.env.TN_CONTENT = content;
+    }
+
+    await payload.updateGlobal({
+      slug: "menus",
+      draft: true,
+      locale: "en",
+      data: {
+        megaItems: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+        footerColumns: [
+          {
+            heading: "Help",
+            links: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+          },
+        ],
+      },
+      ...quiet,
+      ...asWriter,
+    });
+    const hidden = await payload.findGlobal({ slug: "menus", overrideAccess: false, locale: "en" });
+    expect(hidden.megaItems ?? []).toHaveLength(0);
+
+    await expect(
+      payload.updateGlobal({
+        slug: "menus",
+        locale: "en",
+        data: { _status: "published" },
+        ...quiet,
+        ...asWriter,
+      }),
+    ).rejects.toThrow(/not allowed/i);
+
+    const published = await payload.updateGlobal({
+      slug: "menus",
+      locale: "en",
+      data: {
+        _status: "published",
+        megaItems: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+        footerColumns: [
+          {
+            heading: "Help",
+            links: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+          },
+        ],
+      },
+      user: editor,
+      overrideAccess: false,
+      ...quiet,
+    });
+    expect(published._status).toBe("published");
+    const visitors = await payload.findGlobal({
+      slug: "menus",
+      overrideAccess: false,
+      locale: "en",
+    });
+    expect(visitors.megaItems?.[0]?.label).toBe("Privacy");
+
+    await payload.updateGlobal({
+      slug: "menus",
+      draft: true,
+      locale: "en",
+      data: {
+        megaItems: [{ label: "Secret draft", link: { type: "page", value: "privacy" } }],
+      },
+      ...quiet,
+      ...asWriter,
+    });
+    const still = await payload.findGlobal({ slug: "menus", overrideAccess: false, locale: "en" });
+    expect(still.megaItems?.[0]?.label).toBe("Privacy");
+  }, 30_000);
+
   it("a never-published draft keeps the file; only an unpublished page is hidden (review H1)", async () => {
     const { loadPageSnapshot } = await import("../src/lib/cms/page-snapshot.ts");
     // From the test above: privacy is published, the other seeded pages were never published.

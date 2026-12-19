@@ -12,6 +12,7 @@ import { Media } from "./payload/collections/media.ts";
 import { Pages } from "./payload/collections/pages.ts";
 import { Posts } from "./payload/collections/posts.ts";
 import { Users } from "./payload/collections/users.ts";
+import { Menus } from "./payload/globals/menus.ts";
 import { migrations } from "./payload/migrations/index.ts";
 import { seedMissingPages } from "./payload/seed-pages.ts";
 
@@ -86,6 +87,7 @@ export default buildConfig({
   // GraphQL is not used (ADR 0003): its routes are not mounted.
   graphQL: { disable: true },
   collections: [Pages, Posts, Authors, Media, Users],
+  globals: [Menus],
   // A new installation gets one draft per info page, from this client's Markdown (issue 530).
   // A slug that is already there is not written again. A failure here must not take the admin down.
   onInit: async (payload) => {
