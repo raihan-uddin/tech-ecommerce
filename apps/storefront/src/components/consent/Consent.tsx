@@ -22,7 +22,7 @@ import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
-import { site } from "../../lib/site.ts";
+import { siteBrowser as site } from "../../lib/site-browser.ts";
 
 type GtagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
 

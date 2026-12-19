@@ -11,7 +11,7 @@ import { demandFlags } from "../lib/demand.ts";
 import type { WishlistItem } from "../lib/account.ts";
 import { priceDropAmount } from "../lib/wishlist.ts";
 import { CardAdd } from "./listing/CardAdd.tsx";
-import { QuickView } from "./listing/QuickView.tsx";
+import { QuickViewLazy as QuickView } from "./listing/QuickViewLazy.tsx";
 import { WishlistButton } from "./wishlist/WishlistButton.tsx";
 import { PriceDropSwitch } from "./wishlist/PriceDropSwitch.tsx";
 import { CompareButton } from "./compare/CompareButton.tsx";

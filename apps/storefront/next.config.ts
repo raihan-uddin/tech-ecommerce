@@ -6,6 +6,7 @@ import en from "./messages/en.json" with { type: "json" };
 import { mergeMessages } from "./src/i18n/message-overrides.ts";
 import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
+import { siteForBrowser } from "./src/lib/site-config.ts";
 import {
   loadContent,
   loadMessageOverrides,
@@ -25,6 +26,8 @@ const nextConfig: NextConfig = {
   // TN_MESSAGES: the client's message overrides, {} for none (i18n/message-overrides.ts).
   env: {
     TN_SITE: JSON.stringify(site),
+    // The few fields client components read (lib/site-browser.ts): never the whole config.
+    TN_SITE_BROWSER: JSON.stringify(siteForBrowser(site)),
     TN_CONTENT: JSON.stringify(loadContent(site.id)),
     TN_MESSAGES: JSON.stringify(messageOverrides),
     // global-error.tsx is a client component, so it is in every page's JS: it gets only the two

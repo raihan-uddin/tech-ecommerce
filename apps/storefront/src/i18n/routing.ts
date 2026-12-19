@@ -1,5 +1,5 @@
 import { defineRouting } from "next-intl/routing";
-import { site } from "../lib/site.ts";
+import { siteBrowser as site } from "../lib/site-browser.ts";
 
 // English at "/", Bangla at "/bn/…" (technical-seo-spec §2). The locale comes from the path only:
 // no redirect by Accept-Language or cookie (#53). hreflang is emitted by our metadata helper,
