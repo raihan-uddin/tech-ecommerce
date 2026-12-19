@@ -34,6 +34,6 @@ export function themeColor(
 ): string {
   const theme = THEMES.find((t) => t.id === palette) ?? THEMES.find((t) => t.id === site.theme);
   const value = theme?.colors[appearance][name];
-  if (!value) throw new Error(`token ${name} missing for theme ${site.theme}`);
+  if (!value) throw new Error(`token ${name} missing for theme ${theme?.id ?? site.theme}`);
   return value;
 }
