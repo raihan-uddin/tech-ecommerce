@@ -47,6 +47,11 @@ function accepted(input: LoadMoreRequest): input is LoadMoreRequest {
   if (!Number.isInteger(state.upto) || state.upto < 1 || state.upto > 10) return false;
   if (typeof state.inStock !== "boolean") return false;
   if (input.brand !== undefined && !/^[a-z0-9-]{1,80}$/.test(input.brand)) return false;
+  if (input.attribute !== undefined) {
+    if (!input.attribute || typeof input.attribute !== "object") return false;
+    if (!/^[a-z0-9_]{1,40}$/.test(input.attribute.key)) return false;
+    if (!/^[A-Za-z0-9._+-]{1,80}$/.test(input.attribute.value)) return false;
+  }
   return true;
 }
 
@@ -65,7 +70,14 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
       input.query,
       definitions.map((d) => d.key),
     );
-    const filters = input.brand ? { ...parsed, brands: [input.brand] } : parsed;
+    const filters = input.brand
+      ? { ...parsed, brands: [input.brand] }
+      : input.attribute
+        ? {
+            ...parsed,
+            attrs: { ...parsed.attrs, [input.attribute.key]: [input.attribute.value] },
+          }
+        : parsed;
     const listing = await listCategory({
       handle: record.handle,
       categoryIds: descendantIds(categories, record.id),
@@ -74,6 +86,7 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
       attrKeys: definitions.map((d) => d.key),
       numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
       ...(input.brand ? { brand: input.brand } : {}),
+      ...(input.attribute ? { attribute: input.attribute } : {}),
     });
     if (input.state.page > listing.totalPages || listing.items.length === 0) return null;
     const [tCategory, tProduct, messages] = await Promise.all([

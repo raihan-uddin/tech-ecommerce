@@ -358,6 +358,8 @@
   "category": {
     "brandTitle": "বাংলাদেশে {brand} {category}-এর দাম",
     "brandMetaDescription": "{store}-এ বাংলাদেশে {brand} {category}-এর দাম: {count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}}। অনলাইনে অর্ডার করুন, সারা বাংলাদেশে ডেলিভারি।",
+    "attributeTitle": "বাংলাদেশে {value} {category}-এর দাম",
+    "attributeMetaDescription": "{store}-এ বাংলাদেশে {value} {category}-এর দাম: {count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}}। অনলাইনে অর্ডার করুন, সারা বাংলাদেশে ডেলিভারি।",
     "title": "বাংলাদেশে {category}-এর দাম",
     "metaDescription": "{store}-এ বাংলাদেশে {category}-এর দাম: {count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}}। অনলাইনে অর্ডার করুন, সারা বাংলাদেশে ডেলিভারি।",
     "count": "{count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}}",

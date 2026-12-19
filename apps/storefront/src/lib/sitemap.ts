@@ -4,7 +4,13 @@ import { comparisonIndexable, hasWrittenContent, type Comparison } from "./catal
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
-import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
+import {
+  filterPagePath,
+  filterPageSlug,
+  resolveFilterPages,
+  type FilterPage,
+  type ResolvedFilterPage,
+} from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { canonicalPath } from "@technova/clients/content-rules";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
@@ -180,24 +186,25 @@ export function categoryUrls(
 }
 
 /**
- * The curated filter landing pages (technical-seo-spec §5) that have products, in every locale;
- * they belong to the categories sitemap. `hasProducts(category id, brand)` is the page's own
- * noindex rule: an empty one is left out.
+ * The curated filter landing pages (technical-seo-spec §5) that are published and have products,
+ * in every locale; they belong to the categories sitemap. `hasProducts(category id, slug, page)`
+ * is the page's own noindex rule: an empty one is left out. An unpublished page is left out too.
  */
 export function filterPageUrls(
   pages: readonly FilterPage[],
   tree: readonly CategoryNode[],
   origin: string,
   locales: readonly Locale[],
-  hasProducts: (categoryId: string, brand: string) => boolean,
+  hasProducts: (categoryId: string, slug: string, page?: ResolvedFilterPage) => boolean,
   redirects: ReadonlyMap<string, string> | readonly { from_path: string; to_path: string }[] = [],
 ): SitemapUrl[] {
   const nodes = tree.flatMap((top) => [top, ...top.children]);
   // The file stores the category handle. Resolve to the id so a rename keeps the new path.
   return resolveFilterPages(pages, nodes, redirects).flatMap((p) => {
     const node = nodes.find((n) => n.id === p.categoryId);
-    return node && hasProducts(node.id, p.brand)
-      ? inEveryLocale(filterPagePath(node.path, p.brand), origin, locales)
+    const slug = filterPageSlug(p);
+    return node && slug && p.published !== false && hasProducts(node.id, slug, p)
+      ? inEveryLocale(filterPagePath(node.path, slug), origin, locales)
       : [];
   });
 }
