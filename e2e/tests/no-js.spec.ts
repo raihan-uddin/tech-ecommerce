@@ -36,3 +36,20 @@ for (const [name, prefix] of [
     await expect(page.getByTestId("product-grid")).toContainText("৳");
   });
 }
+
+// The desktop mega menu without JavaScript (issue 1455): hovering a category shows its panel,
+// whose footer links the category page. The link columns need JavaScript (they load on demand).
+test("desktop mega menu: a category's panel links its page with JavaScript off", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the category bar is desktop only");
+  await page.goto("/");
+  const item = page.locator("#category-nav li[data-has-panel]").first();
+  await item.locator("[data-mega-trigger]").hover();
+  const panel = item.locator("[data-mega-panel]");
+  await expect(panel).toBeVisible();
+  await panel.locator("[data-mega-footer] a").click();
+  await expect(page).toHaveURL(/\/cctv-camera$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});

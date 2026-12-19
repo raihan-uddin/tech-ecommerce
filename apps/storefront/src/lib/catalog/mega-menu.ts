@@ -319,3 +319,31 @@ export function buildMegaMenus({
 
   return out;
 }
+
+/**
+ * The panel of one top-level category: its built menu, or (none built for it, e.g. a CMS
+ * category) one column of its sub-categories. Shared by the header (the panel's footer) and the
+ * columns route, so both describe the same panel.
+ */
+export function panelMenu(
+  category: CategoryNode,
+  megaMenus: Record<string, MegaMenuData> | undefined,
+  locale: Locale,
+  labels: { categories: string; summarySubs: (count: number) => string },
+): MegaMenuData {
+  return (
+    megaMenus?.[category.id] ?? {
+      columns: [
+        {
+          id: `${category.id}-cats`,
+          heading: labels.categories,
+          links: category.children.map((s) => ({ label: s.name, href: href(s.path, locale) })),
+        },
+      ],
+      promo: null,
+      summary: labels.summarySubs(category.children.length),
+      totalProducts: 0,
+      brandCount: 0,
+    }
+  );
+}
