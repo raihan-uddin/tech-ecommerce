@@ -1,6 +1,12 @@
 import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import { routing } from "./i18n/routing.ts";
+import {
+  banglaSiteLive,
+  englishPath,
+  isBanglaPath,
+  mayBeBanglaOnly,
+} from "./lib/bangla-site-proxy.ts";
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
 import { gonePageHtml } from "./lib/gone-page.ts";
@@ -56,6 +62,30 @@ async function goneFromList(request: NextRequest): Promise<NextResponse | null> 
       "cache-control": "public, max-age=60",
     },
   });
+}
+
+/**
+ * While the Bangla site is off (issue 1435): /bn/… answers 302 to the same page in English, query
+ * kept (a guide article passes: it may be Bangla-only, the page decides). Temporary, not 301 (lead, 19 Dec): switching it back on must not leave search engines
+ * with "moved permanently". Not in an admin's theme preview, so a draft that switches it back on
+ * can be previewed. A short lifetime at the edge (a publish also purges it).
+ */
+async function banglaOff(request: NextRequest): Promise<NextResponse | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const { pathname } = request.nextUrl;
+  if (
+    !(routing.locales as readonly string[]).includes("bn") ||
+    !isBanglaPath(pathname) ||
+    mayBeBanglaOnly(pathname)
+  ) {
+    return null;
+  }
+  if (hasPreviewCookie(request.cookies) || (await banglaSiteLive())) return null;
+  const url = request.nextUrl.clone();
+  url.pathname = englishPath(pathname);
+  const response = NextResponse.redirect(url, 302);
+  response.headers.set("cache-control", "public, max-age=300");
+  return response;
 }
 
 /** Next's own header for a per-request page. */
@@ -117,6 +147,7 @@ export default async function proxy(request: NextRequest) {
     return new NextResponse(null, { status: 404 });
   }
   const response =
+    (plain ? null : await banglaOff(request)) ??
     (plain ? null : await goneFromList(request)) ??
     (plain ? null : await redirectFromList(request)) ??
     (plain ? NextResponse.next() : await catalogueRoute(request, intl(request)));

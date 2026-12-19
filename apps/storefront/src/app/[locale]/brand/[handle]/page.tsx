@@ -10,7 +10,7 @@ import { CategorySupplement } from "../../../../components/category/CategorySupp
 import { ListingControls } from "../../../../components/category/ListingControls.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { NoPhoto } from "../../../../components/product/NoPhoto.tsx";
-import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import {
   bestSellersSection,
@@ -47,6 +47,7 @@ import { seoOverrides, socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662, T47 171:4732). Dark hero with the
 // "Genuine" and "Official partner" badges when staff ticked them, category photo tiles for the
@@ -141,7 +142,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(
+    alternates: await siteAlternates(
       path,
       locale,
       origin,

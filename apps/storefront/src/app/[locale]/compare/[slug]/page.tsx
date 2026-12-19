@@ -16,7 +16,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
 import { NoPhoto } from "../../../../components/product/NoPhoto.tsx";
-import { localePath, localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localePath, localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import {
@@ -40,6 +40,7 @@ import { themeFlags } from "../../../../lib/theme-preview.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // "X vs Y" comparison page /compare/{a}-vs-{b} (issue 194; F-49 252:60422, tablets T49 171:6245,
 // phones M29 137:1904): the staff's short answer with a byline (read time, prices checked today),
@@ -98,7 +99,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(comparison.path, locale, origin, indexable ? routing.locales : []),
+    alternates: await siteAlternates(
+      comparison.path,
+      locale,
+      origin,
+      indexable ? routing.locales : [],
+    ),
     ...socialMetadata({
       title,
       description,

@@ -3,13 +3,14 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ShowroomDetail } from "../../../../components/stores/Showrooms.tsx";
-import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import { storePath } from "../../../../lib/routes.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { loadShowroom } from "../../../../lib/showrooms-page.ts";
 import { isStoreSlug, showroomFromSettings } from "../../../../lib/showrooms.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // One showroom (F-51 252:60921, M32 138:1679, issue 932). The slug is the English area or city,
 // so /bn uses the same path. Unknown slugs are a 404. Rendered on demand: a build without the
@@ -42,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: name,
     description,
-    alternates: pageAlternates(path, locale, origin, translated),
+    alternates: await siteAlternates(path, locale, origin, translated),
     ...socialMetadata({
       locale,
       title: name,

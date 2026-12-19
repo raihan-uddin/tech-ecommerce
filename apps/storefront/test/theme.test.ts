@@ -20,6 +20,7 @@ const defaults = {
     compare: true,
     reviews: true,
     qna: true,
+    bangla_site: (site.locales as readonly string[]).includes("bn"),
   },
 };
 
@@ -92,6 +93,7 @@ describe("siteTheme", () => {
       compare: false,
       reviews: false,
       qna: false,
+      bangla_site: false,
     };
     expect(siteTheme({ ...defaults, flags }).flags).toEqual(flags);
   });
@@ -124,5 +126,23 @@ describe("siteTheme", () => {
       wishlist: false,
       compare: false,
     });
+  });
+
+  it("bangla_site (issue 1435): on unless the shop switched it off; never on without /bn", () => {
+    const has = (site.locales as readonly string[]).includes("bn");
+    expect(
+      siteTheme({ ...defaults, flags: { ...defaults.flags, bangla_site: true } }).flags.bangla_site,
+    ).toBe(has);
+    expect(
+      siteTheme({ ...defaults, flags: { ...defaults.flags, bangla_site: false } }).flags
+        .bangla_site,
+    ).toBe(false);
+    expect(
+      siteTheme({ ...defaults, flags: { ...defaults.flags, bangla_site: "off" } }).flags
+        .bangla_site,
+    ).toBe(has);
+    const older: Partial<typeof defaults.flags> = { ...defaults.flags };
+    delete older.bangla_site;
+    expect(siteTheme({ ...defaults, flags: older }).flags.bangla_site).toBe(has);
   });
 });

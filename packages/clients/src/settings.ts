@@ -370,6 +370,12 @@ export const FEATURE_FLAGS = {
     areas: ["storefront", "backend"],
     seed: () => true,
   },
+  bangla_site: {
+    description:
+      "Bangla site at /bn: the language switch, hreflang and the /bn sitemap (off: /bn answers 302 to English)",
+    areas: ["storefront", "backend"],
+    seed: (c: Client) => c.features.bangla,
+  },
 } as const;
 export type ThemeFlag = keyof typeof FEATURE_FLAGS;
 
@@ -386,6 +392,8 @@ export const DEFAULT_ON_FLAGS = [
   // Product reviews and questions (issues 1428, 1429).
   "reviews",
   "qna",
+  // Bangla site (issue 1435).
+  "bangla_site",
 ] as const satisfies readonly ThemeFlag[];
 export type DefaultOnFlag = (typeof DEFAULT_ON_FLAGS)[number];
 
@@ -483,6 +491,8 @@ export const themeSettingsSchema = z.strictObject({
     /** Optional as well (DEFAULT_ON_FLAGS; 1428, 1429). */
     reviews: z.boolean().optional(),
     qna: z.boolean().optional(),
+    /** Optional as well (DEFAULT_ON_FLAGS; 1435). */
+    bangla_site: z.boolean().optional(),
   }),
   /** Uploaded logos (issue 357); absent = the client's built-in logos. */
   logos: themeLogosSchema.optional(),
@@ -507,6 +517,7 @@ export function defaultTheme(client: Client): ThemeSettings {
       compare: FEATURE_FLAGS.compare.seed(),
       reviews: FEATURE_FLAGS.reviews.seed(),
       qna: FEATURE_FLAGS.qna.seed(),
+      bangla_site: FEATURE_FLAGS.bangla_site.seed(client),
     },
   };
 }

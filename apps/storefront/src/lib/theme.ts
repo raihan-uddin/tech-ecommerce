@@ -122,6 +122,8 @@ export function siteTheme(
     installation: site.features.installation,
     packageBuilder: site.features.packageBuilder,
     domains: site.domains as readonly string[],
+    /** The build has /bn (client.json `features.bangla`); the switch can only turn it off. */
+    bangla: (site.locales as readonly string[]).includes("bn"),
   },
 ): SiteTheme {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<ThemeSettings>;
@@ -149,6 +151,8 @@ export function siteTheme(
       compare: themeFlagValue(s.flags, "compare"),
       reviews: themeFlagValue(s.flags, "reviews"),
       qna: themeFlagValue(s.flags, "qna"),
+      // Bangla site (issue 1435): default-on, and never on in a build without /bn.
+      bangla_site: defaults.bangla && themeFlagValue(s.flags, "bangla_site"),
     },
     logos: readLogos(s.logos, defaults.domains ?? site.domains),
   };

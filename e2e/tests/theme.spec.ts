@@ -883,3 +883,63 @@ test("store pickup off: a home-delivery order still goes through", async ({
     await publish(request, preset());
   }
 });
+
+test("Bangla site off (issue 1435): English only, /bn answers 302; switched on again, all returns", async ({
+  request,
+  page,
+}) => {
+  const product = "/hikvision-ipc2102-4mp";
+  const canonical = (s: string) => /<link rel="canonical" href="([^"]+)"/.exec(s)?.[1];
+  const hreflangBn = /hreflang="bn"/i;
+  const switches = page.locator('nav[aria-label="Language"]');
+  const status = async (path: string) => {
+    const res = await request.get(path, { maxRedirects: 0 });
+    return [res.status(), res.headers()["location"]?.replace(/^https?:\/\/[^/]+/, "")];
+  };
+
+  // Today's shop: the switch, hreflang, the /bn pages and bn.xml.
+  await publish(request, preset());
+  const before = { home: await html(request), product: await html(request, product) };
+  expect(before.home).toMatch(hreflangBn);
+  expect(before.product).toMatch(hreflangBn);
+  await page.goto("/");
+  await expect(switches.first()).toBeAttached();
+  expect((await status("/bn"))[0]).toBe(200);
+  expect(await html(request, "/sitemap.xml")).toContain("/sitemaps/bn.xml");
+
+  await publish(request, preset({ flags: { ...preset().flags, bangla_site: false } }));
+  // 302 (temporary, never 301) to the same page in English, the query kept.
+  await expect.poll(() => status("/bn")).toEqual([302, "/"]);
+  expect(await status(`/bn${product}?ref=x`)).toEqual([302, `${product}?ref=x`]);
+  // A guide article may be Bangla-only, so it is not redirected here (the page decides; the CMS
+  // is off in e2e, so it is a 404).
+  expect((await status("/bn/guides/best-2mp-cameras"))[0]).toBe(404);
+  expect((await request.get("/bn/brands", { maxRedirects: 0 })).headers()["cache-control"]).toBe(
+    "public, max-age=300",
+  );
+  // No hreflang, no switch (header and phone menu), no /bn in the sitemaps; canonical unchanged.
+  await expect.poll(async () => hreflangBn.test(await html(request))).toBe(false);
+  const after = { home: await html(request), product: await html(request, product) };
+  expect(after.product).not.toMatch(hreflangBn);
+  expect(canonical(after.home)).toBe(canonical(before.home));
+  expect(canonical(after.product)).toBe(canonical(before.product));
+  expect(after.home).not.toMatch(/href="\/bn[/"]/);
+  await page.goto("/");
+  await expect(switches).toHaveCount(0);
+  await expect(page.locator("dialog").getByText("Language", { exact: true })).toHaveCount(0);
+  await expect.poll(() => html(request, "/sitemap.xml")).not.toContain("/sitemaps/bn.xml");
+  const pages = await html(request, "/sitemaps/pages.xml");
+  expect(pages).toContain("<loc>");
+  expect(pages).not.toContain("/bn");
+  expect(await html(request, "/sitemaps/bn.xml")).not.toContain("<loc>");
+  expect((await status(product))[0]).toBe(200);
+
+  // On again: everything returns.
+  await publish(request, preset({ flags: { ...preset().flags, bangla_site: true } }));
+  await expect.poll(async () => (await status("/bn"))[0]).toBe(200);
+  await expect.poll(async () => hreflangBn.test(await html(request))).toBe(true);
+  await page.goto("/");
+  await expect(switches.first()).toBeAttached();
+  await expect.poll(() => html(request, "/sitemap.xml")).toContain("/sitemaps/bn.xml");
+  expect(await html(request, "/sitemaps/bn.xml")).toContain("<loc>");
+});

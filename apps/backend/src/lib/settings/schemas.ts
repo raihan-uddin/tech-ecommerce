@@ -47,7 +47,8 @@ type SettingsPackage = {
  * Theme switches that read as on when a saved theme has no value (`DEFAULT_ON_FLAGS` in
  * @technova/clients; a unit test keeps this type equal to that list).
  */
-export type DefaultOnFlag = "store_pickup" | "wishlist" | "compare" | "reviews" | "qna";
+export type DefaultOnFlag =
+  "store_pickup" | "wishlist" | "compare" | "reviews" | "qna" | "bangla_site";
 
 /** One payment method's admin rules (#494; `paymentMethodRuleSchema` in @technova/clients). */
 export type PaymentMethodRule = {

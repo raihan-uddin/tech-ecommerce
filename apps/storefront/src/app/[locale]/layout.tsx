@@ -267,7 +267,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       );
     }
   }
-  const switchProps = { locales: routing.locales, current: locale, label: t("language") };
+  // No language switch while the Bangla site is off (issue 1435): one locale renders nothing.
+  const shownLocales = theme.flags.bangla_site ? routing.locales : [routing.defaultLocale];
+  const switchProps = { locales: shownLocales, current: locale, label: t("language") };
   // Shopper dark mode (issue 360) sits beside the language switch, only when the shop allows it.
   // Otherwise the slot holds the language switch alone, exactly as before.
   const withDarkSwitch = (localeSwitch: ReactElement) =>
@@ -279,6 +281,11 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     ) : (
       localeSwitch
     );
+  // The phone menu's language row only when it has a switch in it.
+  const menuSwitch =
+    shownLocales.length > 1 || theme.flags.shopper_dark_mode
+      ? withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)
+      : null;
 
   return (
     <html
@@ -387,7 +394,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 languageLabel={t("language")}
                 logo={logos.shell}
                 name={site.name}
-                localeSwitch={withDarkSwitch(<LocaleSwitch {...switchProps} variant="pills" />)}
+                localeSwitch={menuSwitch}
                 offers={offers}
               />
               <BottomNav

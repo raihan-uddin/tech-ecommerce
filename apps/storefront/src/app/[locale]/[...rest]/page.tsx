@@ -17,7 +17,7 @@ import {
   productMetadata,
 } from "../../../components/product/ProductPage.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
-import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
   categoryBottom,
@@ -63,6 +63,7 @@ import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { seoTemplates } from "../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
 // M03 27:15015). Products, counts and facets come from Meilisearch (lib/search.ts, §2.1), with
@@ -272,7 +273,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(
+    alternates: await siteAlternates(
       path,
       locale,
       origin,

@@ -19,7 +19,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { permanentRedirect } from "next/navigation";
 import { WhatsAppFloat } from "../home/WhatsAppFloat.tsx";
-import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
+import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
@@ -97,6 +97,7 @@ import { TrackRecentView } from "./TrackRecentView.tsx";
 import { TrackEvent } from "../analytics/TrackEvent.tsx";
 import { itemFromProduct, itemsParams } from "../../lib/analytics.ts";
 import { VariantProvider, VariantSelector, VariantSlot } from "./Variants.tsx";
+import { siteAlternates } from "../../lib/bangla-site.ts";
 
 // Product page /{handle} (technical-seo-spec §2; T-03 198:3333, M06 30:14923 / M26 137:1542).
 // Server-rendered; only the gallery and the add-to-cart form are client components.
@@ -160,7 +161,7 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
     // this page then has no hreflang set of its own (that is the canonical page's).
     alternates: p.canonicalPath
       ? { canonical: localeUrl(p.canonicalPath, locale, origin) }
-      : pageAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
+      : await siteAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
     ...socialMetadata({
       locale,
       title,

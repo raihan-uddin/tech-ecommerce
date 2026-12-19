@@ -11,6 +11,10 @@ Use it when staff say a new price, stock state or setting does not show on the s
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
 6. Write down what you found (issue comment or the launch log).
 
+## Bangla site switched back on, /bn still goes to English (issue 1435)
+
+While the Bangla site is off, `/bn/…` answers a 302 with `Cache-Control: public, max-age=300`, so a browser (or Cloudflare, until the publish purge) may keep sending a visitor to English for **up to 5 minutes** after it is switched back on. Wait 5 minutes or use a private window; if it lasts longer, purge the hostname (step 5).
+
 ## Shop icons and the web app manifest (issue 1423)
 
 `/favicon.ico`, `/<locale>/icon`, `/<locale>/apple-icon`, `/brand-icon/*` and `/manifest.webmanifest` follow the published **square mark** (Admin → Settings → Theme & layout). The storefront draws each icon once per mark and answers with `Cache-Control: public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400` and an ETag. Page links carry `?v=<mark version>`, so browsers fetch the new icon after a publish, and the publish purges the whole shop host at Cloudflare.

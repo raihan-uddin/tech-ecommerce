@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
-import { localePath, localeUrl, pageAlternates } from "../../i18n/alternates.ts";
+import { localePath, localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { contentIndexable, fillText, splitPolicy } from "../../lib/content-doc.ts";
 import {
@@ -20,6 +20,7 @@ import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd, localBusiness } from "../../lib/structured-data.ts";
 import { ContactForm } from "./ContactForm.tsx";
 import { FaqList } from "./FaqList.tsx";
+import { siteAlternates } from "../../lib/bangla-site.ts";
 
 // Info and policy pages (#757) from the client's Markdown: F-45 Policy Page Template (252:59655),
 // side menu of the client's pages + text card. No mobile frame: phones get the card only (the
@@ -60,7 +61,7 @@ export function contentRoute(slug: ContentSlug) {
       return {
         title,
         description,
-        alternates: pageAlternates(path, locale, origin, routing.locales),
+        alternates: await siteAlternates(path, locale, origin, routing.locales),
         ...socialMetadata({ title, description, url, siteName: site.name, locale }),
       };
     }
@@ -73,7 +74,7 @@ export function contentRoute(slug: ContentSlug) {
       title,
       ...(description ? { description } : {}),
       // hreflang only between approved (indexable) versions, as in the sitemap; none on a draft.
-      alternates: pageAlternates(
+      alternates: await siteAlternates(
         path,
         locale,
         origin,

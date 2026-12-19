@@ -6,7 +6,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { ClaimedBar, countdownLabels } from "../../../components/home/FlashDeals.tsx";
 import { FlashCountdown, FlashDealGate } from "../../../components/home/FlashCountdown.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
-import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { formatDealEnd } from "../../../lib/catalog/flash-deal.ts";
@@ -15,6 +15,7 @@ import { routes } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Deals page /deals (issue 1073): every product of the flash deal that is live now, in the
 // category listing's grid and cards, under the countdown and claimed bar of home Flash Deals
@@ -37,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(routes.deals, locale, origin, deal ? routing.locales : []),
+    alternates: await siteAlternates(routes.deals, locale, origin, deal ? routing.locales : []),
     ...socialMetadata({
       title,
       description,

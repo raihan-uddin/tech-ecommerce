@@ -9,7 +9,7 @@ import { cache } from "react";
 import { FlashDealGate } from "../../../../components/home/FlashCountdown.tsx";
 import { CampaignCountdown } from "../../../../components/offers/CampaignCountdown.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
-import { localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { localeUrl } from "../../../../i18n/alternates.ts";
 import { routing } from "../../../../i18n/routing.ts";
 import {
   campaignDay,
@@ -24,6 +24,7 @@ import { routes } from "../../../../lib/routes.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // Campaign landing page /campaign/{slug} (issue 244; F-53 252:61884, phones M30 137:2009,
 // tablets T53 171:9632), kept in admin → Campaign pages. Hero with the dates and, while live, a
@@ -62,7 +63,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(path, locale, origin, indexable ? routing.locales : []),
+    alternates: await siteAlternates(path, locale, origin, indexable ? routing.locales : []),
     ...socialMetadata({
       title,
       description,

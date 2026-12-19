@@ -6,7 +6,7 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { cache } from "react";
 import { BrandLetterNav } from "../../../components/brands/BrandLetterNav.tsx";
 import { BrandSearchInput } from "../../../components/brands/BrandSearchInput.tsx";
-import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
   BRAND_LETTERS,
@@ -23,6 +23,7 @@ import { brandPath, brandsPath } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
 // no partner flag, so that line would be a claim we cannot support. The count on each card is
@@ -58,7 +59,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return {
     title,
     description,
-    alternates: pageAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
+    alternates: await siteAlternates(brandsPath, locale, origin, query ? [] : routing.locales),
     ...socialMetadata({
       locale,
       title,

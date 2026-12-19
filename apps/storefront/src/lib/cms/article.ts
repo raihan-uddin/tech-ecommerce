@@ -128,6 +128,19 @@ export function articleView(
   };
 }
 
+/**
+ * An article while the Bangla site is off (issue 1435): a Bangla page with an English version goes
+ * there (`redirect`, a locale-free path), a Bangla-only one stays readable, and an English article
+ * links to no /bn. An English page "not translated yet" still links to its Bangla-only article.
+ */
+export function articleWithoutBangla<
+  V extends Extract<ArticleView, { kind: "article" | "untranslated" }>,
+>(view: V, locale: LocaleCode): { redirect: string } | V {
+  if (locale === "bn" && view.otherLocale === "en") return { redirect: view.path };
+  if (view.kind === "article" && view.otherLocale === "bn") return { ...view, otherLocale: null };
+  return view;
+}
+
 /** BlogPosting JSON-LD. Dates are the ISO strings stored on the post. */
 export function articleJsonLd(input: {
   headline: string;

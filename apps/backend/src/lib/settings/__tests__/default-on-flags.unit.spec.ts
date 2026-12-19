@@ -8,6 +8,7 @@ const TYPED: Record<DefaultOnFlag, true> = {
   compare: true,
   reviews: true,
   qna: true,
+  bangla_site: true,
 };
 
 describe("default-on theme switches", () => {

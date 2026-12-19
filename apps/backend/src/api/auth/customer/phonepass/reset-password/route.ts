@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { linkLocale } from "../../../../../lib/bangla-site";
 import { sendBrevoEmail, type BrevoConfig } from "../../../../../lib/email/brevo";
 import { storeInfo } from "../../../../../lib/email/order-emails";
 import { renderPasswordReset } from "../../../../../lib/email/templates";
@@ -82,7 +83,9 @@ async function sendResetLink(scope: MedusaContainer, body: ResetBody) {
 
   const locale = body.locale ?? "en";
   const store = await storeInfo(scope, locale);
-  const url = new URL(`${store.url}${locale === "bn" ? "/bn" : ""}/account/reset-password`);
+  // No /bn link while the Bangla site is off (issue 1435).
+  const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
+  const url = new URL(`${store.url}${path}/account/reset-password`);
   url.searchParams.set("token", token);
   const message = renderPasswordReset(locale, {
     store,
