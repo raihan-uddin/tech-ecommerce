@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { palettes, publishTheme } from "./helpers.ts";
+import { addFromProductPage, palettes, publishTheme } from "./helpers.ts";
 
 // Per-palette screenshot baselines (issue 364): the key pages in every palette of the client,
 // desktop and phone, compared with the baselines in visual-baselines/<platform>/. A palette, token
@@ -12,6 +12,8 @@ test.skip(
   "needs E2E_VISUAL=1, E2E_MOCK=1 and REVALIDATE_SECRET",
 );
 test.describe.configure({ mode: "serial" });
+// One test per palette: an add to cart, then five pages each settled and compared.
+test.setTimeout(120_000);
 
 const PAGES = [
   ["home", "/"],
@@ -69,16 +71,35 @@ for (const [device, options] of Object.entries(VIEWPORTS)) {
             : { palette, hero: "a", flags: { installation: true, shopper_dark_mode: false } },
         );
         await page.clock.setFixedTime(NOW);
+        // Link prefetches (the other language's page) draw nothing and can be slow to answer
+        // while the shop re-renders after a publish: they would only hold up "network idle".
+        await page.route("**/*", (route) =>
+          route.request().headers()["next-router-prefetch"] ? route.abort() : route.fallback(),
+        );
+        // A product in the cart, so the cart page shows its checkout button (accent colour).
+        await addFromProductPage(page, "/hikvision-ipc2102-4mp", device === "mobile");
         for (const [name, path] of PAGES) {
           await page.goto(path);
           await expect(page.locator("html")).toHaveAttribute("data-theme", palette);
           await settle(page);
+          // Each shot holds colours every palette sets differently (issue 1445): the category
+          // from its first cards (prices and buttons), sign-in as a whole page (its footer).
+          if (name === "category") {
+            await page.getByTestId("product-grid").evaluate((el) => el.scrollIntoView());
+            await settle(page);
+          }
           // Soft: one changed page still checks (and on a first run, writes) the others.
-          await expect.soft(page, `${name} ${palette} ${device}`).toHaveScreenshot(
-            `${name}-${palette}-${device}.png`,
-            // Server-rendered relative dates ("Prices updated today") change with the day.
-            { mask: [page.getByText(/^Prices updated /)] },
-          );
+          await expect
+            .soft(page, `${name} ${palette} ${device}`)
+            .toHaveScreenshot(`${name}-${palette}-${device}.png`, {
+              fullPage: name === "login",
+              mask: [
+                // Server-rendered relative dates ("Prices updated today") change with the day.
+                page.getByText(/^Prices updated /),
+                // Drawn from the server's clock (the browser's is fixed, the server's is not).
+                page.getByTestId("price-history"),
+              ],
+            });
         }
       });
     }
