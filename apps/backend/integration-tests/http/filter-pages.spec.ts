@@ -15,6 +15,8 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BRAND_MODULE } from "../../src/modules/brand";
 import type BrandModuleService from "../../src/modules/brand/service";
+import { FILTER_PAGE_MODULE } from "../../src/modules/filter-page";
+import type FilterPageModuleService from "../../src/modules/filter-page/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -1115,6 +1117,44 @@ medusaIntegrationTestRunner({
           200,
         );
         expect(await redirectMap()).toEqual(before);
+      });
+
+      it("the database keeps two live pages of a category off one address (issue 859 review)", async () => {
+        const container = getContainer();
+        const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [power] = await attributes.createAttributes([
+          {
+            key: "power",
+            label: { en: "Power", bn: "Power" },
+            type: "enum",
+            options: options(["poe", "dc"]),
+          },
+        ]);
+        await attributes.createCategoryAttributes([
+          { category_id: cctv, attribute_id: power!.id, rank: 1 },
+          { category_id: ip, attribute_id: power!.id, rank: 1 },
+        ]);
+        const add = async (category_id: string, value: string) =>
+          (
+            await admin.post("/admin/filter-pages", {
+              category_id,
+              attribute_id: power!.id,
+              value,
+              intro,
+            })
+          ).data.filter_page as { id: string; slug: string };
+        const poe = await add(cctv, "poe");
+        const dc = await add(cctv, "dc");
+        const other = await add(ip, "dc");
+        const service = container.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE);
+        // Past the workflow's own check (a race, or a direct write): the unique index refuses it.
+        await expect(service.updateFilterPages({ id: dc.id, slug: poe.slug })).rejects.toThrow();
+        // Another category, or a deleted page, does not hold the address.
+        await service.updateFilterPages({ id: other.id, slug: poe.slug });
+        await service.softDeleteFilterPages(poe.id);
+        await service.updateFilterPages({ id: dc.id, slug: poe.slug });
+        const rows = await service.listFilterPages({ category_id: cctv }, { select: ["slug"] });
+        expect(rows.map((r) => r.slug)).toEqual([poe.slug]);
       });
     });
   },

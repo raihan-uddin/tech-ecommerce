@@ -36,4 +36,9 @@ export const FilterPage = model
       unique: true,
       where: "deleted_at IS NULL AND attribute_id IS NOT NULL",
     },
+    {
+      on: ["category_id", "slug"],
+      unique: true,
+      where: "deleted_at IS NULL AND slug IS NOT NULL",
+    },
   ]);
