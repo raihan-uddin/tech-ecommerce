@@ -19,6 +19,7 @@ const RESULT: BuildResult = {
   builder: "cctv",
   status: "ok",
   suggested_system: "analog",
+  addon_offers: [],
   answers: {} as BuildResult["answers"],
   lines: [],
   checks: [],

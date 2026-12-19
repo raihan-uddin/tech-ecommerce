@@ -284,6 +284,11 @@ export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
 });
 
+/** The Builder rules accessory slots (#1341: 7 with rack and monitor), from the defaults. */
+export const BUILDER_ACCESSORY_KEYS: readonly string[] = Object.keys(
+  DEFAULT_BUILDER_SETTINGS.accessories,
+);
+
 /** Courier slugs with a public tracking page (#624's list in `GET /admin/couriers`, minus "other"). */
 export const COURIER_SLUGS = [
   "pathao",

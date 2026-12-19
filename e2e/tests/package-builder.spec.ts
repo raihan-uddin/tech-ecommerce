@@ -1629,6 +1629,9 @@ test.describe("on", () => {
     await expect(page.getByTestId("cable-length-text")).toHaveText(
       "≈ 25 m per camera for this place",
     );
+    // P-02d: the line and its change link sit inside the cable card, once.
+    await expect(cableRow.getByTestId("cable-length-line")).toBeVisible();
+    await expect(page.getByTestId("cable-length-line")).toHaveCount(1);
 
     // The toggle points at the stepper only while it is shown.
     const toggle = page.getByRole("button", { name: "change length" });
@@ -1856,6 +1859,52 @@ test.describe("on", () => {
         .locator('[data-option="variant_11"]')
         .getByTestId("option-suggested"),
     ).toBeVisible();
+  });
+
+  test("step 6 (#1341): parts as cards, rack and monitor only when asked, in the link and on Review", async ({
+    page,
+  }) => {
+    const state = (extra: object = {}) =>
+      p({
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, system: "analog", ...extra },
+        picks: {},
+        step: 6,
+      });
+    await page.goto(`/package-builder/cctv?p=${state()}`);
+    // The engine's parts are cards with the "Auto-added" tag (P-02d).
+    const cable = page.getByTestId("step-lines").locator('[data-role="cable"]');
+    await expect(cable).toContainText("Auto-added");
+    const addons = page.getByTestId("addons");
+    await expect(addons.locator("[data-addon]")).toHaveCount(2);
+    const rack = addons.locator('[data-addon="rack"]').getByRole("checkbox");
+    await expect(rack).not.toBeChecked();
+    const side = page.locator("aside").getByTestId("package-summary");
+    const total = side.getByTestId("package-total");
+    const before = await total.innerText();
+    await rack.check();
+    await expect(total).not.toHaveText(before);
+    const asked = () => {
+      const v = new URL(page.url()).searchParams.get("p") ?? "";
+      const json = JSON.parse(Buffer.from(v, "base64url").toString() || "{}");
+      return (json.answers?.addons ?? []) as string[];
+    };
+    await expect.poll(asked).toEqual(["rack"]);
+    // In the link: a reload keeps it ticked.
+    await page.reload();
+    await expect(
+      page.getByTestId("addons").locator('[data-addon="rack"]').getByRole("checkbox"),
+    ).toBeChecked();
+    // Review lists it under Cabling & power.
+    await page.goto(
+      `/package-builder/cctv?p=${p({ answers: { place: "home", cameras: { indoor: 2, outdoor: 2 }, system: "analog", addons: ["rack"] }, picks: {}, step: 7 })}`,
+    );
+    await expect(page.getByTestId("review").locator('[data-group="cabling"]')).toContainText(
+      "Hikvision IPC2122",
+    );
+    // Unticked: gone again.
+    await page.goto(`/package-builder/cctv?p=${state({ addons: ["rack"] })}`);
+    await page.getByTestId("addons").locator('[data-addon="rack"]').getByRole("checkbox").uncheck();
+    await expect(total).toHaveText(before);
   });
 
   test("no axe violations, EN and বাংলা", async ({ page }) => {

@@ -94,6 +94,11 @@ export interface CctvAnswers {
   colour_at_night?: boolean;
   audio?: boolean;
   /**
+   * Optional add-ons the customer asked for on step 6 (#1341): a server rack, a monitor. One
+   * each, from the products staff chose in Builder rules; never added unasked.
+   */
+  addons?: Addon[];
+  /**
    * "What matters most" (P-02), most important first: breaks ties between parts that all fit.
    * `budget` = cheapest; `quality` = higher resolution; `brand_match` = the recorder of the
    * cameras' brand. Default: budget only.
@@ -102,6 +107,10 @@ export interface CctvAnswers {
 }
 
 export type Priority = "budget" | "quality" | "brand_match";
+
+/** Step 6 optional add-ons (#1341, P-02d). */
+export type Addon = "rack" | "monitor";
+export const ADDONS: readonly Addon[] = ["rack", "monitor"];
 
 /** `CctvAnswers` with every default filled in, as the engine used them. */
 export type ResolvedAnswers = Required<Omit<CctvAnswers, "resolution_mp" | "recorder_channels">> & {
@@ -184,7 +193,17 @@ export type OptionStep = "cameras" | "recorder" | "disk" | "poe_switch";
 
 /** What a line is for. Accessories are added by the engine only. */
 export type LineRole =
-  "camera" | "recorder" | "disk" | "poe_switch" | "balun" | "power_adapter" | "cable" | "conduit";
+  | "camera"
+  | "recorder"
+  | "disk"
+  | "poe_switch"
+  | "balun"
+  | "power_adapter"
+  | "cable"
+  | "conduit"
+  /** Optional add-ons the customer asked for (#1341). */
+  | "rack"
+  | "monitor";
 
 export interface Line {
   role: LineRole;
@@ -263,7 +282,9 @@ export type CheckId =
   /** Wi-Fi / 4G cameras (#1350): how they reach the recorder, or that they do not. */
   | "wireless"
   /** A camera not made for outdoors picked for an outdoor spot (#1344). Only ever `warn`. */
-  | "camera_mount";
+  | "camera_mount"
+  /** An add-on the customer asked for is not offered or not in stock (#1341). Only `warn`. */
+  | "addon";
 // `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
 // are not reported to the customer; the server logs them for staff.
 
@@ -357,6 +378,11 @@ export interface BuildResult {
    * one can, else HD analog. It ignores the customer's own system and picks.
    */
   suggested_system: SystemType;
+  /**
+   * The add-ons the shop offers (#1341, Builder rules): the product, its price and whether one
+   * is in stock now. Empty when staff chose none; step 6 then shows no toggles.
+   */
+  addon_offers: AddonOffer[];
   lines: Line[];
   checks: Check[];
   swaps: Swap[];
@@ -375,6 +401,15 @@ export interface BuildResult {
    * "Prices and stock are confirmed when you place the order"; cart and checkout use live prices.
    */
   quote: { priced_at: string; note: L10n };
+}
+
+export interface AddonOffer {
+  id: Addon;
+  variant_id: string;
+  title: string;
+  /** Today's price, whole taka; null = price on request (cannot be added). */
+  price: number | null;
+  in_stock: boolean;
 }
 
 /** One choosable product on a step; out-of-stock or incompatible ones are listed but disabled. */
@@ -489,6 +524,9 @@ export interface BuilderSettings {
     cat6_per_m: string | null;
     coax_per_m: string | null;
     conduit_per_m: string | null;
+    /** Optional add-ons (#1341): offered on step 6 only when chosen here. */
+    rack: string | null;
+    monitor: string | null;
   };
   site_survey: SiteSurvey;
   installation: {
@@ -525,6 +563,8 @@ export const DEFAULT_BUILDER_SETTINGS: BuilderSettings = {
     cat6_per_m: null,
     coax_per_m: null,
     conduit_per_m: null,
+    rack: null,
+    monitor: null,
   },
   // Nothing is promised until staff choose free or paid in admin.
   site_survey: { mode: "off" },

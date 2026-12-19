@@ -13,7 +13,18 @@ import {
   type SystemType,
 } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
-import { IconCheck, IconInfo, IconMinus, IconPlus, IconX } from "@technova/ui/icons";
+import {
+  IconBolt,
+  IconCheck,
+  IconInfo,
+  IconMinus,
+  IconMonitor,
+  IconPlug,
+  IconPlus,
+  IconRack,
+  IconX,
+} from "@technova/ui/icons";
+import { CartThumb } from "../cart/CartThumb.tsx";
 import { useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
 import {
@@ -683,6 +694,32 @@ function Counter({
   );
 }
 
+const ROLE_ICONS: Partial<Record<LineRole, typeof IconPlug>> = {
+  balun: IconPlug,
+  power_adapter: IconBolt,
+  cable: IconPlug,
+  conduit: IconPlug,
+  rack: IconRack,
+  monitor: IconMonitor,
+};
+
+/** A part's icon tile when it has no photo (P-02d). Decorative: the title names the part. */
+function RoleIcon({ role, onCard = true }: { role: LineRole; onCard?: boolean }) {
+  const Icon = ROLE_ICONS[role] ?? IconPlug;
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        "flex size-13 shrink-0 items-center justify-center rounded-md text-brand-primary-text",
+        // White on a chosen (tinted) card, tinted on a plain one (P-02d).
+        onCard ? "bg-surface-card" : "bg-brand-primary-soft",
+      )}
+    >
+      <Icon size={20} />
+    </span>
+  );
+}
+
 /** Step 6: PoE switch (IP), cable type (analog), the accessories the engine adds, installation. */
 export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProps) {
   const t = useTranslations("builder");
@@ -705,6 +742,37 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
   const shopInstalls = result?.installation.mode !== "off";
   // Priced over the phone: travel and height are part of that call, so they are not asked here.
   const byPhone = result?.installation.mode === "phone";
+  const offers = result?.addon_offers ?? [];
+  const addons = state.answers.addons ?? [];
+  // "≈ 25 m per camera for this place · change length" (P-02d, #1340): inside the cable card
+  // when the package has one, else under the list. The stepper it opens sits under the list.
+  // Two cable lines (hybrid: Cat6 for IP, coax for analog) share one length: the first card has it.
+  const firstCable = extras.find((l) => l.role === "cable");
+  const hasCableCard = !!firstCable;
+  const cableLine =
+    cameras > 0 ? (
+      <span
+        data-testid="cable-length-line"
+        className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-secondary"
+      >
+        <span data-testid="cable-length-text">
+          {t("cablePerCamera", { m: formatNumber(cableM) })}
+        </span>
+        <span aria-hidden>·</span>
+        <button
+          type="button"
+          aria-expanded={editingCable}
+          aria-controls={editingCable ? "cable-length-stepper" : undefined}
+          onClick={() => setEditingCable((v) => !v)}
+          className={cx(
+            "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",
+            focus,
+          )}
+        >
+          {editingCable ? t("close") : t("changeCableLength")}
+        </button>
+      </span>
+    ) : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -759,23 +827,33 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         {extras.length ? (
           <ul className="flex flex-col gap-2" data-testid="step-lines">
             {extras.map((l) => (
+              // P-02d (#1341): a card per part with its photo (or the role's icon) and a tag.
               <li
                 key={`${l.role}-${l.variant_id}`}
                 data-role={l.role}
-                className="flex items-center justify-between gap-3 rounded-card border border-line-default p-3 text-body"
+                className="flex items-center gap-3 rounded-card border border-brand-primary bg-brand-primary-soft p-3 text-body"
               >
-                <span>
+                {l.thumbnail ? (
+                  <CartThumb src={l.thumbnail} size={52} card />
+                ) : (
+                  <RoleIcon role={l.role} />
+                )}
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
                   {byMetre(l.role) ? (
-                    <>
+                    <span>
                       <span lang="en">{l.title}</span> ·{" "}
                       {t("metres", { n: formatNumber(l.quantity) })}
-                    </>
+                    </span>
                   ) : (
                     <span lang="en">
                       {formatNumber(l.quantity)} × {l.title}
                     </span>
                   )}
-                  <span className="text-fg-muted"> · {t("auto")}</span>
+                  {/* P-02d (#1340): the length per camera and its change link sit in the cable card. */}
+                  {l === firstCable ? cableLine : null}
+                  <span className="w-fit rounded-xs bg-status-success-soft px-2 py-0.5 text-caption font-semibold text-status-success-text">
+                    {t("autoAdded")}
+                  </span>
                 </span>
                 <span className="font-semibold tabular-nums">{formatPrice(l.total)}</span>
               </li>
@@ -786,24 +864,8 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         )}
         {cameras > 0 ? (
           <div className="flex flex-col gap-2" data-testid="cable-length">
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-secondary">
-              <span data-testid="cable-length-text">
-                {t("cablePerCamera", { m: formatNumber(cableM) })}
-              </span>
-              <span aria-hidden>·</span>
-              <button
-                type="button"
-                aria-expanded={editingCable}
-                aria-controls={editingCable ? "cable-length-stepper" : undefined}
-                onClick={() => setEditingCable((v) => !v)}
-                className={cx(
-                  "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",
-                  focus,
-                )}
-              >
-                {editingCable ? t("close") : t("changeCableLength")}
-              </button>
-            </p>
+            {/* Without a cable card (no cable line in the package) the line stays here. */}
+            {hasCableCard ? null : cableLine}
             {editingCable ? (
               <div
                 id="cable-length-stepper"
@@ -824,6 +886,56 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
           </div>
         ) : null}
       </section>
+      {offers.length ? (
+        // Optional add-ons (#1341, P-02d): only what the shop offers; never added unasked.
+        <fieldset className="flex min-w-0 flex-col gap-2" data-testid="addons">
+          <legend className="mb-1 text-h3 text-fg-primary">{t("addonsTitle")}</legend>
+          {offers.map((o) => {
+            const on = addons.includes(o.id);
+            const off = !o.in_stock && !on;
+            return (
+              <label
+                key={o.id}
+                data-addon={o.id}
+                className={cx(
+                  "flex min-h-11 items-center gap-3 rounded-card border p-3 text-body",
+                  off
+                    ? "cursor-not-allowed border-line-default bg-surface-page"
+                    : on
+                      ? "cursor-pointer border-brand-primary bg-brand-primary-soft"
+                      : "cursor-pointer border-line-default hover:border-brand-primary",
+                  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={off}
+                  onChange={() =>
+                    setAnswers({
+                      addons: on ? addons.filter((x) => x !== o.id) : [...addons, o.id],
+                    })
+                  }
+                  className="size-4 shrink-0 accent-brand-primary"
+                />
+                <RoleIcon role={o.id} onCard={on} />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span lang="en" className="font-semibold text-fg-primary">
+                    {o.title}
+                  </span>
+                  <span className="text-caption text-fg-secondary">{t(`addon_${o.id}`)}</span>
+                  {!o.in_stock ? (
+                    <span className="text-caption text-status-danger-text">{t("addonOut")}</span>
+                  ) : null}
+                </span>
+                {o.price !== null ? (
+                  <span className="font-semibold tabular-nums">{formatPrice(o.price)}</span>
+                ) : null}
+              </label>
+            );
+          })}
+        </fieldset>
+      ) : null}
       {shopInstalls ? (
         <fieldset className="flex min-w-0 flex-col gap-3" data-testid="installation">
           <legend className="mb-1 text-h3 text-fg-primary">{t("installQuestion")}</legend>
@@ -881,7 +993,7 @@ const GROUPS: readonly {
   { id: "recording", roles: ["recorder", "disk"], step: "recorder" },
   {
     id: "cabling",
-    roles: ["poe_switch", "balun", "power_adapter", "cable", "conduit"],
+    roles: ["poe_switch", "balun", "power_adapter", "cable", "conduit", "rack", "monitor"],
     step: "accessories",
   },
 ];

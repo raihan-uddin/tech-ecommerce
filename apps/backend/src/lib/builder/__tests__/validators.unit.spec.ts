@@ -20,6 +20,16 @@ describe("EvaluateBody", () => {
     expect(EvaluateBody.safeParse({ answers, other: 1 }).success).toBe(false);
   });
 
+  it("answers may ask for the rack and monitor add-ons (#1341), nothing else", () => {
+    const ask = (addons: unknown) =>
+      EvaluateBody.safeParse({ answers: { ...answers, addons } }).success;
+    expect(ask(["rack", "monitor"])).toBe(true);
+    expect(ask([])).toBe(true);
+    expect(ask(["printer"])).toBe(false);
+    expect(ask(["rack", "monitor", "rack"])).toBe(false);
+    expect(ask(["rack", "rack"])).toBe(false);
+  });
+
   it("a camera pick may name its group (#1344), nothing else", () => {
     const cam = (extra: object) => ({
       answers,

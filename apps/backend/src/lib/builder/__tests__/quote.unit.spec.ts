@@ -73,6 +73,7 @@ const result = (installation: Partial<BuildResult["installation"]> = {}): BuildR
     status: "ok",
     answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } } as BuildResult["answers"],
     suggested_system: "analog",
+    addon_offers: [],
     lines: lines as BuildResult["lines"],
     checks: [],
     swaps: [],

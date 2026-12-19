@@ -245,7 +245,7 @@ export function OptionList({
               <li key={o.variant_id} data-option={o.variant_id} data-disabled={card.disabled}>
                 <label
                   className={cx(
-                    "flex min-h-11 items-start gap-3 rounded-card border p-4 text-body",
+                    "flex min-h-11 items-start gap-3 rounded-card border p-4 text-body max-md:flex-wrap",
                     card.disabled
                       ? "cursor-not-allowed border-line-default bg-surface-page"
                       : chosen
@@ -358,7 +358,9 @@ export function OptionList({
                   </span>
                   {/* Price on request (the API sends null with the reason): no price, no difference. */}
                   {o.price === null ? null : (
-                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
+                    // Phones (PM-01): the price drops under the text, lined up with it, so the
+                    // name keeps the card's width; from md up it sits on the right.
+                    <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums max-md:basis-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:pl-24">
                       <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
                       <span
                         className={cx(
