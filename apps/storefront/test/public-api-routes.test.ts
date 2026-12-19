@@ -18,6 +18,8 @@ const PUBLIC = [
   // An admin's theme preview link and the preview bar's Exit (issue 358).
   "/api/theme-preview",
   "/api/theme-preview/exit",
+  // The desktop mega menu's columns, per locale (issue 1455).
+  "/api/mega-menu/[locale]",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):
@@ -40,8 +42,9 @@ function routes(dir: string): string[] {
 const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
 const pattern = /^\s*@public_api path_regexp (\S+)$/m.exec(caddyfile)?.[1];
 const publicApi = new RegExp(pattern ?? "(?!)");
-/** A real request path for a route: a dynamic segment becomes an id as Medusa makes them. */
-const sample = (route: string) => route.replace(/\[[^\]]+\]/g, "order_01KBX4Z9-abc");
+/** A real request path for a route: a locale, and any other dynamic segment an id as Medusa makes them. */
+const sample = (route: string) =>
+  route.replace("[locale]", "bn").replace(/\[[^\]]+\]/g, "order_01KBX4Z9-abc");
 
 describe("storefront /api routes and Caddy's allow-list", () => {
   it("every route file is listed as public or internal", () => {
@@ -61,6 +64,8 @@ describe("storefront /api routes and Caddy's allow-list", () => {
       "/api/cart/summary/x",
       "/api/account/orders/a/b/invoice",
       "/api/account/orders/../revalidate/invoice",
+      "/api/mega-menu/xx",
+      "/api/mega-menu/en/x",
     ]) {
       expect([path, publicApi.test(path)]).toEqual([path, false]);
     }
