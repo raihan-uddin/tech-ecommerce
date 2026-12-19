@@ -1005,6 +1005,57 @@ medusaIntegrationTestRunner({
         const front = await api.get("/store/settings/storefront", { headers: store });
         expect(front.data.storefront.notifications).toBeUndefined();
       });
+
+      it("notifications (issue 368 review): reset templates are Owner only and must keep the link", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const developer = await staffUser(container, "developer");
+        const reset = (body: string) => ({
+          email: {
+            enabled: true,
+            subject: { en: "Reset", bn: "" },
+            body: { en: body, bn: "" },
+          },
+        });
+        const withReset = (event: string, body: string) => ({
+          templates: { [event]: reset(body) },
+        });
+        for (const event of ["password_reset", "staff_password_reset"]) {
+          const value = withReset(event, "Open {reset_url}");
+          expect((await postSetting("notifications", value, developer.headers)).status).toBe(403);
+          const noLink = await postSetting(
+            "notifications",
+            withReset(event, "Call us instead"),
+            owner.headers,
+          );
+          expect(noLink.status).toBe(400);
+          expect(noLink.data.message).toMatch(/must include \{reset_url\}/);
+        }
+        const invite = await postSetting(
+          "notifications",
+          {
+            templates: {
+              staff_invite: { sms: { enabled: true, body: { en: "", bn: "যোগ দিন" } } },
+            },
+          },
+          owner.headers,
+        );
+        expect(invite.status).toBe(400);
+        expect(invite.data.message).toMatch(/must include \{invite_url\}/);
+        const saved = withReset("password_reset", "Open {reset_url}");
+        expect((await postSetting("notifications", saved, owner.headers)).status).toBe(200);
+        // Other events can still be edited with settings.edit while the reset template is unchanged.
+        const next = {
+          templates: {
+            ...saved.templates,
+            order_placed: { sms: { enabled: false, body: { en: "Order {order_no}", bn: "" } } },
+          },
+        };
+        expect((await postSetting("notifications", next, developer.headers)).status).toBe(200);
+        expect(
+          (await postSetting("notifications", { templates: {} }, developer.headers)).status,
+        ).toBe(403);
+      });
     });
   },
 });

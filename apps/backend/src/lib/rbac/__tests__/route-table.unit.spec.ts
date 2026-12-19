@@ -550,9 +550,13 @@ describe("Shop by need (issue 1271)", () => {
 });
 
 describe("Notifications (issue 368)", () => {
+  let stored: unknown = null;
+  const scope = {
+    resolve: () => ({ getSetting: async () => stored }),
+  } as unknown as MedusaContainer;
   const needFor = (method: string, path: string, body?: unknown) => {
     const rule = findRule(method, path)!;
-    return resolveNeed(rule.need, ctx(body, paramsOf(rule.path, path)));
+    return resolveNeed(rule.need, { body, params: paramsOf(rule.path, path), scope });
   };
   const can = async (r: string, method: string, path: string, body?: unknown) =>
     satisfies(role(r), await needFor(method, path, body));
@@ -576,5 +580,33 @@ describe("Notifications (issue 368)", () => {
     expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/settings/notifications");
     expect(await hiddenMenu(role("order_manager"), scope)).toContain("/settings/notifications");
     expect(await hiddenMenu(role("content_seo"), scope)).toContain("/settings/notifications");
+  });
+
+  it("changing a password-reset template is Owner only (security review)", async () => {
+    const reset = (body: string) => ({
+      email: { enabled: true, subject: { en: "", bn: "" }, body: { en: body, bn: "" } },
+    });
+    const post = (templates: Record<string, unknown>) =>
+      needFor("POST", "/admin/settings/notifications", { value: { templates } });
+    stored = { templates: {} };
+    for (const event of ["password_reset", "staff_password_reset"]) {
+      expect(await post({ [event]: reset("Open {reset_url}") })).toEqual({ owner: true });
+      expect(
+        await can("developer", "POST", "/admin/settings/notifications", {
+          value: { templates: { [event]: reset("Open {reset_url}") } },
+        }),
+      ).toBe(false);
+    }
+    expect(await post({ staff_invite: reset("Join {invite_url}") })).toEqual({
+      all: ["settings.edit"],
+    });
+    // Unchanged reset template, other events edited: settings.edit is enough.
+    stored = { templates: { password_reset: reset("Open {reset_url}") } };
+    expect(
+      await post({ password_reset: reset("Open {reset_url}"), order_placed: reset("Hi") }),
+    ).toEqual({ all: ["settings.edit"] });
+    // Removing it is a change too.
+    expect(await post({})).toEqual({ owner: true });
+    stored = null;
   });
 });
