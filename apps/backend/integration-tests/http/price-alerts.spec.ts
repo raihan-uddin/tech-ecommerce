@@ -223,6 +223,31 @@ medusaIntegrationTestRunner({
         expect(brevo.sent).toHaveLength(3);
       });
 
+      it("Notify me off (#1430): a price drop sends nothing and the alert waits; on again it is sent", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        await alert({ variant_id: variantId, email: "off@example.com", target_amount: 2700 });
+        const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const row = await settings.createShopSettings({
+          key: "demand",
+          value: { notify_me: false, product_requests: true },
+        });
+
+        await setPrice(2600);
+        await sweepPriceAlerts(container); // the scheduled job does not send either
+        await new Promise((r) => setTimeout(r, 800));
+        expect(await statuses()).toEqual({ "off@example.com": "active" }); // kept
+        expect(brevo.sent).toHaveLength(0);
+
+        await settings.updateShopSettings({
+          id: row.id,
+          value: { notify_me: true, product_requests: true },
+        });
+        await sweepPriceAlerts(container);
+        await waitFor({ "off@example.com": "notified" });
+        expect(brevo.sent).toHaveLength(1);
+      });
+
       it("without the email connector the alert waits; Brevo down: retried, then failed", async () => {
         const container = getContainer();
         await alert({ variant_id: variantId, email: "wait@example.com", target_amount: 2700 });

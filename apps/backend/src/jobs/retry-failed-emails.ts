@@ -1,6 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, NotificationStatus } from "@medusajs/framework/utils";
+import { demandSettings } from "../lib/demand-settings";
 import { MAX_EMAIL_ATTEMPTS } from "../lib/email/order-emails";
+import { BACK_IN_STOCK, PRICE_DROP } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { backInStockWorkflow } from "../workflows/demand/back-in-stock";
@@ -9,6 +11,8 @@ import { priceDropWorkflow } from "../workflows/demand/price-alerts";
 /** Failed emails are retried every 10 minutes, at most MAX_EMAIL_ATTEMPTS times, for one day. */
 export { MAX_EMAIL_ATTEMPTS };
 const WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Emails that follow the shop's Notify me switch (back in stock, price drop). */
+const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
 
 /**
  * Retries failed emails (#487), for example while Brevo is down or before the email connector is
@@ -27,10 +31,13 @@ export async function retryFailedEmails(container: MedusaContainer) {
     { take: 100, order: { created_at: "ASC" } },
   );
   let retried = 0;
+  // Notify me off (Business & legal → Stock, #1430): its emails wait, retried once it is on again.
+  const notifyOn = (await demandSettings(container)).notify_me;
   // The DTO type omits idempotency_key, but the module returns it.
   for (const n of failed as ((typeof failed)[number] & { idempotency_key?: string | null })[]) {
     const attempts = Number((n.data as { _attempts?: number } | null)?._attempts ?? 1);
     if (!n.idempotency_key || attempts >= MAX_EMAIL_ATTEMPTS) continue;
+    if (!notifyOn && NOTIFY_ME_TEMPLATES.includes(n.template ?? "")) continue;
     retried++;
     await notifications
       .createNotifications({

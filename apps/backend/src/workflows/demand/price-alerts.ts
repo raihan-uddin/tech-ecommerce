@@ -8,6 +8,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
+import { demandSettings } from "../../lib/demand-settings";
 import { currentPrices } from "../../lib/price-history";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
@@ -113,6 +114,9 @@ const markStep = createStep(
   async ({ variant_ids }: { variant_ids: string[] }, { container }) => {
     const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
     const none = { ids: [] as string[], send: [] as string[] };
+    // "Notify me" switched off (Business & legal → Stock, #1430): no new emails; the alerts stay
+    // `active`, so the retry job's sweep sends them once it is on again.
+    if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listPriceAlerts(
       { variant_id: variant_ids, status: "active" },
       {
