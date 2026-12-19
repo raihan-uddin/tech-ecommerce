@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const revalidateTag = vi.fn();
-vi.mock("next/cache", () => ({ revalidateTag }));
+// unstable_cache: lib/data/products.ts, through the catalogue in memory (issue 1455).
+vi.mock("next/cache", () => ({ revalidateTag, unstable_cache: (fn: unknown) => fn }));
 
 const SECRET = "x".repeat(32);
 process.env.REVALIDATE_SECRET = SECRET;
@@ -10,6 +11,8 @@ process.env.SITE_URL = "https://shop.test";
 const { sign, verifySignature, purgeUrls, tagRevalidations } =
   await import("../src/lib/revalidate.ts");
 const { POST } = await import("../src/app/api/revalidate/route.ts");
+const { catalogMemoryDue, refreshCatalogMemory, resetCatalogMemory } =
+  await import("../src/lib/data/catalog-memory.ts");
 
 function request(body: string, headers: Record<string, string>) {
   return new Request("https://shop.test/api/revalidate", {
@@ -89,6 +92,15 @@ describe("POST /api/revalidate", () => {
     expect(json.purge).toEqual(
       purgeUrls(["product:dahua-hac-t1a21p", "listing"], "https://shop.test", ["en", "bn"]),
     );
+  });
+
+  it("marks the mega menu's catalogue for a reload on a listing change only (issue 1455)", async () => {
+    await refreshCatalogMemory(async () => []);
+    await POST(signed('{"tags":["product:dahua-hac-t1a21p"]}'));
+    expect(catalogMemoryDue()).toBe(false);
+    await POST(signed('{"tags":["listing"]}'));
+    expect(catalogMemoryDue()).toBe(true);
+    resetCatalogMemory();
   });
 });
 

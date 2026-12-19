@@ -29,7 +29,7 @@ import {
 } from "../../../../lib/catalog/listing.ts";
 import { listCategories } from "../../../../lib/data/categories.ts";
 import { listBrands } from "../../../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../../../lib/data/products.ts";
+import { catalogProducts } from "../../../../lib/data/catalog-memory.ts";
 import { getFilterPages } from "../../../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../../../lib/data/redirects.ts";
 import { isCleanQuery } from "../../../../lib/query-route.ts";
@@ -85,7 +85,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     getTranslations({ locale, namespace: "brand" }),
     getTranslations({ locale, namespace: "category" }),
     listCategories(),
-    listProductsForSitemap(),
+    catalogProducts(),
   ]);
   const seo = listingSeo(state);
   // The brand's own search title and description (issue 164), per language, win.
@@ -172,7 +172,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
       getTranslations({ locale, namespace: "product" }),
       getMessages({ locale }),
       listCategories(),
-      listProductsForSitemap(),
+      catalogProducts(),
       getCachedRedirectRules(),
       getFilterPages(),
     ]);

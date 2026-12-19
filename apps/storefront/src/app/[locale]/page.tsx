@@ -61,11 +61,8 @@ import {
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
-import {
-  listFeaturedProducts,
-  listProducts,
-  listProductsForSitemap,
-} from "../../lib/data/products.ts";
+import { catalogProducts } from "../../lib/data/catalog-memory.ts";
+import { listFeaturedProducts, listProducts } from "../../lib/data/products.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -281,7 +278,7 @@ async function load(home: HomeBanners) {
     const [categories, products, all, brands] = await Promise.all([
       listCategories(),
       featuredCandidates(),
-      listProductsForSitemap(),
+      catalogProducts(),
       loadBrandsSafe(),
     ]);
     const counts = categoryProductCounts(

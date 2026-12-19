@@ -9,7 +9,7 @@ import {
   tabCategories,
 } from "../catalog/categories.ts";
 import { listCategories } from "./categories.ts";
-import { listProductsForSitemap } from "./products.ts";
+import { catalogProducts } from "./catalog-memory.ts";
 
 /**
  * The sign-in panel's product photos (`pickPanelPhotos`), from the cached catalogue (catalog tag)
@@ -18,7 +18,7 @@ import { listProductsForSitemap } from "./products.ts";
  */
 export async function getPanelPhotos(): Promise<string[]> {
   try {
-    const [categories, products] = await Promise.all([listCategories(), listProductsForSitemap()]);
+    const [categories, products] = await Promise.all([listCategories(), catalogProducts()]);
     const counts = categoryProductCounts(
       categories,
       products.map((p) => (p.categories ?? []).map((c) => c.id)),

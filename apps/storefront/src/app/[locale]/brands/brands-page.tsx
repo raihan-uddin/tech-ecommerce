@@ -18,7 +18,7 @@ import {
 } from "../../../lib/catalog/brand-hub.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../../lib/data/products.ts";
+import { catalogProducts } from "../../../lib/data/catalog-memory.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
@@ -35,7 +35,7 @@ type Props = PageProps<"/[locale]/brands">;
 
 const loadIndex = cache(async (locale: Locale, rawQuery: string | string[] | undefined) => {
   const query = brandSearchQuery(rawQuery);
-  const [brands, products] = await Promise.all([listBrands(), listProductsForSitemap()]);
+  const [brands, products] = await Promise.all([listBrands(), catalogProducts()]);
   const counts = brandProductCounts(products.map((p) => ({ brandHandle: p.brand?.handle })));
   const items: BrandIndexItem[] = brands.flatMap((b) => {
     const count = counts.get(b.handle) ?? 0;
