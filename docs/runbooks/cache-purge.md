@@ -11,6 +11,10 @@ Use it when staff say a new price, stock state or setting does not show on the s
 5. **Still stale after 2 minutes:** Cloudflare dashboard → the zone → Caching → Configuration → **Purge Cache → Custom Purge → Hostname** `<DOMAIN>`. Check the catalogue Cache Rule's Edge TTL is 60 s (ADR 0006 §2) and not longer.
 6. Write down what you found (issue comment or the launch log).
 
+## CMS pages and guides (issues 519, 530)
+
+Publishing, unpublishing or deleting a guide or an info/policy page in the CMS (`/cms`) refreshes the storefront's own cache (`cms:posts`, `cms:pages`), but **does not purge Cloudflare**. A visitor may see the old page for **up to 60 s** (the Edge TTL). Draft saves and autosaves refresh nothing. If it lasts longer than 2 minutes, purge the hostname (step 5).
+
 ## Bangla site switched back on, /bn still goes to English (issue 1435)
 
 While the Bangla site is off, `/bn/…` answers a 302 with `Cache-Control: public, max-age=300`, so a browser (or Cloudflare, until the publish purge) may keep sending a visitor to English for **up to 5 minutes** after it is switched back on. Wait 5 minutes or use a private window; if it lasts longer, purge the hostname (step 5).
