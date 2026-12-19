@@ -190,7 +190,7 @@ async function dropMenuCache(): Promise<void> {
   }
 }
 
-export const revalidateMenus: GlobalAfterChangeHook = ({ context }) => {
+export const revalidateMenus: GlobalAfterChangeHook = ({ context, doc, previousDoc }) => {
   if (
     context &&
     typeof context === "object" &&
@@ -199,5 +199,7 @@ export const revalidateMenus: GlobalAfterChangeHook = ({ context }) => {
   ) {
     return;
   }
+  // Publish or unpublish only: a draft save or autosave changes nothing on the shop (review M1).
+  if (!changesPublicState(doc, previousDoc)) return;
   void dropMenuCache();
 };
