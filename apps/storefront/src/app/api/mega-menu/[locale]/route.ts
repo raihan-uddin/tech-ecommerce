@@ -76,5 +76,8 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/mega
         })),
       ]),
   );
-  return Response.json(body);
+  // A browser reuses the answer for a minute (pages viewed in a row), and never past that: Next's
+  // ISR default (no max-age, a year of stale-while-revalidate) lets a browser show stale columns
+  // while it refetches. The edge and this server keep it as the layout's pages.
+  return Response.json(body, { headers: { "Cache-Control": "public, max-age=60, s-maxage=600" } });
 }

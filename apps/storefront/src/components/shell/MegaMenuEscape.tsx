@@ -1,6 +1,5 @@
 "use client";
 
-import { BREAKPOINT } from "@technova/tokens";
 import { useEffect } from "react";
 import { loadMegaColumns } from "./MegaColumns.tsx";
 
@@ -156,10 +155,11 @@ export function MegaMenuEscape({
     const prefetch = () => void columns();
     nav.addEventListener("pointerenter", prefetch);
     nav.addEventListener("focusin", prefetch);
-    // A desktop-wide screen loads them once the page is idle; phones and tablets never show the bar.
-    const wide = window.matchMedia(`(width >= ${BREAKPOINT.lg / 16}rem)`).matches;
+    // Where the bar shows (desktop widths), they load once the page is idle; phones and tablets
+    // hide the bar (no boxes) and never load them unless the window grows and the bar is reached.
+    const shown = nav.getClientRects().length > 0;
     const idleCallback = "requestIdleCallback" in window;
-    const idle = !wide
+    const idle = !shown
       ? undefined
       : idleCallback
         ? window.requestIdleCallback(prefetch)
