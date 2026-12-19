@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser } from "@playwright/test";
 import {
   addFromProductPage,
   axeViolations,
@@ -30,6 +30,25 @@ const preset = (patch: object = {}) => ({
 });
 
 const html = async (request: APIRequestContext, path = "/") => (await request.get(path)).text();
+
+/** Whether any script `path` loads contains `text` (a fresh browser: nothing cached). */
+async function scriptsContain(
+  browser: Browser,
+  baseURL: string | undefined,
+  text: string,
+  path = "/",
+) {
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  const bodies: Promise<string>[] = [];
+  page.on("response", (r) => {
+    if (r.request().resourceType() === "script") bodies.push(r.text().catch(() => ""));
+  });
+  await page.goto(path, { waitUntil: "networkidle" });
+  const found = (await Promise.all(bodies)).some((b) => b.includes(text));
+  await context.close();
+  return found;
+}
 
 /**
  * Issue 359: every page carries exactly one palette, inline in the theme style; no stylesheet has
@@ -109,6 +128,17 @@ test("another palette: there on first paint, and it is the only one the page dow
     );
   await page.goto("/");
   expect(await value()).toBe(light(other!)[token]!.toLowerCase());
+  // The browser bar and the installed app follow the published palette too (issue 1448).
+  const brandColours = async (id: string) => {
+    const brand = light(id)["brand-primary"]!;
+    expect(await html(request)).toMatch(
+      new RegExp(`<meta name="theme-color"[^>]*content="${brand}"`, "i"),
+    );
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest.theme_color).toBe(brand);
+    expect(manifest.background_color).toBe(light(id)["surface-page"]);
+  };
+  await brandColours(other!);
 
   for (const path of [
     "/",
@@ -127,6 +157,7 @@ test("another palette: there on first paint, and it is the only one the page dow
   await publish(request, preset());
   await page.goto("/");
   expect(await value()).toBe(light(palettes()[0]!)[token]!.toLowerCase());
+  await brandColours(palettes()[0]!);
 });
 
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
@@ -445,25 +476,12 @@ test("header V1: the Browse menu's browser code is sent only when V1 is chosen",
   browser,
   baseURL,
 }) => {
-  /** Whether any script the page loads contains `text` (a fresh browser: nothing cached). */
-  const scriptsContain = async (text: string) => {
-    const context = await browser.newContext({ baseURL });
-    const page = await context.newPage();
-    const bodies: Promise<string>[] = [];
-    page.on("response", (r) => {
-      if (r.request().resourceType() === "script") bodies.push(r.text().catch(() => ""));
-    });
-    await page.goto("/", { waitUntil: "networkidle" });
-    const found = (await Promise.all(bodies)).some((b) => b.includes(text));
-    await context.close();
-    return found;
-  };
   // The selector only BrowseMenu uses.
   const marker = "[data-browse-trigger]";
   await publish(request, preset());
-  expect(await scriptsContain(marker), "default header").toBe(false);
+  expect(await scriptsContain(browser, baseURL, marker), "default header").toBe(false);
   await publish(request, preset({ header: "v1" }));
-  expect(await scriptsContain(marker), "header V1").toBe(true);
+  expect(await scriptsContain(browser, baseURL, marker), "header V1").toBe(true);
 });
 
 test("home layout B (Editorial): photo category tiles; no trust row, flash deal or promos", async ({
@@ -492,6 +510,8 @@ test("home layout B (Editorial): photo category tiles; no trust row, flash deal 
 test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles instead of the hero", async ({
   request,
   page,
+  browser,
+  baseURL,
 }) => {
   // A live deal in the mock shop (flash-deals.spec.ts), dropped again at the end.
   const deal = async (on: boolean) => {
@@ -533,6 +553,8 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
     const classic = await html(request);
     expect(classic).not.toContain('data-testid="sale-bar"');
     expect(classic).not.toContain('data-testid="campaign-tiles"');
+    // The sale bar's clock code is sent only with a bar (issue 362): not to layout A.
+    expect(await scriptsContain(browser, baseURL, "sale-bar-clock"), "layout A").toBe(false);
 
     await publish(request, preset({ home_layout: "c" }));
     for (const vp of VIEWPORTS) {
@@ -576,6 +598,7 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
     // The bar is on every page while the layout is C and an offer runs.
     await page.goto("/cctv-camera/ip-camera");
     await expect(page.getByTestId("sale-bar")).toBeVisible();
+    expect(await scriptsContain(browser, baseURL, "sale-bar-clock"), "layout C").toBe(true);
   } finally {
     await deal(false);
   }

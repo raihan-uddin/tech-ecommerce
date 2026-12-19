@@ -1,5 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// The clock's own chunk (next/dynamic) renders nothing in a plain static render; the markup is the
+// clock's. The real server render with the chunk is checked in e2e (theme.spec.ts, layout C).
+vi.mock("../src/components/shell/SaleBarClockLazy.tsx", async () => ({
+  SaleBarClockLazy: (await import("../src/components/shell/SaleBarClock.tsx")).SaleBarClock,
+}));
 import { CampaignTiles } from "../src/components/home/CampaignTiles.tsx";
 import { CategoryTiles } from "../src/components/home/CategoryTiles.tsx";
 import { SaleBar } from "../src/components/shell/SaleBar.tsx";

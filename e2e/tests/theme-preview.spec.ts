@@ -23,6 +23,15 @@ function palettes(): string[] {
   );
 }
 
+/** A palette's light `brand-primary` from the tokens build (the theme-color meta's value). */
+function brand(palette: string): string {
+  const file = new URL("../../packages/tokens/dist/tokens.json", import.meta.url);
+  const built = JSON.parse(readFileSync(file, "utf8")) as {
+    themes: { id: string; colors: { light: Record<string, string> } }[];
+  };
+  return built.themes.find((t) => t.id === palette)!.colors.light["brand-primary"]!;
+}
+
 test("the draft for the previewing browser only, never cached; Exit ends it", async ({
   page,
   browser,
@@ -50,6 +59,13 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
   await expect(page.locator("html")).toHaveAttribute("data-theme", other!);
   const bar = page.getByRole("status").filter({ hasText: /unpublished theme|অপ্রকাশিত/ });
   await expect(bar).toBeVisible();
+  // The browser bar colour follows the draft (issue 1448); the manifest and icons never do.
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    "content",
+    brand(other!),
+  );
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest.theme_color).toBe(brand(built!));
   const cookies = await page.context().cookies();
   // The cookie holds the session token, never the link's.
   expect(cookies.find((c) => c.name === "tn_theme_preview")).toMatchObject({
@@ -69,6 +85,10 @@ test("the draft for the previewing browser only, never cached; Exit ends it", as
   await shopper.goto("/");
   await expect(shopper.locator("html")).toHaveAttribute("data-theme", built!);
   await expect(shopper.getByText(/unpublished theme/)).toHaveCount(0);
+  await expect(shopper.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+    "content",
+    brand(built!),
+  );
   await customer.close();
 
   // Exit: back to the live look, cookie gone.

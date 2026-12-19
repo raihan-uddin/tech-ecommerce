@@ -17,12 +17,23 @@ type Color = "brand-primary" | "brand-primary-dark" | "surface-card" | "surface-
 
 type Appearance = "light" | "dark";
 
-/** A colour of the client's theme (light unless asked), from @technova/tokens (never a copied hex). */
-export function themeColor(name: Color, appearance: Appearance = "light"): string {
-  const theme = (
-    tokens.themes as { id: string; colors: Record<Appearance, Record<string, string>> }[]
-  ).find((t) => t.id === site.theme);
+const THEMES = tokens.themes as {
+  id: string;
+  colors: Record<Appearance, Record<string, string>>;
+}[];
+
+/**
+ * A colour of one of the client's palettes (light unless asked), from @technova/tokens (never a
+ * copied hex). `palette` is the published one (issue 1448); a palette this build does not have
+ * gives the client's default palette.
+ */
+export function themeColor(
+  name: Color,
+  appearance: Appearance = "light",
+  palette: string = site.theme,
+): string {
+  const theme = THEMES.find((t) => t.id === palette) ?? THEMES.find((t) => t.id === site.theme);
   const value = theme?.colors[appearance][name];
-  if (!value) throw new Error(`token ${name} missing for theme ${site.theme}`);
+  if (!value) throw new Error(`token ${name} missing for theme ${theme?.id ?? site.theme}`);
   return value;
 }
