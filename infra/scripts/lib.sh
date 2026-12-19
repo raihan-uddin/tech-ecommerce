@@ -57,10 +57,11 @@ smoke_admin() { # <version>
   return $ok
 }
 
-# Before ADMIN_ACCESS=off is deployed (security review of #1474, M1c and L3): prints why it must
-# not go ahead and returns 1, else returns 0. <cms users>: how many CMS accounts exist ("" when
-# unknown).
-admin_off_problem() { # <cms users>
+# Before ADMIN_ACCESS=off is deployed (security review of #1474, M1c, L3 and its re-check):
+# prints why it must not go ahead and returns 1, else returns 0 (printing a warning, if any).
+# <cms users>: how many CMS accounts exist; <no mfa>: how many staff accounts have no two-factor
+# ("" or anything not a number = unknown).
+admin_off_problem() { # <cms users> <no mfa>
   admin_access_on && return 0
   if [ -z "${AUTH_MFA_ENCRYPTION_KEY:-}" ]; then
     echo "ADMIN_ACCESS=off needs AUTH_MFA_ENCRYPTION_KEY, so staff can enrol two-factor sign-in (production.env.example)"
@@ -70,6 +71,15 @@ admin_off_problem() { # <cms users>
   if [[ ",${COMPOSE_PROFILES:-}," == *,cms,* && ! ${1:-} =~ ^[1-9][0-9]*$ ]]; then
     echo "ADMIN_ACCESS=off while the CMS has no account (or it could not be counted): create the owner's CMS account first"
     return 1
+  fi
+  if [ "${2:-}" != 0 ]; then
+    local n=${2:-}
+    [[ $n =~ ^[0-9]+$ ]] || n="an unknown number of"
+    if [ "${ADMIN_ACCESS_ALLOW_NO_MFA:-}" != yes ]; then
+      echo "ADMIN_ACCESS=off while $n staff account(s) have no two-factor sign-in: enrol or remove them first (docs/runbooks/cloudflare-access.md), or set ADMIN_ACCESS_ALLOW_NO_MFA=yes to accept the risk"
+      return 1
+    fi
+    echo "⚠⚠⚠ ADMIN_ACCESS_ALLOW_NO_MFA=yes: admin. is open to the internet while $n staff account(s) have no two-factor sign-in"
   fi
   return 0
 }

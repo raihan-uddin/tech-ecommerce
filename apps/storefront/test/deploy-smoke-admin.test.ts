@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 //   token; with ADMIN_ACCESS=off Medusa's admin answers its own login and a warning is logged on
 //   every deploy, while the CMS stays at 403 in both modes (security review of #1474, M1).
 //   expect() and log() are stubbed: each expectation is printed instead of being requested.
-// - admin_off_problem: refuses ADMIN_ACCESS=off without the MFA key, or while the CMS has no
-//   account (review L3).
+// - admin_off_problem: refuses ADMIN_ACCESS=off without the MFA key, while the CMS has no account
+//   (review L3), or while a staff account has no two-factor unless ADMIN_ACCESS_ALLOW_NO_MFA=yes.
 
 const lib = new URL("../../../infra/scripts/lib.sh", import.meta.url).pathname;
 
@@ -75,13 +75,13 @@ describe("smoke_admin (deploy.sh)", () => {
 });
 
 describe("admin_off_problem (deploy.sh, before ADMIN_ACCESS=off goes out)", () => {
-  const check = (env: Record<string, string>, users: string) =>
-    bash(`admin_off_problem "${users}" && echo GO || echo STOP`, env);
+  const check = (env: Record<string, string>, users: string, noMfa = "0") =>
+    bash(`admin_off_problem "${users}" "${noMfa}" && echo GO || echo STOP`, env);
   const off = { ADMIN_ACCESS: "off", AUTH_MFA_ENCRYPTION_KEY: "k".repeat(64) };
 
   it("never stops a deploy with Access on", () => {
-    expect(check({}, "")).toEqual(["GO"]);
-    expect(check({ COMPOSE_PROFILES: "storefront,cms" }, "0")).toEqual(["GO"]);
+    expect(check({}, "", "")).toEqual(["GO"]);
+    expect(check({ COMPOSE_PROFILES: "storefront,cms" }, "0", "7")).toEqual(["GO"]);
   });
 
   it("stops without AUTH_MFA_ENCRYPTION_KEY", () => {
@@ -98,8 +98,32 @@ describe("admin_off_problem (deploy.sh, before ADMIN_ACCESS=off goes out)", () =
     }
   });
 
-  it("goes ahead with the key and a CMS account, or without the CMS", () => {
-    expect(check({ ...off, COMPOSE_PROFILES: "storefront,cms" }, "1")).toEqual(["GO"]);
-    expect(check({ ...off, COMPOSE_PROFILES: "storefront" }, "")).toEqual(["GO"]);
+  it("stops while any staff account has no two-factor, or the count is unknown", () => {
+    for (const [noMfa, said] of [
+      ["2", /2 staff account\(s\) have no two-factor/],
+      ["", /an unknown number of staff/],
+      ["ERROR: relation", /an unknown number of staff/],
+    ] as const) {
+      const out = check(off, "", noMfa);
+      expect([noMfa, out.at(-1)]).toEqual([noMfa, "STOP"]);
+      expect(out[0]).toMatch(said);
+      expect(out[0]).toMatch(/ADMIN_ACCESS_ALLOW_NO_MFA=yes/);
+    }
+  });
+
+  it("goes ahead without two-factor only with ADMIN_ACCESS_ALLOW_NO_MFA=yes, and says so loudly", () => {
+    const out = check({ ...off, ADMIN_ACCESS_ALLOW_NO_MFA: "yes" }, "", "2");
+    expect(out).toEqual([
+      "⚠⚠⚠ ADMIN_ACCESS_ALLOW_NO_MFA=yes: admin. is open to the internet while 2 staff account(s) have no two-factor sign-in",
+      "GO",
+    ]);
+    for (const v of ["YES", "true", "1", ""]) {
+      expect(check({ ...off, ADMIN_ACCESS_ALLOW_NO_MFA: v }, "", "2").at(-1)).toBe("STOP");
+    }
+  });
+
+  it("goes ahead with the key, a CMS account and every staff account on two-factor", () => {
+    expect(check({ ...off, COMPOSE_PROFILES: "storefront,cms" }, "1", "0")).toEqual(["GO"]);
+    expect(check({ ...off, COMPOSE_PROFILES: "storefront" }, "", "0")).toEqual(["GO"]);
   });
 });
