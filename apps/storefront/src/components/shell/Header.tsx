@@ -20,10 +20,11 @@ import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
-import type { MegaMenuData } from "../../lib/catalog/mega-menu.ts";
+import { panelMenu, type MegaMenuData } from "../../lib/catalog/mega-menu.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { CategoryIcon } from "../CategoryIcon.tsx";
+import { MegaColumns } from "./MegaColumns.tsx";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
@@ -207,6 +208,7 @@ function CategoryBar({
     "hover:text-brand-primary-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
   );
   const caption = "text-caption font-semibold uppercase [:lang(bn)_&]:normal-case";
+  const columnsSrc = `/api/mega-menu/${locale}`;
   return (
     <nav
       id={NAV_ID}
@@ -230,19 +232,10 @@ function CategoryBar({
               </li>
             );
           }
-          const menu: MegaMenuData = megaMenus?.[c.id] ?? {
-            columns: [
-              {
-                id: `${c.id}-cats`,
-                heading: t("megaCategories"),
-                links: c.children.map((s) => ({ label: s.name, href: href(s.path, locale) })),
-              },
-            ],
-            promo: null,
-            summary: t("megaSummarySubs", { count: formatNumber(c.children.length) }),
-            totalProducts: 0,
-            brandCount: 0,
-          };
+          const menu = panelMenu(c, megaMenus, locale, {
+            categories: t("megaCategories"),
+            summarySubs: (count) => t("megaSummarySubs", { count: formatNumber(count) }),
+          });
           const triggerId = `${NAV_ID}-trigger-${c.handle}`;
           const panelId = `${NAV_ID}-panel-${c.handle}`;
           return (
@@ -278,49 +271,9 @@ function CategoryBar({
                 )}
               >
                 <div className="flex items-start gap-6 px-6 py-7 xl:gap-10 xl:px-8">
-                  {menu.columns.map((col) => (
-                    <div
-                      key={col.id}
-                      data-mega-column
-                      className="flex min-w-0 flex-1 flex-col gap-2.5"
-                    >
-                      <p className={cx(caption, "text-fg-muted")}>{col.heading}</p>
-                      <ul className="flex flex-col gap-2.5">
-                        {col.links.map((link) => (
-                          <li key={link.href} className="flex">
-                            <a
-                              href={link.href}
-                              className={cx(
-                                "flex min-w-0 items-center gap-1.5 rounded-xs text-body font-medium text-fg-primary hover:text-brand-primary-text",
-                                focus,
-                              )}
-                            >
-                              <span className="min-w-0">{link.label}</span>
-                              {/* The bare number is for the eye; the link's name reads "IP Camera 30 products" (the hidden
-                                  words are their own box, so the name has a space before them). */}
-                              {link.count === undefined ? null : (
-                                <>
-                                  <span className="sr-only">
-                                    {t("megaLinkCount", {
-                                      count: link.count,
-                                      n: formatNumber(link.count),
-                                    })}
-                                  </span>
-                                  <span
-                                    data-mega-count
-                                    aria-hidden="true"
-                                    className="shrink-0 text-caption font-normal text-fg-muted tabular-nums"
-                                  >
-                                    {formatNumber(link.count)}
-                                  </span>
-                                </>
-                              )}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+                  {/* The columns arrive when the pointer or focus first reaches the bar
+                      (MegaMenuEscape, issue 1455); the footer below links the category itself. */}
+                  <MegaColumns src={columnsSrc} id={c.id} />
                   {menu.promo ? (
                     <div
                       data-mega-promo
@@ -369,7 +322,7 @@ function CategoryBar({
           );
         })}
       </ul>
-      <MegaMenuEscape navId={NAV_ID} scrimId={SCRIM_ID} />
+      <MegaMenuEscape navId={NAV_ID} scrimId={SCRIM_ID} columnsSrc={columnsSrc} />
     </nav>
   );
 }

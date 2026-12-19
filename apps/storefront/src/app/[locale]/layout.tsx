@@ -1,10 +1,9 @@
 import "../globals.css";
-import { formatNumber, logoSetFrom, ToastProvider } from "@technova/ui";
+import { logoSetFrom, ToastProvider } from "@technova/ui";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import type { ReactElement } from "react";
 import { CartDrawerHost } from "../../components/cart/CartDrawer.tsx";
 import { FontPreload } from "../../lib/font-preload.tsx";
@@ -16,16 +15,8 @@ import { LocaleSwitch } from "../../components/shell/LocaleSwitch.tsx";
 import { BottomNav, MobileMenu } from "../../components/shell/MobileNav.tsx";
 import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx";
 import { routing } from "../../i18n/routing.ts";
-import { buildCategoryTree, href } from "../../lib/catalog/categories.ts";
-import { buildMegaMenus, type MegaMenuLink } from "../../lib/catalog/mega-menu.ts";
-import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
-import { listCategories } from "../../lib/data/categories.ts";
+import { href } from "../../lib/catalog/categories.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
-import { cmsNavigation } from "../../lib/data/cms-menus.ts";
-import { listBrands } from "../../lib/data/facets.ts";
-import { catalogProducts } from "../../lib/data/catalog-memory.ts";
-import { getFilterPages } from "../../lib/data/filter-pages.ts";
-import { getCachedRedirectRules } from "../../lib/data/redirects.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -34,9 +25,14 @@ import {
 } from "../../lib/data/settings.ts";
 import { getSaleBar, offersLive } from "../../lib/data/offers.ts";
 import { routes } from "../../lib/routes.ts";
-import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
-import { showroomFromSettings } from "../../lib/showrooms.ts";
+import {
+  loadCategories,
+  loadFilterPages,
+  loadMenuCatalog,
+  loadRedirectRules,
+  buildNavMenus,
+} from "../../lib/nav-menus.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
 import { themeLogoSets } from "../../lib/theme.ts";
@@ -105,58 +101,6 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   };
 }
 
-async function loadCategories() {
-  try {
-    return await listCategories();
-  } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
-    // Backend down: render per request instead of caching a shell without categories.
-    await connection();
-    console.error(err);
-    return [];
-  }
-}
-
-/**
- * Cached redirect rules for the mega menu. A failure renders per request, like categories,
- * instead of caching a menu that still points at a renamed landing's old path.
- */
-async function loadRedirectRules() {
-  try {
-    return await getCachedRedirectRules();
-  } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
-    await connection();
-    console.error(err);
-    return new Map<string, string>();
-  }
-}
-
-/** The filter landing pages the mega menu's brand links may point at; same failure rule. */
-async function loadFilterPages() {
-  try {
-    return await getFilterPages();
-  } catch (err) {
-    if (!(err instanceof MedusaUnavailableError)) throw err;
-    await connection();
-    console.error(err);
-    return [];
-  }
-}
-
-/** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
-async function loadMenuCatalog() {
-  try {
-    // In memory, refreshed off-request (issue 1455).
-    const [products, brands] = await Promise.all([catalogProducts(), listBrands()]);
-    return { products, brands };
-  } catch (err) {
-    if (err instanceof MedusaUnavailableError) await connection();
-    console.error("mega menu catalogue load failed", err);
-    return { products: [], brands: [] };
-  }
-}
-
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[locale]">) {
   const { locale } = (await params) as { locale: Locale };
   if (!hasLocale(routing.locales, locale)) notFound();
@@ -198,61 +142,15 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
   const logos = themeLogoSets(theme, logo);
-  const tree = buildCategoryTree(categories, locale);
-  const helpCandidates: [ContentSlug, string, string][] = [
-    ["how-to-buy", routes.howToBuy, tHeader("megaHowToBuy")],
-    ["warranty", routes.warranty, tHeader("megaWarranty")],
-    ["delivery", routes.delivery, tHeader("megaDelivery")],
-    ["contact", routes.contact, tHeader("megaContact")],
-  ];
-  const helpLinks: MegaMenuLink[] = [
-    ...helpCandidates
-      .filter(([slug]) => hasContentPage(slug, locale))
-      .map(([, path, label]) => ({ label, href: href(path, locale) })),
-    ...(theme.flags.package_builder
-      ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
-      : []),
-  ];
-  const megaMenus = buildMegaMenus({
+  const { tree, navCategories, navMenus, footerColumns } = await buildNavMenus({
+    locale,
     categories,
-    tree,
-    products: menuCatalog.products,
-    brands: menuCatalog.brands,
-    filterPages,
+    menuCatalog,
     redirects,
-    menuPromos: site.menuPromos,
-    helpLinks,
-    locale,
-    labels: {
-      categories: tHeader("megaCategories"),
-      moreCategories: tHeader("megaMoreCategories"),
-      topBrands: tHeader("megaBrands"),
-      browse: tHeader("megaBrowse"),
-      inStock: tHeader("megaInStock"),
-      newest: tHeader("megaNewest"),
-      priceLow: tHeader("megaPriceLow"),
-      priceHigh: tHeader("megaPriceHigh"),
-      help: tHeader("megaHelp"),
-      summaryFull: (count, brands) =>
-        tHeader("megaSummaryFull", {
-          count: formatNumber(count),
-          brands: formatNumber(brands),
-        }),
-      summaryCount: (count, category) =>
-        tHeader("megaSummaryCount", { count: formatNumber(count), category }),
-      summarySubs: (count) => tHeader("megaSummarySubs", { count: formatNumber(count) }),
-    },
+    filterPages,
+    settings,
+    theme,
   });
-  const outlet = settings ? showroomFromSettings(settings, "en") : undefined;
-  // A published CMS menu replaces the generated bar and footer columns (issue 533).
-  const cmsNav = await cmsNavigation({
-    locale,
-    categories: tree,
-    brandHandles: menuCatalog.brands.map((brand) => brand.handle),
-    storeSlugs: outlet ? [outlet.slug] : [],
-  });
-  const navCategories = cmsNav?.nav?.categories ?? tree;
-  const navMenus = cmsNav?.nav?.megaMenus ?? megaMenus;
   const hotline = settings?.hotline;
   // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
   // page while the shop has that layout and an offer runs. Imported only then.
@@ -397,7 +295,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
                 showroomPay={theme.flags.store_pickup}
-                columns={cmsNav?.footer ?? undefined}
+                columns={footerColumns}
               />
               <MobileMenu
                 id={MENU_ID}

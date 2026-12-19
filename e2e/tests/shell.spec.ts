@@ -103,10 +103,16 @@ test.describe("desktop", () => {
     request,
   }) => {
     test.skip(!mock, "needs categories (E2E_MOCK=1)");
-    // The sub-categories and the category page itself ("Show all") are links in the served HTML.
+    // The sub-categories (phone menu) and the category page itself (the panel's "Show all") are
+    // links in the served HTML. The panels' link columns are not: they load on demand from a
+    // cached route (issue 1455), so pages stop carrying them twice (HTML and RSC payload).
     const html = await (await request.get("/")).text();
     expect(html).toContain('href="/cctv-camera/ip-camera"');
     expect(html).toContain('href="/cctv-camera"');
+    expect(html).not.toContain("data-mega-column");
+    const columns = await request.get("/api/mega-menu/en");
+    expect(columns.ok()).toBe(true);
+    expect(JSON.stringify(await columns.json())).toContain('"href":"/cctv-camera/ip-camera"');
     await page.goto("/");
     const items = page.locator("#category-nav li[data-has-panel]");
     const first = items.nth(0).locator("[data-mega-panel]");
@@ -115,6 +121,7 @@ test.describe("desktop", () => {
     await expect(first).toBeHidden();
     await items.nth(0).locator("[data-mega-trigger]").hover();
     await expect(first).toBeVisible();
+    await expect(first.locator("[data-mega-column]").first()).toBeVisible();
     await items.nth(1).locator("[data-mega-trigger]").hover();
     await expect(second).toBeVisible();
     await expect(first).toBeHidden();

@@ -4,6 +4,7 @@ import {
   buildMegaMenus,
   MAX_MENU_BRANDS,
   menuBrandPath,
+  panelMenu,
   type MegaMenuBrand,
   type MegaMenuLabels,
   type MegaMenuProduct,
@@ -371,5 +372,37 @@ describe("buildMegaMenus (issue 878)", () => {
     expect(menus["cam"]!.columns.find((c) => c.heading === "Top brands")?.links).toEqual([
       { label: "Beta", href: "/security-cameras/beta", count: 1 },
     ]);
+  });
+});
+
+describe("panelMenu (issue 1455)", () => {
+  const tree = buildCategoryTree(cats, "bn");
+  const cam = tree.find((c) => c.id === "cam")!;
+
+  it("is the built menu when there is one", () => {
+    const built = {
+      columns: [],
+      promo: null,
+      summary: "built",
+      totalProducts: 3,
+      brandCount: 1,
+    };
+    expect(panelMenu(cam, { cam: built }, "bn", labels)).toBe(built);
+  });
+
+  it("falls back to one column of the sub-categories, localized", () => {
+    const menu = panelMenu(cam, undefined, "bn", labels);
+    expect(menu.columns).toEqual([
+      {
+        id: "cam-cats",
+        heading: "Categories",
+        links: [
+          { label: "IP Camera", href: "/bn/cameras/ip-camera" },
+          { label: "Wi-Fi Camera", href: "/bn/cameras/wifi-camera" },
+        ],
+      },
+    ]);
+    expect(menu.summary).toBe("2 subcategories");
+    expect(menu.promo).toBeNull();
   });
 });
