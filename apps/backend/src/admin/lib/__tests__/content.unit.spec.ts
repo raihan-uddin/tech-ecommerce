@@ -6,6 +6,7 @@ import {
   changedKeys,
   contentErrors,
   emptyFaq,
+  emptySeries,
   linesOf,
   noindexFromMetadata,
   productContentFormFrom,
@@ -334,6 +335,42 @@ describe("brand page text form (#164)", () => {
   it("checks the patch with the server's brand schema", () => {
     expect(contentErrors("brand", { seo_title: "<b>x</b>" })).toHaveProperty("seo_title");
     expect(contentErrors("brand", { seo_title: "Dahua cameras" })).toEqual({});
+  });
+});
+
+describe("brand hub extras form (#165)", () => {
+  const chip = { label: { en: "WizSense", bn: "" }, href: "/search?q=wizsense" };
+  const saved = brandFormFrom({
+    content: { official_partner: true, series: [chip, { label: null }], best_sellers: ["a", "b"] },
+  });
+
+  it("reads the ticks (only true is ticked), the chips and the pick", () => {
+    expect(saved.official_partner).toBe(true);
+    expect(saved.genuine).toBe(false);
+    expect(brandFormFrom({ content: { genuine: "yes" } }).genuine).toBe(false);
+    expect(saved.series).toEqual([chip]);
+    expect(saved.best_sellers).toBe("a\nb");
+  });
+
+  it("sends changed keys; blank chip rows stay out; the pick as a list of handles", () => {
+    expect(brandPatch(saved, saved)).toBeNull();
+    expect(brandPatch(saved, { ...saved, series: [...saved.series, emptySeries()] })).toBeNull();
+    expect(brandPatch(saved, { ...saved, genuine: true })).toEqual({ genuine: true });
+    expect(brandPatch(saved, { ...saved, best_sellers: " a \n\n c " })).toEqual({
+      best_sellers: ["a", "c"],
+    });
+    expect(brandPatch(saved, { ...saved, series: [] })).toEqual({ series: [] });
+  });
+
+  it("staff wording for a bad link or a missing English label", () => {
+    const errors = contentErrors("brand", {
+      series: [
+        { label: { en: "X", bn: "" }, href: "https://elsewhere.example" },
+        { label: { en: "", bn: "লাইট" }, href: "/search?q=lite" },
+      ],
+    });
+    expect(errors["series.0.href"]?.en).toMatch(/page of this shop/);
+    expect(errors["series.1.label.en"]?.en).toMatch(/English label/);
   });
 });
 
