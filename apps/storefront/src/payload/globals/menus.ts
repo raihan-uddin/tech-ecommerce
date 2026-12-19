@@ -99,20 +99,33 @@ const draftsOnly: GlobalBeforeOperationHook = ({ args, operation, req }) => {
   if ((args as { draft?: boolean } | undefined)?.draft !== true) throw new Forbidden(req.t);
 };
 
+/**
+ * Links are checked strictly on publish: a link that would 404 refuses the publish. A draft
+ * save keeps the text and lists the problems in "Link warnings" instead (review L2), so an
+ * autosave never fails while staff are still typing.
+ */
 const knownLinks: GlobalBeforeChangeHook = async ({ data, req }) => {
   if (!data) return data;
   const publishing = data._status === "published";
   const rows = linksIn(data).filter((row) => row.filled || publishing);
-  if (!rows.length) return data;
-  const index = await catalogueForLinks(
-    req,
-    rows.map((row) => row.link),
-  );
-  const errors = rows.flatMap((row) => {
-    const result = checkMenuTarget(row.link, index);
-    return result.ok ? [] : [{ message: result.message, path: row.path }];
-  });
-  if (errors.length) throw new ValidationError({ errors, global: "menus" }, req.t);
+  const index = rows.length
+    ? await catalogueForLinks(
+        req,
+        rows.map((row) => row.link),
+      )
+    : null;
+  const errors = index
+    ? rows.flatMap((row) => {
+        const result = checkMenuTarget(row.link, index);
+        return result.ok ? [] : [{ message: result.message, path: row.path }];
+      })
+    : [];
+  if (publishing && errors.length) {
+    throw new ValidationError({ errors, global: "menus" }, req.t);
+  }
+  data.linkWarnings = errors.length
+    ? errors.map((e) => `${e.path}: ${e.message}`).join("\n")
+    : null;
   return data;
 };
 
@@ -132,6 +145,18 @@ export const Menus: GlobalConfig = {
     afterChange: [revalidateMenus],
   },
   fields: [
+    {
+      name: "linkWarnings",
+      type: "textarea",
+      label: "Link warnings",
+      admin: {
+        readOnly: true,
+        position: "sidebar",
+        description:
+          "Links in this draft that would 404. Publishing is refused until they are fixed.",
+        condition: (data) => !!data?.linkWarnings,
+      },
+    },
     {
       name: "megaItems",
       type: "array",

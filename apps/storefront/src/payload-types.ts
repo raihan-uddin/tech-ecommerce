@@ -694,6 +694,10 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
 export interface Menu {
   id: number;
   /**
+   * Links in this draft that would 404. Publishing is refused until they are fixed.
+   */
+  linkWarnings?: string | null;
+  /**
    * Replaces the generated category bar once this menu is published. Leave it empty to keep the generated menu.
    */
   megaItems?:
@@ -768,6 +772,7 @@ export interface Menu {
  * via the `definition` "menus_select".
  */
 export interface MenusSelect<T extends boolean = true> {
+  linkWarnings?: T;
   megaItems?:
     | T
     | {
