@@ -149,35 +149,19 @@ smoke_test() {
 # Warm-up after a good deploy (issue 1455): a new container starts with an empty page and data
 # cache, so the first shopper on each page would wait for its first render. GET only, one at a
 # time, bounded: /, /bn, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
-# of the sitemaps. Through Caddy inside the Docker network, as the smoke test. At most 10 s a page
-# and WARM_TIMEOUT seconds (180) in all. Never fails the deploy.
+# of the child sitemaps the index (/sitemap.xml) lists (warm-up.mjs, read by node from stdin).
+# Through Caddy inside the Docker network, as the smoke test. At most 10 s a page, 60 s a
+# sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy.
 warm_up() { # <version>
   local v=$1
   [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]] || return 0
   log "warm-up (GET, one at a time)"
   # compose() spelled out: `timeout` cannot run a shell function.
-  RELEASE="$v" timeout "${WARM_TIMEOUT:-180}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+  RELEASE="$v" timeout "${WARM_TIMEOUT:-300}" docker compose -p "$COMPOSE_PROJECT_NAME" \
     -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
-    exec -T medusa-server node -e "
-    const [host, nCat, nProd] = process.argv.slice(1);
-    const get = async (path) => {
-      const t = Date.now();
-      try {
-        const r = await fetch('http://caddy:8080' + path, {
-          headers: { host, 'user-agent': 'deploy-warm-up' }, signal: AbortSignal.timeout(10000),
-        });
-        const body = await r.text();
-        return { status: r.status, ms: Date.now() - t, body };
-      } catch (e) { return { status: 'error ' + e.name, ms: Date.now() - t, body: '' }; }
-    };
-    const paths = async (sitemap, n) => [...(await get(sitemap)).body.matchAll(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/g)]
-      .slice(0, n).map((m) => new URL(m[1]).pathname);
-    (async () => {
-      const list = ['/', '/bn', ...(await paths('/sitemaps/categories.xml', +nCat)),
-        ...(await paths('/sitemaps/products.xml', +nProd))];
-      for (const p of list) { const r = await get(p); console.log('  warm ' + p + ' → ' + r.status + ' in ' + r.ms + ' ms'); }
-    })();
-  " "$DOMAIN" "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" 2>&1 | tee -a "$LOG" || log "  ⚠ warm-up did not finish"
+    exec -T medusa-server node --input-type=module - http://caddy:8080 "$DOMAIN" \
+    "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" < "$SCRIPTS/warm-up.mjs" 2>&1 \
+    | tee -a "$LOG" || log "  ⚠ warm-up did not finish"
 }
 
 # First install: Meilisearch keys scoped to the products index. The public key can only search.
