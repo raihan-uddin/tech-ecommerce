@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { asValue } from "@medusajs/framework/awilix";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { eraseOldContactTickets } from "../../src/jobs/erase-old-contact-tickets";
 import { MAX_CONTACT_ATTACHMENT_BYTES } from "../../src/lib/contact-attachment";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -256,10 +257,27 @@ medusaIntegrationTestRunner({
         const file = await api.get(`/admin/demand/tickets/${row.id}/file`, {
           headers: sales.headers,
           maxRedirects: 0,
+          responseType: "arraybuffer",
           validateStatus: () => true,
         });
-        expect(file.status).toBe(302);
-        expect(file.headers.location).toBeTruthy();
+        // Streamed through the backend as a download: no storage URL, never cached.
+        expect(file.status).toBe(200);
+        expect(file.headers.location).toBeUndefined();
+        expect(Buffer.from(file.data).equals(png)).toBe(true);
+        expect(file.headers["content-type"]).toMatch(/^image\/png/);
+        expect(file.headers["content-disposition"]).toBe('attachment; filename="shot.png"');
+        expect(file.headers["cache-control"]).toBe("no-store");
+        expect(file.headers["referrer-policy"]).toBe("no-referrer");
+        expect(file.headers["x-content-type-options"]).toBe("nosniff");
+        const [download] = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "demand.ticket.file_download", entity_id: row.id });
+        expect(download).toMatchObject({
+          actor_role: "sales_showroom",
+          entity_type: "contact_ticket",
+          entity_id: row.id,
+        });
+        expect(JSON.stringify(download)).not.toMatch(/Rahim|01611111113|4MP|contact-ticket-|shot/);
 
         expect(
           (
@@ -308,6 +326,65 @@ medusaIntegrationTestRunner({
         const stored = await getContainer().resolve(Modules.FILE).retrieveFile(row.attachment_key!);
         expect(stored.url).toBeTruthy();
         expect(stored.url).not.toMatch(/media\./);
+      });
+
+      it("allows 5 messages with a file per IP per hour, on top of the 40 cap", async () => {
+        const svg = {
+          filename: "a.svg",
+          content_base64: Buffer.from("<svg></svg>").toString("base64"),
+        };
+        const statuses: number[] = [];
+        for (let i = 0; i < 6; i++) {
+          const phone = `0161111120${i}`; // per-address limits stay out of the way
+          statuses.push((await send({ ...valid, phone, attachment: svg })).status);
+        }
+        expect(statuses).toEqual([400, 400, 400, 400, 400, 429]);
+        // A message without a file still goes through.
+        expect((await send({ ...valid, phone: "01611111119" })).status).toBe(201);
+      });
+
+      it("erases tickets closed more than 24 months ago, with their file (retention)", async () => {
+        const container = getContainer();
+        const sent = await send({
+          ...valid,
+          phone: "01611111114",
+          attachment: { filename: "old.png", content_base64: png.toString("base64") },
+        });
+        expect(sent.status).toBe(201);
+        const kept = await send({ ...valid, phone: "01611111115" });
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        const byNumber = async (n: string) =>
+          (await demand.listContactTickets({ ticket_number: n }, { take: 1 }))[0]!;
+        const old = await byNumber(sent.data.ticket_number);
+        const recent = await byNumber(kept.data.ticket_number);
+        const key = old.attachment_key!;
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const longAgo = new Date(Date.now() - 25 * 31 * 86_400_000).toISOString();
+        await pg.raw(`update contact_ticket set status = 'closed', updated_at = ? where id = ?`, [
+          longAgo,
+          old.id,
+        ]);
+        // Old but still open: kept.
+        await pg.raw(`update contact_ticket set updated_at = ? where id = ?`, [longAgo, recent.id]);
+
+        expect(await eraseOldContactTickets(container)).toBe(1);
+        const erased = await byNumber(sent.data.ticket_number);
+        expect(erased).toMatchObject({
+          ticket_number: sent.data.ticket_number,
+          status: "closed",
+          name: "Erased",
+          phone: null,
+          email: null,
+          message: "",
+          staff_note: null,
+          attachment_key: null,
+          attachment_name: null,
+          attachment_mime: null,
+        });
+        await expect(container.resolve(Modules.FILE).getAsBuffer(key)).rejects.toBeTruthy();
+        expect((await byNumber(kept.data.ticket_number)).name).toBe("Rahim Uddin");
+        // Safe to repeat.
+        expect(await eraseOldContactTickets(container)).toBe(0);
       });
     });
   },
