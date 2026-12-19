@@ -76,7 +76,8 @@ export const CONTENT_MESSAGES = {
   canonical: "a path on this site such as /dahua-ipc-hfw1230s, without ? or #",
   gtin: "a GTIN of 8, 12, 13 or 14 digits with a correct check digit",
   mpn: "letters, digits, spaces and - . / _ only",
-  series_link: "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
+  series_link:
+    "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
   series_label: "write the English label",
 } as const;
 const M = CONTENT_MESSAGES;

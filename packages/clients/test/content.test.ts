@@ -300,7 +300,9 @@ describe("brand content patch (issue 164)", () => {
 
 describe("brand hub extras (issue 165)", () => {
   it("series link: a page of this shop, query allowed; no other site, #, or /bn", () => {
-    expect(seriesLink("/cctv-camera?attr_series=wizsense")).toBe("/cctv-camera?attr_series=wizsense");
+    expect(seriesLink("/cctv-camera?attr_series=wizsense")).toBe(
+      "/cctv-camera?attr_series=wizsense",
+    );
     expect(seriesLink(" /search?q=wizsense ")).toBe("/search?q=wizsense");
     expect(seriesLink("/bnc-connectors")).toBe("/bnc-connectors");
     for (const v of [
