@@ -153,6 +153,13 @@ export type CheckoutField =
   | "terms"
   /** The chosen payment method is not offered for this order (Admin → Payments rules, #494). */
   | "payment";
+/**
+ * The backend's refusal while store pickup is off (`PICKUP_OFF` in
+ * apps/backend/src/lib/store-pickup.ts), in English only: checkout says it in the shopper's
+ * language instead (issue 1462).
+ */
+export const PICKUP_OFF = /store pickup is not available/i;
+
 export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
 
 export interface CheckoutInput {

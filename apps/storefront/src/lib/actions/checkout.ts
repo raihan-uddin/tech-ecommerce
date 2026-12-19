@@ -12,6 +12,7 @@ import {
   gatewayPayment,
   onlinePaymentCode,
   parseCheckout,
+  PICKUP_OFF,
   toShippingAddress,
   type CheckoutErrors,
 } from "../checkout.ts";
@@ -34,6 +35,8 @@ export type PlaceOrderState =
   /** No open cart (already ordered in another tab, or the cookie expired). */
   | { status: "empty" }
   | { status: "stock" }
+  /** Store pickup was switched off after this page was rendered (issue 1462). */
+  | { status: "pickupOff" }
   | { status: "error" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
@@ -154,7 +157,12 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
       v.method === "delivery"
         ? choices.find((c) => !c.pickup && c.code === deliveryCodeFor(v.address!.district))
         : choices.find((c) => c.pickup && c.id === v.method);
-    if (!option) return { status: "invalid", errors: { method: "invalid" } };
+    if (!option) {
+      // The page still showed pickup, but the backend no longer offers it (issue 1462).
+      return v.method !== "delivery" && !choices.some((c) => c.pickup)
+        ? { status: "pickupOff" }
+        : { status: "invalid", errors: { method: "invalid" } };
+    }
 
     const shippingAddress = toShippingAddress(v);
     await sdk.store.cart.update(
@@ -233,6 +241,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     if (isStockError(err)) return { status: "stock" };
+    if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
     console.error("place order failed", err);
     return { status: "error" };
   }

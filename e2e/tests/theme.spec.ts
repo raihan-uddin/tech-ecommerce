@@ -884,6 +884,62 @@ test("store pickup off: a home-delivery order still goes through", async ({
   }
 });
 
+// Pickup switched off while a shopper is on a checkout that still offers it (issue 1462): the
+// backend's English-only refusal is said in the page's language.
+for (const lang of [
+  {
+    prefix: "",
+    pickup: /Store Pickup/,
+    name: "Full name",
+    phone: "Mobile number",
+    agree: /I agree to the/,
+    place: "Place Order",
+    add: "Add to Cart",
+  },
+  {
+    prefix: "/bn",
+    pickup: /শোরুম থেকে পিকআপ/,
+    name: "পুরো নাম",
+    phone: "মোবাইল নম্বর",
+    agree: /মেনে নিচ্ছি/,
+    place: "অর্ডার করুন",
+    add: "কার্টে যোগ করুন",
+  },
+]) {
+  test(`store pickup switched off during checkout: the refusal in ${lang.prefix ? "Bangla" : "English"}`, async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const locale = lang.prefix ? "bn" : "en";
+    const words = (
+      read(`apps/storefront/messages/${locale}.json`) as {
+        checkout: { pickupOff: string };
+      }
+    ).checkout.pickupOff;
+    try {
+      await publish(request, preset());
+      await addFromProductPage(page, `${lang.prefix}/hikvision-ipc2102-4mp`, isMobile, lang.add);
+      await page.goto(`${lang.prefix}/checkout`);
+      await page.getByLabel(lang.name).fill("Rahim Ahmed");
+      await page
+        .getByLabel(lang.phone)
+        .fill(`017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`);
+      await page.getByRole("radio", { name: lang.pickup }).check();
+      await page.getByLabel(lang.agree).check();
+      // Switched off in admin: the backend refuses at once; this page was rendered before.
+      await request.post(`${MOCK}/__mock/theme`, {
+        data: preset({ flags: { ...preset().flags, store_pickup: false } }),
+      });
+      await page.getByRole("button", { name: lang.place }).click();
+      await expect(page.getByRole("alert").filter({ hasText: words })).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${lang.prefix}/checkout$`));
+    } finally {
+      await publish(request, preset());
+    }
+  });
+}
+
 test("Bangla site off (issue 1435): English only, /bn answers 302; switched on again, all returns", async ({
   request,
   page,
