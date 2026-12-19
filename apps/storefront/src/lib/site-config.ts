@@ -18,7 +18,7 @@ export interface SiteConfig {
   /** clients/<id>/brand/logos.json; the files are copied to public/brand/ at build. */
   logos: LogoManifest;
   /** Feature flags the pages read (builder button, installation wording, bulk prices). */
-  features: Pick<Client["features"], "packageBuilder" | "installation" | "quantityPrices">;
+  features: Pick<Client["features"], "packageBuilder" | "installation" | "quantityPrices" | "emi">;
   /** Home promo banners (client.json `home.promoBanners`; no CMS at launch, issue 140). */
   promoBanners: Client["home"]["promoBanners"];
   /** Home hero slides and side banners (client.json `home`; Payload hero later, issue 574). */
@@ -56,6 +56,7 @@ export function toSiteConfig(client: Client, logos: LogoManifest): SiteConfig {
       packageBuilder: client.features.packageBuilder,
       installation: client.features.installation,
       quantityPrices: client.features.quantityPrices,
+      emi: client.features.emi,
     },
     promoBanners: client.home.promoBanners,
     heroSlides: client.home.heroSlides,

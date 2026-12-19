@@ -5,6 +5,7 @@ import {
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
+import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
@@ -361,6 +362,13 @@ const PUBLIC_LIMITS = {
 
 /** Counts every contact form POST per IP before any parsing (invalid ones too). */
 const contactIpGuard = rateLimit({ name: "contact-any", windowSec: 3600, perIp: 40 });
+
+/** A message that carries a file costs storage: 5 per IP per hour (invalid ones too). */
+const contactFileLimit = rateLimit({ name: "contact-file", windowSec: 3600, perIp: 5 });
+const contactFileIpGuard = (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) =>
+  (req.body as { attachment?: unknown } | undefined)?.attachment
+    ? contactFileLimit(req, res, next)
+    : next();
 
 /**
  * A staff save of `seo_noindex` through the core product route makes the flag staff-owned: the
@@ -811,6 +819,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(UpdateRequestBody)],
     },
     {
+      matcher: "/admin/demand/tickets/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateTicketBody)],
+    },
+    {
       matcher: "/admin/reviews/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(ModerateReviewBody)],
@@ -902,8 +915,12 @@ export default defineMiddlewares({
     {
       matcher: "/store/contact",
       methods: ["POST"],
+      // A 5 MB file is about 6.7 MB of base64, plus the message. The route still rejects
+      // a decoded file over 5 MB with a clear message.
+      bodyParser: { sizeLimit: "8mb" },
       middlewares: [
         contactIpGuard,
+        contactFileIpGuard,
         turnstile,
         validateAndTransformBody(StoreContactMessage),
         rateLimit({

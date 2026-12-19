@@ -7,6 +7,10 @@ export const ALERT_STATUSES = ["active", "sending", "notified", "failed", "cance
 export type AlertStatus = (typeof ALERT_STATUSES)[number];
 export const REQUEST_STATUSES = ["open", "called", "fulfilled", "closed"] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+export const TICKET_TOPICS = ["order", "product", "warranty", "other"] as const;
+export type TicketTopic = (typeof TICKET_TOPICS)[number];
+export const TICKET_STATUSES = ["open", "in_progress", "closed"] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const LOCALES = ["en", "bn"] as const;
 
 /**
@@ -95,3 +99,32 @@ export const ProductRequest = model
     staff_note: model.text().nullable(), // call-back notes from staff
   })
   .indexes([{ on: ["status"] }]);
+
+/**
+ * One contact-form message (#851). Same inbox as the other demand rows: only admin routes
+ * with `demand.view` return it, and name, phone, email, message and the attachment are hidden
+ * without `customers.view`. The ticket number is what the visitor sees. There is no store route
+ * that looks a ticket up. Kept until an erase matched by email or phone; no automatic prune.
+ * The file itself lives in the private bucket (`attachment_key`), never on a public URL.
+ */
+export const ContactTicket = model
+  .define("contact_ticket", {
+    id: model.id({ prefix: "ctkt" }).primaryKey(),
+    ticket_number: model.text(), // C-YYYY-NNNNN, unique among live rows
+    name: model.text(),
+    phone: model.text().nullable(), // 01XXXXXXXXX
+    email: model.text().nullable(),
+    topic: model.enum([...TICKET_TOPICS]).nullable(),
+    order_number: model.text().nullable(),
+    message: model.text(),
+    locale: model.enum([...LOCALES]).default("en"),
+    status: model.enum([...TICKET_STATUSES]).default("open"),
+    staff_note: model.text().nullable(),
+    attachment_key: model.text().nullable(), // private file id, never returned publicly
+    attachment_name: model.text().nullable(),
+    attachment_mime: model.text().nullable(),
+  })
+  .indexes([
+    { on: ["ticket_number"], unique: true, where: "deleted_at IS NULL" },
+    { on: ["status"] },
+  ]);

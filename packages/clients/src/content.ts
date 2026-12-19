@@ -73,6 +73,7 @@ export const CONTENT_MESSAGES = {
   key_specs: "too many specs",
   icon: "an icon name in small letters, such as camera or network-switch",
   required: "write this text",
+  latin_digits: "use Latin digits (0-9)",
   canonical: "a path on this site such as /dahua-ipc-hfw1230s, without ? or #",
   gtin: "a GTIN of 8, 12, 13 or 14 digits with a correct check digit",
   mpn: "letters, digits, spaces and - . / _ only",
@@ -338,16 +339,33 @@ export const brandContentSchema = z
   .refine(someKey, M.some_key);
 export type BrandContent = z.infer<typeof brandContentSchema>;
 
+/** Staff-written text uses 0-9, the same rule as the shop's own copy. */
+const latinLine = (max: number) => line(max).refine((s) => !/[০-৯]/.test(s), M.latin_digits);
+const latinText = (max: number) => text(max).refine((s) => !/[০-৯]/.test(s), M.latin_digits);
+/** `{en, bn}` or null (cleared). Either language may be empty: that language keeps the template. */
+const overridePair = (max: number) => z.union([z.null(), pair(latinLine(max))]);
+
 /**
- * An indexable filter landing page's own text (issues 311, 859), shown under the heading of
- * `/{category}/{brand}`. Both languages are needed: the page is in the sitemap in both, and a
- * page without its own text is a duplicate of the category page.
+ * An indexable filter landing page (issues 311, 859). The intro is required in both languages:
+ * the page is in the sitemap in both, and a page without its own text is a duplicate of the
+ * category page. Title, H1 and meta description are optional overrides of the template (empty
+ * language = the template). Search-demand fields are staff notes and are not shown in the shop.
+ * A patch may omit any of them; `null` clears an override or a demand field.
  */
 export const filterPageSchema = z.strictObject({
-  intro: z.strictObject({
-    en: text(L.intro).pipe(z.string().min(1, M.required)),
-    bn: text(L.intro).pipe(z.string().min(1, M.required)),
-  }),
+  intro: z
+    .strictObject({
+      en: latinText(L.intro).pipe(z.string().min(1, M.required)),
+      bn: latinText(L.intro).pipe(z.string().min(1, M.required)),
+    })
+    .optional(),
+  seo_title: overridePair(L.seo_title).optional(),
+  h1: overridePair(L.seo_title).optional(),
+  seo_description: overridePair(L.seo_description).optional(),
+  published: z.boolean().optional(),
+  target_query: z.union([z.null(), latinLine(200)]).optional(),
+  search_volume: z.union([z.null(), z.number().int().min(0).max(100_000_000)]).optional(),
+  demand_notes: z.union([z.null(), latinText(L.intro)]).optional(),
 });
 export type FilterPageContent = z.infer<typeof filterPageSchema>;
 

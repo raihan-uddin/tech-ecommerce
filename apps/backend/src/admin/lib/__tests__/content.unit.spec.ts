@@ -139,6 +139,11 @@ describe("filter landing page form (issue 859)", () => {
     const errors = contentErrors("filter_page", { intro: { en: "<b>Dahua</b>", bn: " " } });
     expect(errors["intro.en"]!.en).toContain("Plain text");
     expect(errors["intro.bn"]!.bn).toContain("দুই ভাষাতেই");
+    const digits = contentErrors("filter_page", {
+      seo_title: { en: "ক্যামেরা ৪", bn: "" },
+    });
+    expect(digits["seo_title.en"]!.en).toContain("Latin digits");
+    expect(digits["seo_title.en"]!.bn).toContain("লাতিন");
   });
 });
 

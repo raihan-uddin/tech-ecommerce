@@ -932,6 +932,13 @@ test("Bangla site off (issue 1435): English only, /bn answers 302; switched on a
   expect(pages).toContain("<loc>");
   expect(pages).not.toContain("/bn");
   expect(await html(request, "/sitemaps/bn.xml")).not.toContain("<loc>");
+  // A filter landing page (issue 859) follows: no hreflang, and no /bn landing URL anywhere.
+  const landing = await html(request, "/cctv-camera/3mp");
+  expect(canonical(landing)).toMatch(/\/cctv-camera\/3mp$/);
+  expect(landing).not.toMatch(/hreflang=/i);
+  const categoriesXml = await html(request, "/sitemaps/categories.xml");
+  expect(categoriesXml).toContain("/cctv-camera/3mp</loc>");
+  expect(categoriesXml).not.toContain("/bn/cctv-camera/3mp");
   expect((await status(product))[0]).toBe(200);
 
   // On again: everything returns.

@@ -174,6 +174,9 @@ export function fileNeed(idOrName: string): { all: string[] } {
     // keep the raw value
   }
   n = n.toLowerCase();
+  // Contact-form files hold the visitor's attachment (#851). Before the private/ catch-all,
+  // which would otherwise allow anyone with customers.export (Accounts) to download them.
+  if (n.includes("contact-ticket-")) return { all: ["demand.view", "customers.view"] };
   if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
   if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
   if (n.includes("product-exports")) return { all: ["prices.view"] }; // they contain prices
@@ -204,8 +207,12 @@ const settingsRead: Need = {
   },
 };
 
+/** Notification events whose template only the Owner may change (#368 security review). */
+const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset"];
+
 /**
- * Setting writes: `tax` is Owner only (#627); a `business` save that changes nothing but
+ * Setting writes: `tax` is Owner only (#627); a change to the password-reset notification
+ * templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
 const settingsWrite: Need = {
@@ -224,6 +231,21 @@ const settingsWrite: Need = {
       k === "campaign_pages"
     )
       return any("settings.edit", "content.publish");
+    // Password-reset templates carry the reset link (#368 review): changing them is Owner only.
+    if (k === "notifications") {
+      const stored = await scope
+        .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+        .getSetting("notifications");
+      const resetTemplates = (raw: unknown) => {
+        const read = validateSetting("notifications", raw);
+        const v = (read.ok ? read.value : raw) as { templates?: Record<string, unknown> } | null;
+        return OWNER_ONLY_TEMPLATES.map((event) => v?.templates?.[event]);
+      };
+      const next = (body as { value?: unknown } | null)?.value;
+      return isDeepStrictEqual(resetTemplates(stored), resetTemplates(next))
+        ? key("settings.edit")
+        : OWNER;
+    }
     if (k === "business") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
@@ -507,6 +529,15 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
   { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
+  // Contact tickets (#851). The file needs customer details as well as the demand board:
+  // the list itself hides name, phone, email and the message without customers.view.
+  { methods: ["GET"], path: "/admin/demand/tickets", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/tickets/:id", need: key("demand.edit") },
+  {
+    methods: ["GET"],
+    path: "/admin/demand/tickets/:id/file",
+    need: all("demand.view", "customers.view"),
+  },
   // Reviews and questions (issue 903): one key reads the lists and moderates.
   { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },

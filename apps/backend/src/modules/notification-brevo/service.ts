@@ -23,6 +23,14 @@ import {
   TEMPLATES,
   type TemplateId,
 } from "../../lib/email/templates";
+import {
+  ChannelOff,
+  emailOverrideNeeded,
+  eventForQueuedTemplate,
+  loadNotifications,
+  resolveEmail,
+} from "../../lib/notifications/gate";
+import { varsForBackInStock, varsForOrder, varsForPriceDrop } from "../../lib/notifications/vars";
 import { INTEGRATIONS_MODULE } from "../integrations";
 import type IntegrationsModuleService from "../integrations/service";
 
@@ -62,17 +70,18 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
 
   async send(n: ProviderSendNotificationDTO): Promise<ProviderSendNotificationResultsDTO> {
     const alert = ALERT_EMAILS[n.template];
-    if (!alert) return this.sendEmail(n);
     // A stock or price alert (#496, issue 905) follows its email: `notified` when it is out,
-    // `failed` when the last retry failed, so it never stays in `sending`.
+    // `failed` when the last retry failed, so it never stays in `sending`. A channel that was
+    // switched off after the email was queued sends nothing and is not retried.
     const data = (n.data ?? {}) as AlertData & { _attempts?: number };
-    const alertId = alert.id(data);
+    const alertId = alert?.id(data);
     try {
       const result = await this.sendEmail(n);
-      if (alertId) await alert.settle(appContainer, alertId, "notified");
+      if (alert && alertId) await alert.settle(appContainer, alertId, "notified");
       return result;
     } catch (err) {
-      if (alertId && Number(data._attempts ?? 1) >= MAX_EMAIL_ATTEMPTS) {
+      if (err instanceof ChannelOff) return { id: "skipped" };
+      if (alert && alertId && Number(data._attempts ?? 1) >= MAX_EMAIL_ATTEMPTS) {
         await alert.settle(appContainer, alertId, "failed");
       }
       throw err;
@@ -92,12 +101,13 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     if (!config) throw new Error("The email connector is not configured in admin");
 
     // The row stores ids only (no PII); the email is rebuilt from the order or alert now.
-    const message = alert
+    let message = alert
       ? await alert.message((n.data ?? {}) as AlertData)
       : renderEmail(
           n.template as TemplateId,
           await emailDataFor(appContainer, n.data as Partial<EmailRef>),
         );
+    message = await applyTemplate(n, message);
     const { messageId } = await sendBrevoEmail(config.values as unknown as BrevoConfig, {
       to: [{ email: n.to }],
       ...message,
@@ -105,6 +115,31 @@ class BrevoNotificationProvider extends AbstractNotificationProviderService {
     });
     return { id: messageId };
   }
+}
+
+/**
+ * A saved template replaces the built-in message for this language. No template, or a blank
+ * subject and body: the built-in message, the same object. Email switched off: nothing is sent.
+ * Variables are read only when a custom body is actually used.
+ */
+async function applyTemplate(
+  n: ProviderSendNotificationDTO,
+  message: { subject: string; html: string; text: string },
+) {
+  const event = eventForQueuedTemplate(n.template);
+  if (!event) return message;
+  const locale = (n.data as { locale?: string } | undefined)?.locale === "bn" ? "bn" : "en";
+  const saved = await loadNotifications(appContainer);
+  const need = emailOverrideNeeded(saved, event, locale);
+  if (need === "skip") throw new ChannelOff(event);
+  if (need === "builtin") return message;
+  const vars =
+    n.template === "back-in-stock"
+      ? varsForBackInStock(await backInStockData(appContainer, n.data))
+      : n.template === "price-drop"
+        ? varsForPriceDrop(await priceDropData(appContainer, n.data))
+        : varsForOrder(await emailDataFor(appContainer, n.data as Partial<EmailRef>));
+  return resolveEmail(saved, event, locale, vars, message) ?? message;
 }
 
 export default BrevoNotificationProvider;

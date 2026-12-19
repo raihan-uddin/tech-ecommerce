@@ -553,7 +553,17 @@ createServer((req, res) => {
   // so the storefront's failure state can be tested.
   // The contact form (#248) is checked the same way (POST /store/contact).
   const demandKeys: Record<string, string[]> = {
-    "/store/contact": ["name", "phone", "email", "order_number", "message", "locale", "website"],
+    "/store/contact": [
+      "name",
+      "phone",
+      "email",
+      "topic",
+      "order_number",
+      "message",
+      "locale",
+      "attachment",
+      "website",
+    ],
     "/store/demand/alerts": ["variant_id", "email", "phone", "locale", "website"],
     "/store/demand/price-alerts": ["variant_id", "email", "target_amount", "locale", "website"],
     "/store/demand/requests": [
@@ -583,7 +593,13 @@ createServer((req, res) => {
         return json(res, 503, { type: "unavailable", message: "mock failure" });
       }
       recordDemand(req, url.pathname, body);
-      json(res, 201, { ok: true });
+      json(
+        res,
+        201,
+        url.pathname === "/store/contact"
+          ? { ok: true, ticket_number: "C-2026-00001" }
+          : { ok: true },
+      );
     });
     return;
   }

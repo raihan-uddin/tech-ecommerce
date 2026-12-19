@@ -1,5 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notifications/gate";
+import { varsForBackInStock, varsForOrder, varsForPriceDrop } from "../notifications/vars";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
 import { readShipment } from "../shipments";
@@ -282,25 +284,99 @@ export type QueuedEmail = {
 );
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
+  const event = eventForQueuedTemplate(email.template);
+  // A switched-off email channel sends nothing. The staff "new order" alert is not a template.
+  const off = event ? await emailChannelOff(container, event) : false;
+  if (off) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .info(`[notifications] email ${event}: channel off, not sent`);
+  } else {
+    try {
+      await container.resolve(Modules.NOTIFICATION).createNotifications({
+        to: email.to,
+        channel: "email",
+        template: email.template,
+        data: email.ref,
+        idempotency_key: email.idempotency_key,
+        trigger_type: email.trigger,
+        ...("order_id" in email.ref
+          ? { resource_id: email.ref.order_id, resource_type: "order" }
+          : "stock_alert_id" in email.ref
+            ? { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }
+            : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
+      });
+    } catch (err) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(
+          `[email] ${email.idempotency_key} not sent yet, will retry: ${(err as Error).message}`,
+        );
+    }
+  }
+  if (!event) return;
   try {
-    await container.resolve(Modules.NOTIFICATION).createNotifications({
-      to: email.to,
-      channel: "email",
-      template: email.template,
-      data: email.ref,
-      idempotency_key: email.idempotency_key,
-      trigger_type: email.trigger,
-      ...("order_id" in email.ref
-        ? { resource_id: email.ref.order_id, resource_type: "order" }
-        : "stock_alert_id" in email.ref
-          ? { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }
-          : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
-    });
+    await sideChannels(container, email, event);
   } catch (err) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)
-      .warn(`[email] ${email.idempotency_key} not sent yet, will retry: ${(err as Error).message}`);
+      .warn(`[notifications] ${event} side channels skipped: ${(err as Error).name}`);
   }
+}
+
+/** SMS and push for a queued email. Off channels do nothing. No provider: a log line. */
+async function sideChannels(
+  container: MedusaContainer,
+  email: QueuedEmail,
+  event: NonNullable<ReturnType<typeof eventForQueuedTemplate>>,
+) {
+  if ("order_id" in email.ref) {
+    const data = await emailDataFor(container, email.ref);
+    await dispatchSides(
+      container,
+      event,
+      data.locale === "bn" ? "bn" : "en",
+      varsForOrder(data),
+      data.order.phone,
+    );
+    return;
+  }
+  if ("stock_alert_id" in email.ref) {
+    // Required inside the call: back-in-stock.ts imports this file.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { backInStockData } = require("./back-in-stock") as typeof import("./back-in-stock");
+    const data = await backInStockData(container, email.ref);
+    await dispatchSides(
+      container,
+      event,
+      data.locale === "bn" ? "bn" : "en",
+      varsForBackInStock(data),
+      await stockAlertPhone(container, email.ref.stock_alert_id),
+    );
+    return;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { priceDropData } = require("./price-drop") as typeof import("./price-drop");
+  const data = await priceDropData(container, email.ref);
+  await dispatchSides(
+    container,
+    event,
+    data.locale === "bn" ? "bn" : "en",
+    varsForPriceDrop(data),
+    null,
+  );
+}
+
+async function stockAlertPhone(container: MedusaContainer, id: string): Promise<string | null> {
+  if (!container.hasRegistration("demand")) return null;
+  const demand = container.resolve<{
+    listStockAlerts(
+      filters: { id: string },
+      config: { select: string[]; take: number },
+    ): Promise<{ phone?: string | null }[]>;
+  }>("demand");
+  const [row] = await demand.listStockAlerts({ id }, { select: ["phone"], take: 1 });
+  return row?.phone ?? null;
 }
 
 /** The template data for a stored ref, built from the order now (provider, retry job). */

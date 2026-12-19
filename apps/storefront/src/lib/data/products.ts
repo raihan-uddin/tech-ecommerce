@@ -30,6 +30,8 @@ export interface ListProductsInput {
   order?: string;
   /** Also read `brand.handle` (the listing fallback filters a brand in the app). */
   withBrand?: boolean;
+  /** Also read attribute values (an attribute landing page filters one of them in the app). */
+  withAttributes?: boolean;
   /**
    * Read past the data cache: for pages over its 2 MB limit, whose caller caches a slim result
    * instead (issue 1306).
@@ -43,12 +45,20 @@ export async function listProducts({
   categoryIds,
   order,
   withBrand,
+  withAttributes,
   noStore,
 }: ListProductsInput = {}) {
   const region = await getRegion();
+  const fields = [
+    PRODUCT_FIELDS,
+    withBrand ? "+brand.handle" : "",
+    withAttributes ? "+attribute_values.*,+attribute_values.attribute.*" : "",
+  ]
+    .filter(Boolean)
+    .join(",");
   const res = await storeGet<HttpTypes.StoreProductListResponse>("/store/products", {
     query: {
-      fields: withBrand ? `${PRODUCT_FIELDS},+brand.handle` : PRODUCT_FIELDS,
+      fields,
       region_id: region.id,
       limit,
       offset,

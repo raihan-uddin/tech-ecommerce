@@ -4,16 +4,23 @@ import { normalizeBdMobile } from "@technova/ui";
 // POST /store/contact: unknown keys are rejected there, so nothing else is sent. The same limits
 // are on the inputs (maxLength), so most mistakes never leave the browser.
 
-export type ContactError = "required" | "email" | "phone" | "reach" | "short";
+export type ContactError =
+  "required" | "email" | "phone" | "reach" | "short" | "fileSize" | "fileType";
+
+export type ContactTopic = "order" | "product" | "warranty" | "other";
 
 export interface ContactBody {
   name: string;
   phone?: string;
   email?: string;
+  topic?: ContactTopic;
   order_number?: string;
   message: string;
   locale: "en" | "bn";
 }
+
+/** One attachment on the contact form. The backend checks the bytes again. */
+export const MAX_CONTACT_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
 export const CONTACT_LIMITS = { name: 120, email: 254, order: 40, message: 2000 } as const;
 const MIN_MESSAGE = 5;
@@ -24,15 +31,7 @@ const text = (form: FormData, key: string, max: number) => {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 };
 
-/**
- * The topic as the first line of the message. The backend has one `message` field, so when the
- * two do not fit its cap the topic is cut (or left out), never the customer's message.
- */
-function withTopic(topic: string, message: string): string {
-  const room = CONTACT_LIMITS.message - message.length - 1;
-  const line = room > 0 ? topic.slice(0, room).trim() : "";
-  return line ? `${line}\n${message}` : message;
-}
+const TOPICS = new Set<ContactTopic>(["order", "product", "warranty", "other"]);
 
 export type ParsedContact =
   { ok: true; body: ContactBody } | { ok: false; errors: Record<string, ContactError> };
@@ -45,7 +44,8 @@ export function parseContactForm(form: FormData): ParsedContact {
   const rawPhone = text(form, "phone", 40);
   const phone = rawPhone ? normalizeBdMobile(rawPhone) : null;
   const order = text(form, "order_number", CONTACT_LIMITS.order);
-  const topic = text(form, "topic", 80);
+  const topicRaw = text(form, "topic", 40);
+  const topic = TOPICS.has(topicRaw as ContactTopic) ? (topicRaw as ContactTopic) : undefined;
   const message = text(form, "message", CONTACT_LIMITS.message);
   if (!name) errors.name = "required";
   if (email && !EMAIL.test(email)) errors.email = "email";
@@ -60,8 +60,9 @@ export function parseContactForm(form: FormData): ParsedContact {
       name,
       ...(phone ? { phone } : {}),
       ...(email ? { email } : {}),
+      ...(topic ? { topic } : {}),
       ...(order ? { order_number: order } : {}),
-      message: withTopic(topic, message),
+      message,
       locale: text(form, "locale", 2) === "bn" ? "bn" : "en",
     },
   };
