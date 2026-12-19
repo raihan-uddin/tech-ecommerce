@@ -261,13 +261,14 @@ const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120
 export const customerOnly = authenticate("customer", ["session", "bearer"]);
 
 /**
- * Staff sign-in, per IP and whatever the answer: 5 a minute and 20 an hour on each route (owner
+ * Staff sign-in, per IP and whatever the answer: 10 a minute and 40 an hour on each route (owner
  * decision 19 Dec 2026: admin. may run without Cloudflare Access, ADMIN_ACCESS=off). One sign-in
- * is one POST to each route. On top of the failed-login limit ("staff-login") below.
+ * is one POST to each route. Set so it never fires before the failed-login limit below (10 per
+ * IP in 15 minutes) for failures; it caps a burst of any answers.
  */
 const staffSignInLimits = (route: string) => [
-  rateLimit({ name: `staff-signin-${route}-minute`, windowSec: 60, perIp: 5 }),
-  rateLimit({ name: `staff-signin-${route}-hour`, windowSec: 3600, perIp: 20 }),
+  rateLimit({ name: `staff-signin-${route}-minute`, windowSec: 60, perIp: 10 }),
+  rateLimit({ name: `staff-signin-${route}-hour`, windowSec: 3600, perIp: 40 }),
 ];
 export const staffEmailpassLimits = staffSignInLimits("emailpass");
 export const staffSessionLimits = staffSignInLimits("session");

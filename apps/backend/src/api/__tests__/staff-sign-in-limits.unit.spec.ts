@@ -12,7 +12,7 @@ import config, {
 } from "../middlewares";
 
 // Owner decision 19 Dec 2026: admin. may run without Cloudflare Access (ADMIN_ACCESS=off). The
-// staff sign-in routes then carry per-IP limits whatever the answer: 5 a minute, 20 an hour.
+// staff sign-in routes then carry per-IP limits whatever the answer: 10 a minute, 40 an hour.
 
 type Mw = (req: MedusaRequest, res: MedusaResponse, next: () => void) => Promise<void> | void;
 type Route = { matcher: string; methods?: string[]; middlewares?: unknown[] };
@@ -72,21 +72,21 @@ describe("staff sign-in limits", () => {
     ["emailpass", staffEmailpassLimits],
     ["session", staffSessionLimits],
   ] as const) {
-    it(`${route}: 5 a minute per IP, then 429; another IP is not affected`, async () => {
+    it(`${route}: 10 a minute per IP, then 429; another IP is not affected`, async () => {
       const codes = [];
-      for (let i = 0; i < 6; i++) codes.push(await attempt(chain as Mw[], "203.0.113.7"));
-      expect(codes).toEqual([200, 200, 200, 200, 200, 429]);
+      for (let i = 0; i < 11; i++) codes.push(await attempt(chain as Mw[], "203.0.113.7"));
+      expect(codes).toEqual([...Array<number>(10).fill(200), 429]);
       expect(await attempt(chain as Mw[], "203.0.113.8")).toBe(200);
     });
 
-    it(`${route}: 20 an hour per IP, even when spread over minutes`, async () => {
+    it(`${route}: 40 an hour per IP, even when spread over minutes`, async () => {
       const codes = [];
-      for (let i = 0; i < 21; i++) {
+      for (let i = 0; i < 41; i++) {
         codes.push(await attempt(chain as Mw[], "203.0.113.9"));
         jest.advanceTimersByTime(61_000); // a new minute window every time
       }
-      expect(codes.slice(0, 20).every((c) => c === 200)).toBe(true);
-      expect(codes[20]).toBe(429);
+      expect(codes.slice(0, 40).every((c) => c === 200)).toBe(true);
+      expect(codes[40]).toBe(429);
       jest.advanceTimersByTime(3600_000);
       expect(await attempt(chain as Mw[], "203.0.113.9")).toBe(200);
     });
