@@ -452,10 +452,12 @@ export function Header(p: HeaderProps) {
               data-header-row
               className="mx-auto flex max-w-page items-center gap-4 px-gutter py-4 xl:gap-7"
             >
-              {/* Logo slot (45:16762): 200x48, the logo at its own size, left and centred. */}
+              {/* Logo slot (45:16762): 48 tall and as wide as the logo (owner, 19 Dec: not a
+                  fixed 200, so the search gets the space). The img has its own width and
+                  height, so nothing shifts. */}
               <a
                 href={href(routes.home, locale)}
-                className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
+                className={cx("flex h-12 shrink-0 items-center rounded-sm", focus)}
               >
                 <Logo logo={p.logo} name={p.name} surface="dark" />
               </a>
@@ -713,7 +715,7 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
         >
           <a
             href={href(routes.home, locale)}
-            className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
+            className={cx("flex h-12 shrink-0 items-center rounded-sm", focus)}
           >
             <Logo logo={p.logo} name={p.name} />
           </a>
