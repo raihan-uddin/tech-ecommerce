@@ -8,6 +8,7 @@ import { cmsEdgeCacheRules, edgeCacheRules } from "./src/lib/query-route.ts";
 import { securityHeaders } from "./src/lib/security-headers.ts";
 import { siteForBrowser } from "./src/lib/site-config.ts";
 import {
+  loadCmsAdmin,
   loadContent,
   loadMessageOverrides,
   loadPaletteCss,
@@ -36,6 +37,8 @@ const nextConfig: NextConfig = {
     // The client's palettes, read on the server only; a page inlines one (lib/theme.ts, issue 359).
     // `pnpm typecheck` (TN_TYPEGEN) only writes route types, with whichever client: no CSS needed.
     TN_PALETTES: JSON.stringify(process.env.TN_TYPEGEN ? {} : loadPaletteCss(site.id)),
+    // The CMS admin's palette, name, logo and favicon (payload/admin-theme.ts, issue 589).
+    TN_CMS_ADMIN: process.env.TN_TYPEGEN ? "" : JSON.stringify(loadCmsAdmin(site)),
   },
   transpilePackages: ["@technova/ui"],
   poweredByHeader: false,

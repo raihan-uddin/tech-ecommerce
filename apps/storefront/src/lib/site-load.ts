@@ -2,10 +2,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultClientsDir, listClients, loadClient, loadPalettes } from "@technova/clients";
-import type { LogoManifest } from "@technova/ui";
+import type { LogoManifest, LogoOption } from "@technova/ui";
 import bn from "../../messages/bn.json" with { type: "json" };
 import en from "../../messages/en.json" with { type: "json" };
 import { overrideProblems, type MessageOverrides } from "../i18n/message-checks.ts";
+import type { CmsAdminTheme } from "../payload/admin-theme.ts";
 import { parseContentDoc, type ContentSet } from "./content-doc.ts";
 import { toSiteConfig, type SiteConfig } from "./site-config.ts";
 
@@ -37,13 +38,37 @@ export function loadSite(
 export function loadPaletteCss(id: string): Record<string, string> {
   const dir = fileURLToPath(new URL("../../../../packages/tokens/dist/themes/", import.meta.url));
   return Object.fromEntries(
-    loadPalettes(id).map((p) => [
-      p.id,
-      readFileSync(join(dir, `${p.id}.css`), "utf8")
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/\s*\n\s*/g, ""),
-    ]),
+    loadPalettes(id).map((p) => [p.id, minifyCss(readFileSync(join(dir, `${p.id}.css`), "utf8"))]),
   );
+}
+
+function minifyCss(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s*\n\s*/g, "");
+}
+
+/**
+ * The CMS admin's look (issue 589), for the CMS container: the default palette's Payload theme
+ * from the tokens build, the client's name, its header logo (client.json `theme.logo`), the
+ * icon-only logo (option D) and the favicon. The admin host serves /cms and /_next only (Caddy),
+ * not /brand, so the SVGs travel as data: URLs (the CSP's img-src allows data:).
+ */
+export function loadCmsAdmin(site: SiteConfig): CmsAdminTheme {
+  const css = fileURLToPath(
+    new URL(`../../../../packages/tokens/dist/payload-admin/${site.theme}.css`, import.meta.url),
+  );
+  const svg = (file: string) =>
+    `data:image/svg+xml;base64,${readFileSync(join(brandDir(site.id), file)).toString("base64")}`;
+  const image = (option: LogoOption) => {
+    const { light, dark } = site.logos.options[option]!;
+    return { light: svg(light.src), dark: svg(dark.src), width: light.width, height: light.height };
+  };
+  return {
+    name: site.name,
+    css: minifyCss(readFileSync(css, "utf8")),
+    logo: image(site.logo),
+    icon: image("D"),
+    favicon: svg(site.logos.favicon),
+  };
 }
 
 /**

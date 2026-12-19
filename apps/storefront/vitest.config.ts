@@ -1,6 +1,7 @@
 import { listClients } from "@technova/clients";
 import { defineConfig } from "vitest/config";
 import {
+  loadCmsAdmin,
   loadContent,
   loadMessageOverrides,
   loadPaletteCss,
@@ -19,6 +20,7 @@ export default defineConfig({
       TN_CONTENT: JSON.stringify(loadContent(site.id)),
       TN_MESSAGES: JSON.stringify(loadMessageOverrides(site.id)),
       TN_PALETTES: JSON.stringify(loadPaletteCss(site.id)),
+      TN_CMS_ADMIN: JSON.stringify(loadCmsAdmin(site)),
     },
   },
   resolve: {
