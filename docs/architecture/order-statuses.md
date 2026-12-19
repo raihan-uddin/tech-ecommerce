@@ -39,3 +39,6 @@ Notes:
   route (`GET /store/orders/:id/tracking`). Paid and Packed fold into "processing" for customers;
   Returns is not shown to customers at launch.
 - Emails: order emails are sent on placed and shipped events, so they do not need the mapping.
+- Builder "N sold" (#1439, `apps/backend/src/lib/builder/units-sold.ts`): counts units that reached
+  Delivered (`delivered_quantity`, or every unit of a `completed` order), less returns received,
+  on orders that are not cancelled or drafts.

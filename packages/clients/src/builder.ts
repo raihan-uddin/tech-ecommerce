@@ -444,6 +444,12 @@ export interface Option {
    * only for groups that have cameras. The storefront lists it under each.
    */
   mounts?: Partial<Record<Mount, OptionMount>>;
+  /**
+   * Cameras step (#1439): units sold in the last `UNITS_SOLD_WINDOW_DAYS` days (builder-engine),
+   * counted by the backend from delivered orders; null when fewer than `UNITS_SOLD_MIN` or unknown. The
+   * storefront shows it on the Best value badge only ("Best value · 382 sold").
+   */
+  units_sold?: number | null;
 }
 
 /**

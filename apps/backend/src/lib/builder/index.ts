@@ -19,6 +19,7 @@ import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import { loadClient } from "../client";
 import { attrValue, pricingContext } from "../search/documents";
 import { inStockMin, stockOf, variantAvailability } from "../stock-state";
+import { cachedUnitsSold, resetUnitsSoldCache } from "./units-sold";
 
 /**
  * The CCTV Package Builder on the server (issues 551–560): today's catalogue (published products
@@ -43,7 +44,7 @@ type Defaults = { DEFAULT_BUILDER_SETTINGS: BuilderSettings };
 const engineSpecifier: string = "@technova/clients/builder-engine";
 const contractSpecifier: string = "@technova/clients/builder";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-export const engine = require(engineSpecifier) as Engine;
+export const engine = require(engineSpecifier) as Engine & { UNITS_SOLD_WINDOW_DAYS: number };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { DEFAULT_BUILDER_SETTINGS } = require(contractSpecifier) as Defaults;
 
@@ -183,7 +184,7 @@ export async function builderCatalogue(
   });
   const published = (data as Row[]).filter((p) => p.status === "published");
   const variantIds = published.flatMap((p) => (p.variants ?? []).map((v) => v.id));
-  const [available, min, costs] = await Promise.all([
+  const [available, min, costs, sold] = await Promise.all([
     variantAvailability(
       container,
       published.map((p) => p.id),
@@ -193,6 +194,14 @@ export async function builderCatalogue(
     container
       .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
       .listVariantCosts({ variant_id: variantIds }, { take: null }),
+    // "N sold" (#1439): one cached aggregate, never per request. Without it the builder still
+    // works; the counts are unknown (not shown).
+    cachedUnitsSold(container, engine.UNITS_SOLD_WINDOW_DAYS).catch((e: Error) => {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`builder: units sold not read: ${e.message}`);
+      return null;
+    }),
   ]);
   const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
   return published.flatMap((p) => {
@@ -221,6 +230,7 @@ export async function builderCatalogue(
         available: qty,
         attributes,
         cost: costOf.get(v.id) ?? null,
+        units_sold: sold ? (sold.get(v.id) ?? 0) : null,
       };
     });
   });
@@ -247,9 +257,10 @@ async function cachedCatalogue(container: MedusaContainer, settings: BuilderSett
   return cache.parts;
 }
 
-/** Drops the cached catalogue (after a catalogue import, or between tests). */
+/** Drops the cached catalogue and units-sold counts (after a catalogue import, or between tests). */
 export function resetBuilderCache() {
   cache = null;
+  resetUnitsSoldCache();
 }
 
 /**

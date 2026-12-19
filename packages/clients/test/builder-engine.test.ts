@@ -14,6 +14,7 @@ import {
   options,
   poeNeedW,
   quickQuote,
+  UNITS_SOLD_MIN,
   type EngineContext,
   type Part,
 } from "../src/builder-engine.ts";
@@ -1863,6 +1864,44 @@ describe("camera groups, mount check and badges (#1344)", () => {
       r.options.find((o) => o.variant_id === id)!.mounts!.outdoor!.badge;
     expect(badge("var_hac-b2a51")).toBe("best_match");
     expect(badge("var_hac-b1a21")).toBe("lowest_price");
+  });
+});
+
+describe("units sold on the cameras step (#1439)", () => {
+  const sold = (units: Record<string, number | null>) =>
+    CATALOGUE.map((p) => (p.variant_id in units ? { ...p, units_sold: units[p.variant_id] } : p));
+  const unitsOf = (r: ReturnType<typeof options>, id: string) =>
+    r.options.find((o) => o.variant_id === id)!.units_sold;
+
+  it("shows the count from the minimum up; below it, zero or unknown is null", () => {
+    expect(UNITS_SOLD_MIN).toBe(10);
+    const catalogue = sold({
+      "var_hac-b2a51": 382,
+      "var_hac-b1a21": UNITS_SOLD_MIN,
+      "var_hac-t1a21": UNITS_SOLD_MIN - 1,
+      "var_ds-2ce56d0t": 0,
+    });
+    const unknown = part("x", "Dahua HAC-HFW1200 2MP Bullet", 1700, analogOut, {
+      units_sold: null,
+    });
+    const absent = part("y", "Dahua HAC-HDW1200 2MP Dome", 1500, analogIn);
+    const r = options("cameras", { answers: home(2, 2) }, [...catalogue, unknown, absent], ctx());
+    expect(unitsOf(r, "var_hac-b2a51")).toBe(382);
+    expect(unitsOf(r, "var_hac-b1a21")).toBe(10);
+    expect(unitsOf(r, "var_hac-t1a21")).toBeNull();
+    expect(unitsOf(r, "var_ds-2ce56d0t")).toBeNull();
+    expect(unitsOf(r, "var_x")).toBeNull();
+    expect(unitsOf(r, "var_y")).toBeNull();
+  });
+
+  it("is a cameras-step field only, and never changes the badges", () => {
+    const catalogue = sold({ "var_hac-b1a21": 500, var_xvr1b04: 500 });
+    const r = options("cameras", { answers: home(2, 2) }, catalogue, ctx());
+    expect(r.options.find((o) => o.variant_id === "var_hac-b2a51")!.mounts!.outdoor!.badge).toBe(
+      "best_value",
+    );
+    const rec = options("recorder", { answers: home(2, 2) }, catalogue, ctx());
+    expect(rec.options.every((o) => !("units_sold" in o))).toBe(true);
   });
 });
 

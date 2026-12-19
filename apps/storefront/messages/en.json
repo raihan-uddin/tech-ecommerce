@@ -1587,6 +1587,7 @@
     "camerasGroup": "{where} · {count, plural, one {{n} camera} other {{n} cameras}}",
     "badge_best_match": "In stock · best match",
     "badge_best_value": "Best value",
+    "badge_best_value_sold": "Best value · {n} sold",
     "badge_lowest_price": "Lowest price",
     "notifyMe": "Notify me",
     "indoorHint": "rooms, shop floor, stairs",

@@ -1,4 +1,6 @@
 import type { BuildResult } from "@technova/clients/builder";
+import { formatNumber } from "@technova/ui";
+import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 import { picksOf } from "../src/lib/builder/cart-package.ts";
 import { parseState } from "../src/lib/builder/state.ts";
@@ -50,10 +52,23 @@ describe("camera picks by group", () => {
       "badge_best_match",
       "badge_best_value",
       "badge_lowest_price",
+      "badge_best_value_sold",
     ] as const) {
       expect(en.builder[key]).toBeTruthy();
       expect(bn.builder[key]).toBeTruthy();
       expect(bn.builder[key]).not.toMatch(/[০-৯]/);
     }
+  });
+});
+
+describe("units sold on the Best value badge (issue 1439)", () => {
+  it("reads 'Best value · N sold' / 'সেরা ভ্যালু · Nটি বিক্রি' with Latin digits", () => {
+    const say = (locale: "en" | "bn") =>
+      createTranslator({ locale, messages: locale === "en" ? en : bn, namespace: "builder" })(
+        "badge_best_value_sold",
+        { n: formatNumber(1382) },
+      );
+    expect(say("en")).toBe("Best value · 1,382 sold");
+    expect(say("bn")).toBe("সেরা ভ্যালু · 1,382টি বিক্রি");
   });
 });

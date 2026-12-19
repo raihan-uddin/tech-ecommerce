@@ -534,7 +534,8 @@ function options(step: string, answers: Answers, picks: Picks) {
           ...(badge ? { badge } : {}),
         };
       }
-      return { ...c, mounts };
+      // "N sold" (#1439): the backend sends it from 10 units up, else null.
+      return { ...c, mounts, units_sold: i === CAM_ALT ? 382 : null };
     });
   }
   return [];
