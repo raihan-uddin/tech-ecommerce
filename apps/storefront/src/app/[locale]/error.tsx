@@ -6,7 +6,7 @@ import { StatusPage, statusSecondaryLink } from "../../components/status/StatusP
 import { statusLinks } from "../../components/status/links.ts";
 import { href } from "../../lib/catalog/categories.ts";
 import { routes } from "../../lib/routes.ts";
-import { site } from "../../lib/site.ts";
+import { siteBrowser as site } from "../../lib/site-browser.ts";
 
 // 500 for any page under a locale. No Figma frame: the 404 layout (issue 931).
 export default function ErrorPage({

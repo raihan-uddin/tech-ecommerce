@@ -5,7 +5,7 @@ import { buttonClasses } from "@technova/ui";
 import type en from "../../messages/en.json";
 import { StatusPage, statusSecondaryLink } from "../components/status/StatusPage.tsx";
 import { statusLinks } from "../components/status/links.ts";
-import { site } from "../lib/site.ts";
+import { siteBrowser as site } from "../lib/site-browser.ts";
 
 // Built into next.config.ts (TN_GLOBAL_ERROR) with the client's overrides: importing en.json here
 // shipped the whole catalogue to every page (issue 1098).

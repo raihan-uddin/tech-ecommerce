@@ -1,7 +1,7 @@
 "use client";
 
 import { useReportWebVitals } from "next/web-vitals";
-import { site } from "../../lib/site.ts";
+import { siteBrowser as site } from "../../lib/site-browser.ts";
 import { localeOf, pageTypeOf, vitalEvent, type VitalMetric } from "../../lib/web-vitals.ts";
 
 type GtagWindow = Window & { gtag?: (...args: unknown[]) => void };
