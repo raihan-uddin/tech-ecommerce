@@ -32,6 +32,11 @@ export const CctvAnswersBody = z.strictObject({
   target_days: z.number().int().min(1).max(365).optional(),
   analog_cable: z.enum(["cat6", "coax"]).optional(),
   cable_m_per_camera: z.number().positive().max(500).optional(),
+  // Step 6 add-ons the customer asked for (#1341).
+  addons: z
+    .array(z.enum(["rack", "monitor"]))
+    .max(2)
+    .optional(),
   installation: z
     .strictObject({
       choice: z.enum(["install", "self"]),

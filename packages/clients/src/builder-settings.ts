@@ -71,6 +71,9 @@ export const builderSettingsSchema = z.strictObject({
     cat6_per_m: variant,
     coax_per_m: variant,
     conduit_per_m: variant,
+    /** Optional add-ons (#1341); absent in values saved before them. */
+    rack: variant.default(null),
+    monitor: variant.default(null),
   }),
   /** Off when a saved value has none (older than this field). */
   site_survey: siteSurveySchema.default({ mode: "off" }),
