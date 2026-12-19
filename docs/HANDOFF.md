@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 19 Dec 2026 (contact tickets, not on main yet). Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026. Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
 ## 0-dec19. Contact tickets, FAQ search (19 Dec 2026, #851 — not merged)
 
@@ -11,6 +11,10 @@ PR #1473 (`feat/851-contact-tickets`). Policy template #250 is still open, so #8
 - Admin → Demand → Tickets: list, status, staff note (`demand.edit`, audited). Without `customers.view` the personal fields are left out.
 - Erased 24 months after closing by the daily job `erase-old-contact-tickets` (constant `CONTACT_TICKET_RETENTION_MONTHS`; owner may change it), or earlier by an erase matched by that email or phone. The private file is deleted either way. The inbox copy is still deleted by hand (`docs/privacy-data-map.md`).
 - Help search filters the FAQ in the browser. A topic card for a feature that is off (package builder, EMI, notify me, request this product) is hidden. About uses the same Organization JSON-LD as the home page.
+
+## 0-dec19. Notification templates (#368)
+
+Settings → Notifications edits the `notifications` shop setting (no migration, no new module). Each event has email, SMS and push: on/off, subject (email) and a body in English and বাংলা. Variables are an allow-list (`{customer_name}`, `{order_no}`, …); an unknown name is a 400. Nothing saved, or an enabled email with a blank subject and body in that language, keeps today's built-in email. Email off sends nothing. SMS and push have no provider: an enabled template is logged and not delivered. Order delivered can be edited and is not sent yet. HTML is escaped, including the template text. `GET`/`POST /admin/settings/notifications` need `settings.view` / `settings.edit` and a save is audited `settings.notifications.update`. The value is not on the store API.
 
 ## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
 

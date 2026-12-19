@@ -16,6 +16,7 @@
     "./home-banners": "./src/home-banners.ts",
     "./campaign-pages": "./src/campaign-pages.ts",
     "./shop-by-need": "./src/shop-by-need.ts",
+    "./notifications": "./src/notifications.ts",
     "./seo-templates": "./src/seo-templates.ts",
     "./builder": "./src/builder.ts",
     "./builder-settings": "./src/builder-settings.ts",

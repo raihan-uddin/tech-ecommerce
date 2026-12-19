@@ -1,0 +1,164 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import type IntegrationsModuleService from "../../modules/integrations/service";
+
+/**
+ * Read and apply notification templates (issue 368). The rules live in `@technova/clients` so the
+ * admin form uses the same ones. Loaded with require, like the other settings schemas.
+ */
+const specifier = "@technova/clients/notifications";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const templates = require(specifier) as typeof import("@technova/clients/notifications", {
+  with: { "resolution-mode": "import" },
+});
+
+export const resolveEmail = templates.resolveEmail;
+export const emailOverrideNeeded = templates.emailOverrideNeeded;
+export const resolveTextChannel = templates.resolveTextChannel;
+export const textChannelActive = templates.textChannelActive;
+type Locale = import("@technova/clients/notifications", {
+  with: { "resolution-mode": "import" },
+}).Locale;
+type NotificationEvent = import("@technova/clients/notifications", {
+  with: { "resolution-mode": "import" },
+}).NotificationEvent;
+type NotificationsSettings = import("@technova/clients/notifications", {
+  with: { "resolution-mode": "import" },
+}).NotificationsSettings;
+type BuiltinEmail = import("@technova/clients/notifications", {
+  with: { "resolution-mode": "import" },
+}).BuiltinEmail;
+
+/** The queued email template ids that follow a notification event. Staff "new order" does not. */
+const TEMPLATE_EVENTS = {
+  "order-placed": "order_placed",
+  "order-shipped": "order_shipped",
+  "order-canceled": "order_cancelled",
+  "order-ready-for-pickup": "order_ready_for_pickup",
+  "back-in-stock": "back_in_stock",
+  "price-drop": "price_drop",
+} as const;
+
+export function eventForQueuedTemplate(template: string): NotificationEvent | null {
+  return TEMPLATE_EVENTS[template as keyof typeof TEMPLATE_EVENTS] ?? null;
+}
+
+/** A channel switched off after the email was queued: the provider sends nothing and does not retry. */
+export class ChannelOff extends Error {
+  constructor(event: string) {
+    super(`email ${event} is off`);
+    this.name = "ChannelOff";
+  }
+}
+
+function registered(container: MedusaContainer, key: string): boolean {
+  const fn = (container as { hasRegistration?: (k: string) => boolean }).hasRegistration;
+  return typeof fn === "function" && fn.call(container, key);
+}
+
+/** The saved templates, or null when nothing is saved or the value cannot be read. */
+export async function loadNotifications(
+  container: MedusaContainer,
+): Promise<NotificationsSettings | null> {
+  if (!registered(container, "shop_settings")) return null;
+  try {
+    const value = await container
+      .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
+      .getSetting("notifications");
+    if (value == null) return null;
+    const parsed = templates.notificationsSettingsSchema.safeParse(value);
+    // A value the schema no longer accepts must not stop the built-in emails.
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function emailChannelOff(
+  container: MedusaContainer,
+  event: NotificationEvent,
+): Promise<boolean> {
+  const saved = await loadNotifications(container);
+  return saved?.templates?.[event]?.email?.enabled === false;
+}
+
+/**
+ * SMS and push. No provider is wired: an enabled channel is logged and not delivered.
+ * A disabled channel does nothing, including no log line.
+ */
+export async function dispatchSides(
+  container: MedusaContainer,
+  event: NotificationEvent,
+  locale: Locale,
+  vars: Record<string, string>,
+  phone: string | null,
+): Promise<void> {
+  const saved = await loadNotifications(container);
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  for (const channel of ["sms", "push"] as const) {
+    const text = resolveTextChannel(saved, event, channel, locale, vars);
+    if (text == null) continue;
+    if (channel === "push") {
+      logger.info(`[notifications] push ${event}: no provider, not sent`);
+      continue;
+    }
+    if (!phone) {
+      logger.info(`[notifications] sms ${event}: no phone number, not sent`);
+      continue;
+    }
+    const sms =
+      registered(container, INTEGRATIONS_MODULE) &&
+      (await container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getConfig("sms"));
+    logger.info(
+      sms
+        ? `[notifications] sms ${event}: connector has no sender, not sent`
+        : `[notifications] sms ${event}: no provider, not sent`,
+    );
+  }
+}
+
+/**
+ * SMS and push when a template is on. Does nothing (and does not log) when both are off.
+ * A failure is logged by name only, so a side channel cannot stop the email.
+ */
+export async function dispatchTextChannels(
+  container: MedusaContainer,
+  event: NotificationEvent,
+  locale: Locale,
+  vars: Record<string, string>,
+  phone: string | null,
+): Promise<void> {
+  const saved = await loadNotifications(container);
+  if (
+    !textChannelActive(saved, event, "sms", locale) &&
+    !textChannelActive(saved, event, "push", locale)
+  ) {
+    return;
+  }
+  try {
+    await dispatchSides(container, event, locale, vars, phone);
+  } catch (err) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[notifications] ${event} side channels skipped: ${(err as Error).name}`);
+  }
+}
+
+/**
+ * The email to send. Returns the built-in message unchanged when no template is saved.
+ * Throws ChannelOff when the email channel is switched off.
+ */
+export async function applyEmailOverride(
+  container: MedusaContainer,
+  event: NotificationEvent,
+  locale: Locale,
+  vars: Record<string, string>,
+  builtin: BuiltinEmail,
+): Promise<BuiltinEmail> {
+  const saved = await loadNotifications(container);
+  const need = emailOverrideNeeded(saved, event, locale);
+  if (need === "skip") throw new ChannelOff(event);
+  if (need === "builtin") return builtin;
+  return resolveEmail(saved, event, locale, vars, builtin) ?? builtin;
+}
