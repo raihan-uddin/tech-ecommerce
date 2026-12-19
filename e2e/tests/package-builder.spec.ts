@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations, axeSource } from "./helpers.ts";
+import { axeViolations, axeSource, freshen } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
@@ -38,7 +38,9 @@ async function revalidate(request: APIRequestContext, tags: string[]) {
 
 async function publish(request: APIRequestContext, theme: object | null) {
   await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
-  await revalidate(request, ["settings"]);
+  await revalidate(request, ["theme", "settings"]);
+  // The switch is part of the theme, served stale once after a publish (issue 1454).
+  await freshen(request, ["/", ...PAGES, ...PAGES.map((x) => `/bn${x}`)]);
 }
 
 /** The ?p= value of a builder state (same encoding as the storefront). */

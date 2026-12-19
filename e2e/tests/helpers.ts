@@ -204,13 +204,33 @@ export function palettes(): string[] {
 }
 
 /**
- * What "Publish" in Theme & Layout does, against the mock: the Store API answers `theme` (null =
- * nothing published) and the storefront's `settings` tag is dropped (needs REVALIDATE_SECRET).
+ * After a theme publish (issue 1454: served stale once while it refreshes), until each path
+ * answers from a fresh render. The first request gets the old page and starts the refresh.
  */
-export async function publishTheme(request: APIRequestContext, theme: object | null) {
+export async function freshen(request: APIRequestContext, paths: readonly string[]) {
+  for (const path of paths) {
+    await expect
+      .poll(async () => (await request.get(path)).headers()["x-nextjs-cache"], { message: path })
+      .not.toBe("STALE");
+  }
+}
+
+/**
+ * What "Publish" in Theme & Layout does, against the mock: the Store API answers `theme` (null =
+ * nothing published) and the storefront's `theme` tag is dropped (needs REVALIDATE_SECRET). A real
+ * publish drops `theme` only, so the first request after it still gets the old page (served stale
+ * while it refreshes, issue 1454; `theme.spec.ts` checks that). Tests that look at once also drop
+ * `settings`, which expires pages at once, so every page they open is already the new look.
+ * `tags` overrides that, as a real publish would send it.
+ */
+export async function publishTheme(
+  request: APIRequestContext,
+  theme: object | null,
+  tags: string[] = ["theme", "settings"],
+) {
   const mock = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
   await request.post(`${mock}/__mock/theme`, theme ? { data: theme } : {});
-  const body = JSON.stringify({ tags: ["settings"] });
+  const body = JSON.stringify({ tags });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const signature = createHmac("sha256", process.env.REVALIDATE_SECRET!)
     .update(`${timestamp}.${body}`)
