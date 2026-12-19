@@ -39,7 +39,15 @@ type SettingsPackage = {
   PAYMENT_MARKS: readonly string[];
   PAYMENT_METHOD_CODES: readonly ["cod", "showroom", "sslcommerz", "bkash"];
   paymentRules(saved: unknown): PaymentMethodRule[];
+  DEFAULT_ON_FLAGS: readonly DefaultOnFlag[];
+  themeFlagValue(flags: unknown, flag: string): boolean;
 };
+
+/**
+ * Theme switches that read as on when a saved theme has no value (`DEFAULT_ON_FLAGS` in
+ * @technova/clients; a unit test keeps this type equal to that list).
+ */
+export type DefaultOnFlag = "store_pickup" | "wishlist" | "compare";
 
 /** One payment method's admin rules (#494; `paymentMethodRuleSchema` in @technova/clients). */
 export type PaymentMethodRule = {
@@ -68,6 +76,9 @@ export const COURIER_SLUGS = pkg.COURIER_SLUGS;
 export const BUILDER_ACCESSORY_KEYS = pkg.BUILDER_ACCESSORY_KEYS;
 
 export const defaultTheme = pkg.defaultTheme;
+/** Default-on theme switches and how a saved theme's flag reads (issues 1426, 1427, 1434). */
+export const DEFAULT_ON_FLAGS = pkg.DEFAULT_ON_FLAGS;
+export const themeFlagValue = pkg.themeFlagValue;
 /** The footer's online payment marks, in display order (issue 945). */
 export const PAYMENT_MARKS = pkg.PAYMENT_MARKS;
 /** Admin → Payments rules for every method, in checkout order (saved list, then defaults). */

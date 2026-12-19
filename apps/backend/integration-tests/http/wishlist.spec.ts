@@ -12,6 +12,8 @@ import { WISHLIST_MAX } from "../../src/lib/wishlist";
 import { WISHLIST_MODULE } from "../../src/modules/wishlist";
 import type WishlistModuleService from "../../src/modules/wishlist/service";
 import { loadAllClients } from "../helpers/clients";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 
 jest.setTimeout(240 * 1000);
 
@@ -143,6 +145,37 @@ medusaIntegrationTestRunner({
         expect(
           await demand.listPriceAlerts({ variant_id: variantId, status: "active" }),
         ).toHaveLength(0);
+      });
+
+      it("theme switch off (issue 1427): every route answers 404, the items are kept; on again they are back", async () => {
+        const owner = await signUp("01711000031");
+        expect((await api.post(PATH, { variant_ids: [variantId] }, owner)).status).toBe(200);
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        // The published theme's switch; `undefined`: a theme saved before the switch existed.
+        const setWishlist = async (on: boolean | undefined) => {
+          const value = { flags: on === undefined ? {} : { wishlist: on } };
+          // Replaced, not updated: an update merges JSON, so a dropped key would stay.
+          const [row] = await settings.listShopSettings({ key: "theme" });
+          if (row) await settings.deleteShopSettings(row.id);
+          await settings.createShopSettings({ key: "theme", value });
+        };
+
+        await setWishlist(false);
+        expect((await api.get(PATH, owner)).status).toBe(404);
+        expect((await api.post(PATH, { variant_ids: [secondVariantId] }, owner)).status).toBe(404);
+        expect((await api.delete(`${PATH}/${variantId}`, owner)).status).toBe(404);
+        expect((await api.post(`${PATH}/${variantId}/price-alert`, {}, owner)).status).toBe(404);
+        expect((await api.delete(`${PATH}/${variantId}/price-alert`, owner)).status).toBe(404);
+        const wishlist = getContainer().resolve<WishlistModuleService>(WISHLIST_MODULE);
+        expect(await wishlist.listWishlistItems({ variant_id: variantId })).toHaveLength(1);
+
+        // A theme saved before the switch existed has no value: the wishlist is on.
+        await setWishlist(undefined);
+        const back = await api.get(PATH, owner);
+        expect(back.status).toBe(200);
+        expect(back.data.items.map((i: { variant_id: string }) => i.variant_id)).toEqual([
+          variantId,
+        ]);
       });
 
       it("guests are refused: 401 for list, add and remove", async () => {

@@ -1,6 +1,7 @@
 import { EmptyState } from "@technova/ui";
 import { IconHeart } from "@technova/ui/icons";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
@@ -13,6 +14,7 @@ import { getProductsByIds } from "../../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
 import { demandFlags } from "../../../../lib/demand.ts";
 import { routes } from "../../../../lib/routes.ts";
+import { themeFlags } from "../../../../lib/theme-preview.ts";
 import { siteUrl } from "../../../../lib/site.ts";
 
 // Reads the request (cookies), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -37,6 +39,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function WishlistPage({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
+  // The shop switched the wishlist off (Theme & layout, issue 1427): closed; saved items are kept.
+  if (!(await themeFlags()).wishlist) notFound();
   const customer = await requireCustomer(locale, routes.accountWishlist);
   const [t, tProduct, items, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),

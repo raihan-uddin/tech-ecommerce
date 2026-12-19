@@ -7,6 +7,7 @@ import type {
   LoginStyle,
   ThemeSettings,
 } from "@technova/clients/settings";
+import { themeFlagValue } from "@technova/clients/settings";
 import { displayStack, isDisplayFont } from "@technova/tokens";
 import type { LogoAsset, LogoSet } from "@technova/ui";
 import { site } from "./site.ts";
@@ -142,8 +143,10 @@ export function siteTheme(
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),
       package_builder: flag(s.flags?.package_builder, defaults.packageBuilder),
-      // A theme saved before the switch keeps pickup on (issue 1434).
-      store_pickup: flag(s.flags?.store_pickup, true),
+      // Default-on switches (`DEFAULT_ON_FLAGS`): a theme saved before them keeps them on.
+      store_pickup: themeFlagValue(s.flags, "store_pickup"),
+      wishlist: themeFlagValue(s.flags, "wishlist"),
+      compare: themeFlagValue(s.flags, "compare"),
     },
     logos: readLogos(s.logos, defaults.domains ?? site.domains),
   };

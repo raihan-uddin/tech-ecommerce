@@ -38,6 +38,20 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
       bn: "গ্রাহকরা শোরুম থেকে অর্ডার নিতে ও সেখানে টাকা দিতে পারেন। বন্ধ থাকলে চেকআউটে শুধু হোম ডেলিভারি থাকে; আগে দেওয়া পিকআপ অর্ডার বদলায় না।",
     },
   },
+  wishlist: {
+    label: { en: "Wishlist", bn: "উইশলিস্ট" },
+    help: {
+      en: "The heart in the header, on product cards and product pages, and the account's wishlist page. Switching it off keeps every saved item. Price-drop alerts already set from the wishlist keep working and can be cancelled under Account → Alerts.",
+      bn: "হেডার, পণ্যের কার্ড ও পণ্যের পেজের হার্ট এবং অ্যাকাউন্টের উইশলিস্ট পেজ। বন্ধ করলেও সেভ করা সব পণ্য থেকে যায়। উইশলিস্ট থেকে চালু করা দাম কমার অ্যালার্ট চলতে থাকে এবং অ্যাকাউন্ট → অ্যালার্ট থেকে বাতিল করা যায়।",
+    },
+  },
+  compare: {
+    label: { en: "Compare products", bn: "পণ্য তুলনা" },
+    help: {
+      en: "The compare icon in the header, the Compare buttons on product cards and product pages, and the compare page. Your X vs Y pages stay.",
+      bn: "হেডারের তুলনা আইকন, পণ্যের কার্ড ও পণ্যের পেজের তুলনা বাটন এবং তুলনার পেজ। আপনার X বনাম Y পেজগুলো থাকে।",
+    },
+  },
 };
 
 /**
@@ -46,7 +60,9 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
  */
 export function flagOn(flags: Partial<ThemeSettings["flags"]>, flag: keyof ThemeSettings["flags"]) {
   const value = flags[flag];
-  return typeof value === "boolean" ? value : DEFAULT_ON_FLAGS.includes(flag);
+  return typeof value === "boolean"
+    ? value
+    : (DEFAULT_ON_FLAGS as readonly string[]).includes(flag);
 }
 
 /** `theme` with each default-on flag it has no value for filled in as on. */
@@ -285,8 +301,8 @@ export const MAX_NOTE_LENGTH = 140;
  * A theme as stored: one saved before a switch existed has no value for it (`hero` and the
  * layout switches read as their defaults).
  */
-export type StoredTheme = Omit<ThemeSettings, "hero" | LayoutKey> &
-  Partial<Pick<ThemeSettings, "hero" | LayoutKey>>;
+export type StoredTheme = Omit<ThemeSettings, "hero" | LayoutKey | "flags"> &
+  Partial<Pick<ThemeSettings, "hero" | LayoutKey>> & { flags: Partial<ThemeSettings["flags"]> };
 
 /**
  * Two themes are the same look when every choice matches, reading a missing `hero` as A, a

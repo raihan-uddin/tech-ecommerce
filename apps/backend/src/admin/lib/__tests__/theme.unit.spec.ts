@@ -68,6 +68,19 @@ describe("sameTheme / liveVersion (issue 354)", () => {
     const old = { palette: "p1", flags: { installation: true, shopper_dark_mode: false } };
     expect(sameTheme(base, old as unknown as typeof base)).toBe(true);
     expect(sameTheme(null, null)).toBe(true);
+    // Wishlist and compare (issues 1426, 1427) were live before their switches: missing = on.
+    expect(
+      sameTheme(
+        old as unknown as typeof base,
+        { ...base, flags: { ...base.flags, wishlist: true, compare: true } } as typeof base,
+      ),
+    ).toBe(true);
+    expect(
+      sameTheme(
+        old as unknown as typeof base,
+        { ...base, flags: { ...base.flags, wishlist: false } } as typeof base,
+      ),
+    ).toBe(false);
     expect(sameTheme(base, null)).toBe(false);
   });
   it("store pickup (issue 1434): a theme saved without the flag has pickup on", () => {

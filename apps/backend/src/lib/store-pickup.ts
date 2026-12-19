@@ -1,7 +1,7 @@
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
-import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
+import { themeFlagOn } from "./theme-flags";
 import { SHOWROOM_PROVIDER } from "./seed-store";
 
 /**
@@ -10,10 +10,7 @@ import { SHOWROOM_PROVIDER } from "./seed-store";
  * value and keeps pickup on.
  */
 export async function storePickupEnabled(container: MedusaContainer): Promise<boolean> {
-  const theme = (await container
-    .resolve<{ getSetting(key: string): Promise<unknown> }>(SHOP_SETTINGS_MODULE)
-    .getSetting("theme")) as { flags?: { store_pickup?: unknown } } | null;
-  return theme?.flags?.store_pickup !== false;
+  return themeFlagOn(container, "store_pickup");
 }
 
 /** The shopper-facing refusal while pickup is off. */

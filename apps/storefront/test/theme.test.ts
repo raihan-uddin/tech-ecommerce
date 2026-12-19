@@ -16,6 +16,8 @@ const defaults = {
     shopper_dark_mode: false,
     package_builder: site.features.packageBuilder,
     store_pickup: true,
+    wishlist: true,
+    compare: true,
   },
 };
 
@@ -84,6 +86,8 @@ describe("siteTheme", () => {
       shopper_dark_mode: true,
       package_builder: !site.features.packageBuilder,
       store_pickup: false,
+      wishlist: false,
+      compare: false,
     };
     expect(siteTheme({ ...defaults, flags }).flags).toEqual(flags);
   });
@@ -94,5 +98,23 @@ describe("siteTheme", () => {
     expect(siteTheme({ ...defaults, flags: before }).flags.store_pickup).toBe(true);
     const off = { ...defaults.flags, store_pickup: false };
     expect(siteTheme({ ...defaults, flags: off }).flags.store_pickup).toBe(false);
+  });
+
+  it("wishlist and compare (issues 1426, 1427): on when a theme has no value, off only when false", () => {
+    const old = { installation: true, shopper_dark_mode: false };
+    expect(siteTheme({ ...defaults, flags: old }).flags).toMatchObject({
+      wishlist: true,
+      compare: true,
+    });
+    const junk = { ...old, wishlist: "off", compare: 0 };
+    expect(siteTheme({ ...defaults, flags: junk }).flags).toMatchObject({
+      wishlist: true,
+      compare: true,
+    });
+    const off = { ...old, wishlist: false, compare: false };
+    expect(siteTheme({ ...defaults, flags: off }).flags).toMatchObject({
+      wishlist: false,
+      compare: false,
+    });
   });
 });

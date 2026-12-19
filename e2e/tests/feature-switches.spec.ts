@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-import { expect, test, type APIRequestContext } from "@playwright/test";
-import { newCustomer, signIn } from "./helpers.ts";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { newCustomer, publishTheme, signIn } from "./helpers.ts";
 
 // Shop switches that hide a whole feature (#1430 and the theme switches #1426–#1429): with the
 // switch off every entry point is gone and its pages answer 404; on again, everything is back.
@@ -14,6 +14,8 @@ test.describe.configure({ mode: "serial" });
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const OOS = "/dahua-ipc2100-2mp";
+const IN_STOCK = "/uniview-ipc2101-3mp";
+const LISTING = "/cctv-camera/ip-camera?limit=60";
 const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 async function revalidateSettings(request: APIRequestContext) {
@@ -84,5 +86,95 @@ test.describe("Notify me switch (#1430)", () => {
     await setNotifyMe(request, true);
     await page.reload();
     await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toBeVisible();
+  });
+});
+
+// Theme & layout switches (issues 1426, 1427). Only the flags are published: everything else
+// reads as the build-time look, and `null` goes back to nothing published (both on).
+test.describe("Wishlist and compare switches (#1426, #1427)", () => {
+  test.afterAll(async ({ request }) => {
+    await publishTheme(request, null);
+  });
+
+  const header = (page: Page) => page.locator("header").first();
+
+  for (const prefix of ["", "/bn"] as const) {
+    test(`${prefix || "/en"}: wishlist off hides the heart everywhere and closes /account/wishlist`, async ({
+      page,
+      request,
+    }) => {
+      await publishTheme(request, { flags: { wishlist: false } });
+      await page.goto(`${prefix}${IN_STOCK}`);
+      await expect(header(page).locator('a[href$="/account/wishlist"]')).toHaveCount(0);
+      await expect(
+        page.locator("main").getByRole("button", { name: /wishlist|উইশলিস্ট/i }),
+      ).toHaveCount(0);
+      // Compare is still there.
+      await expect(header(page).locator('a[href*="/compare"]').first()).toBeAttached();
+      await page.goto(`${prefix}${LISTING}`);
+      await expect(page.getByTestId("product-grid").first()).toBeVisible();
+      await expect(
+        page.getByTestId("product-grid").getByRole("button", { name: /wishlist|উইশলিস্ট/i }),
+      ).toHaveCount(0);
+      expect((await page.goto(`${prefix}/account/wishlist`))?.status()).toBe(404);
+
+      await publishTheme(request, null);
+      await page.goto(`${prefix}${IN_STOCK}`);
+      await expect(header(page).locator('a[href$="/account/wishlist"]').first()).toBeAttached();
+      await expect(
+        page
+          .locator("main")
+          .getByRole("button", { name: /wishlist|উইশলিস্ট/i })
+          .first(),
+      ).toBeVisible();
+    });
+
+    test(`${prefix || "/en"}: compare off hides the compare buttons and closes /compare`, async ({
+      page,
+      request,
+    }) => {
+      await publishTheme(request, { flags: { compare: false } });
+      await page.goto(`${prefix}${IN_STOCK}`);
+      await expect(header(page).locator('a[href*="/compare"]')).toHaveCount(0);
+      await expect(page.locator("main").getByRole("button", { name: /compare|তুলনা/i })).toHaveCount(
+        0,
+      );
+      // The wishlist is still there.
+      await expect(header(page).locator('a[href$="/account/wishlist"]').first()).toBeAttached();
+      await page.goto(`${prefix}${LISTING}`);
+      await expect(page.getByTestId("product-grid").first()).toBeVisible();
+      await expect(
+        page.getByTestId("product-grid").getByRole("button", { name: /compare|তুলনা/i }),
+      ).toHaveCount(0);
+      expect((await page.goto(`${prefix}/compare`))?.status()).toBe(404);
+
+      await publishTheme(request, null);
+      await page.goto(`${prefix}${IN_STOCK}`);
+      await expect(header(page).locator('a[href*="/compare"]').first()).toBeAttached();
+      await expect(
+        page
+          .locator("main")
+          .getByRole("button", { name: /compare|তুলনা/i })
+          .first(),
+      ).toBeVisible();
+      expect((await page.goto(`${prefix}/compare`))?.status()).toBe(200);
+    });
+  }
+
+  test("wishlist off: the account menu has no Wishlist entry; on again it is back", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    await newCustomer(request, phone);
+    await publishTheme(request, { flags: { wishlist: false } });
+    await signIn(page, phone, "/account/orders");
+    const menu = page.locator("main").getByRole("navigation", { name: "Account menu" });
+    await expect(menu.getByRole("link", { name: /My Orders/ })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Wishlist" })).toHaveCount(0);
+
+    await publishTheme(request, null);
+    await page.reload();
+    await expect(menu.getByRole("link", { name: "Wishlist" })).toBeVisible();
   });
 });

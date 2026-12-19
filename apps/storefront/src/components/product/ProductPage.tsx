@@ -273,6 +273,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const bulk = bulkTable(quantityPrices);
   const tReviews = await getTranslations({ locale, namespace: "reviews" });
   const tCompare = await getTranslations({ locale, namespace: "compare" });
+  // Theme & layout switches: installation wording, compare (issue 1426), wishlist (issue 1427).
+  const shop = (await currentTheme()).flags;
   const origin = siteUrl();
   const vat = vatNote(storefront?.tax);
   const trail = categoryTrail(p, tree);
@@ -1028,7 +1030,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
         )}
 
-        {(await currentTheme()).flags.installation ? (
+        {shop.installation ? (
           <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
             <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
             {t("installation")}
@@ -1049,21 +1051,23 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             t("priceDropAlert"),
             true,
           )}
-          {/* Add to Compare (issue 193). */}
-          <CompareButton
-            productId={p.id}
-            variant="link"
-            comparePrefix={href(routes.compare, locale)}
-            labels={{
-              toggle: tProduct("compareFor", { title: p.title }),
-              text: tProduct("compareAdd"),
-              full: tCompare("full", { max: String(COMPARE_MAX) }),
-              added: tCompare("added"),
-              view: tCompare("view"),
-            }}
-          />
-          {/* 198:3457: Add to Wishlist (issue 196), for the variant on show. */}
-          {p.variantId ? (
+          {/* Add to Compare (issue 193), while the shop has compare on (issue 1426). */}
+          {shop.compare ? (
+            <CompareButton
+              productId={p.id}
+              variant="link"
+              comparePrefix={href(routes.compare, locale)}
+              labels={{
+                toggle: tProduct("compareFor", { title: p.title }),
+                text: tProduct("compareAdd"),
+                full: tCompare("full", { max: String(COMPARE_MAX) }),
+                added: tCompare("added"),
+                view: tCompare("view"),
+              }}
+            />
+          ) : null}
+          {/* 198:3457: Add to Wishlist (issue 196), for the variant on show (switch: issue 1427). */}
+          {p.variantId && shop.wishlist ? (
             <WishlistButton
               key={p.variantId}
               variantId={p.variantId}
@@ -1351,16 +1355,20 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             products={more}
             hrefOf={(path) => href(path, locale)}
             perMetre={tProduct("perMetre")}
-            compare={{
-              prefix: href(routes.compare, locale),
-              toggle: (title) => tProduct("compareFor", { title }),
-              labels: {
-                text: tProduct("comparePlus"),
-                full: tCompare("full", { max: String(COMPARE_MAX) }),
-                added: tCompare("added"),
-                view: tCompare("view"),
-              },
-            }}
+            compare={
+              shop.compare
+                ? {
+                    prefix: href(routes.compare, locale),
+                    toggle: (title) => tProduct("compareFor", { title }),
+                    labels: {
+                      text: tProduct("comparePlus"),
+                      full: tCompare("full", { max: String(COMPARE_MAX) }),
+                      added: tCompare("added"),
+                      view: tCompare("view"),
+                    },
+                  }
+                : undefined
+            }
             className="max-lg:hidden"
           />
         </aside>

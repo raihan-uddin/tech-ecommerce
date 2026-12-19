@@ -8,6 +8,7 @@ import type { CardProduct } from "../lib/catalog/products.ts";
 import { getSuccessorPaths } from "../lib/data/products.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../lib/data/settings.ts";
 import { demandFlags } from "../lib/demand.ts";
+import { themeFlags } from "../lib/theme-preview.ts";
 import type { WishlistItem } from "../lib/account.ts";
 import { priceDropAmount } from "../lib/wishlist.ts";
 import { CardAdd } from "./listing/CardAdd.tsx";
@@ -40,6 +41,7 @@ function ProductItem({
   hotline,
   saved,
   compareLabels,
+  features,
   successor,
 }: {
   p: CardProduct;
@@ -57,6 +59,8 @@ function ProductItem({
   saved: WishlistItem | undefined;
   /** The compare button's messages (toast). */
   compareLabels: { full: string; added: string; view: string };
+  /** Theme & layout switches (issues 1426, 1427): the compare button and the heart. */
+  features: { compare: boolean; wishlist: boolean };
   /** A discontinued product's published successor ("/{handle}"), if any (issue 179). */
   successor: string | undefined;
 }) {
@@ -164,32 +168,36 @@ function ProductItem({
       // Compare (issue 193) and the heart: from tablets up on listing cards (phone cards have no
       // secondary buttons, M01); the heart also on phones on the wishlist page.
       secondaryActions={
-        <>
-          <CompareButton
-            productId={p.id}
-            comparePrefix={href(routes.compare, locale)}
-            labels={{
-              toggle: t("compareFor", { title: p.title }),
-              tooltip: t("compareShort"),
-              full: compareLabels.full,
-              added: compareLabels.added,
-              view: compareLabels.view,
-            }}
-            className="max-md:hidden"
-          />
-          {heartVariant ? (
-            <WishlistButton
-              variantId={heartVariant}
-              labels={{
-                save: t("wishlistSaveFor", { title: p.title }),
-                full: t("wishlistFull"),
-                error: t("wishlistError"),
-              }}
-              refreshOnRemove={!!saved}
-              className={saved ? undefined : "max-md:hidden"}
-            />
-          ) : null}
-        </>
+        features.compare || (heartVariant && features.wishlist) ? (
+          <>
+            {features.compare ? (
+              <CompareButton
+                productId={p.id}
+                comparePrefix={href(routes.compare, locale)}
+                labels={{
+                  toggle: t("compareFor", { title: p.title }),
+                  tooltip: t("compareShort"),
+                  full: compareLabels.full,
+                  added: compareLabels.added,
+                  view: compareLabels.view,
+                }}
+                className="max-md:hidden"
+              />
+            ) : null}
+            {heartVariant && features.wishlist ? (
+              <WishlistButton
+                variantId={heartVariant}
+                labels={{
+                  save: t("wishlistSaveFor", { title: p.title }),
+                  full: t("wishlistFull"),
+                  error: t("wishlistError"),
+                }}
+                refreshOnRemove={!!saved}
+                className={saved ? undefined : "max-md:hidden"}
+              />
+            ) : null}
+          </>
+        ) : undefined
       }
       {...(retired
         ? successor
@@ -382,6 +390,7 @@ export async function ProductGrid({
     getStorefrontSettings(),
   ]);
   const { notify } = demandFlags(storefront?.demand);
+  const { compare, wishlist: hearts } = await themeFlags();
   // Discontinued cards that can no longer be bought link to the newer model (issue 179). Without
   // the backend the cards just say "Discontinued".
   const retiredIds = products
@@ -426,6 +435,7 @@ export async function ProductGrid({
             hotline={business?.hotline}
             saved={wishlist?.get(p.id)}
             compareLabels={compareLabels}
+            features={{ compare, wishlist: hearts }}
             successor={successors.get(p.id)}
           />
         </li>

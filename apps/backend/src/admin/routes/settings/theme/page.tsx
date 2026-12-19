@@ -365,7 +365,8 @@ const ThemePage = () => {
     enabled: access.view,
   });
   // Until the shop publishes its own, the screen shows the look the shop was built with. A theme
-  // published before the hero switch has no `hero`: the shop shows hero A.
+  // published before the hero switch has no `hero`: the shop shows hero A. A switch it has no
+  // value for shows its default too (wishlist and compare: on, issues 1426, 1427).
   const defaults = options.data?.defaults;
   // A flag added after the theme was saved reads as the shop has it today (default-on flags).
   const live =
