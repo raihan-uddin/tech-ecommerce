@@ -1,5 +1,6 @@
 // Whether a menu link would 404 (issue 533). Pure: the caller supplies the catalogue.
-// A category or brand the CMS cannot see is refused, not saved. A draft page is refused.
+// A category or brand the CMS cannot see is refused, not saved. A page unpublished after a
+// publish is refused (`draftPages`); a never-published draft still has its Markdown file.
 // A page with no CMS document still counts when this client's Markdown file exists.
 
 import { parseGuideType } from "./paths.ts";

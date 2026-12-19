@@ -3,6 +3,7 @@
 // cannot reach: those links are then refused instead of saved.
 
 import type { PayloadRequest } from "payload";
+import { loadPageSnapshot } from "../lib/cms/page-snapshot.ts";
 import {
   emptyCatalogue,
   linkNeedsCatalogue,
@@ -47,15 +48,8 @@ async function pagesAndGuides(req: PayloadRequest): Promise<MenuCatalogue> {
     pagination: false as const,
     select: { slug: true },
   };
-  const [published, all, guides, authors] = await Promise.all([
-    req.payload.find({
-      ...find,
-      collection: "pages",
-      draft: false,
-      limit: 100,
-      where: { _status: { equals: "published" } },
-    }),
-    req.payload.find({ ...find, collection: "pages", draft: true, limit: 100 }),
+  const [pages, guides, authors] = await Promise.all([
+    loadPageSnapshot(req.payload),
     req.payload.find({
       ...find,
       collection: "posts",
@@ -65,10 +59,12 @@ async function pagesAndGuides(req: PayloadRequest): Promise<MenuCatalogue> {
     }),
     req.payload.find({ ...find, collection: "authors", limit: 100 }),
   ]);
-  const publishedPages = slugsOf(published.docs);
+  // Same rule as the shop (review H1): a page never published still shows its Markdown file;
+  // only one unpublished after a publish 404s.
+  const publishedPages = new Set<string>();
   const draftPages = new Set<string>();
-  for (const slug of slugsOf(all.docs)) {
-    if (!publishedPages.has(slug)) draftPages.add(slug);
+  for (const [slug, status] of Object.entries(pages.status)) {
+    (status === "published" ? publishedPages : draftPages).add(slug);
   }
   return emptyCatalogue({
     publishedPages,
@@ -147,16 +143,18 @@ async function fetchCatalogue(): Promise<Pick<
   const get = (path: string) =>
     fetch(`${base}${path}`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
   try {
-    const [categoriesRes, brandsRes, businessRes] = await Promise.all([
-      get("/store/product-categories?fields=id,handle,parent_category_id&limit=500"),
-      get("/store/brands?limit=200"),
+    const [categoryRows, brandRows, businessRes] = await Promise.all([
+      everyRow<CategoryRow>(
+        get,
+        "/store/product-categories?fields=id,handle,parent_category_id",
+        "product_categories",
+      ),
+      everyRow<{ handle?: unknown }>(get, "/store/brands?", "brands"),
       get("/store/settings/business"),
     ]);
-    if (!categoriesRes.ok || !brandsRes.ok) return null;
-    const categoriesJson = (await categoriesRes.json()) as { product_categories?: CategoryRow[] };
-    const brandsJson = (await brandsRes.json()) as { brands?: { handle?: unknown }[] };
+    if (!categoryRows || !brandRows) return null;
     const brands = new Set<string>();
-    for (const brand of brandsJson.brands ?? []) {
+    for (const brand of brandRows) {
       if (typeof brand.handle === "string" && brand.handle) brands.add(brand.handle);
     }
     const stores = new Set<string>();
@@ -164,10 +162,37 @@ async function fetchCatalogue(): Promise<Pick<
       const slug = storeSlug(await businessRes.json());
       if (slug) stores.add(slug);
     }
-    return { ...categoryIndex(categoriesJson.product_categories ?? []), brands, stores };
+    return { ...categoryIndex(categoryRows), brands, stores };
   } catch {
     return null;
   }
+}
+
+/** Page size for the catalogue lists. The brands route allows at most 200 per page. */
+export const CATALOGUE_PAGE_SIZE = 200;
+const MAX_PAGES = 100;
+
+/**
+ * Every row of a paged Store API list (`limit`/`offset`, `count`), so a large catalogue is not
+ * cut at the first page (review L1). Null when any page fails.
+ */
+export async function everyRow<T>(
+  get: (path: string) => Promise<Response>,
+  path: string,
+  key: string,
+): Promise<T[] | null> {
+  const rows: T[] = [];
+  const join = path.endsWith("?") ? "" : path.includes("?") ? "&" : "?";
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await get(`${path}${join}limit=${CATALOGUE_PAGE_SIZE}&offset=${rows.length}`);
+    if (!res.ok) return null;
+    const json = (await res.json()) as Record<string, unknown>;
+    const batch = Array.isArray(json[key]) ? (json[key] as T[]) : [];
+    rows.push(...batch);
+    const count = typeof json.count === "number" ? json.count : rows.length;
+    if (!batch.length || rows.length >= count) return rows;
+  }
+  return null;
 }
 
 /** Pages and guides from Payload, plus Medusa when a link needs it. A test may pass the whole index on `req.context.menuCatalogue`. */
