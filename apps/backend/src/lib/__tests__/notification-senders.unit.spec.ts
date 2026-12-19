@@ -158,7 +158,7 @@ describe("direct notification senders (issue 368)", () => {
             email: {
               enabled: true,
               subject: { en: "Reset {customer_name}", bn: "" },
-              body: { en: "Hello {customer_name}", bn: "" },
+              body: { en: "Hello {customer_name}, open {reset_url}", bn: "" },
             },
           },
         },

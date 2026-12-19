@@ -127,18 +127,44 @@ function checkedText(event: NotificationEvent, max: number) {
 const pair = (event: NotificationEvent, max: number) =>
   z.strictObject({ en: checkedText(event, max), bn: checkedText(event, max) });
 
+/** Events whose message is useless without its link: an enabled, non-blank body must use it. */
+export const REQUIRED_URL_VARIABLE: Partial<Record<NotificationEvent, string>> = {
+  password_reset: "reset_url",
+  staff_password_reset: "reset_url",
+  staff_invite: "invite_url",
+};
+
 function eventChannels(event: NotificationEvent) {
-  return z.strictObject({
-    email: z
-      .strictObject({
-        enabled: z.boolean(),
-        subject: pair(event, SUBJECT_MAX),
-        body: pair(event, BODY_MAX),
-      })
-      .optional(),
-    sms: z.strictObject({ enabled: z.boolean(), body: pair(event, BODY_MAX) }).optional(),
-    push: z.strictObject({ enabled: z.boolean(), body: pair(event, BODY_MAX) }).optional(),
-  });
+  const required = REQUIRED_URL_VARIABLE[event];
+  return z
+    .strictObject({
+      email: z
+        .strictObject({
+          enabled: z.boolean(),
+          subject: pair(event, SUBJECT_MAX),
+          body: pair(event, BODY_MAX),
+        })
+        .optional(),
+      sms: z.strictObject({ enabled: z.boolean(), body: pair(event, BODY_MAX) }).optional(),
+      push: z.strictObject({ enabled: z.boolean(), body: pair(event, BODY_MAX) }).optional(),
+    })
+    .superRefine((channels, ctx) => {
+      if (!required) return;
+      for (const channel of NOTIFICATION_CHANNELS) {
+        const row = channels[channel];
+        if (!row?.enabled) continue;
+        for (const locale of ["en", "bn"] as const) {
+          const body = row.body[locale];
+          if (body.trim() && !body.includes(`{${required}}`)) {
+            ctx.addIssue({
+              code: "custom",
+              path: [channel, "body", locale],
+              message: `the message must include {${required}}`,
+            });
+          }
+        }
+      }
+    });
 }
 
 export const notificationsSettingsSchema = z.strictObject({
@@ -164,15 +190,38 @@ export function fillTemplate(template: string, vars: Record<string, string>): st
 
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** Variables that hold a link. In HTML they become `<a href>`, https only. */
+export const URL_VARIABLES: readonly string[] = [
+  "reset_url",
+  "invite_url",
+  "product_url",
+  "tracking_url",
+];
+
+/** An https URL as an escaped link; anything else (http, javascript:, junk) as escaped text. */
+function linkHtml(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return escapeHtml(value);
+  }
+  if (url.protocol !== "https:") return escapeHtml(value);
+  return `<a href="${escapeHtml(url.href)}">${escapeHtml(value)}</a>`;
+}
+
 /**
  * The template as HTML. The text and every variable are escaped, then line breaks become `<br>`.
+ * URL variables become links when they are https.
  */
 export function renderHtmlTemplate(template: string, vars: Record<string, string>): string {
   const html = template
     .split(/(\{[a-z_]+\})/g)
     .map((part) => {
       const match = /^\{([a-z_]+)\}$/.exec(part);
-      return escapeHtml(match ? (vars[match[1]!] ?? "") : part);
+      if (!match) return escapeHtml(part);
+      const value = vars[match[1]!] ?? "";
+      return URL_VARIABLES.includes(match[1]!) && value ? linkHtml(value) : escapeHtml(value);
     })
     .join("")
     .replace(/\r\n|\r|\n/g, "<br>");
@@ -244,10 +293,11 @@ export function resolveTextChannel(
   return fillTemplate(body, vars);
 }
 
-// GSM 03.38. Basic characters are one septet. The extension set (braces, euro, …) is two.
+// GSM 03.38. Basic characters are one septet. The extension set (braces, euro, …) is two: ESC
+// plus the character, and the pair is never split across two parts of a joined message.
 // Anything else, including বাংলা and ৳, switches the whole message to UCS-2.
 const GSM7_BASIC = new Set(
-  "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞ\u001bÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà",
+  "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà",
 );
 const GSM7_EXT = new Set("^{}\\[~]|€\f");
 
@@ -261,23 +311,29 @@ export type SmsSegments = {
   concatenated: boolean;
 };
 
+/** `units` is the cost of each character: septets (1 or 2) or UTF-16 code units. */
 function pack(
   encoding: "gsm7" | "ucs2",
-  length: number,
+  units: number[],
   single: number,
   multi: number,
 ): SmsSegments {
+  const length = units.reduce((sum, n) => sum + n, 0);
   if (length === 0) return { encoding, length, segments: 0, limit: single, concatenated: false };
   if (length <= single) {
     return { encoding, length, segments: 1, limit: single, concatenated: false };
   }
-  return {
-    encoding,
-    length,
-    segments: Math.ceil(length / multi),
-    limit: multi,
-    concatenated: true,
-  };
+  // A character never straddles two parts, so fill each part greedily.
+  let segments = 1;
+  let used = 0;
+  for (const n of units) {
+    if (used + n > multi) {
+      segments += 1;
+      used = 0;
+    }
+    used += n;
+  }
+  return { encoding, length, segments, limit: multi, concatenated: true };
 }
 
 /**
@@ -285,12 +341,17 @@ function pack(
  * character outside GSM-7) is UCS-2: 70, or 67 when the message is split.
  */
 export function smsSegments(text: string): SmsSegments {
-  if (text.length === 0) return pack("gsm7", 0, 160, 153);
-  let septets = 0;
+  const septets: number[] = [];
   for (const ch of text) {
-    if (GSM7_BASIC.has(ch)) septets += 1;
-    else if (GSM7_EXT.has(ch)) septets += 2;
-    else return pack("ucs2", text.length, 70, 67);
+    if (GSM7_BASIC.has(ch)) septets.push(1);
+    else if (GSM7_EXT.has(ch)) septets.push(2);
+    else
+      return pack(
+        "ucs2",
+        Array.from(text, (c) => c.length),
+        70,
+        67,
+      );
   }
   return pack("gsm7", septets, 160, 153);
 }

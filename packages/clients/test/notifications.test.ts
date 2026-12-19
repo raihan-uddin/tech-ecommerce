@@ -181,4 +181,79 @@ describe("notification templates (issue 368)", () => {
     expect(en.text).toBe("Order 1042 total ৳12,500");
     expect(en.segments?.encoding).toBe("ucs2");
   });
+
+  it("ESC is not a GSM-7 character, and a two-septet character is never split", () => {
+    expect(smsSegments("Hi \u001b").encoding).toBe("ucs2");
+    // 152 basic + one extension character: `{` cannot start at septet 153 of the first part.
+    expect(smsSegments("a".repeat(152) + "{" + "a".repeat(10))).toMatchObject({
+      encoding: "gsm7",
+      length: 164,
+      segments: 2,
+    });
+    // 306 septets fit two parts only if nothing is pushed over; here the `{` is, so three.
+    const edge = "a".repeat(152) + "{" + "a".repeat(152);
+    expect(smsSegments(edge)).toMatchObject({ length: 306, segments: 3 });
+    expect(smsSegments("a".repeat(306)).segments).toBe(2);
+  });
+
+  it("a reset or invite message must keep its link", () => {
+    const save = (event: string, channel: "email" | "sms" | "push", body: string, enabled = true) =>
+      validateSetting("notifications", {
+        templates: {
+          [event]:
+            channel === "email"
+              ? {
+                  email: {
+                    enabled,
+                    subject: { en: "Reset", bn: "" },
+                    body: { en: "", bn: body },
+                  },
+                }
+              : { [channel]: { enabled, body: { en: body, bn: "" } } },
+        },
+      });
+    for (const event of ["password_reset", "staff_password_reset"]) {
+      for (const channel of ["email", "sms", "push"] as const) {
+        const bad = save(event, channel, "Call the shop");
+        expect(bad.ok).toBe(false);
+        if (!bad.ok) expect(bad.error).toMatch(/must include \{reset_url\}/);
+        expect(save(event, channel, "Open {reset_url}").ok).toBe(true);
+        expect(save(event, channel, "   ").ok).toBe(true);
+        expect(save(event, channel, "Call the shop", false).ok).toBe(true);
+      }
+    }
+    const invite = save("staff_invite", "sms", "Join us");
+    expect(invite.ok).toBe(false);
+    if (!invite.ok) expect(invite.error).toMatch(/must include \{invite_url\}/);
+    expect(save("staff_invite", "sms", "Join {invite_url}").ok).toBe(true);
+    expect(save("order_placed", "sms", "Thanks").ok).toBe(true);
+  });
+
+  it("renders https URL variables as escaped links and anything else as text", () => {
+    expect(
+      renderHtmlTemplate("Reset: {reset_url}", { reset_url: "https://shop.example/r?t=a&b=1" }),
+    ).toBe(
+      '<p>Reset: <a href="https://shop.example/r?t=a&#38;b=1">https://shop.example/r?t=a&#38;b=1</a></p>',
+    );
+    for (const value of [
+      "javascript:alert(1)",
+      "http://shop.example/r",
+      "data:text/html,<script>alert(1)</script>",
+      "not a url",
+    ]) {
+      const html = renderHtmlTemplate("{product_url}", { product_url: value });
+      expect(html).not.toContain("<a");
+      expect(html).toBe(`<p>${escapeHtml(value)}</p>`);
+    }
+    const quote = renderHtmlTemplate("{tracking_url}", {
+      tracking_url: 'https://x.example/"><script>alert(1)</script>',
+    });
+    expect(quote).not.toContain("<script>");
+    expect(quote).toMatch(/^<p><a href="https:\/\/x\.example\/[^"<>]*">[^<>]*<\/a><\/p>$/);
+    // A non-URL variable that looks like a URL stays text.
+    expect(renderHtmlTemplate("{customer_name}", { customer_name: "https://x.example" })).toBe(
+      "<p>https://x.example</p>",
+    );
+    expect(renderHtmlTemplate("{invite_url}", {})).toBe("<p></p>");
+  });
 });
