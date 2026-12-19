@@ -126,6 +126,8 @@ medusaIntegrationTestRunner({
               compare: true,
               reviews: true,
               qna: true,
+              // The Bangla site starts as client.json `features.bangla` (#1435).
+              bangla_site: (c as unknown as { features: { bangla: boolean } }).features.bangla,
             },
           });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;

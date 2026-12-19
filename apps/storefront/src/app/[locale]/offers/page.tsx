@@ -6,7 +6,7 @@ import { FlashDealGate } from "../../../components/home/FlashCountdown.tsx";
 import { CampaignCountdown } from "../../../components/offers/CampaignCountdown.tsx";
 import { OfferCard, type Offer } from "../../../components/offers/OfferCard.tsx";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
-import { localeUrl, pageAlternates } from "../../../i18n/alternates.ts";
+import { localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
 import {
   campaignDay,
@@ -26,6 +26,7 @@ import { routes } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Offers hub /offers (issue 243; F-08 252:43475, no phone frame: one column). Only what is
 // running now: the live campaigns (admin → Campaign pages), the live flash deal (issue 1073) and
@@ -66,7 +67,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     // No hreflang set on a noindex page.
-    alternates: pageAlternates(routes.offers, locale, origin, any ? routing.locales : []),
+    alternates: await siteAlternates(routes.offers, locale, origin, any ? routing.locales : []),
     ...socialMetadata({
       title,
       description,

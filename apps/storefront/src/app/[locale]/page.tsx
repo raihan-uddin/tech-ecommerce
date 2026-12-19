@@ -25,7 +25,7 @@ import { ShowroomSection } from "../../components/home/ShowroomSection.tsx";
 import { TopBrands } from "../../components/home/TopBrands.tsx";
 import { TrustStrip } from "../../components/home/TrustStrip.tsx";
 import { WhatsAppFloat } from "../../components/home/WhatsAppFloat.tsx";
-import { localeUrl, pageAlternates } from "../../i18n/alternates.ts";
+import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import {
   buildCategoryTree,
@@ -89,6 +89,7 @@ import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/serve
 import { currentTheme } from "../../lib/theme-preview.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
+import { siteAlternates } from "../../lib/bangla-site.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
 // rows, promo banners. Further sections (brands, showroom, FAQ) follow with Payload content.
@@ -165,7 +166,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">): Prom
     // The brand name alone says nothing in a search result: name + what the shop sells.
     title: { absolute: title },
     description,
-    alternates: pageAlternates("/", loc, origin, routing.locales),
+    alternates: await siteAlternates("/", loc, origin, routing.locales),
     ...socialMetadata({
       title,
       description,

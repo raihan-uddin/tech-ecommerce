@@ -1,15 +1,20 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import {
+  BANGLA_SITE_WARNING,
+  banglaSiteChanges,
+  FLAG_NAMES,
   LAYOUT_CHOICES,
   LAYOUT_KEYS,
   liveVersion,
   sameTheme,
+  shownFlags,
   SWATCH_VARIABLES,
   swatches,
   themeAccess,
   withDefaultOnFlags,
   type StoredTheme,
+  type ThemeSettings,
 } from "../theme";
 
 const ROOT = path.resolve(__dirname, "../../../../../..");
@@ -169,5 +174,45 @@ describe("layout switches (issues 361–363)", () => {
     expect(sameTheme(full, { ...full, home_layout: "c" })).toBe(false);
     expect(sameTheme(full, { ...full, login: "a" })).toBe(false);
     expect(sameTheme(full, { ...full, heading_font: "poppins" })).toBe(false);
+  });
+});
+
+describe("Bangla site switch (issue 1435)", () => {
+  const old = {
+    palette: "p1",
+    hero: "a" as const,
+    flags: { installation: true, shopper_dark_mode: false },
+  };
+
+  it("a theme saved before the switch shows it on, and is the same look as one with it on", () => {
+    expect(withDefaultOnFlags(old).flags).toMatchObject({ bangla_site: true });
+    const on = { ...old, flags: { ...old.flags, bangla_site: true } };
+    const off = { ...old, flags: { ...old.flags, bangla_site: false } };
+    expect(sameTheme(old as StoredTheme, on as StoredTheme)).toBe(true);
+    expect(sameTheme(old as StoredTheme, off as StoredTheme)).toBe(false);
+  });
+
+  it("a client built without Bangla gets no Bangla site switch", () => {
+    const on = withDefaultOnFlags(old) as unknown as ThemeSettings;
+    expect(shownFlags(on)).toContain("bangla_site");
+    const none = { ...on, flags: { ...on.flags, bangla_site: false } };
+    expect(shownFlags(none)).not.toContain("bangla_site");
+    expect(shownFlags(none)).toContain("installation");
+  });
+
+  it("the Bangla site switch carries a warning in both languages, asked when it changes", () => {
+    expect(FLAG_NAMES.bangla_site.label.bn).toBeTruthy();
+    expect(BANGLA_SITE_WARNING.en).toMatch(/removes the Bangla pages from Google.*weeks/);
+    expect(BANGLA_SITE_WARNING.bn).toMatch(/Google/);
+    // Latin digits in the admin's Bangla text.
+    expect(BANGLA_SITE_WARNING.bn + FLAG_NAMES.bangla_site.help.bn).not.toMatch(/[০-৯]/);
+    const on = withDefaultOnFlags(old) as unknown as ThemeSettings;
+    const off = { ...on, flags: { ...on.flags, bangla_site: false } };
+    expect(banglaSiteChanges(off, on)).toBe(true);
+    expect(banglaSiteChanges(on, off)).toBe(true);
+    expect(banglaSiteChanges(on, { ...on, palette: "p2" } as ThemeSettings)).toBe(false);
+    // A theme saved before the switch is not a change once its default-on flags are filled in.
+    const full = { ...on, flags: { ...on.flags, bangla_site: true } };
+    expect(banglaSiteChanges(on, full)).toBe(false);
   });
 });

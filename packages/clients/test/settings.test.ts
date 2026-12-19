@@ -122,6 +122,7 @@ describe("shop settings schemas (#367)", () => {
         compare: true,
         reviews: true,
         qna: true,
+        bangla_site: client.features.bangla,
       },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -186,6 +187,22 @@ describe("shop settings schemas (#367)", () => {
     expect(flagsOf(off)).toMatchObject({ reviews: false, qna: false });
     expect(check({ ...old, reviews: "no" }).ok).toBe(false);
     expect(check({ ...old, qna: null }).ok).toBe(false);
+  });
+
+  it("theme bangla_site (issue 1435): a boolean; a theme saved without it is valid", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const parse = (bangla_site: unknown) =>
+      validateSetting("theme", { ...base, flags: { ...base.flags, bangla_site } });
+    expect(parse(true)).toMatchObject({ ok: true, value: { flags: { bangla_site: true } } });
+    expect(parse(false)).toMatchObject({ ok: true, value: { flags: { bangla_site: false } } });
+    for (const bad of ["off", 0, 1, null]) expect(parse(bad).ok).toBe(false);
+    const older = { ...base.flags };
+    delete older.bangla_site;
+    const saved = validateSetting("theme", { ...base, flags: older });
+    expect(saved.ok).toBe(true);
+    expect(saved).not.toHaveProperty("value.flags.bangla_site");
+    // A missing value reads as on (the admin and storefront fill it in).
+    expect(DEFAULT_ON_FLAGS).toContain("bangla_site");
   });
 
   it("theme square mark (issue 1423): square, at least 512 px, https", () => {

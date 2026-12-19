@@ -11,6 +11,7 @@ import {
 import { siteUrl } from "../../../lib/site.ts";
 import { tags as cacheTags } from "../../../lib/data/tags.ts";
 import { markCatalogMemoryStale } from "../../../lib/data/catalog-memory.ts";
+import { forgetBanglaSite } from "../../../lib/bangla-site-proxy.ts";
 import { forgetTopCategories } from "../../../lib/top-categories.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -61,6 +62,8 @@ export async function POST(request: Request) {
     forgetTopCategories();
     markCatalogMemoryStale();
   }
+  // The proxy's Bangla site switch (issue 1435): a theme publish sends `theme`.
+  if (tags.includes(cacheTags.theme) || tags.includes(cacheTags.settings)) forgetBanglaSite();
 
   return NextResponse.json({
     revalidated: tags,

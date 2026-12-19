@@ -66,6 +66,13 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
       bn: "পণ্যের পেজের প্রশ্ন ট্যাব, যেখানে গ্রাহক প্রশ্ন করেন ও আপনি উত্তর দেন। বন্ধ করলেও সব প্রশ্ন ও উত্তর থেকে যায়।",
     },
   },
+  bangla_site: {
+    label: { en: "Bangla site (/bn)", bn: "বাংলা সাইট (/bn)" },
+    help: {
+      en: "Shows the Bangla version of the shop at /bn and the language switch. When off, /bn pages send shoppers to the same page in English and search engines get the English pages only. The admin stays in both languages.",
+      bn: "/bn ঠিকানায় দোকানের বাংলা সংস্করণ ও ভাষা পরিবর্তনের সুইচ দেখায়। বন্ধ থাকলে /bn পেজগুলো গ্রাহককে একই পেজের ইংরেজি সংস্করণে পাঠায় এবং সার্চ ইঞ্জিন শুধু ইংরেজি পেজ পায়। অ্যাডমিন দুই ভাষাতেই থাকে।",
+    },
+  },
 };
 
 /**
@@ -89,6 +96,32 @@ export function withDefaultOnFlags<T extends { flags: Partial<ThemeSettings["fla
     ...theme,
     flags: { ...theme.flags, ...Object.fromEntries(missing.map((f) => [f, true])) },
   };
+}
+
+/**
+ * The Bangla site switch is a long-term decision, not a quick test (lead, 19 Dec 2026): shown under
+ * the switch, and confirmed before a draft, publish or rollback changes it.
+ */
+export const BANGLA_SITE_WARNING: Text = {
+  en: "Turning this off removes the Bangla pages from Google; after turning it back on, Google can take weeks to list them again.",
+  bn: "এটি বন্ধ করলে বাংলা পেজগুলো Google থেকে সরে যায়; আবার চালু করার পর Google-এ সেগুলো আবার দেখাতে কয়েক সপ্তাহ লাগতে পারে।",
+};
+
+/**
+ * The feature switches the screen offers: every flag, except the Bangla site for a client built
+ * without Bangla (client.json `features.bangla` false, the default theme's seed): there is no /bn
+ * to switch on.
+ */
+export function shownFlags(defaults: ThemeSettings): (keyof ThemeSettings["flags"])[] {
+  const all = Object.keys(FLAG_NAMES) as (keyof ThemeSettings["flags"])[];
+  return all.filter((flag) => flag !== "bangla_site" || defaults.flags.bangla_site !== false);
+}
+
+type FlagsOf = { flags: Partial<ThemeSettings["flags"]> };
+
+/** Whether `next` turns the Bangla site on or off compared with `current` (a missing value is on). */
+export function banglaSiteChanges(next: FlagsOf, current: FlagsOf): boolean {
+  return flagOn(next.flags, "bangla_site") !== flagOn(current.flags, "bangla_site");
 }
 
 /** Home hero versions (Figma 246:14417). Only the chosen one is sent to shoppers. */

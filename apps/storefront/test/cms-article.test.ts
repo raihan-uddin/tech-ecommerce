@@ -5,6 +5,7 @@ import {
   articleHeadings,
   articleJsonLd,
   articleView,
+  articleWithoutBangla,
   internalGuideHref,
   safePublicHref,
 } from "../src/lib/cms/article.ts";
@@ -43,6 +44,24 @@ describe("article page, issue 522", () => {
     expect(articleView(catalogue, "night-vision", "bn").kind).toBe("untranslated");
     expect(articleView(null, "best-2mp-cameras", "en").kind).toBe("off");
     expect(articleView(catalogue, "no-such-guide", "en").kind).toBe("missing");
+  });
+
+  it("Bangla site off (issue 1435): /bn goes to English when there is one; Bangla-only stays", () => {
+    const en = articleView(catalogue, "best-2mp-cameras", "en");
+    const bn = articleView(catalogue, "best-2mp-cameras", "bn");
+    if (en.kind !== "article" || bn.kind !== "article") throw new Error("fixture");
+    // Both languages: the Bangla page goes to English, the English one links to no /bn.
+    expect(articleWithoutBangla(bn, "bn")).toEqual({ redirect: "/guides/best-2mp-cameras" });
+    expect(articleWithoutBangla(en, "en")).toMatchObject({ kind: "article", otherLocale: null });
+    // English only: its /bn page ("not translated") goes to English too.
+    const untranslated = articleView(catalogue, "night-vision", "bn");
+    if (untranslated.kind !== "untranslated") throw new Error("fixture");
+    expect(articleWithoutBangla(untranslated, "bn")).toEqual({ redirect: "/guides/night-vision" });
+    // Bangla only: readable at /bn, and the English page still points to it.
+    const bnOnly = { ...bn, otherLocale: null };
+    expect(articleWithoutBangla(bnOnly, "bn")).toBe(bnOnly);
+    const enPage = { kind: "untranslated" as const, path: "/guides/x", otherLocale: "bn" as const };
+    expect(articleWithoutBangla(enPage, "en")).toBe(enPage);
   });
 
   it("demotes a body h1 and emits BlogPosting", () => {

@@ -21,6 +21,8 @@ import { usePermissions } from "../../../lib/permissions";
 import { fileToBase64 } from "../../../lib/media";
 import { apiDelete, apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
+  BANGLA_SITE_WARNING,
+  banglaSiteChanges,
   FLAG_NAMES,
   withDefaultOnFlags,
   HERO_NAMES,
@@ -34,6 +36,7 @@ import {
   MAX_LOGO_BYTES,
   MAX_NOTE_LENGTH,
   sameTheme,
+  shownFlags,
   swatches,
   themeAccess,
   type LogoSlot,
@@ -41,6 +44,7 @@ import {
   type Swatches,
   type ThemeDraft,
   type ThemeOptions,
+  type StoredTheme,
   type ThemeSettings,
   type ThemeVersion,
 } from "../../../lib/theme";
@@ -516,13 +520,36 @@ const ThemePage = () => {
     });
     if (ok) discard.mutate();
   };
+  // The Bangla site switch is a long-term decision (issue 1435): its warning joins the dialog.
+  const withBanglaWarning = (text: string, next: StoredTheme, current: StoredTheme) =>
+    banglaSiteChanges(next, current) ? `${text} ${t(BANGLA_SITE_WARNING)}` : text;
+  const onSaveDraft = async () => {
+    if (banglaSiteChanges(theme, base)) {
+      const ok = await prompt({
+        title: t(
+          theme.flags.bangla_site
+            ? { en: "Turn the Bangla site on?", bn: "বাংলা সাইট চালু করবেন?" }
+            : { en: "Turn the Bangla site off?", bn: "বাংলা সাইট বন্ধ করবেন?" },
+        ),
+        description: t(BANGLA_SITE_WARNING),
+        confirmText: t({ en: "Save draft", bn: "খসড়া সংরক্ষণ" }),
+        cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+      });
+      if (!ok) return;
+    }
+    saveDraft.mutate(theme);
+  };
   const onPublish = async () => {
     const ok = await prompt({
       title: t({ en: "Publish to the live shop?", bn: "লাইভ দোকানে প্রকাশ করবেন?" }),
-      description: t({
-        en: "Every shopper sees the new look within a minute. It is kept as a new version you can roll back to, and recorded in the activity log.",
-        bn: "এক মিনিটের মধ্যে সব গ্রাহক নতুন চেহারা দেখবেন। এটি নতুন সংস্করণ হিসেবে থাকবে, যাতে পরে ফিরে যাওয়া যায়, এবং অ্যাক্টিভিটি লগে থাকবে।",
-      }),
+      description: withBanglaWarning(
+        t({
+          en: "Every shopper sees the new look within a minute. It is kept as a new version you can roll back to, and recorded in the activity log.",
+          bn: "এক মিনিটের মধ্যে সব গ্রাহক নতুন চেহারা দেখবেন। এটি নতুন সংস্করণ হিসেবে থাকবে, যাতে পরে ফিরে যাওয়া যায়, এবং অ্যাক্টিভিটি লগে থাকবে।",
+        }),
+        theme,
+        live,
+      ),
       confirmText: t({ en: "Publish", bn: "প্রকাশ করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
       variant: "confirmation",
@@ -534,10 +561,14 @@ const ThemePage = () => {
   const onRollback = async (v: ThemeVersion) => {
     const ok = await prompt({
       title: t({ en: `Roll back to v${v.version}?`, bn: `v${v.version}-এ ফিরে যাবেন?` }),
-      description: t({
-        en: "That look is published again as a new version and every shopper sees it within a minute. A saved draft is kept.",
-        bn: "ওই চেহারা নতুন সংস্করণ হিসেবে আবার প্রকাশ হবে এবং এক মিনিটের মধ্যে সব গ্রাহক দেখবেন। সংরক্ষিত খসড়া থেকে যাবে।",
-      }),
+      description: withBanglaWarning(
+        t({
+          en: "That look is published again as a new version and every shopper sees it within a minute. A saved draft is kept.",
+          bn: "ওই চেহারা নতুন সংস্করণ হিসেবে আবার প্রকাশ হবে এবং এক মিনিটের মধ্যে সব গ্রাহক দেখবেন। সংরক্ষিত খসড়া থেকে যাবে।",
+        }),
+        v.value,
+        live,
+      ),
       confirmText: t({ en: "Roll back", bn: "ফিরে যান" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
       variant: "confirmation",
@@ -638,7 +669,7 @@ const ThemePage = () => {
                 size="small"
                 disabled={!unsaved || busy}
                 isLoading={saveDraft.isPending}
-                onClick={() => saveDraft.mutate(theme)}
+                onClick={onSaveDraft}
               >
                 {t({ en: "Save draft", bn: "খসড়া সংরক্ষণ" })}
               </Button>
@@ -810,7 +841,7 @@ const ThemePage = () => {
           bn: "দোকানের কিছু অংশ চালু বা বন্ধ করুন।",
         }}
       >
-        {(Object.keys(FLAG_NAMES) as (keyof ThemeSettings["flags"])[]).map((flag) => (
+        {shownFlags(defaults).map((flag) => (
           <div key={flag} className="flex items-start gap-x-3">
             <Switch
               id={`flag-${flag}`}
@@ -821,6 +852,11 @@ const ThemePage = () => {
             <div className="flex flex-col">
               <Label htmlFor={`flag-${flag}`}>{t(FLAG_NAMES[flag].label)}</Label>
               <Help {...FLAG_NAMES[flag].help} />
+              {flag === "bangla_site" && (
+                <Text size="small" className="text-ui-fg-error" data-testid="bangla-site-warning">
+                  {t(BANGLA_SITE_WARNING)}
+                </Text>
+              )}
             </div>
           </div>
         ))}

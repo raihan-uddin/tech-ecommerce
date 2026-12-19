@@ -164,10 +164,13 @@ export function MobileMenu({
           ))}
         </ul>
       </nav>
-      <div className="flex items-center gap-2.5 px-4 py-3.5">
-        <span className="text-body font-medium">{languageLabel}</span>
-        {localeSwitch}
-      </div>
+      {/* No row while the shop has nothing to switch (Bangla site off, issue 1435). */}
+      {localeSwitch && (
+        <div className="flex items-center gap-2.5 px-4 py-3.5">
+          <span className="text-body font-medium">{languageLabel}</span>
+          {localeSwitch}
+        </div>
+      )}
     </dialog>
   );
 }

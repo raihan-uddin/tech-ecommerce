@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, ProductStatus } from "@medusajs/framework/ut
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
 import { CURRENCY } from "../seed-store";
+import { linkLocale } from "../bangla-site";
 import { storeInfo, type StockAlertRef } from "./order-emails";
 import type { BackInStockData } from "./templates";
 
@@ -59,7 +60,8 @@ export async function backInStockData(
         .filter(Boolean)
         .join(" · "),
       price: v.price_info?.call_for_price || !amounts.length ? null : Math.min(...amounts),
-      url: `${store.url}${locale === "bn" ? "/bn" : ""}/${v.product.handle}`,
+      // No /bn link while the Bangla site is off (issue 1435).
+      url: `${store.url}${(await linkLocale(container, locale)) === "bn" ? "/bn" : ""}/${v.product.handle}`,
     },
   };
 }

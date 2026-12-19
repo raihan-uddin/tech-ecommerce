@@ -21,6 +21,8 @@ import { guideCatalogue } from "../../../lib/data/cms.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { showroomFromSettings } from "../../../lib/showrooms.ts";
 import { builderOn } from "../../../lib/builder/server.ts";
+import { shownLocales } from "../../../lib/bangla-site.ts";
+import type { Locale } from "next-intl";
 import {
   brandUrls,
   builderUrls,
@@ -53,8 +55,7 @@ export function generateStaticParams() {
   return SITEMAPS.map((name) => ({ file: `${name}.xml` }));
 }
 
-async function allPageUrls(origin: string): Promise<SitemapUrl[]> {
-  const locales = routing.locales;
+async function allPageUrls(origin: string, locales: readonly Locale[]): Promise<SitemapUrl[]> {
   const content = (Object.keys(contentPaths) as ContentSlug[]).map((slug) => ({
     path: contentPaths[slug],
     docs: Object.fromEntries(locales.map((l) => [l, getContentDoc(slug, l)])),
@@ -101,8 +102,8 @@ function allCategoryUrls(
   products: Awaited<ReturnType<typeof listProductsForSitemap>>,
   redirects: RedirectRules,
   filterPages: readonly FilterPage[],
+  locales: readonly Locale[],
 ): SitemapUrl[] {
-  const locales = routing.locales;
   const updated = new Map(categories.map((c) => [c.id, c.updated_at ?? undefined]));
   const lastmod = (id: string) => {
     const v = updated.get(id);
@@ -140,6 +141,7 @@ function allCategoryUrls(
 async function allBrandUrls(
   origin: string,
   products: Awaited<ReturnType<typeof listProductsForSitemap>>,
+  locales: readonly Locale[],
 ): Promise<SitemapUrl[]> {
   // Active brands with at least one product (an empty brand page is a 404).
   const used = new Set(products.map((p) => p.brand?.handle));
@@ -147,7 +149,7 @@ async function allBrandUrls(
   return brandUrls(
     brands.map((b) => b.handle),
     origin,
-    routing.locales,
+    locales,
   );
 }
 
@@ -155,38 +157,42 @@ async function allBrandUrls(
 async function allPriceListUrls(
   origin: string,
   categories: Awaited<ReturnType<typeof listCategories>>,
+  locales: readonly Locale[],
 ): Promise<SitemapUrl[]> {
   const withPrices = categoriesWithProducts(categories, await listPricedCategoryIds());
-  return priceListUrls(buildCategoryTree(categories, "en"), origin, routing.locales, withPrices);
+  return priceListUrls(buildCategoryTree(categories, "en"), origin, locales, withPrices);
 }
 
 async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   const origin = siteUrl();
+  // English only (no hreflang, an empty bn.xml) while the Bangla site is off (issue 1435).
+  const locales = await shownLocales(routing.locales);
   if (name === "pages") {
-    return sitemapUrlsForLocale(await allPageUrls(origin), origin, "en");
+    return sitemapUrlsForLocale(await allPageUrls(origin, locales), origin, "en");
   }
   if (name === "bn") {
+    if (!locales.includes("bn")) return [];
     const [pages, categories, products, redirects, filterPages] = await Promise.all([
-      allPageUrls(origin),
+      allPageUrls(origin, locales),
       listCategories(),
       listProductsForSitemap(),
       getCachedRedirectRules(),
       getFilterPages(),
     ]);
     const [brands, priceLists] = await Promise.all([
-      allBrandUrls(origin, products),
-      allPriceListUrls(origin, categories),
+      allBrandUrls(origin, products, locales),
+      allPriceListUrls(origin, categories, locales),
     ]);
     const allProducts = productUrls(
       products,
       origin,
-      routing.locales,
+      locales,
       new Set(categories.map((c) => c.handle)),
     );
     return sitemapUrlsForLocale(
       [
         ...pages,
-        ...allCategoryUrls(origin, categories, products, redirects, filterPages),
+        ...allCategoryUrls(origin, categories, products, redirects, filterPages, locales),
         ...brands,
         ...priceLists,
         ...allProducts,
@@ -197,7 +203,7 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
   }
   if (name === "price-lists") {
     return sitemapUrlsForLocale(
-      await allPriceListUrls(origin, await listCategories()),
+      await allPriceListUrls(origin, await listCategories(), locales),
       origin,
       "en",
     );
@@ -209,16 +215,16 @@ async function urls(name: SitemapName): Promise<SitemapUrl[]> {
       getFilterPages(),
     ]);
     return sitemapUrlsForLocale(
-      allCategoryUrls(origin, categories, products, redirects, filterPages),
+      allCategoryUrls(origin, categories, products, redirects, filterPages, locales),
       origin,
       "en",
     );
   }
   if (name === "brands") {
-    return sitemapUrlsForLocale(await allBrandUrls(origin, products), origin, "en");
+    return sitemapUrlsForLocale(await allBrandUrls(origin, products, locales), origin, "en");
   }
   return sitemapUrlsForLocale(
-    productUrls(products, origin, routing.locales, new Set(categories.map((c) => c.handle))),
+    productUrls(products, origin, locales, new Set(categories.map((c) => c.handle))),
     origin,
     "en",
   );

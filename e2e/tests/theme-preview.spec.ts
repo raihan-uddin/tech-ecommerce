@@ -133,3 +133,36 @@ test("a draft that switches the Package Builder on: the builder for the previewi
   expect((await page.request.get("/package-builder")).status()).toBe(404);
   await request.post(`${MOCK}/__mock/theme-draft`);
 });
+
+test("a draft that switches the Bangla site off: no switch or hreflang for the previewing browser only (issue 1435)", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const switches = 'nav[aria-label="Language"]';
+  await request.post(`${MOCK}/__mock/theme-draft`, {
+    data: {
+      palette: palettes()[0],
+      hero: "a",
+      flags: { installation: true, shopper_dark_mode: false, bangla_site: false },
+    },
+  });
+  await page.goto(`/api/theme-preview?token=${LINK}`);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator(switches)).toHaveCount(0);
+  await expect(page.locator('link[rel="alternate"][hreflang="bn"]')).toHaveCount(0);
+  // The proxy follows the published switch only, so the admin can still open /bn while previewing.
+  expect((await page.request.get("/bn", { maxRedirects: 0 })).status()).toBe(200);
+
+  // A customer at the same moment: the live shop, with its language switch.
+  const customer = await browser.newContext();
+  const shopper = await customer.newPage();
+  await shopper.goto("/");
+  await expect(shopper.locator(switches).first()).toBeAttached();
+  await customer.close();
+
+  await page.goto("/api/theme-preview/exit");
+  await page.goto("/");
+  await expect(page.locator(switches).first()).toBeAttached();
+  await request.post(`${MOCK}/__mock/theme-draft`);
+});
