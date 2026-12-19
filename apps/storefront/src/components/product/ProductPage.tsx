@@ -287,7 +287,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   // A discontinued model is not restocked, so there is nothing to notify about (issue 314).
   const demand = { ...flags, notify: flags.notify && !p.discontinued };
   // Store pickup switched off in Theme & layout (issue 1434): no pickup line.
-  const pickupOn = (await currentTheme(storefront?.theme)).flags.store_pickup;
+  const pickupOn = (await currentTheme()).flags.store_pickup;
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   // Delivery Options (T-03 198:3769; issue 906): fees only from the storefront settings.

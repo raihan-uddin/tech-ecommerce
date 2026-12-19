@@ -115,7 +115,7 @@ export default async function CheckoutPage({ params }: Props) {
   ]);
   // Store pickup switched off in Theme & layout (issue 1434): home delivery only. The backend
   // already leaves the published switch's pickup options out; this also follows a preview.
-  const pickupOn = (await currentTheme(storefront?.theme)).flags.store_pickup;
+  const pickupOn = (await currentTheme()).flags.store_pickup;
   const inside = choices.find((c) => c.code === DELIVERY_DHAKA);
   const outside = choices.find((c) => c.code === DELIVERY_OUTSIDE);
   const vat = vatNote(storefront?.tax);
