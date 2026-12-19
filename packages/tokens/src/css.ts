@@ -173,3 +173,36 @@ export function tailwindCss(): string {
     "    inset: min(0rem, calc((100% - var(--spacing) * 11) / 2));\n  }\n}\n"
   );
 }
+
+/** Colour tokens the Payload admin theme uses (`payloadAdminCss`). */
+export const PAYLOAD_ADMIN_TOKENS = ["brand-primary", "brand-on-primary", "focus-ring"] as const;
+
+/**
+ * Payload CMS admin theme (issue 589): the theme's brand colours for light and dark, the token
+ * font stack (Inter + Hind Siliguri for Bangla and ৳) and the 2 px focus outline, mapped onto
+ * Payload's own variables. Payload sets data-theme="light" | "dark" on <html> and keeps its CSS
+ * in `@layer payload-default`, so these unlayered rules win without !important. Neutrals stay
+ * Payload's. Load fonts.css next to it for the faces.
+ */
+export function payloadAdminCss(theme: ResolvedTheme): string {
+  const pick = (app: "light" | "dark") =>
+    PAYLOAD_ADMIN_TOKENS.map((name): [string, string] => [cssVar(name), theme.colors[app][name]!]);
+  const primary = ".btn--style-primary:not(.btn--disabled)";
+  return (
+    HEADER(`Payload admin theme "${theme.id}" (${theme.label})`) +
+    `:root {\n${decls([
+      ...pick("light"),
+      ["--font-body", FONT.sans],
+      ["--accessibility-outline", `2px solid var(${cssVar("focus-ring")})`],
+    ])}\n}\n\n` +
+    `html[data-theme="dark"] {\n${decls(pick("dark"))}\n}\n\n` +
+    "/* Primary buttons as in packages/ui Button: brand fill, 95% brightness on hover. */\n" +
+    `${primary} {\n${decls([
+      ["--bg-color", `var(${cssVar("brand-primary")})`],
+      ["--color", `var(${cssVar("brand-on-primary")})`],
+      ["--hover-bg", "var(--bg-color)"],
+      ["--hover-color", "var(--color)"],
+    ])}\n}\n\n` +
+    `${primary}:hover {\n  filter: brightness(0.95);\n}\n`
+  );
+}

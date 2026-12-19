@@ -4,11 +4,14 @@
 // before Payload loads. Its server function checks the same, and refuses forwarded actions.
 import config from "@payload-config";
 import "@payloadcms/next/css";
+// Self-hosted Inter + Hind Siliguri (Bangla and ৳) for the token font stack (issue 589).
+import "@technova/tokens/fonts.css";
 import { handleServerFunctions, RootLayout } from "@payloadcms/next/layouts";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ServerFunctionClient } from "payload";
 import type { ReactNode } from "react";
+import { cmsAdminTheme } from "../../payload/admin-theme.ts";
 import { cmsAdminRequest } from "../../payload/enabled.ts";
 import { importMap } from "./cms/importMap.ts";
 
@@ -22,8 +25,15 @@ const serverFunction: ServerFunctionClient = async function (args) {
 
 export default async function Layout({ children }: { children: ReactNode }) {
   if (!cmsAdminRequest(await headers())) notFound();
+  const theme = cmsAdminTheme();
   return (
     <RootLayout config={config} importMap={importMap} serverFunction={serverFunction}>
+      {/* The client's palette for Payload (issue 589), hoisted into <head> by React. */}
+      {theme ? (
+        <style href="tn-cms-admin" precedence="high">
+          {theme.css}
+        </style>
+      ) : null}
       {children}
     </RootLayout>
   );

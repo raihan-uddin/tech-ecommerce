@@ -1,0 +1,17 @@
+/* The client's logo and icon in the CMS admin (issue 589, graphics.tsx): the version for
+   Payload's theme (data-theme="light" | "dark" on <html>), sized by Payload's own boxes. */
+.tn-cms-logo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.tn-cms-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+html[data-theme="dark"] .tn-cms-light,
+html:not([data-theme="dark"]) .tn-cms-dark {
+  display: none;
+}

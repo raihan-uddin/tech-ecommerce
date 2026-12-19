@@ -1,4 +1,5 @@
-// Generates dist/base.css, dist/themes/<id>.css, dist/tokens.css (the shipped
+// Generates dist/base.css, dist/themes/<id>.css, dist/payload-admin/<id>.css (the CMS admin
+// theme, issue 589), dist/tokens.css (the shipped
 // themes in one file, for Storybook and tests), dist/tailwind.css and dist/tokens.json.
 //
 // One client per installation: with CLIENT=<id> only clients/<id>/theme.json is
@@ -14,12 +15,13 @@ import {
   selectThemeDefs,
   unmappedModes,
 } from "../src/model.ts";
-import { baseCss, themeCss, tailwindCss } from "../src/css.ts";
+import { baseCss, payloadAdminCss, themeCss, tailwindCss } from "../src/css.ts";
 import { checkContrast } from "../src/contrast.ts";
 import { COLOR_TOKENS } from "../src/semantic.ts";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 mkdirSync(`${dist}themes`, { recursive: true });
+mkdirSync(`${dist}payload-admin`, { recursive: true });
 
 const figma = loadFigma();
 const allDefs = loadThemeDefs();
@@ -60,6 +62,7 @@ writeFileSync(`${dist}base.css`, base);
 const themeFiles = themes.map((th) => {
   const css = themeCss(th);
   writeFileSync(`${dist}themes/${th.id}.css`, css);
+  writeFileSync(`${dist}payload-admin/${th.id}.css`, payloadAdminCss(th));
   return css;
 });
 writeFileSync(`${dist}tokens.css`, [base, ...themeFiles].join("\n"));
