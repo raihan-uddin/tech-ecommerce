@@ -85,8 +85,16 @@ export type ClientFilterPage = {
 };
 
 const handle = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/, "must be a handle");
+// The content schema leaves the intro optional so an admin patch can omit it. The starting
+// file always has one, in both languages.
 const filterPagesFileSchema = z
-  .array(z.strictObject({ category: handle, brand: handle, intro: filterPageSchema.shape.intro }))
+  .array(
+    z.strictObject({
+      category: handle,
+      brand: handle,
+      intro: filterPageSchema.shape.intro.unwrap(),
+    }),
+  )
   .refine((list) => new Set(list.map((p) => `${p.category}/${p.brand}`)).size === list.length, {
     message: "a category and brand pair is listed twice",
   });
@@ -94,7 +102,7 @@ const filterPagesFileSchema = z
 /**
  * The client's starting filter landing pages, or [] when the client has no `filter-pages.json`.
  * The catalogue import creates each pair once (issue 859); after that the list is kept in admin
- * (Categories, "Brand landing pages"), so the file is not read by the shop.
+ * (Categories, "Filter pages for Google"), so the file is not read by the shop.
  */
 export function loadFilterPages(
   id = process.env.CLIENT,

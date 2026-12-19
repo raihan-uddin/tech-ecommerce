@@ -5,10 +5,13 @@ import {
   deleteFilterPageWorkflow,
   updateFilterPageWorkflow,
 } from "../../../../workflows/filter-page/filter-page-admin";
-import { checkedIntro } from "../route";
+import { updatePatch } from "../route";
 import type { UpdateFilterPageBody } from "../validators";
 
-/** POST /admin/filter-pages/:id {intro: {en, bn}}: the page's text. Audited as `filter_page.update`. */
+/**
+ * POST /admin/filter-pages/:id: the page's text, SEO overrides, published switch and
+ * search-demand notes. Only the fields sent change. Audited as `filter_page.update`.
+ */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateFilterPageBody>>,
   res: MedusaResponse,
@@ -16,7 +19,7 @@ export async function POST(
   const { result } = await updateFilterPageWorkflow(req.scope).run({
     input: {
       id: req.params.id!,
-      intro: checkedIntro(req.validatedBody.intro),
+      patch: updatePatch(req.validatedBody),
       actor: auditActor(req),
     },
   });
@@ -24,9 +27,8 @@ export async function POST(
 }
 
 /**
- * DELETE /admin/filter-pages/:id: the page is gone from the shop and the sitemap; its URL shows
- * "not found" and the brand filter on the category is noindex again. Audited as
- * `filter_page.delete`.
+ * DELETE /admin/filter-pages/:id: the page is gone from the shop and the sitemap; its URL
+ * redirects to the category. Audited as `filter_page.delete`.
  */
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
   await deleteFilterPageWorkflow(req.scope).run({

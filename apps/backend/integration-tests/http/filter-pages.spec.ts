@@ -1,11 +1,15 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ProductStatus } from "@medusajs/framework/utils";
 import {
   createProductCategoriesWorkflow,
+  createProductsWorkflow,
   updateProductCategoriesWorkflow,
 } from "@medusajs/medusa/core-flows";
 import { importCatalogue } from "../../src/lib/import-catalogue";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BRAND_MODULE } from "../../src/modules/brand";
@@ -32,6 +36,12 @@ const ROLES = [
 ] as const;
 
 const intro = { en: "Dahua cameras we stock, with prices.", bn: "আমাদের স্টকে থাকা Dahua ক্যামেরা।" };
+// The generated create type stores `options` as a record, not the array the column holds.
+const options = (values: string[]) =>
+  values.map((value) => ({ value, label: { en: value, bn: value } })) as unknown as Record<
+    string,
+    unknown
+  >;
 
 medusaIntegrationTestRunner({
   env: {},
@@ -157,8 +167,14 @@ medusaIntegrationTestRunner({
           category_id: ip,
           category: "ip-camera",
           brand: "dahua",
+          attribute: null,
           path: "/cctv-camera/ip-camera/dahua",
+          slug: "dahua",
+          published: true,
           intro,
+          seo_title: null,
+          h1: null,
+          seo_description: null,
         };
         expect(await storePages()).toEqual([listed]);
         expect((await store("/store/filter-pages?category=ip-camera")).data.filter_pages).toEqual([
@@ -193,6 +209,7 @@ medusaIntegrationTestRunner({
             category: "network-camera",
             brand: "dahua-technology",
             path: "/cctv-camera/network-camera/dahua-technology",
+            slug: "dahua-technology",
             intro: text,
           },
         ]);
@@ -273,8 +290,14 @@ medusaIntegrationTestRunner({
             category_id: cctv,
             category: "cctv-camera",
             brand: "dahua",
+            attribute: null,
             path: "/cctv-camera/dahua",
+            slug: "dahua",
+            published: true,
             intro,
+            seo_title: null,
+            h1: null,
+            seo_description: null,
           },
         });
         const noindex = { noindex: true, filter_page: null };
@@ -345,6 +368,7 @@ medusaIntegrationTestRunner({
           ["intro", { en: "x".repeat(1001), bn: "ডাহুয়া" }],
           ["intro", "Dahua cameras"],
           ["de", { en: "Dahua", bn: "ডাহুয়া", de: "Dahua" }],
+          ["Latin digits", { en: "৪টি ক্যামেরা", bn: "ডাহুয়া" }],
         ];
         for (const [word, text] of cases) {
           const res = await admin.post("/admin/filter-pages", {
@@ -614,6 +638,246 @@ medusaIntegrationTestRunner({
         await admin.delete(`/admin/filter-pages/${second.id}`);
         expect(await run()).toBe(0);
         expect(await storePages()).toMatchObject([{ path: "/cctv-camera/dahua", intro: text }]);
+      });
+
+      it("an attribute value is its own page: one per value, with overrides and demand notes (issue 859)", async () => {
+        const container = getContainer();
+        const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const created = await attributes.createAttributes([
+          {
+            key: "resolution_mp",
+            label: { en: "Resolution", bn: "রেজোলিউশন" },
+            type: "number",
+            unit: "MP",
+          },
+          {
+            key: "power",
+            label: { en: "Power", bn: "পাওয়ার" },
+            type: "enum",
+            options: [{ value: "poe", label: { en: "PoE", bn: "PoE" } }] as unknown as Record<
+              string,
+              unknown
+            >,
+          },
+          {
+            key: "ip",
+            label: { en: "IP", bn: "IP" },
+            type: "enum",
+            options: options(["camera"]),
+          },
+          {
+            key: "dahua",
+            label: { en: "Dahua", bn: "Dahua" },
+            type: "enum",
+            options: options(["."]),
+          },
+          { key: "audio", label: { en: "Audio", bn: "অডিও" }, type: "boolean" },
+        ]);
+        const id = Object.fromEntries(created.map((a) => [a.key, a.id]));
+        await attributes.createCategoryAttributes([
+          { category_id: cctv, attribute_id: id.resolution_mp!, rank: 1 },
+          { category_id: cctv, attribute_id: id.power!, rank: 2 },
+          { category_id: cctv, attribute_id: id.ip!, rank: 3 },
+          { category_id: cctv, attribute_id: id.dahua!, rank: 4 },
+          { category_id: cctv, attribute_id: id.audio!, rank: 5, is_facet: false },
+        ]);
+        const { result: products } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Bullet 4MP",
+                handle: "bullet-4mp",
+                status: ProductStatus.PUBLISHED,
+                category_ids: [ip],
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 4000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        await attributes.createProductAttributeValues([
+          { product_id: products[0]!.id, attribute_id: id.resolution_mp!, value_number: 4 },
+          { product_id: products[0]!.id, attribute_id: id.power!, value_text: "poe" },
+        ]);
+
+        const facets = (await admin.get(`/admin/filter-pages?category_id=${cctv}`)).data.facets;
+        expect(facets.map((f: { key: string }) => f.key)).toEqual([
+          "resolution_mp",
+          "power",
+          "ip",
+          "dahua",
+        ]);
+        expect(facets.find((f: { key: string }) => f.key === "resolution_mp").values).toEqual([
+          { value: "4", label: { en: "4MP", bn: "4MP" } },
+        ]);
+
+        const blocked = await admin.post("/admin/filter-pages", {
+          category_id: cctv,
+          attribute_id: id.ip,
+          value: "camera",
+          intro,
+        });
+        expect([blocked.status, blocked.data.message]).toEqual([
+          400,
+          "That address is already a category.",
+        ]);
+        const brandClash = await admin.post("/admin/filter-pages", {
+          category_id: cctv,
+          attribute_id: id.dahua,
+          value: ".",
+          intro,
+        });
+        expect([brandClash.status, brandClash.data.message]).toEqual([
+          400,
+          "That address is already a brand.",
+        ]);
+        expect(
+          (
+            await admin.post("/admin/filter-pages", {
+              category_id: cctv,
+              brand_id: brand.dahua,
+              attribute_id: id.power,
+              value: "poe",
+              intro,
+            })
+          ).status,
+        ).toBe(400);
+        expect(
+          (
+            await admin.post("/admin/filter-pages", {
+              category_id: cctv,
+              attribute_id: id.audio,
+              value: "true",
+              intro,
+            })
+          ).data.message,
+        ).toBe("This attribute is not a filter on that category.");
+        expect(
+          (
+            await admin.post("/admin/filter-pages", {
+              category_id: cctv,
+              attribute_id: id.resolution_mp,
+              value: "8",
+              intro,
+            })
+          ).data.message,
+        ).toBe("That value is not on this category.");
+
+        const seo = { en: "4MP CCTV", bn: "" };
+        const createdPage = await admin.post("/admin/filter-pages", {
+          category_id: cctv,
+          attribute_id: id.resolution_mp,
+          value: "4.0",
+          intro,
+          seo_title: seo,
+          h1: { en: "", bn: "4MP ক্যামেরা" },
+          published: true,
+          target_query: " 4mp cctv ",
+          search_volume: 900,
+          demand_notes: "Keep while it ranks.",
+        });
+        expect(createdPage.status).toBe(201);
+        const page = createdPage.data.filter_page;
+        expect(page).toMatchObject({
+          category_id: cctv,
+          brand_id: null,
+          attribute_id: id.resolution_mp,
+          attribute_value: "4",
+          path: "/cctv-camera/4mp",
+          slug: "4mp",
+          published: true,
+          seo_title: seo,
+          h1: { en: "", bn: "4MP ক্যামেরা" },
+          target_query: "4mp cctv",
+          search_volume: 900,
+          demand_notes: "Keep while it ranks.",
+          attribute: { key: "resolution_mp", value: "4", value_label: { en: "4MP", bn: "4MP" } },
+        });
+        const storePage = (await storePages()).find((p: { slug: string }) => p.slug === "4mp");
+        expect(storePage).toEqual({
+          category_id: cctv,
+          category: "cctv-camera",
+          brand: null,
+          attribute: {
+            key: "resolution_mp",
+            value: "4",
+            unit: "MP",
+            name: { en: "Resolution", bn: "রেজোলিউশন" },
+            value_label: { en: "4MP", bn: "4MP" },
+          },
+          path: "/cctv-camera/4mp",
+          slug: "4mp",
+          published: true,
+          intro,
+          seo_title: seo,
+          h1: { en: "", bn: "4MP ক্যামেরা" },
+          seo_description: null,
+        });
+        expect(storePage).not.toHaveProperty("target_query");
+        expect(storePage).not.toHaveProperty("search_volume");
+        expect(
+          (await store("/store/filter-pages/resolve?category=cctv-camera&attr_resolution_mp=4"))
+            .data,
+        ).toEqual({ noindex: false, filter_page: storePage });
+        // A second filter, or the page switched off, is not an indexable combination.
+        expect(
+          (
+            await store(
+              "/store/filter-pages/resolve?category=cctv-camera&attr_resolution_mp=4&brand=dahua",
+            )
+          ).data,
+        ).toEqual({ noindex: true, filter_page: null });
+        const hiddenPage = await admin.post(`/admin/filter-pages/${page.id}`, {
+          published: false,
+        });
+        expect(hiddenPage.status).toBe(200);
+        expect(hiddenPage.data.filter_page.published).toBe(false);
+        expect((await storePages()).find((p: { slug: string }) => p.slug === "4mp").published).toBe(
+          false,
+        );
+        expect(
+          (await store("/store/filter-pages/resolve?category=cctv-camera&attr_resolution_mp=4"))
+            .data,
+        ).toEqual({ noindex: true, filter_page: null });
+        expect(
+          (
+            await admin.post("/admin/filter-pages", {
+              category_id: cctv,
+              attribute_id: id.resolution_mp,
+              value: "4",
+              intro,
+            })
+          ).data.message,
+        ).toBe("This category already has a page for that value.");
+        const power = await admin.post("/admin/filter-pages", {
+          category_id: cctv,
+          attribute_id: id.power,
+          value: "poe",
+          intro,
+          seo_title: { en: "", bn: "" },
+        });
+        expect(power.status).toBe(201);
+        expect(power.data.filter_page).toMatchObject({
+          path: "/cctv-camera/power-poe",
+          slug: "power-poe",
+          seo_title: null,
+          attribute: { value_label: { en: "PoE", bn: "PoE" } },
+        });
+        expect(
+          (
+            await admin.post(`/admin/filter-pages/${power.data.filter_page.id}`, {
+              seo_title: { en: "ক্যামেরা ৪", bn: "" },
+            })
+          ).data.message,
+        ).toContain("Latin digits");
+        expect(await entries("filter_page.create")).toHaveLength(2);
       });
     });
   },

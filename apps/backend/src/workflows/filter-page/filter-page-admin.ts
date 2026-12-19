@@ -9,12 +9,19 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import {
+  attributePageSlug,
+  canonicalNumber,
+  listFacetChoices,
   listFilterPageViews,
   MAX_FILTER_PAGES,
   type FilterPageIntro,
   type FilterPageView,
+  type TextPair,
 } from "../../lib/filter-pages";
+import { categoryPublicPaths, type CategoryHandleRow } from "../../lib/redirects";
 import { revalidateStorefront } from "../../lib/settings/revalidate";
+import { ATTRIBUTE_MODULE } from "../../modules/attribute";
+import type AttributeModuleService from "../../modules/attribute/service";
 import { BRAND_MODULE } from "../../modules/brand";
 import type BrandModuleService from "../../modules/brand/service";
 import { FILTER_PAGE_MODULE } from "../../modules/filter-page";
@@ -28,19 +35,54 @@ import { syncSlugRedirectsStep } from "../redirect/redirect-admin";
 
 const pages = (c: MedusaContainer) => c.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE);
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
+const missing = (message: string) => new MedusaError(MedusaError.Types.NOT_FOUND, message);
 
 /** What an audit entry shows: the handles as they were at the time, and the text. */
 const snapshot = (p: FilterPageView) => ({
   category_id: p.category_id,
   brand_id: p.brand_id,
+  attribute_id: p.attribute_id,
+  attribute_value: p.attribute_value,
   category: p.category?.handle ?? null,
   brand: p.brand?.handle ?? null,
+  attribute: p.attribute?.key ?? null,
+  value: p.attribute?.value ?? null,
+  published: p.published,
   intro: p.intro,
+  seo_title: p.seo_title,
+  h1: p.h1,
+  seo_description: p.seo_description,
+  target_query: p.target_query,
+  search_volume: p.search_volume,
+  demand_notes: p.demand_notes,
+});
+
+/** The columns a write replaces as a whole. Null clears an override or a demand field. */
+type Columns = {
+  intro: FilterPageIntro;
+  seo_title: TextPair | null;
+  h1: TextPair | null;
+  seo_description: TextPair | null;
+  published: boolean;
+  target_query: string | null;
+  search_volume: number | null;
+  demand_notes: string | null;
+};
+
+const columnsOf = (p: FilterPageView): Columns => ({
+  intro: p.intro,
+  seo_title: p.seo_title,
+  h1: p.h1,
+  seo_description: p.seo_description,
+  published: p.published,
+  target_query: p.target_query,
+  search_volume: p.search_volume,
+  demand_notes: p.demand_notes,
 });
 
 async function viewOf(container: MedusaContainer, id: string): Promise<FilterPageView> {
   const [view] = await listFilterPageViews(container, { id });
-  if (!view) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Filter page not found");
+  if (!view) throw missing("Filter page not found");
   return view;
 }
 
@@ -56,10 +98,77 @@ const revalidateStep = createStep(
   },
 );
 
-type CreateInput = {
-  data: { category_id: string; brand_id: string; intro: FilterPageIntro };
-  actor: AuditActor;
-};
+export type CreateData = {
+  category_id: string;
+  brand_id?: string;
+  attribute_id?: string;
+  value?: string;
+} & Columns;
+
+type CreateInput = { data: CreateData; actor: AuditActor };
+
+/** The attribute value as this category already knows it, or a refusal. */
+async function attributeValue(
+  container: MedusaContainer,
+  categoryId: string,
+  attributeId: string,
+  raw: string,
+): Promise<{ value: string; slug: string }> {
+  const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+  const [attribute] = await attributes.listAttributes(
+    { id: attributeId },
+    { select: ["id", "key", "type", "unit"], take: 1 },
+  );
+  if (!attribute) throw missing("Attribute not found");
+  const [link] = await attributes.listCategoryAttributes(
+    { category_id: categoryId, attribute_id: attributeId },
+    { select: ["is_facet"], take: 1 },
+  );
+  if (!link || link.is_facet === false) {
+    throw invalid("This attribute is not a filter on that category.");
+  }
+  let value = raw.trim();
+  if (attribute.type === "number") {
+    const n = canonicalNumber(value);
+    if (n === null) throw invalid("Use a number, such as 4 or 16.");
+    value = n;
+  }
+  if (attribute.type === "boolean" && value !== "true" && value !== "false") {
+    throw invalid("Use true or false.");
+  }
+  const choices = await listFacetChoices(container, categoryId);
+  const known = choices.find((c) => c.id === attributeId)?.values.some((v) => v.value === value);
+  if (!known) throw invalid("That value is not on this category.");
+  const slug = attributePageSlug(attribute.key, value, attribute.unit);
+  if (!slug) throw invalid("That value cannot be a page address.");
+  return { value, slug };
+}
+
+async function assertAddressFree(container: MedusaContainer, categoryId: string, slug: string) {
+  const categories = (await container
+    .resolve(Modules.PRODUCT)
+    .listProductCategories(
+      {},
+      { select: ["id", "handle", "parent_category_id", "is_active", "is_internal"], take: null },
+    )) as CategoryHandleRow[];
+  const paths = categoryPublicPaths(categories);
+  const categoryPath = paths.get(categoryId);
+  if (!categoryPath) throw missing("Category not found");
+  const wanted = `${categoryPath}/${slug}`;
+  if ([...paths.values()].includes(wanted)) {
+    throw invalid("That address is already a category.");
+  }
+  const brands = await container
+    .resolve<BrandModuleService>(BRAND_MODULE)
+    .listBrands({}, { select: ["handle"], take: null });
+  if (brands.some((b) => b.handle === slug)) {
+    throw invalid("That address is already a brand.");
+  }
+  const existing = await listFilterPageViews(container, { category_id: categoryId });
+  if (existing.some((p) => p.slug === slug)) {
+    throw invalid("This category already has a page at that address.");
+  }
+}
 
 const createFilterPageStep = createStep(
   "create-filter-page",
@@ -67,24 +176,63 @@ const createFilterPageStep = createStep(
     const [category] = await container
       .resolve(Modules.PRODUCT)
       .listProductCategories({ id: data.category_id }, { select: ["id"], take: 1 });
-    if (!category) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Category not found");
-    const [brand] = await container
-      .resolve<BrandModuleService>(BRAND_MODULE)
-      .listBrands({ id: data.brand_id }, { select: ["id"], take: 1 });
-    if (!brand) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Brand not found");
+    if (!category) throw missing("Category not found");
 
-    const [taken, count] = await Promise.all([
-      pages(container).listFilterPages(
+    const row: {
+      category_id: string;
+      brand_id: string | null;
+      attribute_id: string | null;
+      attribute_value: string | null;
+    } & Columns = {
+      category_id: data.category_id,
+      brand_id: null,
+      attribute_id: null,
+      attribute_value: null,
+      intro: data.intro,
+      seo_title: data.seo_title,
+      h1: data.h1,
+      seo_description: data.seo_description,
+      published: data.published,
+      target_query: data.target_query,
+      search_volume: data.search_volume,
+      demand_notes: data.demand_notes,
+    };
+
+    if (data.brand_id) {
+      const [brand] = await container
+        .resolve<BrandModuleService>(BRAND_MODULE)
+        .listBrands({ id: data.brand_id }, { select: ["id"], take: 1 });
+      if (!brand) throw missing("Brand not found");
+      const taken = await pages(container).listFilterPages(
         { category_id: data.category_id, brand_id: data.brand_id },
         { select: ["id"], take: 1 },
-      ),
-      pages(container).listAndCountFilterPages({}, { select: ["id"], take: 1 }),
-    ]);
-    if (taken.length) throw invalid("This category already has a page for that brand.");
+      );
+      if (taken.length) throw invalid("This category already has a page for that brand.");
+      row.brand_id = data.brand_id;
+    } else {
+      const { value, slug } = await attributeValue(
+        container,
+        data.category_id,
+        data.attribute_id!,
+        data.value!,
+      );
+      // The same value is a clearer refusal than "that address", which is for a different filter
+      // whose slug happens to match.
+      const taken = await pages(container).listFilterPages(
+        { category_id: data.category_id, attribute_id: data.attribute_id, attribute_value: value },
+        { select: ["id"], take: 1 },
+      );
+      if (taken.length) throw invalid("This category already has a page for that value.");
+      await assertAddressFree(container, data.category_id, slug);
+      row.attribute_id = data.attribute_id!;
+      row.attribute_value = value;
+    }
+
+    const count = await pages(container).listAndCountFilterPages({}, { select: ["id"], take: 1 });
     if (count[1] >= MAX_FILTER_PAGES) throw invalid("The filter page list is full.");
 
-    const row = await pages(container).createFilterPages(data);
-    return new StepResponse(await viewOf(container, row.id), row.id);
+    const created = await pages(container).createFilterPages(row);
+    return new StepResponse(await viewOf(container, created.id), created.id);
   },
   async (id, { container }) => {
     if (id) await pages(container).deleteFilterPages(id);
@@ -106,6 +254,7 @@ export const createFilterPageWorkflow = createWorkflow(
     );
     // The storefront redirects before it looks for a page, so a page the shop shows wins its
     // address back. A page that is not shown yet keeps the redirect (as a draft category does).
+    // Unpublished still has the address: the shop shows it as noindex.
     syncSlugRedirectsStep(
       transform({ input, created }, ({ input, created }) => ({
         moves: [],
@@ -119,14 +268,16 @@ export const createFilterPageWorkflow = createWorkflow(
   },
 );
 
-type UpdateInput = { id: string; intro: FilterPageIntro; actor: AuditActor };
+export type UpdatePatch = Partial<Columns>;
+type UpdateInput = { id: string; patch: UpdatePatch; actor: AuditActor };
 
 const updateFilterPageStep = createStep(
   "update-filter-page",
-  async ({ id, intro }: UpdateInput, { container }) => {
+  async ({ id, patch }: UpdateInput, { container }) => {
     const before = await viewOf(container, id);
-    await pages(container).updateFilterPages({ id, intro });
-    return new StepResponse({ before, after: { ...before, intro } }, { id, intro: before.intro });
+    const previous = { id, ...columnsOf(before) };
+    await pages(container).updateFilterPages({ id, ...patch });
+    return new StepResponse({ before, after: await viewOf(container, id) }, previous);
   },
   async (previous, { container }) => {
     if (previous) await pages(container).updateFilterPages(previous);

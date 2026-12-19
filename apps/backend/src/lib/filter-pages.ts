@@ -1,5 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ATTRIBUTE_MODULE } from "../modules/attribute";
+import type AttributeModuleService from "../modules/attribute/service";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { FILTER_PAGE_MODULE } from "../modules/filter-page";
@@ -7,40 +9,216 @@ import type FilterPageModuleService from "../modules/filter-page/service";
 import { categoryIsPublic, categoryPublicPaths, type CategoryHandleRow } from "./redirects";
 
 // Indexable filter landing pages (technical-seo-spec §5; issues 311, 859): the list staff keep in
-// admin. A page is one category filtered by one brand at `/{category path}/{brand handle}`. Every
-// filter combination that is not on the list is noindex (`filterIndexing`).
+// admin. A page is one category filtered by one brand (`/{category path}/{brand handle}`) or by
+// one attribute value (`/{category path}/{slug}`, such as /cctv-camera/4mp). Every other filter
+// combination is noindex (`filterIndexing`).
 
 /** Most pages one installation keeps (the storefront loads them all). */
 export const MAX_FILTER_PAGES = 500;
 
 export type FilterPageIntro = { en: string; bn: string };
 
+/** A language pair staff typed. An empty string in one language means "use the template there". */
+export type TextPair = { en: string; bn: string };
+
+export type FilterAttribute = {
+  id: string;
+  key: string;
+  value: string;
+  unit: string | null;
+  /** The attribute's name ("Resolution"). */
+  name: TextPair;
+  /** What the heading shows ("4MP", "PoE"). */
+  value_label: TextPair;
+};
+
 export type FilterPageView = {
   id: string;
   category_id: string;
-  brand_id: string;
+  brand_id: string | null;
+  attribute_id: string | null;
+  attribute_value: string | null;
   /** As they are now; null when the category or the brand was deleted. */
   category: { handle: string; name: string } | null;
   brand: { handle: string; name: string } | null;
-  /** Locale-free site path, or null when the category or the brand is gone. */
+  attribute: FilterAttribute | null;
+  /** Locale-free site path, or null when the category or the filter is gone. */
   path: string | null;
-  /** The shop shows it: the category and its parents are public and the brand is active. */
+  /** The last segment of `path` (`dahua`, `4mp`). */
+  slug: string | null;
+  /** The shop shows it: the category and its parents are public, and a brand page's brand is on. */
   live: boolean;
+  /** Staff marked it indexable. A thin listing is still noindex (the storefront's own rule). */
+  published: boolean;
   intro: FilterPageIntro;
+  seo_title: TextPair | null;
+  h1: TextPair | null;
+  seo_description: TextPair | null;
+  /** Staff only: not on the Store API. */
+  target_query: string | null;
+  search_volume: number | null;
+  demand_notes: string | null;
 };
 
-/** A live page as the Store API returns it. */
+/** A live page as the Store API returns it. Demand fields stay in admin. */
 export type StoreFilterPage = {
   category_id: string;
   category: string;
-  brand: string;
+  brand: string | null;
+  attribute: {
+    key: string;
+    value: string;
+    unit: string | null;
+    name: TextPair;
+    value_label: TextPair;
+  } | null;
   path: string;
+  slug: string;
+  published: boolean;
   intro: FilterPageIntro;
+  seo_title: TextPair | null;
+  h1: TextPair | null;
+  seo_description: TextPair | null;
 };
 
-type Row = { id: string; category_id: string; brand_id: string; intro: unknown };
+/** One value staff can pick for an attribute page. */
+export type FacetChoice = {
+  id: string;
+  key: string;
+  label: TextPair;
+  unit: string | null;
+  type: string;
+  values: { value: string; label: TextPair }[];
+};
 
-/** The saved pages, oldest first, with the category's and brand's current handle and name. */
+type Row = {
+  id: string;
+  category_id: string;
+  brand_id: string | null;
+  attribute_id: string | null;
+  attribute_value: string | null;
+  intro: unknown;
+  seo_title: unknown;
+  h1: unknown;
+  seo_description: unknown;
+  published: boolean;
+  target_query: string | null;
+  search_volume: number | null;
+  demand_notes: string | null;
+};
+
+type AttrRow = {
+  id: string;
+  key: string;
+  label: unknown;
+  type: string;
+  unit: string | null;
+  options: { value: string; label?: { en?: string; bn?: string } }[] | null;
+};
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const pair = (value: unknown): TextPair | null => {
+  if (!value || typeof value !== "object") return null;
+  const v = value as { en?: unknown; bn?: unknown };
+  return typeof v.en === "string" && typeof v.bn === "string" ? { en: v.en, bn: v.bn } : null;
+};
+
+const labelPair = (value: unknown, fallback: string): TextPair => {
+  const p = pair(value);
+  return { en: p?.en?.trim() || fallback, bn: p?.bn?.trim() || p?.en?.trim() || fallback };
+};
+
+/** The number as the shop stores it: `4`, `2.8`. Not a number → null. */
+export function canonicalNumber(raw: string): string | null {
+  const v = raw.trim();
+  if (!/^-?\d+(\.\d+)?$/.test(v)) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n) : null;
+}
+
+/**
+ * The clean last segment of an attribute page (technical-seo-spec §2, §5). A number with a
+ * letter unit is the value plus the unit (`4` + `MP` → `4mp`, `16` + `GB` → `16gb`). Anything
+ * else is the attribute key and the value (`power` + `poe` → `power-poe`), so two attributes
+ * cannot share an address.
+ */
+export function attributePageSlug(key: string, value: string, unit: string | null): string | null {
+  const unitToken = unit && /^[A-Za-z]{1,8}$/.test(unit) ? unit.toLowerCase() : "";
+  const numeric = canonicalNumber(value);
+  const raw = numeric !== null && unitToken ? `${numeric}${unitToken}` : `${key}-${value}`;
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-");
+  return SLUG.test(slug) ? slug : null;
+}
+
+/** What a heading shows for a value: the option's label, or `4MP` for a number with a unit. */
+export function valueLabel(
+  attribute: Pick<AttrRow, "type" | "unit" | "options">,
+  value: string,
+): TextPair {
+  const option = attribute.options?.find((o) => o.value === value);
+  if (option?.label) return labelPair(option.label, value);
+  if (attribute.type === "number" && attribute.unit && /^[A-Za-z]{1,8}$/.test(attribute.unit)) {
+    const shown = `${value}${attribute.unit}`;
+    return { en: shown, bn: shown };
+  }
+  if (attribute.type === "boolean") {
+    const on = value === "true";
+    return on ? { en: "Yes", bn: "Yes" } : { en: "No", bn: "No" };
+  }
+  return { en: value, bn: value };
+}
+
+const numberText = (raw: unknown): string | null => {
+  if (raw === null || raw === undefined) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? String(n) : null;
+};
+
+/** The stored product value as the string a filter page keeps. */
+function storedValues(row: {
+  value_text?: string | null;
+  value_list?: string[] | null;
+  value_number?: unknown;
+  value_bool?: boolean | null;
+}): string[] {
+  if (row.value_list?.length) return row.value_list.map(String);
+  if (row.value_text) return [row.value_text];
+  if (row.value_bool !== null && row.value_bool !== undefined)
+    return [row.value_bool ? "true" : "false"];
+  const n = numberText(row.value_number);
+  return n === null ? [] : [n];
+}
+
+/** This category and every category under it. */
+function descendantIds(
+  categories: readonly { id: string; parent_category_id?: string | null }[],
+  root: string,
+): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const c of categories) {
+    if (!c.parent_category_id) continue;
+    const list = children.get(c.parent_category_id) ?? [];
+    list.push(c.id);
+    children.set(c.parent_category_id, list);
+  }
+  const out = new Set<string>([root]);
+  const queue = [root];
+  for (let i = 0; i < queue.length; i++) {
+    for (const child of children.get(queue[i]!) ?? []) {
+      if (out.has(child)) continue;
+      out.add(child);
+      queue.push(child);
+    }
+  }
+  return out;
+}
+
+/** The saved pages, oldest first, with the category's and filter's current names. */
 export async function listFilterPageViews(
   container: MedusaContainer,
   filter: { id?: string; category_id?: string; brand_id?: string } = {},
@@ -59,48 +237,117 @@ export async function listFilterPageViews(
   )) as (CategoryHandleRow & { name: string })[];
   const categoryById = new Map(categories.map((c) => [c.id, c]));
   const paths = categoryPublicPaths(categories);
-  const brands = await container
-    .resolve<BrandModuleService>(BRAND_MODULE)
-    .listBrands(
-      { id: [...new Set(rows.map((r) => r.brand_id))] },
-      { select: ["id", "handle", "name", "is_active"], take: null },
-    );
+
+  const brandIds = [...new Set(rows.flatMap((r) => (r.brand_id ? [r.brand_id] : [])))];
+  const brands = brandIds.length
+    ? await container
+        .resolve<BrandModuleService>(BRAND_MODULE)
+        .listBrands({ id: brandIds }, { select: ["id", "handle", "name", "is_active"], take: null })
+    : [];
   const brandById = new Map(brands.map((b) => [b.id, b]));
 
+  const attributeIds = [...new Set(rows.flatMap((r) => (r.attribute_id ? [r.attribute_id] : [])))];
+  const attributes = attributeIds.length
+    ? ((await container
+        .resolve<AttributeModuleService>(ATTRIBUTE_MODULE)
+        .listAttributes(
+          { id: attributeIds },
+          { select: ["id", "key", "label", "type", "unit", "options"], take: null },
+        )) as AttrRow[])
+    : [];
+  const attributeById = new Map(attributes.map((a) => [a.id, a]));
+
+  const taken = new Set<string>();
   return rows.map((row) => {
     const category = categoryById.get(row.category_id);
-    const brand = brandById.get(row.brand_id);
+    const brand = row.brand_id ? brandById.get(row.brand_id) : undefined;
+    const attribute = row.attribute_id ? attributeById.get(row.attribute_id) : undefined;
     const categoryPath = paths.get(row.category_id);
+    const slug = brand
+      ? brand.handle
+      : attribute && row.attribute_value
+        ? attributePageSlug(attribute.key, row.attribute_value, attribute.unit)
+        : null;
+    // Two pages must not share an address. The first (oldest) keeps it.
+    const pathKey = categoryPath && slug ? `${categoryPath}/${slug}` : null;
+    const clash = pathKey ? taken.has(pathKey) : false;
+    if (pathKey && !clash) taken.add(pathKey);
+    const attributeView: FilterAttribute | null =
+      attribute && row.attribute_value
+        ? {
+            id: attribute.id,
+            key: attribute.key,
+            value: row.attribute_value,
+            unit: attribute.unit,
+            name: labelPair(attribute.label, attribute.key),
+            value_label: valueLabel(attribute, row.attribute_value),
+          }
+        : null;
+    const brandOk = !!brand?.is_active;
+    const attributeOk = !!attributeView && !!slug;
     return {
       id: row.id,
       category_id: row.category_id,
       brand_id: row.brand_id,
+      attribute_id: row.attribute_id,
+      attribute_value: row.attribute_value,
       category: category ? { handle: category.handle, name: category.name } : null,
       brand: brand ? { handle: brand.handle, name: brand.name } : null,
-      path: categoryPath && brand ? `${categoryPath}/${brand.handle}` : null,
-      live: !!categoryPath && !!brand?.is_active && categoryIsPublic(row.category_id, categoryById),
-      intro: row.intro as FilterPageIntro,
+      attribute: attributeView,
+      path: categoryPath && slug && !clash ? `${categoryPath}/${slug}` : null,
+      slug: slug && !clash ? slug : null,
+      live:
+        !!categoryPath &&
+        !clash &&
+        categoryIsPublic(row.category_id, categoryById) &&
+        (row.brand_id ? brandOk : attributeOk),
+      published: row.published !== false,
+      intro: pair(row.intro) ?? { en: "", bn: "" },
+      seo_title: pair(row.seo_title),
+      h1: pair(row.h1),
+      seo_description: pair(row.seo_description),
+      target_query: row.target_query,
+      search_volume:
+        row.search_volume === null || row.search_volume === undefined
+          ? null
+          : Number(row.search_volume),
+      demand_notes: row.demand_notes,
     };
   });
 }
 
-/** The pages the shop shows: what `GET /store/filter-pages` returns and the sitemap lists. */
+/** The pages the shop can open, published or not. Demand fields are left out. */
 export async function listStoreFilterPages(container: MedusaContainer): Promise<StoreFilterPage[]> {
   return (await listFilterPageViews(container))
-    .filter((p) => p.live)
+    .filter((p) => p.live && p.path && p.slug)
     .map((p) => ({
       category_id: p.category_id,
       category: p.category!.handle,
-      brand: p.brand!.handle,
+      brand: p.brand?.handle ?? null,
+      attribute: p.attribute
+        ? {
+            key: p.attribute.key,
+            value: p.attribute.value,
+            unit: p.attribute.unit,
+            name: p.attribute.name,
+            value_label: p.attribute.value_label,
+          }
+        : null,
       path: p.path!,
+      slug: p.slug!,
+      published: p.published,
       intro: p.intro,
+      seo_title: p.seo_title,
+      h1: p.h1,
+      seo_description: p.seo_description,
     }));
 }
 
 /**
- * The indexing contract for a category's filter URL (issue 311). `filters` are the filters applied
- * on the category, by name. Only one brand and nothing else, with a page on the list, is
- * indexable; every other combination is `noindex`.
+ * The indexing contract for a category's filter URL (issues 311, 859). `filters` are the filters
+ * applied on the category, by name (`brand`, or `attr_<key>` for a spec). Only one brand, or one
+ * attribute value, and nothing else, when that page is on the list and published, is indexable.
+ * Every other combination is `noindex`. The thin-page rule (no products) is the storefront's.
  */
 export function filterIndexing(
   pages: readonly StoreFilterPage[],
@@ -108,10 +355,114 @@ export function filterIndexing(
   filters: Readonly<Record<string, readonly string[]>>,
 ): { noindex: boolean; filter_page: StoreFilterPage | null } {
   const names = Object.keys(filters);
-  const brands = filters.brand ?? [];
-  const page =
-    names.length === 1 && brands.length === 1
-      ? pages.find((p) => p.category_id === categoryId && p.brand === brands[0])
-      : undefined;
+  if (names.length !== 1) return { noindex: true, filter_page: null };
+  const name = names[0]!;
+  const values = filters[name] ?? [];
+  if (values.length !== 1) return { noindex: true, filter_page: null };
+  const value = values[0]!;
+  const page = pages.find((p) => {
+    if (p.category_id !== categoryId || !p.published) return false;
+    if (name === "brand") return p.brand === value;
+    if (name.startsWith("attr_")) {
+      return p.attribute?.key === name.slice("attr_".length) && p.attribute.value === value;
+    }
+    return false;
+  });
   return { noindex: !page, filter_page: page ?? null };
+}
+
+/**
+ * The attribute values staff can turn into a page on this category: the category's filters
+ * (issue 310), each with its defined options or the values products in the category already have.
+ */
+export async function listFacetChoices(
+  container: MedusaContainer,
+  categoryId: string,
+): Promise<FacetChoice[]> {
+  const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+  const links = await attributes.listCategoryAttributes(
+    { category_id: categoryId, is_facet: true },
+    { select: ["attribute_id", "rank"], order: { rank: "ASC" }, take: null },
+  );
+  if (!links.length) return [];
+  const defs = (await attributes.listAttributes(
+    { id: links.map((l) => l.attribute_id) },
+    { select: ["id", "key", "label", "type", "unit", "options"], take: null },
+  )) as AttrRow[];
+  const byId = new Map(defs.map((d) => [d.id, d]));
+
+  const categories = (await container
+    .resolve(Modules.PRODUCT)
+    .listProductCategories({}, { select: ["id", "parent_category_id"], take: null })) as {
+    id: string;
+    parent_category_id?: string | null;
+  }[];
+  const inCategory = descendantIds(categories, categoryId);
+
+  const rows = (await attributes.listProductAttributeValues(
+    { attribute_id: links.map((l) => l.attribute_id) },
+    {
+      select: [
+        "product_id",
+        "attribute_id",
+        "value_text",
+        "value_list",
+        "value_number",
+        "value_bool",
+      ],
+      take: null,
+    },
+  )) as {
+    product_id: string;
+    attribute_id: string;
+    value_text: string | null;
+    value_list: string[] | null;
+    value_number: unknown;
+    value_bool: boolean | null;
+  }[];
+  const productIds = [...new Set(rows.map((r) => r.product_id))];
+  const inSet = new Set<string>();
+  const query = container.resolve(ContainerRegistrationKeys.QUERY);
+  for (let i = 0; i < productIds.length; i += 200) {
+    const { data } = await query.graph({
+      entity: "product",
+      fields: ["id", "categories.id"],
+      filters: { id: productIds.slice(i, i + 200) },
+    });
+    for (const product of data as { id: string; categories?: { id: string }[] | null }[]) {
+      if ((product.categories ?? []).some((c) => inCategory.has(c.id))) inSet.add(product.id);
+    }
+  }
+
+  const fromProducts = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (!inSet.has(row.product_id)) continue;
+    const set = fromProducts.get(row.attribute_id) ?? new Set<string>();
+    for (const v of storedValues(row)) set.add(v);
+    fromProducts.set(row.attribute_id, set);
+  }
+
+  return links.flatMap((link) => {
+    const def = byId.get(link.attribute_id);
+    if (!def) return [];
+    const values = new Map<string, TextPair>();
+    for (const option of def.options ?? []) {
+      if (option.value) values.set(option.value, labelPair(option.label, option.value));
+    }
+    for (const value of fromProducts.get(def.id) ?? []) {
+      if (!values.has(value)) values.set(value, valueLabel(def, value));
+    }
+    return [
+      {
+        id: def.id,
+        key: def.key,
+        label: labelPair(def.label, def.key),
+        unit: def.unit,
+        type: def.type,
+        values: [...values.entries()]
+          .map(([value, label]) => ({ value, label }))
+          .sort((a, b) => a.value.localeCompare(b.value, "en")),
+      },
+    ];
+  });
 }

@@ -3,11 +3,12 @@ import { MedusaError } from "@medusajs/framework/utils";
 import { listStoreFilterPages } from "../../../lib/filter-pages";
 
 /**
- * GET /store/filter-pages?category=<handle> (issues 311, 859): the indexable filter landing
- * pages the shop shows, as `{category_id, category, brand, path, intro: {en, bn}}` (handles;
- * `path` is locale-free). Only these filter URLs are indexable and in the sitemap; every other
- * filter combination is noindex (`GET /store/filter-pages/resolve`). With `category`, that
- * category's pages only.
+ * GET /store/filter-pages?category=<handle> (issues 311, 859): the filter landing pages the shop
+ * shows, published or not, as `{category_id, category, brand, attribute, path, slug, published,
+ * intro, seo_title, h1, seo_description}` (handles; `path` is locale-free). Demand fields stay in
+ * admin. A published page with products is indexable and in the sitemap; an unpublished one is
+ * shown noindex. Every other filter combination is noindex (`GET /store/filter-pages/resolve`).
+ * With `category`, that category's pages only.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const category = req.query.category;

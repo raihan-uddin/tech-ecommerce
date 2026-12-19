@@ -7,8 +7,9 @@ import { filterIndexing, listStoreFilterPages } from "../../../../lib/filter-pag
  * filter combination on a category be indexed? Every query key besides `category` is a filter
  * applied on the category page (`brand=dahua`, `in_stock=1`, a spec filter …; a repeated key is
  * several values). Answers `{noindex, filter_page}`: `noindex: false` with the landing page only
- * for one brand and nothing else, when that page is on the list; `noindex: true` and
- * `filter_page: null` for every other combination. 404 for a category the shop does not show.
+ * for one published brand (`brand`) or one published attribute value (`attr_<key>`), and nothing
+ * else. `noindex: true` and `filter_page: null` for every other combination, including an
+ * unpublished page. 404 for a category the shop does not show.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { category: handle, ...rest } = req.query;

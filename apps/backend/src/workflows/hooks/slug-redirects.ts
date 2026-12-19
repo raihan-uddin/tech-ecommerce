@@ -294,8 +294,9 @@ updateProductCategoriesWorkflow.hooks.categoriesUpdated(
     )) as CategoryHandleRow[];
     // The landing pages follow their category (they are saved by id): `category` is its
     // handle after the change.
+    // `brand` here is the page's last segment: a brand handle, or an attribute slug such as 4mp.
     const filterPages = (await listFilterPageViews(ctx.container)).flatMap((p) =>
-      p.category && p.brand ? [{ category: p.category.handle, brand: p.brand.handle }] : [],
+      p.category && p.slug ? [{ category: p.category.handle, brand: p.slug }] : [],
     );
     const existingRedirects = (await ctx.container
       .resolve<RedirectModuleService>(REDIRECT_MODULE)
