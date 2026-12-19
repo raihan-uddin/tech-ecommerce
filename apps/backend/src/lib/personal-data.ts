@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
 // request ("delete my data"), security review M2. Staff side, Owner only, every run audited
@@ -24,6 +24,9 @@ type Pg = {
 const pgOf = (container: MedusaContainer) =>
   container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
 
+const qOf = async (pg: Pg, sql: string, bindings: Record<string, unknown>) =>
+  (await pg.raw(sql, bindings)).rows;
+
 type Who = { id: string; email: string | null; phone: string | null };
 
 async function customerOf(pg: Pg, id: string): Promise<Who & Record<string, unknown>> {
@@ -45,6 +48,11 @@ const DEMAND_MATCH = (alias = "") =>
   `(${alias}customer_id = :id or lower(${alias}email) = lower(:email)` +
   ` or (cast(:phone as text) is not null and ${alias}phone = :phone))`;
 const PRICE_MATCH = `(customer_id = :id or lower(email) = lower(:email))`;
+/**
+ * Contact tickets have no customer id (the form is a guest). Match the email or the phone
+ * only, never `customer_id`, so another person's ticket is not included.
+ */
+const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is not null and phone = :phone))`;
 
 const named = (who: Who) => ({ id: who.id, email: who.email ?? "", phone: who.phone });
 
@@ -116,6 +124,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from product_request where ${DEMAND_MATCH()} and deleted_at is null order by created_at`,
     who,
   );
+  const contactTickets = await q(
+    `select ticket_number, topic, message, attachment_name, locale, status, created_at
+       from contact_ticket where ${CONTACT_MATCH} and deleted_at is null order by created_at`,
+    who,
+  );
   const wishlist = await q(
     `select variant_id, product_id, added_amount, created_at
        from wishlist_item where customer_id = ? and deleted_at is null order by created_at`,
@@ -135,6 +148,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     stock_alerts: stockAlerts,
     price_alerts: priceAlerts,
     product_requests: requests,
+    contact_tickets: contactTickets,
     wishlist,
   };
 }
@@ -181,8 +195,14 @@ export async function erasePersonalData(
   await beforeErase();
   const who = named(customer);
   const at = new Date().toISOString();
+  const ticketFiles = await qOf(
+    pg,
+    `select attachment_key from contact_ticket
+      where ${CONTACT_MATCH} and deleted_at is null and attachment_key is not null`,
+    who,
+  );
 
-  return pg.transaction(async (trx) => {
+  const out = await pg.transaction(async (trx) => {
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
     const blankAddress = `first_name = null, last_name = null, company = null, phone = null,
@@ -250,6 +270,13 @@ export async function erasePersonalData(
         where ${DEMAND_MATCH()}`,
       who,
     );
+    out.contact_tickets = await run(
+      `update contact_ticket set name = 'Erased', phone = null, email = null, order_number = null,
+              message = '', staff_note = null, attachment_key = null, attachment_name = null,
+              attachment_mime = null, updated_at = now()
+        where ${CONTACT_MATCH}`,
+      who,
+    );
     out.wishlist = await run(`delete from wishlist_item where customer_id = :id`, {
       id: customerId,
     });
@@ -275,4 +302,16 @@ export async function erasePersonalData(
     );
     return out;
   });
+
+  const files = container.resolve(Modules.FILE);
+  for (const row of ticketFiles) {
+    const key = row.attachment_key;
+    if (typeof key !== "string" || !key) continue;
+    try {
+      await files.deleteFiles(key);
+    } catch {
+      // The ticket no longer points at the file. A leftover private object is not public.
+    }
+  }
+  return out;
 }

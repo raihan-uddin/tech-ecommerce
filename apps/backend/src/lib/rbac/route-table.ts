@@ -174,6 +174,9 @@ export function fileNeed(idOrName: string): { all: string[] } {
     // keep the raw value
   }
   n = n.toLowerCase();
+  // Contact-form files hold the visitor's attachment (#851). Before the private/ catch-all,
+  // which would otherwise allow anyone with customers.export (Accounts) to download them.
+  if (n.includes("contact-ticket-")) return { all: ["demand.view", "customers.view"] };
   if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
   if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
   if (n.includes("product-exports")) return { all: ["prices.view"] }; // they contain prices
@@ -526,6 +529,15 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/demand/requests", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/alerts/:id", need: key("demand.edit") },
   { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
+  // Contact tickets (#851). The file needs customer details as well as the demand board:
+  // the list itself hides name, phone, email and the message without customers.view.
+  { methods: ["GET"], path: "/admin/demand/tickets", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/tickets/:id", need: key("demand.edit") },
+  {
+    methods: ["GET"],
+    path: "/admin/demand/tickets/:id/file",
+    need: all("demand.view", "customers.view"),
+  },
   // Reviews and questions (issue 903): one key reads the lists and moderates.
   { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },

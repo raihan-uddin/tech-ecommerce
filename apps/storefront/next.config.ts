@@ -86,7 +86,9 @@ const nextConfig: NextConfig = {
   // (e.g. /cctv-camera/ip-camera) as /[locale]/[...rest] after visiting any /bn catch-all page,
   // and head-only prefetches clear predictedFrom so the cache miss loops indefinitely (issue 968).
   // Disabling optimisticRouting restores server /_tree resolution while keeping prefetch intact.
-  experimental: { optimisticRouting: false },
+  // A contact attachment is up to 5 MB. The server action receives the file, then posts base64
+  // to the backend, which has its own 8 MB body cap and a 5 MB decoded check (#851).
+  experimental: { optimisticRouting: false, serverActions: { bodySizeLimit: "6mb" } },
 };
 
 const withIntl = createNextIntlPlugin("./src/i18n/request.ts")(nextConfig);

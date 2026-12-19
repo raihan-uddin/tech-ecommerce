@@ -44,6 +44,7 @@ Do these at least two days before the go-live day. Tick them in the issue.
 - [ ] **Email:** Brevo key and sender saved under Integrations → Transactional email, mode **live**; the domain is authenticated (SPF, DKIM, DMARC pass on a test mail: [order-emails.md](order-emails.md), `infra/email-dns.md`). A placed test order sends its email.
 - [ ] **Payments:** at launch Arvex probably has **cash on delivery and showroom pickup only** (no trade licence yet). Check Settings → Integrations: online gateways are **off** unless the owner has live keys. If one is on, do step 7's real-money orders.
 - [ ] **Couriers** booked by hand (API keys off).
+- [ ] **Turnstile on (#1179):** `TURNSTILE_SITE_KEY` (storefront) and `TURNSTILE_SECRET_KEY` (medusa-server) are set. The public forms take files (the contact form accepts one 5 MB file, #851) and are only rate-limited per IP without it (contact: 40 posts and 5 with a file per hour). Check: the contact page shows the Cloudflare check.
 - [ ] **Catalogue and copy:** all products have Arvex's own approved descriptions (owner's rule, HANDOFF 12 Dec); bulk prices and flash deals the owner wants are entered; Featured products switched on.
 - [ ] **Stock** counted by Arvex staff and uploaded (Inventory → Stock count). Arvex gets no TMEBD stock ([../uat/02-admin.md](../uat/02-admin.md) A2).
 - [ ] **Search** reindexed ([search-reindex.md](search-reindex.md)) and the category filters (for example Resolution) show.
