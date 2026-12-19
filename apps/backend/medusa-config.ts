@@ -162,7 +162,13 @@ export default defineConfig({
       key: Modules.AUTH,
       resolve: "@medusajs/medusa/auth",
       options: {
-        mfa: { encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY },
+        // A sign-in's two-factor challenge lives 5 minutes and is void after 5 wrong codes (core's
+        // defaults, pinned: the admin may run without Cloudflare Access, review of #1474 M1).
+        mfa: {
+          encryption_key: process.env.AUTH_MFA_ENCRYPTION_KEY,
+          challenge_ttl_seconds: 300,
+          challenge_max_attempts: 5,
+        },
         providers: [
           { resolve: "@medusajs/medusa/auth-emailpass", id: "emailpass" },
           { resolve: "./src/modules/auth-phonepass", id: "phonepass" },

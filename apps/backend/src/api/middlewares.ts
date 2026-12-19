@@ -88,7 +88,7 @@ import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
-import { rateLimit } from "../lib/rate-limit";
+import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -271,6 +271,60 @@ const staffSignInLimits = (route: string) => [
 ];
 export const staffEmailpassLimits = staffSignInLimits("emailpass");
 export const staffSessionLimits = staffSignInLimits("session");
+
+/** The email in the body together with the client's network (IPv4 /24, IPv6 /64). */
+const emailFromNetwork = (req: MedusaRequest) => {
+  const email = identifierKey((req.body as Record<string, unknown> | undefined)?.email);
+  return [email ? `${email}|${networkKey(req.ip)}` : null];
+};
+
+/**
+ * Failed staff logins (security review L2; review of #1474, M2): 10 per IP and 5 per email from
+ * one network in 15 minutes, so someone guessing from elsewhere cannot lock the owner out by
+ * failing on purpose. Across all networks one account takes at most 50 failures in 15 minutes.
+ */
+export const staffFailedLoginLimits = [
+  rateLimit({
+    name: "staff-login",
+    windowSec: 900,
+    perIp: 10,
+    perIdentifier: 5,
+    countStatuses: [401],
+    identifiers: emailFromNetwork,
+  }),
+  rateLimit({
+    name: "staff-login-account",
+    windowSec: 900,
+    perIp: Infinity,
+    perIdentifier: 50,
+    countStatuses: [401],
+    identifiers: bodyKey("email"),
+  }),
+];
+
+/**
+ * The rest of the staff sign-in surface (review of #1474, M1 and M3), per IP. Medusa itself voids
+ * an MFA challenge after 5 wrong codes (auth module `challenge_max_attempts`, pinned in
+ * medusa-config.ts); this stops one address from opening challenge after challenge.
+ */
+export const staffMfaLimits = [
+  rateLimit({ name: "staff-mfa-minute", windowSec: 60, perIp: 5 }),
+  rateLimit({ name: "staff-mfa-hour", windowSec: 3600, perIp: 20 }),
+];
+/** Creating a staff sign-in only follows an invite, which an owner sends: a few an hour. */
+export const staffRegisterLimit = rateLimit({ name: "staff-register", windowSec: 3600, perIp: 5 });
+export const staffVerificationLimit = rateLimit({
+  name: "staff-verification",
+  windowSec: 900,
+  perIp: 10,
+});
+export const staffResetLimit = rateLimit({
+  name: "staff-reset",
+  windowSec: 900,
+  perIp: 10,
+  perIdentifier: 3,
+  identifiers: bodyKey("identifier"),
+});
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -1170,17 +1224,7 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass",
       methods: ["POST"],
-      middlewares: [
-        ...staffEmailpassLimits,
-        rateLimit({
-          name: "staff-login",
-          windowSec: 900,
-          perIp: 10,
-          perIdentifier: 5,
-          countStatuses: [401],
-          identifiers: bodyKey("email"),
-        }),
-      ],
+      middlewares: [...staffEmailpassLimits, ...staffFailedLoginLimits],
     },
     {
       // As for customers: core would also log in on GET with a JSON body, past the limit.
@@ -1195,16 +1239,16 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass/reset-password",
       methods: ["POST"],
-      middlewares: [
-        rateLimit({
-          name: "staff-reset",
-          windowSec: 900,
-          perIp: 10,
-          perIdentifier: 3,
-          identifiers: bodyKey("identifier"),
-        }),
-      ],
+      middlewares: [staffResetLimit],
     },
+    {
+      matcher: "/auth/user/emailpass/register",
+      methods: ["POST"],
+      middlewares: [staffRegisterLimit],
+    },
+    // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
+    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    { matcher: "/auth/verification/*", methods: ["POST"], middlewares: [staffVerificationLimit] },
     {
       matcher: "/auth/customer/phonepass/reset-password",
       methods: ["POST"],

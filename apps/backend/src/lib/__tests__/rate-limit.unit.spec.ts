@@ -1,6 +1,8 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import {
+  ipKey,
   isPrivateIp,
+  networkKey,
   MEMORY_MAX_KEYS,
   memoryCounterCount,
   rateLimit,
@@ -46,6 +48,38 @@ describe("rateLimit (in-memory fallback)", () => {
       await limit({ ip: `10.0.${i >> 8}.${i & 255}` } as MedusaRequest, res(), () => {});
     }
     expect(memoryCounterCount()).toBeLessThanOrEqual(MEMORY_MAX_KEYS);
+  });
+});
+
+describe("ipKey and networkKey (security review of #1474, L1 and M2)", () => {
+  it("keeps IPv4 as is and counts IPv6 by its /64, however it is written", () => {
+    expect(ipKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(ipKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(ipKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(ipKey("2001:0DB8:0001:0002:ffff:1:2:3")).toBe("2001:db8:1:2::/64");
+    expect(ipKey("2001:db8::9")).toBe("2001:db8:0:0::/64");
+    expect(ipKey("::1")).toBe("0:0:0:0::/64");
+    expect(ipKey(undefined)).toBe("-");
+  });
+
+  it("gives IPv4 networks as /24 and IPv6 as /64", () => {
+    expect(networkKey("198.51.100.77")).toBe("198.51.100.0/24");
+    expect(networkKey("::ffff:198.51.100.77")).toBe("198.51.100.0/24");
+    expect(networkKey("2001:db8:1:2::77")).toBe("2001:db8:1:2::/64");
+  });
+
+  it("an IPv6 client rotating inside its /64 shares one per-IP counter", async () => {
+    delete process.env.REDIS_URL;
+    resetRateLimits();
+    const limit = rateLimit({ name: "t6", windowSec: 60, perIp: 2 });
+    const codes: number[] = [];
+    for (let i = 1; i <= 3; i++) {
+      const r = res();
+      const next = jest.fn();
+      await limit({ ip: `2001:db8:1:2::${i}` } as MedusaRequest, r, next);
+      codes.push(next.mock.calls.length ? 200 : r.statusCode);
+    }
+    expect(codes).toEqual([200, 200, 429]);
   });
 });
 
