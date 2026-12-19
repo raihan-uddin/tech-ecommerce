@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies, draftMode } from "next/headers";
 import { cache } from "react";
+import { getPublishedTheme } from "./data/settings.ts";
 import { medusa } from "./medusa.ts";
 import { isPreviewTokenShape, PREVIEW_COOKIE, PREVIEW_TOKEN_HEADER } from "./theme-preview-core.ts";
 import { siteTheme, type SiteTheme } from "./theme.ts";
@@ -69,11 +70,12 @@ export const themePreview = cache(async (): Promise<PreviewState> => {
 
 /**
  * The theme this request shows: the admin's draft while previewing, else the published one
- * (`storefront.theme` from the Store API). Use instead of `siteTheme(storefront?.theme)`.
+ * (`getPublishedTheme`, its own `theme` cache tag, issue 1454).
  */
-export async function currentTheme(published: unknown): Promise<SiteTheme> {
+export async function currentTheme(): Promise<SiteTheme> {
   const preview = await themePreview();
-  return siteTheme(preview.active && preview.theme ? preview.theme : published);
+  if (preview.active && preview.theme) return siteTheme(preview.theme);
+  return siteTheme(await getPublishedTheme());
 }
 
 /**

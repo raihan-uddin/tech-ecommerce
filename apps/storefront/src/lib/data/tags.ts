@@ -10,6 +10,12 @@ export const tags = {
    */
   catalog: "catalog",
   settings: "settings",
+  /**
+   * The published Theme & Layout (issue 1454): palette, layout switches, logos, flags. Its own tag,
+   * served stale while it refreshes, so the first visitor after a publish never waits for a render;
+   * business details, delivery and payments stay on `settings`, which expires at once.
+   */
+  theme: "theme",
   /** The admin redirect list. Static routes (sitemap, mega menu) cache it under this tag. */
   redirects: "redirects",
   /** Ready-made package prices of the package builder hub (also dropped with `listing`). */

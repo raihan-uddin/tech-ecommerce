@@ -64,7 +64,8 @@ export async function POST(
     }),
   );
   if (!result) return;
-  void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+  // Its own tag, served stale while it refreshes (issue 1454); the whole host is purged.
+  void revalidateStorefront(["theme"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
   res.json({
     value: result.value,
     version: result.version,

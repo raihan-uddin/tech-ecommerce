@@ -146,7 +146,12 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
         });
   if (!result) return; // 409 sent: another theme publish held the lock (issue 1420).
   if (STOREFRONT_KEYS.has(key)) {
-    void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
+    // The theme has its own tag, served stale while it refreshes (issue 1454); everything else on
+    // `settings` (delivery, payments, business details) expires at once.
+    void revalidateStorefront(
+      [key === "theme" ? "theme" : "settings"],
+      req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+    );
   }
   // A new low-stock threshold changes product states: search index and product pages follow.
   if (key === "stock" && result.previous?.in_stock_min !== result.value.in_stock_min) {

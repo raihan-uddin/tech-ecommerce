@@ -62,11 +62,16 @@ export function purgeUrls(
 
 /**
  * How each tag of a signed request is dropped. Everything expires at once (ADR 0006: a price
- * change must show within 60 s), except the shared catalogue data (`catalog`: no prices), which
- * `listing` also drops but which is served stale while it refreshes in the background. A render
- * right after a product edit then fetches only its own data, not the whole catalogue (#1098).
+ * change must show within 60 s), except two price-free tags served stale while they refresh in
+ * the background: the shared catalogue data (`catalog`), which `listing` also drops, so a render
+ * right after a product edit fetches only its own data (#1098); and the published theme
+ * (`theme`), so the first visitor after a publish gets the page at once and the next one the new
+ * look (issue 1454).
  */
 export function tagRevalidations(tags: readonly string[]): { tag: string; stale: boolean }[] {
   const all = tags.includes(cacheTags.listing) ? [...tags, cacheTags.catalog] : tags;
-  return [...new Set(all)].map((tag) => ({ tag, stale: tag === cacheTags.catalog }));
+  return [...new Set(all)].map((tag) => ({
+    tag,
+    stale: tag === cacheTags.catalog || tag === cacheTags.theme,
+  }));
 }

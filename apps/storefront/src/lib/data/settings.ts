@@ -1,7 +1,8 @@
 import "server-only";
 import type { PaymentMark } from "@technova/clients/settings";
 import type { Locale } from "next-intl";
-import { MedusaUnavailableError, storeGet } from "./store.ts";
+import { unstable_cache } from "next/cache";
+import { MedusaUnavailableError, SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
 // Business details from admin settings (issue 367): GET /store/settings/business, shape =
@@ -140,7 +141,10 @@ export interface StorefrontSettings {
   demand?: { notify_me?: boolean; product_requests?: boolean };
   /** VAT from admin Settings → Tax (issue 627); read with `vatNote`. */
   tax?: { vat_rate_pct?: number; prices_include_tax?: boolean };
-  /** Theme & Layout as published in admin (issue 353), or null; read with `siteTheme`. */
+  /**
+   * Theme & Layout as published in admin (issue 353), or null. Do not read it from here: use
+   * `getPublishedTheme` (its own `theme` cache tag, issue 1454) or `currentTheme`.
+   */
   theme?: unknown;
   /**
    * The footer's "We accept" marks (issue 945): the online methods the checkout offers now, worked
@@ -173,6 +177,33 @@ export async function getStorefrontSettings(): Promise<StorefrontSettings | null
       tags: [tags.settings],
     });
     return res?.storefront ?? null;
+  } catch (err) {
+    if (err instanceof MedusaUnavailableError) return null;
+    throw err;
+  }
+}
+
+/**
+ * The published Theme & Layout value (`storefront.theme`, issue 353), or null for the look the
+ * shop was built with. Cached under its own `theme` tag (issue 1454): a publish drops it served
+ * stale while it refreshes, so pages are never re-rendered on the shopper's request, while
+ * `settings` (delivery, payments, business details) still expires at once. A failed read is not
+ * cached and gives null.
+ */
+const cachedPublishedTheme = unstable_cache(
+  async (): Promise<unknown> => {
+    const res = await storeGet<{ storefront: StorefrontSettings }>("/store/settings/storefront", {
+      noStore: true,
+    });
+    return res?.storefront?.theme ?? null;
+  },
+  ["published-theme"],
+  { tags: [tags.theme], revalidate: SAFETY_REVALIDATE_SECONDS },
+);
+
+export async function getPublishedTheme(): Promise<unknown> {
+  try {
+    return await cachedPublishedTheme();
   } catch (err) {
     if (err instanceof MedusaUnavailableError) return null;
     throw err;

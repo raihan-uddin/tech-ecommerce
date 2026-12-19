@@ -37,8 +37,8 @@ import { MedusaUnavailableError } from "../../lib/data/store.ts";
 import { serverEnv } from "../../lib/env.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { prerenderLocales } from "../../lib/static-params.ts";
-import { siteTheme, themeLogoSets } from "../../lib/theme.ts";
-import { markVersion } from "../../lib/theme-icons.ts";
+import { themeLogoSets } from "../../lib/theme.ts";
+import { markVersion, publishedMark } from "../../lib/theme-icons.ts";
 import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
@@ -97,7 +97,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
     // icon.tsx (48 px PNG, also /favicon.ico) and apple-icon.tsx in this folder are generated from
     // the published square mark (issue 1423), else favicon.svg. Listed explicitly: a config
     // `icons` replaces the file-based links. Never the preview draft's mark.
-    icons: siteIcons(site, markVersion(siteTheme(storefront?.theme).logos.mark)),
+    icons: siteIcons(site, markVersion(await publishedMark())),
     // app/manifest.webmanifest/route.ts (a route handler, so it is not linked by itself).
     manifest: "/manifest.webmanifest",
   };
@@ -192,7 +192,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
   // The published theme, or an admin's draft while previewing it (issue 358).
-  const [theme, preview] = await Promise.all([currentTheme(storefront?.theme), themePreview()]);
+  const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
   const logos = themeLogoSets(theme, logo);
   const tree = buildCategoryTree(categories, locale);

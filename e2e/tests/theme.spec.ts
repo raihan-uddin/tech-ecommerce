@@ -160,6 +160,34 @@ test("another palette: there on first paint, and it is the only one the page dow
   await brandColours(palettes()[0]!);
 });
 
+// Issue 1454: a publish drops only the `theme` tag, served stale while it refreshes. The first
+// request after it is answered at once from the old page (no render on the shopper's time), the
+// next ones show the new look. Settings (delivery, payments) still expire at once:
+// free-delivery-off.spec.ts sees a delivery change on the very first request.
+test("a publish is served stale once, then the new look: no shopper waits for a render", async ({
+  request,
+}) => {
+  const [built, other] = palettes();
+  const paths = ["/", "/bn", "/hikvision-ipc2102-4mp"];
+  for (const [from, to, theme] of [
+    [built, other, preset({ palette: other })],
+    [other, built, null],
+  ] as const) {
+    for (const path of paths) await html(request, path);
+    await publish(request, theme, ["theme"]);
+    for (const path of paths) {
+      const first = await request.get(path);
+      expect([path, first.headers()["x-nextjs-cache"]]).toEqual([path, "STALE"]);
+      expect(await first.text()).toContain(`data-theme="${from}"`);
+      await expect
+        .poll(async () => (await html(request, path)).includes(`data-theme="${to}"`), {
+          message: path,
+        })
+        .toBe(true);
+    }
+  }
+});
+
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
   await publish(
     request,
@@ -519,7 +547,7 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
       `${MOCK}/__mock/flash-deal`,
       on ? { data: { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] } } : {},
     );
-    const body = JSON.stringify({ tags: ["listing", "settings"] });
+    const body = JSON.stringify({ tags: ["listing", "settings", "theme"] });
     const timestamp = String(Math.floor(Date.now() / 1000));
     await request.post("/api/revalidate", {
       headers: {
@@ -608,7 +636,7 @@ test("sale bar: a cached page drops the bar when its deal ends, with no new publ
   request,
 }) => {
   const revalidate = async () => {
-    const body = JSON.stringify({ tags: ["listing", "settings"] });
+    const body = JSON.stringify({ tags: ["listing", "settings", "theme"] });
     const timestamp = String(Math.floor(Date.now() / 1000));
     await request.post("/api/revalidate", {
       headers: {

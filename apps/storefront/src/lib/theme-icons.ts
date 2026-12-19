@@ -4,7 +4,7 @@ import type { LogoAsset } from "@technova/ui";
 import { unstable_cache } from "next/cache";
 import { tags } from "./data/tags.ts";
 import { brandDataUrl } from "./brand-image.ts";
-import { getStorefrontSettings } from "./data/settings.ts";
+import { getPublishedTheme } from "./data/settings.ts";
 import { logoDataUrl, toCheckedPng } from "./og-theme.ts";
 import { site } from "./site.ts";
 import { siteTheme } from "./theme.ts";
@@ -18,7 +18,7 @@ const MARK_SIDE = 512;
 
 /** The published theme's uploaded mark, or undefined (the built-in icons). */
 export async function publishedMark(): Promise<LogoAsset | undefined> {
-  return siteTheme((await getStorefrontSettings())?.theme).logos.mark;
+  return siteTheme(await getPublishedTheme()).logos.mark;
 }
 
 /**
@@ -26,7 +26,7 @@ export async function publishedMark(): Promise<LogoAsset | undefined> {
  * the preview draft, for the same reason as the mark.
  */
 export async function publishedPalette(): Promise<string> {
-  return siteTheme((await getStorefrontSettings())?.theme).palette;
+  return siteTheme(await getPublishedTheme()).palette;
 }
 
 /**
@@ -45,12 +45,12 @@ export async function markImageSrc(
 
 /**
  * `markImageSrc` for the icon routes: decoded and resized once per mark, then shared by every
- * icon request until admin settings change (`settings` tag) or 10 minutes pass.
+ * icon request until the theme is published again (`theme` tag, issue 1454) or 10 minutes pass.
  */
 export const cachedMarkImageSrc = unstable_cache(
   (mark: LogoAsset | undefined) => markImageSrc(mark),
   ["theme-mark-icon"],
-  { tags: [tags.settings], revalidate: 600 },
+  { tags: [tags.theme], revalidate: 600 },
 );
 
 /**

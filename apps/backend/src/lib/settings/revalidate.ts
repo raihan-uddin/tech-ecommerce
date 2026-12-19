@@ -2,6 +2,24 @@ import { createHmac } from "node:crypto";
 import type { Logger } from "@medusajs/framework/types";
 import { queuePurge } from "../cloudflare-purge";
 
+/** How long after a theme revalidation the shop host is purged a second time (issue 1454). */
+export const THEME_REPURGE_MS = 10_000;
+
+/**
+ * A theme publish is served stale while the storefront refreshes (issue 1454): the first request
+ * after it still gets the old page, and the edge could keep that copy for its TTL. A second
+ * purge of the host, once the storefront has rendered the new look, drops it. Fire and forget;
+ * nothing is scheduled when Cloudflare is not configured.
+ */
+function repurgeAfterTheme(logger: Logger, env: NodeJS.ProcessEnv) {
+  if (!env.CF_ZONE_ID || !env.CF_PURGE_TOKEN) return;
+  const t = setTimeout(() => {
+    logger.info?.("[purge] second shop purge after a theme publish");
+    queuePurge(logger, { everything: true }, env);
+  }, THEME_REPURGE_MS);
+  t.unref?.();
+}
+
 /**
  * Tells the storefront to drop cached data for `tags` (ADR 0006): `POST <storefront>/api/
  * revalidate` signed as apps/storefront/src/lib/revalidate.ts expects (HMAC-SHA256 of
@@ -14,7 +32,7 @@ import { queuePurge } from "../cloudflare-purge";
  *
  * `paths` are extra locale-free page paths to purge at the edge (a product's category pages).
  * The storefront answers with the full URLs to purge, in every locale, and they are queued for
- * the Cloudflare purge (#23); a `settings` change purges the whole storefront host.
+ * the Cloudflare purge (#23); a `settings` or `theme` change purges the whole storefront host.
  */
 export async function revalidateStorefront(
   target: string[] | { tags: string[]; paths?: string[] },
@@ -54,7 +72,12 @@ export async function revalidateStorefront(
     const urls = Array.isArray(json.purge)
       ? json.purge.filter((u): u is string => typeof u === "string")
       : [];
-    queuePurge(logger, { urls, everything: tags.includes("settings") }, env);
+    queuePurge(
+      logger,
+      { urls, everything: tags.includes("settings") || tags.includes("theme") },
+      env,
+    );
+    if (tags.includes("theme")) repurgeAfterTheme(logger, env);
     return true;
   } catch (err) {
     logger.warn(`[revalidate] failed: ${(err as Error).name}`);
