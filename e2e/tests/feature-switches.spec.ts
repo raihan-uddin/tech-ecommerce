@@ -19,7 +19,11 @@ const LISTING = "/cctv-camera/ip-camera?limit=60";
 const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 async function revalidateSettings(request: APIRequestContext) {
-  const body = JSON.stringify({ tags: ["settings"] });
+  await revalidateTags(request, ["settings"]);
+}
+
+async function revalidateTags(request: APIRequestContext, list: string[]) {
+  const body = JSON.stringify({ tags: list });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const res = await request.post("/api/revalidate", {
     headers: {
@@ -176,5 +180,89 @@ test.describe("Wishlist and compare switches (#1426, #1427)", () => {
     await publishTheme(request, null);
     await page.reload();
     await expect(menu.getByRole("link", { name: "Wishlist" })).toBeVisible();
+  });
+});
+
+// Reviews and questions (issues 1428, 1429). The mock product SEEDED gets one approved review and
+// one answered question, then each switch is published off and on again.
+test.describe("Reviews and Q&A switches (#1428, #1429)", () => {
+  const SEEDED = "prod_23";
+  let path = "";
+
+  test.beforeAll(async ({ request }) => {
+    const res = await request.get(`${MOCK}/store/products?id=${SEEDED}`);
+    const handle = ((await res.json()) as { products: { handle: string }[] }).products[0]!.handle;
+    path = `/${handle}`;
+    await request.post(`${MOCK}/__mock/reviews/seed`, {
+      data: {
+        product_id: SEEDED,
+        reviews: [
+          { rating: 5, author: "Tanvir A.", text: "Colour picture at night is excellent." },
+        ],
+        questions: [{ question: "Does it work with a Dahua NVR?", answer: "Yes, over ONVIF." }],
+      },
+    });
+    await revalidateTags(request, [`product:${handle}`]);
+  });
+
+  test.afterAll(async ({ request }) => {
+    await request.post(`${MOCK}/__mock/reviews/reset`, { data: { product_id: SEEDED } });
+    await publishTheme(request, null);
+  });
+
+  async function productLd(page: Page) {
+    const blocks = await page.locator('main script[type="application/ld+json"]').allTextContents();
+    return blocks
+      .map((b) => JSON.parse(b) as Record<string, unknown>)
+      .find((b) => b["@type"] === "Product");
+  }
+
+  for (const prefix of ["", "/bn"] as const) {
+    test(`${prefix || "/en"}: reviews off drops the rating, the tab and AggregateRating; Q&A stays`, async ({
+      page,
+      request,
+    }) => {
+      await publishTheme(request, { flags: { reviews: false } });
+      await page.goto(`${prefix}${path}`);
+      await expect(page.getByTestId("questions-panel")).toBeAttached();
+      await expect(page.getByTestId("reviews-panel")).toHaveCount(0);
+      await expect(page.getByTestId("rating-row").getByRole("img")).toHaveCount(0);
+      const ld = await productLd(page);
+      expect(ld).toBeTruthy();
+      expect(ld).not.toHaveProperty("aggregateRating");
+      expect(ld).not.toHaveProperty("review");
+
+      await publishTheme(request, null);
+      await page.goto(`${prefix}${path}`);
+      await expect(page.getByTestId("reviews-panel")).toBeAttached();
+      await expect(page.getByTestId("rating-row").getByRole("img")).toHaveCount(1);
+      expect(await productLd(page)).toHaveProperty("aggregateRating");
+    });
+
+    test(`${prefix || "/en"}: Q&A off drops the Questions tab and count; reviews stay`, async ({
+      page,
+      request,
+    }) => {
+      await publishTheme(request, { flags: { qna: false } });
+      await page.goto(`${prefix}${path}`);
+      await expect(page.getByTestId("reviews-panel")).toBeAttached();
+      await expect(page.getByTestId("questions-panel")).toHaveCount(0);
+      await expect(page.getByTestId("rating-row").getByRole("link")).toHaveCount(1); // reviews only
+      expect(await productLd(page)).toHaveProperty("aggregateRating");
+
+      await publishTheme(request, null);
+      await page.goto(`${prefix}${path}`);
+      await expect(page.getByTestId("questions-panel")).toBeAttached();
+      await expect(page.getByTestId("rating-row").getByRole("link")).toHaveCount(2);
+    });
+  }
+
+  test("compare page: reviews off drops the rating row", async ({ page, request }) => {
+    await publishTheme(request, { flags: { reviews: false } });
+    await page.goto(`/compare?ids=${SEEDED}`);
+    await expect(page.locator("main")).not.toContainText("Rating");
+    await publishTheme(request, null);
+    await page.goto(`/compare?ids=${SEEDED}`);
+    await expect(page.locator("main").getByText("Rating", { exact: true }).first()).toBeAttached();
   });
 });

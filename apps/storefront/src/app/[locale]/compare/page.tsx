@@ -107,6 +107,8 @@ export default async function ComparePage({ params, searchParams }: Props) {
     buildCategoryTree(categories, locale),
     products.map((p) => p.detail.categoryIds),
   );
+  // Product reviews off (Theme & layout, issue 1428): no rating row.
+  const showRatings = (await themeFlags()).reviews;
   const ratings = await Promise.all(
     products.map((p) =>
       getReviews(p.detail.id, p.detail.handle)
@@ -137,25 +139,29 @@ export default async function ComparePage({ params, searchParams }: Props) {
     value ?? (bool === undefined ? "" : bool ? tPdp("yes") : tPdp("no"));
 
   const rows: (CompareRow & { cell?: (i: number) => ReactNode })[] = [
-    {
-      ...compareRow(
-        t("rating"),
-        ratings.map((r) => (r?.average ? `${r.average} ${r.count}` : null)),
-      ),
-      cell: (i) => {
-        const r = ratings[i];
-        return r?.average ? (
-          <Rating
-            value={r.average}
-            count={r.count}
-            size="sm"
-            label={`${t("rating")} ${r.average}/5, ${r.count}`}
-          />
-        ) : (
-          <span className="text-fg-muted">{t("noRating")}</span>
-        );
-      },
-    },
+    ...(showRatings
+      ? [
+          {
+            ...compareRow(
+              t("rating"),
+              ratings.map((r) => (r?.average ? `${r.average} ${r.count}` : null)),
+            ),
+            cell: (i: number) => {
+              const r = ratings[i];
+              return r?.average ? (
+                <Rating
+                  value={r.average}
+                  count={r.count}
+                  size="sm"
+                  label={`${t("rating")} ${r.average}/5, ${r.count}`}
+                />
+              ) : (
+                <span className="text-fg-muted">{t("noRating")}</span>
+              );
+            },
+          },
+        ]
+      : []),
     {
       ...compareRow(
         t("availability"),

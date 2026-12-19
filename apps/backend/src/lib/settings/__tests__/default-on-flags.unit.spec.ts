@@ -2,7 +2,13 @@ import { DEFAULT_ON_FLAGS, themeFlagValue, type DefaultOnFlag } from "../schemas
 
 // The backend's `DefaultOnFlag` type mirrors `DEFAULT_ON_FLAGS` in @technova/clients (the package
 // is loaded at runtime, so tsc cannot read the list): keep them equal.
-const TYPED: Record<DefaultOnFlag, true> = { store_pickup: true, wishlist: true, compare: true };
+const TYPED: Record<DefaultOnFlag, true> = {
+  store_pickup: true,
+  wishlist: true,
+  compare: true,
+  reviews: true,
+  qna: true,
+};
 
 describe("default-on theme switches", () => {
   it("the backend type lists exactly the shared DEFAULT_ON_FLAGS", () => {

@@ -52,6 +52,20 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
       bn: "হেডারের তুলনা আইকন, পণ্যের কার্ড ও পণ্যের পেজের তুলনা বাটন এবং তুলনার পেজ। আপনার X বনাম Y পেজগুলো থাকে।",
     },
   },
+  reviews: {
+    label: { en: "Product reviews", bn: "পণ্যের রিভিউ" },
+    help: {
+      en: "The star rating under the product name, the Reviews tab and the rating search engines show. Switching it off keeps every review; staff can still moderate them.",
+      bn: "পণ্যের নামের নিচের স্টার রেটিং, রিভিউ ট্যাব এবং সার্চ ইঞ্জিনে দেখানো রেটিং। বন্ধ করলেও সব রিভিউ থেকে যায়; স্টাফ তখনও সেগুলো যাচাই করতে পারেন।",
+    },
+  },
+  qna: {
+    label: { en: "Product questions & answers", bn: "পণ্যের প্রশ্ন ও উত্তর" },
+    help: {
+      en: "The Questions tab on product pages, where shoppers ask and you answer. Switching it off keeps every question and answer.",
+      bn: "পণ্যের পেজের প্রশ্ন ট্যাব, যেখানে গ্রাহক প্রশ্ন করেন ও আপনি উত্তর দেন। বন্ধ করলেও সব প্রশ্ন ও উত্তর থেকে যায়।",
+    },
+  },
 };
 
 /**
