@@ -156,8 +156,8 @@ function PageFields({
             {t({ en: "Show to Google", bn: "Google-এ দেখান" })}
           </Label>
           <Help
-            en="Off: the page stays at its address, hidden from Google, and leaves the sitemap."
-            bn="বন্ধ করলে পেজটি তার ঠিকানাতেই থাকে, Google থেকে লুকানো থাকে এবং সাইটম্যাপ থেকে বাদ যায়।"
+            en="Off: shoppers can still open the page at its address, but it is marked noindex (Google is asked not to list it) and leaves the sitemap. To take it off the shop, delete it."
+            bn="বন্ধ করলে ক্রেতারা পেজটি তার ঠিকানায় এখনও খুলতে পারেন, তবে এটি noindex থাকে (Google-কে তালিকায় না রাখতে বলা হয়) এবং সাইটম্যাপ থেকে বাদ যায়। শপ থেকে সরাতে চাইলে পেজটি মুছে ফেলুন।"
           />
         </div>
         <Switch
