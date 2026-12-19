@@ -14,7 +14,7 @@ import { queuePurge } from "../cloudflare-purge";
  *
  * `paths` are extra locale-free page paths to purge at the edge (a product's category pages).
  * The storefront answers with the full URLs to purge, in every locale, and they are queued for
- * the Cloudflare purge (#23); a `settings` change purges the whole storefront host.
+ * the Cloudflare purge (#23); a `settings` or `theme` change purges the whole storefront host.
  */
 export async function revalidateStorefront(
   target: string[] | { tags: string[]; paths?: string[] },
@@ -54,7 +54,11 @@ export async function revalidateStorefront(
     const urls = Array.isArray(json.purge)
       ? json.purge.filter((u): u is string => typeof u === "string")
       : [];
-    queuePurge(logger, { urls, everything: tags.includes("settings") }, env);
+    queuePurge(
+      logger,
+      { urls, everything: tags.includes("settings") || tags.includes("theme") },
+      env,
+    );
     return true;
   } catch (err) {
     logger.warn(`[revalidate] failed: ${(err as Error).name}`);

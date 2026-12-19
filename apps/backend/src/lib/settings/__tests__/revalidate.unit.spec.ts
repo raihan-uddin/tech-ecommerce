@@ -80,6 +80,16 @@ describe("storefront revalidation (#367, ADR 0006)", () => {
     ).toEqual({
       hosts: ["shop.example"],
     });
+
+    // A theme publish (its own tag, issue 1454) purges the whole host too.
+    await revalidateStorefront(["theme"], logger, env, (async () =>
+      Response.json({ purge: [] })) as never);
+    await flushPurge(env, cf as never);
+    expect(
+      JSON.parse((cf.mock.calls[2] as unknown as [string, RequestInit])[1].body as string),
+    ).toEqual({
+      hosts: ["shop.example"],
+    });
   });
 
   it("skips without config and never throws on network errors", async () => {
