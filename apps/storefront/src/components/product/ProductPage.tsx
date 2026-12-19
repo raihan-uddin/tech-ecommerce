@@ -286,6 +286,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const flags = demandFlags(storefront?.demand);
   // A discontinued model is not restocked, so there is nothing to notify about (issue 314).
   const demand = { ...flags, notify: flags.notify && !p.discontinued };
+  // Store pickup switched off in Theme & layout (issue 1434): no pickup line.
+  const pickupOn = (await currentTheme(storefront?.theme)).flags.store_pickup;
   const fee = (amount: number | undefined) =>
     amount === undefined ? undefined : amount === 0 ? t("free") : formatPrice(amount);
   // Delivery Options (T-03 198:3769; issue 906): fees only from the storefront settings.
@@ -315,14 +317,18 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
       {...(fees.freeOver !== null
         ? { freeLine: t("freeOver", { amount: formatPrice(fees.freeOver) }) }
         : {})}
-      pickup={{
-        title: t("pickup"),
-        // "Free · See our stores" fits one line of the 300 px column; the place is in the title.
-        text: fee(fees.pickup) ?? t("pickupText"),
-        ...(hasShowroomInfo(business, locale)
-          ? { link: { href: href(routes.stores, locale), label: t("ourStores") } }
-          : {}),
-      }}
+      pickup={
+        pickupOn
+          ? {
+              title: t("pickup"),
+              // "Free · See our stores" fits one line of the 300 px column; the place is in the title.
+              text: fee(fees.pickup) ?? t("pickupText"),
+              ...(hasShowroomInfo(business, locale)
+                ? { link: { href: href(routes.stores, locale), label: t("ourStores") } }
+                : {}),
+            }
+          : undefined
+      }
       cod={{ title: t("cod"), text: t("codText") }}
       labels={{
         title: t("delivery"),
