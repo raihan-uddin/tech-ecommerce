@@ -704,12 +704,16 @@ const ROLE_ICONS: Partial<Record<LineRole, typeof IconPlug>> = {
 };
 
 /** A part's icon tile when it has no photo (P-02d). Decorative: the title names the part. */
-function RoleIcon({ role }: { role: LineRole }) {
+function RoleIcon({ role, onCard = true }: { role: LineRole; onCard?: boolean }) {
   const Icon = ROLE_ICONS[role] ?? IconPlug;
   return (
     <span
       aria-hidden
-      className="flex size-13 shrink-0 items-center justify-center rounded-md bg-surface-card text-brand-primary-text"
+      className={cx(
+        "flex size-13 shrink-0 items-center justify-center rounded-md text-brand-primary-text",
+        // White on a chosen (tinted) card, tinted on a plain one (P-02d).
+        onCard ? "bg-surface-card" : "bg-brand-primary-soft",
+      )}
     >
       <Icon size={20} />
     </span>
@@ -899,7 +903,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                   }
                   className="size-4 shrink-0 accent-brand-primary"
                 />
-                <RoleIcon role={o.id} />
+                <RoleIcon role={o.id} onCard={on} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span lang="en" className="font-semibold text-fg-primary">
                     {o.title}
