@@ -146,6 +146,36 @@ smoke_test() {
   return $ok
 }
 
+# Warm-up after a good deploy (issue 1455): a new container starts with an empty page and data
+# cache, so the first shopper on each page would wait for its first render. GET only, one at a
+# time, bounded: /, /bn, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
+# of the sitemaps. Through Caddy inside the Docker network, as the smoke test. Never fails the deploy.
+warm_up() { # <version>
+  local v=$1
+  [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]] || return 0
+  log "warm-up (GET, one at a time)"
+  compose "$v" exec -T medusa-server node -e "
+    const [host, nCat, nProd] = process.argv.slice(1);
+    const get = async (path) => {
+      const t = Date.now();
+      try {
+        const r = await fetch('http://caddy:8080' + path, {
+          headers: { host, 'user-agent': 'deploy-warm-up' }, signal: AbortSignal.timeout(30000),
+        });
+        const body = await r.text();
+        return { status: r.status, ms: Date.now() - t, body };
+      } catch (e) { return { status: 'error ' + e.name, ms: Date.now() - t, body: '' }; }
+    };
+    const paths = async (sitemap, n) => [...(await get(sitemap)).body.matchAll(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/g)]
+      .slice(0, n).map((m) => new URL(m[1]).pathname);
+    (async () => {
+      const list = ['/', '/bn', ...(await paths('/sitemaps/categories.xml', +nCat)),
+        ...(await paths('/sitemaps/products.xml', +nProd))];
+      for (const p of list) { const r = await get(p); console.log('  warm ' + p + ' → ' + r.status + ' in ' + r.ms + ' ms'); }
+    })();
+  " "$DOMAIN" "${WARM_CATEGORIES:-10}" "${WARM_PRODUCTS:-20}" 2>&1 | tee -a "$LOG" || log "  ⚠ warm-up did not finish"
+}
+
 # First install: Meilisearch keys scoped to the products index. The public key can only search.
 create_meili_keys() {
   local v=$1 name actions
@@ -217,6 +247,7 @@ rollback() {
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
+warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
