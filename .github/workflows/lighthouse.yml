@@ -89,6 +89,55 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Home layouts B (Editorial) and C (Deals-first) (issue 362): the same budgets on the home
+      # page only, each published through the mock as Theme & Layout would (C with a live flash
+      # deal, so its sale bar and deal section are in the page). About 1.5 minutes each.
+      - name: Lighthouse, home layouts B and C
+        run: |
+          set -o pipefail
+          export CHROME_PATH=$(command -v google-chrome)
+          revalidate() {
+            local body='{"tags":["theme","settings","listing"]}' ts sig
+            ts=$(date +%s)
+            sig=$(printf '%s.%s' "$ts" "$body" | openssl dgst -sha256 -hmac "$REVALIDATE_SECRET" -r | cut -d' ' -f1)
+            curl -fsS -o /dev/null -X POST http://127.0.0.1:3000/api/revalidate \
+              -H 'content-type: application/json' -H "x-revalidate-timestamp: $ts" \
+              -H "x-revalidate-signature: sha256=$sig" --data "$body"
+          }
+          palette=$(jq -r '.themes[0].id' "clients/$CLIENT/theme.json")
+          for layout in b c; do
+            if [ "$layout" = c ]; then
+              curl -fsS -o /dev/null -X POST http://127.0.0.1:9100/__mock/flash-deal \
+                -H 'content-type: application/json' \
+                --data '{"ends_in":7200,"products":[{"id":"prod_1"},{"id":"prod_2"}]}'
+              marker='data-testid="sale-bar"'
+            else
+              marker='data-testid="category-tiles"'
+            fi
+            curl -fsS -o /dev/null -X POST http://127.0.0.1:9100/__mock/theme \
+              -H 'content-type: application/json' \
+              --data "{\"palette\":\"$palette\",\"hero\":\"a\",\"home_layout\":\"$layout\",\"flags\":{\"installation\":true,\"shopper_dark_mode\":false}}"
+            revalidate
+            # Until the home answers from a fresh render with the layout in it.
+            found=
+            for i in $(seq 30); do
+              if curl -fsS http://127.0.0.1:3000/ | grep -q "$marker"; then found=1; break; fi
+              sleep 1
+            done
+            [ -n "$found" ] || { echo "layout $layout is not in the home page"; exit 1; }
+            jq --arg dir ".lighthouseci/report-layout-$layout" \
+              '.ci.collect.url = ["http://tmebd.com:3000/"] | .ci.upload.outputDir = $dir' \
+              .github/lighthouse/lighthouserc.json > "lighthouserc-layout-$layout.json"
+            npx --yes @lhci/cli@0.15.1 autorun --config="lighthouserc-layout-$layout.json" 2>&1 | tee -a lighthouse-layouts.log
+            {
+              echo "### Lighthouse home layout ${layout^^} ($CLIENT, mobile, 3 runs)"
+              echo '```'
+              jq -r '.[] | "performance \(.summary.performance)  accessibility \(.summary.accessibility)  seo \(.summary.seo)"' \
+                ".lighthouseci/report-layout-$layout/manifest.json"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Report
         if: always()
         uses: actions/upload-artifact@v4
@@ -96,7 +145,10 @@ jobs:
           name: lighthouse-report
           path: |
             .lighthouseci/report
+            .lighthouseci/report-layout-b
+            .lighthouseci/report-layout-c
             lighthouse.log
+            lighthouse-layouts.log
             storefront.log
             mock.log
           retention-days: 7

@@ -26,6 +26,10 @@ const PAGES = [
 // A fixed time for what the browser computes (open now, countdowns): a Wednesday, 11:00 in Dhaka.
 const NOW = new Date("2026-12-16T05:00:00Z");
 
+const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
+/** A flash deal ending two hours after the server's now (the mock's test hook). */
+const DEAL = { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] };
+
 /** Loaded and still: web fonts in, the images in view decoded, nothing moving. */
 async function settle(page: Page) {
   await page.waitForLoadState("networkidle");
@@ -100,6 +104,47 @@ for (const [device, options] of Object.entries(VIEWPORTS)) {
                 page.getByTestId("price-history"),
               ],
             });
+        }
+      });
+    }
+
+    // Home layouts B (Editorial) and C (Deals-first) (issue 362) in the default palette. C shows
+    // its sale bar and deal section only while an offer runs, so a flash deal is live for it.
+    for (const layout of ["b", "c"] as const) {
+      test(`home layout ${layout}`, async ({ page, request }) => {
+        const palette = palettes()[0]!;
+        if (layout === "c") await request.post(`${MOCK}/__mock/flash-deal`, { data: DEAL });
+        try {
+          await publishTheme(
+            request,
+            {
+              palette,
+              hero: "a",
+              home_layout: layout,
+              flags: { installation: true, shopper_dark_mode: false },
+            },
+            ["theme", "settings", "listing"],
+          );
+          await page.clock.setFixedTime(NOW);
+          await page.route("**/*", (route) =>
+            route.request().headers()["next-router-prefetch"] ? route.abort() : route.fallback(),
+          );
+          await page.goto("/");
+          await expect(
+            page.getByTestId(layout === "b" ? "category-tiles" : "sale-bar"),
+          ).toBeVisible();
+          await settle(page);
+          await expect
+            .soft(page, `home layout ${layout} ${palette} ${device}`)
+            .toHaveScreenshot(`home-layout-${layout}-${palette}-${device}.png`, {
+              // The deal's time left counts from the server's clock (the browser's is fixed).
+              mask: [page.getByTestId("sale-bar-clock"), page.getByTestId("flash-countdown")],
+            });
+        } finally {
+          if (layout === "c") {
+            await request.post(`${MOCK}/__mock/flash-deal`, {});
+            await publishTheme(request, null, ["theme", "settings", "listing"]);
+          }
         }
       });
     }
