@@ -746,7 +746,9 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
   const addons = state.answers.addons ?? [];
   // "≈ 25 m per camera for this place · change length" (P-02d, #1340): inside the cable card
   // when the package has one, else under the list. The stepper it opens sits under the list.
-  const hasCableCard = extras.some((l) => l.role === "cable");
+  // Two cable lines (hybrid: Cat6 for IP, coax for analog) share one length: the first card has it.
+  const firstCable = extras.find((l) => l.role === "cable");
+  const hasCableCard = !!firstCable;
   const cableLine =
     cameras > 0 ? (
       <span
@@ -848,7 +850,7 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                     </span>
                   )}
                   {/* P-02d (#1340): the length per camera and its change link sit in the cable card. */}
-                  {l.role === "cable" ? cableLine : null}
+                  {l === firstCable ? cableLine : null}
                   <span className="w-fit rounded-xs bg-status-success-soft px-2 py-0.5 text-caption font-semibold text-status-success-text">
                     {t("autoAdded")}
                   </span>
