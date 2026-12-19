@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const listProductsForSitemap = vi.fn();
+vi.mock("../src/lib/data/products.ts", () => ({ listProductsForSitemap }));
+
+const {
+  catalogProducts,
+  markCatalogMemoryStale,
+  catalogMemoryDue,
+  memoryProducts,
+  refreshCatalogMemory,
+  resetCatalogMemory,
+  startCatalogMemory,
+} = await import("../src/lib/data/catalog-memory.ts");
+import type { SitemapProduct } from "../src/lib/sitemap.ts";
+
+// The mega menu's catalogue in memory (issue 1455): a render reads memory and never runs the
+// whole-catalogue walk itself once a list is loaded.
+
+const list = (...handles: string[]): SitemapProduct[] => handles.map((handle) => ({ handle }));
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+beforeEach(() => {
+  resetCatalogMemory();
+  vi.useFakeTimers();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => {
+  resetCatalogMemory();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("menu catalogue", () => {
+  it("has no list before the first load", async () => {
+    expect(await memoryProducts()).toBeNull();
+    expect(catalogMemoryDue()).toBe(true);
+  });
+
+  it("a render waits for the first load, then reads memory without loading again", async () => {
+    const first = deferred<SitemapProduct[]>();
+    const load = vi.fn(() => first.promise);
+    void refreshCatalogMemory(load);
+    const read = memoryProducts();
+    first.resolve(list("a", "b"));
+    expect(await read).toEqual(list("a", "b"));
+    expect(await memoryProducts()).toEqual(list("a", "b"));
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves the old list while a reload runs", async () => {
+    await refreshCatalogMemory(async () => list("old"));
+    const next = deferred<SitemapProduct[]>();
+    void refreshCatalogMemory(() => next.promise);
+    expect(await memoryProducts()).toEqual(list("old"));
+    next.resolve(list("new"));
+    await vi.waitFor(async () => expect(await memoryProducts()).toEqual(list("new")));
+  });
+
+  it("keeps the old list when a reload fails", async () => {
+    await refreshCatalogMemory(async () => list("old"));
+    await refreshCatalogMemory(() => Promise.reject(new Error("backend down")));
+    expect(await memoryProducts()).toEqual(list("old"));
+  });
+
+  it("runs one load at a time", async () => {
+    const running = deferred<SitemapProduct[]>();
+    const load = vi.fn(() => running.promise);
+    void refreshCatalogMemory(load);
+    void refreshCatalogMemory(load);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(catalogMemoryDue()).toBe(false);
+    running.resolve(list("a"));
+    await vi.waitFor(() => expect(catalogMemoryDue()).toBe(false));
+  });
+
+  it("is due when marked stale, after the safety net, and 30 s after a failed first load", async () => {
+    await refreshCatalogMemory(async () => list("a"));
+    const now = Date.now();
+    expect(catalogMemoryDue(now)).toBe(false);
+    expect(catalogMemoryDue(now + 600_000)).toBe(true);
+    markCatalogMemoryStale();
+    expect(catalogMemoryDue(now)).toBe(true);
+
+    resetCatalogMemory();
+    await refreshCatalogMemory(() => Promise.reject(new Error("backend down")));
+    const failed = Date.now();
+    expect(catalogMemoryDue(failed + 29_000)).toBe(false);
+    expect(catalogMemoryDue(failed + 30_000)).toBe(true);
+  });
+
+  it("a change marked during a load is loaded next time", async () => {
+    await refreshCatalogMemory(async () => list("a"));
+    const running = deferred<SitemapProduct[]>();
+    void refreshCatalogMemory(() => running.promise);
+    markCatalogMemoryStale();
+    running.resolve(list("b"));
+    await vi.waitFor(() => expect(catalogMemoryDue()).toBe(true));
+  });
+
+  it("pages read memory, and the cached walk only while there is no list", async () => {
+    listProductsForSitemap.mockResolvedValue(list("cached"));
+    expect(await catalogProducts()).toEqual(list("cached"));
+    await refreshCatalogMemory(async () => list("memory"));
+    expect(await catalogProducts()).toEqual(list("memory"));
+    expect(listProductsForSitemap).toHaveBeenCalledTimes(1);
+  });
+
+  it("the timer loads at once, then again after a revalidation", async () => {
+    const load = vi.fn(async () => list("a"));
+    startCatalogMemory(load);
+    startCatalogMemory(load); // once per process
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    markCatalogMemoryStale();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});

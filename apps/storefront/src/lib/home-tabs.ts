@@ -13,7 +13,8 @@ import {
 } from "./catalog/categories.ts";
 import { categoryRow, toCardProduct, type CardProduct } from "./catalog/products.ts";
 import { listCategories } from "./data/categories.ts";
-import { listProducts, listProductsForSitemap } from "./data/products.ts";
+import { catalogProducts } from "./data/catalog-memory.ts";
+import { listProducts } from "./data/products.ts";
 import { tags } from "./data/tags.ts";
 
 // The home page's category tabs (Figma 198:217, issues 143, 881, 1449): "All" is rendered with
@@ -82,7 +83,7 @@ export interface HomeTabRow {
  */
 export const homeTabRows = unstable_cache(
   async (): Promise<HomeTabRow[]> => {
-    const [categories, all] = await Promise.all([listCategories(), listProductsForSitemap()]);
+    const [categories, all] = await Promise.all([listCategories(), catalogProducts()]);
     const counts = categoryProductCounts(
       categories,
       all.map((p) => (p.categories ?? []).map((c) => c.id)),

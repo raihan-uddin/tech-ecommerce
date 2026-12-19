@@ -313,6 +313,8 @@ export async function listCategoryProducts(
 }
 
 const SITEMAP_PAGE = 200;
+/** Pages of the catalogue walk read at once: each raw page is a few MB (metadata). */
+const SITEMAP_PARALLEL = 4;
 
 /**
  * The product index read. Medusa 2.23.1 cannot narrow it: `categories.id`, `+categories.id` and
@@ -331,24 +333,32 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
  * The raw pages are too big for Next's data cache (over 2 MB each, issue 1098), so they are read
  * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
  */
+export async function walkProductsForSitemap(): Promise<SitemapProduct[]> {
+  const page = (offset: number) =>
+    storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
+      query: {
+        fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
+        limit: SITEMAP_PAGE,
+        offset,
+      },
+      noStore: true,
+    });
+  // The first page gives the count; the rest are read SITEMAP_PARALLEL at a time (issue 1455:
+  // one after another, 1,000 products took 6 round trips).
+  const first = await page(0);
+  const pages = [first?.products ?? []];
+  const offsets: number[] = [];
+  for (let o = SITEMAP_PAGE; o < (first?.count ?? 0); o += SITEMAP_PAGE) offsets.push(o);
+  for (let i = 0; i < offsets.length; i += SITEMAP_PARALLEL) {
+    const batch = await Promise.all(offsets.slice(i, i + SITEMAP_PARALLEL).map(page));
+    pages.push(...batch.map((res) => res?.products ?? []));
+  }
+  return pages.flat().filter((p) => !isRedirectedToSuccessor(p)).map(slimSitemapProduct);
+}
+
+/** The walk above, cached under the catalog tag. Pages read lib/data/catalog-memory.ts first. */
 export const listProductsForSitemap = unstable_cache(
-  async (): Promise<SitemapProduct[]> => {
-    const out: SitemapProduct[] = [];
-    for (let offset = 0, seen = 0; ; offset += SITEMAP_PAGE) {
-      const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
-        query: {
-          fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
-          limit: SITEMAP_PAGE,
-          offset,
-        },
-        noStore: true,
-      });
-      const page = res?.products ?? [];
-      seen += page.length;
-      out.push(...page.filter((p) => !isRedirectedToSuccessor(p)).map(slimSitemapProduct));
-      if (!page.length || seen >= (res?.count ?? 0)) return out;
-    }
-  },
+  walkProductsForSitemap,
   ["sitemap-products"],
   { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
 );

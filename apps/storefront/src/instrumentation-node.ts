@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { getHeapStatistics } from "node:v8";
+import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
+import { walkProductsForSitemap } from "./lib/data/products.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
 import { site, siteUrl } from "./lib/site.ts";
 
@@ -70,3 +72,9 @@ setInterval(() => {
     console.warn(`process: memory high (${memory()})`);
   }
 }, CHECK_MS).unref();
+
+// The mega menu's catalogue, loaded and refreshed outside every request (issue 1455,
+// lib/data/catalog-memory.ts). Not while `next build` prerenders: the release build has no backend.
+if (process.env.NEXT_PHASE !== "phase-production-build") {
+  startCatalogMemory(walkProductsForSitemap);
+}

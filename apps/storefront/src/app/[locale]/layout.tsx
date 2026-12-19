@@ -22,7 +22,7 @@ import { hasContentPage, type ContentSlug } from "../../lib/content.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import { listBrands } from "../../lib/data/facets.ts";
-import { listProductsForSitemap } from "../../lib/data/products.ts";
+import { catalogProducts } from "../../lib/data/catalog-memory.ts";
 import { getFilterPages } from "../../lib/data/filter-pages.ts";
 import { getCachedRedirectRules } from "../../lib/data/redirects.ts";
 import {
@@ -145,7 +145,8 @@ async function loadFilterPages() {
 /** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
 async function loadMenuCatalog() {
   try {
-    const [products, brands] = await Promise.all([listProductsForSitemap(), listBrands()]);
+    // In memory, refreshed off-request (issue 1455).
+    const [products, brands] = await Promise.all([catalogProducts(), listBrands()]);
     return { products, brands };
   } catch (err) {
     if (err instanceof MedusaUnavailableError) await connection();

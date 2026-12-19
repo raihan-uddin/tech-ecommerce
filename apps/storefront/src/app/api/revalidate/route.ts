@@ -10,6 +10,7 @@ import {
 } from "../../../lib/revalidate.ts";
 import { siteUrl } from "../../../lib/site.ts";
 import { tags as cacheTags } from "../../../lib/data/tags.ts";
+import { markCatalogMemoryStale } from "../../../lib/data/catalog-memory.ts";
 import { forgetTopCategories } from "../../../lib/top-categories.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -55,7 +56,11 @@ export async function POST(request: Request) {
     revalidateTag(tag, stale ? "max" : { expire: 0 });
   }
   // The proxy's top-level category list (product vs listing URLs, issue 1274).
-  if (tags.includes(cacheTags.listing) || tags.includes(cacheTags.catalog)) forgetTopCategories();
+  // And the mega menu's catalogue in memory (issue 1455), reloaded in the background.
+  if (tags.includes(cacheTags.listing) || tags.includes(cacheTags.catalog)) {
+    forgetTopCategories();
+    markCatalogMemoryStale();
+  }
 
   return NextResponse.json({
     revalidated: tags,
