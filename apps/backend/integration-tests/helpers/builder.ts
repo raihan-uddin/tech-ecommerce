@@ -110,6 +110,8 @@ export async function seedBuilderCatalogue(container: MedusaContainer, salesChan
       cat6_per_m: null,
       coax_per_m: null,
       conduit_per_m: null,
+      rack: null,
+      monitor: null,
     },
   };
   const [row] = await settings.listShopSettings({ key: "builder" });

@@ -146,6 +146,8 @@ const SETTINGS: BuilderSettings = {
     cat6_per_m: "var_cat6",
     coax_per_m: "var_coax",
     conduit_per_m: "var_conduit",
+    rack: null,
+    monitor: null,
   },
 };
 const ctx = (over: Partial<EngineContext> = {}): EngineContext => ({
@@ -1973,5 +1975,74 @@ describe("suggested options (#1338)", () => {
     const s = r.options.filter((o) => o.suggested);
     expect(s.map((o) => o.variant_id)).toEqual(["var_hdd-4tb"]);
     expect(s[0]!.suggested_reason).toBeUndefined();
+  });
+});
+
+describe("add-ons: rack and monitor (#1341)", () => {
+  const rack = part("rack4u", "Server Rack 4U", 4800, {}, { brand: null });
+  const monitor = part("mon17", "Gigasonic 17 inch Monitor", 3500, {}, { brand: null });
+  const offered = ctx({
+    settings: {
+      ...SETTINGS,
+      accessories: { ...SETTINGS.accessories, rack: "var_rack4u", monitor: "var_mon17" },
+    },
+  });
+  const catalogue = [...CATALOGUE, rack, monitor];
+
+  it("offers what staff chose, with price and stock; nothing when none chosen", () => {
+    const r = evaluate({ answers: home(4) }, catalogue, offered);
+    expect(r.addon_offers).toEqual([
+      {
+        id: "rack",
+        variant_id: "var_rack4u",
+        title: "Server Rack 4U",
+        price: 4800,
+        in_stock: true,
+      },
+      {
+        id: "monitor",
+        variant_id: "var_mon17",
+        title: "Gigasonic 17 inch Monitor",
+        price: 3500,
+        in_stock: true,
+      },
+    ]);
+    expect(evaluate({ answers: home(4) }, catalogue, ctx()).addon_offers).toEqual([]);
+  });
+
+  it("never added unasked; one line each when asked, in the total", () => {
+    const plain = evaluate({ answers: home(4) }, catalogue, offered);
+    expect(line(plain, "rack")).toEqual([]);
+    const answers = home(4, 0, { addons: ["rack", "monitor"] });
+    const asked = evaluate({ answers }, catalogue, offered);
+    expect(ids(asked, "rack")).toEqual(["var_rack4u×1"]);
+    expect(ids(asked, "monitor")).toEqual(["var_mon17×1"]);
+    expect(line(asked, "rack")[0]!.auto).toBe(false);
+    expect(asked.totals.items - plain.totals.items).toBe(8300);
+    expect(check(asked, "addon")).toBeUndefined();
+  });
+
+  it("asked but out of stock: a warning, no line, no substitute", () => {
+    const out = [...CATALOGUE, { ...rack, stock: "out" as const, available: 0 }, monitor];
+    const r = evaluate({ answers: home(4, 0, { addons: ["rack"] }) }, out, offered);
+    expect(line(r, "rack")).toEqual([]);
+    expect(r.status).toBe("ok");
+    expect(check(r, "addon")).toMatchObject({ level: "warn" });
+    expect(check(r, "addon")!.message.en).toContain("server rack");
+    expect(r.addon_offers.find((o) => o.id === "rack")!.in_stock).toBe(false);
+  });
+
+  it("asked but not offered by the shop: a warning", () => {
+    const r = evaluate({ answers: home(4, 0, { addons: ["monitor"] }) }, catalogue, ctx());
+    expect(line(r, "monitor")).toEqual([]);
+    expect(check(r, "addon")!.message.bn).toContain("মনিটর");
+  });
+
+  it("settings saved before add-ons existed read as not offered", () => {
+    const old = { ...DEFAULT_BUILDER_SETTINGS.accessories } as Record<string, unknown>;
+    delete old.rack;
+    delete old.monitor;
+    const parsed = builderSettingsSchema.parse({ ...DEFAULT_BUILDER_SETTINGS, accessories: old });
+    expect(parsed.accessories).toMatchObject({ rack: null, monitor: null });
   });
 });
