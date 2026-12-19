@@ -21,6 +21,7 @@ import {
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { TicketsTable } from "./tickets";
 
 type Summary = {
   alerts_active: number;
@@ -404,12 +405,16 @@ const DemandPage = () => {
             {t({ en: "Product requests", bn: "পণ্যের অনুরোধ" })}
           </Tabs.Trigger>
           <Tabs.Trigger value="alerts">{t({ en: "Notify me", bn: "স্টকে এলে জানান" })}</Tabs.Trigger>
+          <Tabs.Trigger value="tickets">{t({ en: "Tickets", bn: "টিকিট" })}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="requests">
           <RequestsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
         <Tabs.Content value="alerts">
           <AlertsTable contacts={contacts} />
+        </Tabs.Content>
+        <Tabs.Content value="tickets">
+          <TicketsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
       </Tabs>
     </Container>

@@ -317,12 +317,18 @@ describe("EMI add-on off (issue 170)", () => {
     expect(isEnabled(loadClient(id), "emi")).toBe(false);
   });
 
-  // With the add-on off for every client there is no EMI text to print: nothing in either
-  // catalogue names it. The rendered product page is checked in e2e (product-variants.spec.ts).
+  // With the add-on off for every client there is no EMI text to print. Help Center keeps
+  // three strings for when features.emi is on; helpPaymentsKey and helpSearchKey do not read
+  // them while it is off. The rendered product page is checked in e2e (product-variants.spec.ts).
+  const gatedEmi = ["paymentsEmi", "paymentsEmiText", "searchPlaceholderEmi"];
   it.each([
     ["en", en],
     ["bn", bn],
   ] as const)("%s catalogue has no EMI wording", (_locale, messages) => {
-    expect(JSON.stringify(messages)).not.toMatch(/\bEMI\b|instal?lments?|ইএমআই|কিস্তি/i);
+    const help = { ...messages.helpCenter } as Record<string, string>;
+    for (const key of gatedEmi) delete help[key];
+    expect(JSON.stringify({ ...messages, helpCenter: help })).not.toMatch(
+      /\bEMI\b|instal?lments?|ইএমআই|কিস্তি/i,
+    );
   });
 });

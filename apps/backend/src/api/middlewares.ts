@@ -5,6 +5,7 @@ import {
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
+import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
@@ -811,6 +812,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(UpdateRequestBody)],
     },
     {
+      matcher: "/admin/demand/tickets/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateTicketBody)],
+    },
+    {
       matcher: "/admin/reviews/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(ModerateReviewBody)],
@@ -902,6 +908,9 @@ export default defineMiddlewares({
     {
       matcher: "/store/contact",
       methods: ["POST"],
+      // A 5 MB file is about 6.7 MB of base64, plus the message. The route still rejects
+      // a decoded file over 5 MB with a clear message.
+      bodyParser: { sizeLimit: "8mb" },
       middlewares: [
         contactIpGuard,
         turnstile,

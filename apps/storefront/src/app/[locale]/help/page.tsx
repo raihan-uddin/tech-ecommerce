@@ -11,14 +11,18 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../../lib/content.ts";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
+import { demandFlags } from "../../../lib/demand.ts";
+import { faqItemVisible, type HelpFlags } from "../../../lib/help-topics.ts";
+import { site } from "../../../lib/site.ts";
 import { currentTheme } from "../../../lib/theme-preview.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
 
 // Help Center (252:57421). Metadata still comes from the client's help Markdown.
-// The visible page is the search, topic cards and the real FAQ, filtered by ?q= (so the page
-// is rendered per request).
+// Every visible FAQ entry is in the HTML. The search box filters them in the browser.
+// `?q=` is the first filter, so a shared link still opens on the matching answers.
 
 const { generateMetadata } = contentRoute("help");
 
@@ -34,13 +38,6 @@ function queryOf(value: string | string[] | undefined): string {
   return (raw ?? "").replace(/\s+/g, " ").trim();
 }
 
-/** Keep a question when every word of the query is in the question or its answer. */
-function matches(question: string, answerHtml: string, words: string[]): boolean {
-  if (!words.length) return true;
-  const hay = `${question} ${answerHtml.replace(/<[^>]+>/g, " ")}`.toLowerCase();
-  return words.every((word) => hay.includes(word));
-}
-
 export default async function HelpPage({ params, searchParams }: Props) {
   const [{ locale: raw }, sp] = await Promise.all([params, searchParams]);
   const locale = raw as Locale;
@@ -49,13 +46,21 @@ export default async function HelpPage({ params, searchParams }: Props) {
   setRequestLocale(locale);
 
   const query = queryOf(sp.q);
-  const words = query.toLowerCase().split(" ").filter(Boolean);
   const { values, settings } = await contentValues(locale);
+  const [theme, storefront] = await Promise.all([currentTheme(), getStorefrontSettings()]);
+  const demand = demandFlags(storefront?.demand);
+  const flags: HelpFlags = {
+    notify: demand.notify,
+    request: demand.request,
+    builder: theme.flags.package_builder,
+    installation: theme.flags.installation,
+    emi: site.features.emi,
+  };
   const faqDoc = getContentDoc("faq", locale) ?? getContentDoc("faq", "en");
   const faq = faqDoc ? renderFaq(faqDoc, values) : { groups: [] };
   const items = faq.groups
     .flatMap((group) => group.items)
-    .filter((item) => matches(item.question, item.answerHtml, words));
+    .filter((item) => faqItemVisible(item.question, item.answerHtml, flags));
 
   return (
     <HelpCenter
@@ -68,7 +73,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
       pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
         hasContentPage(slug, locale),
       )}
-      packageBuilder={(await currentTheme()).flags.package_builder}
+      flags={flags}
     />
   );
 }

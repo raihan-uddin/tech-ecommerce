@@ -1,6 +1,16 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 18 Dec 2026 (afternoon, v0.17.1 live on Arvex). Read this first in any new session. **Start with §0-dec18-afternoon**, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026 (contact tickets, not on main yet). Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec19. Contact tickets, FAQ search (19 Dec 2026, #851 — not merged)
+
+On branch `feat/851-contact-tickets`. Policy template #250 is still open.
+
+- `POST /store/contact` stores a `contact_ticket` before it emails. The number is `C-YYYY-NNNNN` (year in Asia/Dhaka). The visitor sees it even when the email cannot be sent. `503` only when the row or the file cannot be saved. A filled honeypot stores nothing. There is no public lookup.
+- One optional file, 5 MB, PNG / JPEG / WebP / PDF, private bucket. Staff download needs `demand.view` and `customers.view`.
+- Admin → Demand → Tickets: list, status, staff note (`demand.edit`, audited). Without `customers.view` the personal fields are left out.
+- Kept until an erase matched by that email or phone. No automatic prune. The private file is deleted on erase. The inbox copy is still deleted by hand (`docs/privacy-data-map.md`).
+- Help search filters the FAQ in the browser. A topic card for a feature that is off (package builder, EMI, notify me, request this product) is hidden. About uses the same Organization JSON-LD as the home page.
 
 ## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
 

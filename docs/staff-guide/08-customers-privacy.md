@@ -18,7 +18,7 @@ A customer may ask for a copy of what the shop holds about them, or ask you to d
 4. **Delete request:** press **Erase customer**, type `ERASE` and confirm. It cannot be undone. It is refused while an order is still open (not delivered and not cancelled): finish or cancel it first.
 5. **Reply** to the customer: their data is deleted, and what is kept and why (orders and amounts for the accounts, review text without their name).
 
-What the erase does not touch: the activity log, payment records at the payment company, old backups, emails already delivered, and messages in the shop's inbox. Delete the inbox messages by hand.
+What the erase does not touch: the activity log, payment records at the payment company, old backups, emails already delivered, and the copy of a contact message in the shop's inbox. Delete that inbox copy by hand. The stored ticket and its private file are removed.
 
 Both actions are written in the Activity log without any personal details.
 

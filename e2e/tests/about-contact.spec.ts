@@ -39,10 +39,12 @@ for (const c of [
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(c.h1);
     await expect(page.locator("h1")).toHaveCount(1);
 
-    // Topic: a labelled native select with the four topics, and no file picker.
+    // Topic: a labelled native select with the four topics. One optional file (PNG, JPEG, WebP, PDF).
     const topic = main.getByRole("combobox", { name: c.topic });
     await expect(topic.locator("option")).toHaveText([c.topic, ...c.topics]);
-    await expect(main.locator('input[type="file"]')).toHaveCount(0);
+    const file = main.locator('input[type="file"]');
+    await expect(file).toHaveCount(1);
+    await expect(file).toHaveAttribute("accept", "image/png,image/jpeg,image/webp,application/pdf");
 
     // Info cards: one per setting the shop has filled in.
     const aside = main.getByTestId("contact-aside");
@@ -86,6 +88,11 @@ test("/about: one h1 from settings, the client's whole text, nothing invented", 
   page,
 }) => {
   await page.goto("/about");
+  const scripts = await page.locator('script[type="application/ld+json"]').allTextContents();
+  const org = scripts.map((s) => JSON.parse(s)).find((d) => d["@type"] === "Organization");
+  expect(org?.["@context"]).toBe("https://schema.org");
+  expect(typeof org?.name).toBe("string");
+  expect(org?.name.length).toBeGreaterThan(0);
   const main = page.locator("main");
   await expect(page.locator("h1")).toHaveCount(1);
   // The headline is the shop's tagline (admin settings), with the page title above it.

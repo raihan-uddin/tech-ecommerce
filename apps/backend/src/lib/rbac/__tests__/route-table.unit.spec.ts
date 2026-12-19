@@ -7,7 +7,15 @@ import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from
 import { MATRIX } from "../matrix";
 import { hiddenMenu, MENU_PAGES } from "../menu";
 import { KEYS_WITHOUT_BACKEND_ROUTE } from "./keys-without-route";
-import { findRule, matches, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
+import {
+  fileNeed,
+  findRule,
+  matches,
+  paramsOf,
+  resolveNeed,
+  ROUTE_TABLE,
+  type Need,
+} from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
 const CORE_ADMIN_API = join(dirname(require.resolve("@medusajs/medusa")), "api/admin");
@@ -65,6 +73,18 @@ describe("admin route table (#284)", () => {
       );
     });
     expect(unmapped).toEqual([]);
+  });
+
+  it("contact ticket files need demand.view and customers.view, not the export key", () => {
+    const key = "private/contact-ticket-abc.png";
+    expect(fileNeed(key)).toEqual({ all: ["demand.view", "customers.view"] });
+    expect(fileNeed("contact-ticket-abc.pdf")).toEqual({
+      all: ["demand.view", "customers.view"],
+    });
+    expect(satisfies(role("accounts"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("warehouse_stock"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("content_seo"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("sales_showroom"), fileNeed(key))).toBe(true);
   });
 
   it("core Medusa admin routes: mapped requirement or Owner only (snapshot, review on upgrade)", () => {
