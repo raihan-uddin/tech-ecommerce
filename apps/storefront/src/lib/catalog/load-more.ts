@@ -51,4 +51,6 @@ export interface LoadMoreRequest {
   query: Record<string, string | string[]>;
   state: ListingState;
   brand?: string;
+  /** Attribute landing page: the one spec value the path already chose. */
+  attribute?: { key: string; value: string };
 }

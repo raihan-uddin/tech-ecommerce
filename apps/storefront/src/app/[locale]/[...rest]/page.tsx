@@ -36,7 +36,9 @@ import {
 } from "../../../lib/catalog/categories.ts";
 import {
   filterPagePath,
-  findFilterPage,
+  filterPageSlug,
+  filterPageText,
+  findLandingPage,
   resolveFilterPages,
   type FilterPage,
   type ResolvedFilterPage,
@@ -105,13 +107,13 @@ function resolve(
   return null;
 }
 
-/** A curated landing page: `segments` = a category's path + a brand that is on the list. */
+/** A curated landing page: a category's path plus one brand or one attribute value on the list. */
 function resolveLanding(
   categories: readonly CategoryRecord[],
   segments: string[],
   locale: Locale,
   pages: readonly (FilterPage | ResolvedFilterPage)[],
-): (Resolved & { brand: string }) | null {
+): (Resolved & { page: FilterPage | ResolvedFilterPage }) | null {
   if (segments.length < 2 || segments.length > 3) return null;
   const all: Resolved[] = buildCategoryTree(categories, locale).flatMap((top) => [
     { node: top },
@@ -120,10 +122,17 @@ function resolveLanding(
   // A real category path always wins.
   if (all.some((r) => r.node.path === `/${segments.join("/")}`)) return null;
   const base = all.find((r) => r.node.path === `/${segments.slice(0, -1).join("/")}`);
-  const brand = segments.at(-1)!;
-  // The list is stored by handle. Resolved pages are matched by category id, so a rename
-  // still finds the landing page at the category's new path (issue 1042).
-  return base && findFilterPage(base.node.id, brand, pages) ? { ...base, brand } : null;
+  const slug = segments.at(-1)!;
+  // Resolved pages are matched by category id, so a rename still finds the page (issue 1042).
+  const page = base ? findLandingPage(base.node.id, slug, pages) : undefined;
+  return base && page ? { ...base, page } : null;
+}
+
+function valueLabel(page: FilterPage | ResolvedFilterPage, locale: Locale): string {
+  const label = page.attribute?.value_label;
+  if (!label) return page.attribute?.value ?? "";
+  const text = locale === "bn" ? label.bn.trim() || label.en.trim() : label.en.trim();
+  return text || page.attribute?.value || "";
 }
 
 // One load per request: generateMetadata and the page share the result, so the index (cached for
@@ -146,26 +155,45 @@ const loadListing = cache(async (locale: Locale, key: string) => {
   const resolved = landingAt ?? resolve(categories, rest, locale);
   if (!state || !resolved) notFound();
   const { node } = resolved;
-  // The landing page's brand must be an active brand (its name is the heading).
-  const brand = landingAt
-    ? (await listBrands()).find((b) => b.handle === landingAt.brand)
+  const matched = landingAt?.page;
+  // A brand page's brand must be an active brand (its name is the heading).
+  const brand = matched?.brand
+    ? (await listBrands()).find((b) => b.handle === matched.brand)
     : undefined;
-  if (landingAt && !brand) notFound();
-  const landing = brand
-    ? {
-        brand,
-        path: filterPagePath(node.path, brand.handle),
-        intro: findFilterPage(node.id, brand.handle, landingPages)!.intro[locale],
-      }
-    : undefined;
+  if (matched?.brand && !brand) notFound();
+  if (matched && !brand && !matched.attribute) notFound();
+  const slug = matched ? filterPageSlug(matched) : null;
+  const landing =
+    matched && slug
+      ? {
+          brand,
+          attribute: matched.attribute ?? null,
+          label: brand ? brand.name : valueLabel(matched, locale),
+          path: filterPagePath(node.path, slug),
+          intro: matched.intro[locale === "bn" ? "bn" : "en"],
+          published: matched.published !== false,
+          seoTitle: filterPageText(matched.seo_title, locale === "bn" ? "bn" : "en"),
+          h1: filterPageText(matched.h1, locale === "bn" ? "bn" : "en"),
+          description: filterPageText(matched.seo_description, locale === "bn" ? "bn" : "en"),
+        }
+      : undefined;
   // Spec facets + latest real price-update timestamp of this category (§1.3, issue 976).
   const { facets: definitions, pricesUpdatedAt } = await getCategoryMeta(node.handle);
   const parsed = parseFilters(
     query,
     definitions.map((d) => d.key),
   );
-  // On a landing page the brand comes from the path, never from `?brand=`.
-  const filters = landing ? { ...parsed, brands: [landing.brand.handle] } : parsed;
+  // On a landing page the brand or the attribute value comes from the path, never from the query.
+  const filters = landing?.brand
+    ? { ...parsed, brands: [landing.brand.handle] }
+    : landing?.attribute
+      ? {
+          ...parsed,
+          attrs: { ...parsed.attrs, [landing.attribute.key]: [landing.attribute.value] },
+        }
+      : parsed;
+  const extraAttrs = { ...filters.attrs };
+  if (landing?.attribute) delete extraAttrs[landing.attribute.key];
   const record = categories.find((c) => c.id === node.id)!;
   const categoryIds = descendantIds(categories, node.id);
   const listing = await listCategory({
@@ -175,7 +203,10 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     filters,
     attrKeys: definitions.map((d) => d.key),
     numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
-    ...(landing ? { brand: landing.brand.handle } : {}),
+    ...(landing?.brand ? { brand: landing.brand.handle } : {}),
+    ...(landing?.attribute
+      ? { attribute: { key: landing.attribute.key, value: landing.attribute.value } }
+      : {}),
     cached: isCleanQuery(query),
   });
   // Out-of-range page: 404 (page 1 of an empty category is fine).
@@ -185,7 +216,11 @@ const loadListing = cache(async (locale: Locale, key: string) => {
     state,
     filters,
     // Filters beyond the page's own: any of them makes the page noindex.
-    extra: landing ? { ...filters, brands: [] } : filters,
+    extra: landing?.brand
+      ? { ...filters, brands: [] }
+      : landing?.attribute
+        ? { ...filters, attrs: extraAttrs }
+        : filters,
     // The client's own text for this category (landing pages have their own intro).
     intro: landing?.intro ?? categoryIntro(record, locale),
     // Per-category note chip (metadata `note` / `note_bn`, issue 976); omitted on landing pages.
@@ -221,43 +256,41 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { locale, node, state, extra, landing, total, metadata } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "category" });
   const seo = listingSeo(state);
-  // Any facet filter is noindex,follow too (#159), except a curated landing page's own brand.
-  if (hasFilters(extra)) seo.noindex = true;
-  // A category without products is a thin page: noindex until it has some, and the sitemap
-  // leaves it out (issue 798).
-  if (total === 0) seo.noindex = true;
+  // Any facet filter is noindex,follow too (#159), except a curated landing page's own filter.
+  // An unpublished page is noindex as well. A category or landing with no products is a thin
+  // page: noindex until it has some, and the sitemap leaves it out (issue 798).
+  const extraFilters = hasFilters(extra);
+  if (extraFilters || (landing && !landing.published) || total === 0) seo.noindex = true;
+  // Published, with no extra filters: canonical is this page (thin pages included). Otherwise
+  // the canonical is the category, as for any filter that is not on the list.
+  const selfCanonical = !landing || (landing.published && !extraFilters);
   const overrides = landing ? {} : seoOverrides(metadata, locale, { localizeText: true });
-  // Own SEO text ?? the shop's template (issue 514) ?? the built-in text.
+  // Own SEO text ?? the shop's template (issue 514) ?? the built-in text. An attribute page
+  // reuses the brand template, with the value's label in {brand}.
   const template = await seoTemplates(landing ? "category_brand" : "category", locale);
   const vars = {
     category: node.name,
-    brand: landing?.brand.name ?? "",
+    brand: landing?.label ?? "",
     store: site.name,
     count: formatNumber(total),
   };
+  const builtinTitle = !landing
+    ? t("title", { category: node.name })
+    : landing.attribute
+      ? t("attributeTitle", { value: landing.label, category: node.name })
+      : t("brandTitle", { brand: landing.label, category: node.name });
+  const countVars = { store: site.name, count: total, n: formatNumber(total) };
+  const builtinDescription = !landing
+    ? t("metaDescription", { category: node.name, ...countVars })
+    : landing.attribute
+      ? t("attributeMetaDescription", { value: landing.label, category: node.name, ...countVars })
+      : t("brandMetaDescription", { brand: landing.label, category: node.name, ...countVars });
   const page1Title =
-    overrides.title ??
-    template("title", vars) ??
-    (landing
-      ? t("brandTitle", { brand: landing.brand.name, category: node.name })
-      : t("title", { category: node.name }));
+    (landing ? landing.seoTitle : overrides.title) ?? template("title", vars) ?? builtinTitle;
   const page1Description =
-    overrides.description ??
+    (landing ? landing.description : overrides.description) ??
     template("description", vars) ??
-    (landing
-      ? t("brandMetaDescription", {
-          brand: landing.brand.name,
-          category: node.name,
-          store: site.name,
-          count: total,
-          n: formatNumber(total),
-        })
-      : t("metaDescription", {
-          category: node.name,
-          store: site.name,
-          count: total,
-          n: formatNumber(total),
-        }));
+    builtinDescription;
   // Page 2+ get their own title and description (issue 547).
   const { title, description } = pagedSeo(
     { title: page1Title, description: page1Description },
@@ -265,9 +298,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     t("page"),
   );
   const origin = siteUrl();
-  const path = landing?.path ?? node.path;
+  const path = selfCanonical ? (landing?.path ?? node.path) : node.path;
+  const canonicalQuery = selfCanonical ? seo.canonicalQuery : "";
   const canonicalUrl =
-    localeUrl(path, locale, origin) + (seo.canonicalQuery ? `?${seo.canonicalQuery}` : "");
+    localeUrl(path, locale, origin) + (canonicalQuery ? `?${canonicalQuery}` : "");
   return {
     // No "(Month Year)" until there is a real "prices updated" stamp (product owner).
     title,
@@ -278,7 +312,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       locale,
       origin,
       seo.noindex ? [] : routing.locales,
-      seo.canonicalQuery,
+      canonicalQuery,
     ),
     ...socialMetadata({
       locale,
@@ -345,16 +379,20 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const origin = siteUrl();
   // Paging and sorting stay on this page (a landing page keeps its clean URL).
   const basePath = href(landing?.path ?? node.path, locale);
-  const title = landing
-    ? t("brandTitle", { brand: landing.brand.name, category: node.name })
-    : t("title", { category: node.name });
+  const headingTemplate = !landing
+    ? t("title", { category: node.name })
+    : landing.attribute
+      ? t("attributeTitle", { value: landing.label, category: node.name })
+      : t("brandTitle", { brand: landing.label, category: node.name });
+  // The H1 override replaces the visible heading only. The document title is the SEO title.
+  const title = landing?.h1 ?? headingTemplate;
   const crumbs: { label: string; href?: string; path: string }[] = [
     { label: tCommon("home"), href: href("/", locale), path: "/" },
     ...(parent ? [{ label: parent.name, href: href(parent.path, locale), path: parent.path }] : []),
     landing
       ? { label: node.name, href: href(node.path, locale), path: node.path }
       : { label: node.name, path: node.path },
-    ...(landing ? [{ label: landing.brand.name, path: landing.path }] : []),
+    ...(landing ? [{ label: landing.label, path: landing.path }] : []),
   ];
   // Chips: sub-categories of this category, or the siblings of a sub-category.
   const chipsOf = parent ?? node;
@@ -367,7 +405,11 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   };
   const to = listing.from + listing.items.length - 1;
   // The part of the title a phone shows: the category (with the brand on a landing page).
-  const shortName = landing ? `${landing.brand.name} ${node.name}` : node.name;
+  const shortName = landing?.h1
+    ? landing.h1
+    : landing
+      ? `${landing.label} ${node.name}`
+      : node.name;
   const nameAt = title.indexOf(shortName);
   // "Popular:" (198:1912): this category's curated brand pages, each an indexable URL of its
   // own, with the product count when the index gave one. A brand without products is left out.
@@ -375,15 +417,16 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const popular = landing
     ? []
     : landingPages
-        .filter((p) => p.categoryId === node.id)
+        .filter((p) => p.categoryId === node.id && !!p.brand && p.published !== false)
         .flatMap((p) => {
-          const brand = allBrands.find((b) => b.handle === p.brand);
-          const count = listing.facets.brand_handle?.[p.brand];
+          const handle = p.brand!;
+          const brand = allBrands.find((b) => b.handle === handle);
+          const count = listing.facets.brand_handle?.[handle];
           if (!brand || count === 0) return [];
           return [
             {
-              handle: p.brand,
-              href: href(filterPagePath(node.path, p.brand), locale),
+              handle,
+              href: href(filterPagePath(node.path, handle), locale),
               label:
                 count === undefined
                   ? brand.name
@@ -413,19 +456,34 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     handle: node.handle,
     categoryIds,
     state: { ...DEFAULT_STATE, sort: "price_asc", limit: 60 },
-    filters: landing ? { brands: [landing.brand.handle], attrs: {} } : NO_FILTERS,
-    attrKeys: [],
-    numericAttrs: new Set(),
-    ...(landing ? { brand: landing.brand.handle } : {}),
+    filters: landing?.brand
+      ? { brands: [landing.brand.handle], attrs: {} }
+      : landing?.attribute
+        ? { brands: [], attrs: { [landing.attribute.key]: [landing.attribute.value] } }
+        : NO_FILTERS,
+    attrKeys: landing?.attribute ? [landing.attribute.key] : [],
+    numericAttrs: new Set(
+      landing?.attribute && /^-?\d+(\.\d+)?$/.test(landing.attribute.value)
+        ? [landing.attribute.key]
+        : [],
+    ),
+    ...(landing?.brand ? { brand: landing.brand.handle } : {}),
+    ...(landing?.attribute
+      ? { attribute: { key: landing.attribute.key, value: landing.attribute.value } }
+      : {}),
     // The same table for every query string: one cached entry per page.
     cached: true,
   });
   const priceRows = categoryPriceRows(priced.items);
-  const priceName = landing ? `${landing.brand.name} ${node.name}` : node.name;
+  const priceName = landing ? `${landing.label} ${node.name}` : node.name;
   // The full price list (issue 167). It exists whenever this category has a priced product; a
-  // landing page links to it with its brand applied.
-  const priceListHref =
-    href(priceListPath(node.handle), locale) + (landing ? `?brand=${landing.brand.handle}` : "");
+  // landing page links to it with its own filter applied.
+  const priceQuery = landing?.brand
+    ? `?brand=${landing.brand.handle}`
+    : landing?.attribute
+      ? `?attr_${landing.attribute.key}=${encodeURIComponent(landing.attribute.value)}`
+      : "";
+  const priceListHref = href(priceListPath(node.handle), locale) + priceQuery;
   const updatedBucket = pricesUpdatedBucket(pricesUpdatedAt);
   const pricesUpdatedLabel = updatedBucket
     ? updatedBucket.kind === "today"
@@ -443,9 +501,14 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     // A landing page's brand is a ticked facet: filter changes go to the category's query URLs.
     basePath: href(node.path, locale),
     keep,
-    // Without the index the listing has brand and price only: a spec filter in the URL was not
-    // applied, so it gets no chip and no group.
-    filters: listing.indexed ? filters : { ...filters, attrs: {} },
+    // Without the index a spec filter in the URL was not applied, so it gets no chip. The
+    // landing page's own attribute is applied in the app, so its chip stays.
+    filters: listing.indexed
+      ? filters
+      : {
+          ...filters,
+          attrs: landing?.attribute ? { [landing.attribute.key]: [landing.attribute.value] } : {},
+        },
     indexed: true,
     facets: listing.facets,
     priceBounds: listing.priceBounds,
@@ -686,7 +749,10 @@ export default async function CategoryPage({ params, searchParams }: Props) {
                   handle: node.handle,
                   query: loadMoreQuery,
                   state,
-                  ...(landing ? { brand: landing.brand.handle } : {}),
+                  ...(landing?.brand ? { brand: landing.brand.handle } : {}),
+                  ...(landing?.attribute
+                    ? { attribute: { key: landing.attribute.key, value: landing.attribute.value } }
+                    : {}),
                 }}
               >
                 <ProductGrid

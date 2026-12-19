@@ -114,21 +114,35 @@ function allCategoryUrls(
     products.flatMap((p) => (p.categories ?? []).map((c) => c.id)),
   );
   const tree = buildCategoryTree(categories, "en");
-  // Curated filter landing pages: listed while the brand has a product in the category.
+  // Curated filter landing pages: listed while that brand, or that attribute value, has a
+  // product in the category. An unpublished page is left out by filterPageUrls.
   const byBrand = new Map<string, Set<string>>();
-  const hasProducts = (categoryId: string, brand: string) => {
-    if (!byBrand.has(brand)) {
+  const hasProducts = (
+    categoryId: string,
+    slug: string,
+    page?: { attribute?: { key: string; value: string } | null },
+  ) => {
+    if (page?.attribute) {
+      const { key, value } = page.attribute;
+      return categoriesWithProducts(
+        categories,
+        products
+          .filter((p) => p.attrs?.[key]?.includes(value))
+          .flatMap((p) => (p.categories ?? []).map((c) => c.id)),
+      ).has(categoryId);
+    }
+    if (!byBrand.has(slug)) {
       byBrand.set(
-        brand,
+        slug,
         categoriesWithProducts(
           categories,
           products
-            .filter((p) => p.brand?.handle === brand)
+            .filter((p) => p.brand?.handle === slug)
             .flatMap((p) => (p.categories ?? []).map((c) => c.id)),
         ),
       );
     }
-    return byBrand.get(brand)!.has(categoryId);
+    return byBrand.get(slug)!.has(categoryId);
   };
   return [
     ...categoryUrls(tree, origin, locales, withProducts, lastmod),

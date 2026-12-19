@@ -140,7 +140,7 @@ export function brandCategoryTiles(input: {
     return null;
   };
   const pages = resolveFilterPages(input.filterPages, nodes, input.redirects ?? []).filter(
-    (p) => p.brand === input.brand,
+    (p) => p.brand === input.brand && p.published !== false,
   );
   const tiles: BrandCategoryTile[] = [];
   const seen = new Set<string>();

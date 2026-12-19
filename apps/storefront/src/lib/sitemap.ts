@@ -4,7 +4,13 @@ import { comparisonIndexable, hasWrittenContent, type Comparison } from "./catal
 import type { Locale } from "next-intl";
 import { getAlternates, localeUrl } from "../i18n/alternates.ts";
 import type { CategoryNode } from "./catalog/categories.ts";
-import { filterPagePath, resolveFilterPages, type FilterPage } from "./catalog/filter-pages.ts";
+import {
+  filterPagePath,
+  filterPageSlug,
+  resolveFilterPages,
+  type FilterPage,
+  type ResolvedFilterPage,
+} from "./catalog/filter-pages.ts";
 import { contentIndexable, type ContentDoc } from "./content-doc.ts";
 import { canonicalPath } from "@technova/clients/content-rules";
 import { indexableLocales, productNoindex } from "./catalog/products.ts";
@@ -180,24 +186,25 @@ export function categoryUrls(
 }
 
 /**
- * The curated filter landing pages (technical-seo-spec §5) that have products, in every locale;
- * they belong to the categories sitemap. `hasProducts(category id, brand)` is the page's own
- * noindex rule: an empty one is left out.
+ * The curated filter landing pages (technical-seo-spec §5) that are published and have products,
+ * in every locale; they belong to the categories sitemap. `hasProducts(category id, slug, page)`
+ * is the page's own noindex rule: an empty one is left out. An unpublished page is left out too.
  */
 export function filterPageUrls(
   pages: readonly FilterPage[],
   tree: readonly CategoryNode[],
   origin: string,
   locales: readonly Locale[],
-  hasProducts: (categoryId: string, brand: string) => boolean,
+  hasProducts: (categoryId: string, slug: string, page?: ResolvedFilterPage) => boolean,
   redirects: ReadonlyMap<string, string> | readonly { from_path: string; to_path: string }[] = [],
 ): SitemapUrl[] {
   const nodes = tree.flatMap((top) => [top, ...top.children]);
   // The file stores the category handle. Resolve to the id so a rename keeps the new path.
   return resolveFilterPages(pages, nodes, redirects).flatMap((p) => {
     const node = nodes.find((n) => n.id === p.categoryId);
-    return node && hasProducts(node.id, p.brand)
-      ? inEveryLocale(filterPagePath(node.path, p.brand), origin, locales)
+    const slug = filterPageSlug(p);
+    return node && slug && p.published !== false && hasProducts(node.id, slug, p)
+      ? inEveryLocale(filterPagePath(node.path, slug), origin, locales)
       : [];
   });
 }
@@ -276,6 +283,41 @@ export interface SitemapProduct {
   thumbnail?: string | null;
   metadata?: Record<string, unknown> | null;
   categories?: { id: string }[] | null;
+  /** Present only on the raw Store API row, before slimming. */
+  attribute_values?:
+    | {
+        value_text?: string | null;
+        value_list?: string[] | null;
+        value_number?: unknown;
+        value_bool?: boolean | null;
+        attribute?: { key?: string | null } | null;
+      }[]
+    | null;
+  /** Compact spec values, only when the product had attribute values. */
+  attrs?: Record<string, string[]>;
+}
+
+/** Spec values the attribute landing sitemap needs, as the filter page stores them. */
+function sitemapAttrs(
+  rows: SitemapProduct["attribute_values"],
+): Record<string, string[]> | undefined {
+  if (!rows?.length) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const row of rows) {
+    const key = row.attribute?.key;
+    if (!key) continue;
+    const values: string[] = [];
+    if (row.value_list?.length) values.push(...row.value_list.map(String));
+    else if (row.value_text) values.push(row.value_text);
+    else if (row.value_bool !== null && row.value_bool !== undefined) {
+      values.push(row.value_bool ? "true" : "false");
+    } else if (row.value_number !== null && row.value_number !== undefined) {
+      const n = Number(row.value_number);
+      if (Number.isFinite(n)) values.push(String(n));
+    }
+    if (values.length) out[key] = values;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** The metadata keys read from a SitemapProduct: the noindex & redirect rules (`productNoindex`). */
@@ -298,6 +340,7 @@ const SITEMAP_METADATA = [
 export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
   const meta = p.metadata ?? {};
   const kept = SITEMAP_METADATA.filter((k) => k in meta).map((k) => [k, meta[k]] as const);
+  const attrs = sitemapAttrs(p.attribute_values) ?? p.attrs;
   return {
     handle: p.handle,
     ...(p.brand?.handle ? { brand: { handle: p.brand.handle } } : {}),
@@ -305,6 +348,7 @@ export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
     ...(p.thumbnail ? { thumbnail: p.thumbnail } : {}),
     ...(kept.length ? { metadata: Object.fromEntries(kept) } : {}),
     ...(p.categories ? { categories: p.categories.map((c) => ({ id: c.id })) } : {}),
+    ...(attrs ? { attrs } : {}),
   };
 }
 
