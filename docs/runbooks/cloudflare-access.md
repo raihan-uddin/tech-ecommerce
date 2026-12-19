@@ -100,7 +100,7 @@ The owner found the emailed one-time code too much friction and chose to take Ac
 **Two-factor for every staff account (do this first).** Medusa 2.23 has staff two-factor sign-in (an authenticator app, TOTP). It is per person: Medusa cannot force everyone to enrol (that is planned in #289), so the owner checks it.
 1. Put `AUTH_MFA_ENCRYPTION_KEY` in the env file (`openssl rand -hex 32`, kept in the vault) and deploy. **Never change it afterwards**: enrolled staff could no longer sign in. `deploy.sh` refuses `ADMIN_ACCESS=off` without it.
 2. Every staff member enrols in the admin (their profile; **menu name unverified**) and keeps the recovery codes.
-3. While `ADMIN_ACCESS=off`, every deploy logs how many staff accounts have no two-factor yet. It should say nothing.
+3. `deploy.sh` refuses `ADMIN_ACCESS=off` while any staff account has no two-factor (or the count cannot be read), naming how many. Enrol them, or switch off or delete the accounts. Only the owner may override it, with `ADMIN_ACCESS_ALLOW_NO_MFA=yes` in the env file; every deploy then logs `⚠⚠⚠ ADMIN_ACCESS_ALLOW_NO_MFA=yes: admin. is open to the internet while N staff account(s) have no two-factor sign-in`. Remove the line once everyone has enrolled.
 
 **Owner checklist before switching off.**
 - [ ] Every staff account has a long, unique password (a password manager; never reused elsewhere).
@@ -120,7 +120,13 @@ Keep `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file: the CMS still 
 
 **The staff sync (#1416) keeps running:** it keeps the **Shop staff** group in step with staff and invites (the `/cms` application can keep using that group) and logs `cloudflare access sync: ADMIN_ACCESS=off …` on each run. Leave it configured.
 
-**When the owner (or anyone) is locked out by the limits.** The counters end on their own: 15 minutes for failed logins, at most an hour for the sign-in limits. To clear them at once, on the server: `dc exec redis redis-cli --scan --pattern 'rl:staff-*'` lists them, and `dc exec redis sh -c "redis-cli --scan --pattern 'rl:staff-*' | xargs -r redis-cli del"` deletes every staff sign-in counter (emails are hashed in the key names, so it is all or nothing; customers' counters are not touched). CMS counters live in the `storefront-cms` process: `dc restart storefront-cms` clears them.
+**When the owner (or anyone) is locked out by the limits.** The counters end on their own: 15 minutes for failed logins, at most an hour for the sign-in limits. The account-wide lock (50 failed logins from all networks in 15 minutes) is the Redis key `rl:staff-login-account:id:<digest>`, where `<digest>` is the first 32 hex characters of HMAC-SHA256 of the lower-cased email, keyed with SHA-256 of `technova:rate-limit:<COOKIE_SECRET>` (`digest` in `apps/backend/src/lib/rate-limit.ts`). To clear it for one account, on the server:
+
+```sh
+~/tech-ecommerce/infra/scripts/clear-staff-lock.sh /srv/<project> owner@<domain>
+```
+
+It computes the digest inside the backend container (which has the secret), then deletes `rl:staff-login-account:id:<digest>` and `rl:staff-reset:id:<digest>` ("Forgot password"). The per-network counters (`rl:staff-login:id:<digest of email|network>`) and the per-IP ones end within 15 minutes, or clear every staff counter at once: `dc exec redis sh -c "redis-cli --scan --pattern 'rl:staff-*' | xargs -r redis-cli del"` (customers' counters are not touched). CMS counters live in the `storefront-cms` process: `dc restart storefront-cms` clears them.
 
 ## Turning it back on
 The reverse order: Cloudflare first, then the origin.

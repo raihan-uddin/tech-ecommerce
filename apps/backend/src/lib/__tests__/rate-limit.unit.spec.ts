@@ -1,5 +1,10 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { identifierKey } from "../phonepass";
 import {
+  digest,
   ipKey,
   isPrivateIp,
   networkKey,
@@ -48,6 +53,26 @@ describe("rateLimit (in-memory fallback)", () => {
       await limit({ ip: `10.0.${i >> 8}.${i & 255}` } as MedusaRequest, res(), () => {});
     }
     expect(memoryCounterCount()).toBeLessThanOrEqual(MEMORY_MAX_KEYS);
+  });
+});
+
+describe("infra/scripts/clear-staff-lock.sh (security re-check of #1474)", () => {
+  it("computes the same key digest as the limiter, for the email as the login sends it", () => {
+    const script = readFileSync(
+      join(__dirname, "../../../../../infra/scripts/clear-staff-lock.sh"),
+      "utf8",
+    );
+    const js = /# DIGEST_JS_START\nDIGEST_JS='([^']+)'\n# DIGEST_JS_END/.exec(script)?.[1];
+    expect(js).toBeDefined();
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? "",
+      STAFF_EMAIL: " Owner@Shop.example ",
+    };
+    if (process.env.COOKIE_SECRET) env.COOKIE_SECRET = process.env.COOKIE_SECRET;
+    const out = execFileSync(process.execPath, ["-e", js!], { env, encoding: "utf8" });
+    expect(out).toMatch(/^[0-9a-f]{32}$/);
+    expect(out).toBe(digest(identifierKey(" Owner@Shop.example ")!));
+    expect(script).toContain('"rl:staff-login-account:id:$d"');
   });
 });
 

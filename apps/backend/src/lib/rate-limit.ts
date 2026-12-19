@@ -172,7 +172,7 @@ let keySecret: Buffer | undefined;
  * BD mobile numbers. The key is derived from COOKIE_SECRET (required in production by
  * medusa-config.ts; "local-dev-only" there in dev and tests).
  */
-const digest = (v: string) => {
+export const digest = (v: string) => {
   keySecret ??= createHash("sha256")
     .update(`technova:rate-limit:${process.env.COOKIE_SECRET || "local-dev-only"}`)
     .digest();
