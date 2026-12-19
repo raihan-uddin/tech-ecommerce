@@ -18,10 +18,13 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     process.env.PAYLOAD_DATABASE_URL = url;
     process.env.PAYLOAD_SECRET ??= randomBytes(32).toString("hex");
     process.env.PAYLOAD_OWNER_EMAIL = `owner-${run}@example.test`;
+    // onInit runs before this test's migrate(). Skip the seed until the tables exist.
+    process.env.PAYLOAD_SEED_PAGES = "off";
     const { getPayload } = await import("payload");
     const { default: config } = await import("../src/payload.config.ts");
     payload = await getPayload({ config });
     await payload.db.migrate();
+    delete process.env.PAYLOAD_SEED_PAGES;
   }, 120_000);
 
   afterAll(async () => {
@@ -394,5 +397,126 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     );
     expect(stored.includes("secret-gps")).toBe(false);
     await payload.delete({ collection: "media", id: doc.id });
+  });
+
+  it("seeds every info page as a draft, hides it, and shows it after publish", async () => {
+    const { INFO_PAGES } = await import("../src/lib/cms/info-pages.ts");
+    const { seedMissingPages } = await import("../src/payload/seed-pages.ts");
+    const privacyBody = [
+      "# Privacy policy",
+      "",
+      "## In short",
+      "",
+      "- One point.",
+      "",
+      "## What we collect",
+      "",
+      "Name.",
+      "",
+      "Last updated: 1 December 2026",
+    ].join("\n");
+    const created = await seedMissingPages(payload, {
+      privacy: {
+        en: { title: "Privacy policy", status: "approved", body: privacyBody },
+        bn: {
+          title: "গোপনীয়তা নীতি",
+          status: "approved",
+          body: "# গোপনীয়তা\n\n## সংক্ষেপে\n\n- একটি।\n",
+        },
+      },
+    });
+    expect(created).toBe(INFO_PAGES.length);
+
+    const seeded = await payload.find({
+      collection: "pages",
+      draft: true,
+      overrideAccess: true,
+      limit: 100,
+      pagination: false,
+    });
+    expect(seeded.docs.map((page) => page.slug).sort()).toEqual(
+      INFO_PAGES.map((page) => page.slug).sort(),
+    );
+    expect(seeded.docs.every((page) => page._status === "draft")).toBe(true);
+    const returns = seeded.docs.find((page) => page.slug === "returns");
+    expect(returns?.title).toBe("Return and replacement");
+
+    const privacy = seeded.docs.find((page) => page.slug === "privacy")!;
+    await payload.update({
+      collection: "pages",
+      id: privacy.id,
+      locale: "en",
+      draft: true,
+      overrideAccess: true,
+      context: { disableRevalidate: true },
+      data: { title: "Edited privacy" },
+    });
+    expect(
+      await seedMissingPages(payload, {
+        privacy: { en: { title: "Replaced", status: "approved", body: "no" } },
+      }),
+    ).toBe(0);
+    const edited = await payload.findByID({
+      collection: "pages",
+      id: privacy.id,
+      locale: "en",
+      draft: true,
+      overrideAccess: true,
+    });
+    expect(edited.title).toBe("Edited privacy");
+    expect(edited.layout?.some((block) => block.blockType === "inShort")).toBe(true);
+    expect(edited.layout?.some((block) => block.blockType === "section")).toBe(true);
+
+    const hidden = await payload.find({
+      collection: "pages",
+      where: { slug: { equals: "privacy" } },
+      overrideAccess: false,
+    });
+    expect(hidden.totalDocs).toBe(0);
+
+    const writer = await user(`writer-${run}@example.test`);
+    await expect(
+      payload.update({
+        collection: "pages",
+        id: privacy.id,
+        data: { _status: "published" },
+        user: writer,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow(/not allowed/i);
+
+    const editor = await user(`content_seo-${run}@example.test`);
+    const published = await payload.update({
+      collection: "pages",
+      id: privacy.id,
+      locale: "en",
+      data: { _status: "published", title: "Edited privacy" },
+      user: editor,
+      overrideAccess: false,
+    });
+    expect(published._status).toBe("published");
+    const visitors = await payload.find({
+      collection: "pages",
+      where: { slug: { equals: "privacy" } },
+      locale: "all",
+      overrideAccess: false,
+    });
+    expect(visitors.totalDocs).toBe(1);
+    expect(visitors.docs[0]?.title).toMatchObject({ en: "Edited privacy" });
+    const stillDraft = await payload.find({
+      collection: "pages",
+      where: { slug: { equals: "returns" } },
+      overrideAccess: false,
+    });
+    expect(stillDraft.totalDocs).toBe(0);
+
+    await expect(
+      payload.create({
+        collection: "pages",
+        draft: true,
+        overrideAccess: true,
+        data: { title: "Nope", slug: "not-a-page", pageType: "info" },
+      }),
+    ).rejects.toThrow(/shop's pages/);
   });
 });

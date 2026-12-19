@@ -3,14 +3,9 @@ import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { HelpCenter } from "../../../components/content/HelpCenter.tsx";
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
-import {
-  contentPaths,
-  contentValues,
-  getContentDoc,
-  hasContentPage,
-  renderFaq,
-  type ContentSlug,
-} from "../../../lib/content.ts";
+import { asContentDoc } from "../../../lib/cms/page-source.ts";
+import { contentPaths, contentValues, renderFaq } from "../../../lib/content.ts";
+import { contentNav, resolveContentPage } from "../../../lib/data/cms-pages.ts";
 import { currentTheme } from "../../../lib/theme-preview.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -44,14 +39,21 @@ function matches(question: string, answerHtml: string, words: string[]): boolean
 export default async function HelpPage({ params, searchParams }: Props) {
   const [{ locale: raw }, sp] = await Promise.all([params, searchParams]);
   const locale = raw as Locale;
-  // The page itself is fully translated: no redirect to English when only the Markdown is missing.
-  if (!hasContentPage("help", locale)) notFound();
+  const resolved = await resolveContentPage("help", locale);
+  // A CMS draft is a 404. The Help Center UI is translated, so a missing Bangla file stays on
+  // this URL when English exists (redirect-en). Only the FAQ text follows that fallback.
+  if (resolved.outcome === "not-found") notFound();
   setRequestLocale(locale);
 
   const query = queryOf(sp.q);
   const words = query.toLowerCase().split(" ").filter(Boolean);
   const { values, settings } = await contentValues(locale);
-  const faqDoc = getContentDoc("faq", locale) ?? getContentDoc("faq", "en");
+  const faqHere = await resolveContentPage("faq", locale);
+  const faqDoc =
+    asContentDoc(faqHere) ??
+    (faqHere.outcome === "redirect-en"
+      ? asContentDoc(await resolveContentPage("faq", "en"))
+      : undefined);
   const faq = faqDoc ? renderFaq(faqDoc, values) : { groups: [] };
   const items = faq.groups
     .flatMap((group) => group.items)
@@ -65,9 +67,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
       hotline={settings?.hotline}
       hours={values.hours}
       email={settings?.emails?.info ?? settings?.emails?.support}
-      pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
-        hasContentPage(slug, locale),
-      )}
+      pages={(await contentNav(locale, Object.keys(contentPaths))).map((page) => page.slug)}
       packageBuilder={(await currentTheme()).flags.package_builder}
     />
   );

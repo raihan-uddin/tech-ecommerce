@@ -37,7 +37,7 @@ It fails closed (`src/payload/enabled.ts`): unless `PAYLOAD_ENABLED=on`, `PAYLOA
 | --------------------------- | --------------------------------------------------------------------------------------------------- |
 | `src/payload.config.ts`     | Config: routes, Postgres, locales `en` + `bn` (no fallback), admin UI EN/বাংলা, CSRF, own R2 bucket |
 | `src/payload/enabled.ts`    | The switches and the per-request gate (host, forwarded server actions)                              |
-| `src/payload/collections/*` | Posts, Authors, Media, Users                                                                        |
+| `src/payload/collections/*` | Pages, Posts, Authors, Media, Users                                                                 |
 | `src/payload/access.ts`     | Access from `packages/permissions` (role → `content.view` / `edit` / `publish`, `staff.manage`)     |
 | `src/payload/migrations/`   | Committed migrations; `storefront-cms` applies them when Payload first starts (`prodMigrations`)    |
 | `src/app/(payload)/`        | Payload's admin (`cms/[[...segments]]`) and REST (`cms/api/[...slug]`) routes, each gated           |

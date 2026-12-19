@@ -81,3 +81,66 @@ export const revalidateContentDelete: CollectionAfterDeleteHook = ({
 }) => {
   schedule(context, changedPaths(collection.slug, doc));
 };
+
+function pagePaths(doc: unknown, previousDoc?: unknown): string[] {
+  const slugOf = (d: unknown) =>
+    d && typeof d === "object" && "slug" in d && typeof d.slug === "string" && d.slug
+      ? d.slug
+      : null;
+  return [...new Set([slugOf(doc), slugOf(previousDoc)].filter((s): s is string => !!s))].map(
+    (slug) => `/${slug}`,
+  );
+}
+
+/** Info pages (issue 530). Same rules as the guides cache: in-process tag, then a signed ping. */
+async function dropPageCache(paths: string[]): Promise<void> {
+  try {
+    const { revalidateTag } = await import("next/cache");
+    revalidateTag(tags.cmsPages, { expire: 0 });
+  } catch {
+    // Collection tests load this file outside a Next server.
+  }
+  const base = process.env.STOREFRONT_INTERNAL_URL;
+  const secret = process.env.REVALIDATE_SECRET;
+  if (!base || !secret || secret.length < 32) return;
+  const body = JSON.stringify({ tags: [tags.cmsPages], paths });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  try {
+    await fetch(new URL("/api/revalidate", base), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-revalidate-timestamp": timestamp,
+        "x-revalidate-signature": sign(secret, timestamp, body),
+      },
+      body,
+      signal: AbortSignal.timeout(HOOK_TIMEOUT_MS),
+    });
+  } catch {
+    // The shop may be unreachable. The 10-minute revalidate is the safety net.
+  }
+}
+
+export const revalidatePages: CollectionAfterChangeHook = ({ context, doc, previousDoc }) => {
+  if (
+    context &&
+    typeof context === "object" &&
+    "disableRevalidate" in context &&
+    context.disableRevalidate
+  ) {
+    return;
+  }
+  void dropPageCache(pagePaths(doc, previousDoc));
+};
+
+export const revalidatePagesDelete: CollectionAfterDeleteHook = ({ context, doc }) => {
+  if (
+    context &&
+    typeof context === "object" &&
+    "disableRevalidate" in context &&
+    context.disableRevalidate
+  ) {
+    return;
+  }
+  void dropPageCache(pagePaths(doc));
+};

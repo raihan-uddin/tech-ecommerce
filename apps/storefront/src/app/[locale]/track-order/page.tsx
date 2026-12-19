@@ -10,6 +10,9 @@ import { accountsLive, routes } from "../../../lib/routes.ts";
 // /track-order (252:51403): one centred card, no content-page sidebar and no help article.
 // Metadata follows the client's Markdown (title, indexability) where the locale has it, and the
 // message strings where it has not: the form and the result are translated either way.
+// A CMS draft does not remove the form (issue 530).
+
+export const revalidate = 600;
 
 const { generateMetadata } = contentRoute("track-order");
 export { generateMetadata };

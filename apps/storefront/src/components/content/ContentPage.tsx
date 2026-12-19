@@ -6,7 +6,13 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { notFound, permanentRedirect } from "next/navigation";
 import { localePath, localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
-import { contentIndexable, fillText, splitPolicy } from "../../lib/content-doc.ts";
+import { POLICY_SLUGS, infoPage } from "../../lib/cms/info-pages.ts";
+import {
+  contentIndexable,
+  fillText,
+  numberPolicySections,
+  splitPolicy,
+} from "../../lib/content-doc.ts";
 import {
   contentPaths,
   contentValues,
@@ -15,6 +21,7 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
+import { contentNav, resolveContentPage } from "../../lib/data/cms-pages.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { faqPageJsonLd, localBusiness } from "../../lib/structured-data.ts";
@@ -50,9 +57,29 @@ export function contentRoute(slug: ContentSlug) {
 
   async function generateMetadata({ params }: Props): Promise<Metadata> {
     const locale = (await params).locale as Locale;
-    const doc = getContentDoc(slug, locale);
+    const resolved = await resolveContentPage(slug, locale);
+    const doc = resolved.outcome === "markdown" ? resolved.doc : undefined;
     const origin = siteUrl();
     const url = localeUrl(path, locale, origin);
+    if (resolved.outcome === "cms") {
+      const { values } = await contentValues(locale);
+      const view = resolved.view;
+      const title = (view.seoTitle && fillText(view.seoTitle, values)) || view.title;
+      const description = view.seoDescription ? fillText(view.seoDescription, values) : undefined;
+      const other = locale === "en" ? "bn" : "en";
+      const alt = await resolveContentPage(slug, other);
+      return {
+        title,
+        ...(description ? { description } : {}),
+        alternates: await siteAlternates(
+          path,
+          locale,
+          origin,
+          alt.outcome === "cms" ? routing.locales : [locale],
+        ),
+        ...socialMetadata({ locale, title, description, url, siteName: site.name }),
+      };
+    }
     if (!doc && slug === "track-order") {
       // No Markdown for this locale: the page is the lookup form alone, in every locale (#710).
       const t = await getTranslations({ locale, namespace: "track" });
@@ -97,33 +124,57 @@ export function contentRoute(slug: ContentSlug) {
 
   async function ContentRoutePage({ params }: Props) {
     const locale = (await params).locale as Locale;
-    const doc = getContentDoc(slug, locale);
-    if (!doc) {
-      // Not translated yet: the English page (lead rule, 3 Dec 2026).
-      if (locale !== "en" && getContentDoc(slug, "en")) permanentRedirect(localePath(path, "en"));
-      // The order lookup needs no text from the client (#710).
-      if (slug !== "track-order") notFound();
-    }
+    const resolved = await resolveContentPage(slug, locale);
+    if (resolved.outcome === "redirect-en") permanentRedirect(localePath(path, "en"));
+    if (resolved.outcome === "not-found") notFound();
+    const doc = resolved.outcome === "markdown" ? resolved.doc : undefined;
+    const cms = resolved.outcome === "cms" ? resolved.view : undefined;
     setRequestLocale(locale);
     const [{ values, settings }, t, messages] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
       getMessages({ locale }),
     ]);
-    // FAQ (#527): `##` topics and `###` questions of the Markdown (parseFaq).
-    const faq = slug === "faq" && doc ? renderFaq(doc, values) : undefined;
-    // Policy template (252:59655): caption under the title, then the summary box. Other pages
-    // have neither, so they keep the single Markdown render.
+    // FAQ (#527): `##` topics and `###` questions. A published CMS FAQ keeps that body.
+    const faqDoc =
+      cms?.pageType === "faq" ? { title: cms.title, status: "approved", body: cms.body } : doc;
+    const faq =
+      (slug === "faq" || cms?.pageType === "faq") && faqDoc?.body
+        ? renderFaq(faqDoc, values)
+        : undefined;
+    // Policy template (252:59655): caption, "In short", then numbered sections.
     const policy = doc && !faq ? splitPolicy(doc.body) : undefined;
-    const summaryItems = (policy?.summary ?? []).flatMap((line) => {
-      const filled = fillText(line, values);
-      return filled ? [filled] : [];
-    });
-    const showPolicy = !!(policy && (policy.updated || summaryItems.length));
-    const pages = (Object.keys(contentPaths) as ContentSlug[]).flatMap((s) => {
-      const d = getContentDoc(s, locale);
-      return d ? [{ slug: s, title: d.title }] : [];
-    });
+    const summaryItems = cms?.inShort
+      ? cms.inShort.items.flatMap((line) => {
+          const filled = fillText(line, values);
+          return filled ? [filled] : [];
+        })
+      : (policy?.summary ?? []).flatMap((line) => {
+          const filled = fillText(line, values);
+          return filled ? [filled] : [];
+        });
+    const summaryTitle = cms?.inShort?.title || policy?.summaryTitle;
+    const updatedLine = cms?.updatedLine || policy?.updated;
+    const sectionMd =
+      cms && !faq
+        ? [
+            cms.body,
+            ...cms.sections.map(
+              (section, index) => `## ${index + 1}. ${section.heading}\n\n${section.body}`,
+            ),
+          ]
+            .filter(Boolean)
+            .join("\n\n")
+        : policy
+          ? numberPolicySections(policy.body)
+          : "";
+    const showPolicy = !faq && (!!(updatedLine || summaryItems.length) || !!cms?.sections.length);
+    const title = cms?.title ?? doc?.title ?? "";
+    const navSlugs =
+      cms?.pageType === "policy" || infoPage(slug)?.pageType === "policy"
+        ? POLICY_SLUGS
+        : (Object.keys(contentPaths) as string[]);
+    const pages = await contentNav(locale, navSlugs);
 
     return (
       <main id="main" className="mx-auto flex max-w-page items-start gap-10 px-gutter pt-5 pb-20">
@@ -177,7 +228,7 @@ export function contentRoute(slug: ContentSlug) {
           </nav>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          {doc ? (
+          {title ? (
             <article
               className={cx(
                 // The summary title is 14px. `prose` restyles every h2, so it stays on the
@@ -188,31 +239,29 @@ export function contentRoute(slug: ContentSlug) {
             >
               {faq ? (
                 <>
-                  {/* Our own Markdown (repo); setting values are escaped when filled. */}
+                  {/* Markdown from the client file or the CMS; setting values are escaped when filled. */}
                   <div
                     className="flex flex-col gap-4"
                     dangerouslySetInnerHTML={{ __html: faq.introHtml }}
                   />
                   <FaqList groups={faq.groups} />
                 </>
-              ) : showPolicy && policy ? (
+              ) : showPolicy ? (
                 <>
                   <div className="flex flex-col gap-2">
-                    <h1 className="text-h1 text-fg-primary">{doc.title}</h1>
-                    {policy.updated ? (
+                    <h1 className="text-h1 text-fg-primary">{title}</h1>
+                    {updatedLine ? (
                       <p data-testid="last-updated" className="text-caption text-fg-muted">
-                        {fillText(policy.updated, values) ?? policy.updated}
+                        {fillText(updatedLine, values) ?? updatedLine}
                       </p>
                     ) : null}
                   </div>
-                  {summaryItems.length > 0 && policy.summaryTitle ? (
+                  {summaryItems.length > 0 && summaryTitle ? (
                     <section
                       data-testid="in-short"
                       className="rounded-card bg-brand-primary-soft p-summary"
                     >
-                      <h2 className="text-body font-semibold text-fg-primary">
-                        {policy.summaryTitle}
-                      </h2>
+                      <h2 className="text-body font-semibold text-fg-primary">{summaryTitle}</h2>
                       <ul className="mt-3 flex flex-col gap-2">
                         {summaryItems.map((item) => (
                           <li
@@ -230,19 +279,32 @@ export function contentRoute(slug: ContentSlug) {
                       </ul>
                     </section>
                   ) : null}
-                  <div
-                    className={cx(prose, "flex-1")}
-                    // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
-                    dangerouslySetInnerHTML={{
-                      __html: renderContent({ ...doc, body: policy.body }, values),
-                    }}
-                  />
+                  {sectionMd ? (
+                    <div
+                      className={cx(prose, "flex-1")}
+                      // Markdown from the client file or the CMS; setting values are escaped when filled.
+                      dangerouslySetInnerHTML={{
+                        __html: renderContent(
+                          { title, status: "approved", body: sectionMd },
+                          values,
+                        ),
+                      }}
+                    />
+                  ) : null}
                 </>
               ) : (
                 <div
                   className="flex flex-col gap-4"
-                  // Our own Markdown (repo); setting values are escaped when filled (lib/content-doc.ts).
-                  dangerouslySetInnerHTML={{ __html: renderContent(doc, values) }}
+                  dangerouslySetInnerHTML={{
+                    __html: renderContent(
+                      {
+                        title,
+                        status: doc?.status ?? "approved",
+                        body: cms?.body || doc?.body || "",
+                      },
+                      values,
+                    ),
+                  }}
                 />
               )}
             </article>

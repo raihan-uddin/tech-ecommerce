@@ -83,6 +83,13 @@ const FIRST_SEGMENT: Record<string, string> = {
   faq: "info",
   terms: "info",
   privacy: "info",
+  returns: "info",
+  refund: "info",
+  "payment-terms": "info",
+  "emi-terms": "info",
+  "reward-points": "info",
+  "cookie-policy": "info",
+  "corporate-sales": "info",
   "how-to-buy": "info",
 };
 

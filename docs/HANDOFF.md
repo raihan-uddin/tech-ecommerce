@@ -1,6 +1,16 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 18 Dec 2026 (afternoon, v0.17.1 live on Arvex). Read this first in any new session. **Start with §0-dec18-afternoon**, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026 (CMS pages on `feat/530-cms-pages`, not merged). Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec19. CMS info and policy pages (#530, #250) — not live
+
+**Not merged.** Branch `feat/530-cms-pages` (worktree `tech-ecommerce-cms-pages`). The shop container stays off the CMS: compose sets `PAYLOAD_ENABLED=on` only on `storefront-cms`. Live policy text stays the Markdown files until the owner sets `PAYLOAD_ENABLED` on the shop. Do not put the shop on the `cms` Docker network.
+
+- **Pages collection** (`pages`): the 17 info and policy slugs (terms, privacy, returns, refund, warranty, delivery, payment-terms, emi-terms, reward-points, cookie-policy, about, contact, corporate-sales, how-to-buy, faq, help, track-order). EN + বাংলা, draft/published, SEO, and layout blocks `inShort` and `section` (F-45 "In short" box and numbered sections, #250). A slug outside that list is refused in `beforeValidate` (draft saves skip field `validate`).
+- **Seed:** `onInit` creates one **draft** per missing slug from this client's Markdown. `PAYLOAD_SEED_PAGES=off` skips it. An existing slug is never overwritten. A page with no file gets an English title and an empty Bangla field.
+- **Storefront:** a published page is what the shop shows. No CMS document, the CMS off, or a failed read falls back to Markdown. A draft 404s (including when Markdown exists), except track-order, which keeps the lookup form. Cache tag `cms:pages`, `revalidate` 600. With the CMS and the shop in different containers, a publish shows on the next 10-minute ISR unless `STOREFRONT_INTERNAL_URL` and `REVALIDATE_SECRET` (at least 32 characters) are set.
+- **Migration:** `20261219_073030_pages`. `push` stays false. The JSON next to it is the Drizzle snapshot the next `migrate:create` diffs against.
+- **Next:** menus global (#533) on `feat/533-cms-menus`, stacked on this branch. Do not close #851 (only the #250 boxes are in this PR) or epic #513. The CMS container still cannot reach Medusa, so category and brand menu links will be refused until a catalogue the CMS can read exists.
 
 ## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
 

@@ -3,6 +3,7 @@ import { routing } from "../../../i18n/routing.ts";
 import { buildCategoryTree, categoriesWithProducts } from "../../../lib/catalog/categories.ts";
 import type { FilterPage } from "../../../lib/catalog/filter-pages.ts";
 import { contentPaths, getContentDoc, type ContentSlug } from "../../../lib/content.ts";
+import { sitemapContentDocs } from "../../../lib/data/cms-pages.ts";
 import { listCategories } from "../../../lib/data/categories.ts";
 import { listBrands } from "../../../lib/data/facets.ts";
 import { liveCampaigns } from "../../../lib/catalog/campaigns.ts";
@@ -40,6 +41,7 @@ import {
   storeUrls,
   urlsetXml,
   type SitemapName,
+  type ContentEntry,
   type SitemapUrl,
 } from "../../../lib/sitemap.ts";
 
@@ -55,11 +57,23 @@ export function generateStaticParams() {
   return SITEMAPS.map((name) => ({ file: `${name}.xml` }));
 }
 
+async function infoEntries(locales: readonly Locale[]): Promise<ContentEntry[]> {
+  const entries: ContentEntry[] = [];
+  for (const slug of Object.keys(contentPaths) as ContentSlug[]) {
+    const decided = await sitemapContentDocs(slug);
+    // A CMS draft 404s, so it leaves the sitemap. No CMS document keeps the Markdown file.
+    if (decided === "hide") continue;
+    const docs: ContentEntry["docs"] =
+      decided === "fallback"
+        ? Object.fromEntries(locales.map((locale) => [locale, getContentDoc(slug, locale)]))
+        : decided;
+    entries.push({ path: contentPaths[slug], docs });
+  }
+  return entries;
+}
+
 async function allPageUrls(origin: string, locales: readonly Locale[]): Promise<SitemapUrl[]> {
-  const content = (Object.keys(contentPaths) as ContentSlug[]).map((slug) => ({
-    path: contentPaths[slug],
-    docs: Object.fromEntries(locales.map((l) => [l, getContentDoc(slug, l)])),
-  }));
+  const content = await infoEntries(locales);
   // Showrooms join the pages sitemap only when an address is published. A down backend throws,
   // so GET answers 503 instead of caching a sitemap without the showroom.
   const settings = await readBusinessSettings();

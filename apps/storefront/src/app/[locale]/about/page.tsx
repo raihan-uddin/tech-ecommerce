@@ -3,8 +3,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { contentRoute, prose } from "../../../components/content/ContentPage.tsx";
 import { localePath } from "../../../i18n/alternates.ts";
+import { asContentDoc } from "../../../lib/cms/page-source.ts";
 import { withoutTitle } from "../../../lib/content-doc.ts";
-import { contentValues, getContentDoc, renderContent } from "../../../lib/content.ts";
+import { contentValues, renderContent } from "../../../lib/content.ts";
+import { resolveContentPage } from "../../../lib/data/cms-pages.ts";
 import { ownL10n } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
 
@@ -12,7 +14,9 @@ import { routes } from "../../../lib/routes.ts";
 // shown is the client's: the headline is the tagline from admin settings, the text is the whole
 // about Markdown, and the details beside it come from settings. Figma's figures ("1,200+", "6+",
 // a rating), its value cards and the careers banner are samples with no source yet, so they are
-// left out.
+// left out. A published CMS page supplies the text; a draft is a 404 (issue 530).
+
+export const revalidate = 600;
 
 const { generateMetadata } = contentRoute("about");
 
@@ -20,14 +24,10 @@ export { generateMetadata };
 
 export default async function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as Locale;
-  const doc = getContentDoc("about", locale);
-  if (!doc) {
-    // Not translated yet: the English page (lead rule, 3 Dec 2026).
-    if (locale !== "en" && getContentDoc("about", "en")) {
-      permanentRedirect(localePath(routes.about, "en"));
-    }
-    notFound();
-  }
+  const resolved = await resolveContentPage("about", locale);
+  if (resolved.outcome === "redirect-en") permanentRedirect(localePath(routes.about, "en"));
+  const doc = asContentDoc(resolved);
+  if (!doc) notFound();
   setRequestLocale(locale);
   const [{ values, settings }, t, tFooter] = await Promise.all([
     contentValues(locale),

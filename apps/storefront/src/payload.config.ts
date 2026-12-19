@@ -9,9 +9,11 @@ import { buildConfig } from "payload";
 import sharp from "sharp";
 import { Authors } from "./payload/collections/authors.ts";
 import { Media } from "./payload/collections/media.ts";
+import { Pages } from "./payload/collections/pages.ts";
 import { Posts } from "./payload/collections/posts.ts";
 import { Users } from "./payload/collections/users.ts";
 import { migrations } from "./payload/migrations/index.ts";
+import { seedMissingPages } from "./payload/seed-pages.ts";
 
 // Payload CMS inside the storefront (ADR 0003, issue 1303). Off unless PAYLOAD_ENABLED=on
 // (payload/enabled.ts). Admin at /cms and REST at /cms/api/<collection> (owner, 16 Dec 2026):
@@ -83,7 +85,17 @@ export default buildConfig({
   },
   // GraphQL is not used (ADR 0003): its routes are not mounted.
   graphQL: { disable: true },
-  collections: [Posts, Authors, Media, Users],
+  collections: [Pages, Posts, Authors, Media, Users],
+  // A new installation gets one draft per info page, from this client's Markdown (issue 530).
+  // A slug that is already there is not written again. A failure here must not take the admin down.
+  onInit: async (payload) => {
+    if (process.env.PAYLOAD_SEED_PAGES === "off") return;
+    try {
+      await seedMissingPages(payload);
+    } catch (err) {
+      payload.logger.error({ err, msg: "CMS page seed skipped" });
+    }
+  },
   editor: lexicalEditor({
     features: ({ defaultFeatures }) => [
       // No links to staff accounts: internal links point at articles and authors only.

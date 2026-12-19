@@ -22,4 +22,8 @@ export const tags = {
   builder: "builder",
   /** Published guides, authors and their images (issue 519). */
   cmsPosts: "cms:posts",
+  /** Published info and policy pages (issue 530). */
+  cmsPages: "cms:pages",
+  /** The published mega menu and footer (issue 533). */
+  cmsMenus: "cms:menus",
 } as const;
