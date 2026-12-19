@@ -2,9 +2,13 @@
 
 import { Alert, Button, cx, Input, PhoneInput, Select, useKeptForm } from "@technova/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState, type ChangeEvent } from "react";
 import { sendContact, type ContactState } from "../../lib/actions/contact.ts";
-import { CONTACT_LIMITS, type ContactError } from "../../lib/contact.ts";
+import {
+  CONTACT_LIMITS,
+  MAX_CONTACT_ATTACHMENT_BYTES,
+  type ContactError,
+} from "../../lib/contact.ts";
 import { Turnstile } from "../Turnstile.tsx";
 import { track } from "../analytics/track.ts";
 
@@ -19,6 +23,8 @@ export function ContactForm({ hotline }: { hotline?: string }) {
   const tBot = useTranslations("turnstile");
   const locale = useLocale();
   const messageId = useId();
+  const fileId = useId();
+  const [fileError, setFileError] = useState<string | undefined>();
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(sendContact, IDLE);
   // GA4 generate_lead (issue 552): a message the shop received. Nothing the shopper typed is sent.
   useEffect(() => {
@@ -31,6 +37,8 @@ export function ContactForm({ hotline }: { hotline?: string }) {
     phone: t("errorPhone"),
     reach: t("errorReach"),
     short: t("errorShort"),
+    fileSize: t("errorFileSize"),
+    fileType: t("errorFileType"),
   };
   const err = (field: string) => {
     const e = errors[field];
@@ -40,10 +48,24 @@ export function ContactForm({ hotline }: { hotline?: string }) {
   if (state.status === "sent") {
     return (
       <Alert variant="success" live title={t("sentTitle")}>
-        {t("sentText")}
+        {state.ticket ? t("sentTicket", { ticket: state.ticket }) : t("sentText")}
       </Alert>
     );
   }
+
+  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || file.size === 0) {
+      setFileError(undefined);
+      return;
+    }
+    if (file.size > MAX_CONTACT_ATTACHMENT_BYTES) {
+      event.target.value = "";
+      setFileError(t("errorFileSize"));
+      return;
+    }
+    setFileError(undefined);
+  };
 
   const messageError = err("message");
   return (
@@ -97,9 +119,12 @@ export function ContactForm({ hotline }: { hotline?: string }) {
           defaultValue=""
           label={t("topic")}
           placeholder={t("topic")}
-          options={[t("topicOrder"), t("topicProduct"), t("topicWarranty"), t("topicOther")].map(
-            (label) => ({ value: label, label }),
-          )}
+          options={[
+            { value: "order", label: t("topicOrder") },
+            { value: "product", label: t("topicProduct") },
+            { value: "warranty", label: t("topicWarranty") },
+            { value: "other", label: t("topicOther") },
+          ]}
         />
       </div>
       <Input
@@ -134,6 +159,36 @@ export function ContactForm({ hotline }: { hotline?: string }) {
             className="text-caption text-status-danger-text"
           >
             {messageError}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={fileId} className="text-body font-medium text-fg-primary">
+          {t("attachment")}
+        </label>
+        <input
+          id={fileId}
+          name="attachment"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,application/pdf"
+          onChange={onFile}
+          aria-invalid={fileError || err("attachment") ? true : undefined}
+          aria-describedby={
+            fileError || err("attachment") ? `${fileId}-help ${fileId}-error` : `${fileId}-help`
+          }
+          className={cx(
+            "w-full rounded-input border border-dashed bg-surface-card px-3.5 py-3 text-body text-fg-primary outline-none focus-visible:shadow-focus",
+            fileError || err("attachment")
+              ? "border-2 border-status-danger"
+              : "border-line-strong focus-visible:border-brand-primary",
+          )}
+        />
+        <p id={`${fileId}-help`} className="text-caption text-fg-muted">
+          {t("attachmentHelp")}
+        </p>
+        {fileError || err("attachment") ? (
+          <p id={`${fileId}-error`} role="alert" className="text-caption text-status-danger-text">
+            {fileError || err("attachment")}
           </p>
         ) : null}
       </div>

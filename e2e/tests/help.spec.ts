@@ -42,9 +42,12 @@ test("help center links to the info pages and the FAQ", async ({ page, isMobile 
       href,
     );
   }
+  const before = page.url();
   await main.getByRole("searchbox", { name: "Search help" }).fill("refunds");
   await main.getByRole("searchbox", { name: "Search help" }).press("Enter");
-  await expect(page).toHaveURL(/[?&]q=refunds/);
+  // The list is already on the page, so typing does not load /help again.
+  await expect(page).toHaveURL(before);
+  expect(new URL(page.url()).search).toBe("");
   await expect(main.getByText(refund.question, { exact: true })).toBeVisible();
   await expect(main.getByText(unrelated.question, { exact: true })).toHaveCount(0);
   await expectNoPlaceholders(page);
@@ -188,8 +191,22 @@ test("contact form: validation, then a success state", async ({ page }) => {
   await form.getByLabel("Mobile number").fill("01712345678");
   await form.getByLabel("Your message").fill("Do you stock 4MP dome cameras?");
   await form.getByRole("button", { name: "Send Message" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Message sent" })).toBeVisible();
+  const sent = page.getByRole("status").filter({ hasText: "Message sent" });
+  await expect(sent).toBeVisible();
+  await expect(sent).toContainText("C-2026-00001");
   await expect(form).toHaveCount(0);
+});
+
+test("contact form: a file over 5 MB is rejected and the form stays", async ({ page }) => {
+  await page.goto("/contact");
+  const form = page.getByRole("form", { name: "Send us a message" });
+  await form.getByLabel("Attachment (optional)").setInputFiles({
+    name: "invoice.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+  });
+  await expect(form.getByRole("alert").filter({ hasText: "larger than 5 MB" })).toBeVisible();
+  await expect(form.getByLabel("Your name")).toBeVisible();
 });
 
 test("contact form: when messages cannot be taken, it says to call the hotline", async ({
@@ -216,4 +233,5 @@ test("contact form in Bangla", async ({ page }) => {
   await form.getByLabel("আপনার মেসেজ").fill("4MP ডোম ক্যামেরা আছে?");
   await form.getByRole("button", { name: "মেসেজ পাঠান" }).click();
   await expect(page.getByText("মেসেজ পাঠানো হয়েছে")).toBeVisible();
+  await expect(page.getByText("C-2026-00001")).toBeVisible();
 });

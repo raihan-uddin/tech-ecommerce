@@ -129,21 +129,25 @@ function allCategoryUrls(
     products.flatMap((p) => (p.categories ?? []).map((c) => c.id)),
   );
   const tree = buildCategoryTree(categories, "en");
-  // Curated filter landing pages: listed while the brand has a product in the category.
+  // Curated filter landing pages: listed while that brand, or that attribute value, has a
+  // product in the category. An unpublished page is left out by filterPageUrls. An attribute
+  // page's answer comes with the list (`has_products`): the walk carries no spec values, which
+  // would grow the cached catalogue with every product's specs (#859 review).
   const byBrand = new Map<string, Set<string>>();
-  const hasProducts = (categoryId: string, brand: string) => {
-    if (!byBrand.has(brand)) {
+  const hasProducts = (categoryId: string, slug: string, page?: FilterPage) => {
+    if (page?.attribute) return page.hasProducts === true;
+    if (!byBrand.has(slug)) {
       byBrand.set(
-        brand,
+        slug,
         categoriesWithProducts(
           categories,
           products
-            .filter((p) => p.brand?.handle === brand)
+            .filter((p) => p.brand?.handle === slug)
             .flatMap((p) => (p.categories ?? []).map((c) => c.id)),
         ),
       );
     }
-    return byBrand.get(brand)!.has(categoryId);
+    return byBrand.get(slug)!.has(categoryId);
   };
   return [
     ...categoryUrls(tree, origin, locales, withProducts, lastmod),

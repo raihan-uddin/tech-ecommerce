@@ -60,36 +60,23 @@ describe("parseContactForm", () => {
   });
 
   describe("topic", () => {
-    const message = (fields: Record<string, string>) => {
-      const res = parseContactForm(form({ ...valid, ...fields }));
-      return res.ok ? res.body.message : undefined;
-    };
-
-    it("is the first line of the message; `topic` itself is not sent", () => {
-      const res = parseContactForm(form({ ...valid, topic: " Warranty " }));
+    it("sends a stable key and leaves the message as written", () => {
+      const res = parseContactForm(form({ ...valid, topic: "warranty" }));
       expect(res.ok && res.body).toEqual({
         name: "Rahim",
         phone: "01712345678",
-        message: "Warranty\nDo you stock 4MP domes?",
+        topic: "warranty",
+        message: "Do you stock 4MP domes?",
         locale: "en",
       });
     });
 
-    it("no topic: the message as written", () => {
-      expect(message({})).toBe(valid.message);
-      expect(message({ topic: "  " })).toBe(valid.message);
-    });
-
-    it("at the limit the topic is cut or left out, never the message", () => {
-      const full = "x".repeat(CONTACT_LIMITS.message);
-      expect(message({ topic: "Warranty", message: full })).toBe(full);
-      // One character short of the cap: the line break alone would fill it.
-      const almost = "x".repeat(CONTACT_LIMITS.message - 1);
-      expect(message({ topic: "Warranty", message: almost })).toBe(almost);
-      // Room for four characters of topic and the line break.
-      const some = "x".repeat(CONTACT_LIMITS.message - 5);
-      expect(message({ topic: "Warranty", message: some })).toBe(`Warr\n${some}`);
-      expect(message({ topic: "Warranty", message: some })).toHaveLength(CONTACT_LIMITS.message);
+    it("drops an empty or unknown topic", () => {
+      const blank = parseContactForm(form({ ...valid, topic: "  " }));
+      const unknown = parseContactForm(form({ ...valid, topic: "Warranty" }));
+      expect(blank.ok && blank.body.topic).toBeUndefined();
+      expect(unknown.ok && unknown.body.topic).toBeUndefined();
+      expect(blank.ok && blank.body.message).toBe(valid.message);
     });
   });
 });

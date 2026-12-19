@@ -1,3 +1,4 @@
+import { logoSetFrom } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -7,8 +8,10 @@ import { asContentDoc } from "../../../lib/cms/page-source.ts";
 import { withoutTitle } from "../../../lib/content-doc.ts";
 import { contentValues, renderContent } from "../../../lib/content.ts";
 import { resolveContentPage } from "../../../lib/data/cms-pages.ts";
-import { ownL10n } from "../../../lib/data/settings.ts";
+import { ownL10n, pickL10n } from "../../../lib/data/settings.ts";
 import { routes } from "../../../lib/routes.ts";
+import { site, siteUrl } from "../../../lib/site.ts";
+import { organizationJsonLd } from "../../../lib/structured-data.ts";
 
 // About (252:57897). The hero grows with the headline so the line is never clipped. Everything
 // shown is the client's: the headline is the tagline from admin settings, the text is the whole
@@ -37,12 +40,27 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   const tagline = ownL10n(settings?.tagline, locale);
   const city =
     settings?.address?.[locale === "bn" ? "bn" : "en"]?.city || settings?.address?.en?.city;
+  const origin = siteUrl();
+  const orgName = pickL10n(settings?.trading_name, "en") || site.name;
 
   return (
     <main
       id="main"
       className="mx-auto flex w-full max-w-page flex-col gap-8 px-gutter pt-6 pb-16 md:gap-10 md:pt-8"
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(
+            organizationJsonLd({
+              name: orgName,
+              origin,
+              logo: logoSetFrom(site.logos, `${origin}/brand/`, site.logo).light.src,
+              settings,
+            }),
+          ).replace(/</g, "\\u003c"),
+        }}
+      />
       <section
         data-testid="about-hero"
         className="flex min-h-about-hero flex-col justify-center gap-3 rounded-2xl bg-brand-primary px-6 py-8 text-brand-on-primary md:px-10"

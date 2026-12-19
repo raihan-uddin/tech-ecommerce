@@ -7,7 +7,15 @@ import { privateKeyFromUrl, requestPath, satisfies, stripCost, stripFiles } from
 import { MATRIX } from "../matrix";
 import { hiddenMenu, MENU_PAGES } from "../menu";
 import { KEYS_WITHOUT_BACKEND_ROUTE } from "./keys-without-route";
-import { findRule, matches, paramsOf, resolveNeed, ROUTE_TABLE, type Need } from "../route-table";
+import {
+  fileNeed,
+  findRule,
+  matches,
+  paramsOf,
+  resolveNeed,
+  ROUTE_TABLE,
+  type Need,
+} from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
 const CORE_ADMIN_API = join(dirname(require.resolve("@medusajs/medusa")), "api/admin");
@@ -65,6 +73,18 @@ describe("admin route table (#284)", () => {
       );
     });
     expect(unmapped).toEqual([]);
+  });
+
+  it("contact ticket files need demand.view and customers.view, not the export key", () => {
+    const key = "private/contact-ticket-abc.png";
+    expect(fileNeed(key)).toEqual({ all: ["demand.view", "customers.view"] });
+    expect(fileNeed("contact-ticket-abc.pdf")).toEqual({
+      all: ["demand.view", "customers.view"],
+    });
+    expect(satisfies(role("accounts"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("warehouse_stock"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("content_seo"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("sales_showroom"), fileNeed(key))).toBe(true);
   });
 
   it("core Medusa admin routes: mapped requirement or Owner only (snapshot, review on upgrade)", () => {
@@ -546,5 +566,67 @@ describe("Shop by need (issue 1271)", () => {
     const scope = {} as MedusaContainer;
     expect(await hiddenMenu(role("content_seo"), scope)).not.toContain("/shop-by-need");
     expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/shop-by-need");
+  });
+});
+
+describe("Notifications (issue 368)", () => {
+  let stored: unknown = null;
+  const scope = {
+    resolve: () => ({ getSetting: async () => stored }),
+  } as unknown as MedusaContainer;
+  const needFor = (method: string, path: string, body?: unknown) => {
+    const rule = findRule(method, path)!;
+    return resolveNeed(rule.need, { body, params: paramsOf(rule.path, path), scope });
+  };
+  const can = async (r: string, method: string, path: string, body?: unknown) =>
+    satisfies(role(r), await needFor(method, path, body));
+
+  it("is settings.view / settings.edit, not content.publish", async () => {
+    expect(await needFor("GET", "/admin/settings/notifications")).toEqual({
+      all: ["settings.view"],
+    });
+    expect(await needFor("POST", "/admin/settings/notifications", { value: {} })).toEqual({
+      all: ["settings.edit"],
+    });
+    expect(await can("manager", "GET", "/admin/settings/notifications")).toBe(true);
+    expect(await can("manager", "POST", "/admin/settings/notifications")).toBe(false);
+    expect(await can("content_seo", "GET", "/admin/settings/notifications")).toBe(false);
+    expect(await can("content_seo", "POST", "/admin/settings/notifications")).toBe(false);
+    expect(await can("developer", "POST", "/admin/settings/notifications")).toBe(true);
+    expect(await can("warehouse_stock", "GET", "/admin/settings/notifications")).toBe(false);
+    expect(await can("order_manager", "GET", "/admin/settings/notifications")).toBe(false);
+    const scope = {} as MedusaContainer;
+    expect(await hiddenMenu(role("manager"), scope)).not.toContain("/settings/notifications");
+    expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/settings/notifications");
+    expect(await hiddenMenu(role("order_manager"), scope)).toContain("/settings/notifications");
+    expect(await hiddenMenu(role("content_seo"), scope)).toContain("/settings/notifications");
+  });
+
+  it("changing a password-reset template is Owner only (security review)", async () => {
+    const reset = (body: string) => ({
+      email: { enabled: true, subject: { en: "", bn: "" }, body: { en: body, bn: "" } },
+    });
+    const post = (templates: Record<string, unknown>) =>
+      needFor("POST", "/admin/settings/notifications", { value: { templates } });
+    stored = { templates: {} };
+    for (const event of ["password_reset", "staff_password_reset"]) {
+      expect(await post({ [event]: reset("Open {reset_url}") })).toEqual({ owner: true });
+      expect(
+        await can("developer", "POST", "/admin/settings/notifications", {
+          value: { templates: { [event]: reset("Open {reset_url}") } },
+        }),
+      ).toBe(false);
+    }
+    expect(await post({ staff_invite: reset("Join {invite_url}") })).toEqual({
+      all: ["settings.edit"],
+    });
+    // Unchanged reset template, other events edited: settings.edit is enough.
+    stored = { templates: { password_reset: reset("Open {reset_url}") } };
+    expect(
+      await post({ password_reset: reset("Open {reset_url}"), order_placed: reset("Hi") }),
+    ).toEqual({ all: ["settings.edit"] });
+    // Removing it is a change too.
+    expect(await post({})).toEqual({ owner: true });
+    stored = null;
   });
 });

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { ERASED_EMAIL } from "../../src/lib/personal-data";
@@ -115,6 +116,26 @@ medusaIntegrationTestRunner({
           phone: PHONE,
           note: "Call after 5pm",
         });
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const [ticketFile] = await container.resolve(Modules.FILE).createFiles([
+          {
+            filename: `contact-ticket-${randomUUID()}.png`,
+            mimeType: "image/png",
+            content: png.toString("base64"),
+            access: "private",
+          },
+        ]);
+        await demand.createContactTickets({
+          ticket_number: await demand.nextTicketNumber(),
+          name: "Rahim Uddin",
+          phone: PHONE,
+          email: EMAIL,
+          topic: "order",
+          message: "Where is my order?",
+          attachment_key: ticketFile!.id,
+          attachment_name: "invoice.png",
+          attachment_mime: "image/png",
+        });
         await container.resolve<WishlistModuleService>(WISHLIST_MODULE).createWishlistItems({
           customer_id: customerId,
           variant_id,
@@ -123,7 +144,15 @@ medusaIntegrationTestRunner({
         });
         // Someone else's data stays as it is.
         await demand.createStockAlerts({ variant_id, product_id, email: "other@example.test" });
-        return { customerId, orderId: placed.order.id, total: order.total, pk, login, first };
+        return {
+          customerId,
+          orderId: placed.order.id,
+          total: order.total,
+          pk,
+          login,
+          first,
+          ticketFileId: ticketFile!.id,
+        };
       }
 
       const audit = async (action: string) =>
@@ -211,6 +240,15 @@ medusaIntegrationTestRunner({
         expect(data.product_requests).toEqual([
           expect.objectContaining({ name: "Rahim Uddin", note: "Call after 5pm" }),
         ]);
+        expect(data.contact_tickets).toEqual([
+          expect.objectContaining({
+            message: "Where is my order?",
+            attachment_name: "invoice.png",
+            topic: "order",
+          }),
+        ]);
+        expect(data.contact_tickets[0].ticket_number).toMatch(/^C-\d{4}-\d{5}$/);
+        expect(JSON.stringify(data.contact_tickets)).not.toContain("contact-ticket-");
         expect(data.wishlist).toEqual([expect.objectContaining({ added_amount: 1 })]);
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
@@ -221,7 +259,7 @@ medusaIntegrationTestRunner({
 
       it("erase: refused while an order is open; then personal details are gone and orders and amounts stay", async () => {
         const container = getContainer();
-        const { customerId, orderId, total, login } = await customerWithData();
+        const { customerId, orderId, total, login, ticketFileId } = await customerWithData();
         const owner = await staffUser(container, "owner");
         const erase = () =>
           api.post(
@@ -258,6 +296,7 @@ medusaIntegrationTestRunner({
           stock_alerts: 2,
           price_alerts: 1,
           product_requests: 1,
+          contact_tickets: 1,
           wishlist: 1,
           logins: 1,
         });
@@ -319,6 +358,19 @@ medusaIntegrationTestRunner({
         expect(await demand.listProductRequests({})).toEqual([
           expect.objectContaining({ name: "Erased", phone: "", note: null }),
         ]);
+        expect(await demand.listContactTickets({})).toEqual([
+          expect.objectContaining({
+            name: "Erased",
+            phone: null,
+            email: null,
+            message: "",
+            staff_note: null,
+            attachment_key: null,
+          }),
+        ]);
+        await expect(
+          getContainer().resolve(Modules.FILE).retrieveFile(ticketFileId),
+        ).rejects.toThrow();
 
         // No sign-in any more; the audit entry names who erased whom, and no personal data.
         expect((await login()).status).toBe(401);
