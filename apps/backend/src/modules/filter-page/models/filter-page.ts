@@ -12,6 +12,10 @@ export const FilterPage = model
     brand_id: model.text().nullable(), // brand id; null on an attribute-value page
     attribute_id: model.text().nullable(), // attribute id; null on a brand page
     attribute_value: model.text().nullable(), // the attribute's own value, such as "4" or "poe"
+    // An attribute page's last URL segment ("4mp"), stored when the page is made so that editing
+    // the attribute's key or unit does not move an indexed address. Null on a brand page (its
+    // segment is the brand handle).
+    slug: model.text().nullable(),
     intro: model.json(), // {en, bn}: the unique text under the heading
     seo_title: model.json().nullable(), // {en, bn}; null = the template
     h1: model.json().nullable(), // {en, bn}; null = the template heading

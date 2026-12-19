@@ -5,9 +5,11 @@ import { listStoreFilterPages } from "../../../lib/filter-pages";
 /**
  * GET /store/filter-pages?category=<handle> (issues 311, 859): the filter landing pages the shop
  * shows, published or not, as `{category_id, category, brand, attribute, path, slug, published,
- * intro, seo_title, h1, seo_description}` (handles; `path` is locale-free). Demand fields stay in
- * admin. A published page with products is indexable and in the sitemap; an unpublished one is
- * shown noindex. Every other filter combination is noindex (`GET /store/filter-pages/resolve`).
+ * intro, seo_title, h1, seo_description, has_products}` (handles; `path` is locale-free). Demand
+ * fields stay in admin. `has_products`: a published product with that brand or value is in the
+ * category or under it (one query, kept a minute), so the storefront need not read every
+ * product's attributes. A published page with products is indexable and in the sitemap; an
+ * unpublished one is shown noindex. Every other filter combination is noindex (`GET /store/filter-pages/resolve`).
  * With `category`, that category's pages only.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {

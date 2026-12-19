@@ -34,6 +34,8 @@ import { syncSlugRedirectsStep } from "../redirect/redirect-admin";
 // (issue 1126). Both are undone with the write.
 
 const pages = (c: MedusaContainer) => c.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE);
+/** An address segment staff may type (technical-seo-spec §2). */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 const missing = (message: string) => new MedusaError(MedusaError.Types.NOT_FOUND, message);
 
@@ -47,6 +49,7 @@ const snapshot = (p: FilterPageView) => ({
   brand: p.brand?.handle ?? null,
   attribute: p.attribute?.key ?? null,
   value: p.attribute?.value ?? null,
+  slug: p.slug,
   published: p.published,
   intro: p.intro,
   seo_title: p.seo_title,
@@ -144,7 +147,12 @@ async function attributeValue(
   return { value, slug };
 }
 
-async function assertAddressFree(container: MedusaContainer, categoryId: string, slug: string) {
+async function assertAddressFree(
+  container: MedusaContainer,
+  categoryId: string,
+  slug: string,
+  exceptId?: string,
+) {
   const categories = (await container
     .resolve(Modules.PRODUCT)
     .listProductCategories(
@@ -165,7 +173,7 @@ async function assertAddressFree(container: MedusaContainer, categoryId: string,
     throw invalid("That address is already a brand.");
   }
   const existing = await listFilterPageViews(container, { category_id: categoryId });
-  if (existing.some((p) => p.slug === slug)) {
+  if (existing.some((p) => p.slug === slug && p.id !== exceptId)) {
     throw invalid("This category already has a page at that address.");
   }
 }
@@ -183,11 +191,13 @@ const createFilterPageStep = createStep(
       brand_id: string | null;
       attribute_id: string | null;
       attribute_value: string | null;
+      slug: string | null;
     } & Columns = {
       category_id: data.category_id,
       brand_id: null,
       attribute_id: null,
       attribute_value: null,
+      slug: null,
       intro: data.intro,
       seo_title: data.seo_title,
       h1: data.h1,
@@ -226,6 +236,7 @@ const createFilterPageStep = createStep(
       await assertAddressFree(container, data.category_id, slug);
       row.attribute_id = data.attribute_id!;
       row.attribute_value = value;
+      row.slug = slug;
     }
 
     const count = await pages(container).listAndCountFilterPages({}, { select: ["id"], take: 1 });
@@ -268,15 +279,29 @@ export const createFilterPageWorkflow = createWorkflow(
   },
 );
 
-export type UpdatePatch = Partial<Columns>;
+/** `slug` is an attribute page's address; a brand page's is the brand handle. */
+export type UpdatePatch = Partial<Columns> & { slug?: string };
 type UpdateInput = { id: string; patch: UpdatePatch; actor: AuditActor };
 
 const updateFilterPageStep = createStep(
   "update-filter-page",
   async ({ id, patch }: UpdateInput, { container }) => {
     const before = await viewOf(container, id);
-    const previous = { id, ...columnsOf(before) };
-    await pages(container).updateFilterPages({ id, ...patch });
+    const [stored] = await pages(container).listFilterPages({ id }, { select: ["slug"], take: 1 });
+    const previous = { id, ...columnsOf(before), slug: (stored?.slug as string | null) ?? null };
+    const { slug, ...columns } = patch;
+    const update: UpdatePatch = { ...columns };
+    if (slug !== undefined && slug !== before.slug) {
+      if (!before.attribute_id) {
+        throw invalid("A brand page's address is the brand's handle. Change it on the brand.");
+      }
+      if (!SLUG.test(slug)) {
+        throw invalid("Use lowercase letters, digits and single hyphens, such as 4mp.");
+      }
+      await assertAddressFree(container, before.category_id, slug, id);
+      update.slug = slug;
+    }
+    await pages(container).updateFilterPages({ id, ...update });
     return new StepResponse({ before, after: await viewOf(container, id) }, previous);
   },
   async (previous, { container }) => {
@@ -297,6 +322,20 @@ export const updateFilterPageWorkflow = createWorkflow(
         before: snapshot(result.before),
         after: snapshot(result.after),
       })),
+    );
+    // A new address: the old one (and every older address that pointed at it) moves with a 301
+    // in one hop, and a redirect on the new address is removed while the shop shows the page.
+    syncSlugRedirectsStep(
+      transform({ input, result }, ({ input, result }) => {
+        const from = result.before.path;
+        const to = result.after.path;
+        const moved = !!from && !!to && from !== to;
+        return {
+          moves: moved ? [{ from_path: from, to_path: to }] : [],
+          livePaths: moved && result.after.live ? [to] : [],
+          actor: input.actor,
+        };
+      }),
     );
     revalidateStep({});
     return new WorkflowResponse(transform({ result }, ({ result }) => result.after));

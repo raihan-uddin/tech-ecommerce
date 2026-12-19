@@ -45,6 +45,11 @@ export const CreateFilterPageBody = z
   });
 
 export const UpdateFilterPageBody = z
-  .object({ intro: intro.optional(), ...fields })
+  .object({
+    intro: intro.optional(),
+    // An attribute page's address (`4mp`); the old one gets a 301. Checked in the workflow.
+    slug: z.string().trim().min(1).max(80).optional(),
+    ...fields,
+  })
   .strict()
   .refine((body) => Object.keys(body).length > 0, "Send a field to change.");

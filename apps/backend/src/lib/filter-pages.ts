@@ -79,6 +79,11 @@ export type StoreFilterPage = {
   seo_title: TextPair | null;
   h1: TextPair | null;
   seo_description: TextPair | null;
+  /**
+   * A published product with this brand or attribute value is in the category or under it (the
+   * sitemap's thin-page rule, issue 798). Read with one query and kept HAS_PRODUCTS_TTL_MS.
+   */
+  has_products: boolean;
 };
 
 /** One value staff can pick for an attribute page. */
@@ -97,6 +102,7 @@ type Row = {
   brand_id: string | null;
   attribute_id: string | null;
   attribute_value: string | null;
+  slug: string | null;
   intro: unknown;
   seo_title: unknown;
   h1: unknown;
@@ -263,10 +269,12 @@ export async function listFilterPageViews(
     const brand = row.brand_id ? brandById.get(row.brand_id) : undefined;
     const attribute = row.attribute_id ? attributeById.get(row.attribute_id) : undefined;
     const categoryPath = paths.get(row.category_id);
+    // An attribute page's address is the one stored when it was made, so editing the
+    // attribute's key or unit does not move it. A row from before the column derives it.
     const slug = brand
       ? brand.handle
       : attribute && row.attribute_value
-        ? attributePageSlug(attribute.key, row.attribute_value, attribute.unit)
+        ? (row.slug ?? attributePageSlug(attribute.key, row.attribute_value, attribute.unit))
         : null;
     // Two pages must not share an address. The first (oldest) keeps it.
     const pathKey = categoryPath && slug ? `${categoryPath}/${slug}` : null;
@@ -316,31 +324,140 @@ export async function listFilterPageViews(
   });
 }
 
+/** How long `has_products` is kept per process: the storefront caches the list longer. */
+export const HAS_PRODUCTS_TTL_MS = 60_000;
+
+/** brand id, or attribute id + NUL + value → the categories its published products are in. */
+type ProductCategories = Map<string, Set<string>>;
+
+const attributeKey = (attributeId: string, value: string) => `${attributeId}\u0000${value}`;
+
+/**
+ * One query: the categories of the published products that have these brands or attribute
+ * values. A product redirected to its successor is listed nowhere on the shop, so it is left out
+ * here too (the storefront's `isRedirectedToSuccessor`).
+ */
+async function readProductCategories(
+  container: MedusaContainer,
+  brandIds: readonly string[],
+  attributeIds: readonly string[],
+): Promise<ProductCategories> {
+  const out: ProductCategories = new Map();
+  if (!brandIds.length && !attributeIds.length) return out;
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+  const shown = `p.deleted_at is null and p.status = 'published'
+    and not coalesce(p.metadata->'manufacturer_discontinued' = 'true'::jsonb
+      and p.metadata->'redirect_to_successor' = 'true'::jsonb
+      and jsonb_typeof(p.metadata->'successor_id') = 'string'
+      and btrim(p.metadata->>'successor_id') <> '', false)`;
+  const { rows } = (await pg.raw(
+    `select distinct null::text as brand_id, v.attribute_id, v.value_text, v.value_list,
+            v.value_number, v.value_bool, c.product_category_id as category_id
+       from product_attribute_value v
+       join product p on p.id = v.product_id and ${shown}
+       join product_category_product c on c.product_id = p.id
+      where v.deleted_at is null and v.attribute_id = any(?)
+     union all
+     select distinct l.brand_id, null::text, null::text, null::text[], null::numeric, null::boolean,
+            c.product_category_id
+       from product_product_brand_brand l
+       join product p on p.id = l.product_id and ${shown}
+       join product_category_product c on c.product_id = p.id
+      where l.deleted_at is null and l.brand_id = any(?)`,
+    [[...attributeIds], [...brandIds]],
+  )) as {
+    rows: {
+      brand_id: string | null;
+      attribute_id: string | null;
+      value_text: string | null;
+      value_list: string[] | null;
+      value_number: unknown;
+      value_bool: boolean | null;
+      category_id: string;
+    }[];
+  };
+  const add = (key: string, category: string) => {
+    const set = out.get(key) ?? new Set<string>();
+    set.add(category);
+    out.set(key, set);
+  };
+  for (const row of rows) {
+    if (row.brand_id) add(row.brand_id, row.category_id);
+    else if (row.attribute_id) {
+      for (const v of storedValues(row)) add(attributeKey(row.attribute_id, v), row.category_id);
+    }
+  }
+  return out;
+}
+
+let productCategoriesCache: { key: string; at: number; read: Promise<ProductCategories> } | null =
+  null;
+
+/** `readProductCategories`, kept HAS_PRODUCTS_TTL_MS for the same pages. A failed read is not kept. */
+function cachedProductCategories(
+  container: MedusaContainer,
+  brandIds: readonly string[],
+  attributeIds: readonly string[],
+): Promise<ProductCategories> {
+  const key = JSON.stringify([[...brandIds].sort(), [...attributeIds].sort()]);
+  const hit = productCategoriesCache;
+  if (hit && hit.key === key && Date.now() - hit.at < HAS_PRODUCTS_TTL_MS) return hit.read;
+  const read = readProductCategories(container, brandIds, attributeIds);
+  productCategoriesCache = { key, at: Date.now(), read };
+  read.catch(() => {
+    if (productCategoriesCache?.read === read) productCategoriesCache = null;
+  });
+  return read;
+}
+
+/** Test helper: forget the kept `has_products` answer. */
+export function resetHasProductsCache() {
+  productCategoriesCache = null;
+}
+
 /** The pages the shop can open, published or not. Demand fields are left out. */
 export async function listStoreFilterPages(container: MedusaContainer): Promise<StoreFilterPage[]> {
-  return (await listFilterPageViews(container))
-    .filter((p) => p.live && p.path && p.slug)
-    .map((p) => ({
-      category_id: p.category_id,
-      category: p.category!.handle,
-      brand: p.brand?.handle ?? null,
-      attribute: p.attribute
-        ? {
-            key: p.attribute.key,
-            value: p.attribute.value,
-            unit: p.attribute.unit,
-            name: p.attribute.name,
-            value_label: p.attribute.value_label,
-          }
-        : null,
-      path: p.path!,
-      slug: p.slug!,
-      published: p.published,
-      intro: p.intro,
-      seo_title: p.seo_title,
-      h1: p.h1,
-      seo_description: p.seo_description,
-    }));
+  const views = (await listFilterPageViews(container)).filter((p) => p.live && p.path && p.slug);
+  if (!views.length) return [];
+  const brandIds = [...new Set(views.flatMap((p) => (p.brand_id ? [p.brand_id] : [])))];
+  const attributeIds = [...new Set(views.flatMap((p) => (p.attribute ? [p.attribute.id] : [])))];
+  const [productCategories, categories] = await Promise.all([
+    cachedProductCategories(container, brandIds, attributeIds),
+    container
+      .resolve(Modules.PRODUCT)
+      .listProductCategories({}, { select: ["id", "parent_category_id"], take: null }) as Promise<
+      { id: string; parent_category_id?: string | null }[]
+    >,
+  ]);
+  const hasProducts = (p: FilterPageView) => {
+    const key = p.attribute ? attributeKey(p.attribute.id, p.attribute.value) : p.brand_id;
+    const inProducts = key ? productCategories.get(key) : undefined;
+    if (!inProducts?.size) return false;
+    for (const id of descendantIds(categories, p.category_id)) if (inProducts.has(id)) return true;
+    return false;
+  };
+  return views.map((p) => ({
+    category_id: p.category_id,
+    category: p.category!.handle,
+    brand: p.brand?.handle ?? null,
+    attribute: p.attribute
+      ? {
+          key: p.attribute.key,
+          value: p.attribute.value,
+          unit: p.attribute.unit,
+          name: p.attribute.name,
+          value_label: p.attribute.value_label,
+        }
+      : null,
+    path: p.path!,
+    slug: p.slug!,
+    published: p.published,
+    intro: p.intro,
+    seo_title: p.seo_title,
+    h1: p.h1,
+    seo_description: p.seo_description,
+    has_products: hasProducts(p),
+  }));
 }
 
 /**

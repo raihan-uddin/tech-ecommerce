@@ -9,8 +9,9 @@ import { updatePatch } from "../route";
 import type { UpdateFilterPageBody } from "../validators";
 
 /**
- * POST /admin/filter-pages/:id: the page's text, SEO overrides, published switch and
- * search-demand notes. Only the fields sent change. Audited as `filter_page.update`.
+ * POST /admin/filter-pages/:id: the page's text, SEO overrides, published switch,
+ * search-demand notes and an attribute page's address (`slug`; the old address gets a 301).
+ * Only the fields sent change. Audited as `filter_page.update`.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateFilterPageBody>>,
@@ -19,7 +20,10 @@ export async function POST(
   const { result } = await updateFilterPageWorkflow(req.scope).run({
     input: {
       id: req.params.id!,
-      patch: updatePatch(req.validatedBody),
+      patch: {
+        ...updatePatch(req.validatedBody),
+        ...(req.validatedBody.slug !== undefined ? { slug: req.validatedBody.slug } : {}),
+      },
       actor: auditActor(req),
     },
   });
