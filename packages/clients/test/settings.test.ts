@@ -8,6 +8,7 @@ import {
   validateDelivery,
   SETTINGS_SCHEMAS,
   validateSetting,
+  themeFlagValue,
 } from "../src/settings.ts";
 
 describe("shop settings schemas (#367)", () => {
@@ -117,6 +118,8 @@ describe("shop settings schemas (#367)", () => {
         shopper_dark_mode: false,
         package_builder: client.features.packageBuilder,
         store_pickup: true,
+        wishlist: true,
+        compare: true,
       },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -132,7 +135,7 @@ describe("shop settings schemas (#367)", () => {
     expect(ok({ card_style: "flat" })).toBe(false);
     expect(ok({ palette: "rgb(1,2,3)" })).toBe(false);
     expect(ok({ primary: "red" })).toBe(false);
-    expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);
+    expect(ok({ flags: { ...base.flags, reward_points: true } })).toBe(false);
     expect(ok({ flags: { installation: true } })).toBe(false);
   });
 
@@ -146,6 +149,25 @@ describe("shop settings schemas (#367)", () => {
     expect(ok(before)).toBe(true);
     expect(ok({ ...base.flags, store_pickup: "off" })).toBe(false);
     expect(DEFAULT_ON_FLAGS).toContain("store_pickup");
+  });
+
+  it("theme wishlist and compare (issues 1426, 1427): booleans, read as on when a saved theme has none", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const check = (flags: object) => validateSetting("theme", { ...base, flags });
+    const flagsOf = (r: ReturnType<typeof check>) => r.ok && (r.value as typeof base).flags;
+    const old: Record<string, unknown> = { ...base.flags };
+    delete old.wishlist;
+    delete old.compare;
+    // Valid without them, and they read as on (DEFAULT_ON_FLAGS); no key is added on save.
+    expect(flagsOf(check(old))).toEqual(old);
+    expect(themeFlagValue(old, "wishlist")).toBe(true);
+    expect(themeFlagValue(old, "compare")).toBe(true);
+    expect(DEFAULT_ON_FLAGS).toEqual(expect.arrayContaining(["wishlist", "compare"]));
+    const off = check({ ...old, wishlist: false, compare: false });
+    expect(flagsOf(off)).toMatchObject({ wishlist: false, compare: false });
+    expect(themeFlagValue(flagsOf(off), "wishlist")).toBe(false);
+    expect(check({ ...old, wishlist: "off" }).ok).toBe(false);
+    expect(check({ ...old, compare: 0 }).ok).toBe(false);
   });
 
   it("theme square mark (issue 1423): square, at least 512 px, https", () => {

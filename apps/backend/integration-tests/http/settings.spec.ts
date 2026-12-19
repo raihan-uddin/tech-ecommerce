@@ -121,6 +121,9 @@ medusaIntegrationTestRunner({
                 .packageBuilder,
               // Store pickup starts on, as before the switch existed (#1434).
               store_pickup: true,
+              // On by default (issues 1426, 1427).
+              wishlist: true,
+              compare: true,
             },
           });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;
@@ -463,7 +466,8 @@ medusaIntegrationTestRunner({
           { ...defaults, heading_font: "comic-sans" },
           { ...defaults, home_layout: "z" },
           { ...defaults, primary: "red" },
-          { ...defaults, flags: { ...defaults.flags, wishlist: true } },
+          { ...defaults, flags: { ...defaults.flags, reward_points: true } },
+          { ...defaults, flags: { ...defaults.flags, wishlist: "off" } },
         ]) {
           expect((await postSetting("theme", bad, owner.headers)).status).toBe(400);
         }

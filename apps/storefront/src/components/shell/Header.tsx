@@ -56,6 +56,9 @@ export interface HeaderProps {
   /** Something runs on /offers (a live campaign, flash deal or public coupon): its link shows. */
   offers: boolean;
   builder: boolean;
+  /** Theme & layout switches (issues 1426, 1427): the wishlist heart and the compare icon. */
+  wishlist: boolean;
+  compare: boolean;
   menuDialogId: string;
   /** The EN | বাং switch (client component). */
   localeSwitch: ReactNode;
@@ -444,17 +447,19 @@ export function Header(p: HeaderProps) {
               <SearchForm locale={locale} t={t} categories={p.categories} />
               {/* Header actions (45:16779). */}
               <div className="flex shrink-0 items-center gap-5.5">
-                <CompareLink
-                  prefix={href(routes.compare, locale)}
-                  className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
-                  badgeClassName="top-px start-4.5 border-brand-primary-dark"
-                  icon={
-                    <span className="flex h-8.5 w-9 pt-1.5">
-                      <IconCompare size={26} />
-                    </span>
-                  }
-                />
-                {accountsLive ? (
+                {p.compare ? (
+                  <CompareLink
+                    prefix={href(routes.compare, locale)}
+                    className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
+                    badgeClassName="top-px start-4.5 border-brand-primary-dark"
+                    icon={
+                      <span className="flex h-8.5 w-9 pt-1.5">
+                        <IconCompare size={26} />
+                      </span>
+                    }
+                  />
+                ) : null}
+                {accountsLive && p.wishlist ? (
                   <WishlistLink
                     href={href(routes.accountWishlist, locale)}
                     className={cx("flex items-center rounded-sm text-fg-inverse", focus)}
@@ -554,7 +559,7 @@ export function Header(p: HeaderProps) {
             <SearchForm locale={locale} t={t} compact />
           </div>
           {/* Tablets (TT-01 255:32790): the wishlist heart before the cart, as on desktop. */}
-          {accountsLive ? (
+          {accountsLive && p.wishlist ? (
             <WishlistLink
               href={href(routes.accountWishlist, locale)}
               className={cx(
@@ -695,13 +700,15 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
             <SearchForm locale={locale} t={t} categories={p.categories} />
           </div>
           <div className="flex shrink-0 items-center gap-4">
-            <CompareLink
-              prefix={href(routes.compare, locale)}
-              className={action}
-              badgeClassName="top-0 end-0 border-surface-card"
-              icon={circle(<IconCompare size={20} />)}
-            />
-            {accountsLive ? (
+            {p.compare ? (
+              <CompareLink
+                prefix={href(routes.compare, locale)}
+                className={action}
+                badgeClassName="top-0 end-0 border-surface-card"
+                icon={circle(<IconCompare size={20} />)}
+              />
+            ) : null}
+            {accountsLive && p.wishlist ? (
               <WishlistLink
                 href={href(routes.accountWishlist, locale)}
                 className={action}

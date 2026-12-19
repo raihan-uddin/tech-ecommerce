@@ -347,6 +347,18 @@ export const FEATURE_FLAGS = {
     areas: ["storefront", "backend"],
     seed: () => true,
   },
+  // Wishlist and compare (issues 1426, 1427): on unless the shop switches them off.
+  wishlist: {
+    description:
+      "Wishlist: header heart, card and product page buttons, /account/wishlist, Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
+  compare: {
+    description: "Compare products: header icon, card and product page buttons, the /compare tool",
+    areas: ["storefront"],
+    seed: () => true,
+  },
 } as const;
 export type ThemeFlag = keyof typeof FEATURE_FLAGS;
 
@@ -355,7 +367,21 @@ export type ThemeFlag = keyof typeof FEATURE_FLAGS;
  * were already published, for a feature the shop had before (issue 1434). Everything else reads
  * a missing flag as before.
  */
-export const DEFAULT_ON_FLAGS: readonly ThemeFlag[] = ["store_pickup"];
+export const DEFAULT_ON_FLAGS = [
+  "store_pickup",
+  // Wishlist and compare (issues 1426, 1427).
+  "wishlist",
+  "compare",
+] as const satisfies readonly ThemeFlag[];
+export type DefaultOnFlag = (typeof DEFAULT_ON_FLAGS)[number];
+
+/** Whether a saved theme's `flags` leave `flag` on: its value, else on for a default-on flag. */
+export function themeFlagValue(flags: unknown, flag: ThemeFlag): boolean {
+  const value = (flags as Record<string, unknown> | null | undefined)?.[flag];
+  return typeof value === "boolean"
+    ? value
+    : (DEFAULT_ON_FLAGS as readonly string[]).includes(flag);
+}
 
 /** Home hero versions drawn in Figma (246:14417): A slider, B scene + search, C story. */
 export const HERO_VARIANTS = ["a", "b", "c"] as const;
@@ -437,6 +463,9 @@ export const themeSettingsSchema = z.strictObject({
     package_builder: z.boolean().optional(),
     /** Optional: a theme saved before this switch has none and keeps pickup on (issue 1434). */
     store_pickup: z.boolean().optional(),
+    /** Optional: a theme saved before these switches keeps them on (DEFAULT_ON_FLAGS; 1426, 1427). */
+    wishlist: z.boolean().optional(),
+    compare: z.boolean().optional(),
   }),
   /** Uploaded logos (issue 357); absent = the client's built-in logos. */
   logos: themeLogosSchema.optional(),
@@ -457,6 +486,8 @@ export function defaultTheme(client: Client): ThemeSettings {
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
       package_builder: FEATURE_FLAGS.package_builder.seed(client),
       store_pickup: FEATURE_FLAGS.store_pickup.seed(),
+      wishlist: FEATURE_FLAGS.wishlist.seed(),
+      compare: FEATURE_FLAGS.compare.seed(),
     },
   };
 }

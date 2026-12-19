@@ -89,3 +89,8 @@ export async function previewTokenHeaders(): Promise<Record<string, string>> {
   const token = (await cookies()).get(PREVIEW_COOKIE)?.value;
   return isPreviewTokenShape(token) ? { [PREVIEW_TOKEN_HEADER]: token } : {};
 }
+
+/** The feature switches this request shows (the draft's while previewing), e.g. `wishlist`. */
+export async function themeFlags(): Promise<SiteTheme["flags"]> {
+  return (await currentTheme()).flags;
+}

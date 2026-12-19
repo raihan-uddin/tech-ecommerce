@@ -25,6 +25,7 @@ import { demandFlags } from "../../lib/demand.ts";
 import { isActive, type OrderRow } from "../../lib/orders.ts";
 import { waitingCount, type OwnAlert } from "../../lib/own-demand.ts";
 import { routes } from "../../lib/routes.ts";
+import { themeFlags } from "../../lib/theme-preview.ts";
 
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
 // pill tabs on tablets (TT-05 259:35151). Phones (M10 30:15192) get the menu as a list on the
@@ -100,13 +101,17 @@ export async function AccountMenu({
   alertCount?: number;
   className?: string;
 }) {
-  const [t, storefront] = await Promise.all([
+  const [t, storefront, flags] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getStorefrontSettings(),
+    themeFlags(),
   ]);
-  // Alerts are Notify me and price alert sign-ups: gone while the shop has Notify me off (#1430).
+  // Alerts are Notify me and price alert sign-ups: gone while the shop has Notify me off (#1430);
+  // the wishlist while the shop has it off (Theme & layout, issue 1427).
   const shown = ITEMS.filter(
-    (item) => item.id !== "alerts" || demandFlags(storefront?.demand).notify,
+    (item) =>
+      (item.id !== "alerts" || demandFlags(storefront?.demand).notify) &&
+      (item.id !== "wishlist" || flags.wishlist),
   );
   const list = variant === "list";
   const tabs = variant === "tabs";

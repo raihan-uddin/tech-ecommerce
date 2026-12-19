@@ -18,6 +18,7 @@ import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
+import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
   packageLineGuard,
@@ -240,6 +241,7 @@ noteTurnstileConfig();
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
+const wishlistOn = requireThemeFlag("wishlist");
 const wishlistLimit = (name: string) => ({
   name,
   windowSec: 600,
@@ -945,16 +947,18 @@ export default defineMiddlewares({
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     // Wishlist (issue 196): signed in only; the routes read and change only the session
-    // customer's own rows. Writes are limited per IP and per customer.
+    // customer's own rows. Writes are limited per IP and per customer. 404 while the shop has
+    // the wishlist off (Theme & layout, issue 1427); the saved items are kept.
     {
       matcher: "/store/customers/me/wishlist",
       methods: ["GET"],
-      middlewares: [authenticate("customer", ["session", "bearer"])],
+      middlewares: [wishlistOn, authenticate("customer", ["session", "bearer"])],
     },
     {
       matcher: "/store/customers/me/wishlist",
       methods: ["POST"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(StoreAddWishlist),
         rateLimit(wishlistLimit("wishlist-add")),
@@ -964,6 +968,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/wishlist/:variant_id",
       methods: ["DELETE"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("wishlist-remove")),
       ],
@@ -973,6 +978,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/wishlist/:variant_id/price-alert",
       methods: ["POST"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(StoreWatchWishlistPrice),
         rateLimit(wishlistLimit("wishlist-price-alert")),
@@ -982,6 +988,7 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/wishlist/:variant_id/price-alert",
       methods: ["DELETE"],
       middlewares: [
+        wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("wishlist-price-alert")),
       ],
