@@ -7,6 +7,7 @@ Source: `docs/HANDOFF.md` §2 (owner decisions), `infra/README.md` §2, `infra/c
 - A person must pass two doors: **Access** (a one-time code sent to their email address) and then the **admin's own login** with their role. Access decides who may see the login page at all.
 - The origin double-checks: Caddy answers **403** to any `admin.` request (including `/cms`) that did not come through Access. The deploy smoke test checks this on every release.
 - The free plan covers up to 50 users. The Cloudflare account is the client's; we work in it with delegated access.
+- **The check can be switched off** per installation with `ADMIN_ACCESS=off` in the env file (owner decision, 19 Dec 2026). See "Turning Access off" below for what that costs and the exact order.
 
 The dashboard steps below are written from the design, not from a session in the dashboard: **menu names are unverified.**
 
@@ -83,3 +84,32 @@ After changing it, on the host: `dc logs --since 5m cloudflared` must show the n
 
 ## Check after any change
 From a browser that is **not** signed in: `https://admin.<domain>/app` must show the Access login, never the admin. On the host, the deploy smoke test covers the origin side (`admin.<domain>/app` and `admin.<domain>/cms` → 403 without a token and with a well-formed fake one).
+
+## Turning Access off (owner decision, 19 Dec 2026)
+The owner found the emailed one-time code too much friction and chose to take Access away from `admin.<domain>`.
+
+**What it costs.** Without Access, anyone on the internet can open the admin's login page (`/app`) and the CMS login (`/cms`) and try passwords. The admin's own login becomes the only door. What stays in place, in both modes:
+- Staff sign-in limits per IP: `POST /auth/user/emailpass` and `POST /auth/session` each allow 5 a minute and 20 an hour (any answer), on top of the failed-login limit (10 failures per IP, 5 per email, in 15 minutes). Then `429`. In `apps/backend/src/api/middlewares.ts` (`staffSignInLimits`). An office with many staff behind one IP signing in within the same minute may see a short wait.
+- The admin's "Forgot password" (`POST /auth/user/emailpass/reset-password`): 10 per IP and 3 per email address in 15 minutes, so nobody can flood staff with reset emails.
+- CMS sign-in limit per IP: `POST /cms/api/users/login` allows 5 a minute and 20 an hour (`apps/storefront/src/payload/login-limit.ts`), on top of Payload's lock of an account after 5 failed attempts (15 minutes).
+- The admin stays on its own host: `api.` and the shop host answer 404 for `/app`, `/admin/*`, `/auth/user/*`, `/auth/session` and `/cms*`, as before.
+- `admin.<domain>` is never indexed: `X-Robots-Tag: noindex, nofollow` on every answer and a `robots.txt` that disallows everything.
+- Passwords: at least 12 characters (CMS); use long, unique ones for every staff account.
+
+**Recommended, not enforced: two-factor sign-in for Medusa's admin.** Medusa 2.23 core has staff MFA (TOTP; the admin calls `/auth/mfa/*`, which Caddy already passes). It needs `AUTH_MFA_ENCRYPTION_KEY` set for the backend (`medusa-config.ts`); that variable is **not** passed by `infra/compose.prod.yaml` yet, so turning it on is a small follow-up release, tested on a local stack first. Unverified: where the admin UI offers enrolment.
+
+**Order (do not change it: the wrong order locks everyone out, or leaves the admin open without warning).**
+1. **Deploy a release that has the switch** (this change). Nothing changes yet: `ADMIN_ACCESS` defaults to `on`.
+2. **Owner or lead, on the server:** add `ADMIN_ACCESS=off` to `/srv/<project>/.env` (mode 600 stays) and run the deploy again for the same version (`infra/scripts/deploy.sh /srv/<project> <current version>`). Production deploys need the owner's approval. The smoke test now expects the admin's login page (`/app`), the CMS login (`/cms`, when the CMS runs) and `robots.txt`, skips the invalid-token checks, and logs `⚠⚠⚠ ADMIN_ACCESS=off: admin.<domain> is NOT behind Cloudflare Access` on **every** deploy while it is off. While Access is still on in Cloudflare, staff keep seeing the code page; nothing breaks.
+3. **Only then, owner, in the Cloudflare dashboard:** Zero Trust → Access → Applications → the application for `admin.<domain>` → delete or disable it. If the tunnel's own Access validation was switched on ("Also make the tunnel check Access" below), switch it off for `admin.<domain>` in the same sitting, or `cloudflared` keeps refusing every admin request. Keep any **shop** application (pre-launch lock) as it is.
+4. Check from a browser that is not signed in: `https://admin.<domain>/app` shows Medusa's login directly; `https://admin.<domain>/robots.txt` says `Disallow: /`.
+
+Keep `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file: the deploy still checks them and the `access-verify` service still runs (unused while off), so turning Access back on is one line.
+
+**The staff sync (#1416) keeps running harmlessly:** it still keeps the **Shop staff** group in step with staff and invites (nothing else uses that group while the application is gone) and logs `cloudflare access sync: ADMIN_ACCESS=off …` on each run. Leave it configured, so the group is right when Access comes back.
+
+## Turning it back on
+The reverse order: Cloudflare first, then the origin.
+1. **Owner, in the Cloudflare dashboard:** create (or re-enable) the Access application for `admin.<domain>` with the **Shop staff** group in its Allow policy. If it is a new application, its AUD tag is new: put it in `CF_ACCESS_AUD` in the env file (comma separated with the old one is fine) **before** step 2.
+2. **Owner or lead, on the server:** set `ADMIN_ACCESS=on` (or remove the line) and run the deploy again for the current version. The smoke test again expects 403 without and with a forged token, and the warning line is gone.
+3. Check from a browser that is not signed in: `https://admin.<domain>/app` shows the Access code page; after the code, the admin opens. A plain "Forbidden" means the AUD tag in the env file is not this application's (see "The origin checks the token" above).
