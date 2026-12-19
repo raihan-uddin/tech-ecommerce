@@ -22,6 +22,7 @@ import { fileToBase64 } from "../../../lib/media";
 import { apiDelete, apiGet, apiPost, errorText } from "../../../lib/sdk";
 import {
   FLAG_NAMES,
+  withDefaultOnFlags,
   HERO_NAMES,
   LAYOUT_CHOICES,
   LAYOUT_KEYS,
@@ -366,9 +367,11 @@ const ThemePage = () => {
   // Until the shop publishes its own, the screen shows the look the shop was built with. A theme
   // published before the hero switch has no `hero`: the shop shows hero A.
   const defaults = options.data?.defaults;
-  const live = saved.data && defaults ? { ...defaults, ...saved.data.value } : null;
+  // A flag added after the theme was saved reads as the shop has it today (default-on flags).
+  const live =
+    saved.data && defaults ? withDefaultOnFlags({ ...defaults, ...saved.data.value }) : null;
   const draft = draftQ.data?.draft ?? null;
-  const draftTheme = draft && defaults ? { ...defaults, ...draft.value } : null;
+  const draftTheme = draft && defaults ? withDefaultOnFlags({ ...defaults, ...draft.value }) : null;
   // The form starts from the saved draft, or the live look when there is none.
   const base = draftQ.data ? (draftTheme ?? live) : null;
   const [theme, setTheme] = useState<ThemeSettings | null>(null);

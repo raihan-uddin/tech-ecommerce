@@ -1,4 +1,4 @@
-import type { ThemeSettings } from "@technova/clients/settings";
+import { DEFAULT_ON_FLAGS, type ThemeSettings } from "@technova/clients/settings";
 import type { Text } from "./i18n";
 import type { MyPermissions } from "./permissions";
 
@@ -31,7 +31,35 @@ export const FLAG_NAMES: Record<keyof ThemeSettings["flags"], { label: Text; hel
       bn: "দোকানের হেডারে লাইট / ডার্ক সুইচ যোগ করে।",
     },
   },
+  store_pickup: {
+    label: { en: "Store pickup", bn: "স্টোর পিকআপ" },
+    help: {
+      en: "Lets shoppers collect orders at the showroom and pay there. Off: checkout offers home delivery only; orders already placed for pickup are not changed.",
+      bn: "গ্রাহকরা শোরুম থেকে অর্ডার নিতে ও সেখানে টাকা দিতে পারেন। বন্ধ থাকলে চেকআউটে শুধু হোম ডেলিভারি থাকে; আগে দেওয়া পিকআপ অর্ডার বদলায় না।",
+    },
+  },
 };
+
+/**
+ * A flag as the shop reads it: a saved value, else on for a flag added after themes were
+ * published (`DEFAULT_ON_FLAGS`, issue 1434), else off.
+ */
+export function flagOn(flags: Partial<ThemeSettings["flags"]>, flag: keyof ThemeSettings["flags"]) {
+  const value = flags[flag];
+  return typeof value === "boolean" ? value : DEFAULT_ON_FLAGS.includes(flag);
+}
+
+/** `theme` with each default-on flag it has no value for filled in as on. */
+export function withDefaultOnFlags<T extends { flags: Partial<ThemeSettings["flags"]> }>(
+  theme: T,
+): T {
+  const missing = DEFAULT_ON_FLAGS.filter((f) => typeof theme.flags[f] !== "boolean");
+  if (!missing.length) return theme;
+  return {
+    ...theme,
+    flags: { ...theme.flags, ...Object.fromEntries(missing.map((f) => [f, true])) },
+  };
+}
 
 /** Home hero versions (Figma 246:14417). Only the chosen one is sent to shoppers. */
 export const HERO_NAMES: Record<ThemeSettings["hero"], { label: Text; help: Text }> = {
@@ -262,8 +290,8 @@ export type StoredTheme = Omit<ThemeSettings, "hero" | LayoutKey> &
 
 /**
  * Two themes are the same look when every choice matches, reading a missing `hero` as A, a
- * missing layout switch as its default and a missing optional flag as off, so a theme saved
- * before a switch existed is not a "change".
+ * missing layout switch as its default and a missing optional flag as off (on for a default-on
+ * flag), so a theme saved before a switch existed is not a "change".
  */
 export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | null | undefined) {
   if (!a || !b) return a === b;
@@ -274,7 +302,7 @@ export function sameTheme(a: StoredTheme | null | undefined, b: StoredTheme | nu
     flags: Object.fromEntries(
       Object.keys(FLAG_NAMES)
         .sort()
-        .map((k) => [k, Boolean((t.flags as Record<string, boolean | undefined>)[k])]),
+        .map((k) => [k, flagOn(t.flags, k as keyof ThemeSettings["flags"])]),
     ),
     // An empty slot and a missing `logos` are the same look (the built-in logo).
     logos: LOGO_SLOTS.map((s) => t.logos?.[s]?.url ?? null),

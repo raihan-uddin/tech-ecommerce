@@ -8,6 +8,8 @@ import {
   SWATCH_VARIABLES,
   swatches,
   themeAccess,
+  withDefaultOnFlags,
+  type StoredTheme,
 } from "../theme";
 
 const ROOT = path.resolve(__dirname, "../../../../../..");
@@ -67,6 +69,13 @@ describe("sameTheme / liveVersion (issue 354)", () => {
     expect(sameTheme(base, old as unknown as typeof base)).toBe(true);
     expect(sameTheme(null, null)).toBe(true);
     expect(sameTheme(base, null)).toBe(false);
+  });
+  it("store pickup (issue 1434): a theme saved without the flag has pickup on", () => {
+    expect(sameTheme(base, { ...base, flags: { ...base.flags, store_pickup: true } })).toBe(true);
+    expect(sameTheme(base, { ...base, flags: { ...base.flags, store_pickup: false } })).toBe(false);
+    expect(withDefaultOnFlags<StoredTheme>(base).flags.store_pickup).toBe(true);
+    const off = { ...base, flags: { ...base.flags, store_pickup: false } };
+    expect(withDefaultOnFlags(off).flags.store_pickup).toBe(false);
   });
   it("the live version is the newest one with the live look", () => {
     const v = (version: number, palette: string) => ({
