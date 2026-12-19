@@ -11,7 +11,15 @@ import type {
 import { cx, formatNumber, formatPrice } from "@technova/ui";
 import { IconInfo } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { stepOptions } from "../../lib/actions/builder.ts";
 import {
   CAMERAS_SHOWN,
@@ -86,6 +94,16 @@ function cardOf(o: Option, mount?: Mount) {
 }
 
 /**
+ * Whether the shop offers "Notify me" (Business & legal → Stock, #323), set by the builder page;
+ * off hides the Notify me link of out-of-stock choices (#1430).
+ */
+const NotifyMeContext = createContext(true);
+
+export function NotifyMeProvider({ on, children }: { on: boolean; children: ReactNode }) {
+  return <NotifyMeContext.Provider value={on}>{children}</NotifyMeContext.Provider>;
+}
+
+/**
  * The choices of one step (P-02 steps 4-6): every product the API lists, as radio cards with
  * price, the change to the total and stock. Out-of-stock or incompatible ones stay listed but
  * disabled, with the API's reason. `none` adds a "None" choice (no PoE switch). Choosing one
@@ -125,6 +143,7 @@ export function OptionList({
   targetDays?: number;
 }) {
   const t = useTranslations("builder");
+  const notifyMe = useContext(NotifyMeContext);
   const text = useText();
   const locale = useLocale();
   const name = useId();
@@ -340,7 +359,7 @@ export function OptionList({
                     ) : null}
                     {/* Out of stock: it cannot be chosen, but the shopper can ask to be told
                         when it is back (the product page's Notify me form). */}
-                    {card.disabled && o.stock === "out" ? (
+                    {card.disabled && o.stock === "out" && notifyMe ? (
                       <a
                         href={`${href(o.path, locale)}#notify`}
                         data-testid="notify-me"

@@ -54,6 +54,13 @@ const MOCK_PREVIEW_TOKEN = `e2e-preview.${"A".repeat(43)}`;
 let freeOverNow: number | null | undefined = undefined;
 
 /**
+ * Test hook (feature-switches.spec.ts): the shop's demand switches (Business & legal → Stock,
+ * #323, #1430). POST /__mock/demand with `{ notify_me?, product_requests? }`; an empty body goes
+ * back to both on. The storefront shows it after its `settings` tag is revalidated.
+ */
+let demandNow = storefront.demand;
+
+/**
  * Test hook (footer-settings.spec.ts): the gateways' "Show at checkout" switches as the shop set
  * them in admin (issue 945). POST /__mock/gateways with `{ sslcommerz?: boolean, bkash?: boolean }`;
  * an empty body goes back to the fixture default (both on). Only `payment_marks` and
@@ -267,6 +274,7 @@ createServer((req, res) => {
             freeOverNow === undefined
               ? storefront.delivery
               : { ...storefront.delivery, free_over: freeOverNow },
+          demand: demandNow,
           theme: themeNow,
           campaign_pages: { campaigns: campaignsNow },
           ...paymentMarks(gatewaysNow),
@@ -304,6 +312,15 @@ createServer((req, res) => {
       req.on("data", (c) => (raw += c));
       req.on("end", () => {
         gatewaysNow = raw ? (JSON.parse(raw) as GatewaySwitches) : GATEWAYS_ON;
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/demand": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        demandNow = { ...storefront.demand, ...(raw ? JSON.parse(raw) : {}) };
         json(res, 200, { ok: true });
       });
       return;
