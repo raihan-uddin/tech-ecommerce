@@ -8,6 +8,7 @@ import {
   inCatalogue,
   palettes,
   publishTheme as publish,
+  typeArea,
 } from "./helpers.ts";
 
 // Theme & Layout (issue 353): what the shop publishes in admin shows on the storefront, and with
@@ -817,4 +818,68 @@ test("square mark and logos (issue 1423): versioned PNG icons, no SVG; the check
     .toBe("image/svg+xml");
   await page.goto("/checkout");
   await expect(page.locator(`header img[src="${dark.url}"]`)).toHaveCount(0);
+});
+
+// Store pickup switch (issue 1434): off removes every pickup entry point (product page line,
+// footer "Pay at showroom", the checkout's pickup card and showroom payment) and checkout is home
+// delivery only; on brings them back. The mock refuses pickup while off, like the backend.
+for (const lang of [
+  { prefix: "", pickup: /Store Pickup/, showroom: /Pay at showroom/, add: "Add to Cart" },
+  { prefix: "/bn", pickup: /শোরুম থেকে পিকআপ/, showroom: /শোরুমে পেমেন্ট/, add: "কার্টে যোগ করুন" },
+]) {
+  test(`store pickup off and on (${lang.prefix || "en"})`, async ({ page, request, isMobile }) => {
+    const product = `${lang.prefix}/hikvision-ipc2102-4mp`;
+    const footer = page.getByRole("contentinfo");
+    const delivery = page.getByTestId("delivery-card").filter({ visible: true });
+    try {
+      await publish(request, preset({ flags: { ...preset().flags, store_pickup: false } }));
+      await page.goto(product);
+      await expect(delivery).toHaveCount(1);
+      await expect(delivery.getByTestId("pickup-text")).toHaveCount(0);
+      await expect(footer.getByText(lang.showroom)).toHaveCount(0);
+      await addFromProductPage(page, product, isMobile, lang.add);
+      await page.goto(`${lang.prefix}/checkout`);
+      await expect(page.getByRole("radio", { name: lang.pickup })).toHaveCount(0);
+      await expect(page.getByRole("radio", { name: lang.showroom })).toHaveCount(0);
+
+      await publish(request, preset({ flags: { ...preset().flags, store_pickup: true } }));
+      await page.goto(product);
+      await expect(delivery.getByTestId("pickup-text")).toHaveCount(1);
+      await expect(footer.getByText(lang.showroom)).toHaveCount(1);
+      await page.goto(`${lang.prefix}/checkout`);
+      await page.getByRole("radio", { name: lang.pickup }).check();
+      await expect(page.getByRole("radio", { name: lang.showroom })).toBeChecked();
+    } finally {
+      await publish(request, preset());
+    }
+  });
+}
+
+test("store pickup off: a home-delivery order still goes through", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  try {
+    await publish(request, preset({ flags: { ...preset().flags, store_pickup: false } }));
+    await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+    await page.goto("/checkout");
+    await page.getByLabel("Full name").fill("Rahim Ahmed");
+    await page
+      .getByLabel("Mobile number")
+      .fill(`017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`);
+    await expect(page.getByRole("radio", { name: /Home delivery/ })).toBeChecked();
+    await page.getByLabel("Division").selectOption("dhaka");
+    await page.getByLabel("District").selectOption("dhaka");
+    await typeArea(page, "Upazila / Thana", "Mirpur");
+    await page.getByLabel("Full address").fill("House 12, Road 4, Section 10");
+    await page.getByLabel(/I agree to the/).check();
+    await page.getByRole("button", { name: "Place Order" }).click();
+    await expect(page).toHaveURL(/\/order-confirmed$/);
+    await expect(
+      page.getByText("Please pay ৳3,260 in cash when you receive your order."),
+    ).toBeVisible();
+  } finally {
+    await publish(request, preset());
+  }
 });
