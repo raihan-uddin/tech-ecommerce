@@ -34,6 +34,11 @@ export interface FilterPage {
   seo_title?: FilterPageText | null;
   h1?: FilterPageText | null;
   seo_description?: FilterPageText | null;
+  /**
+   * The Store API's answer: a published product with this brand or value is in the category or
+   * under it. The sitemap reads it for attribute pages, so the catalogue walk carries no specs.
+   */
+  hasProducts?: boolean;
 }
 
 /** The last segment of a landing page, brand handle or attribute slug. */
@@ -119,6 +124,7 @@ export function toFilterPages(raw: unknown): ResolvedFilterPage[] {
             seo_title: textPair(p.seo_title),
             h1: textPair(p.h1),
             seo_description: textPair(p.seo_description),
+            hasProducts: p.has_products === true,
           },
         ]
       : [];

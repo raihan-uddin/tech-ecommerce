@@ -25,7 +25,9 @@ describe("toFilterPages", () => {
           brand: "dahua",
           path: "/cctv-camera/dahua",
           intro,
+          has_products: true,
         },
+        { category_id: "pcat_1", category: "cctv-camera", brand: "hikvision", intro },
       ]),
     ).toEqual([
       {
@@ -39,7 +41,10 @@ describe("toFilterPages", () => {
         seo_title: null,
         h1: null,
         seo_description: null,
+        hasProducts: true,
       },
+      // No answer from the API is "no products" (#859 review: the sitemap leaves it out).
+      expect.objectContaining({ slug: "hikvision", hasProducts: false }),
     ]);
   });
 

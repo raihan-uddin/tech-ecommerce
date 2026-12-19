@@ -102,6 +102,7 @@ const landing = (category: string, path: string, brand: string, en: string, bn: 
   category,
   brand: brand.toLowerCase(),
   path: `${path}/${brand.toLowerCase()}`,
+  has_products: true,
   intro: { en: `${brand} ${en}`, bn: `${brand} ${bn}` },
 });
 const cameraIntro = [
@@ -134,6 +135,7 @@ export const filterPages = [
     path: "/cctv-camera/3mp",
     slug: "3mp",
     published: true,
+    has_products: true,
     intro: {
       en: "3MP CCTV cameras for homes and shops. Sample intro for the mock store.",
       bn: "3MP সিসিটিভি ক্যামেরা, বাসা ও দোকানের জন্য। মক স্টোরের নমুনা ভূমিকা।",
@@ -160,6 +162,7 @@ export const filterPages = [
     path: "/cctv-camera/audio-true",
     slug: "audio-true",
     published: false,
+    has_products: true,
     intro: {
       en: "Cameras with audio. Sample intro for the mock store.",
       bn: "অডিওসহ ক্যামেরা। মক স্টোরের নমুনা ভূমিকা।",

@@ -37,27 +37,11 @@ describe("slimSitemapProduct (issue 1098)", () => {
   it("drops empty fields instead of inventing them", () => {
     expect(slimSitemapProduct({ handle: "a" })).toEqual({ handle: "a" });
   });
-
-  it("keeps a compact spec map only when the product has attribute values", () => {
-    expect(
-      slimSitemapProduct({
-        handle: "bullet-4mp",
-        attribute_values: [
-          {
-            value_number: "4",
-            attribute: { key: "resolution_mp" },
-          },
-        ],
-      }),
-    ).toEqual({ handle: "bullet-4mp", attrs: { resolution_mp: ["4"] } });
-  });
 });
 
 describe("SITEMAP_FIELDS (issue 1098)", () => {
   it("pins the product index read: Medusa drops narrower category or metadata fields (issue 735)", async () => {
     const { SITEMAP_FIELDS } = await import("../src/lib/data/products.ts");
-    expect(SITEMAP_FIELDS).toBe(
-      "handle,updated_at,thumbnail,metadata,*categories,+brand.handle,+attribute_values.value_text,+attribute_values.value_list,+attribute_values.value_number,+attribute_values.value_bool,+attribute_values.attribute.key",
-    );
+    expect(SITEMAP_FIELDS).toBe("handle,updated_at,thumbnail,metadata,*categories,+brand.handle");
   });
 });

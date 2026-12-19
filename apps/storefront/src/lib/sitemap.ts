@@ -283,41 +283,6 @@ export interface SitemapProduct {
   thumbnail?: string | null;
   metadata?: Record<string, unknown> | null;
   categories?: { id: string }[] | null;
-  /** Present only on the raw Store API row, before slimming. */
-  attribute_values?:
-    | {
-        value_text?: string | null;
-        value_list?: string[] | null;
-        value_number?: unknown;
-        value_bool?: boolean | null;
-        attribute?: { key?: string | null } | null;
-      }[]
-    | null;
-  /** Compact spec values, only when the product had attribute values. */
-  attrs?: Record<string, string[]>;
-}
-
-/** Spec values the attribute landing sitemap needs, as the filter page stores them. */
-function sitemapAttrs(
-  rows: SitemapProduct["attribute_values"],
-): Record<string, string[]> | undefined {
-  if (!rows?.length) return undefined;
-  const out: Record<string, string[]> = {};
-  for (const row of rows) {
-    const key = row.attribute?.key;
-    if (!key) continue;
-    const values: string[] = [];
-    if (row.value_list?.length) values.push(...row.value_list.map(String));
-    else if (row.value_text) values.push(row.value_text);
-    else if (row.value_bool !== null && row.value_bool !== undefined) {
-      values.push(row.value_bool ? "true" : "false");
-    } else if (row.value_number !== null && row.value_number !== undefined) {
-      const n = Number(row.value_number);
-      if (Number.isFinite(n)) values.push(String(n));
-    }
-    if (values.length) out[key] = values;
-  }
-  return Object.keys(out).length ? out : undefined;
 }
 
 /** The metadata keys read from a SitemapProduct: the noindex & redirect rules (`productNoindex`). */
@@ -340,7 +305,6 @@ const SITEMAP_METADATA = [
 export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
   const meta = p.metadata ?? {};
   const kept = SITEMAP_METADATA.filter((k) => k in meta).map((k) => [k, meta[k]] as const);
-  const attrs = sitemapAttrs(p.attribute_values) ?? p.attrs;
   return {
     handle: p.handle,
     ...(p.brand?.handle ? { brand: { handle: p.brand.handle } } : {}),
@@ -348,7 +312,6 @@ export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
     ...(p.thumbnail ? { thumbnail: p.thumbnail } : {}),
     ...(kept.length ? { metadata: Object.fromEntries(kept) } : {}),
     ...(p.categories ? { categories: p.categories.map((c) => ({ id: c.id })) } : {}),
-    ...(attrs ? { attrs } : {}),
   };
 }
 

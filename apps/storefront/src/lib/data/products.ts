@@ -331,8 +331,7 @@ const SITEMAP_PARALLEL = 4;
  * `metadata.<key>` are silently dropped (#735), so it takes whole categories and metadata and the
  * result is slimmed here (`slimSitemapProduct`).
  */
-export const SITEMAP_FIELDS =
-  "handle,updated_at,thumbnail,metadata,*categories,+brand.handle,+attribute_values.value_text,+attribute_values.value_list,+attribute_values.value_number,+attribute_values.value_bool,+attribute_values.attribute.key";
+export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,+brand.handle";
 
 /**
  * Every published product's handle, last change, photo and noindex metadata, categories and
@@ -348,7 +347,7 @@ export async function walkProductsForSitemap(): Promise<SitemapProduct[]> {
   const page = async (offset: number) => {
     const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
       query: {
-        fields: SITEMAP_FIELDS,
+        fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
         limit: SITEMAP_PAGE,
         offset,
       },
