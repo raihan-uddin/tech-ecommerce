@@ -11,7 +11,7 @@
   "theme": {
     "preset": "arvex",
     "appearance": "light",
-    "logo": "A"
+    "logo": "B"
   },
   "features": {
     "installation": true,

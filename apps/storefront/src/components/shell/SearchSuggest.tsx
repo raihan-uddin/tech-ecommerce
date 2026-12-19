@@ -351,7 +351,7 @@ export function SearchSuggest({
             go(rows[active].href);
           }
         }}
-        className={`min-h-11 w-full min-w-0 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted ${
+        className={`min-h-11 w-full min-w-0 bg-transparent text-body text-ellipsis text-fg-primary outline-none placeholder:text-fg-muted ${
           // The overlay draws its own x (M05), also where the browser has none.
           overlay ? "[&::-webkit-search-cancel-button]:appearance-none" : ""
         }`}

@@ -950,3 +950,57 @@ test("Bangla site off (issue 1435): English only, /bn answers 302; switched on a
   await expect.poll(() => html(request, "/sitemap.xml")).toContain("/sitemaps/bn.xml");
   expect(await html(request, "/sitemaps/bn.xml")).toContain("<loc>");
 });
+
+test("header search takes the free width: the longest category never squeezes the field, v2 and V1, EN and বাংলা", async ({
+  request,
+  page,
+}) => {
+  // Owner report (19 Dec): on desktop the field shrank to "Se" once a long category was picked,
+  // and the placeholder was cut mid-word. The Package Builder button is on, as on the live shop.
+  const flags = { installation: true, shopper_dark_mode: false, package_builder: true };
+  for (const header of ["v2", "v1"] as const) {
+    await publish(request, preset({ header, flags }));
+    for (const width of [1024, 1280, 1440, 1920]) {
+      for (const { locale, prefix } of LOCALES) {
+        const at = `${header} ${width} ${locale}`;
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(prefix || "/");
+        const form = page.locator("header form[role=search]:visible").first();
+        const select = form.locator("select");
+        const input = form.locator("input[type=search]");
+        await expect(select, at).toBeVisible();
+        const before = (await select.boundingBox())!.width;
+        // Pick the longest category name the select offers.
+        const value = await select.evaluate(
+          (s: HTMLSelectElement) =>
+            [...s.options].reduce((a, o) => (o.text.length > a.text.length ? o : a)).value,
+        );
+        await select.selectOption(value);
+        const name = await select.evaluate((s: HTMLSelectElement) => s.selectedOptions[0]!.text);
+        // The select keeps its width and names the whole category on hover.
+        expect((await select.boundingBox())!.width, at).toBe(before);
+        await expect(select, at).toHaveAttribute("title", name);
+        // The field keeps at least 240 px (146 on the narrowest desktops, below xl); a cut
+        // placeholder ends in an ellipsis.
+        const min = width >= 1280 ? 240 : 146;
+        expect((await input.boundingBox())!.width, at).toBeGreaterThanOrEqual(min);
+        expect(await input.evaluate((el) => getComputedStyle(el).textOverflow), at).toBe(
+          "ellipsis",
+        );
+        // Nothing in the bar spills out of its row or the page.
+        const spill = await form.evaluate((f) => {
+          const row = f.closest("[data-header-row]")!.getBoundingClientRect();
+          return [...f.closest("[data-header-row]")!.querySelectorAll("a, button, form")]
+            .map((c) => c.getBoundingClientRect())
+            .filter((r) => r.width > 0)
+            .some((r) => r.right > row.right + 0.5 || r.left < row.left - 0.5);
+        });
+        expect(spill, at).toBe(false);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          at,
+        ).toBe(true);
+      }
+    }
+  }
+});

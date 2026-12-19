@@ -102,8 +102,12 @@ export const SHADOW = {
   auth: "0 8px 20px -6px color-mix(in srgb, var(--tn-brand-primary) 28%, transparent)",
 } as const;
 
-/** Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. */
-export const BREAKPOINT = { md: 768, lg: 1024, xl: 1280 } as const;
+/**
+ * Breakpoints (min-width, px). Design frames: 390 mobile, 834 tablet, 1440 desktop. `2xl`: wide
+ * screens, where the page content passes 1296 px and the header has room for the Package Builder
+ * label beside a full-width search.
+ */
+export const BREAKPOINT = { md: 768, lg: 1024, xl: 1280, "2xl": 1536 } as const;
 
 /**
  * Page container and gutters (px). `container` is the content width at the 1440 desktop frame

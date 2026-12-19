@@ -94,7 +94,9 @@ export function SearchForm({
       action={href(routes.search, locale)}
       method="get"
       className={cx(
-        "flex min-w-0 flex-1 items-center overflow-hidden rounded-lg",
+        "flex flex-1 items-center overflow-hidden rounded-lg",
+        // The desktop bar never shrinks below its select, field minimum and button.
+        categories?.length ? "min-w-min" : "min-w-0",
         // Keyboard focus in the field: a 2 px border on the whole bar (M05 27:15325).
         "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-brand-primary",
         // Phone: grey field on the white bar; tablet: white field on the dark bar (255:32813).
@@ -107,10 +109,11 @@ export function SearchForm({
     >
       {categories?.length ? (
         <span className="relative flex shrink-0 items-center self-stretch border-e border-line-default">
+          {/* A fixed width, so a long category never grows it into the field (owner, 19 Dec). */}
           <SearchCategory
             label={t("searchCategory")}
             className={cx(
-              "field-sizing-content h-full appearance-none bg-transparent py-3 ps-3.5 pe-8.5 text-body font-medium text-fg-secondary",
+              "h-full w-20 truncate appearance-none bg-transparent py-3 ps-3.5 pe-8.5 text-body font-medium text-fg-secondary xl:w-28",
               "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
             )}
           >
@@ -130,8 +133,15 @@ export function SearchForm({
       <label htmlFor={id} className="sr-only">
         {t("search")}
       </label>
-      <span className="flex min-w-0 flex-1 items-center gap-2 px-3.5">
-        <IconSearch size={18} className="text-fg-muted" />
+      {/* Beside the category select (desktop) the field keeps at least 240 px from xl, and
+          146 px on the narrowest desktops (owner, 19 Dec: it shrank to "Se"). */}
+      <span
+        className={cx(
+          "flex flex-1 items-center gap-2 px-3.5",
+          categories?.length ? "min-w-50 xl:min-w-74" : "min-w-0",
+        )}
+      >
+        <IconSearch size={18} className="shrink-0 text-fg-muted" />
         <SearchSuggest
           id={id}
           locale={locale}
@@ -436,7 +446,12 @@ export function Header(p: HeaderProps) {
             </div>
           </div>
           <div className="sticky top-0 z-40 bg-brand-primary-dark max-lg:hidden">
-            <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
+            {/* Below xl the gaps tighten and the account keeps its icon, so the search keeps its
+                minimum width (owner, 19 Dec). */}
+            <div
+              data-header-row
+              className="mx-auto flex max-w-page items-center gap-4 px-gutter py-4 xl:gap-7"
+            >
               {/* Logo slot (45:16762): 200x48, the logo at its own size, left and centred. */}
               <a
                 href={href(routes.home, locale)}
@@ -446,7 +461,7 @@ export function Header(p: HeaderProps) {
               </a>
               <SearchForm locale={locale} t={t} categories={p.categories} />
               {/* Header actions (45:16779). */}
-              <div className="flex shrink-0 items-center gap-5.5">
+              <div className="flex shrink-0 items-center gap-4 xl:gap-5.5">
                 {p.compare ? (
                   <CompareLink
                     prefix={href(routes.compare, locale)}
@@ -478,7 +493,7 @@ export function Header(p: HeaderProps) {
                     className={cx("flex items-center gap-2.5 rounded-sm text-fg-inverse", focus)}
                   >
                     <IconUser size={26} />
-                    <span className="flex flex-col">
+                    <span className="flex flex-col max-xl:sr-only">
                       <span className="text-body font-semibold">{t("account")}</span>
                       <span className="text-caption text-fg-muted">
                         <SignedIn yes={t("myAccount")} no={t("signIn")} />
@@ -503,15 +518,18 @@ export function Header(p: HeaderProps) {
                 </CartLink>
               </div>
               {p.builder ? (
+                // Icon only (named, with a tooltip) until the page is wide enough for its label
+                // beside a full search (2xl); Figma's 1440 frame has no room for both.
                 <a
                   href={href(routes.builder, locale)}
+                  title={t("builder")}
                   className={cx(
-                    "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-4.5 py-3 text-body font-semibold text-fg-inverse",
+                    "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-3.5 py-3 text-body font-semibold text-fg-inverse 2xl:px-4.5",
                     focus,
                   )}
                 >
                   <IconCpu size={18} />
-                  {t("builder")}
+                  <span className="max-2xl:sr-only">{t("builder")}</span>
                 </a>
               ) : null}
             </div>
@@ -689,14 +707,17 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
         </div>
       </div>
       <div className="sticky top-0 z-40 border-b border-line-default bg-surface-card max-lg:hidden">
-        <div className="mx-auto flex max-w-page items-center gap-7 px-gutter py-4">
+        <div
+          data-header-row
+          className="mx-auto flex max-w-page items-center gap-4 px-gutter py-4 xl:gap-7"
+        >
           <a
             href={href(routes.home, locale)}
             className={cx("flex h-12 min-w-50 shrink-0 items-center rounded-sm", focus)}
           >
             <Logo logo={p.logo} name={p.name} />
           </a>
-          <div className="flex min-w-0 flex-1 rounded-lg border-2 border-brand-primary">
+          <div className="flex flex-1 rounded-lg border-2 border-brand-primary">
             <SearchForm locale={locale} t={t} categories={p.categories} />
           </div>
           <div className="flex shrink-0 items-center gap-4">
@@ -719,7 +740,7 @@ async function DesktopHeaderV1(p: HeaderProps & { utility: readonly UtilityLink[
             {accountsLive ? (
               <a href={href(routes.account, locale)} className={action}>
                 {circle(<IconUser size={20} />)}
-                <span className="flex flex-col">
+                <span className="flex flex-col max-xl:sr-only">
                   <span className="text-body font-semibold">{t("account")}</span>
                   <span className="text-caption text-fg-secondary">
                     <SignedIn yes={t("myAccount")} no={t("signIn")} />
