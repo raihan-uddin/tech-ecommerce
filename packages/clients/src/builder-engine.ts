@@ -1,4 +1,6 @@
 import type {
+  Addon,
+  AddonOffer,
   BuildResult,
   BuilderSettings,
   CameraPick,
@@ -270,6 +272,7 @@ function resolveAnswers(a: CctvAnswers, settings: BuilderSettings, installs: boo
     colour_at_night: a.colour_at_night ?? false,
     audio: a.audio ?? false,
     priorities: a.priorities?.length ? [...new Set(a.priorities)] : ["budget"],
+    addons: a.addons?.length ? [...new Set(a.addons)] : [],
   };
 }
 
@@ -1310,6 +1313,57 @@ function placeAccessories(s: State, a: Resolved, cameras: Line[]) {
     );
 }
 
+/** Step 6 add-ons in their order (the contract's `ADDONS`; type-only import here). */
+const ADDONS: readonly Addon[] = ["rack", "monitor"];
+
+const ADDON_TEXT: Record<Addon, { name: L10n }> = {
+  rack: { name: t("server rack", "সার্ভার র‍্যাক") },
+  monitor: { name: t("monitor", "মনিটর") },
+};
+
+/** The add-ons staff chose in Builder rules (#1341), with today's price and stock. */
+function addonOffers(s: State): AddonOffer[] {
+  return ADDONS.flatMap((id) => {
+    const variant = s.ctx.settings.accessories[id];
+    const part = variant ? s.byVariant.get(variant) : undefined;
+    if (!part) return [];
+    return [
+      {
+        id,
+        variant_id: part.variant_id,
+        title: part.title,
+        price: part.price,
+        in_stock: part.price !== null && sellable(part, 1),
+      },
+    ];
+  });
+}
+
+/**
+ * Optional add-ons (#1341): one line each that the customer asked for, when staff chose the
+ * product and one is in stock with a price; otherwise a warning, never a swap or a substitute.
+ */
+function placeAddons(s: State, a: Resolved) {
+  for (const id of a.addons) {
+    const variant = s.ctx.settings.accessories[id];
+    const part = variant ? s.byVariant.get(variant) : undefined;
+    const { name } = ADDON_TEXT[id];
+    if (!part || part.price === null || !sellable(part, 1)) {
+      check(
+        s,
+        "addon",
+        "warn",
+        t(
+          `The ${name.en} you asked for is not available right now, so it is not in the package.`,
+          `আপনার চাওয়া ${name.bn} এখন পাওয়া যাচ্ছে না, তাই প্যাকেজে নেই।`,
+        ),
+      );
+      continue;
+    }
+    s.lines.push(lineOf(part, id, 1, false));
+  }
+}
+
 function placeInstallation(s: State, a: Resolved, cameraCount: number): Installation {
   const settings = s.ctx.settings;
   if (!s.ctx.installs) return { mode: "off", amount: null, extras: [], quoted_separately: [] };
@@ -1607,6 +1661,7 @@ function build(
     cellularNote(s, cameras);
     placePoe(s, cameras, recorder, req.picks);
     placeAccessories(s, a, cameras);
+    placeAddons(s, a);
   }
   if (cameras.length) {
     const kinds = new Set(cameras.map((l) => signalOf(s.byVariant.get(l.variant_id)!)));
@@ -1633,6 +1688,7 @@ function build(
     builder: "cctv",
     status: s.missing ? "incomplete" : blocked ? "blocked" : "ok",
     answers: a,
+    addon_offers: addonOffers(s),
     lines: s.lines,
     checks: s.checks,
     swaps: s.swaps,

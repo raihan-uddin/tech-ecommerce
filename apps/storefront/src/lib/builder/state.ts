@@ -1,4 +1,5 @@
 import type {
+  Addon,
   BuildResult,
   CameraPick,
   CctvAnswers,
@@ -200,6 +201,11 @@ export function parseState(raw: unknown): BuilderState {
     answers.has_recorder = true;
     const ch = a.recorder_channels;
     if (typeof ch === "number" && RECORDER_CHANNELS.includes(ch)) answers.recorder_channels = ch;
+  }
+  if (Array.isArray(a.addons)) {
+    // Step 6 add-ons (#1341): known ones only, each once.
+    const list = [...new Set(a.addons.filter((x): x is Addon => x === "rack" || x === "monitor"))];
+    if (list.length) answers.addons = list;
   }
   if (a.colour_at_night === true) answers.colour_at_night = true;
   if (a.audio === true) answers.audio = true;
