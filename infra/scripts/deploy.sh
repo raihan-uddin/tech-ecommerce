@@ -149,18 +149,22 @@ smoke_test() {
 # Warm-up after a good deploy (issue 1455): a new container starts with an empty page and data
 # cache, so the first shopper on each page would wait for its first render. GET only, one at a
 # time, bounded: /, /bn, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
-# of the sitemaps. Through Caddy inside the Docker network, as the smoke test. Never fails the deploy.
+# of the sitemaps. Through Caddy inside the Docker network, as the smoke test. At most 10 s a page
+# and WARM_TIMEOUT seconds (180) in all. Never fails the deploy.
 warm_up() { # <version>
   local v=$1
   [[ ",${COMPOSE_PROFILES:-}," == *,storefront,* && "${MAINTENANCE:-off}" != on ]] || return 0
   log "warm-up (GET, one at a time)"
-  compose "$v" exec -T medusa-server node -e "
+  # compose() spelled out: `timeout` cannot run a shell function.
+  RELEASE="$v" timeout "${WARM_TIMEOUT:-180}" docker compose -p "$COMPOSE_PROJECT_NAME" \
+    -f "$(release_dir "$v")/infra/compose.prod.yaml" --env-file "$ENV_FILE" \
+    exec -T medusa-server node -e "
     const [host, nCat, nProd] = process.argv.slice(1);
     const get = async (path) => {
       const t = Date.now();
       try {
         const r = await fetch('http://caddy:8080' + path, {
-          headers: { host, 'user-agent': 'deploy-warm-up' }, signal: AbortSignal.timeout(30000),
+          headers: { host, 'user-agent': 'deploy-warm-up' }, signal: AbortSignal.timeout(10000),
         });
         const body = await r.text();
         return { status: r.status, ms: Date.now() - t, body };
