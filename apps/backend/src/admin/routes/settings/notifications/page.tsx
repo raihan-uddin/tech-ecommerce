@@ -212,6 +212,8 @@ function Preview(props: {
       </div>
       {segments && (
         <Text size="xsmall" className="text-ui-fg-subtle">
+          {t({ en: "Estimate", bn: "আনুমানিক" })}
+          {" · "}
           {segments.encoding === "ucs2" ? "UCS-2" : "GSM-7"}
           {" · "}
           {segments.length} {t({ en: "characters", bn: "অক্ষর" })}
