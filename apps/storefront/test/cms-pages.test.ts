@@ -1,8 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { INFO_PAGES } from "../src/lib/cms/info-pages.ts";
 import { mapPublishedPages } from "../src/lib/cms/page-map.ts";
 import { draftFromMarkdown, pagesToSeed } from "../src/lib/cms/page-seed.ts";
-import { asContentDoc, resolvePage, showsPage } from "../src/lib/cms/page-source.ts";
+import {
+  asContentDoc,
+  pageStatuses,
+  resolvePage,
+  showsPage,
+  sitemapRule,
+} from "../src/lib/cms/page-source.ts";
+import { changesPublicState, revalidatePages } from "../src/payload/revalidate-content.ts";
 import { numberPolicySections, type ContentDoc } from "../src/lib/content-doc.ts";
 
 const doc = (title: string, body: string): ContentDoc => ({
@@ -184,11 +191,11 @@ describe("resolvePage", () => {
     }
   });
 
-  it("404s a draft even when the file is still in the repo, except the order lookup", () => {
+  it("404s an unpublished page even when the file is still in the repo, except the order lookup", () => {
     const draft = resolvePage({
       slug: "privacy",
       locale: "en",
-      presence: "draft",
+      presence: "unpublished",
       markdown,
       markdownEn: markdown,
       cms: null,
@@ -202,7 +209,7 @@ describe("resolvePage", () => {
     const lookup = resolvePage({
       slug: "track-order",
       locale: "bn",
-      presence: "draft",
+      presence: "unpublished",
       markdown: undefined,
       markdownEn: undefined,
       cms: null,
@@ -249,5 +256,90 @@ describe("resolvePage", () => {
     });
     expect(asContentDoc(published)?.body).toBe("CMS body");
     expect(asContentDoc(published)?.status).toBe("approved");
+  });
+});
+
+describe("never-published drafts keep the Markdown file (security review H1)", () => {
+  const rows = [
+    { id: 1, slug: "privacy" },
+    { id: 2, slug: "terms" },
+    { id: 3, slug: "returns" },
+  ];
+  const markdown: ContentDoc = { title: "Privacy", status: "approved", body: "File body" };
+
+  it("seeded draft → missing (Markdown); published → CMS; unpublished after publish → 404", () => {
+    // privacy is live, terms was published once and then unpublished, returns never published.
+    const status = pageStatuses(rows, new Set(["privacy"]), new Set([1, 2]));
+    expect(status).toEqual({ privacy: "published", terms: "unpublished" });
+    const presence = (slug: string) => status[slug] ?? "missing";
+    const resolve = (slug: string) =>
+      resolvePage({
+        slug,
+        locale: "en",
+        presence: presence(slug),
+        markdown,
+        markdownEn: markdown,
+        cms:
+          slug === "privacy"
+            ? {
+                title: "Privacy from CMS",
+                seoTitle: "",
+                seoDescription: "",
+                updatedLine: "",
+                inShort: null,
+                sections: [],
+                body: "CMS body",
+                pageType: "policy",
+              }
+            : null,
+        cmsEn: slug === "privacy",
+        markdownIndexable: true,
+      }).outcome;
+    expect(resolve("returns")).toBe("markdown");
+    expect(resolve("privacy")).toBe("cms");
+    expect(resolve("terms")).toBe("not-found");
+    // The sitemap follows the same rule.
+    expect(sitemapRule(presence("returns"))).toBe("fallback");
+    expect(sitemapRule(presence("privacy"))).toBe("cms");
+    expect(sitemapRule(presence("terms"))).toBe("hide");
+    expect(sitemapRule("off")).toBe("fallback");
+  });
+
+  it("all 17 seeded drafts keep every page on the Markdown file", () => {
+    const seeded = INFO_PAGES.map((page, i) => ({ id: i + 1, slug: page.slug }));
+    expect(pageStatuses(seeded, new Set(), new Set())).toEqual({});
+  });
+});
+
+describe("page cache refresh only on publish, unpublish or delete (review M1)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("knows which saves change the public page", () => {
+    expect(changesPublicState({ _status: "draft" }, { _status: "draft" })).toBe(false);
+    expect(changesPublicState({ _status: "draft" }, undefined)).toBe(false);
+    expect(changesPublicState({ _status: "published" }, { _status: "draft" })).toBe(true);
+    expect(changesPublicState({ _status: "draft" }, { _status: "published" })).toBe(true);
+  });
+
+  it("pings the shop on publish and not on a draft autosave", async () => {
+    vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.internal");
+    vi.stubEnv("REVALIDATE_SECRET", "x".repeat(32));
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const run = (doc: unknown, previousDoc: unknown) =>
+      revalidatePages({ context: {}, doc, previousDoc } as never);
+
+    await run({ slug: "privacy", _status: "draft" }, { slug: "privacy", _status: "draft" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await run({ slug: "privacy", _status: "published" }, { slug: "privacy", _status: "draft" });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body).toEqual({ tags: ["cms:pages"], paths: ["/privacy"] });
   });
 });

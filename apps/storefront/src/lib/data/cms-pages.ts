@@ -3,9 +3,11 @@ import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type { Locale } from "next-intl";
 import { contentIndexable, type ContentDoc } from "../content-doc.ts";
-import { mapPublishedPages, slugsOf, type MappedPage } from "../cms/page-map.ts";
+import type { MappedPage } from "../cms/page-map.ts";
+import { loadPageSnapshot, type CmsPageSnapshot } from "../cms/page-snapshot.ts";
 import {
   resolvePage,
+  sitemapRule,
   type CmsPageLocale,
   type PagePresence,
   type ResolvedContent,
@@ -14,49 +16,12 @@ import { cmsEnabled } from "../../payload/enabled.ts";
 import { getContentDoc, type ContentSlug } from "../content.ts";
 import { tags } from "./tags.ts";
 
-// Published info pages (issue 530). The status list is slug-only, so a draft's text is
-// never cached. overrideAccess is on for that list alone: anonymous read cannot see a
-// draft, and "no row" must stay different from "draft" (the file is the fallback only
-// when the CMS has no page). Published text uses the normal access check.
-
-export interface CmsPageSnapshot {
-  status: Record<string, "draft" | "published">;
-  pages: MappedPage[];
-}
+// Published info pages (issue 530), read by `loadPageSnapshot` and cached under `cms:pages`.
 
 async function readPages(): Promise<CmsPageSnapshot> {
   const { getPayload } = await import("payload");
   const { default: config } = await import("@payload-config");
-  const payload = await getPayload({ config });
-  const [published, all] = await Promise.all([
-    payload.find({
-      collection: "pages",
-      depth: 0,
-      draft: false,
-      overrideAccess: false,
-      locale: "all",
-      limit: 100,
-      pagination: false,
-    }),
-    payload.find({
-      collection: "pages",
-      depth: 0,
-      draft: true,
-      overrideAccess: true,
-      locale: "en",
-      limit: 100,
-      pagination: false,
-      select: { slug: true },
-    }),
-  ]);
-  const publishedSlugs = new Set(mapPublishedPages(published.docs).map((page) => page.slug));
-  const status: CmsPageSnapshot["status"] = {};
-  for (const slug of slugsOf(all.docs)) {
-    status[slug] = publishedSlugs.has(slug) ? "published" : "draft";
-  }
-  // A published row the access check returned is public even if the slug query missed it.
-  for (const slug of publishedSlugs) status[slug] = "published";
-  return { status, pages: mapPublishedPages(published.docs) };
+  return loadPageSnapshot(await getPayload({ config }));
 }
 
 const readCached = unstable_cache(readPages, ["cms-pages"], {
@@ -100,7 +65,7 @@ export async function resolveContentPage(
   });
 }
 
-/** Side-menu entries that would not 404. Drafts are left out. */
+/** Side-menu entries that would not 404. Unpublished pages are left out. */
 export async function contentNav(
   locale: Locale,
   slugs: readonly string[],
@@ -108,7 +73,7 @@ export async function contentNav(
   const snap = await cmsPages();
   return slugs.flatMap((slug) => {
     const presence = presenceOf(snap, slug);
-    if (presence === "draft") return [];
+    if (presence === "unpublished") return [];
     if (presence === "published") {
       const title = localeOf(
         snap?.pages.find((item) => item.slug === slug),
@@ -122,20 +87,26 @@ export async function contentNav(
 }
 
 /**
- * Sitemap rows. "hide" = a CMS draft (the URL 404s). "fallback" = use the Markdown files.
+ * Sitemap rows, by the page's own rule (`sitemapRule`): "hide" = unpublished after a publish
+ * (the URL 404s); "fallback" = no CMS page or never published, use the Markdown files.
  * Published pages are indexable in each language that has a title.
  */
 export async function sitemapContentDocs(
   slug: ContentSlug,
 ): Promise<Partial<Record<Locale, ContentDoc | undefined>> | "hide" | "fallback"> {
   const snap = await cmsPages();
-  const presence = presenceOf(snap, slug);
-  if (presence === "off" || presence === "missing") return "fallback";
-  if (presence === "draft") return "hide";
+  const rule = sitemapRule(presenceOf(snap, slug));
+  if (rule !== "cms") return rule;
   const page = snap?.pages.find((item) => item.slug === slug);
   const doc = (view: CmsPageLocale | null | undefined): ContentDoc | undefined =>
     view?.title
-      ? { title: view.title, status: "approved", body: view.body, seoTitle: view.seoTitle, seoDescription: view.seoDescription }
+      ? {
+          title: view.title,
+          status: "approved",
+          body: view.body,
+          seoTitle: view.seoTitle,
+          seoDescription: view.seoDescription,
+        }
       : undefined;
   return { en: doc(page?.en), bn: doc(page?.bn) };
 }

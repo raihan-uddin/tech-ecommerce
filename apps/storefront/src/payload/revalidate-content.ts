@@ -121,6 +121,17 @@ async function dropPageCache(paths: string[]): Promise<void> {
   }
 }
 
+const statusOf = (d: unknown) =>
+  d && typeof d === "object" && "_status" in d ? (d as { _status?: unknown })._status : undefined;
+
+/**
+ * True when a save changes what visitors see: a publish (the new state is published) or an
+ * unpublish (the old one was). A draft save or autosave changes nothing public (review M1).
+ */
+export function changesPublicState(doc: unknown, previousDoc?: unknown): boolean {
+  return statusOf(doc) === "published" || statusOf(previousDoc) === "published";
+}
+
 export const revalidatePages: CollectionAfterChangeHook = ({ context, doc, previousDoc }) => {
   if (
     context &&
@@ -130,6 +141,7 @@ export const revalidatePages: CollectionAfterChangeHook = ({ context, doc, previ
   ) {
     return;
   }
+  if (!changesPublicState(doc, previousDoc)) return;
   void dropPageCache(pagePaths(doc, previousDoc));
 };
 

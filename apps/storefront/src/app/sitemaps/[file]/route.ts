@@ -61,7 +61,8 @@ async function infoEntries(locales: readonly Locale[]): Promise<ContentEntry[]> 
   const entries: ContentEntry[] = [];
   for (const slug of Object.keys(contentPaths) as ContentSlug[]) {
     const decided = await sitemapContentDocs(slug);
-    // A CMS draft 404s, so it leaves the sitemap. No CMS document keeps the Markdown file.
+    // An unpublished CMS page 404s, so it leaves the sitemap. No CMS page, or one never
+    // published, keeps the Markdown file.
     if (decided === "hide") continue;
     const docs: ContentEntry["docs"] =
       decided === "fallback"

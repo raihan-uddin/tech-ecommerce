@@ -1,12 +1,39 @@
 // Whether a public info page comes from the CMS, the Markdown file, or nowhere (issue 530).
-// A draft in the CMS is not public, even when the Markdown file is still in the repo.
-// No CMS document at all (or the CMS switched off) keeps the file, so nothing breaks
-// before staff publish.
+// A CMS page that was published and later unpublished is not public, even when the Markdown
+// file is still in the repo. No CMS document, a document that has never been published (the
+// seeded drafts), or the CMS switched off keeps the file, so nothing breaks before staff
+// publish (security review H1).
 
 import type { ContentDoc } from "../content-doc.ts";
 import type { PageType } from "./info-pages.ts";
 
-export type PagePresence = "off" | "missing" | "draft" | "published";
+/** `missing` also covers a draft that was never published. `unpublished` 404s. */
+export type PagePresence = "off" | "missing" | "unpublished" | "published";
+
+/**
+ * Status per slug from the CMS rows. `everPublished` holds the ids of documents with a
+ * published version in their history. A never-published draft is left out (`missing`).
+ */
+export function pageStatuses(
+  rows: readonly { id: string | number; slug: string }[],
+  publishedSlugs: ReadonlySet<string>,
+  everPublished: ReadonlySet<string | number>,
+): Record<string, "unpublished" | "published"> {
+  const status: Record<string, "unpublished" | "published"> = {};
+  for (const row of rows) {
+    if (publishedSlugs.has(row.slug)) status[row.slug] = "published";
+    else if (everPublished.has(row.id)) status[row.slug] = "unpublished";
+  }
+  // A published row the access check returned is public even if the slug query missed it.
+  for (const slug of publishedSlugs) status[slug] = "published";
+  return status;
+}
+
+/** Sitemap: the same rule as the page. `hide` = the URL 404s; `fallback` = Markdown files. */
+export function sitemapRule(presence: PagePresence): "fallback" | "hide" | "cms" {
+  if (presence === "off" || presence === "missing") return "fallback";
+  return presence === "unpublished" ? "hide" : "cms";
+}
 
 export interface CmsSection {
   heading: string;
@@ -55,14 +82,14 @@ export function asContentDoc(resolved: ResolvedContent): ContentDoc | undefined 
   };
 }
 
-/** The URL exists (or redirects to English). A CMS draft does not. */
+/** The URL exists (or redirects to English). An unpublished CMS page does not. */
 export function showsPage(resolved: ResolvedContent): boolean {
   return resolved.outcome !== "not-found";
 }
 
 /**
  * `indexable` is the Markdown rule (status approved). The caller passes it so this stays pure.
- * `track-order` is the guest lookup: a CMS draft does not remove the form.
+ * `track-order` is the guest lookup: unpublishing its CMS page does not remove the form.
  */
 export function resolvePage(input: {
   slug: string;
@@ -83,7 +110,7 @@ export function resolvePage(input: {
     if (locale !== "en" && cmsEn) return { outcome: "redirect-en" };
     return { outcome: "not-found" };
   }
-  if (presence === "draft" && !shell) return { outcome: "not-found" };
+  if (presence === "unpublished" && !shell) return { outcome: "not-found" };
 
   if (markdown) return { outcome: "markdown", doc: markdown, indexable: markdownIndexable };
   if (locale !== "en" && markdownEn) return { outcome: "redirect-en" };

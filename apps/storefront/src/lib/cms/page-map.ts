@@ -81,10 +81,3 @@ export function mapPublishedPages(docs: readonly unknown[]): MappedPage[] {
     return [{ slug: doc.slug, en: oneLocale(doc, "en"), bn: oneLocale(doc, "bn") }];
   });
 }
-
-/** Slugs present as drafts or published. Only the slug is kept. */
-export function slugsOf(docs: readonly unknown[]): string[] {
-  return docs.flatMap((doc) =>
-    isRecord(doc) && typeof doc.slug === "string" && doc.slug ? [doc.slug] : [],
-  );
-}

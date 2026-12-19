@@ -519,4 +519,33 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       }),
     ).rejects.toThrow(/shop's pages/);
   });
+
+  it("a never-published draft keeps the file; only an unpublished page is hidden (review H1)", async () => {
+    const { loadPageSnapshot } = await import("../src/lib/cms/page-snapshot.ts");
+    // From the test above: privacy is published, the other seeded pages were never published.
+    const before = await loadPageSnapshot(payload);
+    expect(before.status).toEqual({ privacy: "published" });
+    expect(before.pages.map((page) => page.slug)).toEqual(["privacy"]);
+
+    const editor = await user(`content_seo-${run}@example.test`);
+    const privacy = (
+      await payload.find({
+        collection: "pages",
+        where: { slug: { equals: "privacy" } },
+        draft: true,
+        overrideAccess: true,
+        limit: 1,
+      })
+    ).docs[0]!;
+    await payload.update({
+      collection: "pages",
+      id: privacy.id,
+      data: { _status: "draft" },
+      user: editor,
+      overrideAccess: false,
+    });
+    const after = await loadPageSnapshot(payload);
+    expect(after.status).toEqual({ privacy: "unpublished" });
+    expect(after.pages).toEqual([]);
+  });
 });
