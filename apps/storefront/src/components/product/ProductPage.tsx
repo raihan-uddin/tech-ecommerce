@@ -1022,7 +1022,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           "flex flex-col gap-2 rounded-card-phone border border-line-default bg-surface-card p-4 md:max-lg:col-span-2 lg:hidden",
         )}
 
-        {(await currentTheme(storefront?.theme)).flags.installation ? (
+        {(await currentTheme()).flags.installation ? (
           <p className={cx("flex items-center gap-2 text-body text-fg-secondary", below)}>
             <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
             {t("installation")}

@@ -1,14 +1,12 @@
 import "server-only";
 import type { Viewport } from "next";
 import { themeColor } from "./brand-image.ts";
-import { getStorefrontSettings } from "./data/settings.ts";
 import { site } from "./site.ts";
 import { currentTheme } from "./theme-preview.ts";
 import { viewportThemeColor } from "./web-manifest.ts";
 
 /** The palette this request shows: the published one, or an admin's draft while previewing. */
-const shownPalette = async () =>
-  (await currentTheme((await getStorefrontSettings())?.theme)).palette;
+const shownPalette = async () => (await currentTheme()).palette;
 
 /**
  * The page's `theme-color` (issues 1263, 1448) from the palette it shows. The root layout runs

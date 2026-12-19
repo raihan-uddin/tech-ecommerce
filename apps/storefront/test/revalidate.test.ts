@@ -148,6 +148,13 @@ describe("tagRevalidations (issue 1098)", () => {
     expect(tagRevalidations(["product:abc"])).toEqual([{ tag: "product:abc", stale: false }]);
   });
 
+  it("issue 1454: a theme publish is served stale while it refreshes; settings expire at once", () => {
+    // Theme & Layout: the first request after a publish gets the page at once, the next the new
+    // look. Delivery, payments and business details (settings) never show stale.
+    expect(tagRevalidations(["theme"])).toEqual([{ tag: "theme", stale: true }]);
+    expect(tagRevalidations(["settings"])).toEqual([{ tag: "settings", stale: false }]);
+  });
+
   it("never lists a tag twice", () => {
     expect(tagRevalidations(["listing", "catalog", "listing"])).toEqual([
       { tag: "listing", stale: false },

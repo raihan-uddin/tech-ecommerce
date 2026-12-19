@@ -8,15 +8,12 @@ import Image from "next/image";
 import { cache, type ReactNode } from "react";
 import { href } from "../../lib/catalog/categories.ts";
 import { getPanelPhotos } from "../../lib/data/auth-panel.ts";
-import { getBusinessSettings, getStorefrontSettings, ownL10n } from "../../lib/data/settings.ts";
+import { getBusinessSettings, ownL10n } from "../../lib/data/settings.ts";
 import { site } from "../../lib/site.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
 
 /** The published login style, or the admin's draft while previewing (issue 358); once a request. */
-const loginStyle = cache(
-  async (): Promise<LoginStyle> =>
-    (await currentTheme((await getStorefrontSettings())?.theme)).login,
-);
+const loginStyle = cache(async (): Promise<LoginStyle> => (await currentTheme()).login);
 
 /**
  * Sign-in page frame, in the login style the shop picked in Theme & layout (issue 363):

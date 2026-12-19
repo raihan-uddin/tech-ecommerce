@@ -10,7 +10,6 @@ import type {
 } from "@technova/clients/builder";
 import { unstable_cache } from "next/cache";
 import { backendClientHeaders } from "../backend-headers.ts";
-import { getStorefrontSettings } from "../data/settings.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { tags } from "../data/tags.ts";
 import { READY_PACKAGES } from "./packages.ts";
@@ -29,7 +28,7 @@ import { currentTheme, previewTokenHeaders } from "../theme-preview.ts";
  * admin's draft preview, the draft's switch (issue 1423; the backend follows the preview token).
  */
 export async function builderOn(): Promise<boolean> {
-  return (await currentTheme((await getStorefrontSettings())?.theme)).flags.package_builder;
+  return (await currentTheme()).flags.package_builder;
 }
 
 /** A shopper's headers (their IP) plus, in an admin's draft preview, the preview token. */

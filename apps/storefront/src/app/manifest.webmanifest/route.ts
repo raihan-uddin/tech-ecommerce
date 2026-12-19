@@ -8,7 +8,7 @@ import { webManifest } from "../../lib/web-manifest.ts";
 // the published square mark (issue 1423) and its colours the published palette (issue 1448). A
 // route handler rather than app/manifest.ts so it can carry browser and edge caching (a publish
 // purges the shop host at the edge). Read per request from the cached settings: a prerendered copy
-// is not refreshed by the `settings` tag. The layouts link it (`manifest` in their metadata).
+// is not refreshed by the `theme` tag. The layouts link it (`manifest` in their metadata).
 export const dynamic = "force-dynamic";
 
 export async function GET() {

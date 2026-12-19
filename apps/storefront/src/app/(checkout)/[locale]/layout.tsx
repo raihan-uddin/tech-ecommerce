@@ -50,7 +50,7 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
     getBusinessSettings(),
     getStorefrontSettings(),
   ]);
-  const theme = await currentTheme(storefront?.theme);
+  const theme = await currentTheme();
 
   return (
     <html

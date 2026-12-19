@@ -11,7 +11,6 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../../lib/content.ts";
-import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { currentTheme } from "../../../lib/theme-preview.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -51,10 +50,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
 
   const query = queryOf(sp.q);
   const words = query.toLowerCase().split(" ").filter(Boolean);
-  const [{ values, settings }, storefront] = await Promise.all([
-    contentValues(locale),
-    getStorefrontSettings(),
-  ]);
+  const { values, settings } = await contentValues(locale);
   const faqDoc = getContentDoc("faq", locale) ?? getContentDoc("faq", "en");
   const faq = faqDoc ? renderFaq(faqDoc, values) : { groups: [] };
   const items = faq.groups
@@ -72,7 +68,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
       pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
         hasContentPage(slug, locale),
       )}
-      packageBuilder={(await currentTheme(storefront?.theme)).flags.package_builder}
+      packageBuilder={(await currentTheme()).flags.package_builder}
     />
   );
 }

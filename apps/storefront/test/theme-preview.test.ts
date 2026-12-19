@@ -25,6 +25,9 @@ vi.mock("next/headers", () => ({
 }));
 const fetchMock = vi.fn();
 vi.mock("../src/lib/medusa.ts", () => ({ medusa: () => ({ client: { fetch: fetchMock } }) }));
+// The published theme (its own cached read, issue 1454).
+const published = vi.hoisted(() => ({ theme: null as unknown }));
+vi.mock("../src/lib/data/settings.ts", () => ({ getPublishedTheme: async () => published.theme }));
 // next-intl's middleware does not load under plain Node ESM; the proxy tests do not need it.
 vi.mock("next-intl/middleware", () => ({ default: () => () => NextResponse.next() }));
 
@@ -219,13 +222,14 @@ describe("themePreview / currentTheme", () => {
     });
     const mod = await import("../src/lib/theme-preview.ts");
     expect(await mod.themePreview()).toEqual({ active: true, theme: { hero: "c" } });
-    expect((await mod.currentTheme({ hero: "b" })).hero).toBe("c");
+    published.theme = { hero: "b" };
+    expect((await mod.currentTheme()).hero).toBe("c");
 
     vi.resetModules();
     fetchMock.mockRejectedValue(new Error("401"));
     const again = await import("../src/lib/theme-preview.ts");
     expect(await again.themePreview()).toEqual({ active: true, theme: null });
-    expect((await again.currentTheme({ hero: "b" })).hero).toBe("b");
+    expect((await again.currentTheme()).hero).toBe("b");
   });
 });
 

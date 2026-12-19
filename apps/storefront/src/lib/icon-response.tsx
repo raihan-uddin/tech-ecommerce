@@ -10,7 +10,7 @@ import { MASKABLE_ICON } from "./web-manifest.ts";
 
 // The shop's icons as PNG responses (issues 705, 1263, 1423): the favicon, the apple-touch icon
 // and the web-manifest icons, drawn from the published square mark, else the client's
-// favicon.svg. Each icon is drawn once per mark and kept (`settings` tag, so a publish draws it
+// favicon.svg. Each icon is drawn once per mark and kept (`theme` tag, so a publish draws it
 // again), then served as plain bytes the browser and Cloudflare may cache: a publish purges the
 // whole shop host at the edge, and the page links carry the mark's `?v=` version. The query string
 // is never part of the cache key, so `?v=<anything>` cannot make the server draw again.
@@ -103,7 +103,7 @@ export const cachedIconPng = unstable_cache(
       "base64",
     ),
   ["theme-icon-png"],
-  { tags: [tags.settings], revalidate: 600 },
+  { tags: [tags.theme], revalidate: 600 },
 );
 
 /**

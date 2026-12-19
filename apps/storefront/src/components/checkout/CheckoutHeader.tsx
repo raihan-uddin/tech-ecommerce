@@ -3,7 +3,7 @@ import { IconLock, IconPhone } from "@technova/ui/icons";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { href } from "../../lib/catalog/categories.ts";
-import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
+import { getBusinessSettings } from "../../lib/data/settings.ts";
 import { routes } from "../../lib/routes.ts";
 import { site } from "../../lib/site.ts";
 import { themeLogoSets } from "../../lib/theme.ts";
@@ -19,15 +19,14 @@ const builtInLogo = logoSetFrom(site.logos, "/brand/", site.logo);
  * never names a step the shopper is not on.
  */
 export async function CheckoutHeader({ locale, step }: { locale: Locale; step: number }) {
-  const [t, tCart, settings, storefront] = await Promise.all([
+  const [t, tCart, settings] = await Promise.all([
     getTranslations({ locale, namespace: "checkout" }),
     getTranslations({ locale, namespace: "cart" }),
     getBusinessSettings(),
-    getStorefrontSettings(),
   ]);
   const hotline = settings?.hotline;
   // The uploaded logos (issue 357) as in the shop header, or the admin's draft in a preview.
-  const logo = themeLogoSets(await currentTheme(storefront?.theme), builtInLogo).shell;
+  const logo = themeLogoSets(await currentTheme(), builtInLogo).shell;
   return (
     <header className="bg-brand-primary-dark text-fg-inverse">
       <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-gutter md:h-18">
