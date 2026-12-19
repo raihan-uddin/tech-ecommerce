@@ -66,6 +66,8 @@ const DISK_1 = 10;
 const DISK_2 = 11;
 const POE = 14;
 const CABLE = 36;
+/** Stand-ins for the step 6 add-ons (#1341). */
+const ADDON: Record<"rack" | "monitor", number> = { rack: 22, monitor: 21 };
 const DEFAULT_CABLE_M: Record<string, number> = {
   home: 25,
   shop: 25,
@@ -92,6 +94,7 @@ interface Answers {
   colour_at_night?: boolean;
   audio?: boolean;
   priorities?: string[];
+  addons?: string[];
 }
 interface Picks {
   cameras?: { variant_id?: string; quantity?: number; mount?: string }[];
@@ -209,6 +212,11 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
   ) {
     line("cable", CABLE, Math.round(total * cableM), true);
   }
+  // Add-ons the customer asked for (#1341): one each, never unasked.
+  if (!incomplete) {
+    for (const id of answers.addons ?? [])
+      if (id in ADDON) line(id, ADDON[id as "rack"]!, 1, false);
+  }
   const self = answers.installation?.choice === "self";
   const targetDays = answers.target_days ?? 30;
   // Wishes no fixture camera can answer (none has night colour data): a `preference` warning.
@@ -298,6 +306,14 @@ function build(answers: Answers, picks: Picks = {}, seen: Record<string, number>
     },
     // System step tag (#1337): the mock always suggests HD analog (its own default is IP).
     suggested_system: "analog",
+    // Step 6 add-ons the shop offers (#1341): fixtures stand in for a rack and a monitor.
+    addon_offers: (["rack", "monitor"] as const).map((id) => ({
+      id,
+      variant_id: part(ADDON[id]).id,
+      title: part(ADDON[id]).title,
+      price: part(ADDON[id]).price,
+      in_stock: !soldOut(ADDON[id]),
+    })),
     lines,
     checks,
     swaps:
