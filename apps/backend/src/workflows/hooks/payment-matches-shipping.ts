@@ -13,6 +13,8 @@ import {
 } from "../../lib/payment-rule";
 import { isGatewayProvider, money, sameAmount } from "../../lib/payments/gateways";
 import { paymentFeeOf, paymentRules } from "../../lib/settings/schemas";
+import { PICKUP_OFF, storePickupEnabled } from "../../lib/store-pickup";
+import { SHOWROOM_PROVIDER } from "../../lib/seed-store";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -34,7 +36,8 @@ const RULE_ERROR = {
 
 /**
  * #625 launch rule, enforced on the server at checkout (the storefront only hides options):
- * pay at showroom needs store pickup, and cash on delivery needs home delivery; and the admin
+ * pay at showroom needs store pickup, and cash on delivery needs home delivery; neither while store
+ * pickup is switched off (issue 1434); and the admin
  * payment rules (#494): min and max items total, and delivery districts.
  * Also refuses a cart holding a call-for-price item (#719; this is the hook's one handler), or
  * a line whose quantity breaks its variant's sale unit (issue 840).
@@ -103,6 +106,15 @@ completeCartWorkflow.hooks.validate(async ({ cart }, { container }) => {
 
   const error = paymentShippingError(providers, fulfillmentTypes);
   if (error) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, error);
+
+  // Store pickup switched off in Theme & layout (issue 1434): a cart still holding a pickup
+  // method or a showroom payment from before is refused; orders already placed are not touched.
+  if (
+    (fulfillmentTypes.includes("pickup") || providers.includes(SHOWROOM_PROVIDER)) &&
+    !(await storePickupEnabled(container))
+  ) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PICKUP_OFF);
+  }
 
   // Admin → Payments rules (#494), the same check the payment-methods list makes, for the
   // methods paid later (cash on delivery, pay at showroom). Never for an online gateway: by now
