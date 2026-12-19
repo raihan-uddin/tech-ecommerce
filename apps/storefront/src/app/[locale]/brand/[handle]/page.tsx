@@ -207,7 +207,10 @@ export default async function BrandPage({ params, searchParams }: Props) {
   const badges = brandBadges(brand.content);
   const series = brandSeries(brand.content, locale);
   const ranked = await getBrandBestSellers(brand.handle);
-  const pick = brandPick(brand.content);
+  const pick = brandPick(
+    brand.content,
+    new Set(catalogue.filter((p) => p.brand?.handle === brand.handle).map((p) => p.handle)),
+  );
   const cards = new Map(
     (await getCardProductsByHandles([...new Set([...ranked, ...pick])]))
       .map(toCardProduct)

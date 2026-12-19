@@ -222,9 +222,10 @@ describe("brand hub extras", () => {
     expect(brandSeries({ series: "x" }, "en")).toEqual([]);
   });
 
-  it("pick: the handles staff entered, in order", () => {
-    expect(brandPick({ best_sellers: ["b", 3, "a", ""] })).toEqual(["b", "a"]);
-    expect(brandPick(undefined)).toEqual([]);
+  it("pick: the handles staff entered, in order, only the brand's own products", () => {
+    const own = new Set(["a", "b"]);
+    expect(brandPick({ best_sellers: ["b", 3, "other-brand", "a", ""] }, own)).toEqual(["b", "a"]);
+    expect(brandPick(undefined, own)).toEqual([]);
   });
 
   const card = (id: string, stock: CardProduct["stock"], extra: Partial<CardProduct> = {}) =>

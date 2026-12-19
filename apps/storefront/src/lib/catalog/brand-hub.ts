@@ -53,10 +53,19 @@ export function brandSeries(
   });
 }
 
-/** The staff pick of product handles (issue 165), in order. */
-export function brandPick(content: Record<string, unknown> | null | undefined): string[] {
+/**
+ * The staff pick of product handles (issue 165), in order: only the brand's own products
+ * (`ownHandles`). The admin refuses other handles; this keeps a product later moved to another
+ * brand off the page too.
+ */
+export function brandPick(
+  content: Record<string, unknown> | null | undefined,
+  ownHandles: ReadonlySet<string>,
+): string[] {
   const raw = content?.best_sellers;
-  return Array.isArray(raw) ? raw.filter((h): h is string => typeof h === "string" && !!h) : [];
+  return Array.isArray(raw)
+    ? raw.filter((h): h is string => typeof h === "string" && ownHandles.has(h))
+    : [];
 }
 
 const sellable = (p: CardProduct) =>
