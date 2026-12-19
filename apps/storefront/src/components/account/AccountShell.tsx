@@ -20,6 +20,8 @@ import type { ReactNode } from "react";
 import { signOut } from "../../lib/actions/auth.ts";
 import { listAlerts, listOrders } from "../../lib/account.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { getStorefrontSettings } from "../../lib/data/settings.ts";
+import { demandFlags } from "../../lib/demand.ts";
 import { isActive, type OrderRow } from "../../lib/orders.ts";
 import { waitingCount, type OwnAlert } from "../../lib/own-demand.ts";
 import { routes } from "../../lib/routes.ts";
@@ -98,7 +100,14 @@ export async function AccountMenu({
   alertCount?: number;
   className?: string;
 }) {
-  const t = await getTranslations({ locale, namespace: "account" });
+  const [t, storefront] = await Promise.all([
+    getTranslations({ locale, namespace: "account" }),
+    getStorefrontSettings(),
+  ]);
+  // Alerts are Notify me and price alert sign-ups: gone while the shop has Notify me off (#1430).
+  const shown = ITEMS.filter(
+    (item) => item.id !== "alerts" || demandFlags(storefront?.demand).notify,
+  );
   const list = variant === "list";
   const tabs = variant === "tabs";
   const row = cx(
@@ -119,39 +128,41 @@ export async function AccountMenu({
     <nav aria-label={t("nav")} className={className}>
       <ul className={tabs ? "flex flex-wrap gap-2" : "flex flex-col gap-0.5"}>
         {/* The phone list is shown on the dashboard itself, so it skips that row. */}
-        {ITEMS.filter((item) => !list || item.id !== "dashboard").map(({ id, path, Icon }) => (
-          <li key={id}>
-            <a
-              href={href(path, locale)}
-              aria-current={id === active ? "page" : undefined}
-              className={cx(
-                row,
-                id !== active
-                  ? cx("text-fg-primary", idle)
-                  : tabs
-                    ? "border-brand-primary bg-brand-primary font-semibold text-brand-on-primary"
-                    : "bg-brand-primary-soft font-semibold text-brand-primary-text",
-              )}
-            >
-              {tabs ? null : <Icon size={18} />}
-              <span className="flex-1">{label(id)}</span>
-              {id === "orders" && activeCount > 0 && !tabs ? (
-                <span className="rounded-badge bg-brand-accent px-1.5 text-caption font-semibold text-brand-on-accent">
-                  {t("activeCount", { count: activeCount })}
-                </span>
-              ) : null}
-              {id === "alerts" && alertCount > 0 && !tabs ? (
-                <span className="rounded-badge bg-status-danger px-2 py-0.75 text-caption font-semibold tabular-nums text-status-on-danger">
-                  <span aria-hidden>{alertCount}</span>
-                  <span className="sr-only">
-                    {t("alertBadge", { count: alertCount, n: String(alertCount) })}
+        {shown
+          .filter((item) => !list || item.id !== "dashboard")
+          .map(({ id, path, Icon }) => (
+            <li key={id}>
+              <a
+                href={href(path, locale)}
+                aria-current={id === active ? "page" : undefined}
+                className={cx(
+                  row,
+                  id !== active
+                    ? cx("text-fg-primary", idle)
+                    : tabs
+                      ? "border-brand-primary bg-brand-primary font-semibold text-brand-on-primary"
+                      : "bg-brand-primary-soft font-semibold text-brand-primary-text",
+                )}
+              >
+                {tabs ? null : <Icon size={18} />}
+                <span className="flex-1">{label(id)}</span>
+                {id === "orders" && activeCount > 0 && !tabs ? (
+                  <span className="rounded-badge bg-brand-accent px-1.5 text-caption font-semibold text-brand-on-accent">
+                    {t("activeCount", { count: activeCount })}
                   </span>
-                </span>
-              ) : null}
-              {chevron}
-            </a>
-          </li>
-        ))}
+                ) : null}
+                {id === "alerts" && alertCount > 0 && !tabs ? (
+                  <span className="rounded-badge bg-status-danger px-2 py-0.75 text-caption font-semibold tabular-nums text-status-on-danger">
+                    <span aria-hidden>{alertCount}</span>
+                    <span className="sr-only">
+                      {t("alertBadge", { count: alertCount, n: String(alertCount) })}
+                    </span>
+                  </span>
+                ) : null}
+                {chevron}
+              </a>
+            </li>
+          ))}
         {tabs ? null : (
           <li>
             <form action={signOut}>

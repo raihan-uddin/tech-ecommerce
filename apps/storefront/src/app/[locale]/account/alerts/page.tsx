@@ -1,6 +1,7 @@
 import { ButtonLink, cx, EmptyState, formatDate, formatPrice, StockBadge } from "@technova/ui";
 import { IconBell } from "@technova/ui/icons";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
@@ -9,6 +10,8 @@ import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx"
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
 import { listAlerts, requireCustomer } from "../../../../lib/account.ts";
+import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
+import { demandFlags } from "../../../../lib/demand.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getProductsByIds } from "../../../../lib/data/products.ts";
@@ -37,6 +40,8 @@ export default async function AlertsPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   const removed = (await searchParams).removed !== undefined;
   setRequestLocale(locale);
+  // Notify me off (Business & legal → Stock, #1430): the page is closed; the alerts are kept.
+  if (!demandFlags((await getStorefrontSettings())?.demand).notify) notFound();
   const customer = await requireCustomer(locale, routes.accountAlerts);
   const [t, tProduct, messages, alerts] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
