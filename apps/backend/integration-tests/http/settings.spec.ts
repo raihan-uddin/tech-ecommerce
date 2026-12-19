@@ -124,6 +124,8 @@ medusaIntegrationTestRunner({
               // On by default (issues 1426, 1427).
               wishlist: true,
               compare: true,
+              reviews: true,
+              qna: true,
             },
           });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;

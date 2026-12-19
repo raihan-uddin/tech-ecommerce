@@ -1214,36 +1214,45 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   </div>
                 ),
               },
-              // Reviews and questions (issue 903; T-03 198:3675, 198:3758).
-              {
-                id: REVIEWS_TAB,
-                label: reviews.summary.count
-                  ? tReviews("tabReviews", { n: formatNumber(reviews.summary.count) })
-                  : tReviews("tabReviewsNone"),
-                panel: (
-                  <ReviewsPanel
-                    productId={p.id}
-                    reviews={reviews}
-                    store={site.name}
-                    locale={locale}
-                    messages={messages}
-                  />
-                ),
-              },
-              {
-                id: QUESTIONS_TAB,
-                label: questions.count
-                  ? tReviews("tabQuestions", { n: formatNumber(questions.count) })
-                  : tReviews("tabQuestionsNone"),
-                panel: (
-                  <QuestionsPanel
-                    productId={p.id}
-                    questions={questions}
-                    locale={locale}
-                    messages={messages}
-                  />
-                ),
-              },
+              // Reviews and questions (issue 903; T-03 198:3675, 198:3758), each while the shop
+              // has it on (Theme & layout, issues 1428, 1429).
+              ...(shop.reviews
+                ? [
+                    {
+                      id: REVIEWS_TAB,
+                      label: reviews.summary.count
+                        ? tReviews("tabReviews", { n: formatNumber(reviews.summary.count) })
+                        : tReviews("tabReviewsNone"),
+                      panel: (
+                        <ReviewsPanel
+                          productId={p.id}
+                          reviews={reviews}
+                          store={site.name}
+                          locale={locale}
+                          messages={messages}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+              ...(shop.qna
+                ? [
+                    {
+                      id: QUESTIONS_TAB,
+                      label: questions.count
+                        ? tReviews("tabQuestions", { n: formatNumber(questions.count) })
+                        : tReviews("tabQuestionsNone"),
+                      panel: (
+                        <QuestionsPanel
+                          productId={p.id}
+                          questions={questions}
+                          locale={locale}
+                          messages={messages}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
           {hasOurTake(content, compareLinks.length) ? (

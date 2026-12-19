@@ -120,6 +120,8 @@ describe("shop settings schemas (#367)", () => {
         store_pickup: true,
         wishlist: true,
         compare: true,
+        reviews: true,
+        qna: true,
       },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -168,6 +170,22 @@ describe("shop settings schemas (#367)", () => {
     expect(themeFlagValue(flagsOf(off), "wishlist")).toBe(false);
     expect(check({ ...old, wishlist: "off" }).ok).toBe(false);
     expect(check({ ...old, compare: 0 }).ok).toBe(false);
+  });
+
+  it("theme reviews and qna (issues 1428, 1429): booleans, on when a saved theme has none", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const check = (flags: object) => validateSetting("theme", { ...base, flags });
+    const flagsOf = (r: ReturnType<typeof check>) => r.ok && (r.value as typeof base).flags;
+    const old: Record<string, unknown> = { ...base.flags };
+    delete old.reviews;
+    delete old.qna;
+    expect(flagsOf(check(old))).toEqual(old);
+    expect(themeFlagValue(old, "reviews")).toBe(true);
+    expect(themeFlagValue(old, "qna")).toBe(true);
+    const off = check({ ...old, reviews: false, qna: false });
+    expect(flagsOf(off)).toMatchObject({ reviews: false, qna: false });
+    expect(check({ ...old, reviews: "no" }).ok).toBe(false);
+    expect(check({ ...old, qna: null }).ok).toBe(false);
   });
 
   it("theme square mark (issue 1423): square, at least 512 px, https", () => {

@@ -147,6 +147,8 @@ export function siteTheme(
       store_pickup: themeFlagValue(s.flags, "store_pickup"),
       wishlist: themeFlagValue(s.flags, "wishlist"),
       compare: themeFlagValue(s.flags, "compare"),
+      reviews: themeFlagValue(s.flags, "reviews"),
+      qna: themeFlagValue(s.flags, "qna"),
     },
     logos: readLogos(s.logos, defaults.domains ?? site.domains),
   };

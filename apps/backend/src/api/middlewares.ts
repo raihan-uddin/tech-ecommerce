@@ -242,6 +242,9 @@ const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120
 
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
 const wishlistOn = requireThemeFlag("wishlist");
+// Reviews and questions (issues 1428, 1429): 404 for shoppers while the shop has them off.
+const reviewsOn = requireThemeFlag("reviews");
+const qnaOn = requireThemeFlag("qna");
 const wishlistLimit = (name: string) => ({
   name,
   windowSec: 600,
@@ -819,8 +822,14 @@ export default defineMiddlewares({
     },
     {
       matcher: "/store/products/:id/reviews",
+      methods: ["GET"],
+      middlewares: [reviewsOn],
+    },
+    {
+      matcher: "/store/products/:id/reviews",
       methods: ["POST"],
       middlewares: [
+        reviewsOn,
         reviewIpGuard,
         customerOnly,
         turnstile,
@@ -831,12 +840,18 @@ export default defineMiddlewares({
     {
       matcher: "/store/products/:id/reviews/mine",
       methods: ["GET"],
-      middlewares: [customerOnly],
+      middlewares: [reviewsOn, customerOnly],
+    },
+    {
+      matcher: "/store/products/:id/questions",
+      methods: ["GET"],
+      middlewares: [qnaOn],
     },
     {
       matcher: "/store/products/:id/questions",
       methods: ["POST"],
       middlewares: [
+        qnaOn,
         reviewIpGuard,
         customerOnly,
         turnstile,

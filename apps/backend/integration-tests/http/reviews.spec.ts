@@ -10,6 +10,8 @@ import { REVIEWS_MODULE } from "../../src/modules/reviews";
 import type ReviewsModuleService from "../../src/modules/reviews/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -356,6 +358,53 @@ medusaIntegrationTestRunner({
         // Rejected later: off the page again.
         expect((await admin({ status: "rejected" })).status).toBe(200);
         expect((await list()).data.count).toBe(0);
+      });
+
+      it("theme switches (issues 1428, 1429): off answers 404 for shoppers, keeps the rows; staff still moderate", async () => {
+        const salma = await signUp("01711000109", "Salma", "Khatun");
+        const ask = { question: "Does it work with a Dahua NVR?" };
+        expect((await api.post(questionsUrl(), ask, { headers: salma, ...ok })).status).toBe(201);
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        // The published theme's switches. Replaced, not updated: an update merges JSON.
+        const setFlags = async (flags: Record<string, boolean>) => {
+          const [row] = await settings.listShopSettings({ key: "theme" });
+          if (row) await settings.deleteShopSettings(row.id);
+          await settings.createShopSettings({ key: "theme", value: { flags } });
+        };
+        const shopper = { headers: salma, ...ok };
+        const status = async () => ({
+          reviews: (await api.get(reviewsUrl(), { headers: store, ...ok })).status,
+          mine: (await api.get(`${reviewsUrl()}/mine`, shopper)).status,
+          review: (await api.post(reviewsUrl(), good, shopper)).status,
+          questions: (await api.get(questionsUrl(), { headers: store, ...ok })).status,
+          question: (await api.post(questionsUrl(), ask, shopper)).status,
+        });
+
+        await setFlags({ reviews: false });
+        expect(await status()).toEqual({
+          reviews: 404,
+          mine: 404,
+          review: 404,
+          questions: 200,
+          question: 201,
+        });
+
+        await setFlags({ qna: false });
+        expect(await status()).toMatchObject({
+          reviews: 200,
+          mine: 200,
+          questions: 404,
+          question: 404,
+        });
+        // Kept, and staff still see and answer them.
+        expect(await reviews.listProductQuestions({})).toHaveLength(2);
+        expect((await api.get("/admin/questions", { headers: owner.headers, ...ok })).status).toBe(
+          200,
+        );
+
+        // A theme saved before the switches existed: both on.
+        await setFlags({});
+        expect(await status()).toMatchObject({ reviews: 200, questions: 200 });
       });
 
       it("store: questions and reviews are rate limited per account", async () => {

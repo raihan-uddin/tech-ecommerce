@@ -18,6 +18,8 @@ const defaults = {
     store_pickup: true,
     wishlist: true,
     compare: true,
+    reviews: true,
+    qna: true,
   },
 };
 
@@ -88,6 +90,8 @@ describe("siteTheme", () => {
       store_pickup: false,
       wishlist: false,
       compare: false,
+      reviews: false,
+      qna: false,
     };
     expect(siteTheme({ ...defaults, flags }).flags).toEqual(flags);
   });
@@ -110,6 +114,10 @@ describe("siteTheme", () => {
     expect(siteTheme({ ...defaults, flags: junk }).flags).toMatchObject({
       wishlist: true,
       compare: true,
+    });
+    expect(siteTheme({ ...defaults, flags: old }).flags).toMatchObject({
+      reviews: true,
+      qna: true,
     });
     const off = { ...old, wishlist: false, compare: false };
     expect(siteTheme({ ...defaults, flags: off }).flags).toMatchObject({

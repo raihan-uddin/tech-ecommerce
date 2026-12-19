@@ -359,6 +359,17 @@ export const FEATURE_FLAGS = {
     areas: ["storefront"],
     seed: () => true,
   },
+  // Product reviews and questions (issues 1428, 1429): on unless the shop switches them off.
+  reviews: {
+    description: "Product reviews: rating line, Reviews tab, AggregateRating JSON-LD, Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
+  qna: {
+    description: "Product questions and answers: the Questions tab and its Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
 } as const;
 export type ThemeFlag = keyof typeof FEATURE_FLAGS;
 
@@ -372,6 +383,9 @@ export const DEFAULT_ON_FLAGS = [
   // Wishlist and compare (issues 1426, 1427).
   "wishlist",
   "compare",
+  // Product reviews and questions (issues 1428, 1429).
+  "reviews",
+  "qna",
 ] as const satisfies readonly ThemeFlag[];
 export type DefaultOnFlag = (typeof DEFAULT_ON_FLAGS)[number];
 
@@ -466,6 +480,9 @@ export const themeSettingsSchema = z.strictObject({
     /** Optional: a theme saved before these switches keeps them on (DEFAULT_ON_FLAGS; 1426, 1427). */
     wishlist: z.boolean().optional(),
     compare: z.boolean().optional(),
+    /** Optional as well (DEFAULT_ON_FLAGS; 1428, 1429). */
+    reviews: z.boolean().optional(),
+    qna: z.boolean().optional(),
   }),
   /** Uploaded logos (issue 357); absent = the client's built-in logos. */
   logos: themeLogosSchema.optional(),
@@ -488,6 +505,8 @@ export function defaultTheme(client: Client): ThemeSettings {
       store_pickup: FEATURE_FLAGS.store_pickup.seed(),
       wishlist: FEATURE_FLAGS.wishlist.seed(),
       compare: FEATURE_FLAGS.compare.seed(),
+      reviews: FEATURE_FLAGS.reviews.seed(),
+      qna: FEATURE_FLAGS.qna.seed(),
     },
   };
 }
