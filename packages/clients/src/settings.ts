@@ -341,8 +341,21 @@ export const FEATURE_FLAGS = {
     areas: ["storefront"],
     seed: (c: Client) => c.features.darkMode,
   },
+  store_pickup: {
+    description:
+      "Store pickup at the showroom: the checkout option, Pay at showroom, product and footer lines, Store API",
+    areas: ["storefront", "backend"],
+    seed: () => true,
+  },
 } as const;
 export type ThemeFlag = keyof typeof FEATURE_FLAGS;
+
+/**
+ * Flags that read as on when a saved theme has no value for them: switches added after themes
+ * were already published, for a feature the shop had before (issue 1434). Everything else reads
+ * a missing flag as before.
+ */
+export const DEFAULT_ON_FLAGS: readonly ThemeFlag[] = ["store_pickup"];
 
 /** Home hero versions drawn in Figma (246:14417): A slider, B scene + search, C story. */
 export const HERO_VARIANTS = ["a", "b", "c"] as const;
@@ -422,6 +435,8 @@ export const themeSettingsSchema = z.strictObject({
     shopper_dark_mode: z.boolean(),
     /** Optional: a theme saved before the builder existed has none (client.json decides). */
     package_builder: z.boolean().optional(),
+    /** Optional: a theme saved before this switch has none and keeps pickup on (issue 1434). */
+    store_pickup: z.boolean().optional(),
   }),
   /** Uploaded logos (issue 357); absent = the client's built-in logos. */
   logos: themeLogosSchema.optional(),
@@ -441,6 +456,7 @@ export function defaultTheme(client: Client): ThemeSettings {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
       package_builder: FEATURE_FLAGS.package_builder.seed(client),
+      store_pickup: FEATURE_FLAGS.store_pickup.seed(),
     },
   };
 }

@@ -119,6 +119,8 @@ medusaIntegrationTestRunner({
               shopper_dark_mode: false,
               package_builder: (c as unknown as { features: { packageBuilder: boolean } }).features
                 .packageBuilder,
+              // Store pickup starts on, as before the switch existed (#1434).
+              store_pickup: true,
             },
           });
           const business = (await settings.getSetting("business")) as Record<string, unknown>;

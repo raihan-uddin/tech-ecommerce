@@ -415,6 +415,12 @@ function readBody(req: IncomingMessage): Promise<Json> {
   });
 }
 
+/** The backend's refusal while store pickup is switched off (issue 1434). */
+const PICKUP_OFF = {
+  type: "not_allowed",
+  message: "Store pickup is not available. Please choose home delivery.",
+};
+
 /** Handles a cart/checkout/order route; returns false for any other path. */
 export function handleCarts(
   req: IncomingMessage,
@@ -422,6 +428,8 @@ export function handleCarts(
   url: URL,
   /** Prices a builder package (builder.ts); null when the builder is off or the body is not ours. */
   pricePackage: (source: unknown) => ReturnType<typeof packageForCart> = () => null,
+  /** The published theme's `store_pickup` switch (issue 1434); off = no pickup, like the backend. */
+  pickupOn = true,
 ): boolean {
   const path = url.pathname;
   const method = req.method ?? "GET";
@@ -496,7 +504,9 @@ export function handleCarts(
     const { item_total } = serialize(cart);
     return (
       json(res, 200, {
-        shipping_options: shippingOptions.map((o) => ({ ...o, amount: feeFor(o, item_total) })),
+        shipping_options: shippingOptions
+          .filter((o) => pickupOn || o.service_zone.fulfillment_set.type !== "pickup")
+          .map((o) => ({ ...o, amount: feeFor(o, item_total) })),
       }),
       true
     );
@@ -514,6 +524,7 @@ export function handleCarts(
       const c = [...carts.values()].find((x) => x.payment_collection_id === pc[1]);
       if (!c) return json(res, 404, { type: "not_found", message: "payment collection" });
       const providerId = String(body.provider_id);
+      if (providerId === SHOWROOM && !pickupOn) return json(res, 400, PICKUP_OFF);
       if (isGateway(providerId)) {
         const { code, page } = GATEWAYS[providerId]!;
         // Like the backend: a gateway that is not switched on cannot start a payment.
@@ -812,7 +823,11 @@ export function handleCarts(
 
   if (sub === "shipping-methods" && method === "POST") {
     return run((body) => {
-      if (!shippingOptions.some((o) => o.id === body.option_id)) return invalid(res, "option_id");
+      const option = shippingOptions.find((o) => o.id === body.option_id);
+      if (!option) return invalid(res, "option_id");
+      if (option.service_zone.fulfillment_set.type === "pickup" && !pickupOn) {
+        return json(res, 400, PICKUP_OFF);
+      }
       c.shipping_option_id = String(body.option_id);
       c.fee = undefined;
       json(res, 200, { cart: serialize(c) });
@@ -838,7 +853,9 @@ export function handleCarts(
     const locale = url.searchParams.get("locale") ?? "en";
     const by_shipping = {
       delivery: applyRules(c, [{ provider_id: COD, code: "cod" }, ...online], locale),
-      pickup: applyRules(c, [{ provider_id: SHOWROOM, code: "showroom" }, ...online], locale),
+      pickup: pickupOn
+        ? applyRules(c, [{ provider_id: SHOWROOM, code: "showroom" }, ...online], locale)
+        : [],
     };
     return (
       json(res, 200, {
@@ -875,15 +892,17 @@ export function handleCarts(
           ? "No shipping method selected"
           : !c.provider_id
             ? "Payment sessions are required to complete cart"
-            : c.provider_id === SHOWROOM && !pickup
-              ? "Pay at showroom is only available with store pickup."
-              : c.provider_id === COD && pickup
-                ? "Cash on delivery is only available with home delivery."
-                : isGateway(c.provider_id) && c.gateway === "problem"
-                  ? "The payment does not match the cart total. Please start the payment again."
-                  : isGateway(c.provider_id) && c.gateway !== "paid"
-                    ? "Session was not authorized with the provider."
-                    : null;
+            : (pickup || c.provider_id === SHOWROOM) && !pickupOn
+              ? PICKUP_OFF.message
+              : c.provider_id === SHOWROOM && !pickup
+                ? "Pay at showroom is only available with store pickup."
+                : c.provider_id === COD && pickup
+                  ? "Cash on delivery is only available with home delivery."
+                  : isGateway(c.provider_id) && c.gateway === "problem"
+                    ? "The payment does not match the cart total. Please start the payment again."
+                    : isGateway(c.provider_id) && c.gateway !== "paid"
+                      ? "Session was not authorized with the provider."
+                      : null;
       if (error) return json(res, 400, { type: "not_allowed", message: error });
       // Like the backend: the rules are checked again for the methods paid later, never for a
       // gateway the shopper has already paid.

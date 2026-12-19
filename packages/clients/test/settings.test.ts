@@ -4,6 +4,7 @@ import {
   bdMobile,
   businessSettingsSchema,
   defaultSettings,
+  DEFAULT_ON_FLAGS,
   validateDelivery,
   SETTINGS_SCHEMAS,
   validateSetting,
@@ -115,6 +116,7 @@ describe("shop settings schemas (#367)", () => {
         installation: client.features.installation,
         shopper_dark_mode: false,
         package_builder: client.features.packageBuilder,
+        store_pickup: true,
       },
     });
     // The default palette is one of the client's designed palettes, listed first.
@@ -132,6 +134,18 @@ describe("shop settings schemas (#367)", () => {
     expect(ok({ primary: "red" })).toBe(false);
     expect(ok({ flags: { ...base.flags, wishlist: true } })).toBe(false);
     expect(ok({ flags: { installation: true } })).toBe(false);
+  });
+
+  it("theme store_pickup (issue 1434): a boolean; a theme saved without it is valid", () => {
+    const base = defaultSettings(loadClient(listClients()[0])).theme;
+    const ok = (flags: object) => validateSetting("theme", { ...base, flags }).ok;
+    expect(ok({ ...base.flags, store_pickup: false })).toBe(true);
+    expect(ok({ ...base.flags, store_pickup: true })).toBe(true);
+    const before: Record<string, unknown> = { ...base.flags };
+    delete before.store_pickup;
+    expect(ok(before)).toBe(true);
+    expect(ok({ ...base.flags, store_pickup: "off" })).toBe(false);
+    expect(DEFAULT_ON_FLAGS).toContain("store_pickup");
   });
 
   it("theme square mark (issue 1423): square, at least 512 px, https", () => {

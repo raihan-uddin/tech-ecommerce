@@ -35,6 +35,7 @@ import {
 } from "../../../../lib/data/settings.ts";
 import { accountsLive, routes } from "../../../../lib/routes.ts";
 import { hoursSummary } from "../../../../lib/showrooms.ts";
+import { currentTheme } from "../../../../lib/theme-preview.ts";
 import { vatNote } from "../../../../lib/vat.ts";
 
 // Checkout /checkout (#204-#209, #913; T-07 198:7688, M08 30:15107, TT-04 259:35018). Guests can
@@ -112,6 +113,9 @@ export default async function CheckoutPage({ params }: Props) {
     getStorefrontSettings(),
     customerDefaults(locale),
   ]);
+  // Store pickup switched off in Theme & layout (issue 1434): home delivery only. The backend
+  // already leaves the published switch's pickup options out; this also follows a preview.
+  const pickupOn = (await currentTheme()).flags.store_pickup;
   const inside = choices.find((c) => c.code === DELIVERY_DHAKA);
   const outside = choices.find((c) => c.code === DELIVERY_OUTSIDE);
   const vat = vatNote(storefront?.tax);
@@ -176,7 +180,7 @@ export default async function CheckoutPage({ params }: Props) {
           discount={cart.discount}
           coupon={cart.coupon}
           delivery={inside && outside ? { inside, outside } : undefined}
-          pickups={choices.filter((c) => c.pickup)}
+          pickups={pickupOn ? choices.filter((c) => c.pickup) : []}
           pickupAddress={settings ? addressLine(settings, locale) : undefined}
           pickupHours={
             settings?.opening_hours
@@ -186,7 +190,7 @@ export default async function CheckoutPage({ params }: Props) {
           help={checkoutHelp(settings)}
           payment={{
             delivery: paymentOptions(payment.by_shipping.delivery),
-            pickup: paymentOptions(payment.by_shipping.pickup),
+            pickup: pickupOn ? paymentOptions(payment.by_shipping.pickup) : [],
           }}
           paymentFailed={failed}
           installationPhone={tBuilder("installationPhone")}

@@ -142,6 +142,8 @@ export function siteTheme(
       installation: flag(s.flags?.installation, defaults.installation),
       shopper_dark_mode: flag(s.flags?.shopper_dark_mode, false),
       package_builder: flag(s.flags?.package_builder, defaults.packageBuilder),
+      // A theme saved before the switch keeps pickup on (issue 1434).
+      store_pickup: flag(s.flags?.store_pickup, true),
     },
     logos: readLogos(s.logos, defaults.domains ?? site.domains),
   };

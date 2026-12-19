@@ -55,6 +55,7 @@ import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
+import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
 import {
   StoreCreateAlert,
@@ -848,7 +849,20 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections/:id/payment-sessions",
       methods: ["POST"],
-      middlewares: [gatewaySessionGuard, paymentFeeOnSession],
+      middlewares: [showroomSessionGuard, gatewaySessionGuard, paymentFeeOnSession],
+    },
+    // Store pickup switch (issue 1434, Theme & layout `store_pickup`): while it is off the pickup
+    // options are not listed and cannot be chosen, and "Pay at showroom" (above) is refused.
+    { matcher: "/store/shipping-options", methods: ["GET"], middlewares: [hidePickupOptions] },
+    {
+      matcher: "/store/shipping-options/:id/calculate",
+      methods: ["POST"],
+      middlewares: [pickupShippingGuard],
+    },
+    {
+      matcher: "/store/carts/:id/shipping-methods",
+      methods: ["POST"],
+      middlewares: [pickupShippingGuard],
     },
     {
       matcher: "/hooks/payment/sslcommerz_default",

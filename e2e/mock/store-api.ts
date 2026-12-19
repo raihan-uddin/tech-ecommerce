@@ -480,7 +480,18 @@ createServer((req, res) => {
   // package is priced by builder.ts, only while the theme switches the builder on (issue 594).
   const builderOnNow =
     (themeNow as { flags?: { package_builder?: unknown } } | null)?.flags?.package_builder === true;
-  if (handleCarts(req, res, url, (source) => (builderOnNow ? packageForCart(source) : null)))
+  // Store pickup follows the published theme's `store_pickup` (issue 1434; unset = on).
+  const pickupOnNow =
+    (themeNow as { flags?: { store_pickup?: unknown } } | null)?.flags?.store_pickup !== false;
+  if (
+    handleCarts(
+      req,
+      res,
+      url,
+      (source) => (builderOnNow ? packageForCart(source) : null),
+      pickupOnNow,
+    )
+  )
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;

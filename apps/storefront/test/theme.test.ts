@@ -15,6 +15,7 @@ const defaults = {
     installation: site.features.installation,
     shopper_dark_mode: false,
     package_builder: site.features.packageBuilder,
+    store_pickup: true,
   },
 };
 
@@ -56,7 +57,7 @@ describe("siteTheme", () => {
       palette: "x}body{display:none",
       radius: "99px",
       card_style: "</style>",
-      flags: { installation: "yes", shopper_dark_mode: 1, package_builder: "on" },
+      flags: { installation: "yes", shopper_dark_mode: 1, package_builder: "on", store_pickup: 0 },
     });
     expect(theme).toEqual({
       palette: site.theme,
@@ -82,7 +83,16 @@ describe("siteTheme", () => {
       installation: !site.features.installation,
       shopper_dark_mode: true,
       package_builder: !site.features.packageBuilder,
+      store_pickup: false,
     };
     expect(siteTheme({ ...defaults, flags }).flags).toEqual(flags);
+  });
+
+  it("store pickup (issue 1434): on unless the published theme switches it off", () => {
+    const before: Record<string, unknown> = { ...defaults.flags };
+    delete before.store_pickup;
+    expect(siteTheme({ ...defaults, flags: before }).flags.store_pickup).toBe(true);
+    const off = { ...defaults.flags, store_pickup: false };
+    expect(siteTheme({ ...defaults, flags: off }).flags.store_pickup).toBe(false);
   });
 });

@@ -374,6 +374,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}
+                showroomPay={theme.flags.store_pickup}
               />
               <MobileMenu
                 id={MENU_ID}

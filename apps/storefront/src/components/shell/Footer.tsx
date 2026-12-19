@@ -70,7 +70,8 @@ export interface FooterProps {
   /** "Cookie settings" (reopens the consent banner); only when the store loads analytics. */
   cookieSettings?: string | undefined;
   /**
-   * Online payment methods switched on in admin; cash on delivery and showroom always show.
+   * Online payment methods switched on in admin; cash on delivery always shows, the showroom while
+   * store pickup is on.
    * Names without a mark here (a gateway added later) are left out.
    */
   paymentMarks?: readonly string[] | undefined;
@@ -78,6 +79,8 @@ export interface FooterProps {
   paymentGateway?: string | null | undefined;
   /** Blog link, only when this language has a published article (issue 519). */
   guides?: boolean;
+  /** "Pay at showroom" mark; off while store pickup is switched off (issue 1434). */
+  showroomPay?: boolean;
 }
 
 /**
@@ -101,6 +104,7 @@ export function Footer({
   paymentMarks = [],
   paymentGateway,
   guides = false,
+  showroomPay = true,
 }: FooterProps) {
   const marks = knownMarks(paymentMarks);
   const gateway = securedGateway(marks, paymentGateway);
@@ -362,7 +366,7 @@ export function Footer({
                 <span aria-hidden="true">{t("codMark")}</span>
                 <span className="sr-only">{t("cod")}</span>
               </li>
-              <li className={plainMark}>{t("payAtShowroom")}</li>
+              {showroomPay ? <li className={plainMark}>{t("payAtShowroom")}</li> : null}
             </ul>
             {gateway ? (
               // Secured by (238:10899): 13 px tall, the icon's height.
