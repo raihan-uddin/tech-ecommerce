@@ -346,7 +346,14 @@
     "letterGroup": "Brands starting with {letter}",
     "otherLetter": "Brands starting with a number or symbol",
     "noBrands": "No brands to show yet.",
-    "noBrandMatch": "No brand matches “{query}”."
+    "noBrandMatch": "No brand matches “{query}”.",
+    "badgeGenuine": "Genuine {brand} products in Bangladesh",
+    "badgePartner": "Official {brand} partner",
+    "seriesHeading": "{brand} series",
+    "bestSellersHeading": "Best-selling {brand} products",
+    "bestSellersNote": "Ranked by delivered orders in the last 30 days",
+    "pickHeading": "Recommended {brand} products",
+    "pickNote": "Picked by our team"
   },
   "category": {
     "brandTitle": "{brand} {category} Price in Bangladesh",

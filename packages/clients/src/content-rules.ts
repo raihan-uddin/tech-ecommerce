@@ -56,6 +56,18 @@ export function canonicalPath(raw: unknown): string | undefined {
 }
 
 /**
+ * A series chip's link on a brand page (issue 165): a page of this shop, usually a filtered
+ * category or a search ("/cctv-camera?attr_series=wizsense", "/search?q=wizsense"). A query is
+ * allowed, a fragment, another domain and the "/bn" prefix are not: the storefront adds the
+ * shopper's language itself.
+ */
+const SITE_LINK_PATH = /^\/(?![/\\])(?!bn(?:[/?]|$))[^\s\\#]*$/;
+export function seriesLink(raw: unknown): string | undefined {
+  const s = str(raw);
+  return s && SITE_LINK_PATH.test(s) ? s : undefined;
+}
+
+/**
  * A GTIN-8, GTIN-12 (UPC), GTIN-13 (EAN) or GTIN-14 with a correct check digit, digits only, or
  * null. Spaces and hyphens as printed on a box are dropped first.
  */

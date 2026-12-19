@@ -11,6 +11,8 @@ import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
 import { handleReviews } from "./reviews.ts";
 import {
+  brandBestSellers,
+  brandContent,
   categories,
   comparisons,
   filterPages,
@@ -393,7 +395,9 @@ createServer((req, res) => {
     case "/store/comparisons":
       return json(res, 200, { comparisons });
     case "/store/brands": {
-      const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()];
+      const list = [...new Map(products.map((p) => [p.brand.handle, p.brand])).values()].map(
+        (b) => ({ ...b, content: brandContent[b.handle] ?? null }),
+      );
       return json(res, 200, { brands: list, count: list.length, limit, offset });
     }
     // Meilisearch stand-in on the same port (mock/meili.ts): search-only key required.
@@ -460,6 +464,15 @@ createServer((req, res) => {
     return json(res, 200, {
       price_history: variant && points ? [{ variant_id: variant.id, points }] : [],
     });
+  }
+  // Brand hub best-sellers (issue 165): ranked handles only; unknown brand 404.
+  const bestFor = /^\/store\/brands\/([^/]+)\/best-sellers$/.exec(url.pathname);
+  if (bestFor) {
+    const handle = decodeURIComponent(bestFor[1]!);
+    if (!products.some((p) => p.brand.handle === handle)) {
+      return json(res, 404, { message: "Brand not found" });
+    }
+    return json(res, 200, { products: brandBestSellers[handle] ?? [] });
   }
   // Facet definitions (§1.3) + real latest price update timestamp (issue 976).
   const facetsFor = /^\/store\/categories\/([^/]+)\/facets$/.exec(url.pathname);

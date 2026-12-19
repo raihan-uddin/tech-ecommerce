@@ -132,7 +132,28 @@ export type BrandForm = SeoText & {
   bottom_heading: Pair;
   bottom_text: Pair;
   faqs: Faq[];
+  /** Issue 165: the hub's badges, shown only when ticked. */
+  official_partner: boolean;
+  genuine: boolean;
+  /** Series chips: a label and a link to a page of this shop. */
+  series: SeriesChip[];
+  /** The shop's own best-seller pick: product handles, one per line. */
+  best_sellers: string;
 };
+export type SeriesChip = { label: Pair; href: string };
+
+export const emptySeries = (): SeriesChip => ({ label: { en: "", bn: "" }, href: "" });
+/** A chip row nobody filled in: it is not sent. */
+const blankSeries = (s: SeriesChip) => ![s.label.en, s.label.bn, s.href].some((v) => v.trim());
+
+function seriesFrom(raw: unknown): SeriesChip[] {
+  return (Array.isArray(raw) ? raw : [])
+    .map((s) => {
+      const row = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+      return { label: pair(row.label), href: str(row.href) };
+    })
+    .filter((s) => !blankSeries(s));
+}
 
 export function brandFormFrom(brand: { description?: unknown; content?: Meta }): BrandForm {
   const m = brand.content ?? {};
@@ -142,12 +163,30 @@ export function brandFormFrom(brand: { description?: unknown; content?: Meta }):
     bottom_heading: pair(m.bottom_heading),
     bottom_text: pair(m.bottom_text),
     faqs: faqsFrom(m.faqs),
+    official_partner: m.official_partner === true,
+    genuine: m.genuine === true,
+    series: seriesFrom(m.series),
+    best_sellers: (Array.isArray(m.best_sellers) ? m.best_sellers : [])
+      .filter((x) => typeof x === "string")
+      .join("\n"),
   };
 }
 
-/** What a brand save sends: changed keys only, with the same rules as a category save. */
-export function brandPatch(saved: BrandForm, form: BrandForm): Partial<BrandForm> | null {
-  const patch = changedKeys(saved, { ...form, faqs: form.faqs.filter((f) => !blankFaq(f)) });
+/**
+ * What a brand save sends: changed keys only, with the same rules as a category save. Blank
+ * chip rows are left out and the pick goes as a list of handles.
+ */
+export function brandPatch(
+  saved: BrandForm,
+  form: BrandForm,
+): (Omit<Partial<BrandForm>, "best_sellers"> & { best_sellers?: string[] }) | null {
+  const send = (f: BrandForm) => ({
+    ...f,
+    faqs: f.faqs.filter((x) => !blankFaq(x)),
+    series: f.series.filter((x) => !blankSeries(x)),
+    best_sellers: linesOf(f.best_sellers),
+  });
+  const patch = changedKeys(send(saved), send(form));
   if (patch && ("bottom_heading" in patch || "bottom_text" in patch)) {
     patch.bottom_heading = form.bottom_heading;
     patch.bottom_text = form.bottom_text;
@@ -339,6 +378,14 @@ const MESSAGES: Record<string, Text> = {
   [CONTENT_MESSAGES.mpn]: {
     en: "Use the maker's part number: letters, digits, spaces and - . / _ only",
     bn: "নির্মাতার পার্ট নম্বর দিন: শুধু অক্ষর, অঙ্ক, স্পেস এবং - . / _",
+  },
+  [CONTENT_MESSAGES.series_link]: {
+    en: "Use a page of this shop, such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
+    bn: "এই দোকানের একটি পেজ দিন, যেমন /cctv-camera?attr_series=wizsense বা /search?q=wizsense, /bn বা # ছাড়া",
+  },
+  [CONTENT_MESSAGES.series_label]: {
+    en: "Write the English label: the chip needs it",
+    bn: "ইংরেজি নামটি লিখুন: চিপে এটি লাগবে",
   },
   [CONTENT_MESSAGES.required]: {
     en: "Write this text: the page needs it in both languages",
