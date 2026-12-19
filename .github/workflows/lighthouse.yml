@@ -121,7 +121,8 @@ jobs:
             # Until the home answers from a fresh render with the layout in it.
             found=
             for i in $(seq 30); do
-              if curl -fsS http://127.0.0.1:3000/ | grep -q "$marker"; then found=1; break; fi
+              page=$(curl -fsS http://127.0.0.1:3000/ || true)
+              if [[ "$page" == *"$marker"* ]]; then found=1; break; fi
               sleep 1
             done
             [ -n "$found" ] || { echo "layout $layout is not in the home page"; exit 1; }
