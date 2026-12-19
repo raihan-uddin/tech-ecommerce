@@ -537,53 +537,66 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       });
     };
 
+    // A draft save keeps a bad link and lists it as a warning (review L2); publishing refuses it.
+    type LinkType = "category" | "brand" | "page" | "path";
+    const draftWarnings = async (
+      megaItems: { label: string; link: { type: LinkType; value: string } }[],
+      context: Record<string, unknown> = quiet.context,
+    ) => {
+      await payload.updateGlobal({
+        slug: "menus",
+        draft: true,
+        locale: "en",
+        data: { megaItems },
+        context,
+        ...asWriter,
+      });
+      const draft = await payload.findGlobal({
+        slug: "menus",
+        draft: true,
+        overrideAccess: true,
+        locale: "en",
+      });
+      return draft.linkWarnings ?? null;
+    };
+    const returnsLink = [
+      { label: "Returns", link: { type: "page" as LinkType, value: "returns" } },
+    ];
+    expect(await draftWarnings(returnsLink)).toMatch(/^megaItems\.0\.link\.value: .*not published/);
+    expect(
+      await draftWarnings([
+        { label: "Away", link: { type: "path", value: "https://example.com" } },
+      ]),
+    ).toMatch(/starts with/);
+    expect(
+      await draftWarnings([{ label: "Cameras", link: { type: "category", value: "cctv" } }], {
+        disableRevalidate: true,
+        menuCatalogue: emptyCatalogue({ catalogue: false }),
+      }),
+    ).toMatch(/unreachable/);
     await fieldError(
       () =>
         payload.updateGlobal({
           slug: "menus",
-          draft: true,
           locale: "en",
-          data: {
-            megaItems: [{ label: "Returns", link: { type: "page", value: "returns" } }],
-          },
+          data: { _status: "published", megaItems: returnsLink },
+          user: editor,
+          overrideAccess: false,
           ...quiet,
-          ...asWriter,
         }),
       /not published/,
     );
-
-    await fieldError(
-      () =>
-        payload.updateGlobal({
-          slug: "menus",
-          draft: true,
-          locale: "en",
-          data: {
-            megaItems: [{ label: "Away", link: { type: "path", value: "https://example.com" } }],
-          },
-          ...quiet,
-          ...asWriter,
-        }),
-      /starts with/,
-    );
-
-    await fieldError(
-      () =>
-        payload.updateGlobal({
-          slug: "menus",
-          draft: true,
-          locale: "en",
-          data: {
-            megaItems: [{ label: "Cameras", link: { type: "category", value: "cctv" } }],
-          },
-          context: {
-            disableRevalidate: true,
-            menuCatalogue: emptyCatalogue({ catalogue: false }),
-          },
-          ...asWriter,
-        }),
-      /unreachable/,
-    );
+    // A seeded page that was never published still has its Markdown file, so its link is fine.
+    const content = process.env.TN_CONTENT;
+    process.env.TN_CONTENT = JSON.stringify({
+      returns: { en: { title: "Returns", status: "approved", body: "x" } },
+    });
+    try {
+      expect(await draftWarnings(returnsLink)).toBeNull();
+    } finally {
+      if (content === undefined) delete process.env.TN_CONTENT;
+      else process.env.TN_CONTENT = content;
+    }
 
     await payload.updateGlobal({
       slug: "menus",

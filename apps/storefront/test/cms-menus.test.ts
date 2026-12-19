@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CATALOGUE_UNREACHABLE,
   checkMenuTarget,
@@ -7,6 +7,8 @@ import {
   normalizeInternalPath,
 } from "../src/lib/cms/menu-target.ts";
 import { presentMenu } from "../src/lib/cms/menu-view.ts";
+import { CATALOGUE_PAGE_SIZE, everyRow } from "../src/payload/menu-catalogue.ts";
+import { revalidateMenus } from "../src/payload/revalidate-content.ts";
 
 const pages = emptyCatalogue({
   publishedPages: new Set(["privacy", "terms"]),
@@ -146,5 +148,80 @@ describe("published menu", () => {
       (path) => path,
     );
     expect(gone).toBeNull();
+  });
+});
+
+describe("catalogue lists are read to the end (review L1)", () => {
+  const pager = (total: number, key: string) => {
+    const calls: string[] = [];
+    const get = async (path: string) => {
+      calls.push(path);
+      const url = new URL(path, "http://x");
+      const limit = Number(url.searchParams.get("limit"));
+      const offset = Number(url.searchParams.get("offset"));
+      const rows = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => ({
+        handle: `b${offset + i}`,
+      }));
+      return new Response(JSON.stringify({ [key]: rows, count: total }));
+    };
+    return { get, calls };
+  };
+
+  it("pages past 200 brands and 500 categories", async () => {
+    const brands = pager(450, "brands");
+    const rows = await everyRow<{ handle: string }>(brands.get, "/store/brands?", "brands");
+    expect(rows).toHaveLength(450);
+    expect(rows?.at(-1)?.handle).toBe("b449");
+    expect(brands.calls).toEqual([
+      `/store/brands?limit=${CATALOGUE_PAGE_SIZE}&offset=0`,
+      `/store/brands?limit=${CATALOGUE_PAGE_SIZE}&offset=200`,
+      `/store/brands?limit=${CATALOGUE_PAGE_SIZE}&offset=400`,
+    ]);
+    const categories = pager(1201, "product_categories");
+    const all = await everyRow(
+      categories.get,
+      "/store/product-categories?fields=id,handle",
+      "product_categories",
+    );
+    expect(all).toHaveLength(1201);
+    expect(categories.calls[1]).toBe(
+      `/store/product-categories?fields=id,handle&limit=${CATALOGUE_PAGE_SIZE}&offset=200`,
+    );
+  });
+
+  it("gives up (null) when a page fails, so links are refused rather than wrongly accepted", async () => {
+    let n = 0;
+    const get = async () =>
+      ++n === 2
+        ? new Response("down", { status: 503 })
+        : new Response(JSON.stringify({ brands: [{ handle: "a" }], count: 5 }));
+    expect(await everyRow(get, "/store/brands?", "brands")).toBeNull();
+  });
+});
+
+describe("menu cache refresh only on publish or unpublish (review M1)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("pings the shop on publish and unpublish, never on a draft autosave", async () => {
+    vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.internal");
+    vi.stubEnv("REVALIDATE_SECRET", "x".repeat(32));
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const run = (doc: unknown, previousDoc: unknown) =>
+      revalidateMenus({ context: {}, doc, previousDoc } as never);
+
+    await run({ _status: "draft" }, { _status: "draft" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await run({ _status: "published" }, { _status: "draft" });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await run({ _status: "draft" }, { _status: "published" });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ tags: ["cms:menus"], paths: ["/"] });
   });
 });
