@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  bestSellersSection,
+  brandBadges,
   brandCategoryTiles,
   brandGroups,
   brandLetterId,
   brandLogoSrc,
+  brandPick,
   brandProductCounts,
   brandSearchQuery,
+  brandSeries,
   brandTopCategories,
   type BrandHubProduct,
 } from "../src/lib/catalog/brand-hub.ts";
 import type { CategoryRecord } from "../src/lib/catalog/categories.ts";
 import type { FilterPage } from "../src/lib/catalog/filter-pages.ts";
+import type { CardProduct } from "../src/lib/catalog/products.ts";
 
 const categories: CategoryRecord[] = [
   {
@@ -184,5 +189,80 @@ describe("brandTopCategories", () => {
     expect(
       brandTopCategories({ brand: "imou", categories, locale: "en", products: items }),
     ).toEqual([]);
+  });
+});
+
+// Issue 165 (owner 19 Dec 2026): badges only when ticked, staff series chips, best-sellers from
+// real sales (in stock only, at least 3) or the staff pick.
+describe("brand hub extras", () => {
+  it("badges: only a true tick shows one", () => {
+    expect(brandBadges(null)).toEqual({ officialPartner: false, genuine: false });
+    expect(brandBadges({ official_partner: true, genuine: "yes" })).toEqual({
+      officialPartner: true,
+      genuine: false,
+    });
+  });
+
+  it("series: Bangla label falls back to English; unsafe links and blank labels are left out", () => {
+    const content = {
+      series: [
+        { label: { en: "WizSense", bn: "উইজসেন্স" }, href: "/cctv-camera?attr_series=wizsense" },
+        { label: { en: "Lite", bn: "" }, href: "/search?q=lite" },
+        { label: { en: "Evil", bn: "" }, href: "https://elsewhere.example" },
+        { label: { en: "Old", bn: "" }, href: "/bn/cctv-camera" },
+        { label: { en: " ", bn: "" }, href: "/search?q=x" },
+        null,
+      ],
+    };
+    expect(brandSeries(content, "en")).toEqual([
+      { label: "WizSense", path: "/cctv-camera?attr_series=wizsense" },
+      { label: "Lite", path: "/search?q=lite" },
+    ]);
+    expect(brandSeries(content, "bn").map((c) => c.label)).toEqual(["উইজসেন্স", "Lite"]);
+    expect(brandSeries({ series: "x" }, "en")).toEqual([]);
+  });
+
+  it("pick: the handles staff entered, in order", () => {
+    expect(brandPick({ best_sellers: ["b", 3, "a", ""] })).toEqual(["b", "a"]);
+    expect(brandPick(undefined)).toEqual([]);
+  });
+
+  const card = (id: string, stock: CardProduct["stock"], extra: Partial<CardProduct> = {}) =>
+    ({
+      id,
+      path: `/${id}`,
+      title: id,
+      image: null,
+      price: 1,
+      stock,
+      specs: [],
+      noindex: false,
+      ...extra,
+    }) as CardProduct;
+
+  it("best-sellers: the in-stock ranked products, top 5, when at least 3 are left", () => {
+    const ranked = [
+      card("a", "in_stock"),
+      card("b", "out_of_stock"),
+      card("c", "low_stock"),
+      card("d", null),
+      card("e", "in_stock", { discontinued: true }),
+      card("f", "in_stock"),
+      card("g", "in_stock"),
+      card("h", "in_stock"),
+      card("i", "in_stock"),
+    ];
+    expect(bestSellersSection(ranked, [card("p", "in_stock")])).toEqual({
+      kind: "sales",
+      items: [ranked[0], ranked[2], ranked[5], ranked[6], ranked[7]],
+    });
+  });
+
+  it("best-sellers: fewer than 3 sold in stock: the staff pick, else nothing", () => {
+    const ranked = [card("a", "in_stock"), card("b", "in_stock"), card("c", "out_of_stock")];
+    const pick = [card("p", "out_of_stock"), card("q", "in_stock")];
+    expect(bestSellersSection(ranked, pick)).toEqual({ kind: "pick", items: [pick[1]] });
+    expect(bestSellersSection(ranked, [])).toBeNull();
+    expect(bestSellersSection([], [card("p", "out_of_stock")])).toBeNull();
   });
 });
