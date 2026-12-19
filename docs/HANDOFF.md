@@ -4,7 +4,7 @@
 
 ## 0-dec19. Contact tickets, FAQ search (19 Dec 2026, #851 — not merged)
 
-On branch `feat/851-contact-tickets`. Policy template #250 is still open.
+PR #1473 (`feat/851-contact-tickets`). Policy template #250 is still open, so #851 stays open.
 
 - `POST /store/contact` stores a `contact_ticket` before it emails. The number is `C-YYYY-NNNNN` (year in Asia/Dhaka). The visitor sees it even when the email cannot be sent. `503` only when the row or the file cannot be saved. A filled honeypot stores nothing. There is no public lookup.
 - One optional file, 5 MB, PNG / JPEG / WebP / PDF, private bucket. Staff download needs `demand.view` and `customers.view`.
