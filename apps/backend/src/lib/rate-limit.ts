@@ -7,7 +7,8 @@ import Redis from "ioredis";
  * Fixed-window rate limit for public POST routes (modules-and-apis.md conventions): one counter
  * per client IP and one per identifier (e.g. the email or phone in the body), in Redis so every
  * server process shares them. Without REDIS_URL (tests, local) the counters live in memory.
- * The client IP is `req.ip`, which is correct only when Express trusts the proxy in front.
+ * The client IP is `req.ip`, which is correct only when Express trusts the proxy in front. An
+ * IPv6 client is counted by its /64 (`ipKey`).
  */
 export type RateLimit = {
   name: string;
@@ -46,6 +47,43 @@ export function isPrivateIp(ip: string | undefined): boolean {
   const v4 = ip.replace(/^::ffff:/i, "");
   if (isIPv4(v4)) return PRIVATE.check(v4, "ipv4");
   return isIPv6(ip) && PRIVATE.check(ip, "ipv6");
+}
+
+/** The 8 hextets of an IPv6 address (`::` expanded), or null when it is not one. */
+function ipv6Groups(ip: string): string[] | null {
+  if (!isIPv6(ip)) return null;
+  let addr = ip.toLowerCase().split("%")[0]!;
+  // An embedded IPv4 tail (::ffff:1.2.3.4 and the like) becomes two hextets.
+  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(addr)?.[1];
+  if (v4) {
+    const [a, b, c, d] = v4.split(".").map(Number) as [number, number, number, number];
+    const hi = ((a << 8) | b).toString(16);
+    const lo = ((c << 8) | d).toString(16);
+    addr = `${addr.slice(0, -v4.length)}${hi}:${lo}`;
+  }
+  const [head, tail] = addr.split("::") as [string, string | undefined];
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const fill = tail === undefined ? [] : Array<string>(8 - h.length - t.length).fill("0");
+  return [...h, ...fill, ...t].map((g) => g.replace(/^0+(?=.)/, ""));
+}
+
+/**
+ * The address a per-IP counter is kept for: IPv4 as is (also when IPv4-mapped), IPv6 by its /64,
+ * which one subscriber usually holds whole (one counter per address would be one per attempt).
+ */
+export function ipKey(ip: string | undefined): string {
+  if (!ip) return "-";
+  const v4 = ip.replace(/^::ffff:/i, "");
+  if (isIPv4(v4)) return v4;
+  const g = ipv6Groups(ip);
+  return g ? `${g.slice(0, 4).join(":")}::/64` : ip;
+}
+
+/** The client's network: IPv4 /24, IPv6 /64 (security review of #1474, M2). */
+export function networkKey(ip: string | undefined): string {
+  const k = ipKey(ip);
+  return isIPv4(k) ? `${k.split(".").slice(0, 3).join(".")}.0/24` : k;
 }
 
 let redis: Redis | null | undefined;
@@ -134,7 +172,7 @@ let keySecret: Buffer | undefined;
  * BD mobile numbers. The key is derived from COOKIE_SECRET (required in production by
  * medusa-config.ts; "local-dev-only" there in dev and tests).
  */
-const digest = (v: string) => {
+export const digest = (v: string) => {
   keySecret ??= createHash("sha256")
     .update(`technova:rate-limit:${process.env.COOKIE_SECRET || "local-dev-only"}`)
     .digest();
@@ -144,7 +182,7 @@ const digest = (v: string) => {
 export function rateLimit(opts: RateLimit) {
   return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
     if (opts.skipPrivateNetwork && isPrivateIp(req.ip)) return next();
-    const keys: [string, number][] = [[`rl:${opts.name}:ip:${req.ip ?? "-"}`, opts.perIp]];
+    const keys: [string, number][] = [[`rl:${opts.name}:ip:${ipKey(req.ip)}`, opts.perIp]];
     for (const id of opts.identifiers?.(req) ?? []) {
       // Hashed, so no personal data sits in Redis keys.
       if (id) keys.push([`rl:${opts.name}:id:${digest(id)}`, opts.perIdentifier ?? opts.perIp]);

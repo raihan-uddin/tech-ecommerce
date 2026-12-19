@@ -89,7 +89,7 @@ import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
-import { rateLimit } from "../lib/rate-limit";
+import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -260,6 +260,73 @@ const wishlistLimit = (name: string) => ({
  */
 const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120 });
 export const customerOnly = authenticate("customer", ["session", "bearer"]);
+
+/**
+ * Staff sign-in, per IP and whatever the answer: 10 a minute and 40 an hour on each route (owner
+ * decision 19 Dec 2026: admin. may run without Cloudflare Access, ADMIN_ACCESS=off). One sign-in
+ * is one POST to each route. Set so it never fires before the failed-login limit below (10 per
+ * IP in 15 minutes) for failures; it caps a burst of any answers.
+ */
+const staffSignInLimits = (route: string) => [
+  rateLimit({ name: `staff-signin-${route}-minute`, windowSec: 60, perIp: 10 }),
+  rateLimit({ name: `staff-signin-${route}-hour`, windowSec: 3600, perIp: 40 }),
+];
+export const staffEmailpassLimits = staffSignInLimits("emailpass");
+export const staffSessionLimits = staffSignInLimits("session");
+
+/** The email in the body together with the client's network (IPv4 /24, IPv6 /64). */
+const emailFromNetwork = (req: MedusaRequest) => {
+  const email = identifierKey((req.body as Record<string, unknown> | undefined)?.email);
+  return [email ? `${email}|${networkKey(req.ip)}` : null];
+};
+
+/**
+ * Failed staff logins (security review L2; review of #1474, M2): 10 per IP and 5 per email from
+ * one network in 15 minutes, so someone guessing from elsewhere cannot lock the owner out by
+ * failing on purpose. Across all networks one account takes at most 50 failures in 15 minutes.
+ */
+export const staffFailedLoginLimits = [
+  rateLimit({
+    name: "staff-login",
+    windowSec: 900,
+    perIp: 10,
+    perIdentifier: 5,
+    countStatuses: [401],
+    identifiers: emailFromNetwork,
+  }),
+  rateLimit({
+    name: "staff-login-account",
+    windowSec: 900,
+    perIp: Infinity,
+    perIdentifier: 50,
+    countStatuses: [401],
+    identifiers: bodyKey("email"),
+  }),
+];
+
+/**
+ * The rest of the staff sign-in surface (review of #1474, M1 and M3), per IP. Medusa itself voids
+ * an MFA challenge after 5 wrong codes (auth module `challenge_max_attempts`, pinned in
+ * medusa-config.ts); this stops one address from opening challenge after challenge.
+ */
+export const staffMfaLimits = [
+  rateLimit({ name: "staff-mfa-minute", windowSec: 60, perIp: 5 }),
+  rateLimit({ name: "staff-mfa-hour", windowSec: 3600, perIp: 20 }),
+];
+/** Creating a staff sign-in only follows an invite, which an owner sends: a few an hour. */
+export const staffRegisterLimit = rateLimit({ name: "staff-register", windowSec: 3600, perIp: 5 });
+export const staffVerificationLimit = rateLimit({
+  name: "staff-verification",
+  windowSec: 900,
+  perIp: 10,
+});
+export const staffResetLimit = rateLimit({
+  name: "staff-reset",
+  windowSec: 900,
+  perIp: 10,
+  perIdentifier: 3,
+  identifiers: bodyKey("identifier"),
+});
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -1170,20 +1237,12 @@ export default defineMiddlewares({
       ],
     },
     // Staff login (security review L2): as for customers, only failed attempts (401) count.
-    // Cloudflare Access stands in front of it in production; this is the second lock.
+    // Cloudflare Access stands in front of it in production unless ADMIN_ACCESS=off; then these
+    // limits (and the per-IP ones, staffSignInLimits) are the lock.
     {
       matcher: "/auth/user/emailpass",
       methods: ["POST"],
-      middlewares: [
-        rateLimit({
-          name: "staff-login",
-          windowSec: 900,
-          perIp: 10,
-          perIdentifier: 5,
-          countStatuses: [401],
-          identifiers: bodyKey("email"),
-        }),
-      ],
+      middlewares: [...staffEmailpassLimits, ...staffFailedLoginLimits],
     },
     {
       // As for customers: core would also log in on GET with a JSON body, past the limit.
@@ -1191,6 +1250,23 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [methodNotAllowed],
     },
+    // The admin's second sign-in step (the token from above becomes its session cookie).
+    { matcher: "/auth/session", methods: ["POST"], middlewares: staffSessionLimits },
+    // The admin's "Forgot password" (#1417) emails a reset link: without Access in front anyone
+    // could send them, so per IP and per email address, as for customers.
+    {
+      matcher: "/auth/user/emailpass/reset-password",
+      methods: ["POST"],
+      middlewares: [staffResetLimit],
+    },
+    {
+      matcher: "/auth/user/emailpass/register",
+      methods: ["POST"],
+      middlewares: [staffRegisterLimit],
+    },
+    // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
+    { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    { matcher: "/auth/verification/*", methods: ["POST"], middlewares: [staffVerificationLimit] },
     {
       matcher: "/auth/customer/phonepass/reset-password",
       methods: ["POST"],

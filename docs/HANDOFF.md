@@ -1,6 +1,16 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 19 Dec 2026. Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec19-access. Medusa's admin can run without Cloudflare Access (owner decision, 19 Dec 2026)
+
+The owner finds the emailed Access code too annoying and decided to take Access away from the admin, knowing it exposes Medusa's login page to the internet. PR #1474 (with the security review's fixes).
+- **Switch:** `ADMIN_ACCESS` in the server env file (default `on` = unchanged). With exactly `off`, Caddy's `admin.` host skips the `forward_auth` check (#676) for Medusa's admin only; any other value keeps it (fail closed). **The CMS (`/cms`, `/_next`) stays behind Access in every mode** (Payload has no second factor), so it needs a path-scoped Access application before the host-wide one goes. Caddy reads the value at start: recreate (`up -d caddy`), not reload.
+- **deploy.sh with `off`:** refuses without `AUTH_MFA_ENCRYPTION_KEY` (now passed to the backend; staff can enrol TOTP), while the CMS runs with no account, and while any staff account has no two-factor (override `ADMIN_ACCESS_ALLOW_NO_MFA=yes`, logged every deploy); the smoke test expects Medusa's login, `robots.txt`, `/cms` 403 and logs `⚠⚠⚠ … NOT behind Cloudflare Access` every deploy.
+- **Limits (both modes, IPv6 by /64):** staff sign-in and `/auth/session` 10/min + 40/h per IP; failed logins 10/IP and 5 per email **per network** (/24, /64), 50 per account overall (no lock-out of the owner from elsewhere); `/auth/mfa/*` 5/min + 20/h (core voids a challenge after 5 wrong codes, pinned); reset 10/IP + 3/email per 15 min; register 5/IP/h; verification 10/IP/15 min; CMS login 5/min + 20/h and CMS forgot-password 10/IP + 3/email, on the decoded route. `admin.` sends noindex and a disallow-all `robots.txt`.
+- **Order and owner checklist** (strong unique passwords, remove unused accounts, everyone enrols two-factor, Cloudflare rate-limit rule, clearing a lock in Redis): `docs/runbooks/cloudflare-access.md` "Turning Access off". Forcing every staff member to enrol is #289 (Medusa cannot); until then deploy.sh refuses `off` while anyone has not enrolled. A locked account: `infra/scripts/clear-staff-lock.sh <env-dir> <email>`.
+- The staff sync (#1416) keeps the **Shop staff** group up to date and logs that Access is off. Keep `CF_ACCESS_*` in the env file.
+- The §2 decision "Admin protection: Cloudflare Access" is now optional per installation for Medusa's admin.
 
 ## 0-dec19. Contact tickets, FAQ search (19 Dec 2026, #851 — not merged)
 
@@ -710,7 +720,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Stock locations | Configurable; seed **one showroom** by default. |
 | Stock states | In stock / Low / Out of stock, with **Notify me + Request this product + Demand board at launch**. **No "Expected" state** at launch. |
 | Roles | **10 default roles**: Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support (read-only), Developer/our support (break-glass). |
-| Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. |
+| Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. **19 Dec 2026:** optional per installation for Medusa's admin (`ADMIN_ACCESS=off`, owner decision; then rate-limited logins with two-factor are the door; the CMS stays behind Access, §0-dec19-access). |
 | Secrets | Integration keys (payments, couriers, SMS, email) are entered in **admin settings**, stored encrypted in the DB. Server boot secrets (DB password, encryption key, JWT/cookie secrets) live only in the server env file. |
 | Hosting ownership | Accounts in the **client's name**; we manage with delegated access. |
 | Cost price | Imported from the ERP, visible only to roles allowed to see it. |

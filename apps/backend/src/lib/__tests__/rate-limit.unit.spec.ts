@@ -1,6 +1,13 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { identifierKey } from "../phonepass";
 import {
+  digest,
+  ipKey,
   isPrivateIp,
+  networkKey,
   MEMORY_MAX_KEYS,
   memoryCounterCount,
   rateLimit,
@@ -46,6 +53,58 @@ describe("rateLimit (in-memory fallback)", () => {
       await limit({ ip: `10.0.${i >> 8}.${i & 255}` } as MedusaRequest, res(), () => {});
     }
     expect(memoryCounterCount()).toBeLessThanOrEqual(MEMORY_MAX_KEYS);
+  });
+});
+
+describe("infra/scripts/clear-staff-lock.sh (security re-check of #1474)", () => {
+  it("computes the same key digest as the limiter, for the email as the login sends it", () => {
+    const script = readFileSync(
+      join(__dirname, "../../../../../infra/scripts/clear-staff-lock.sh"),
+      "utf8",
+    );
+    const js = /# DIGEST_JS_START\nDIGEST_JS='([^']+)'\n# DIGEST_JS_END/.exec(script)?.[1];
+    expect(js).toBeDefined();
+    const env: Record<string, string> = {
+      PATH: process.env.PATH ?? "",
+      STAFF_EMAIL: " Owner@Shop.example ",
+    };
+    if (process.env.COOKIE_SECRET) env.COOKIE_SECRET = process.env.COOKIE_SECRET;
+    const out = execFileSync(process.execPath, ["-e", js!], { env, encoding: "utf8" });
+    expect(out).toMatch(/^[0-9a-f]{32}$/);
+    expect(out).toBe(digest(identifierKey(" Owner@Shop.example ")!));
+    expect(script).toContain('"rl:staff-login-account:id:$d"');
+  });
+});
+
+describe("ipKey and networkKey (security review of #1474, L1 and M2)", () => {
+  it("keeps IPv4 as is and counts IPv6 by its /64, however it is written", () => {
+    expect(ipKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(ipKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(ipKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(ipKey("2001:0DB8:0001:0002:ffff:1:2:3")).toBe("2001:db8:1:2::/64");
+    expect(ipKey("2001:db8::9")).toBe("2001:db8:0:0::/64");
+    expect(ipKey("::1")).toBe("0:0:0:0::/64");
+    expect(ipKey(undefined)).toBe("-");
+  });
+
+  it("gives IPv4 networks as /24 and IPv6 as /64", () => {
+    expect(networkKey("198.51.100.77")).toBe("198.51.100.0/24");
+    expect(networkKey("::ffff:198.51.100.77")).toBe("198.51.100.0/24");
+    expect(networkKey("2001:db8:1:2::77")).toBe("2001:db8:1:2::/64");
+  });
+
+  it("an IPv6 client rotating inside its /64 shares one per-IP counter", async () => {
+    delete process.env.REDIS_URL;
+    resetRateLimits();
+    const limit = rateLimit({ name: "t6", windowSec: 60, perIp: 2 });
+    const codes: number[] = [];
+    for (let i = 1; i <= 3; i++) {
+      const r = res();
+      const next = jest.fn();
+      await limit({ ip: `2001:db8:1:2::${i}` } as MedusaRequest, r, next);
+      codes.push(next.mock.calls.length ? 200 : r.statusCode);
+    }
+    expect(codes).toEqual([200, 200, 429]);
   });
 });
 
