@@ -93,8 +93,12 @@ export interface Config {
     defaultIDType: number;
   };
   fallbackLocale: ('false' | 'none' | 'null') | false | null | ('en' | 'bn') | ('en' | 'bn')[];
-  globals: {};
-  globalsSelect: {};
+  globals: {
+    menus: Menu;
+  };
+  globalsSelect: {
+    menus: MenusSelect<false> | MenusSelect<true>;
+  };
   locale: 'en' | 'bn';
   widgets: {
     collections: CollectionsWidget;
@@ -682,6 +686,140 @@ export interface PayloadMigrationsSelect<T extends boolean = true> {
   batch?: T;
   updatedAt?: T;
   createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "menus".
+ */
+export interface Menu {
+  id: number;
+  /**
+   * Replaces the generated category bar once this menu is published. Leave it empty to keep the generated menu.
+   */
+  megaItems?:
+    | {
+        label: string;
+        link?: {
+          /**
+           * Category and brand handles are checked against the catalogue.
+           */
+          type?: ('category' | 'brand' | 'page' | 'path') | null;
+          /**
+           * A category or brand handle, a page slug (privacy), or a path that starts with / (/contact). No full URL.
+           */
+          value?: string | null;
+        };
+        columns?:
+          | {
+              heading: string;
+              links?:
+                | {
+                    label: string;
+                    link?: {
+                      /**
+                       * Category and brand handles are checked against the catalogue.
+                       */
+                      type?: ('category' | 'brand' | 'page' | 'path') | null;
+                      /**
+                       * A category or brand handle, a page slug (privacy), or a path that starts with / (/contact). No full URL.
+                       */
+                      value?: string | null;
+                    };
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Replaces the footer link columns once published. The logo, about text and opening hours stay.
+   */
+  footerColumns?:
+    | {
+        heading: string;
+        links?:
+          | {
+              label: string;
+              link?: {
+                /**
+                 * Category and brand handles are checked against the catalogue.
+                 */
+                type?: ('category' | 'brand' | 'page' | 'path') | null;
+                /**
+                 * A category or brand handle, a page slug (privacy), or a path that starts with / (/contact). No full URL.
+                 */
+                value?: string | null;
+              };
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  _status?: ('draft' | 'published') | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "menus_select".
+ */
+export interface MenusSelect<T extends boolean = true> {
+  megaItems?:
+    | T
+    | {
+        label?: T;
+        link?:
+          | T
+          | {
+              type?: T;
+              value?: T;
+            };
+        columns?:
+          | T
+          | {
+              heading?: T;
+              links?:
+                | T
+                | {
+                    label?: T;
+                    link?:
+                      | T
+                      | {
+                          type?: T;
+                          value?: T;
+                        };
+                    id?: T;
+                  };
+              id?: T;
+            };
+        id?: T;
+      };
+  footerColumns?:
+    | T
+    | {
+        heading?: T;
+        links?:
+          | T
+          | {
+              label?: T;
+              link?:
+                | T
+                | {
+                    type?: T;
+                    value?: T;
+                  };
+              id?: T;
+            };
+        id?: T;
+      };
+  _status?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

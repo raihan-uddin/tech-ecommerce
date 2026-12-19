@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 19 Dec 2026 (CMS pages on `feat/530-cms-pages`, not merged). Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026 (CMS pages on `feat/530-cms-pages`, menus on `feat/533-cms-menus`, neither merged). Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
 ## 0-dec19. CMS info and policy pages (#530, #250) — not live
 
@@ -10,7 +10,8 @@
 - **Seed:** `onInit` creates one **draft** per missing slug from this client's Markdown. `PAYLOAD_SEED_PAGES=off` skips it. An existing slug is never overwritten. A page with no file gets an English title and an empty Bangla field.
 - **Storefront:** a published page is what the shop shows. No CMS document, the CMS off, or a failed read falls back to Markdown. A draft 404s (including when Markdown exists), except track-order, which keeps the lookup form. Cache tag `cms:pages`, `revalidate` 600. With the CMS and the shop in different containers, a publish shows on the next 10-minute ISR unless `STOREFRONT_INTERNAL_URL` and `REVALIDATE_SECRET` (at least 32 characters) are set.
 - **Migration:** `20261219_073030_pages`. `push` stays false. The JSON next to it is the Drizzle snapshot the next `migrate:create` diffs against.
-- **Next:** menus global (#533) on `feat/533-cms-menus`, stacked on this branch. Do not close #851 (only the #250 boxes are in this PR) or epic #513. The CMS container still cannot reach Medusa, so category and brand menu links will be refused until a catalogue the CMS can read exists.
+- **Menus global** (`menus`, migration `20261219_074921_menus`, branch `feat/533-cms-menus`, stacked on the pages branch): mega menu and footer columns, EN + বাংলা labels, a target of category, brand, page, or an internal path. A save is refused when a link would 404. The CMS container cannot reach Medusa, so a category or brand link is refused there until the catalogue answers. The shop uses a published menu; otherwise it keeps the generated one. A draft is not public. Cache tag `cms:menus`, same 10-minute ISR rule as pages.
+- Do not close #851 (only the #250 boxes are in the pages PR) or epic #513.
 
 ## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
 

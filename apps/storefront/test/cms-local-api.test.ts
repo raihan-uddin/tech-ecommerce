@@ -520,6 +520,139 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     ).rejects.toThrow(/shop's pages/);
   });
 
+  it("refuses a menu link that would 404, and shows the menu only after publish", async () => {
+    const { emptyCatalogue } = await import("../src/lib/cms/menu-target.ts");
+    const writer = await user(`writer-${run}@example.test`);
+    const editor = await user(`content_seo-${run}@example.test`);
+    const asWriter = { user: writer, overrideAccess: false as const };
+    const quiet = { context: { disableRevalidate: true } };
+    // Payload's top-level message names the field. The sentence staff read is on the field error.
+    const fieldError = async (run: () => Promise<unknown>, pattern: RegExp) => {
+      const error = await run().then(
+        () => null,
+        (err: unknown) => err,
+      );
+      expect(error).toMatchObject({
+        data: { errors: [expect.objectContaining({ message: expect.stringMatching(pattern) })] },
+      });
+    };
+
+    await fieldError(
+      () =>
+        payload.updateGlobal({
+          slug: "menus",
+          draft: true,
+          locale: "en",
+          data: {
+            megaItems: [{ label: "Returns", link: { type: "page", value: "returns" } }],
+          },
+          ...quiet,
+          ...asWriter,
+        }),
+      /not published/,
+    );
+
+    await fieldError(
+      () =>
+        payload.updateGlobal({
+          slug: "menus",
+          draft: true,
+          locale: "en",
+          data: {
+            megaItems: [{ label: "Away", link: { type: "path", value: "https://example.com" } }],
+          },
+          ...quiet,
+          ...asWriter,
+        }),
+      /starts with/,
+    );
+
+    await fieldError(
+      () =>
+        payload.updateGlobal({
+          slug: "menus",
+          draft: true,
+          locale: "en",
+          data: {
+            megaItems: [{ label: "Cameras", link: { type: "category", value: "cctv" } }],
+          },
+          context: {
+            disableRevalidate: true,
+            menuCatalogue: emptyCatalogue({ catalogue: false }),
+          },
+          ...asWriter,
+        }),
+      /unreachable/,
+    );
+
+    await payload.updateGlobal({
+      slug: "menus",
+      draft: true,
+      locale: "en",
+      data: {
+        megaItems: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+        footerColumns: [
+          {
+            heading: "Help",
+            links: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+          },
+        ],
+      },
+      ...quiet,
+      ...asWriter,
+    });
+    const hidden = await payload.findGlobal({ slug: "menus", overrideAccess: false, locale: "en" });
+    expect(hidden.megaItems ?? []).toHaveLength(0);
+
+    await expect(
+      payload.updateGlobal({
+        slug: "menus",
+        locale: "en",
+        data: { _status: "published" },
+        ...quiet,
+        ...asWriter,
+      }),
+    ).rejects.toThrow(/not allowed/i);
+
+    const published = await payload.updateGlobal({
+      slug: "menus",
+      locale: "en",
+      data: {
+        _status: "published",
+        megaItems: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+        footerColumns: [
+          {
+            heading: "Help",
+            links: [{ label: "Privacy", link: { type: "page", value: "privacy" } }],
+          },
+        ],
+      },
+      user: editor,
+      overrideAccess: false,
+      ...quiet,
+    });
+    expect(published._status).toBe("published");
+    const visitors = await payload.findGlobal({
+      slug: "menus",
+      overrideAccess: false,
+      locale: "en",
+    });
+    expect(visitors.megaItems?.[0]?.label).toBe("Privacy");
+
+    await payload.updateGlobal({
+      slug: "menus",
+      draft: true,
+      locale: "en",
+      data: {
+        megaItems: [{ label: "Secret draft", link: { type: "page", value: "privacy" } }],
+      },
+      ...quiet,
+      ...asWriter,
+    });
+    const still = await payload.findGlobal({ slug: "menus", overrideAccess: false, locale: "en" });
+    expect(still.megaItems?.[0]?.label).toBe("Privacy");
+  });
+
   it("a never-published draft keeps the file; only an unpublished page is hidden (review H1)", async () => {
     const { loadPageSnapshot } = await import("../src/lib/cms/page-snapshot.ts");
     // From the test above: privacy is published, the other seeded pages were never published.
