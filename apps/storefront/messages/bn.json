@@ -346,7 +346,14 @@
     "letterGroup": "{letter} দিয়ে শুরু হওয়া ব্র্যান্ড",
     "otherLetter": "সংখ্যা বা চিহ্ন দিয়ে শুরু হওয়া ব্র্যান্ড",
     "noBrands": "এখন দেখানোর মতো কোনো ব্র্যান্ড নেই।",
-    "noBrandMatch": "“{query}” নামে কোনো ব্র্যান্ড নেই।"
+    "noBrandMatch": "“{query}” নামে কোনো ব্র্যান্ড নেই।",
+    "badgeGenuine": "বাংলাদেশে আসল {brand} পণ্য",
+    "badgePartner": "{brand}-এর অফিসিয়াল পার্টনার",
+    "seriesHeading": "{brand} সিরিজ",
+    "bestSellersHeading": "সবচেয়ে বেশি বিক্রি হওয়া {brand} পণ্য",
+    "bestSellersNote": "গত 30 দিনে ডেলিভারি হওয়া অর্ডার অনুযায়ী সাজানো",
+    "pickHeading": "প্রস্তাবিত {brand} পণ্য",
+    "pickNote": "আমাদের টিমের বাছাই"
   },
   "category": {
     "brandTitle": "বাংলাদেশে {brand} {category}-এর দাম",

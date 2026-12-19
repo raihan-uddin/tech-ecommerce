@@ -1,3 +1,4 @@
+import { seriesLink } from "@technova/clients/content-rules";
 import type { Locale } from "next-intl";
 import {
   buildCategoryTree,
@@ -6,10 +7,87 @@ import {
   type CategoryRecord,
 } from "./categories.ts";
 import { filterPagePath, resolveFilterPages, type FilterPage } from "./filter-pages.ts";
+import type { CardProduct } from "./products.ts";
 
-// Brand hub (T-08 198:8135) and the A–Z index (F-09 252:44101). Everything here is derived from
-// the catalogue. A section with no data is left out by the caller: no series list, sales rank,
-// warranty claim or partner flag exists on a brand.
+// Brand hub (T-08 198:8135) and the A–Z index (F-09 252:44101). Derived from the catalogue, the
+// brand's own `content` that staff set in admin (badges, series chips, best-seller pick; issue
+// 165) and real sales. A section with no data is left out by the caller: no claim is shown
+// without data. Warranty and site-survey stats are not shown (no data for them).
+
+/** Best-sellers shown (T-08 198:8211: five cards; M27 shows the first four). */
+export const BEST_SELLERS_SHOWN = 5;
+/** Fewer products with sales than this (after leaving out the ones not in stock): no ranking. */
+export const BEST_SELLERS_MIN = 3;
+
+/** The badges staff ticked on the brand (issue 165): only `true` shows a badge. */
+export function brandBadges(content: Record<string, unknown> | null | undefined) {
+  return {
+    officialPartner: content?.official_partner === true,
+    genuine: content?.genuine === true,
+  };
+}
+
+export interface BrandSeriesChip {
+  label: string;
+  /** Locale-free path of a page of this shop (a filtered category or a search). */
+  path: string;
+}
+
+/**
+ * The brand's series chips (issue 165) in `locale`: the Bangla label falls back to the English
+ * one; a chip without a label or with a link the admin rule would refuse is left out.
+ */
+export function brandSeries(
+  content: Record<string, unknown> | null | undefined,
+  locale: Locale,
+): BrandSeriesChip[] {
+  const raw = content?.series;
+  if (!Array.isArray(raw)) return [];
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  return raw.flatMap((row) => {
+    const r = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+    const l = (r.label && typeof r.label === "object" ? r.label : {}) as Record<string, unknown>;
+    const label = (locale === "bn" && text(l.bn)) || text(l.en);
+    const path = seriesLink(r.href);
+    return label && path ? [{ label, path }] : [];
+  });
+}
+
+/**
+ * The staff pick of product handles (issue 165), in order: only the brand's own products
+ * (`ownHandles`). The admin refuses other handles; this keeps a product later moved to another
+ * brand off the page too.
+ */
+export function brandPick(
+  content: Record<string, unknown> | null | undefined,
+  ownHandles: ReadonlySet<string>,
+): string[] {
+  const raw = content?.best_sellers;
+  return Array.isArray(raw)
+    ? raw.filter((h): h is string => typeof h === "string" && ownHandles.has(h))
+    : [];
+}
+
+const sellable = (p: CardProduct) =>
+  (p.stock === "in_stock" || p.stock === "low_stock") && !p.discontinued;
+
+/**
+ * The best-sellers section (issue 165, owner 19 Dec 2026). `ranked`: the brand's products with
+ * sales in the last 30 days, best first; `pick`: the staff's own products. Only products in
+ * stock count. At least `BEST_SELLERS_MIN` ranked ones: the ranking. Otherwise the pick, when
+ * staff set one and any of it is in stock; else nothing (the section is left out).
+ */
+export function bestSellersSection(
+  ranked: readonly CardProduct[],
+  pick: readonly CardProduct[],
+): { kind: "sales" | "pick"; items: CardProduct[] } | null {
+  const sold = ranked.filter(sellable);
+  if (sold.length >= BEST_SELLERS_MIN) {
+    return { kind: "sales", items: sold.slice(0, BEST_SELLERS_SHOWN) };
+  }
+  const picked = pick.filter(sellable).slice(0, BEST_SELLERS_SHOWN);
+  return picked.length ? { kind: "pick", items: picked } : null;
+}
 
 export const BRAND_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"] as const;
 

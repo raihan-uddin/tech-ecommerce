@@ -120,6 +120,40 @@ export const filterPages = [
   ),
 ];
 
+/**
+ * The brand hub's staff-set extras (issue 165), merged into GET /store/brands: Hikvision has both
+ * badges ticked and two series chips; Uniview has no sales but a pick of its own (the first one is
+ * out of stock); Dahua has neither, so its page shows no badge, chip or best-seller section.
+ */
+export const brandContent: Record<string, Record<string, unknown>> = {
+  hikvision: {
+    official_partner: true,
+    genuine: true,
+    series: [
+      { label: { en: "AcuSense", bn: "অ্যাকুসেন্স" }, href: "/search?q=acusense" },
+      { label: { en: "Recorders", bn: "" }, href: "/recorder/nvr?brand=hikvision" },
+    ],
+  },
+  uniview: { best_sellers: ["uniview-ipc2116-3mp", "uniview-ipc2106-2mp", "uniview-ipc2111-4mp"] },
+};
+
+/**
+ * GET /store/brands/:handle/best-sellers (issue 165): handles ranked by units delivered in the
+ * last 30 days. Hikvision: six, the first out of stock (left out), so five show. Dahua: one, too
+ * few for a ranking.
+ */
+export const brandBestSellers: Record<string, string[]> = {
+  hikvision: [
+    "hikvision-ipc2112-2mp",
+    "hikvision-ipc2102-4mp",
+    "hikvision-ipc2117-4mp",
+    "hikvision-ipc2122-3mp",
+    "hikvision-ipc2107-3mp",
+    "hikvision-ipc2127-2mp",
+  ],
+  dahua: ["dahua-ipc2105-4mp"],
+};
+
 export const region = {
   id: "reg_bd",
   name: "Bangladesh",

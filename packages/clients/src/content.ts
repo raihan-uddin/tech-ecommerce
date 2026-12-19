@@ -8,6 +8,7 @@ import {
   MPN_MAX,
   safeOgImage,
   SEO_DESCRIPTION_MAX,
+  seriesLink,
   SEO_TITLE_MAX,
   specPdfUrl,
   validGtin,
@@ -48,6 +49,9 @@ export const CONTENT_LIMITS = {
   spec_label: 60,
   icon: 40,
   menu_group: 60,
+  series: 12,
+  series_label: 40,
+  best_sellers: 10,
 } as const;
 
 const L = CONTENT_LIMITS;
@@ -72,6 +76,9 @@ export const CONTENT_MESSAGES = {
   canonical: "a path on this site such as /dahua-ipc-hfw1230s, without ? or #",
   gtin: "a GTIN of 8, 12, 13 or 14 digits with a correct check digit",
   mpn: "letters, digits, spaces and - . / _ only",
+  series_link:
+    "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
+  series_label: "write the English label",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -294,6 +301,11 @@ export type CategoryContent = z.infer<typeof categoryContentSchema>;
  * A brand page's own text (issue 164), the same blocks as a category page: the intro under the
  * heading (`description`, the brand's own `{en, bn}` column), the heading and text under the
  * products (the "why buy" copy), the FAQ, and the SEO overrides with their `_bn` twins.
+ * And the hub's staff-set extras (issue 165, owner 19 Dec 2026): `official_partner` and
+ * `genuine` (true = that badge shows; nothing shows without the tick), `series` (the series
+ * chips: a label, English required and Bangla optional, and a link to a page of this shop) and
+ * `best_sellers` (product handles: the shop's own pick, shown only when too few products have
+ * sales in the last 30 days).
  */
 export const brandContentSchema = z
   .strictObject({
@@ -301,6 +313,25 @@ export const brandContentSchema = z
     bottom_heading: pair(line(L.bottom_heading)).optional(),
     bottom_text: pair(text(L.bottom_text)).optional(),
     faqs: faqRows.optional(),
+    official_partner: z.boolean().optional(),
+    genuine: z.boolean().optional(),
+    series: z
+      .array(
+        z.strictObject({
+          label: z.strictObject({
+            en: line(L.series_label).pipe(z.string().min(1, M.series_label)),
+            bn: line(L.series_label),
+          }),
+          href: z
+            .string()
+            .trim()
+            .max(L.url)
+            .refine((s) => seriesLink(s) !== undefined, M.series_link),
+        }),
+      )
+      .max(L.series)
+      .optional(),
+    best_sellers: handles(L.best_sellers).optional(),
     ...seoFields,
   })
   .superRefine(bottomTogether)
