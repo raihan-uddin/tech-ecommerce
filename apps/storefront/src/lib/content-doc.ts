@@ -189,3 +189,16 @@ export function splitPolicy(body: string): PolicyParts {
   if (updated || summary.length) rest = rest.replace(/^#\s+.+(?:\n+)?/, "").trim();
   return { updated, summaryTitle, summary, body: rest };
 }
+
+/**
+ * Prefix each `##` section with 1. 2. 3. (F-45). Digits stay Latin in both languages.
+ * A heading that already starts with a number is left as written.
+ */
+export function numberPolicySections(body: string): string {
+  let n = 0;
+  return body.replace(/^##[ \t]+(.+)$/gm, (_line, heading: string) => {
+    if (/^\d+\.\s/.test(heading)) return `## ${heading}`;
+    n += 1;
+    return `## ${n}. ${heading}`;
+  });
+}

@@ -97,6 +97,7 @@ describe("pageTypeOf", () => {
     expect(pageTypeOf("/account/orders/abc", null)).toBe("account");
     expect(pageTypeOf("/brand/hikvision", null)).toBe("brand");
     expect(pageTypeOf("/privacy", null)).toBe("info");
+    expect(pageTypeOf("/bn/returns", null)).toBe("info");
   });
 
   it("never sends an address or a name for a page it does not know", () => {

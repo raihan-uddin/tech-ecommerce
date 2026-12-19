@@ -50,14 +50,15 @@ import {
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
 import { toCampaigns } from "../../lib/catalog/campaigns.ts";
+import { asContentDoc, showsPage } from "../../lib/cms/page-source.ts";
 import {
   contentPaths,
   contentValues,
-  getContentDoc,
   hasContentPage,
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
+import { resolveContentPage } from "../../lib/data/cms-pages.ts";
 import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
@@ -539,12 +540,15 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         ]
       : [];
   });
-  // Client-written About summary and first 4 FAQ items (198:369); omitted when the client has none.
-  const aboutDoc = getContentDoc("about", locale);
+  // Client-written About summary and first 4 FAQ items (198:369). A CMS draft is omitted
+  // (the page 404s). No CMS document keeps the Markdown file (issue 530).
+  const aboutResolved = await resolveContentPage("about", locale);
+  const aboutDoc = asContentDoc(aboutResolved);
   const aboutFromDoc = aboutDoc ? extractAboutSummary(aboutDoc.body, placeholders) : [];
   const aboutFallback = ownL10n(settings?.about, locale);
   const aboutParagraphs = aboutFromDoc.length ? aboutFromDoc : aboutFallback ? [aboutFallback] : [];
-  const faqDoc = getContentDoc("faq", locale);
+  const faqResolved = await resolveContentPage("faq", locale);
+  const faqDoc = asContentDoc(faqResolved);
   const faqItems = faqDoc
     ? renderFaq(faqDoc, placeholders)
         .groups.flatMap((g) => g.items)
@@ -741,14 +745,14 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         aboutTitle={t("aboutTitle", { store: name })}
         aboutParagraphs={aboutParagraphs}
         aboutLink={
-          hasContentPage("about", locale)
+          showsPage(aboutResolved)
             ? { href: href(routes.about, locale), label: t("aboutMore") }
             : undefined
         }
         faqTitle={t("faqTitle")}
         faqItems={faqItems}
         faqLink={
-          hasContentPage("faq", locale)
+          showsPage(faqResolved)
             ? { href: href(routes.faq, locale), label: t("faqMore") }
             : undefined
         }

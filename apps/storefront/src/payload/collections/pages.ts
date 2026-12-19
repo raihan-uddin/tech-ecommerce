@@ -1,0 +1,146 @@
+import { APIError, type CollectionBeforeValidateHook, type CollectionConfig } from "payload";
+import { INFO_PAGES, isInfoSlug } from "../../lib/cms/info-pages.ts";
+import {
+  contentPublish,
+  contentView,
+  contentWrite,
+  draftsOnlyWithoutPublish,
+  readPublished,
+} from "../access.ts";
+import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
+
+// Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
+// the site; publishing needs content.publish. The "In short" box and the numbered
+// sections are blocks (issue 250). Required fields apply on publish only.
+
+const knownPage: CollectionBeforeValidateHook = ({ data }) => {
+  // Draft saves skip field validation. The slug is still refused here, so a draft cannot
+  // point at an address the shop does not serve.
+  if (!data || typeof data.slug !== "string" || data.slug === "") return data;
+  if (!isInfoSlug(data.slug)) throw new APIError("Choose one of the shop's pages.", 400);
+  return data;
+};
+
+const PAGE_TYPE_LABELS: Record<(typeof INFO_PAGES)[number]["pageType"], string> = {
+  policy: "Policy",
+  about: "About",
+  contact: "Contact",
+  faq: "FAQ",
+  help: "Help",
+  info: "Info",
+};
+
+export const Pages: CollectionConfig = {
+  slug: "pages",
+  labels: { singular: "Page", plural: "Pages" },
+  admin: {
+    useAsTitle: "title",
+    defaultColumns: ["title", "slug", "pageType", "_status", "updatedAt"],
+    group: "Content",
+    description:
+      "A draft is not on the website. Write this shop's own words in English and বাংলা. Do not paste another shop's text.",
+  },
+  access: {
+    read: readPublished,
+    readVersions: contentView,
+    create: contentWrite,
+    update: contentWrite,
+    delete: contentPublish,
+  },
+  versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
+  hooks: {
+    beforeValidate: [knownPage],
+    beforeOperation: [draftsOnlyWithoutPublish],
+    afterChange: [revalidatePages],
+    afterDelete: [revalidatePagesDelete],
+  },
+  fields: [
+    { name: "title", type: "text", required: true, localized: true },
+    {
+      name: "slug",
+      type: "text",
+      required: true,
+      unique: true,
+      index: true,
+      validate: (value: unknown) =>
+        typeof value === "string" && isInfoSlug(value) ? true : "Choose one of the shop's pages",
+      admin: {
+        position: "sidebar",
+        description: "The address, same in both languages: /{slug}.",
+      },
+    },
+    {
+      name: "pageType",
+      type: "select",
+      required: true,
+      options: (["policy", "about", "contact", "faq", "help", "info"] as const).map((value) => ({
+        value,
+        label: PAGE_TYPE_LABELS[value],
+      })),
+      admin: { position: "sidebar" },
+    },
+    {
+      name: "updatedLine",
+      type: "text",
+      localized: true,
+      label: "Last updated",
+      admin: { description: "The caption under the title, e.g. Last updated: 4 December 2026." },
+    },
+    {
+      name: "layout",
+      type: "blocks",
+      localized: true,
+      blocks: [
+        {
+          slug: "inShort",
+          labels: { singular: "In short", plural: "In short" },
+          fields: [
+            {
+              name: "title",
+              type: "text",
+              required: true,
+              admin: { description: "In short, or সংক্ষেপে." },
+            },
+            {
+              name: "items",
+              type: "array",
+              labels: { singular: "Point", plural: "Points" },
+              fields: [{ name: "text", type: "text", required: true }],
+            },
+          ],
+        },
+        {
+          slug: "section",
+          labels: { singular: "Numbered section", plural: "Numbered sections" },
+          fields: [
+            {
+              name: "heading",
+              type: "text",
+              required: true,
+              admin: { description: "Without the number. The page adds 1. 2. 3." },
+            },
+            { name: "body", type: "textarea", required: true },
+          ],
+        },
+      ],
+    },
+    {
+      name: "body",
+      type: "textarea",
+      localized: true,
+      admin: {
+        description:
+          "Text that is not a numbered section: the intro, About, Contact, or the FAQ. Markdown.",
+      },
+    },
+    {
+      name: "seo",
+      type: "group",
+      label: "SEO",
+      fields: [
+        { name: "title", type: "text", localized: true },
+        { name: "description", type: "textarea", localized: true },
+      ],
+    },
+  ],
+};

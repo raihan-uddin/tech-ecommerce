@@ -7,13 +7,10 @@ import type { ComponentType, ReactNode } from "react";
 import { ContactForm } from "../../../components/content/ContactForm.tsx";
 import { contentRoute, prose } from "../../../components/content/ContentPage.tsx";
 import { localePath, localeUrl } from "../../../i18n/alternates.ts";
+import { asContentDoc } from "../../../lib/cms/page-source.ts";
 import { fillText, withoutTitle } from "../../../lib/content-doc.ts";
-import {
-  contentValues,
-  getContentDoc,
-  hasContentPage,
-  renderContent,
-} from "../../../lib/content.ts";
+import { contentValues, renderContent } from "../../../lib/content.ts";
+import { contentNav, resolveContentPage } from "../../../lib/data/cms-pages.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { localBusiness } from "../../../lib/structured-data.ts";
@@ -21,7 +18,10 @@ import { localBusiness } from "../../../lib/structured-data.ts";
 // Contact (252:58318). The form stays the existing message form. Phone, email, address and
 // hours come from settings. Under the Figma cards the client's contact Markdown is printed in
 // full (other phone numbers, "About an order", the business details the law wants visible).
-// WhatsApp and the outlet list are not on this page.
+// WhatsApp and the outlet list are not on this page. A published CMS page supplies the
+// text under the cards; a draft is a 404 (issue 530).
+
+export const revalidate = 600;
 
 const { generateMetadata } = contentRoute("contact");
 
@@ -53,14 +53,10 @@ function InfoCard({
 
 export default async function ContactPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as Locale;
-  const doc = getContentDoc("contact", locale);
-  if (!doc) {
-    // Not translated yet: the English page (lead rule, 3 Dec 2026).
-    if (locale !== "en" && getContentDoc("contact", "en")) {
-      permanentRedirect(localePath(routes.contact, "en"));
-    }
-    notFound();
-  }
+  const resolved = await resolveContentPage("contact", locale);
+  if (resolved.outcome === "redirect-en") permanentRedirect(localePath(routes.contact, "en"));
+  const doc = asContentDoc(resolved);
+  if (!doc) notFound();
   setRequestLocale(locale);
   const [{ values, settings }, t, tCommon, tFooter, tCategory, messages] = await Promise.all([
     contentValues(locale),
@@ -99,7 +95,7 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
         label={tCategory("breadcrumb")}
         items={[
           { label: tCommon("home"), href: localePath(routes.home, locale) },
-          ...(hasContentPage("help", locale)
+          ...((await contentNav(locale, ["help"])).length
             ? [{ label: tFooter("help"), href: localePath(routes.help, locale) }]
             : []),
           { label: tFooter("contact") },

@@ -1,5 +1,6 @@
 import * as migration_20261216_070545_initial from "./20261216_070545_initial.ts";
 import * as migration_20261217_160000_post_featured_seo_image from "./20261217_160000_post_featured_seo_image.ts";
+import * as migration_20261219_073030_pages from "./20261219_073030_pages.ts";
 
 export const migrations = [
   {
@@ -11,5 +12,10 @@ export const migrations = [
     up: migration_20261217_160000_post_featured_seo_image.up,
     down: migration_20261217_160000_post_featured_seo_image.down,
     name: "20261217_160000_post_featured_seo_image",
+  },
+  {
+    up: migration_20261219_073030_pages.up,
+    down: migration_20261219_073030_pages.down,
+    name: "20261219_073030_pages",
   },
 ];

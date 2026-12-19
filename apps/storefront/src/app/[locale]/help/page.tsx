@@ -3,14 +3,9 @@ import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { HelpCenter } from "../../../components/content/HelpCenter.tsx";
 import { contentRoute } from "../../../components/content/ContentPage.tsx";
-import {
-  contentPaths,
-  contentValues,
-  getContentDoc,
-  hasContentPage,
-  renderFaq,
-  type ContentSlug,
-} from "../../../lib/content.ts";
+import { asContentDoc, showsPage } from "../../../lib/cms/page-source.ts";
+import { contentPaths, contentValues, renderFaq, type ContentSlug } from "../../../lib/content.ts";
+import { resolveContentPage } from "../../../lib/data/cms-pages.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { demandFlags } from "../../../lib/demand.ts";
 import { faqItemVisible, type HelpFlags } from "../../../lib/help-topics.ts";
@@ -38,11 +33,22 @@ function queryOf(value: string | string[] | undefined): string {
   return (raw ?? "").replace(/\s+/g, " ").trim();
 }
 
+/** Content pages that would not 404 here (CMS or Markdown, issue 530): the topic cards' links. */
+async function pagesHere(locale: Locale): Promise<ContentSlug[]> {
+  const slugs = Object.keys(contentPaths) as ContentSlug[];
+  const shown = await Promise.all(
+    slugs.map(async (slug) => showsPage(await resolveContentPage(slug, locale))),
+  );
+  return slugs.filter((_, i) => shown[i]);
+}
+
 export default async function HelpPage({ params, searchParams }: Props) {
   const [{ locale: raw }, sp] = await Promise.all([params, searchParams]);
   const locale = raw as Locale;
-  // The page itself is fully translated: no redirect to English when only the Markdown is missing.
-  if (!hasContentPage("help", locale)) notFound();
+  const resolved = await resolveContentPage("help", locale);
+  // A CMS draft is a 404. The Help Center UI is translated, so a missing Bangla file stays on
+  // this URL when English exists (redirect-en). Only the FAQ text follows that fallback.
+  if (resolved.outcome === "not-found") notFound();
   setRequestLocale(locale);
 
   const query = queryOf(sp.q);
@@ -56,7 +62,14 @@ export default async function HelpPage({ params, searchParams }: Props) {
     installation: theme.flags.installation,
     emi: site.features.emi,
   };
-  const faqDoc = getContentDoc("faq", locale) ?? getContentDoc("faq", "en");
+  // The FAQ text: a published CMS page or the Markdown file (issue 530), English when this
+  // language has none. Entries about a switched-off feature are hidden either way (#851).
+  const faqHere = await resolveContentPage("faq", locale);
+  const faqDoc =
+    asContentDoc(faqHere) ??
+    (faqHere.outcome === "redirect-en"
+      ? asContentDoc(await resolveContentPage("faq", "en"))
+      : undefined);
   const faq = faqDoc ? renderFaq(faqDoc, values) : { groups: [] };
   const items = faq.groups
     .flatMap((group) => group.items)
@@ -70,9 +83,7 @@ export default async function HelpPage({ params, searchParams }: Props) {
       hotline={settings?.hotline}
       hours={values.hours}
       email={settings?.emails?.info ?? settings?.emails?.support}
-      pages={(Object.keys(contentPaths) as ContentSlug[]).filter((slug) =>
-        hasContentPage(slug, locale),
-      )}
+      pages={await pagesHere(locale)}
       flags={flags}
     />
   );

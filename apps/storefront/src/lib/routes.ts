@@ -42,6 +42,14 @@ export const routes = {
   faq: "/faq",
   terms: "/terms",
   privacy: "/privacy",
+  /** Policy pages that may exist only in the CMS until a client writes Markdown (#530). */
+  returns: "/returns",
+  refund: "/refund",
+  paymentTerms: "/payment-terms",
+  emiTerms: "/emi-terms",
+  rewardPoints: "/reward-points",
+  cookiePolicy: "/cookie-policy",
+  corporateSales: "/corporate-sales",
   /** Store locator (issue 932). One page for every published showroom. */
   stores: "/stores",
   /** Every product of the flash deal that is live now (issue 1073). */

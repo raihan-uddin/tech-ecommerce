@@ -12,6 +12,16 @@ The owner finds the emailed Access code too annoying and decided to take Access 
 - The staff sync (#1416) keeps the **Shop staff** group up to date and logs that Access is off. Keep `CF_ACCESS_*` in the env file.
 - The §2 decision "Admin protection: Cloudflare Access" is now optional per installation for Medusa's admin.
 
+## 0-dec19. CMS info and policy pages (#530, #250) — not live
+
+**Not merged.** Branch `feat/530-cms-pages` (worktree `tech-ecommerce-cms-pages`). The shop container stays off the CMS: compose sets `PAYLOAD_ENABLED=on` only on `storefront-cms`. Live policy text stays the Markdown files until the owner sets `PAYLOAD_ENABLED` on the shop. Do not put the shop on the `cms` Docker network.
+
+- **Pages collection** (`pages`): the 17 info and policy slugs (terms, privacy, returns, refund, warranty, delivery, payment-terms, emi-terms, reward-points, cookie-policy, about, contact, corporate-sales, how-to-buy, faq, help, track-order). EN + বাংলা, draft/published, SEO, and layout blocks `inShort` and `section` (F-45 "In short" box and numbered sections, #250). A slug outside that list is refused in `beforeValidate` (draft saves skip field `validate`).
+- **Seed:** `onInit` creates one **draft** per missing slug from this client's Markdown. `PAYLOAD_SEED_PAGES=off` skips it. An existing slug is never overwritten. A page with no file gets an English title and an empty Bangla field.
+- **Storefront:** a published page is what the shop shows. No CMS document, the CMS off, or a failed read falls back to Markdown. A draft 404s (including when Markdown exists), except track-order, which keeps the lookup form. Cache tag `cms:pages`, `revalidate` 600. With the CMS and the shop in different containers, a publish shows on the next 10-minute ISR unless `STOREFRONT_INTERNAL_URL` and `REVALIDATE_SECRET` (at least 32 characters) are set.
+- **Migration:** `20261219_073030_pages`. `push` stays false. The JSON next to it is the Drizzle snapshot the next `migrate:create` diffs against.
+- **Next:** menus global (#533) on `feat/533-cms-menus`, stacked on this branch. Do not close #851 (only the #250 boxes are in this PR) or epic #513. The CMS container still cannot reach Medusa, so category and brand menu links will be refused until a catalogue the CMS can read exists.
+
 ## 0-dec19. Contact tickets, FAQ search (19 Dec 2026, #851 — not merged)
 
 PR #1473 (`feat/851-contact-tickets`). Policy template #250 is still open, so #851 stays open.
