@@ -2,7 +2,7 @@
   "$comment": "Header logo options A-D (Figma Logo set 17:5188, \"arvex\" variants) and favicon, exported read-only from Figma by packages/ui/scripts/export-logos.figma.js. The option shown is client.json theme.logo (A-D). Files are served by the app from this folder.",
   "options": {
     "A": {
-      "label": "ARVEX | TECHNOLOGIES (current)",
+      "label": "ARVEX | TECHNOLOGIES",
       "light": {
         "src": "logo-a.svg",
         "width": 317,
@@ -17,7 +17,7 @@
       }
     },
     "B": {
-      "label": "Stacked compact",
+      "label": "Stacked compact (current)",
       "light": {
         "src": "logo-b.svg",
         "width": 147,

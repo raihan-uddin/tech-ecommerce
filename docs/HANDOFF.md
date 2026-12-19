@@ -1,6 +1,16 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 19 Dec 2026 (CMS pages on `feat/530-cms-pages`, menus on `feat/533-cms-menus`, neither merged). Read this first in any new session. **Start with §0-dec19**, then §0-dec18-afternoon, §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+
+## 0-dec19-access. Medusa's admin can run without Cloudflare Access (owner decision, 19 Dec 2026)
+
+The owner finds the emailed Access code too annoying and decided to take Access away from the admin, knowing it exposes Medusa's login page to the internet. PR #1474 (with the security review's fixes).
+- **Switch:** `ADMIN_ACCESS` in the server env file (default `on` = unchanged). With exactly `off`, Caddy's `admin.` host skips the `forward_auth` check (#676) for Medusa's admin only; any other value keeps it (fail closed). **The CMS (`/cms`, `/_next`) stays behind Access in every mode** (Payload has no second factor), so it needs a path-scoped Access application before the host-wide one goes. Caddy reads the value at start: recreate (`up -d caddy`), not reload.
+- **deploy.sh with `off`:** refuses without `AUTH_MFA_ENCRYPTION_KEY` (now passed to the backend; staff can enrol TOTP), while the CMS runs with no account, and while any staff account has no two-factor (override `ADMIN_ACCESS_ALLOW_NO_MFA=yes`, logged every deploy); the smoke test expects Medusa's login, `robots.txt`, `/cms` 403 and logs `⚠⚠⚠ … NOT behind Cloudflare Access` every deploy.
+- **Limits (both modes, IPv6 by /64):** staff sign-in and `/auth/session` 10/min + 40/h per IP; failed logins 10/IP and 5 per email **per network** (/24, /64), 50 per account overall (no lock-out of the owner from elsewhere); `/auth/mfa/*` 5/min + 20/h (core voids a challenge after 5 wrong codes, pinned); reset 10/IP + 3/email per 15 min; register 5/IP/h; verification 10/IP/15 min; CMS login 5/min + 20/h and CMS forgot-password 10/IP + 3/email, on the decoded route. `admin.` sends noindex and a disallow-all `robots.txt`.
+- **Order and owner checklist** (strong unique passwords, remove unused accounts, everyone enrols two-factor, Cloudflare rate-limit rule, clearing a lock in Redis): `docs/runbooks/cloudflare-access.md` "Turning Access off". Forcing every staff member to enrol is #289 (Medusa cannot); until then deploy.sh refuses `off` while anyone has not enrolled. A locked account: `infra/scripts/clear-staff-lock.sh <env-dir> <email>`.
+- The staff sync (#1416) keeps the **Shop staff** group up to date and logs that Access is off. Keep `CF_ACCESS_*` in the env file.
+- The §2 decision "Admin protection: Cloudflare Access" is now optional per installation for Medusa's admin.
 
 ## 0-dec19. CMS info and policy pages (#530, #250) — not live
 
@@ -24,6 +34,8 @@ PR #1473 (`feat/851-contact-tickets`). Policy template #250 is still open, so #8
 - Help search filters the FAQ in the browser. A topic card for a feature that is off (package builder, EMI, notify me, request this product) is hidden. About uses the same Organization JSON-LD as the home page.
 
 ## 0-dec19. Notification templates (#368)
+
+**Desktop header search width (owner report, 19 Dec).** The category select has a fixed width (80 px below xl, 112 px from xl; long names end in "…", full name in its title) and never grows with the picked category; the search field keeps ≥ 240 px from xl (146 px below) and its placeholder ends in "…". Below xl the header gaps tighten and Account shows its icon only (v2 and V1). The v2 Package Builder button is icon-only (named, tooltip) below the new `2xl` breakpoint (1536 px, `packages/tokens` `BREAKPOINT`). Arvex's built-in logo is now option **B "Stacked compact"** (Figma Logo set 72:876/72:889; header, phone header, footer, checkout, OG and JSON-LD), like TMEBD's stacked E. The logo slot is as wide as the logo (owner, 19 Dec; was a fixed 200 px). The header row still follows `max-w-page` (content 1200 → 1440 px, issue 870); Figma has no frame wider than 1440, and the owner kept it aligned with the page (no full-bleed, 19 Dec). Test: `theme.spec.ts` "header search takes the free width".
 
 Settings → Notifications edits the `notifications` shop setting (no migration, no new module). Each event has email, SMS and push: on/off, subject (email) and a body in English and বাংলা. Variables are an allow-list (`{customer_name}`, `{order_no}`, …); an unknown name is a 400. Nothing saved, or an enabled email with a blank subject and body in that language, keeps today's built-in email. Email off sends nothing. SMS and push have no provider: an enabled template is logged and not delivered. Order delivered can be edited and is not sent yet. HTML is escaped, including the template text. `GET`/`POST /admin/settings/notifications` need `settings.view` / `settings.edit` and a save is audited `settings.notifications.update`. The value is not on the store API.
 
@@ -721,7 +733,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Stock locations | Configurable; seed **one showroom** by default. |
 | Stock states | In stock / Low / Out of stock, with **Notify me + Request this product + Demand board at launch**. **No "Expected" state** at launch. |
 | Roles | **10 default roles**: Owner, Manager, Order manager, Sales/Showroom, Warehouse/Stock, Accounts, Content & SEO, Writer, Support (read-only), Developer/our support (break-glass). |
-| Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. |
+| Admin protection | **Cloudflare Access** in front of Medusa admin and Payload admin. **19 Dec 2026:** optional per installation for Medusa's admin (`ADMIN_ACCESS=off`, owner decision; then rate-limited logins with two-factor are the door; the CMS stays behind Access, §0-dec19-access). |
 | Secrets | Integration keys (payments, couriers, SMS, email) are entered in **admin settings**, stored encrypted in the DB. Server boot secrets (DB password, encryption key, JWT/cookie secrets) live only in the server env file. |
 | Hosting ownership | Accounts in the **client's name**; we manage with delegated access. |
 | Cost price | Imported from the ERP, visible only to roles allowed to see it. |

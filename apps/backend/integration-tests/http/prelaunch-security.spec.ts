@@ -88,6 +88,38 @@ medusaIntegrationTestRunner({
         for (let i = 0; i < 10; i++) expect((await login(i)).status).toBe(401);
         expect((await login(99)).status).toBe(429);
       });
+
+      // Security review of #1474 (admin. may run without Cloudflare Access): the rest of the staff
+      // sign-in surface is limited per IP, whatever the answer.
+      it("#1474: /auth/session takes 10 a minute per IP, then 429", async () => {
+        // Without a token core answers 401 before any route middleware: only sessions made from a
+        // token (which /auth/user/emailpass already limits) are counted.
+        expect((await api.post("/auth/session", {}, ok)).status).toBe(401);
+        const { headers } = await staffUser(getContainer(), "support_readonly");
+        const session = () => api.post("/auth/session", {}, { headers, ...ok });
+        for (let i = 0; i < 10; i++) expect((await session()).status).toBe(200);
+        const blocked = await session();
+        expect(blocked.status).toBe(429);
+        expect(blocked.headers["retry-after"]).toBe("60");
+      });
+
+      it("#1474: staff register takes 5 an hour per IP", async () => {
+        const register = (n: number) =>
+          api.post(
+            "/auth/user/emailpass/register",
+            { email: `new${n}-${Date.now()}@example.test`, password: "a-long-test-password-1" },
+            ok,
+          );
+        for (let i = 0; i < 5; i++) expect((await register(i)).status).toBe(200);
+        expect((await register(99)).status).toBe(429);
+      });
+
+      it("#1474: two-factor POSTs take 5 a minute per IP", async () => {
+        const verify = () =>
+          api.post("/auth/mfa/challenges/authmfachal_x/verify", { method: "totp", code: "1" }, ok);
+        for (let i = 0; i < 5; i++) expect((await verify()).status).not.toBe(429);
+        expect((await verify()).status).toBe(429);
+      });
     });
   },
 });
