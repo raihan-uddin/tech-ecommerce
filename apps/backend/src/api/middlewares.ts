@@ -1241,6 +1241,12 @@ export default defineMiddlewares({
     { matcher: "/store/filter-pages", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
     // "X vs Y" pages (issue 194): read by the storefront server, like the filter pages.
     { matcher: "/store/comparisons", methods: ["GET"], middlewares: [PUBLIC_LIMITS.filterPages] },
+    // Brand hub best-sellers (issue 165): read by the storefront server, cached for an hour.
+    {
+      matcher: "/store/brands/:handle/best-sellers",
+      methods: ["GET"],
+      middlewares: [PUBLIC_LIMITS.filterPages],
+    },
     {
       matcher: "/store/filter-pages/resolve",
       methods: ["GET"],
