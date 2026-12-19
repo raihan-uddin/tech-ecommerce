@@ -775,6 +775,8 @@ medusaIntegrationTestRunner({
           cat6_per_m: null,
           coax_per_m: null,
           conduit_per_m: null,
+          rack: null,
+          monitor: null,
         });
 
         // Reading: settings.view (Manager yes, Writer no). Writing: settings.edit only.
