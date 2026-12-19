@@ -4,25 +4,26 @@
 
 One Docker Compose stack per client installation and environment, on any Ubuntu 24.04 host (amd64 or arm64: a VPS or Oracle Cloud Always Free ARM). Free and open-source parts only. Design: `docs/architecture/environments.md`. Step-by-step runbooks (deploy, rollback, restore, secrets, …): `docs/runbooks/`.
 
-| Path | What |
-|---|---|
-| `compose.prod.yaml` | The stack: postgres 17, redis 7, meilisearch, medusa-server, medusa-worker, storefront (profile), caddy, cloudflared. No published ports. |
-| `compose.local-check.yaml` | **Laptop only:** layered on `compose.prod.yaml` to run the production stack locally without the tunnel, Caddy on `127.0.0.1:18080` (§8) |
-| `caddy/Caddyfile` | Allow-list routing behind the tunnel (non-root, :8080): `DOMAIN`/`www` → storefront (no `/admin`), `cms` → Payload admin, `api` → Medusa store/customer-auth/hooks/health + two search paths only, `admin` → Medusa admin. `admin`/`cms` refuse requests without Cloudflare Access (403). |
-| `access-verify/` | Checks the Cloudflare Access token of every `admin.` request (Medusa's admin and the CMS at `/cms`) for Caddy (`forward_auth`): signature, issuer, AUD, expiry. Zero-dependency Node script run by the stock Node image (§5a, issue 676) |
-| `caddy/maintenance.html` | The static 503 page Caddy shows on the shop hosts while `MAINTENANCE=on` (`docs/runbooks/maintenance.md`) |
-| `postgres/init-users.sh` | First start: databases `medusa` and `payload`, each with its own login role |
-| `docker/*.Dockerfile` | Multi-arch images (built by `.github/workflows/release.yml` on a `vX.Y.Z` tag, pushed to GHCR) |
-| `production.env.example` | Every variable of the server env file, with dummy values |
-| `scripts/bootstrap-server.sh` | One-time host hardening + Docker |
-| `scripts/deploy.sh` | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure |
-| `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB |
-| `scripts/log-alerts.sh` | Every 5 min (cron): emails the owner on `[audit] ALERT` log lines and on bulk RBAC denies from medusa-server/worker (any free SMTP account) |
-| `scripts/lib.sh` | Shared env-file loader: refuses a file that is not mode 600 and never executes it |
+| Path                               | What                                                                                                                                                                                                                                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compose.prod.yaml`                | The stack: postgres 17, redis 7, meilisearch, medusa-server, medusa-worker, storefront (profile), caddy, cloudflared. No published ports.                                                                                                                                                 |
+| `compose.local-check.yaml`         | **Laptop only:** layered on `compose.prod.yaml` to run the production stack locally without the tunnel, Caddy on `127.0.0.1:18080` (§8)                                                                                                                                                   |
+| `caddy/Caddyfile`                  | Allow-list routing behind the tunnel (non-root, :8080): `DOMAIN`/`www` → storefront (no `/admin`), `cms` → Payload admin, `api` → Medusa store/customer-auth/hooks/health + two search paths only, `admin` → Medusa admin. `admin`/`cms` refuse requests without Cloudflare Access (403). |
+| `access-verify/`                   | Checks the Cloudflare Access token of every `admin.` request (Medusa's admin and the CMS at `/cms`) for Caddy (`forward_auth`): signature, issuer, AUD, expiry. Zero-dependency Node script run by the stock Node image (§5a, issue 676)                                                  |
+| `caddy/maintenance.html`           | The static 503 page Caddy shows on the shop hosts while `MAINTENANCE=on` (`docs/runbooks/maintenance.md`)                                                                                                                                                                                 |
+| `postgres/init-users.sh`           | First start: databases `medusa` and `payload`, each with its own login role                                                                                                                                                                                                               |
+| `docker/*.Dockerfile`              | Multi-arch images (built by `.github/workflows/release.yml` on a `vX.Y.Z` tag, pushed to GHCR)                                                                                                                                                                                            |
+| `production.env.example`           | Every variable of the server env file, with dummy values                                                                                                                                                                                                                                  |
+| `scripts/bootstrap-server.sh`      | One-time host hardening + Docker                                                                                                                                                                                                                                                          |
+| `scripts/deploy.sh`                | Deploy a release: backup → pull → migrate → up → smoke test → rollback on failure                                                                                                                                                                                                         |
+| `scripts/backup.sh` / `restore.sh` | Encrypted `pg_dump` to R2, env file backed up separately / restore one DB                                                                                                                                                                                                                 |
+| `scripts/log-alerts.sh`            | Every 5 min (cron): emails the owner on `[audit] ALERT` log lines and on bulk RBAC denies from medusa-server/worker (any free SMTP account)                                                                                                                                               |
+| `scripts/lib.sh`                   | Shared env-file loader: refuses a file that is not mode 600 and never executes it                                                                                                                                                                                                         |
 
 Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` and `/srv/tmebd-staging`: own env file, Compose project, volumes, tunnel, R2 buckets and keys. Nothing is shared between them but the host.
 
 ## 1. New host (once)
+
 1. Create an Ubuntu 24.04 host in the **client's account**. On Oracle Cloud, also open nothing in the VCN security list except SSH, and note that Oracle's Ubuntu image ships its own iptables rules: check `sudo iptables -L` after the script.
 2. From the provider console: `sudo bash bootstrap-server.sh deploy "ssh-ed25519 AAAA… you@laptop" [your.ip/32]`.
 3. In a **new** terminal, check `ssh deploy@<host>` works before closing the first session (root and password login are now off).
@@ -32,6 +33,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 **The deploy user is root-equivalent.** Membership of the `docker` group lets it start a container that mounts `/`. Treat its SSH key like a root key: one key per named person, passphrase-protected, removed on offboarding. **Keep the GHCR packages private** (GitHub → Packages → package settings): the images contain the admin build and the whole backend.
 
 ## 2. New installation (once per client and environment)
+
 1. Cloudflare (client's account): zone, a **tunnel** for this environment (public hostnames `DOMAIN`, `www`, `api`, `admin` → `http://caddy:8080`), an **Access** policy on `admin.` (its team domain and AUD tag go into the env file, §5a; it also covers the CMS at `admin.<domain>/cms`) (and on everything for staging). Caddy refuses `admin.` requests that did not pass Access.
 2. R2: a **public** media bucket (custom domain `media.`), a **private** bucket for exports and private files (no public access, no custom domain, no r2.dev URL: R2 ignores per-object ACLs, so anything in a public bucket is public), and a bucket for backups. **Checklist for the private bucket: public access (r2.dev) disabled, no custom domain** (deploy verifies it when `CF_R2_READ_TOKEN` is set, and warns loudly otherwise) with a **write-only** token (Object Write only, this bucket), and lifecycle rules: `*/db/daily/` 7 days, `*/db/weekly/` 28 days, `*/db/monthly/` 180 days, `*/db/predeploy-*` 30 days. Also add R2 **bucket locks** (retention rules): on the `db/` prefixes, at least as long as each lifecycle period; and on the `audit/` prefix for as long as audit history must be kept (e.g. 2 years, no lifecycle delete). Then a leaked token, a mistake or a compromised server cannot delete or overwrite backups or audit history that already left the host.
 3. `age-keygen -o owner.key` **on the owner's machine**; the public key goes into `BACKUP_AGE_RECIPIENT`, the private key goes into the vault, never onto the server.
@@ -45,6 +47,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 6. Seed the store and load the catalogue: `docs/runbooks/catalogue-first-import.md` (the merged catalogue file is copied to `/srv/<project>/import/`; the server has no ERP database). The seed prints `MEDUSA_PUBLISHABLE_KEY`: put it into the env file and the vault and deploy the same version again. Until then the shop answers 200 but shows no catalogue (its log says `MEDUSA_PUBLISHABLE_KEY is not set`). Then rebuild the search index ([search-reindex.md](../docs/runbooks/search-reindex.md)): until the first reindex the index has no settings and category pages fall back to the slower Store API.
 
 ## 3. Deploy a release
+
 1. Owner merges to `main`; tag `vX.Y.Z` → `release.yml` pushes the images (watch it finish).
 2. Staging first: `infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z`.
 3. **Production only after the owner's approval**: `infra/scripts/deploy.sh /srv/tmebd-prod vX.Y.Z`.
@@ -54,6 +57,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 **Rollback:** `infra/scripts/deploy.sh /srv/tmebd-prod $(cat /srv/tmebd-prod/previous-release)`. If the failed release already migrated the database, restore the pre-deploy dump (§4) first.
 
 ## 4. Backups and restore
+
 - Nightly (cron) and before every deploy: `pg_dump -Fc` of `medusa` and `payload`, streamed through `age` (owner's public key) to R2 `<project>/db/<kind>/<timestamp>/`; the env file goes to `<project>/env/` separately. Optional `HEARTBEAT_URL` ping on success.
 - The same run exports new `audit_entry` rows (JSON lines, age-encrypted) to `<project>/audit/<yyyy>/<mm>/`; the watermark is `audit-export.since` in the env dir and only advances after a successful upload.
 - Manual run: `infra/scripts/backup.sh /srv/tmebd-prod manual`.
@@ -65,14 +69,15 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
 - Meilisearch and Redis are not backed up: reindex from Postgres.
 
 ## 5. Security headers (#34)
+
 Each header is set in one place only:
 
-| Header | Where | Why there |
-|---|---|---|
-| `Strict-Transport-Security: max-age=31536000` | Caddy, `(common)`: every host | One line covers the shop, `api.` and `admin.` (with the CMS at `/cms`), and it is in git. **Leave Cloudflare's own HSTS setting off** (it would replace this value). No `includeSubDomains`/`preload` until the owner confirms that every sub-domain of the client's domain is HTTPS. `media.` is served by R2, not Caddy: it has no HSTS. |
-| Storefront (`DOMAIN`, `www`, and the CMS at `admin.<domain>/cms`, where Caddy leaves it in place: Medusa's policy is set on Medusa's paths only): `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset-password page), `Permissions-Policy` | `apps/storefront/next.config.ts` (`src/lib/security-headers.ts`) | The policy depends on the app (client media domain, GA4 hosts, `eval` in development only), and CI tests it on the production build without Caddy (`e2e/tests/security-headers.spec.ts`). |
-| `api.` and `admin.`: the same four headers with `Referrer-Policy: no-referrer`, and a small CSP | Caddy, `(security_headers)` | Medusa sets none. `api.` (JSON): `default-src 'none'; frame-ancestors 'none'`. `admin.`: `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`. |
-| `media.`: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Content-Disposition: attachment` for anything that is not an image | Cloudflare Transform Rules (below), one pair per client zone | R2 serves the bucket, not Caddy, and Medusa can't set these per object. `media.` is same-site with `admin.`, so a file there must never run as a page (security review 12 Dec, H1). |
+| Header                                                                                                                                                                                                                                                                                                                                                       | Where                                                            | Why there                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Strict-Transport-Security: max-age=31536000`                                                                                                                                                                                                                                                                                                                | Caddy, `(common)`: every host                                    | One line covers the shop, `api.` and `admin.` (with the CMS at `/cms`), and it is in git. **Leave Cloudflare's own HSTS setting off** (it would replace this value). No `includeSubDomains`/`preload` until the owner confirms that every sub-domain of the client's domain is HTTPS. `media.` is served by R2, not Caddy: it has no HSTS. |
+| Storefront (`DOMAIN`, `www`, and the CMS at `admin.<domain>/cms`, where Caddy leaves it in place: Medusa's policy is set on Medusa's paths only): `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset-password page), `Permissions-Policy` | `apps/storefront/next.config.ts` (`src/lib/security-headers.ts`) | The policy depends on the app (client media domain, GA4 hosts, `eval` in development only), and CI tests it on the production build without Caddy (`e2e/tests/security-headers.spec.ts`).                                                                                                                                                  |
+| `api.` and `admin.`: the same four headers with `Referrer-Policy: no-referrer`, and a small CSP                                                                                                                                                                                                                                                              | Caddy, `(security_headers)`                                      | Medusa sets none. `api.` (JSON): `default-src 'none'; frame-ancestors 'none'`. `admin.`: `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`.                                                                                                                                                                 |
+| `media.`: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Content-Disposition: attachment` for anything that is not an image                                                                                                                                                                                 | Cloudflare Transform Rules (below), one pair per client zone     | R2 serves the bucket, not Caddy, and Medusa can't set these per object. `media.` is same-site with `admin.`, so a file there must never run as a page (security review 12 Dec, H1).                                                                                                                                                        |
 
 **Media host rules (set once per client zone; H1, issue 371).** Cloudflare dashboard → the client's zone → Rules → Transform Rules → **Modify Response Header** → Create rule. Replace `media.example.com` with the client's media host (`S3_FILE_URL`).
 
@@ -90,9 +95,11 @@ The CSP applies only when a file is opened as a page; `<img>` on the shop is not
 **Not yet verified (needs staging):** that Cloudflare passes Caddy's HSTS header through unchanged; the `admin.` policy in a browser against the real Medusa admin; real GA4 hits under the CSP (GA4 only loads on the production domain: check the browser console once after go-live, with cookies accepted); the securityheaders.com grade.
 
 ## 5a. Cloudflare Access check (issue 676)
+
 `admin.` (Medusa's admin and the CMS at `/cms`) sits behind Cloudflare Access, and the origin checks it again: for every request on that host Caddy asks the `access-verify` service (`forward_auth`), which verifies the `Cf-Access-Jwt-Assertion` token's **RS256 signature** against the team's public keys (`https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`, cached for an hour, refetched once for a new key id), its **issuer** (that team), its **AUD** (one of our Access applications) and its **expiry** (60 s leeway). Only then does the request reach the app. A missing, forged, expired or foreign token answers 403; if the verifier is down Caddy answers 502. It never fails open.
 
 **Set it up (every installation, before deploying a release with this check):**
+
 1. Zero Trust → Settings → Custom Pages: the team domain `<team>.cloudflareaccess.com`. Access → Applications → the application(s) on `admin.<domain>` (and a path-scoped one for `admin.<domain>/cms`, if any) → Overview → **Application Audience (AUD) Tag**.
 2. In `/srv/<project>/.env`: `CF_ACCESS_TEAM_DOMAIN=<team>` and `CF_ACCESS_AUD=<aud>[,<aud2>]` (one tag per Access application guarding those hosts; never the shop's pre-launch lock application). **If `admin.` and `admin.<domain>/cms` are separate Access applications, list both AUD tags**, comma separated without spaces. Both are required: `deploy.sh` stops on a missing, placeholder (`change-me`) or malformed value.
 3. Deploy. The smoke test checks that `admin.<domain>/app` and `admin.<domain>/cms` answer 403 without a token and with a well-formed fake one, and that the shop host answers 404 for `/cms`.
@@ -102,15 +109,18 @@ The CSP applies only when a file is opened as a page; `<img>` on the shop is not
 A new Access application in front of this host (for example a path-scoped one for `admin.<domain>/cms`) means its AUD tag must be added to `CF_ACCESS_AUD`, then `dc up -d access-verify`. Runbook: `docs/runbooks/cloudflare-access.md`.
 
 ## 5b. Rate limits (security review L2)
+
 Two layers. **In the backend** (`apps/backend/src/api/middlewares.ts`, per shopper IP, Redis): coupon refusals, logins, forms, order lookup, payment start, and since the 12 Dec review the heavier public reads and cart creation: `GET /store/products/:id/quantity-prices` and `/price-history` and `GET /store/filter-pages` (`/resolve`) 120 a minute each, `POST /store/carts` 60 in 10 minutes. The storefront server's own calls over the Docker network (cached pages) are not counted; public requests always reach Medusa through Caddy with the shopper's address from Cloudflare, so they never look private.
 
 **At Cloudflare** (one rule per zone, set by hand; the Free plan allows one rate-limiting rule with a 10-second period): Security → WAF → Rate limiting rules → Create:
+
 - Name: `api store`. If incoming requests match: `(http.host eq "api.<domain>" and starts_with(http.request.uri.path, "/store/"))`.
 - Characteristics: IP. When rate exceeds: **50 requests per 10 seconds** (300 a minute). Action: Block, duration 10 seconds (the longest on Free).
 - On a paid plan, add a second rule for `/store/carts/` paths containing `/coupon`: 10 requests per minute per IP, block 10 minutes.
-After a change, open the shop and a product page with the browser's network tab: no 429 from `api.`. The shop's own pages are served by the storefront host, which this rule does not cover; the storefront calls the backend over the Docker network, never through Cloudflare.
+  After a change, open the shop and a product page with the browser's network tab: no 429 from `api.`. The shop's own pages are served by the storefront host, which this rule does not cover; the storefront calls the backend over the Docker network, never through Cloudflare.
 
 ## 5b-2. Turnstile bot check (#34)
+
 Cloudflare Turnstile (free) guards the public forms that send or create something: contact, Notify me, price alert, Request a product, guest order lookup (`/track-order`), create account, password reset link (forgot password and the profile page), reviews and questions. The storefront shows the widget in **managed mode with `interaction-only` appearance**: most shoppers see nothing, a suspicious one gets a checkbox. Its token goes to the backend in the `x-turnstile-token` header, and `apps/backend/src/lib/turnstile.ts` checks it with Cloudflare's siteverify on exactly these routes (`apps/backend/src/api/middlewares.ts`).
 
 It is **off until both keys are set**. **The two keys always go in together** (and come out together): with only the site key the widget shows but nothing is checked; with only the secret every protected form is refused, because no token is sent. The backend sees only the secret: at start it logs `Turnstile on: … the storefront must have TURNSTILE_SITE_KEY set too` (and warns if it sees the site key without the secret). The site key is read at runtime, so the same image works on staging and production.
@@ -118,6 +128,7 @@ It is **off until both keys are set**. **The two keys always go in together** (a
 **Behaviour.** No token, a token Cloudflare rejects, or one solved on another host than the shop's (`hostname` in Cloudflare's answer must be the host of `STOREFRONT_URL`, i.e. `DOMAIN`, or its `www.`; this also refuses Cloudflare's always-pass test keys, which answer `example.com`): 403 `{type: "turnstile_failed"}`, and the form asks the shopper to try again (EN + বাংলা). Siteverify unreachable, timing out (3 s), answering 5xx or reporting `internal-error`: the request is **let through** and the backend logs the warning `Turnstile check skipped (…)`, so a Cloudflare outage never stops customers (look for that line if bots get through). A secret Cloudflare rejects (`invalid-input-secret`, `missing-input-secret`) is also let through, but logged as an **error** (so error tracking reports it) at most once a minute: fix `TURNSTILE_SECRET_KEY`. A token is single use; only Request a product grants its token one more use, within 5 minutes, for the "also notify me" stock alert it sends (in memory: one `medusa-server` per installation).
 
 **Set it up (once per client, per environment):**
+
 1. Cloudflare dashboard → Turnstile → Add widget. Name `<project>`, hostnames: the shop's `DOMAIN` (and `www.` if used); staging gets its own widget for its own `DOMAIN`, since the backend checks the host. Widget mode **Managed**. Pre-clearance: no.
 2. Put `TURNSTILE_SITE_KEY=…` and `TURNSTILE_SECRET_KEY=…` into `/srv/<project>/.env` and the vault (the secret key only), then deploy the current version again.
 3. Check: open `/contact` with the network tab: `challenges.cloudflare.com/turnstile/v0/api.js` loads and the form sends. A `POST` to `https://api.<domain>/store/contact` with curl, the `x-publishable-api-key` header and no token answers 403 `turnstile_failed`.
@@ -128,15 +139,25 @@ Turnstile is a security measure, not analytics: it runs without cookie consent, 
 
 The old shop's URL shapes are not documented anywhere in the repo (and its live site is not a data source), so the Caddy rule is generic. On the shop host (`DOMAIN`), a path ending in `.html`, `.htm`, `.php`, `.asp` or `.aspx` (any case, any locale prefix) gets **one 301** to the same path without the extension, query string kept: `/about.html` -> `/about`, `/product.php?id=7` -> `/product?id=7`. `/index.<ext>` (and `/bn/index.<ext>`) goes to `/` (`/bn/`). The storefront then decides: if the admin Redirects list (`apps/storefront/src/lib/redirects.ts`, run in `src/proxy.ts`) has a rule for the stripped path, the visitor gets one more 301 to the target; if not, a normal 404. A rule in the list must therefore be written **without** the extension. The list is keyed by path, so a rule cannot match a query string: a shape like `?id=7` needs the old id mapped by hand to a path-only rule, or it ends as a 404. `/api` and `/admin` are refused first; `.xml` (sitemaps) and `.txt` are untouched. Checked with the pinned Caddy image: `caddy validate`, and a throw-away container on a spare local port answering the cases above.
 
-## 6. Later (post-launch tickets)
-- Audit table owned by a separate DB role; the app role keeps only INSERT and SELECT on `audit_entry` (today the append-only trigger is the guard, and the app role owns the table).
+## 6. Audit log owner role (#669)
+
+`deploy.sh` runs `postgres/audit-owner.sql` as the Postgres superuser after the migrations:
+
+- `audit_owner` (no login) owns `audit_entry` and its trigger functions; the app role keeps only INSERT and SELECT.
+- The database and schema `public` belong to the superuser; the app keeps CONNECT, TEMPORARY and CREATE on the database and USAGE and CREATE on `public`.
+- Only the five known functions are adopted (re-created when changed); anything else unexpected on the table stops the setup.
+- Two event triggers stop anyone but a superuser dropping the audit log, or creating or changing schemas.
+
+The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` releases the protection before a restore and applies it again on exit. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
 
 ## 7. Rules
+
 - Secrets live only in `/srv/<project>/.env` (mode 600) and the vault. Never in git, never in images.
 - Sandbox integration keys on staging, live keys on production only.
 - Never run destructive commands on production without the owner's go-ahead (`restore.sh`, `docker volume rm`, `down -v`).
 
 ## 8. Check the stack locally (before a host, or after changing images or Compose)
+
 Run on 12 Dec 2026 (#110) on an Apple-silicon Mac, so **arm64**, like the Oracle host: both images built from the Dockerfiles, the whole first install by hand (`deploy.sh` cannot pull local images), smoke test, and the Arvex catalogue load. Everything passed after the fixes in that PR. Repeat it the same way:
 
 1. Build: `docker build --platform linux/arm64 -f infra/docker/backend.Dockerfile -t arvex-local/backend:e2e .` and `docker build --platform linux/arm64 --build-arg CLIENT=arvex -f infra/docker/storefront.Dockerfile -t arvex-local/storefront-arvex:e2e .` (about 1.4 GB and 440 MB).
@@ -148,26 +169,30 @@ Run on 12 Dec 2026 (#110) on an Apple-silicon Mac, so **arm64**, like the Oracle
 **Still unverified on a real host:** the image pull from GHCR, `deploy.sh` itself end to end (its steps were run one by one), the Cloudflare Tunnel and Access in front of Caddy, R2 (media and private bucket), backups to R2 and a restore, the cron jobs, bind-mount permissions for the catalogue file (Docker Desktop hides uid mismatches), and memory and CPU on a 2-OCPU host (locally the idle stack with 1,221 products used about 0.9 GB in total).
 
 ## Error tracking (#30)
+
 Unexpected server errors from the storefront and from Medusa (server and worker) go to a **Sentry-compatible** service. It is **off until `SENTRY_DSN` is set** in the env file.
 
 **Which service.** Use the **Sentry free plan** (hosted; nothing to run on the host). Self-hosted GlitchTip speaks the same protocol but needs its own web, worker, Postgres and Redis containers, which the 8 GB host has no room for (ADR 0006); its hosted free plan also works. Switching later = changing the DSN. Free-plan limits (events per month, one user, retention) are **unverified: read them at sign-up**. At most 30 events a minute leave each container, so an outage cannot use up a month's quota in one night.
 
 **Switch it on** (per installation; staging and production may share one project, events carry the environment):
+
 1. Create the account in the client's name and one project (platform: Node.js). Copy its DSN.
 2. Put `SENTRY_DSN=<dsn>` into `/srv/<project>/.env` and the vault, then deploy the current version again (containers pick up the new variable).
 3. Send a test event: `docker compose -p <project> -f /srv/<project>/releases/<v>/infra/compose.prod.yaml --env-file /srv/<project>/.env run --rm --no-deps medusa-server medusa exec ./src/scripts/error-tracking-test.js` (the same script as `pnpm --filter @technova/backend error-tracking:test` locally; **not yet run in the production image**). The event must show up in the dashboard with environment `<project>` and release `<v>`.
 4. In the service, keep the default "email me on a new issue" alert pointed at the on-call mailbox.
 
-**What is sent.** Only what `error-tracking.ts` builds: error type, message, stack frames, release tag, environment (the Compose project name), client id, and the route *pattern* (`/[locale]/checkout`, never the URL). Emails and phone-like numbers are removed from messages and messages are cut to 300 characters. Request bodies, headers, cookies, query strings, customers, IP addresses and log lines are never read. An address has no pattern to match, so the rule for code is: **never put customer data into an error message; name the field, not its value.**
+**What is sent.** Only what `error-tracking.ts` builds: error type, message, stack frames, release tag, environment (the Compose project name), client id, and the route _pattern_ (`/[locale]/checkout`, never the URL). Emails and phone-like numbers are removed from messages and messages are cut to 300 characters. Request bodies, headers, cookies, query strings, customers, IP addresses and log lines are never read. An address has no pattern to match, so the rule for code is: **never put customer data into an error message; name the field, not its value.**
 
 **What is reported.** Storefront: errors thrown on the server while rendering a page or running a route handler or server action (`onRequestError`). Backend: every error-level log line (a request ending in 5xx, a failed job, subscriber or workflow step); 4xx answers are not errors. **Not reported:** errors that happen only in the visitor's browser (no tag, no third-party request and no DSN in the page), and a process that crashes outright (see `docker compose logs` and the uptime monitor). Storefront stack frames point into the built bundles (no source maps are uploaded); type, message and route are readable.
 
 ## Cloudflare cache purge (#23)
+
 Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On top of that, when a price, stock, product, review or settings change revalidates the storefront, the backend purges the changed pages at the edge (`apps/backend/src/lib/cloudflare-purge.ts`). It is **off until `CF_ZONE_ID` and `CF_PURGE_TOKEN` are set**; without them pages still refresh within the Edge TTL.
 
 **What is purged.** By URL (all plans, 800 URLs a second; at most 100 URLs per request): the product page, the home page and the product's category pages, each in English and `/bn`. A settings change (header and footer are on every page), and a burst that would need more than 5 URL requests (a 500-row stock count, an import), purge the **storefront host** in one request instead. No cache-tag purge: it needs a `Cache-Tag` header from the origin and is limited to 5 requests a minute on the Free plan. Changes are collected until 3 s pass without a new one (at most 20 s), then sent; a 500-row stock count measured one host purge, a price change one URL purge about 4 s after the save.
 
 **Set it up (once per client zone, per environment):**
+
 1. Zone ID: Cloudflare dashboard → the client's zone → Overview → API → Zone ID.
 2. Token: My Profile → API Tokens → Create Token → Custom token. Name `<project> cache purge`. Permissions: **Zone → Cache Purge → Purge**, nothing else. Zone Resources: **Include → Specific zone → the client's zone**. No account permissions, no other zones. Optional: Client IP Address Filtering to the host's egress IP.
 3. Put `CF_ZONE_ID=…` and `CF_PURGE_TOKEN=…` into `/srv/<project>/.env` and the vault, then deploy the current version again. Staging and production on the same zone may share the token; a second client never does.
@@ -176,9 +201,11 @@ Catalogue HTML is cached at Cloudflare with a 60 s Edge TTL (ADR 0006 §2). On t
 Rotate the token like the other secrets (`docs/runbooks/rotate-secrets.md`); a leaked purge token can only empty the cache of that one zone.
 
 ## IndexNow (issue 523)
+
 When an indexable product changes (price, stock, text, photo, SEO) or a category's text is saved, the backend tells the IndexNow engines (Bing, Yandex, Seznam, Naver; **not Google**, which reads the sitemaps) to re-crawl the page: `apps/backend/src/lib/indexnow.ts`, one `POST https://api.indexnow.org/indexnow` per burst (10 s quiet, at most 60 s), at most 10,000 URLs per request, the same URL at most once an hour. Only pages the shop lets search engines index are sent: the English product page (published, with a photo, not "hidden from Google") and its category pages in English and `/bn`. **Off until `INDEXNOW_KEY` is set**, and only ever sent when `STOREFRONT_URL` is one of the client's production domains (bare or `www.`), so a staging installation never pings even with the key. "Submit all" runs at most once an hour.
 
 **Set it up (once per production installation):**
+
 1. `openssl rand -hex 16`, put it in `/srv/<project>/.env` as `INDEXNOW_KEY=…` (it is public by design: no vault needed) and deploy the current version again. Both the backend and the storefront read it.
 2. Check: `curl -s https://<DOMAIN>/<key>.txt` prints the key. Staging hosts never serve it.
 3. Launch day: admin → **SEO Center** → **Submit all pages** sends every URL in the sitemaps once. After that, changes go on their own.

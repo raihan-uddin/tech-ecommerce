@@ -17,6 +17,16 @@ export interface ProductRecord {
   low_stock_qty?: number | null;
   /** Only when asked for (`withBrand`): the brand link's handle. */
   brand?: { handle?: string | null } | null;
+  /** Only when asked for (`withAttributes`): the product's spec values. */
+  attribute_values?:
+    | {
+        value_text?: string | null;
+        value_list?: string[] | null;
+        value_number?: unknown;
+        value_bool?: boolean | null;
+        attribute?: { key?: string | null } | null;
+      }[]
+    | null;
   variants?:
     | {
         id?: string;

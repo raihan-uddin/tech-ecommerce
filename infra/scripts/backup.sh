@@ -52,7 +52,8 @@ age -r "$BACKUP_AGE_RECIPIENT" < "$ENV_FILE" > "$WORK/env/$STAMP.env.age"
 # already left it. The upper bound trails now() by 5 minutes so rows from transactions still
 # open at export time are picked up next run. Skipped until the audit table exists.
 AUDIT_STATE="$ENV_DIR/audit-export.since"
-psql_q() { docker exec -i "$PG" psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq "$@"; }
+# search_path=pg_catalog: nothing the app role created can stand in for a built-in (#669 review).
+psql_q() { docker exec -i -e PGOPTIONS="-c search_path=pg_catalog" "$PG" psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq "$@"; }
 mkdir -p "$WORK/audit"
 AUDIT_UNTIL=""
 if [ "$(psql_q -c "select to_regclass('public.audit_entry') is not null")" = t ]; then
@@ -60,10 +61,16 @@ if [ "$(psql_q -c "select to_regclass('public.audit_entry') is not null")" = t ]
   [[ $AUDIT_SINCE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$ ]] \
     || die "$AUDIT_STATE does not hold a timestamp"
   AUDIT_UNTIL=$(psql_q -c "select to_char((now() - interval '5 minutes') at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')")
-  psql_q -c "copy (select row_to_json(a) from audit_entry a
+  psql_q -c "copy (select row_to_json(a) from public.audit_entry a
                    where a.created_at > '$AUDIT_SINCE'::timestamptz and a.created_at <= '$AUDIT_UNTIL'::timestamptz
                    order by a.created_at, a.id) to stdout" \
     | age -r "$BACKUP_AGE_RECIPIENT" > "$WORK/audit/$STAMP.jsonl.age"
+  # The newest link of the hash chain (#669) beside the export, in plain text (a hash and a
+  # number, nothing personal), so the chain on the server can be checked against what already
+  # left it (docs/runbooks/audit-db-role.md). "none" before the chain migration.
+  AUDIT_HEAD=$(psql_q -c "select coalesce((select 'seq=' || a.chain_seq || ' hash=' || a.hash from public.audit_entry a where a.chain_seq is not null order by a.chain_seq desc limit 1), 'none')" 2>/dev/null || echo none)
+  echo "$STAMP $AUDIT_HEAD" > "$WORK/audit/$STAMP.head"
+  echo "$(date -u +%FT%TZ) audit chain head: $AUDIT_HEAD"
 fi
 
 # R2 credentials go to rclone through a mode-600 env file, never on the command line.

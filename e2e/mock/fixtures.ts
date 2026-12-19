@@ -93,14 +93,16 @@ export const categories: Cat[] = tree.map(([handle, name, parent, metadata], i) 
 }));
 
 /**
- * The indexable filter landing pages as staff keep them in admin (apps/backend
- * GET /store/filter-pages): three camera brands and one recorder brand, with sample intros.
+ * The filter landing pages as staff keep them in admin (apps/backend GET /store/filter-pages):
+ * three camera brands, one recorder brand, one published attribute page and one unpublished
+ * attribute page. Demand fields stay in admin and are not on this list.
  */
 const landing = (category: string, path: string, brand: string, en: string, bn: string) => ({
   category_id: `pcat_${category}`,
   category,
   brand: brand.toLowerCase(),
   path: `${path}/${brand.toLowerCase()}`,
+  has_products: true,
   intro: { en: `${brand} ${en}`, bn: `${brand} ${bn}` },
 });
 const cameraIntro = [
@@ -118,6 +120,57 @@ export const filterPages = [
     "network video recorders (NVR). Sample intro for the mock store.",
     "নেটওয়ার্ক ভিডিও রেকর্ডার (NVR)। মক স্টোরের নমুনা ভূমিকা।",
   ),
+  // Resolution 3MP (issue 859). The mock's IP cameras with i % 3 === 1 store value_number "3".
+  {
+    category_id: "pcat_cctv-camera",
+    category: "cctv-camera",
+    brand: null,
+    attribute: {
+      key: "resolution_mp",
+      value: "3",
+      unit: "MP",
+      name: { en: "Resolution", bn: "রেজোলিউশন" },
+      value_label: { en: "3MP", bn: "3MP" },
+    },
+    path: "/cctv-camera/3mp",
+    slug: "3mp",
+    published: true,
+    has_products: true,
+    intro: {
+      en: "3MP CCTV cameras for homes and shops. Sample intro for the mock store.",
+      bn: "3MP সিসিটিভি ক্যামেরা, বাসা ও দোকানের জন্য। মক স্টোরের নমুনা ভূমিকা।",
+    },
+    seo_title: { en: "3MP CCTV Camera Price in Bangladesh", bn: "" },
+    h1: { en: "3MP CCTV cameras", bn: "" },
+    seo_description: {
+      en: "3MP CCTV cameras with prices in Bangladesh. Sample meta for the mock store.",
+      bn: "",
+    },
+  },
+  // Unpublished: the clean URL still opens, noindex, and stays out of the sitemap.
+  {
+    category_id: "pcat_cctv-camera",
+    category: "cctv-camera",
+    brand: null,
+    attribute: {
+      key: "audio",
+      value: "true",
+      unit: null,
+      name: { en: "Audio", bn: "অডিও" },
+      value_label: { en: "Yes", bn: "Yes" },
+    },
+    path: "/cctv-camera/audio-true",
+    slug: "audio-true",
+    published: false,
+    has_products: true,
+    intro: {
+      en: "Cameras with audio. Sample intro for the mock store.",
+      bn: "অডিওসহ ক্যামেরা। মক স্টোরের নমুনা ভূমিকা।",
+    },
+    seo_title: null,
+    h1: null,
+    seo_description: null,
+  },
 ];
 
 /**

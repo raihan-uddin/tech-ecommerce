@@ -215,15 +215,35 @@ function rankFallback(products: readonly TextMatch[], q: string): TextMatch[] {
   });
 }
 
+/** The stored spec value as the filter page writes it (`4`, `poe`, `true`). */
+function attributeValues(product: ProductRecord, key: string): string[] {
+  const out: string[] = [];
+  for (const row of product.attribute_values ?? []) {
+    if (row.attribute?.key !== key) continue;
+    if (row.value_list?.length) out.push(...row.value_list.map(String));
+    else if (row.value_text) out.push(row.value_text);
+    else if (row.value_bool !== null && row.value_bool !== undefined) {
+      out.push(row.value_bool ? "true" : "false");
+    } else if (row.value_number !== null && row.value_number !== undefined) {
+      const n = Number(row.value_number);
+      if (Number.isFinite(n)) out.push(String(n));
+    }
+  }
+  return out;
+}
+
 /**
  * Fallback: every product of the categories (all products without them), one brand if given.
  * `withBrand` also reads each product's brand handle (a brand filter asks for it anyway).
+ * `attribute` keeps only products with that spec value, for an attribute landing page when the
+ * index is down (spec facets are otherwise not applied here).
  */
 async function loadProducts(
   categoryIds?: string[],
   brand?: string,
   withBrand = !!brand,
   noStore = false,
+  attribute?: { key: string; value: string },
 ): Promise<ProductRecord[]> {
   const all: ProductRecord[] = [];
   for (let offset = 0, seen = 0; ; offset += PAGE) {
@@ -232,11 +252,17 @@ async function loadProducts(
       limit: PAGE,
       offset,
       withBrand,
+      withAttributes: !!attribute,
       noStore,
     });
     seen += products.length;
     const page: ProductRecord[] = products;
-    all.push(...(brand ? page.filter((p) => p.brand?.handle === brand) : page));
+    const branded = brand ? page.filter((p) => p.brand?.handle === brand) : page;
+    all.push(
+      ...(attribute
+        ? branded.filter((p) => attributeValues(p, attribute.key).includes(attribute.value))
+        : branded),
+    );
     if (!products.length || seen >= count) return all;
   }
 }
@@ -256,6 +282,8 @@ export async function listCategory(input: {
   numericAttrs: ReadonlySet<string>;
   /** Filter landing page (lib/catalog/filter-pages.ts): this brand only, in the fallback too. */
   brand?: string;
+  /** Attribute landing page: this one spec value, in the fallback too. */
+  attribute?: { key: string; value: string };
   /** A cached page's own listing (no query string): the index answer is cached too (issue 1274). */
   cached?: boolean;
 }): Promise<ListingResult> {
@@ -276,7 +304,7 @@ export async function listCategory(input: {
     input.cached,
   );
   if (hit) return { ...hit, indexed: true };
-  const products = await loadProducts(input.categoryIds, undefined, true);
+  const products = await loadProducts(input.categoryIds, undefined, true, false, input.attribute);
   return {
     ...applyFacetedListing(
       products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle })),

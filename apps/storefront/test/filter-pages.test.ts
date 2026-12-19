@@ -3,6 +3,7 @@ import { buildCategoryTree } from "../src/lib/catalog/categories.ts";
 import {
   filterPagePath,
   findFilterPage,
+  findLandingPage,
   resolveFilterPages,
   toFilterPages,
   type FilterPage,
@@ -24,9 +25,27 @@ describe("toFilterPages", () => {
           brand: "dahua",
           path: "/cctv-camera/dahua",
           intro,
+          has_products: true,
         },
+        { category_id: "pcat_1", category: "cctv-camera", brand: "hikvision", intro },
       ]),
-    ).toEqual([{ categoryId: "pcat_1", category: "cctv-camera", brand: "dahua", intro }]);
+    ).toEqual([
+      {
+        categoryId: "pcat_1",
+        category: "cctv-camera",
+        brand: "dahua",
+        attribute: null,
+        slug: "dahua",
+        published: true,
+        intro,
+        seo_title: null,
+        h1: null,
+        seo_description: null,
+        hasProducts: true,
+      },
+      // No answer from the API is "no products" (#859 review: the sitemap leaves it out).
+      expect.objectContaining({ slug: "hikvision", hasProducts: false }),
+    ]);
   });
 
   it("no list, or an entry the page could not show, is left out", () => {
@@ -51,6 +70,39 @@ describe("toFilterPages", () => {
     const categories = [{ id: "c1", handle: "security-cameras", path: "/security-cameras" }];
     const resolved = resolveFilterPages([saved!], categories);
     expect(findFilterPage("c1", "dahua", resolved)).toMatchObject({ intro });
+  });
+
+  it("reads an attribute page, and still opens one that is not published", () => {
+    const [page] = toFilterPages([
+      {
+        category_id: "pcat_1",
+        category: "cctv-camera",
+        brand: null,
+        attribute: {
+          key: "resolution_mp",
+          value: "4",
+          unit: "MP",
+          name: { en: "Resolution", bn: "রেজোলিউশন" },
+          value_label: { en: "4MP", bn: "4MP" },
+        },
+        path: "/cctv-camera/4mp",
+        slug: "4mp",
+        published: false,
+        intro,
+        seo_title: { en: "4MP CCTV", bn: "" },
+        h1: null,
+        seo_description: null,
+      },
+    ]);
+    expect(page).toMatchObject({
+      brand: null,
+      slug: "4mp",
+      published: false,
+      attribute: { key: "resolution_mp", value: "4" },
+      seo_title: { en: "4MP CCTV", bn: "" },
+    });
+    expect(findLandingPage("pcat_1", "4mp", [page!])).toBe(page);
+    expect(findFilterPage("pcat_1", "4mp", [page!])).toBeUndefined();
   });
 });
 
@@ -139,6 +191,45 @@ describe("sitemap entries", () => {
       bn: `${origin}/bn/cctv-camera/dahua`,
       "x-default": `${origin}/cctv-camera/dahua`,
     });
+  });
+
+  it("lists a published attribute page and leaves an unpublished one out", () => {
+    const attribute = {
+      key: "resolution_mp",
+      value: "4",
+      unit: "MP",
+      name: { en: "Resolution", bn: "Resolution" },
+      value_label: { en: "4MP", bn: "4MP" },
+    };
+    const urls = filterPageUrls(
+      [
+        {
+          category: "cctv-camera",
+          brand: null,
+          slug: "4mp",
+          published: true,
+          attribute,
+          intro,
+        },
+        {
+          category: "cctv-camera",
+          brand: null,
+          slug: "audio-true",
+          published: false,
+          attribute: { ...attribute, key: "audio", value: "true" },
+          intro,
+        },
+      ],
+      tree,
+      origin,
+      both,
+      (_categoryId, _slug, page) =>
+        page?.attribute?.value === "4" || page?.attribute?.value === "true",
+    );
+    expect(urls.map((u) => u.loc)).toEqual([
+      `${origin}/cctv-camera/4mp`,
+      `${origin}/bn/cctv-camera/4mp`,
+    ]);
   });
 
   it("lists a renamed landing at the new path (issue 1050)", () => {
