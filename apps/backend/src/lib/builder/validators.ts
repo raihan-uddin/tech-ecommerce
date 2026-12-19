@@ -36,6 +36,7 @@ export const CctvAnswersBody = z.strictObject({
   addons: z
     .array(z.enum(["rack", "monitor"]))
     .max(2)
+    .refine((a) => new Set(a).size === a.length, "each add-on at most once")
     .optional(),
   installation: z
     .strictObject({

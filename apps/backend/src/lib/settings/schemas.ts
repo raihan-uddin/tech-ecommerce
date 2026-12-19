@@ -34,6 +34,7 @@ type SettingsPackage = {
   ): { ok: true; value: { free_over: number | null } } | { ok: false; error: string };
   defaultSettings(client: unknown): Record<SettingKey, Record<string, unknown>>;
   COURIER_SLUGS: readonly string[];
+  BUILDER_ACCESSORY_KEYS: readonly string[];
   defaultTheme(client: unknown): Record<string, unknown>;
   PAYMENT_MARKS: readonly string[];
   PAYMENT_METHOD_CODES: readonly ["cod", "showroom", "sslcommerz", "bkash"];
@@ -63,6 +64,8 @@ export const validateDelivery = pkg.validateDelivery;
 export const defaultSettings = pkg.defaultSettings;
 /** Couriers with a tracking URL template (#684); the shipment form adds "other". */
 export const COURIER_SLUGS = pkg.COURIER_SLUGS;
+/** The Builder rules accessory slots (#1341), from the shared defaults. */
+export const BUILDER_ACCESSORY_KEYS = pkg.BUILDER_ACCESSORY_KEYS;
 
 export const defaultTheme = pkg.defaultTheme;
 /** The footer's online payment marks, in display order (issue 945). */

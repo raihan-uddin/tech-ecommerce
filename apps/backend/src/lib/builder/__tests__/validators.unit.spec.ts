@@ -27,6 +27,7 @@ describe("EvaluateBody", () => {
     expect(ask([])).toBe(true);
     expect(ask(["printer"])).toBe(false);
     expect(ask(["rack", "monitor", "rack"])).toBe(false);
+    expect(ask(["rack", "rack"])).toBe(false);
   });
 
   it("a camera pick may name its group (#1344), nothing else", () => {
