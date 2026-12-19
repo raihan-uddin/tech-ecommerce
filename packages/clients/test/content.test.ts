@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalPath,
   safeOgImage,
+  seriesLink,
   specPdfUrl,
   validGtin,
   youtubeVideoId,
@@ -294,6 +295,75 @@ describe("brand content patch (issue 164)", () => {
 
   it("an empty value clears a key", () => {
     expect(ok("brand_content", { seo_title: "", faqs: [] })).toEqual({ seo_title: "", faqs: [] });
+  });
+});
+
+describe("brand hub extras (issue 165)", () => {
+  it("series link: a page of this shop, query allowed; no other site, #, or /bn", () => {
+    expect(seriesLink("/cctv-camera?attr_series=wizsense")).toBe("/cctv-camera?attr_series=wizsense");
+    expect(seriesLink(" /search?q=wizsense ")).toBe("/search?q=wizsense");
+    expect(seriesLink("/bnc-connectors")).toBe("/bnc-connectors");
+    for (const v of [
+      "https://x.com/a",
+      "//x.com/a",
+      "/\\x.com",
+      "javascript:alert(1)",
+      "cctv-camera",
+      "/a b",
+      "/a#b",
+      "/bn",
+      "/bn/cctv-camera",
+      "/bn?q=x",
+      "",
+    ]) {
+      expect(seriesLink(v), v).toBeUndefined();
+    }
+  });
+
+  it("takes the two ticks, the series chips and a pick of product handles", () => {
+    const v = ok("brand_content", {
+      official_partner: true,
+      genuine: false,
+      series: [
+        { label: { en: " WizSense ", bn: "" }, href: "/cctv-camera?attr_series=wizsense" },
+        { label: { en: "Lite", bn: "লাইট" }, href: "/search?q=dahua%20lite" },
+      ],
+      best_sellers: ["dahua-ipc-hfw1230s", "dahua-xvr1b04"],
+    });
+    expect(v.official_partner).toBe(true);
+    expect(v.genuine).toBe(false);
+    expect(v.series).toEqual([
+      { label: { en: "WizSense", bn: "" }, href: "/cctv-camera?attr_series=wizsense" },
+      { label: { en: "Lite", bn: "লাইট" }, href: "/search?q=dahua%20lite" },
+    ]);
+  });
+
+  it("refuses a tick that is not true/false, a chip without an English label or a safe link, and too many", () => {
+    bad("brand_content", { official_partner: "yes" });
+    bad("brand_content", { genuine: 1 });
+    bad("brand_content", { series: [{ label: { en: "", bn: "লাইট" }, href: "/search?q=lite" }] });
+    bad("brand_content", { series: [{ label: { en: "<b>x</b>", bn: "" }, href: "/search?q=x" }] });
+    expect(
+      bad("brand_content", { series: [{ label: { en: "Lite", bn: "" }, href: "https://x.com" }] }),
+    ).toContain("series");
+    bad("brand_content", { series: [{ label: { en: "Lite", bn: "" } }] });
+    bad("brand_content", {
+      series: Array.from({ length: CONTENT_LIMITS.series + 1 }, (_, i) => ({
+        label: { en: `S${i}`, bn: "" },
+        href: "/search?q=s",
+      })),
+    });
+    bad("brand_content", { best_sellers: ["a", "a"] });
+    bad("brand_content", {
+      best_sellers: Array.from({ length: CONTENT_LIMITS.best_sellers + 1 }, (_, i) => `p-${i}`),
+    });
+  });
+
+  it("an empty list clears the chips and the pick", () => {
+    expect(ok("brand_content", { series: [], best_sellers: [] })).toEqual({
+      series: [],
+      best_sellers: [],
+    });
   });
 });
 
