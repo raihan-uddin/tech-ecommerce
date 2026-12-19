@@ -1587,6 +1587,7 @@
     "camerasGroup": "{where} · {count, plural, one {{n}টি ক্যামেরা} other {{n}টি ক্যামেরা}}",
     "badge_best_match": "স্টকে আছে · সবচেয়ে মানানসই",
     "badge_best_value": "সেরা ভ্যালু",
+    "badge_best_value_sold": "সেরা ভ্যালু · {n}টি বিক্রি",
     "badge_lowest_price": "সবচেয়ে কম দাম",
     "notifyMe": "স্টকে এলে জানান",
     "indoorHint": "ঘর, দোকান, সিঁড়ি",

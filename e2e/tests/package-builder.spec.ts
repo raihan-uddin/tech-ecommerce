@@ -1020,13 +1020,19 @@ test.describe("on", () => {
     page,
   }) => {
     for (const [prefix, indoorLabel, outdoorLabel, match, value] of [
-      ["", "Indoor · 2 cameras", "Outdoor · 2 cameras", "In stock · best match", "Best value"],
+      [
+        "",
+        "Indoor · 2 cameras",
+        "Outdoor · 2 cameras",
+        "In stock · best match",
+        "Best value · 382 sold",
+      ],
       [
         "/bn",
         "ভেতরে · 2টি ক্যামেরা",
         "বাইরে · 2টি ক্যামেরা",
         "স্টকে আছে · সবচেয়ে মানানসই",
-        "সেরা ভ্যালু",
+        "সেরা ভ্যালু · 382টি বিক্রি",
       ],
     ] as const) {
       await page.goto(`${prefix}/package-builder/cctv?p=${camerasState()}`);

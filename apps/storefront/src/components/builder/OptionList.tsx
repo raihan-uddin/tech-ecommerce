@@ -301,7 +301,9 @@ export function OptionList({
                         data-badge={card.badge}
                         className={pill("success")}
                       >
-                        {t(`badge_${card.badge}`)}
+                        {card.badge === "best_value" && o.units_sold
+                          ? t("badge_best_value_sold", { n: formatNumber(o.units_sold) })
+                          : t(`badge_${card.badge}`)}
                       </span>
                     ) : null}
                     {o.suggested && !card.disabled ? (

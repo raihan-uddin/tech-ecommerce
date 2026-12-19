@@ -39,6 +39,11 @@ import type {
  * because the disk rule could not be checked.
  */
 
+/** "N sold" (#1439, owner 19 Dec 2026): the window counted, in days before now. */
+export const UNITS_SOLD_WINDOW_DAYS = 90;
+/** "N sold" is hidden below this many units (never shown for 0). */
+export const UNITS_SOLD_MIN = 10;
+
 /** A product variant as the engine sees it. */
 export interface Part {
   product_id: string;
@@ -58,6 +63,11 @@ export interface Part {
   attributes: Record<string, string | number | boolean | string[] | undefined>;
   /** Cost price, whole taka (server only: never in an answer); null/absent = unknown. */
   cost?: number | null;
+  /**
+   * Units sold in the last `UNITS_SOLD_WINDOW_DAYS` days (#1439); null/absent = unknown. Only
+   * shown from `UNITS_SOLD_MIN` up (`Option.units_sold`).
+   */
+  units_sold?: number | null;
 }
 
 export interface EngineContext {
@@ -1991,7 +2001,13 @@ export function options(
         ...(reason ? { disabled_reason: reason } : {}),
         attributes,
         price_difference: p.price === null ? null : p.price * qty - currentTotal,
-        ...(step === "cameras" ? { mounts: mountsOf(p) } : {}),
+        ...(step === "cameras"
+          ? {
+              mounts: mountsOf(p),
+              units_sold:
+                p.units_sold != null && p.units_sold >= UNITS_SOLD_MIN ? p.units_sold : null,
+            }
+          : {}),
         ...(suggestion?.id === p.variant_id
           ? {
               suggested: true as const,
