@@ -391,6 +391,10 @@ const MESSAGES: Record<string, Text> = {
     en: "Write this text: the page needs it in both languages",
     bn: "এই লেখাটি লিখুন: পেজটিতে দুই ভাষাতেই লেখা লাগবে",
   },
+  [CONTENT_MESSAGES.latin_digits]: {
+    en: "Use Latin digits (0-9)",
+    bn: "লাতিন অঙ্ক ব্যবহার করুন (0-9)",
+  },
   [CONTENT_MESSAGES.both]: {
     en: "Write both, or leave both empty: the shop shows them only together",
     bn: "দুটোই লিখুন, অথবা দুটোই ফাঁকা রাখুন: দোকানে এগুলো শুধু একসাথে দেখায়",

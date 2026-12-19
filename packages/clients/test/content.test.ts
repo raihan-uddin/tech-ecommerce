@@ -386,6 +386,31 @@ describe("filter landing page text (issue 859)", () => {
     expect(bad("filter_page", { intro: { en: "Dahua", bn: "ডাহুয়া" }, title: "Dahua" })).toContain(
       "title",
     );
+    expect(bad("filter_page", { intro: { en: "৪টি", bn: "ডাহুয়া" } })).toContain("Latin digits");
+  });
+
+  it("title, H1 and description overrides, and the staff demand fields", () => {
+    expect(ok("filter_page", {})).toEqual({});
+    expect(
+      ok("filter_page", {
+        seo_title: { en: " 4MP cameras ", bn: "" },
+        h1: null,
+        target_query: " 4mp cctv ",
+        search_volume: 1200,
+        demand_notes: null,
+      }),
+    ).toEqual({
+      seo_title: { en: "4MP cameras", bn: "" },
+      h1: null,
+      target_query: "4mp cctv",
+      search_volume: 1200,
+      demand_notes: null,
+    });
+    expect(bad("filter_page", { seo_title: { en: "ক্যামেরা ৪", bn: "" } })).toContain(
+      "Latin digits",
+    );
+    expect(bad("filter_page", { search_volume: -1 })).toContain("search_volume");
+    expect(bad("filter_page", { search_volume: 1.5 })).toContain("search_volume");
   });
 });
 
