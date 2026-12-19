@@ -23,6 +23,8 @@ const TTL_MS = SAFETY_REVALIDATE_SECONDS * 1000;
 /** After a failed load, while there is no list yet. */
 const RETRY_MS = 30_000;
 const TICK_MS = 5_000;
+/** A load that hangs never blocks the next one (nor the first render waiting for it). */
+const LOAD_TIMEOUT_MS = 60_000;
 
 interface State {
   products?: SitemapProduct[];
@@ -37,19 +39,37 @@ interface State {
 // process (as lib/top-categories.ts).
 const store = ((globalThis as { __tnCatalogMemory?: State }).__tnCatalogMemory ??= {});
 
-/** Loads the list unless a load is running. A failed load keeps the previous list. */
+/**
+ * Loads the list unless a load is running. A failed or timed-out load keeps the previous list, and
+ * so does an empty one while the previous list has products (an empty catalogue is a backend
+ * hiccup far more often than a real change).
+ */
 export function refreshCatalogMemory(load: () => Promise<SitemapProduct[]>): Promise<void> {
   if (store.loading) return store.loading;
   // Cleared when the load starts: a change marked during the load is loaded next time.
   store.stale = false;
-  store.loading = load()
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`timed out after ${LOAD_TIMEOUT_MS} ms`)),
+      LOAD_TIMEOUT_MS,
+    );
+  });
+  store.loading = Promise.race([load(), timeout])
     .then((products) => {
+      if (!products.length && store.products?.length) {
+        console.error(
+          "menu catalogue: the backend returned no products; keeping the previous list",
+        );
+        return;
+      }
       store.products = products;
     })
     .catch((err: unknown) => {
       console.error("menu catalogue: could not load the product list", err);
     })
     .finally(() => {
+      clearTimeout(timer);
       store.at = Date.now();
       store.loading = undefined;
     });

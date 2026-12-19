@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 // every product once, in order.
 
 const storeGet = vi.fn();
-vi.mock("../src/lib/data/store.ts", () => ({ storeGet, SAFETY_REVALIDATE_SECONDS: 600 }));
+class MedusaUnavailableError extends Error {}
+vi.mock("../src/lib/data/store.ts", () => ({
+  storeGet,
+  MedusaUnavailableError,
+  SAFETY_REVALIDATE_SECONDS: 600,
+}));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 
 const { walkProductsForSitemap } = await import("../src/lib/data/products.ts");
@@ -39,5 +44,16 @@ describe("walkProductsForSitemap", () => {
     storeGet.mockResolvedValue({ products: [], count: 0 });
     expect(await walkProductsForSitemap()).toEqual([]);
     expect(storeGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails on a missing page instead of returning part of the catalogue", async () => {
+    storeGet.mockReset();
+    storeGet.mockImplementation(async (_path: string, { query }: { query: { offset: number } }) =>
+      query.offset === 400 ? null : { products: [{ handle: `p-${query.offset}` }], count: 1000 },
+    );
+    await expect(walkProductsForSitemap()).rejects.toBeInstanceOf(MedusaUnavailableError);
+    storeGet.mockReset();
+    storeGet.mockResolvedValue(null);
+    await expect(walkProductsForSitemap()).rejects.toBeInstanceOf(MedusaUnavailableError);
   });
 });

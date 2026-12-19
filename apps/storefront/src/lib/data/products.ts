@@ -10,7 +10,7 @@ import { isRedirectedToSuccessor, toCardProduct, type ProductRecord } from "../c
 import { slimFeedProduct } from "../feeds.ts";
 import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
 import { getRegion } from "./regions.ts";
-import { SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
+import { MedusaUnavailableError, SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
 
 // Variants with their region price; product text stays English at launch (HANDOFF §2).
@@ -334,8 +334,8 @@ export const SITEMAP_FIELDS = "handle,updated_at,thumbnail,metadata,*categories,
  * uncached and only the slimmed list is cached, under the catalog tag (served stale while it refreshes).
  */
 export async function walkProductsForSitemap(): Promise<SitemapProduct[]> {
-  const page = (offset: number) =>
-    storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
+  const page = async (offset: number) => {
+    const res = await storeGet<{ products: SitemapProduct[]; count: number }>("/store/products", {
       query: {
         fields: "handle,updated_at,thumbnail,metadata,*categories,+brand.handle",
         limit: SITEMAP_PAGE,
@@ -343,25 +343,31 @@ export async function walkProductsForSitemap(): Promise<SitemapProduct[]> {
       },
       noStore: true,
     });
+    // A missing page is a backend hiccup, never "no products": a partial list would empty menus.
+    if (!res) throw new MedusaUnavailableError(`Medusa /store/products: no page at ${offset}`);
+    return res;
+  };
   // The first page gives the count; the rest are read SITEMAP_PARALLEL at a time (issue 1455:
   // one after another, 1,000 products took 6 round trips).
   const first = await page(0);
-  const pages = [first?.products ?? []];
+  const pages = [first.products];
   const offsets: number[] = [];
-  for (let o = SITEMAP_PAGE; o < (first?.count ?? 0); o += SITEMAP_PAGE) offsets.push(o);
+  for (let o = SITEMAP_PAGE; o < first.count; o += SITEMAP_PAGE) offsets.push(o);
   for (let i = 0; i < offsets.length; i += SITEMAP_PARALLEL) {
     const batch = await Promise.all(offsets.slice(i, i + SITEMAP_PARALLEL).map(page));
-    pages.push(...batch.map((res) => res?.products ?? []));
+    pages.push(...batch.map((res) => res.products));
   }
-  return pages.flat().filter((p) => !isRedirectedToSuccessor(p)).map(slimSitemapProduct);
+  return pages
+    .flat()
+    .filter((p) => !isRedirectedToSuccessor(p))
+    .map(slimSitemapProduct);
 }
 
 /** The walk above, cached under the catalog tag. Pages read lib/data/catalog-memory.ts first. */
-export const listProductsForSitemap = unstable_cache(
-  walkProductsForSitemap,
-  ["sitemap-products"],
-  { tags: [tags.catalog], revalidate: SAFETY_REVALIDATE_SECONDS },
-);
+export const listProductsForSitemap = unstable_cache(walkProductsForSitemap, ["sitemap-products"], {
+  tags: [tags.catalog],
+  revalidate: SAFETY_REVALIDATE_SECONDS,
+});
 
 /**
  * The category ids of every published product that shows a price (`toCardProduct`: priced and

@@ -72,6 +72,32 @@ describe("menu catalogue", () => {
     expect(await memoryProducts()).toEqual(list("old"));
   });
 
+  it("keeps a good list when a reload comes back empty, but takes an empty first list", async () => {
+    await refreshCatalogMemory(async () => list("a", "b"));
+    await refreshCatalogMemory(async () => []);
+    expect(await memoryProducts()).toEqual(list("a", "b"));
+    expect(console.error).toHaveBeenCalled();
+    resetCatalogMemory();
+    await refreshCatalogMemory(async () => []);
+    expect(await memoryProducts()).toEqual([]);
+  });
+
+  it("a load that hangs times out after 60 s, keeps the old list, and frees the next load", async () => {
+    await refreshCatalogMemory(async () => list("old"));
+    let settled = false;
+    const hung = refreshCatalogMemory(() => new Promise<SitemapProduct[]>(() => {})).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await hung;
+    expect(settled).toBe(true);
+    expect(await memoryProducts()).toEqual(list("old"));
+    await refreshCatalogMemory(async () => list("new"));
+    expect(await memoryProducts()).toEqual(list("new"));
+  });
+
   it("runs one load at a time", async () => {
     const running = deferred<SitemapProduct[]>();
     const load = vi.fn(() => running.promise);
