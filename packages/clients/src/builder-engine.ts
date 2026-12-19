@@ -902,11 +902,21 @@ function storageFor(
 ): StorageEstimate | null {
   const settings = s.ctx.settings;
   let gbDay = 0;
+  let mbpsAll = 0;
+  let recorded = 0;
+  const resolutions = new Set<number | null>();
+  let tableOnly = true;
   for (const l of cameras) {
-    if (cellular(s.byVariant.get(l.variant_id)!)) continue;
-    const mbps = cameraMbps(s.byVariant.get(l.variant_id)!, settings);
+    const camera = s.byVariant.get(l.variant_id)!;
+    if (cellular(camera)) continue;
+    const mbps = cameraMbps(camera, settings);
     if (mbps === null) return null;
     gbDay += gbPerDay(mbps) * l.quantity;
+    mbpsAll += mbps * l.quantity;
+    recorded += l.quantity;
+    resolutions.add(num(camera, "resolution_mp"));
+    // The shop's H.265 table, not the product's own figure (#1339: only then say "H.265").
+    if ((num(camera, "bitrate_mbps_est") ?? 0) > 0) tableOnly = false;
   }
   if (!gbDay) return null;
   const factor = a.recording === "motion" ? settings.motion_multiplier : 1;
@@ -1049,6 +1059,14 @@ function storageFor(
     days_continuous: continuous,
     days_motion: motion,
     target_days: target,
+    assumed: {
+      cameras: recorded,
+      resolution_mp: resolutions.size === 1 ? [...resolutions][0]! : null,
+      bitrate_mbps: Math.round((mbpsAll / recorded) * 10) / 10,
+      motion_multiplier: settings.motion_multiplier,
+      settings_bitrate: tableOnly,
+    },
+    need_tb: Math.round((gbDay * target) / factor / 100) / 10,
     disks: options,
   };
 }
@@ -1520,8 +1538,40 @@ function ownRecorder(s: State, a: Resolved, count: number) {
   }
 }
 
+/**
+ * The system suggested for these answers (#1337): exactly what Quick quote would build for the
+ * same place, cameras and wishes (`quickQuote`). Everything else the customer chose (system,
+ * picks, days, cable, installation) is left out, so the tag stays put when they choose the
+ * other system.
+ */
+function suggestedSystem(req: EvaluateRequest, catalogue: Part[], ctx: EngineContext): SystemType {
+  const a = req.answers;
+  return quickQuote(
+    {
+      place: a.place,
+      indoor: a.cameras.indoor,
+      outdoor: a.cameras.outdoor,
+      ...(a.has_recorder !== undefined ? { has_recorder: a.has_recorder } : {}),
+      ...(a.recorder_channels !== undefined ? { recorder_channels: a.recorder_channels } : {}),
+      ...(a.colour_at_night !== undefined ? { colour_at_night: a.colour_at_night } : {}),
+      ...(a.audio !== undefined ? { audio: a.audio } : {}),
+      ...(a.priorities !== undefined ? { priorities: a.priorities } : {}),
+    },
+    catalogue,
+    ctx,
+  ).suggested_system;
+}
+
 /** Build or check a CCTV package. */
 export function evaluate(req: EvaluateRequest, catalogue: Part[], ctx: EngineContext): BuildResult {
+  return { ...build(req, catalogue, ctx), suggested_system: suggestedSystem(req, catalogue, ctx) };
+}
+
+function build(
+  req: EvaluateRequest,
+  catalogue: Part[],
+  ctx: EngineContext,
+): Omit<BuildResult, "suggested_system"> {
   const a = resolveAnswers(req.answers, ctx.settings, ctx.installs);
   const s: State = {
     ctx,
@@ -1635,17 +1685,18 @@ export function quickQuote(
     ...(req.priorities !== undefined ? { priorities: req.priorities } : {}),
   };
   const tries: SystemType[] = ["analog", "ip"];
-  let first: BuildResult | null = null;
+  let first: Omit<BuildResult, "suggested_system"> | null = null;
   for (const system of tries) {
-    const result = evaluate(
+    const result = build(
       { answers: { place: req.place, cameras, system, ...wishes } },
       catalogue,
       ctx,
     );
-    if (result.status === "ok") return result;
+    // The same rule as `suggestedSystem`: the first system that builds is the suggested one.
+    if (result.status === "ok") return { ...result, suggested_system: system };
     first ??= result;
   }
-  return first!;
+  return { ...first!, suggested_system: "analog" };
 }
 
 /** The options for one step, with disabled ones explained and the price difference. */
@@ -1655,7 +1706,7 @@ export function options(
   catalogue: Part[],
   ctx: EngineContext,
 ): OptionsResult {
-  const current = evaluate(req, catalogue, ctx);
+  const current = build(req, catalogue, ctx);
   const byVariant = new Map(catalogue.map((p) => [p.variant_id, p]));
   const cameraLines = current.lines.filter((l) => l.role === "camera");
   const count = current.answers.cameras.indoor + current.answers.cameras.outdoor;
@@ -1756,6 +1807,39 @@ export function options(
           .sort(byPriorities(current.answers.priorities))
       : catalogue.filter(is);
 
+  // Suggested (#1338): the recorder one size up when the engine's own recorder (the customer's
+  // recorder pick left out) is full on day one; the first disk recommended for the days asked.
+  const suggestion = ((): { id: string; reason?: L10n } | null => {
+    if (step === "disk") {
+      const best = current.storage?.disks.find((d) => d.label === "recommended");
+      return best ? { id: best.variant_id } : null;
+    }
+    if (step !== "recorder") return null;
+    const rest = { ...req.picks };
+    delete rest.recorder;
+    const auto = req.picks?.recorder ? build({ ...req, picks: rest }, catalogue, ctx) : current;
+    const fix = auto.checks.find((c) => c.id === "channels_full")?.fix;
+    const from = auto.lines.find((l) => l.role === "recorder");
+    const up = fix ? byVariant.get(fix.variant_id) : undefined;
+    if (!fix || !from || !up) return null;
+    const ch = num(byVariant.get(from.variant_id)!, "channels")!;
+    const more = num(up, "channels")!;
+    const diff = fix.price_difference;
+    const cost =
+      diff > 0
+        ? t(`costs ${taka(diff)} more today`, `আজ ${taka(diff)} বেশি`)
+        : diff < 0
+          ? t(`costs ${taka(diff)} less today`, `আজ ${taka(diff)} কম`)
+          : t("costs the same today", "আজ একই দাম");
+    return {
+      id: fix.variant_id,
+      reason: t(
+        `Why upgrade? Adding camera ${ch + 1} later to a ${ch}-channel recorder means buying a new recorder. The ${more}-channel ${cost.en}.`,
+        `কেন বড়টি? ${ch}-চ্যানেল রেকর্ডারে পরে ${ch + 1}তম ক্যামেরা যোগ করতে নতুন রেকর্ডার কিনতে হবে। ${more}-চ্যানেলেরটির দাম ${cost.bn}।`,
+      ),
+    };
+  })();
+
   // Cameras by group (#1344): each camera under the groups it suits, priced and stock-checked for
   // that group's count, with the group's badges (rules: `OptionBadge`).
   const groupCost = (m: Mount) => {
@@ -1852,6 +1936,12 @@ export function options(
         attributes,
         price_difference: p.price === null ? null : p.price * qty - currentTotal,
         ...(step === "cameras" ? { mounts: mountsOf(p) } : {}),
+        ...(suggestion?.id === p.variant_id
+          ? {
+              suggested: true as const,
+              ...(suggestion.reason ? { suggested_reason: suggestion.reason } : {}),
+            }
+          : {}),
       };
     })
     // Choosable first. Cameras keep their priority order; others: cheapest first, price on

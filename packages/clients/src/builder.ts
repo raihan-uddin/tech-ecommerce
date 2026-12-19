@@ -298,6 +298,24 @@ export interface StorageEstimate {
   days_continuous: number | null;
   days_motion: number | null;
   target_days: number;
+  /**
+   * What the estimate assumed (#1339, the "How we calculate" box): the recorded cameras, their
+   * resolution when they all share one (null when mixed), the average bitrate per camera (H.265,
+   * settings or the product's own), and how many times longer motion recording lasts.
+   */
+  assumed: {
+    cameras: number;
+    resolution_mp: number | null;
+    bitrate_mbps: number;
+    motion_multiplier: number;
+    /**
+     * Every camera's bitrate came from the shop's H.265 table (settings `bitrate_mbps`), not a
+     * product's own `bitrate_mbps_est`: only then the box names the codec.
+     */
+    settings_bitrate: boolean;
+  };
+  /** Disk needed for `target_days` at the chosen recording mode, TB (one decimal). */
+  need_tb: number;
   disks: DiskOption[];
 }
 
@@ -333,6 +351,12 @@ export interface BuildResult {
   status: "ok" | "blocked" | "incomplete";
   /** The answers with every default filled in (what the engine used). */
   answers: ResolvedAnswers;
+  /**
+   * The system the System step tags as suggested (#1337), by Quick quote's rule: HD analog when a
+   * complete analog package can be built for the place, cameras and wishes, else IP when an IP
+   * one can, else HD analog. It ignores the customer's own system and picks.
+   */
+  suggested_system: SystemType;
   lines: Line[];
   checks: Check[];
   swaps: Swap[];
@@ -372,6 +396,14 @@ export interface Option {
   attributes: Record<string, string | number | boolean>;
   /** Change to the package total if chosen instead of the current pick; null without a price. */
   price_difference: number | null;
+  /**
+   * The engine suggests it (#1338): the recorder one size up when the engine's own recorder would
+   * be full on day one (settings `suggest_next_channel_size`), or the disk the engine picks for
+   * the days asked. Never decided by the storefront.
+   */
+  suggested?: true;
+  /** Why it is suggested ("Why upgrade? …"), when there is more to say than the tag. */
+  suggested_reason?: L10n;
   /**
    * Cameras step (#1344): the groups this camera suits (by its mount data, as the engine picks),
    * only for groups that have cameras. The storefront lists it under each.

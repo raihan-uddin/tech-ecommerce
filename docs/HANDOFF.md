@@ -61,6 +61,14 @@
 - Badge rules, applied in this order with at most one badge per camera and never moved to another camera: `best_match` = the engine's pick for that group; `best_value` = lowest price per megapixel; `lowest_price` = cheapest.
 - "N sold" is not shown: there is no sales data yet. Follow-up is #1439 (owner to choose the minimum count).
 
+**Builder Figma parts (#1334 → #1337/#1338/#1339, PR #1442, 19 Dec):** three additive engine fields, all decided by the engine (the storefront only shows them):
+- `BuildResult.suggested_system`: Quick quote's rule (analog if a complete analog package builds for the answers and wishes, else IP if one does, else analog), ignoring the customer's own system and picks. It drives the System step's "Suggested for you" pill.
+- `StorageEstimate.assumed` (`cameras`, `resolution_mp` or null when mixed, average `bitrate_mbps`, `motion_multiplier`) and `need_tb` (TB for the days asked at the chosen mode). They feed the "How we calculate (estimate)" box.
+- `Option.suggested` / `suggested_reason`:
+  - recorder: one size up when the engine's own recorder would be full on day one (`suggest_next_channel_size`), with the "Why upgrade?" text;
+  - disk: the first disk recommended for the days asked.
+- Days are 7/15/30/60 (90 dropped). Bangla copy follows the Bangla frames, with Latin digits.
+
 ## 0-dec18. Overnight 17→18 Dec: v0.13.0 → v0.16.0 live, Grok sessions, settings merge bug (18 Dec 2026)
 
 **Live on Arvex: v0.16.0** (tag 21bb9200, deployed 21:45 UTC 17 Dec). Releases tonight, each tested on `main` and checked live:

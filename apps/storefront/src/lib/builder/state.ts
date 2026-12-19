@@ -71,8 +71,8 @@ export const DEFAULT_SPOTS: readonly Spot[] = ["main_gate", "front_door", "parki
 
 /** Most cameras the builder plans (spec: above this a site survey). */
 export const MAX_CAMERAS = 64;
-/** Days of recording a customer can ask for on the Storage step (default 30, settings). */
-export const TARGET_DAYS: readonly number[] = [15, 30, 60, 90];
+/** Days of recording a customer can ask for on the Storage step (P-03, #1339; default 30, settings). */
+export const TARGET_DAYS: readonly number[] = [7, 15, 30, 60];
 /** Channel sizes a customer can say their own recorder has. */
 export const RECORDER_CHANNELS: readonly number[] = [4, 8, 16, 32];
 /** "What matters most" (P-02), in the order the customer taps them. */

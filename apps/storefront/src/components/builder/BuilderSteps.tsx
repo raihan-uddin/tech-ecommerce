@@ -10,11 +10,12 @@ import {
   type Picks,
   type Place,
   type Priority,
+  type SystemType,
 } from "@technova/clients/builder";
 import { cx, formatNumber, formatPrice } from "@technova/ui";
-import { IconCheck, IconMinus, IconPlus } from "@technova/ui/icons";
+import { IconCheck, IconInfo, IconMinus, IconPlus, IconX } from "@technova/ui/icons";
 import { useTranslations } from "next-intl";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   byMetre,
   CABLE_M_MAX,
@@ -330,6 +331,133 @@ export function PlaceStep({
   );
 }
 
+/** What each system card lists (P-02b): pros, then cons. */
+const SYSTEM_POINTS = {
+  analog: { pros: ["analogPro1", "analogPro2", "analogPro3"], cons: ["analogCon1", "analogCon2"] },
+  ip: { pros: ["ipPro1", "ipPro2", "ipPro3"], cons: ["ipCon1", "ipCon2"] },
+} as const;
+
+/**
+ * Step 2 System (P-02b, #1337): HD analog and IP as two comparison cards, the engine's
+ * `suggested_system` tagged (it stays when the customer picks the other), and the hybrid note,
+ * whose button chooses a hybrid recorder for cameras of both kinds.
+ */
+export function SystemStep({
+  chosen,
+  suggested,
+  choose,
+}: {
+  chosen: SystemType | null;
+  suggested: SystemType | null;
+  choose: (system: SystemType) => void;
+}) {
+  const t = useTranslations("builder");
+  const id = useId();
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3" data-testid="system-step">
+      <legend className="float-left mb-1 w-full text-h3 text-fg-primary">
+        {t("systemQuestion")}
+      </legend>
+      <p className="text-body text-fg-secondary">{t("systemIntro")}</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {(["analog", "ip"] as const).map((sys) => {
+          const on = chosen === sys;
+          return (
+            // The whole card is the button's target (its ::after covers it); the lists stay
+            // outside the button, which may hold phrasing content only.
+            <div
+              key={sys}
+              data-system={sys}
+              className={cx(
+                "relative flex flex-col gap-2 rounded-card border p-4 text-body",
+                on
+                  ? "border-brand-primary bg-brand-primary-soft"
+                  : "border-line-default bg-surface-card hover:border-brand-primary",
+              )}
+            >
+              <button
+                type="button"
+                aria-pressed={on}
+                aria-describedby={`${id}-${sys}-tags`}
+                onClick={() => choose(sys)}
+                className="flex min-h-11 items-center gap-3 rounded-card text-start outline-none after:absolute after:inset-0 after:rounded-card focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring"
+              >
+                <span
+                  aria-hidden
+                  className={cx(
+                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full border-2",
+                    on ? "border-brand-primary" : "border-line-strong",
+                  )}
+                >
+                  {on ? <span className="size-2.5 rounded-full bg-brand-primary" /> : null}
+                </span>
+                <span className="text-h3 text-fg-primary">{t(`systemCard_${sys}`)}</span>
+              </button>
+              <span id={`${id}-${sys}-tags`} className="flex flex-wrap items-center gap-2">
+                {suggested === sys ? (
+                  <span
+                    data-testid="system-suggested"
+                    className="rounded-xs bg-surface-card px-2 py-0.5 text-caption font-semibold text-status-success-text"
+                  >
+                    {t("systemSuggested")}
+                  </span>
+                ) : null}
+                <span className="text-caption font-semibold text-status-success-text">
+                  {t(`systemBestFor_${sys}`)}
+                </span>
+              </span>
+              <ul className="flex flex-col gap-1.5">
+                {SYSTEM_POINTS[sys].pros.map((k) => (
+                  <li key={k} className="flex items-start gap-2 text-fg-primary">
+                    <IconCheck
+                      size={16}
+                      className="mt-0.5 shrink-0 text-status-success-text"
+                      aria-hidden
+                    />
+                    <span>{t(`system_${k}`)}</span>
+                  </li>
+                ))}
+                {SYSTEM_POINTS[sys].cons.map((k) => (
+                  <li key={k} className="flex items-start gap-2 text-fg-secondary">
+                    <IconX size={16} className="mt-0.5 shrink-0" aria-hidden />
+                    <span>
+                      <span className="sr-only">{t("systemCon")} </span>
+                      {t(`system_${k}`)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      <div
+        className={cx(
+          "flex flex-wrap items-start gap-x-2 gap-y-1 rounded-card border p-3 text-body text-fg-secondary",
+          chosen === "hybrid"
+            ? "border-brand-primary bg-brand-primary-soft"
+            : "border-line-default bg-surface-page",
+        )}
+      >
+        <IconInfo size={16} className="mt-0.5 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">{t("systemHybridNote")}</span>
+        <button
+          type="button"
+          aria-pressed={chosen === "hybrid"}
+          onClick={() => choose("hybrid")}
+          className={cx(
+            "inline-flex min-h-11 items-center gap-1 rounded-xs text-caption font-semibold text-brand-primary-text underline md:min-h-6",
+            focus,
+          )}
+        >
+          {chosen === "hybrid" ? <IconCheck size={14} aria-hidden /> : null}
+          {t("systemHybridChoose")}
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
 /** Step 4 (P-02): recorder choices (own-recorder question moved to Step 1 in issue 1335). */
 export function RecorderStep({
   state,
@@ -363,36 +491,34 @@ export function RecorderStep({
       state={state}
       current={state.picks.recorder?.variant_id ?? inPackage(result, "recorder")}
       legend={t("recorderQuestion")}
+      intro={t("recorderIntro")}
+      // The cameras the recorder takes, as the engine counted them (4G ones record elsewhere).
+      // Without an estimate there is no count: the spare-channel line is left out, not guessed.
+      recorded={result?.storage?.assumed.cameras}
       onChoose={(id) => setPick("recorder", id ? one(id) : undefined)}
     />
   );
 }
 
-/** Step 5 (P-03): how it records, how many days, and the hard disk with its estimate. */
+/** One decimal at most, Latin digits on both locales (86.4 GB, 0.9 TB, 2.5 Mbps). */
+const decimalFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
+const decimal = (n: number) => decimalFormat.format(n);
+
+/** Step 5 (P-03): how many days, how it records, the estimate, and the hard disk. */
 export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
   const t = useTranslations("builder");
   const recording = result?.answers.recording ?? state.answers.recording ?? "continuous";
   const days = result?.answers.target_days ?? state.answers.target_days ?? 30;
+  const storage = result?.storage ?? null;
+  const assumed = storage?.assumed;
+  const diskId = state.picks.disk?.variant_id ?? inPackage(result, "disk");
+  const diskLabel = storage?.disks.find((d) => d.variant_id === diskId)?.label;
   return (
     <div className="flex flex-col gap-5">
-      <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="mb-1 text-h3 text-fg-primary">{t("recordingQuestion")}</legend>
-        <div className="flex flex-wrap gap-2">
-          {(["continuous", "motion"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={recording === mode}
-              onClick={() => setAnswers({ recording: mode })}
-              className={chip(recording === mode)}
-            >
-              {t(`recording_${mode}`)}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      {/* P-03 (#1339): days first, then the mode cards, then how the estimate is made. */}
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-h3 text-fg-primary">{t("daysQuestion")}</legend>
+        <p className="text-body text-fg-secondary">{t("daysIntro")}</p>
         <div className="flex flex-wrap gap-2">
           {TARGET_DAYS.map((d) => (
             <button
@@ -402,11 +528,86 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
               onClick={() => setAnswers({ target_days: d })}
               className={chip(days === d)}
             >
+              {days === d ? <IconCheck size={16} /> : null}
               {t("daysChip", { days: formatNumber(d) })}
+            </button>
+          ))}
+          {/* The shop's default (settings) may be a count with no chip: say it, press none. */}
+          {!TARGET_DAYS.includes(days) ? (
+            <span
+              data-testid="days-custom"
+              className="inline-flex min-h-11 items-center rounded-lg border border-dashed border-line-strong px-3 text-body text-fg-secondary md:min-h-10"
+            >
+              {t("daysCustom", { days: formatNumber(days) })}
+            </span>
+          ) : null}
+        </div>
+      </fieldset>
+      <fieldset className="flex min-w-0 flex-col gap-2">
+        <legend className="mb-1 text-body font-semibold text-fg-primary">
+          {t("recordingQuestion")}
+        </legend>
+        <div className="grid gap-2 md:grid-cols-2">
+          {(["continuous", "motion"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={recording === mode}
+              onClick={() => setAnswers({ recording: mode })}
+              className={cx(
+                "flex min-h-11 flex-col gap-0.5 rounded-card border p-3 text-start",
+                recording === mode
+                  ? "border-brand-primary bg-brand-primary-soft"
+                  : "border-line-default bg-surface-card hover:border-brand-primary",
+                focus,
+              )}
+            >
+              <span className="text-body font-semibold text-fg-primary">
+                {t(`recording_${mode}`)}
+              </span>
+              <span className="text-caption text-fg-secondary">
+                {t(`recordingLine_${mode}`, {
+                  x: formatNumber(assumed?.motion_multiplier ?? 3),
+                })}
+              </span>
             </button>
           ))}
         </div>
       </fieldset>
+      {storage && assumed ? (
+        <div
+          data-testid="storage-calc"
+          className="flex flex-col gap-1 rounded-card bg-surface-page p-4 text-body"
+        >
+          <span className="text-caption font-semibold text-fg-secondary">{t("calcTitle")}</span>
+          <span className="font-semibold text-fg-primary">
+            {assumed.resolution_mp !== null
+              ? t(assumed.settings_bitrate ? "calcCameras" : "calcCamerasNoCodec", {
+                  count: assumed.cameras,
+                  n: formatNumber(assumed.cameras),
+                  mp: decimal(assumed.resolution_mp),
+                  mbps: decimal(assumed.bitrate_mbps),
+                  gb: decimal(storage.gb_per_day),
+                })
+              : t(assumed.settings_bitrate ? "calcCamerasMixed" : "calcCamerasMixedNoCodec", {
+                  count: assumed.cameras,
+                  n: formatNumber(assumed.cameras),
+                  mbps: decimal(assumed.bitrate_mbps),
+                  gb: decimal(storage.gb_per_day),
+                })}
+          </span>
+          <span className="font-semibold text-brand-primary-text">
+            {t(`calcNeed_${recording}`, {
+              days: formatNumber(storage.target_days),
+              tb: decimal(storage.need_tb),
+            })}
+            {/* The verdict is the engine's label for the disk in the package (never a TB sum). */}
+            {storage.disk_tb !== null && diskLabel
+              ? ` → ${t(`calcDisk_${diskLabel}`, { tb: decimal(storage.disk_tb) })}`
+              : null}
+          </span>
+        </div>
+      ) : null}
       {state.answers.has_recorder ? (
         <p className="text-body text-fg-secondary">{t("ownRecorderNote")}</p>
       ) : (
@@ -417,6 +618,7 @@ export function StorageStep({ state, result, setAnswers, setPick }: StepProps) {
           legend={t("diskQuestion")}
           onChoose={(id) => setPick("disk", id ? one(id) : undefined)}
           disks={result?.storage?.disks ?? []}
+          targetDays={days}
         />
       )}
       <p className="text-caption text-fg-secondary">{t("estimateNote")}</p>

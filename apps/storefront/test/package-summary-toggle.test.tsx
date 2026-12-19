@@ -35,6 +35,7 @@ const makeResult = (count: number): BuildResult =>
   ({
     builder: "cctv",
     status: "ok",
+    suggested_system: "analog",
     answers: {} as BuildResult["answers"],
     lines: Array.from({ length: count }, (_, i) => makeLine(i + 1)),
     checks: [

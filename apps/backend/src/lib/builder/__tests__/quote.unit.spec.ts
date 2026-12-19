@@ -72,6 +72,7 @@ const result = (installation: Partial<BuildResult["installation"]> = {}): BuildR
     builder: "cctv",
     status: "ok",
     answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } } as BuildResult["answers"],
+    suggested_system: "analog",
     lines: lines as BuildResult["lines"],
     checks: [],
     swaps: [],

@@ -160,7 +160,7 @@ describe("builder steps 4-7 and ready-made packages", () => {
       answers: {
         place: "home",
         cameras: { indoor: 1, outdoor: 1 },
-        target_days: 7,
+        target_days: 90,
         analog_cable: "fibre",
         installation: { choice: "drone", conduit_m: 99999 },
       },

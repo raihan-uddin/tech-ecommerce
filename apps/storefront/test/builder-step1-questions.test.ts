@@ -27,6 +27,7 @@ const makeResult = (mode: "band" | "phone"): BuildResult =>
   ({
     builder: "cctv",
     status: "ok",
+    suggested_system: "analog",
     answers: {
       place: "home",
       cameras: { indoor: 2, outdoor: 2 },

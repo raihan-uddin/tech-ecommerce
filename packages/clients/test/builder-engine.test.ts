@@ -1863,3 +1863,115 @@ describe("camera groups, mount check and badges (#1344)", () => {
     expect(badge("var_hac-b1a21")).toBe("lowest_price");
   });
 });
+
+describe("suggested system (#1337)", () => {
+  it("HD analog when an analog package builds, and it stays when the customer picks IP", () => {
+    expect(evaluate({ answers: home(4) }, CATALOGUE, ctx()).suggested_system).toBe("analog");
+    const ip = evaluate({ answers: home(2, 0, { system: "ip" }) }, CATALOGUE, ctx());
+    expect(ip.answers.system).toBe("ip");
+    expect(ip.suggested_system).toBe("analog");
+  });
+
+  it("IP when only IP cameras meet the wishes (colour at night)", () => {
+    const night = CATALOGUE.map((p) =>
+      p.variant_id === "var_ds-2cd1121"
+        ? { ...p, attributes: { ...p.attributes, night_colour: true } }
+        : p,
+    );
+    const r = evaluate({ answers: home(2, 0, { colour_at_night: true }) }, night, ctx());
+    expect(r.suggested_system).toBe("ip");
+  });
+
+  it("quick quote says the system it built", () => {
+    expect(quickQuote({ place: "home", indoor: 2, outdoor: 2 }, CATALOGUE, ctx())).toMatchObject({
+      status: "ok",
+      suggested_system: "analog",
+    });
+  });
+});
+
+describe("storage estimate assumptions (#1339)", () => {
+  it("4 × 2MP: says 4 cameras at 2MP, 2 Mbps, motion ×3, and the TB needed", () => {
+    const r = evaluate({ answers: home(4, 0, { recording: "motion" }) }, CATALOGUE, ctx());
+    expect(r.storage!.assumed).toEqual({
+      cameras: 4,
+      resolution_mp: 2,
+      bitrate_mbps: 2,
+      motion_multiplier: 3,
+      settings_bitrate: true,
+    });
+    // 86.4 GB a day × 30 days ÷ 3 on motion ≈ 0.9 TB (the Figma sample).
+    expect(r.storage!.need_tb).toBe(0.9);
+    const allDay = evaluate({ answers: home(4) }, CATALOGUE, ctx());
+    expect(allDay.storage!.need_tb).toBe(2.6);
+  });
+
+  it("a camera's own bitrate figure means the codec is not claimed", () => {
+    const own = CATALOGUE.map((p) =>
+      p.variant_id === "var_hac-t1a21"
+        ? { ...p, attributes: { ...p.attributes, bitrate_mbps_est: 3 } }
+        : p,
+    );
+    const r = evaluate({ answers: home(4) }, own, ctx());
+    expect(r.storage!.assumed).toMatchObject({ bitrate_mbps: 3, settings_bitrate: false });
+  });
+
+  it("mixed resolutions: no single resolution, the average bitrate", () => {
+    const picks = {
+      cameras: [
+        { variant_id: "var_hac-t1a21", quantity: 2 },
+        { variant_id: "var_hac-b2a51", quantity: 2 },
+      ],
+    };
+    const r = evaluate({ answers: home(4), picks }, CATALOGUE, ctx());
+    expect(r.storage!.assumed.resolution_mp).toBeNull();
+    expect(r.storage!.assumed.cameras).toBe(4);
+    expect(r.storage!.assumed.bitrate_mbps).toBeGreaterThan(2);
+  });
+});
+
+describe("suggested options (#1338)", () => {
+  it("recorder: the 8-channel is suggested over a full 4-channel, with why and the price", () => {
+    const r = options("recorder", { answers: home(4) }, CATALOGUE, ctx());
+    const eight = r.options.find((o) => o.variant_id === "var_xvr1b08")!;
+    expect(eight.suggested).toBe(true);
+    expect(eight.suggested_reason!.en).toBe(
+      "Why upgrade? Adding camera 5 later to a 4-channel recorder means buying a new recorder. The 8-channel costs ৳700 more today.",
+    );
+    expect(eight.suggested_reason!.bn).not.toMatch(/[০-৯]/);
+    expect(r.options.filter((o) => o.suggested)).toHaveLength(1);
+  });
+
+  it("recorder: still suggested after the customer picks it", () => {
+    const picks = { recorder: { variant_id: "var_xvr1b08", quantity: 1 } };
+    const r = options("recorder", { answers: home(4), picks }, CATALOGUE, ctx());
+    expect(r.options.find((o) => o.variant_id === "var_xvr1b08")!.suggested).toBe(true);
+  });
+
+  it("recorder: a cheaper or same-price next size says less or the same, never more", () => {
+    const priced = (price: number) =>
+      CATALOGUE.map((p) => (p.variant_id === "var_xvr1b08" ? { ...p, price } : p));
+    const why = (price: number) =>
+      options("recorder", { answers: home(4) }, priced(price), ctx()).options.find(
+        (o) => o.variant_id === "var_xvr1b08",
+      )!.suggested_reason!;
+    expect(why(3000).en).toContain("The 8-channel costs ৳300 less today.");
+    expect(why(3000).bn).toContain("আজ ৳300 কম");
+    expect(why(3300).en).toContain("The 8-channel costs the same today.");
+    expect(why(3300).bn).toContain("আজ একই দাম");
+    expect(why(4000).bn).toContain("আজ ৳700 বেশি");
+    expect(why(4000).bn).not.toContain("মাত্র");
+  });
+
+  it("recorder: nothing suggested when channels are spare", () => {
+    const r = options("recorder", { answers: home(3) }, CATALOGUE, ctx());
+    expect(r.options.some((o) => o.suggested)).toBe(false);
+  });
+
+  it("disk: the first disk recommended for the days asked, no extra reason", () => {
+    const r = options("disk", { answers: home(4) }, CATALOGUE, ctx());
+    const s = r.options.filter((o) => o.suggested);
+    expect(s.map((o) => o.variant_id)).toEqual(["var_hdd-4tb"]);
+    expect(s[0]!.suggested_reason).toBeUndefined();
+  });
+});

@@ -38,6 +38,7 @@ import {
   RecorderStep,
   ReviewStep,
   StorageStep,
+  SystemStep,
 } from "./BuilderSteps.tsx";
 import { type InstallCall } from "./InstallationCall.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
@@ -449,44 +450,15 @@ export function BuilderShell({
               <CameraChoice state={state} result={result} setPick={setPick} />
             </fieldset>
           ) : step === "system" ? (
-            <fieldset className={card}>
-              <legend className="float-left w-full text-h3 text-fg-primary">
-                {t("step_system")}
-              </legend>
-              <div className="flex flex-col gap-2">
-                {(["analog", "ip", "hybrid"] as const satisfies readonly SystemType[]).map(
-                  (sys) => {
-                    const chosen = (shownResult?.answers.system ?? answers.system) === sys;
-                    return (
-                      <button
-                        key={sys}
-                        type="button"
-                        aria-pressed={chosen}
-                        onClick={() =>
-                          setState((s) => ({
-                            ...s,
-                            picks: {},
-                            answers: { ...s.answers, system: sys },
-                          }))
-                        }
-                        className={cx(
-                          "flex min-h-11 items-center gap-3 rounded-card border p-4 text-start text-body",
-                          chosen
-                            ? "border-brand-primary bg-brand-primary-soft font-semibold text-fg-primary"
-                            : "border-line-default text-fg-primary hover:border-brand-primary",
-                          focus,
-                        )}
-                      >
-                        {chosen ? (
-                          <IconCheck size={16} className="text-brand-primary-text" />
-                        ) : null}
-                        {t(`system_${sys}`)}
-                      </button>
-                    );
-                  },
-                )}
-              </div>
-            </fieldset>
+            <div className={card}>
+              <SystemStep
+                chosen={shownResult?.answers.system ?? answers.system ?? null}
+                suggested={shownResult?.suggested_system ?? null}
+                choose={(sys: SystemType) =>
+                  setState((s) => ({ ...s, picks: {}, answers: { ...s.answers, system: sys } }))
+                }
+              />
+            </div>
           ) : step === "review" ? (
             <div className={card}>
               {result && !failed ? (
