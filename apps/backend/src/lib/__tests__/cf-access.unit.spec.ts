@@ -59,6 +59,7 @@ type Call = { method: string; url: string; auth: string; body: string };
 function setup(over: { configured?: boolean; status?: number; include?: unknown[] } = {}) {
   const calls: Call[] = [];
   const logs: string[] = [];
+  const infos: string[] = [];
   const saved: unknown[] = [];
   const fetchFn = jest.fn(async (url: string | URL, init?: RequestInit) => {
     const headers = init?.headers as Record<string, string>;
@@ -84,7 +85,7 @@ function setup(over: { configured?: boolean; status?: number; include?: unknown[
   const container = {
     resolve(key: string) {
       if (key === ContainerRegistrationKeys.LOGGER) {
-        return { error: (m: string) => logs.push(m), info: () => undefined };
+        return { error: (m: string) => logs.push(m), info: (m: string) => infos.push(m) };
       }
       if (key === INTEGRATIONS_MODULE) {
         return { getConfig: async () => (over.configured === false ? null : { values: cfg }) };
@@ -116,7 +117,7 @@ function setup(over: { configured?: boolean; status?: number; include?: unknown[
       throw new Error(`unexpected ${key}`);
     },
   } as unknown as MedusaContainer;
-  return { container, fetchFn, calls, logs, saved };
+  return { container, fetchFn, calls, logs, infos, saved };
 }
 
 describe("Cloudflare Access staff sync run", () => {
@@ -149,6 +150,20 @@ describe("Cloudflare Access staff sync run", () => {
     expect(t.saved).toEqual([
       { key: MANAGED_KEY, value: { emails: ["invited@shop.example", "owner@shop.example"] } },
     ]);
+  });
+
+  it("keeps working when the admin runs without Access (ADMIN_ACCESS=off), and says so", async () => {
+    process.env.ADMIN_ACCESS = "off";
+    try {
+      const t = setup();
+      await expect(syncAccessGroup(t.container, { fetchFn: t.fetchFn })).resolves.toBe("updated");
+      expect(t.infos.join(" ")).toMatch(/ADMIN_ACCESS=off/);
+    } finally {
+      delete process.env.ADMIN_ACCESS;
+    }
+    const t = setup();
+    await syncAccessGroup(t.container, { fetchFn: t.fetchFn });
+    expect(t.infos).toEqual([]);
   });
 
   it("reports a refusal without logging the token, and changes nothing", async () => {

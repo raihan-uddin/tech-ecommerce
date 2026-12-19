@@ -148,6 +148,12 @@ async function runSync(
     .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
     .getConfig("cloudflare_access");
   if (!config) return "not_configured";
+  if (process.env.ADMIN_ACCESS === "off") {
+    // Harmless: the group is kept in step, ready for when Access is switched back on.
+    logger.info(
+      "cloudflare access sync: ADMIN_ACCESS=off, the admin is not behind Access; keeping the staff group in step anyway",
+    );
+  }
   const cfg = config.values as unknown as CfConfig;
   const settings = container.resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
   try {

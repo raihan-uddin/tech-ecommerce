@@ -259,6 +259,18 @@ const wishlistLimit = (name: string) => ({
  */
 const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120 });
 export const customerOnly = authenticate("customer", ["session", "bearer"]);
+
+/**
+ * Staff sign-in, per IP and whatever the answer: 5 a minute and 20 an hour on each route (owner
+ * decision 19 Dec 2026: admin. may run without Cloudflare Access, ADMIN_ACCESS=off). One sign-in
+ * is one POST to each route. On top of the failed-login limit ("staff-login") below.
+ */
+const staffSignInLimits = (route: string) => [
+  rateLimit({ name: `staff-signin-${route}-minute`, windowSec: 60, perIp: 5 }),
+  rateLimit({ name: `staff-signin-${route}-hour`, windowSec: 3600, perIp: 20 }),
+];
+export const staffEmailpassLimits = staffSignInLimits("emailpass");
+export const staffSessionLimits = staffSignInLimits("session");
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -1153,11 +1165,13 @@ export default defineMiddlewares({
       ],
     },
     // Staff login (security review L2): as for customers, only failed attempts (401) count.
-    // Cloudflare Access stands in front of it in production; this is the second lock.
+    // Cloudflare Access stands in front of it in production unless ADMIN_ACCESS=off; then these
+    // limits (and the per-IP ones, staffSignInLimits) are the lock.
     {
       matcher: "/auth/user/emailpass",
       methods: ["POST"],
       middlewares: [
+        ...staffEmailpassLimits,
         rateLimit({
           name: "staff-login",
           windowSec: 900,
@@ -1173,6 +1187,23 @@ export default defineMiddlewares({
       matcher: "/auth/user/emailpass",
       methods: ["GET"],
       middlewares: [methodNotAllowed],
+    },
+    // The admin's second sign-in step (the token from above becomes its session cookie).
+    { matcher: "/auth/session", methods: ["POST"], middlewares: staffSessionLimits },
+    // The admin's "Forgot password" (#1417) emails a reset link: without Access in front anyone
+    // could send them, so per IP and per email address, as for customers.
+    {
+      matcher: "/auth/user/emailpass/reset-password",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({
+          name: "staff-reset",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: bodyKey("identifier"),
+        }),
+      ],
     },
     {
       matcher: "/auth/customer/phonepass/reset-password",
