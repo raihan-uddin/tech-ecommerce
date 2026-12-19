@@ -1627,6 +1627,9 @@ test.describe("on", () => {
     await expect(page.getByTestId("cable-length-text")).toHaveText(
       "≈ 25 m per camera for this place",
     );
+    // P-02d: the line and its change link sit inside the cable card, once.
+    await expect(cableRow.getByTestId("cable-length-line")).toBeVisible();
+    await expect(page.getByTestId("cable-length-line")).toHaveCount(1);
 
     // The toggle points at the stepper only while it is shown.
     const toggle = page.getByRole("button", { name: "change length" });

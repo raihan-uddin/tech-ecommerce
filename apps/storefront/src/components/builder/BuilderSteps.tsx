@@ -744,6 +744,33 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
   const byPhone = result?.installation.mode === "phone";
   const offers = result?.addon_offers ?? [];
   const addons = state.answers.addons ?? [];
+  // "≈ 25 m per camera for this place · change length" (P-02d, #1340): inside the cable card
+  // when the package has one, else under the list. The stepper it opens sits under the list.
+  const hasCableCard = extras.some((l) => l.role === "cable");
+  const cableLine =
+    cameras > 0 ? (
+      <span
+        data-testid="cable-length-line"
+        className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-secondary"
+      >
+        <span data-testid="cable-length-text">
+          {t("cablePerCamera", { m: formatNumber(cableM) })}
+        </span>
+        <span aria-hidden>·</span>
+        <button
+          type="button"
+          aria-expanded={editingCable}
+          aria-controls={editingCable ? "cable-length-stepper" : undefined}
+          onClick={() => setEditingCable((v) => !v)}
+          className={cx(
+            "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",
+            focus,
+          )}
+        >
+          {editingCable ? t("close") : t("changeCableLength")}
+        </button>
+      </span>
+    ) : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -820,6 +847,8 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
                       {formatNumber(l.quantity)} × {l.title}
                     </span>
                   )}
+                  {/* P-02d (#1340): the length per camera and its change link sit in the cable card. */}
+                  {l.role === "cable" ? cableLine : null}
                   <span className="w-fit rounded-xs bg-status-success-soft px-2 py-0.5 text-caption font-semibold text-status-success-text">
                     {t("autoAdded")}
                   </span>
@@ -833,24 +862,8 @@ export function AccessoriesStep({ state, result, setAnswers, setPick }: StepProp
         )}
         {cameras > 0 ? (
           <div className="flex flex-col gap-2" data-testid="cable-length">
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-fg-secondary">
-              <span data-testid="cable-length-text">
-                {t("cablePerCamera", { m: formatNumber(cableM) })}
-              </span>
-              <span aria-hidden>·</span>
-              <button
-                type="button"
-                aria-expanded={editingCable}
-                aria-controls={editingCable ? "cable-length-stepper" : undefined}
-                onClick={() => setEditingCable((v) => !v)}
-                className={cx(
-                  "inline-flex min-h-11 items-center rounded-xs font-semibold text-brand-primary-text underline md:min-h-0",
-                  focus,
-                )}
-              >
-                {editingCable ? t("close") : t("changeCableLength")}
-              </button>
-            </p>
+            {/* Without a cable card (no cable line in the package) the line stays here. */}
+            {hasCableCard ? null : cableLine}
             {editingCable ? (
               <div
                 id="cable-length-stepper"
