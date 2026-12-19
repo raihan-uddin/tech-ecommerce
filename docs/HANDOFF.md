@@ -7,9 +7,9 @@
 PR #1473 (`feat/851-contact-tickets`). Policy template #250 is still open, so #851 stays open.
 
 - `POST /store/contact` stores a `contact_ticket` before it emails. The number is `C-YYYY-NNNNN` (year in Asia/Dhaka). The visitor sees it even when the email cannot be sent. `503` only when the row or the file cannot be saved. A filled honeypot stores nothing. There is no public lookup.
-- One optional file, 5 MB, PNG / JPEG / WebP / PDF, private bucket. Staff download needs `demand.view` and `customers.view`.
+- One optional file, 5 MB, PNG / JPEG / WebP / PDF, private bucket. Staff download needs `demand.view` and `customers.view`; the backend streams it as a download (`no-store`, no referrer) and audits `demand.ticket.file_download`. A post with a file is limited to 5 per IP per hour (Turnstile must be on in production).
 - Admin → Demand → Tickets: list, status, staff note (`demand.edit`, audited). Without `customers.view` the personal fields are left out.
-- Kept until an erase matched by that email or phone. No automatic prune. The private file is deleted on erase. The inbox copy is still deleted by hand (`docs/privacy-data-map.md`).
+- Erased 24 months after closing by the daily job `erase-old-contact-tickets` (constant `CONTACT_TICKET_RETENTION_MONTHS`; owner may change it), or earlier by an erase matched by that email or phone. The private file is deleted either way. The inbox copy is still deleted by hand (`docs/privacy-data-map.md`).
 - Help search filters the FAQ in the browser. A topic card for a feature that is off (package builder, EMI, notify me, request this product) is hidden. About uses the same Organization JSON-LD as the home page.
 
 ## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
