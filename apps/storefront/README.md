@@ -25,7 +25,7 @@ Without a reachable Medusa the home page shows a "temporarily unavailable" note 
 | `messages/{en,bn}.json`  | UI strings. Keys are typed (`pnpm typecheck` fails on unknown keys); `test/messages.test.ts` fails on missing/extra/empty keys                                                         |
 | `@technova/ui/format`    | `formatPrice` (৳1,25,000, Latin digits on both locales), `formatDate`                                                                                                                  |
 
-Theme: `<html data-theme>` = `client.json` `theme.preset`; only that theme's CSS is bundled (`client-theme.css` alias in `next.config.ts`). Fonts come from `@technova/tokens/fonts.css` (Inter; Hind Siliguri for বাংলা and ৳).
+Theme: `<html data-theme>` = `client.json` `theme.preset`; the locale layouts inline the CSS of the one palette in use (`lib/theme.ts`, issue 359), so no stylesheet has palette colours; the root not-found page inlines the default one, and the last-resort global-error page links `/palette.css` (a route that serves the default palette). Fonts come from `@technova/tokens/fonts.css` (Inter; Hind Siliguri for বাংলা and ৳).
 
 ## CMS (Payload)
 

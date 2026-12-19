@@ -1,7 +1,14 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { addFromProductPage, axeViolations, clientHome, inCatalogue } from "./helpers.ts";
+import {
+  addFromProductPage,
+  axeViolations,
+  clientHome,
+  inCatalogue,
+  palettes,
+  publishTheme as publish,
+} from "./helpers.ts";
 
 // Theme & Layout (issue 353): what the shop publishes in admin shows on the storefront, and with
 // nothing published the shop looks as it was built. The theme is one setting for the whole shop,
@@ -15,14 +22,6 @@ test.describe.configure({ mode: "serial" });
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 
-/** The client's palettes: the first is the one the shop is built with. */
-function palettes(): string[] {
-  const file = new URL(`../../clients/${process.env.CLIENT}/theme.json`, import.meta.url);
-  return (JSON.parse(readFileSync(file, "utf8")) as { themes: { id: string }[] }).themes.map(
-    (t) => t.id,
-  );
-}
-
 const preset = (patch: object = {}) => ({
   palette: palettes()[0],
   hero: "a",
@@ -30,48 +29,49 @@ const preset = (patch: object = {}) => ({
   ...patch,
 });
 
-/** What "Publish" does: the Store API answers the new theme and the `settings` tag is dropped. */
-async function publish(request: APIRequestContext, theme: object | null) {
-  await request.post(`${MOCK}/__mock/theme`, theme ? { data: theme } : {});
-  const body = JSON.stringify({ tags: ["settings"] });
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const res = await request.post("/api/revalidate", {
-    headers: {
-      "content-type": "application/json",
-      "x-revalidate-timestamp": timestamp,
-      "x-revalidate-signature":
-        "sha256=" + createHmac("sha256", SECRET!).update(`${timestamp}.${body}`).digest("hex"),
-    },
-    data: body,
-  });
-  expect(res.status()).toBe(200);
-}
-
 const html = async (request: APIRequestContext, path = "/") => (await request.get(path)).text();
+
+/**
+ * Issue 359: every page carries exactly one palette, inline in the theme style; no stylesheet has
+ * palette colours. Checks that the style holds only `palette`, and nothing else Theme & Layout
+ * adds (a heading font), so this is the look of that palette and no more.
+ */
+function expectOnlyPalette(page: string, palette: string) {
+  const style = /<style[^>]*data-href="tn-theme"[^>]*>(.*?)<\/style>/s.exec(page)?.[1] ?? "";
+  expect(new Set(style.match(/\[data-theme="[^"]+"\]/g))).toEqual(
+    new Set([`[data-theme="${palette}"]`]),
+  );
+  expect(style).not.toContain(":where(h1,h2,h3)");
+}
 
 test.afterAll(async ({ request }) => {
   await publish(request, null);
 });
 
-test("nothing published, or the defaults published: the built look and no theme CSS", async ({
+test("nothing published, or the defaults published: the built look, its palette only", async ({
   request,
   page,
 }) => {
   const built = `<html lang="en" data-theme="${palettes()[0]}" data-appearance="light">`;
-  // The first publish of the defaults changes nothing: same <html>, no theme CSS, no script.
+  // The first publish of the defaults changes nothing: same <html>, the default palette, no script.
   for (const theme of [null, preset()]) {
     await publish(request, theme);
     const page = await html(request);
     expect(page).toContain(built);
-    expect(page).not.toContain("tn-theme");
+    expectOnlyPalette(page, palettes()[0]!);
     expect(page).not.toContain("tn_appearance");
   }
+  // The last-resort error page's stylesheet: the default palette, and no page names it.
+  const sheet = await request.get("/palette.css");
+  expect(sheet.headers()["content-type"]).toContain("text/css");
+  expectOnlyPalette(`<style data-href="tn-theme">${await sheet.text()}</style>`, palettes()[0]!);
+  expect(await html(request)).not.toContain("palette.css");
 
   await page.goto("/");
   await expect(page.getByRole("switch")).toHaveCount(0);
 });
 
-test("another palette: there on first paint, and it is the only one added to the page", async ({
+test("another palette: there on first paint, and it is the only one the page downloads", async ({
   request,
   page,
 }) => {
@@ -81,17 +81,34 @@ test("another palette: there on first paint, and it is the only one added to the
   // Server-rendered: the first bytes already carry the palette, so there is no flash.
   const first = await html(request);
   expect(first).toContain(`data-theme="${other}"`);
-  // One palette in the page: the chosen one. (The default one stays in the bundled stylesheet.)
-  const style = /<style[^>]*data-href="tn-theme"[^>]*>(.*?)<\/style>/s.exec(first)?.[1] ?? "";
-  expect(style.match(/\[data-theme="[^"]+"\]/g)?.every((s) => s.includes(other!))).toBe(true);
+  // One palette in the page: the chosen one, inline. The stylesheets (the same files for every
+  // palette, so no extra request) have no palette colours at all (issue 359 bundle check). Every
+  // CSS file the page names counts: linked, preloaded, or in the page data for later.
+  expectOnlyPalette(first, other!);
+  const sheets = new Set(first.match(/\/_next\/static\/[\w/.-]+?\.css/g));
+  expect(sheets.size).toBeGreaterThan(0);
+  for (const href of sheets) {
+    const css = await (await request.get(href!)).text();
+    expect([href, /\[data-theme=|--tn-brand-primary:/.test(css)]).toEqual([href, false]);
+  }
 
-  // Colours follow the palette: the header bar is not the default palette's.
-  await page.goto("/");
-  const bar = () =>
-    page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--tn-brand-primary-dark"),
+  // Colours follow the palette: a token the two palettes set differently (tokens build output;
+  // they may share some, such as the header bar colour) has the chosen palette's value.
+  const built = JSON.parse(
+    readFileSync(new URL("../../packages/tokens/dist/tokens.json", import.meta.url), "utf8"),
+  ) as { themes: { id: string; colors: { light: Record<string, string> } }[] };
+  const light = (id: string) => built.themes.find((t) => t.id === id)!.colors.light;
+  const token = Object.keys(light(other!)).find(
+    (k) => light(other!)[k] !== light(palettes()[0]!)[k],
+  )!;
+  const value = () =>
+    page.evaluate(
+      (name) =>
+        getComputedStyle(document.documentElement).getPropertyValue(name).trim().toLowerCase(),
+      `--tn-${token}`,
     );
-  const chosen = await bar();
+  await page.goto("/");
+  expect(await value()).toBe(light(other!)[token]!.toLowerCase());
 
   for (const path of [
     "/",
@@ -109,7 +126,7 @@ test("another palette: there on first paint, and it is the only one added to the
 
   await publish(request, preset());
   await page.goto("/");
-  expect(await bar()).not.toBe(chosen);
+  expect(await value()).toBe(light(palettes()[0]!)[token]!.toLowerCase());
 });
 
 test("a value the shop was not built with keeps the default look", async ({ request }) => {
@@ -126,7 +143,7 @@ test("a value the shop was not built with keeps the default look", async ({ requ
   );
   const page = await html(request);
   expect(page).toContain(`data-theme="${palettes()[0]}"`);
-  expect(page).not.toContain("tn-theme");
+  expectOnlyPalette(page, palettes()[0]!);
 });
 
 test("installation switched off: the shop stops mentioning installation", async ({
@@ -334,7 +351,7 @@ test("layout switches: a theme without them, or with their defaults, is today's 
       ...parts(await html(request)).map(String),
       ...parts(await html(request, "/account/login")).map(String),
     ]);
-    expect(await html(request)).not.toContain("tn-theme");
+    expectOnlyPalette(await html(request), palettes()[0]!);
   }
   // Same markup apart from React's generated ids.
   const ids = (s: string) => s.replace(/_R_[\w-]+_|«[^»]+»|:R[\w-]+:/g, "");
@@ -679,9 +696,9 @@ test("heading font: only the chosen font is downloaded, headings use it, Bangla 
     expect(await bn.evaluate((el) => getComputedStyle(el).fontFamily)).toContain("Hind Siliguri");
     await context.close();
   }
-  // Inter: no extra font and no theme CSS.
+  // Inter: no extra font, the default palette only.
   await publish(request, preset({ heading_font: "inter" }));
-  expect(await html(request)).not.toContain("tn-theme");
+  expectOnlyPalette(await html(request), palettes()[0]!);
 });
 
 test("square mark and logos (issue 1423): versioned PNG icons, no SVG; the checkout header uses the upload", async ({

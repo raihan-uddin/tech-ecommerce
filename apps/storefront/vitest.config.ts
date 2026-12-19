@@ -16,7 +16,7 @@ export default defineConfig({
       TN_SITE: JSON.stringify(site),
       TN_CONTENT: JSON.stringify(loadContent(site.id)),
       TN_MESSAGES: JSON.stringify(loadMessageOverrides(site.id)),
-      TN_PALETTES: JSON.stringify(loadPaletteCss(site.id, site.theme)),
+      TN_PALETTES: JSON.stringify(loadPaletteCss(site.id)),
     },
   },
   resolve: {

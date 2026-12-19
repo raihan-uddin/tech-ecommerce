@@ -3,9 +3,10 @@ import { site } from "../src/lib/site.ts";
 import { siteTheme } from "../src/lib/theme.ts";
 
 // Theme & Layout (issue 353). The hard rule: nothing published, or the defaults published, is
-// exactly the build-time look (no extra CSS, the client's own data-theme).
+// exactly the build-time look (the client's own data-theme and palette). Issue 359: the page
+// carries one palette's CSS, the one in use, the default one included.
 const palettes = JSON.parse(process.env.TN_PALETTES!) as Record<string, string>;
-const other = Object.keys(palettes)[0]!;
+const other = Object.keys(palettes).find((id) => id !== site.theme)!;
 /** The layout switches (issues 361–363) as the shop looked before they existed. */
 const LAYOUT_DEFAULTS = { header: "v2", homeLayout: "a", login: "c", headingFont: "inter" };
 const defaults = {
@@ -18,19 +19,24 @@ const defaults = {
 };
 
 describe("siteTheme", () => {
-  it("the build has the client's other palettes, never the default one", () => {
+  it("the build has every palette of the client, each with only its own selectors", () => {
     expect(other).toBeTruthy();
-    expect(palettes).not.toHaveProperty(site.theme);
-    expect(palettes[other]).toContain(`[data-theme="${other}"]`);
-    expect(palettes[other]).not.toMatch(/\/\*|\n/);
+    expect(Object.keys(palettes)).toContain(site.theme);
+    for (const [id, css] of Object.entries(palettes)) {
+      expect(css).toContain(`[data-theme="${id}"]`);
+      expect(css.match(/\[data-theme="[^"]+"\]/g)?.every((s) => s === `[data-theme="${id}"]`)).toBe(
+        true,
+      );
+      expect(css).not.toMatch(/\/\*|\n/);
+    }
   });
 
   it.each([[null], [undefined], [{}], [defaults], ["junk"]])(
-    "nothing changed (%j) = today's look, no CSS",
+    "nothing changed (%j) = today's look, the default palette's CSS",
     (saved) => {
       expect(siteTheme(saved)).toEqual({
         palette: site.theme,
-        css: "",
+        css: palettes[site.theme],
         hero: "a",
         ...LAYOUT_DEFAULTS,
         flags: defaults.flags,
@@ -54,7 +60,7 @@ describe("siteTheme", () => {
     });
     expect(theme).toEqual({
       palette: site.theme,
-      css: "",
+      css: palettes[site.theme],
       hero: "a",
       ...LAYOUT_DEFAULTS,
       flags: defaults.flags,

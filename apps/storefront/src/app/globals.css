@@ -7,8 +7,9 @@
 @import "@technova/tokens/base.css";
 /* Self-hosted Inter + Hind Siliguri (Bangla and ৳). */
 @import "@technova/tokens/fonts.css";
-/* The client's colour theme is imported by the root layout ("client-theme.css" alias), so only
-   that one theme file is in the bundle. */
+/* No palette colours here: the locale layouts inline the one palette in use (lib/theme.ts,
+   issue 359). The root not-found page inlines the default one; global-error links
+   /palette.css (app/palette.css/route.ts). */
 
 @layer base {
   body {
