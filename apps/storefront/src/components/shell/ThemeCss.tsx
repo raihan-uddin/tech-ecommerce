@@ -7,7 +7,8 @@ import { headingFontCss, type SiteTheme } from "../../lib/theme.ts";
  * palette in use, the default one too (issue 359: no stylesheet has palette colours, so a page
  * carries one palette), and of a heading font other than Inter (React moves the style into
  * <head>, before the first paint), and for shopper dark mode the script that applies a saved
- * light / dark choice before paint and runs the switch. Without any of them, `body` itself.
+ * light / dark choice before paint and runs the switch. Every page has a palette, so the result
+ * is always the style and `body` (only a build without palettes, the typecheck one, has neither).
  */
 export function withTheme(
   theme: SiteTheme,
