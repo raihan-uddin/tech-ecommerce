@@ -1,6 +1,6 @@
 # Project handoff: white-label tech store (TMEBD + Arvex)
 
-**Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
+**Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
 ## 0-dec19-access. Medusa's admin can run without Cloudflare Access (owner decision, 19 Dec 2026)
 
@@ -11,6 +11,10 @@ The owner finds the emailed Access code too annoying and decided to take Access 
 - **Order and owner checklist** (strong unique passwords, remove unused accounts, everyone enrols two-factor, Cloudflare rate-limit rule, clearing a lock in Redis): `docs/runbooks/cloudflare-access.md` "Turning Access off". Forcing every staff member to enrol is #289 (Medusa cannot); until then deploy.sh refuses `off` while anyone has not enrolled. A locked account: `infra/scripts/clear-staff-lock.sh <env-dir> <email>`.
 - The staff sync (#1416) keeps the **Shop staff** group up to date and logs that Access is off. Keep `CF_ACCESS_*` in the env file.
 - The §2 decision "Admin protection: Cloudflare Access" is now optional per installation for Medusa's admin.
+
+## 0-dec19. Notification templates (#368)
+
+Settings → Notifications edits the `notifications` shop setting (no migration, no new module). Each event has email, SMS and push: on/off, subject (email) and a body in English and বাংলা. Variables are an allow-list (`{customer_name}`, `{order_no}`, …); an unknown name is a 400. Nothing saved, or an enabled email with a blank subject and body in that language, keeps today's built-in email. Email off sends nothing. SMS and push have no provider: an enabled template is logged and not delivered. Order delivered can be edited and is not sent yet. HTML is escaped, including the template text. `GET`/`POST /admin/settings/notifications` need `settings.view` / `settings.edit` and a save is audited `settings.notifications.update`. The value is not on the store API.
 
 ## 0-dec18-afternoon. v0.17.0 + v0.17.1 live; Cloudflare staff sync; returns policy; wiki (18 Dec 2026)
 

@@ -103,6 +103,7 @@ medusaIntegrationTestRunner({
             "builder",
             "campaign_pages",
             "shop_by_need",
+            "notifications",
           ]);
           // Theme & Layout starts as the look the client was built with (issue 356).
           expect(await settings.getSetting("theme")).toEqual({
@@ -951,6 +952,109 @@ medusaIntegrationTestRunner({
           actor_user_id: developer.user.id,
           after: { tracking_url_templates: { pathao: "https://track.example.test/p" } },
         });
+      });
+
+      it("notifications (issue 368): settings.view reads, settings.edit writes, unknown variables are 400", async () => {
+        const container = getContainer();
+        expect(await settings.getSetting("notifications")).toEqual({ templates: {} });
+        const manager = await staffUser(container, "manager");
+        const orders = await staffUser(container, "order_manager");
+        const seo = await staffUser(container, "content_seo");
+        const developer = await staffUser(container, "developer");
+        expect((await getSetting("notifications", orders.headers)).status).toBe(403);
+        expect((await getSetting("notifications", manager.headers)).data.value).toEqual({
+          templates: {},
+        });
+        const value = {
+          templates: {
+            order_placed: {
+              email: {
+                enabled: true,
+                subject: { en: "Order {order_no}", bn: "অর্ডার {order_no}" },
+                body: { en: "Hi {customer_name}", bn: "হ্যালো {customer_name}" },
+              },
+              sms: { enabled: false, body: { en: "", bn: "" } },
+            },
+          },
+        };
+        expect((await postSetting("notifications", value, manager.headers)).status).toBe(403);
+        expect((await postSetting("notifications", value, seo.headers)).status).toBe(403);
+        const unknown = await postSetting(
+          "notifications",
+          {
+            templates: {
+              order_placed: {
+                email: {
+                  enabled: true,
+                  subject: { en: "Hi {hack}", bn: "" },
+                  body: { en: "", bn: "" },
+                },
+              },
+            },
+          },
+          developer.headers,
+        );
+        expect(unknown.status).toBe(400);
+        expect(unknown.data.message).toMatch(/unknown variable \{hack\}/);
+        expect((await postSetting("notifications", value, developer.headers)).status).toBe(200);
+        expect(await settings.getSetting("notifications")).toEqual(value);
+        const [entry] = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.notifications.update" });
+        expect(entry).toMatchObject({ actor_user_id: developer.user.id, after: value });
+        const front = await api.get("/store/settings/storefront", { headers: store });
+        expect(front.data.storefront.notifications).toBeUndefined();
+      });
+
+      it("notifications (issue 368 review): reset templates are Owner only and must keep the link", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const developer = await staffUser(container, "developer");
+        const reset = (body: string) => ({
+          email: {
+            enabled: true,
+            subject: { en: "Reset", bn: "" },
+            body: { en: body, bn: "" },
+          },
+        });
+        const withReset = (event: string, body: string) => ({
+          templates: { [event]: reset(body) },
+        });
+        for (const event of ["password_reset", "staff_password_reset"]) {
+          const value = withReset(event, "Open {reset_url}");
+          expect((await postSetting("notifications", value, developer.headers)).status).toBe(403);
+          const noLink = await postSetting(
+            "notifications",
+            withReset(event, "Call us instead"),
+            owner.headers,
+          );
+          expect(noLink.status).toBe(400);
+          expect(noLink.data.message).toMatch(/must include \{reset_url\}/);
+        }
+        const invite = await postSetting(
+          "notifications",
+          {
+            templates: {
+              staff_invite: { sms: { enabled: true, body: { en: "", bn: "যোগ দিন" } } },
+            },
+          },
+          owner.headers,
+        );
+        expect(invite.status).toBe(400);
+        expect(invite.data.message).toMatch(/must include \{invite_url\}/);
+        const saved = withReset("password_reset", "Open {reset_url}");
+        expect((await postSetting("notifications", saved, owner.headers)).status).toBe(200);
+        // Other events can still be edited with settings.edit while the reset template is unchanged.
+        const next = {
+          templates: {
+            ...saved.templates,
+            order_placed: { sms: { enabled: false, body: { en: "Order {order_no}", bn: "" } } },
+          },
+        };
+        expect((await postSetting("notifications", next, developer.headers)).status).toBe(200);
+        expect(
+          (await postSetting("notifications", { templates: {} }, developer.headers)).status,
+        ).toBe(403);
       });
     });
   },

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DEFAULT_BUILDER_SETTINGS } from "./builder.ts";
 import { campaignPagesSchema } from "./campaign-pages.ts";
 import { homeBannersSchema } from "./home-banners.ts";
+import { notificationsSettingsSchema } from "./notifications.ts";
 import { shopByNeedSchema } from "./shop-by-need.ts";
 import { builderSettingsSchema } from "./builder-settings.ts";
 import { CRAWLER_IDS } from "./robots.ts";
@@ -626,6 +627,8 @@ export const SETTINGS_SCHEMAS = {
   campaign_pages: campaignPagesSchema,
   /** Home "Shop by need" tiles (issue 1271); {} = client.json's. */
   shop_by_need: shopByNeedSchema,
+  /** Notification templates per event and channel (issue 368). {} = built-in emails, SMS and push off. */
+  notifications: notificationsSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -723,6 +726,7 @@ export function defaultSettings(client: Client): ShopSettings {
       },
     }),
     shop_by_need: {},
+    notifications: { templates: {} },
   };
 }
 
