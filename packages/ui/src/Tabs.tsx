@@ -106,6 +106,7 @@ export function Tabs({
               type="button"
               role="tab"
               id={`${base}-tab-${t.id}`}
+              data-tab-id={t.id}
               aria-selected={active}
               aria-controls={`${base}-panel-${t.id}`}
               tabIndex={active ? 0 : -1}

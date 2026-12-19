@@ -295,19 +295,32 @@ test("product tabs: a category tab loads on intent; a failed load offers Retry",
     return route.fallback();
   });
   const tab = region.getByRole("tab", { name: "IP Camera" });
-  // Pointing at the tab loads it (and the tab list in view loads the others).
+  // Pointing at the tab loads it (that tab only, issue 1449 review).
   await tab.hover();
   await tab.click();
   const panel = region.getByRole("tabpanel");
   await expect(panel.getByRole("alert")).toHaveText("These products could not be loaded.");
+  // A way forward even then: the category's own page.
+  await expect(panel.getByRole("link", { name: "View all in IP Camera" })).toHaveAttribute(
+    "href",
+    "/cctv-camera/ip-camera",
+  );
+  // Each call asks for one tab only.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) asked.push(r.postData() ?? "");
+  });
   fail = false;
   await panel.getByRole("button", { name: "Try again" }).click();
   await expect(panel.getByRole("article").first()).toBeVisible();
   await expect(panel.locator("[aria-busy=true]")).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "View all in IP Camera" })).toBeVisible();
-  // Another tab (loaded with the list, or again on opening if that load failed too).
+  // Another tab: loaded when opened.
   await region.getByRole("tab", { name: "NVR", exact: true }).click();
   await expect(panel.getByRole("article").first()).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+  // The body is the bound locale, then the ids: one id each time.
+  for (const body of asked) expect(JSON.parse(body).at(-1)).toHaveLength(1);
 });
 
 // Figma 198:230: five 232 px columns under the heading, whatever the tab. A tab with few products

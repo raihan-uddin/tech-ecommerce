@@ -41,16 +41,17 @@ describe("loadHomeTabs", () => {
     state.reads = 0;
   });
 
-  it("serves only the page's tabs: an unknown id is left out", async () => {
-    const out = await loadHomeTabs("en", ["ip-camera", "drones"]);
-    expect(Object.keys(out ?? {})).toEqual(["ip-camera"]);
+  it("serves one tab the page shows; an id the page does not show gets nothing", async () => {
+    expect(Object.keys((await loadHomeTabs("en", ["ip-camera"])) ?? {})).toEqual(["ip-camera"]);
+    const out = await loadHomeTabs("en", ["drones"]);
+    expect(out).toEqual({});
   });
 
   it.each([
     ["a locale the shop does not have", "fr", ["ip-camera"]],
     ["no ids", "en", []],
     ["not a list", "en", "ip-camera"],
-    ["too many ids", "en", ["a", "b", "c", "d", "e", "f"]],
+    ["more than one id", "en", ["ip-camera", "nvr"]],
     ["an id that is not a handle", "en", ["../admin"]],
     ["a non-string id", "en", [{ id: 1 }]],
   ])("refuses %s without reading anything", async (_, locale, ids) => {

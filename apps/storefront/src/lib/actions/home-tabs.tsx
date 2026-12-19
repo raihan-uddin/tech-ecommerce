@@ -5,13 +5,14 @@ import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { HomeTabPanel } from "../../components/home/HomeTabPanel.tsx";
 import { routing } from "../../i18n/routing.ts";
-import { CATEGORY_TABS, categoryTabs, homeTabRows } from "../home-tabs.ts";
+import { categoryTabs, homeTabRows } from "../home-tabs.ts";
 
 /**
- * The panels of home category tabs a shopper is about to open (issue 1449), rendered like the
- * page renders them. Only tabs the home page itself shows are served, from the cached rows
- * (`homeTabRows`): a request never reaches the backend on its own, whatever it asks for.
- * `locale` is bound by the page. Null when the request is refused or fails.
+ * The panel of the home category tab a shopper is about to open (issue 1449), rendered like the
+ * page renders it: one tab per call. Only tabs the home page itself shows are served, from the
+ * cached rows (`homeTabRows`): a request never reaches the backend on its own, whatever it asks
+ * for. `locale` is bound by the page. Null when the request is refused or fails. If these POSTs
+ * are ever abused, Cloudflare can rate-limit them (docs/runbooks/lighthouse-ci.md).
  */
 export async function loadHomeTabs(
   locale: unknown,
@@ -20,9 +21,9 @@ export async function loadHomeTabs(
   if (!hasLocale(routing.locales, locale)) return null;
   if (
     !Array.isArray(ids) ||
-    ids.length < 1 ||
-    ids.length > CATEGORY_TABS ||
-    !ids.every((id) => typeof id === "string" && /^[a-z0-9-]{1,80}$/.test(id))
+    ids.length !== 1 ||
+    typeof ids[0] !== "string" ||
+    !/^[a-z0-9-]{1,80}$/.test(ids[0])
   ) {
     return null;
   }
