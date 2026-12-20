@@ -29,6 +29,13 @@ const NOW = new Date("2026-12-16T05:00:00Z");
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** A flash deal ending two hours after the server's now (the mock's test hook). */
 const DEAL = { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] };
+/**
+ * The deal's hours are not capped at 24 and count from the server's real clock while the
+ * browser's is fixed (NOW), so the hours grow day by day (2 digits, then 3) and the countdown
+ * widens. Room for 3 digits in every number keeps its size the same; the clocks stay masked.
+ */
+const COUNTDOWN_BOX = `[data-testid="flash-countdown"] .tabular-nums {
+  display: inline-block; min-width: 3ch; text-align: center; }`;
 
 /** Loaded and still: web fonts in, the images in view decoded, nothing moving. */
 async function settle(page: Page) {
@@ -133,11 +140,13 @@ for (const [device, options] of Object.entries(VIEWPORTS)) {
           await expect(
             page.getByTestId(layout === "b" ? "category-tiles" : "sale-bar"),
           ).toBeVisible();
+          if (layout === "c") await page.addStyleTag({ content: COUNTDOWN_BOX });
           await settle(page);
           await expect
             .soft(page, `home layout ${layout} ${palette} ${device}`)
             .toHaveScreenshot(`home-layout-${layout}-${palette}-${device}.png`, {
-              // The deal's time left counts from the server's clock (the browser's is fixed).
+              // The deal's time left counts from the server's clock (the browser's is fixed), so
+              // its digits change from run to run (see COUNTDOWN_BOX).
               mask: [page.getByTestId("sale-bar-clock"), page.getByTestId("flash-countdown")],
             });
         } finally {
