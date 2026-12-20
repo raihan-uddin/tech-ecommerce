@@ -966,6 +966,7 @@
     "methodRequired": "Choose a delivery method.",
     "formError": "Please check the highlighted fields.",
     "stock": "Some items are no longer available in that quantity. Please review your cart.",
+    "pickupOff": "Store pickup is not available right now. Please choose home delivery.",
     "error": "We could not place your order. Please try again or call us.",
     "empty": "Your cart is empty, or this order was already placed.",
     "rights": "© {year} {name}"

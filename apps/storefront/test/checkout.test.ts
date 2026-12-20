@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import bn from "../messages/bn.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
@@ -13,6 +14,7 @@ import {
   onlinePaymentCode,
   parseCheckout,
   PAYMENT_GROUP,
+  PICKUP_OFF,
   tidyName,
   toShippingAddress,
   type PaymentCode,
@@ -338,5 +340,23 @@ describe("name checks (issue 1283)", () => {
       ok: false,
       errors: { name: "invalid" },
     });
+  });
+});
+
+describe("store pickup switched off (issue 1462)", () => {
+  it("recognises the backend's refusal, whose text is English only", () => {
+    const source = readFileSync(
+      new URL("../../backend/src/lib/store-pickup.ts", import.meta.url),
+      "utf8",
+    );
+    const refusal = /export const PICKUP_OFF = "([^"]+)"/.exec(source)?.[1];
+    expect(refusal).toBeTruthy();
+    expect(PICKUP_OFF.test(refusal!)).toBe(true);
+    expect(PICKUP_OFF.test("Store pickup")).toBe(false);
+  });
+  it("checkout says it in both languages", () => {
+    expect(en.checkout.pickupOff).toMatch(/home delivery/i);
+    expect(bn.checkout.pickupOff).toMatch(/হোম ডেলিভারি/);
+    expect(bn.checkout.pickupOff).not.toBe(en.checkout.pickupOff);
   });
 });
