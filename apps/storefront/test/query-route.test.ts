@@ -350,6 +350,11 @@ describe("edgeCacheRules (next.config.ts headers)", () => {
       expect(matches(path), path).toBe(false);
     }
     expect(cmsMatches("/cctv-camera")).toBe(false);
+    // A dotted path is a per-request 404, never kept at the edge (issue 1486).
+    for (const path of ["/guides/x.php", "/bn/guides/x.php", "/author/x.php", "/guides/a/b.env"]) {
+      expect(cmsMatches(path), path).toBe(false);
+    }
+    expect(cmsMatches("/guides/best-nvr-for-home")).toBe(true);
     expect(cms[0]?.headers).toEqual([{ key: "Cache-Control", value: "public, s-maxage=600" }]);
   });
 
