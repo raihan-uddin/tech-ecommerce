@@ -58,6 +58,7 @@ import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/setti
 import { demandFlags } from "../../lib/demand.ts";
 import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
 import { hasShowroomInfo } from "../../lib/home-sections.ts";
+import { mayBeProductHandle } from "../../lib/product-handles.ts";
 import { routes } from "../../lib/routes.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
@@ -117,11 +118,13 @@ const SHARED_SPECS = 2;
 /**
  * The product for a single-segment path, or null. Categories win over products (lead decision:
  * "category wins"), so a handle that is also a category never resolves here. `cached`: see
- * getProduct.
+ * getProduct. A segment that cannot be a handle (`wp-login.php`, `Admin`) is not looked up, unless
+ * the catalogue list has it: scanner paths never reach the backend (issue 1484).
  */
 export async function findProduct(segments: string[], locale: Locale, cached = true) {
   if (segments.length !== 1) return null;
   const handle = segments[0]!;
+  if (!mayBeProductHandle(handle)) return null;
   const categories = await listCategories();
   if (categories.some((c) => c.handle === handle)) return null;
   const record = await getProduct(handle, [], { cached });
