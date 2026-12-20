@@ -36,7 +36,7 @@ While the Bangla site is off, `/bn/…` answers a 302 with `Cache-Control: publi
 
 ## Old 404 entries in the page cache (issue 1482)
 
-Until the fix for issue 1482, every made-up one-segment path (`/wp-admin`, `/no-such-page`) was stored as an ISR page, about 200–270 KB each. Since then only known products are cached; any other path is rendered per request and leaves nothing on disk. The page cache lives in the `storefront` container's own filesystem (no volume), so **the next deploy starts it empty**: nothing to clean up after the deploy. On 20 Dec the whole `.next/server` folder on arvexit.com was 510 MB and `.next/cache` 30 MB, so this is not urgent.
+Until the fix for issue 1482, every made-up one-segment path (`/wp-admin`, `/no-such-page`) was stored as an ISR page, about 200–270 KB each. Since then only known products are cached, and since issue 1484 only published guide, author and showroom slugs; any other path is rendered per request and leaves nothing on disk. The page cache lives in the `storefront` container's own filesystem (no volume), so **the next deploy starts it empty**: nothing to clean up after the deploy. On 20 Dec the whole `.next/server` folder on arvexit.com was 510 MB and `.next/cache` 30 MB, so this is not urgent.
 
 To measure (read-only), on the server in `/srv/<project>`:
 
