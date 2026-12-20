@@ -33,3 +33,16 @@ While the Bangla site is off, `/bn/…` answers a 302 with `Cache-Control: publi
 **Browser TTL (issue 1447):** in this rule and in "Shop pages", set Browser TTL to **Respect origin**. "Bypass cache" makes Cloudflare append `no-store` to every cached GET (`s-maxage=60, …, no-store`), which contradicts the edge caching. Check with a GET, not `curl -I` (HEAD matches no rule): `curl -s -D - -o /dev/null https://<DOMAIN>/favicon.ico | grep -i cache-control` should end without `no-store`.
 
 **A new mark does not show:** wait a minute and open `/manifest.webmanifest` in a private window: the icon addresses should carry a new `?v=`. If they do and the icon is still the old one, purge the hostname (step 5). Browsers keep the tab icon in their own cache for up to an hour.
+
+## Old 404 entries in the page cache (issue 1482)
+
+Until the fix for issue 1482, every made-up one-segment path (`/wp-admin`, `/no-such-page`) was stored as an ISR page, about 200–270 KB each. Since then only known products are cached; any other path is rendered per request and leaves nothing on disk. The page cache lives in the `storefront` container's own filesystem (no volume), so **the next deploy starts it empty**: nothing to clean up after the deploy. On 20 Dec the whole `.next/server` folder on arvexit.com was 510 MB and `.next/cache` 30 MB, so this is not urgent.
+
+To measure (read-only), on the server in `/srv/<project>`:
+
+```bash
+dc exec -T storefront sh -c 'cd apps/storefront/.next/server/route-cache 2>/dev/null && du -sh . && find . -path "*/_p/*" -name "*.meta" | wc -l'
+dc exec -T storefront du -sh apps/storefront/.next/cache/fetch-cache
+```
+
+The `_p` count is cached product pages plus old 404s; compare it with the number of products. To drop them without a deploy, recreate the container (a plain `restart` keeps its filesystem): `dc up -d --force-recreate storefront`. Every page is then rendered again on its first visit; `deploy.sh`'s warm-up list can be requested by hand afterwards. Do not delete files inside a running container.
