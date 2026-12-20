@@ -19,7 +19,10 @@ const PROBES = [
   "/guides/x.php",
   "/en/guides/x.php",
   "/bn/guides/x.php",
+  "/author/wp.php",
   "/en/author/x.php",
+  "/bn/author/x.php",
+  "/guides/a/b.php",
   "/en/stores/x.php",
 ];
 
@@ -38,7 +41,10 @@ test.describe("dotted paths", () => {
       const res = await twice(request, path);
       expect(res.status(), path).toBe(404);
       expect(res.headers()["x-nextjs-cache"], path).toBeUndefined();
-      expect(res.headers()["cache-control"] ?? "", path).not.toMatch(/max-age=[1-9]|immutable/);
+      // Never kept by the edge either: no `public, s-maxage` from next.config's guide rules.
+      const cacheControl = res.headers()["cache-control"] ?? "";
+      expect(cacheControl, path).toMatch(/no-store/);
+      expect(cacheControl, path).not.toMatch(/s-maxage|public|max-age=[1-9]|immutable/);
       expect(await res.text(), path).toMatch(/<meta name="robots" content="noindex/);
     }
     // Nothing on disk, when this run can see the storefront's build (a local `next start`).
