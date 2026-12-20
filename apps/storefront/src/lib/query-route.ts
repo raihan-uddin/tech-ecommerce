@@ -208,12 +208,18 @@ const CACHE_MISSING = [
 
 /**
  * `/guides` and `/author` (and `/bn/…`) may be kept at the edge for 10 minutes. Both
- * folders are in `OWN_ROUTES`, so the catalogue rules do not match them.
+ * folders are in `OWN_ROUTES`, so the catalogue rules do not match them. Never a dotted path
+ * (`/guides/x.php`): that is a per-request 404 (lib/dotted-paths.ts, issue 1486).
  */
 export function cmsEdgeCacheRules(locales: readonly string[], defaultLocale: string) {
   const prefixes = ["", ...locales.filter((l) => l !== defaultLocale).map((l) => `/${l}`)];
   return prefixes
-    .flatMap((p) => [`${p}/guides`, `${p}/guides/:path*`, `${p}/author`, `${p}/author/:path*`])
+    .flatMap((p) => [
+      `${p}/guides`,
+      `${p}/guides/:path([^.]*)`,
+      `${p}/author`,
+      `${p}/author/:path([^.]*)`,
+    ])
     .map((source) => ({
       source,
       missing: CACHE_MISSING,
