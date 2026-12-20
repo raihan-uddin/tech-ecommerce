@@ -2,8 +2,11 @@
 //
 //   node --input-type=module - <base> <host> [categories] [products] < warm-up.mjs
 //
-// GETs, one at a time: /, /bn, then the first <categories> category pages and <products> product
-// pages listed in the sitemaps. The sitemap index (/sitemap.xml) names the child sitemaps; the
+// GETs, one at a time: /, /bn, one made-up path (a 404), then the first <categories> category pages
+// and <products> product pages listed in the sitemaps. The 404 (issue 1482): live, the first
+// not-found render after a deploy took about 20 s and later ones 0.5 s; requesting one here pays
+// that once, before a shopper or a crawler does. It is rendered per request and leaves no cache
+// entry. The sitemap index (/sitemap.xml) names the child sitemaps; the
 // ones whose file name says "categor" or "product" are read. A sitemap may take a while on a
 // fresh container (it reads the whole catalogue), so it gets SITEMAP_TIMEOUT_MS; a page gets
 // PAGE_TIMEOUT_MS. Every line is logged; nothing here can fail the deploy (exit code 0).
@@ -26,13 +29,22 @@ export function childSitemaps(indexXml) {
   return [pick("categor"), pick("product")];
 }
 
+/** A path no shop has: warms the not-found render (issue 1482). */
+export const NOT_FOUND_PATH = "/deploy-warm-up-not-found";
+
 /** The paths to warm, from the two child sitemaps' XML. */
 export function warmPaths(categoriesXml, productsXml, nCategories, nProducts) {
   const paths = (xml, n) =>
     locs(xml)
       .slice(0, n)
       .map((u) => new URL(u).pathname);
-  return ["/", "/bn", ...paths(categoriesXml, nCategories), ...paths(productsXml, nProducts)];
+  return [
+    "/",
+    "/bn",
+    NOT_FOUND_PATH,
+    ...paths(categoriesXml, nCategories),
+    ...paths(productsXml, nProducts),
+  ];
 }
 
 /**

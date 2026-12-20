@@ -144,7 +144,7 @@ smoke_test() {
 
 # Warm-up after a good deploy (issue 1455): a new container starts with an empty page and data
 # cache, so the first shopper on each page would wait for its first render. GET only, one at a
-# time, bounded: /, /bn, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
+# time, bounded: /, /bn, one 404, the first WARM_CATEGORIES category pages and WARM_PRODUCTS product pages
 # of the child sitemaps the index (/sitemap.xml) lists (warm-up.mjs, read by node from stdin).
 # Through Caddy inside the Docker network, as the smoke test. At most 10 s a page, 60 s a
 # sitemap and WARM_TIMEOUT seconds (300) in all. Never fails the deploy.

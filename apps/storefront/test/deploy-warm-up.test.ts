@@ -62,10 +62,11 @@ describe("warm-up.mjs", () => {
     ]);
   });
 
-  it("warms home, /bn, then the first categories and products", () => {
+  it("warms home, /bn, one 404, then the first categories and products", () => {
     expect(warmPaths(CATEGORIES, PRODUCTS, 2, 1)).toEqual([
       "/",
       "/bn",
+      "/deploy-warm-up-not-found",
       "/cctv-camera",
       "/cctv-camera/ip-camera",
       "/dahua-a",
@@ -87,7 +88,9 @@ describe("warm-up.mjs", () => {
               : req.url === "/sitemaps/products.xml"
                 ? PRODUCTS
                 : "<html></html>";
-        res.writeHead(req.url === "/nvr" ? 404 : 200).end(body);
+        res
+          .writeHead(req.url === "/nvr" || req.url === "/deploy-warm-up-not-found" ? 404 : 200)
+          .end(body);
       });
       await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
       base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -100,6 +103,7 @@ describe("warm-up.mjs", () => {
       expect(list).toEqual([
         "/",
         "/bn",
+        "/deploy-warm-up-not-found",
         "/cctv-camera",
         "/cctv-camera/ip-camera",
         "/nvr",
@@ -118,8 +122,8 @@ describe("warm-up.mjs", () => {
     it("never throws when the server is gone: home and /bn only, each logged as an error", async () => {
       const lines: string[] = [];
       const list = await warmUp("http://127.0.0.1:9", "shop.test", 3, 2, (l) => lines.push(l));
-      expect(list).toEqual(["/", "/bn"]);
-      expect(lines.at(-1)).toMatch(/warm \/bn → error/);
+      expect(list).toEqual(["/", "/bn", "/deploy-warm-up-not-found"]);
+      expect(lines.at(-1)).toMatch(/warm \/deploy-warm-up-not-found → error/);
     });
   });
 
