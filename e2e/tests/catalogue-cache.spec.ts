@@ -1,4 +1,6 @@
 import { createHmac } from "node:crypto";
+import { existsSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
 // Catalogue pages are cached and never per visitor (issue 1274, ADR 0006; lib/query-route.ts).
@@ -125,6 +127,52 @@ test.describe("cache headers", () => {
     }
     // A real product next to them is still cached.
     const product = await twice(request, "/hikvision-ipc2102-4mp");
+    expect(product.headers()["x-nextjs-cache"]).toBe("HIT");
+  });
+
+  test("an unknown guide, author or showroom slug is a 404 that never becomes an ISR entry", async ({
+    request,
+  }) => {
+    // Issue 1484: only published slugs go to the cached routes; any other one renders per request
+    // (the `_q` twins). With the CMS off (e2e), every guide path is such a 404.
+    const id = Date.now().toString(36);
+    const paths = [
+      `/guides/no-such-guide-${id}`,
+      `/author/no-such-author-${id}`,
+      `/stores/no-such-store-${id}`,
+      "/guides/page/987",
+      `/guides/type/made-up-${id}`,
+      "/guides/type/review/page/987",
+    ];
+    for (const path of [...paths, ...paths.map((p) => `/bn${p}`)]) {
+      const res = await twice(request, path);
+      expect(res.status(), path).toBe(404);
+      expect(res.headers()["x-nextjs-cache"], path).toBeUndefined();
+      expect(res.headers()["cache-control"] ?? "", path).not.toMatch(/max-age=[1-9]|immutable/);
+      expect(await res.text(), path).toMatch(/<meta name="robots" content="noindex/);
+    }
+    // Nothing on disk, when this run can see the storefront's build (a local `next start`).
+    // Next 16 keeps ISR pages under .next/server/route-cache/APP_PAGE/<build>/$/<locale>/<path>.html.
+    const server = fileURLToPath(new URL("../../apps/storefront/.next/server", import.meta.url));
+    if (existsSync(server)) {
+      const files = readdirSync(server, { recursive: true, encoding: "utf8" });
+      for (const locale of ["en", "bn"]) {
+        for (const path of paths) {
+          const entry = `/${locale}${path}.`;
+          expect(
+            files.filter((f) => `/${f}`.includes(entry)),
+            entry,
+          ).toEqual([]);
+        }
+      }
+    }
+    // The real showroom next to them is still cached (its slug is known after its first render).
+    await expect(async () => {
+      const store = await request.get("/stores/dhaka");
+      expect(store.status()).toBe(200);
+      expect(store.headers()["x-nextjs-cache"]).toBe("HIT");
+    }).toPass({ timeout: 10_000 });
+    const product = await twice(request, "/bn/hikvision-ipc2102-4mp");
     expect(product.headers()["x-nextjs-cache"]).toBe("HIT");
   });
 
