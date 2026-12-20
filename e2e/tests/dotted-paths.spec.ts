@@ -29,6 +29,8 @@ async function twice(request: APIRequestContext, path: string) {
 }
 
 test.describe("dotted paths", () => {
+  test.skip(({ isMobile }) => isMobile, "headers only: one pass");
+
   test("a dotted path that is not a file is a 404 that never becomes an ISR entry", async ({
     request,
   }) => {
