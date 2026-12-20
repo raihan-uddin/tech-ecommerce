@@ -116,14 +116,15 @@ const SHARED_SPECS = 2;
 
 /**
  * The product for a single-segment path, or null. Categories win over products (lead decision:
- * "category wins"), so a handle that is also a category never resolves here.
+ * "category wins"), so a handle that is also a category never resolves here. `cached`: see
+ * getProduct.
  */
-export async function findProduct(segments: string[], locale: Locale) {
+export async function findProduct(segments: string[], locale: Locale, cached = true) {
   if (segments.length !== 1) return null;
   const handle = segments[0]!;
   const categories = await listCategories();
   if (categories.some((c) => c.handle === handle)) return null;
-  const record = await getProduct(handle);
+  const record = await getProduct(handle, [], { cached });
   if (!record) return null;
   const tree = buildCategoryTree(categories, locale);
   return { product: toProductDetail(record, locale), tree };

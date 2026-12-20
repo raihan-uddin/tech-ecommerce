@@ -1,3 +1,4 @@
+import { resetProductHandles, setProductHandles } from "../product-handles.ts";
 import type { SitemapProduct } from "../sitemap.ts";
 import { listProductsForSitemap } from "./products.ts";
 import { SAFETY_REVALIDATE_SECONDS } from "./store.ts";
@@ -64,6 +65,7 @@ export function refreshCatalogMemory(load: () => Promise<SitemapProduct[]>): Pro
         return;
       }
       store.products = products;
+      setProductHandles(products.map((p) => p.handle));
     })
     .catch((err: unknown) => {
       console.error("menu catalogue: could not load the product list", err);
@@ -114,4 +116,5 @@ export async function catalogProducts(): Promise<SitemapProduct[]> {
 export function resetCatalogMemory(): void {
   if (store.timer) clearInterval(store.timer);
   for (const key of Object.keys(store) as (keyof State)[]) delete store[key];
+  resetProductHandles();
 }

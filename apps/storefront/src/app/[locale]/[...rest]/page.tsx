@@ -78,7 +78,10 @@ import { siteAlternates } from "../../../lib/bangla-site.ts";
 // scroll (issue 1232). A product's clean URL is served by the cached twin _p/[...rest] instead
 // (lib/query-route.ts, issue 1274).
 
-type Props = PageProps<"/[locale]/[...rest]">;
+// `twin`: rendered by the cached product route (_p), which the proxy uses for known products only.
+// Here, outside it, the one-segment path is mostly not a product (a 404 a visitor or bot made up),
+// so its product lookup is not kept in the data cache (issue 1482).
+type Props = PageProps<"/[locale]/[...rest]"> & { twin?: boolean };
 
 interface Resolved {
   node: CategoryNode;
@@ -245,13 +248,19 @@ async function load(params: Props["params"], searchParams: Props["searchParams"]
   return loadListing(locale as Locale, JSON.stringify([rest, query]));
 }
 
-async function productFor(params: Props["params"]) {
+// One lookup per request for generateMetadata and the page (as loadListing): a fetch with a
+// timeout signal is not deduplicated by fetch itself.
+const productLookup = cache((locale: Locale, key: string, twin: boolean) =>
+  findProduct(JSON.parse(key) as string[], locale, twin),
+);
+
+async function productFor(params: Props["params"], twin = false) {
   const { locale, rest } = await params;
-  return findProduct(rest, locale as Locale);
+  return productLookup(locale as Locale, JSON.stringify(rest), twin);
 }
 
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const product = await productFor(params);
+export async function generateMetadata({ params, searchParams, twin }: Props): Promise<Metadata> {
+  const product = await productFor(params, twin);
   if (product) return productMetadata(product, (await params).locale as Locale);
   const { locale, node, state, extra, landing, total, metadata } = await load(params, searchParams);
   const t = await getTranslations({ locale, namespace: "category" });
@@ -336,8 +345,8 @@ function jsonLd(data: unknown) {
   );
 }
 
-export default async function CategoryPage({ params, searchParams }: Props) {
-  const product = await productFor(params);
+export default async function CategoryPage({ params, searchParams, twin }: Props) {
+  const product = await productFor(params, twin);
   if (product) {
     const locale = (await params).locale as Locale;
     setRequestLocale(locale);

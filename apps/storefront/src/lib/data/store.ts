@@ -12,6 +12,8 @@ export const SAFETY_REVALIDATE_SECONDS = 600;
 
 type StoreGetOptions = {
   query?: Record<string, unknown>;
+  /** Gives up after this long (MedusaUnavailableError) instead of holding the render. */
+  timeoutMs?: number;
 } & (
   | {
       /** Next.js cache tags; the response is cached until one of them is revalidated (ADR 0006). */
@@ -41,6 +43,7 @@ export async function storeGet<T>(path: string, options: StoreGetOptions): Promi
     return await medusa().client.fetch<T>(path, {
       method: "GET",
       query: options.query,
+      ...(options.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
       ...(options.noStore
         ? { cache: "no-store" as const }
         : {
@@ -66,7 +69,7 @@ export async function storeGet<T>(path: string, options: StoreGetOptions): Promi
       throw err;
     }
     // fetch() itself failed: DNS, refused connection, timeout.
-    if (err instanceof TypeError) {
+    if (err instanceof TypeError || (err instanceof DOMException && err.name === "TimeoutError")) {
       throw new MedusaUnavailableError(`Medusa ${path}: ${err.message}`, { cause: err });
     }
     throw err;

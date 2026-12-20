@@ -16,6 +16,7 @@ import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
+import { productHandles } from "./lib/product-handles.ts";
 import {
   BYPASS_COOKIE,
   hasPreviewCookie,
@@ -92,7 +93,7 @@ async function banglaOff(request: NextRequest): Promise<NextResponse | null> {
 const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 /**
- * A product page's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
+ * A known product's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
  * twin (lib/query-route.ts, issue 1274). Every method, so a server action re-renders the same
  * route the page came from. The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
  */
@@ -107,6 +108,7 @@ async function catalogueRoute(
     routing.locales,
     routing.defaultLocale,
     await getTopCategoryHandles(),
+    productHandles(),
   );
   if (!path) {
     // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
