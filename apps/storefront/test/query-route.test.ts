@@ -9,7 +9,6 @@ import {
   hasPageQuery,
   isCleanQuery,
   isInternalPath,
-  isProductHandle,
   OWN_ROUTES,
   PRODUCT_SEGMENT,
   QUERY_SEGMENT,
@@ -22,8 +21,9 @@ import {
 
 const locales = ["en", "bn"];
 const top = new Set(["cctv-camera", "network"]);
-const route = (path: string, query = "") =>
-  catalogueRoutePath(path, new URLSearchParams(query), locales, "en", top);
+const products = new Set(["hikvision-ipc2102-4mp", "network"]);
+const route = (path: string, query = "", known: ReadonlySet<string> | null = products) =>
+  catalogueRoutePath(path, new URLSearchParams(query), locales, "en", top, known);
 
 describe("catalogueRoutePath (issue 1274)", () => {
   it("serves a product's clean URL from the cached twin, in its locale", () => {
@@ -58,20 +58,22 @@ describe("catalogueRoutePath (issue 1274)", () => {
     expect(route("/hikvision-ipc2102-4mp", "page=2")).toBeNull();
   });
 
-  it("sends only handle-shaped segments to the cached twin (scanners get an uncached 404)", () => {
+  it("sends only known products to the cached twin: any other path is an uncached 404 (issue 1482)", () => {
     for (const path of [
       "/wp-login.php",
+      "/wp-admin",
+      "/no-such-page-perfcheck",
+      "/bn/no-such-page",
       "/Admin",
-      "/a--b",
-      "/-x",
       "/x_y",
       "/%E0%A6%95",
-      `/${"a".repeat(151)}`,
     ]) {
       expect(route(path), path).toBeNull();
     }
-    expect(isProductHandle("a".repeat(150))).toBe(true);
-    expect(isProductHandle("dahua-dh-bp3ew-4g")).toBe(true);
+    // Before the catalogue list has loaded, nothing goes to the twin (rendered per request).
+    expect(route("/hikvision-ipc2102-4mp", "", null)).toBeNull();
+    // A category wins over a product with the same handle.
+    expect(route("/network")).toBeNull();
   });
 
   it("sends All Brands with a search to its per-request twin", () => {

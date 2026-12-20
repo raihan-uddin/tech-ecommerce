@@ -69,6 +69,33 @@ describe("storeGet", () => {
     await expect(storeGet("/store/x", { tags: [] })).rejects.toBeInstanceOf(MedusaUnavailableError);
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
     await expect(storeGet("/store/x", { tags: [] })).rejects.toBeInstanceOf(MedusaUnavailableError);
+    fetchMock.mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"));
+    await expect(storeGet("/store/x", { tags: [] })).rejects.toBeInstanceOf(MedusaUnavailableError);
+  });
+
+  it("timeoutMs: the request carries a timeout signal (issue 1482)", async () => {
+    fetchMock.mockResolvedValue({ ok: 1 });
+    await storeGet("/store/x", { tags: ["listing"], timeoutMs: 50 });
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(init).toMatchObject({ cache: "force-cache" });
+  });
+
+  it("a product lookup is cached by tag, or uncached for a likely 404; both time out", async () => {
+    respond({ "/store/regions": { regions: [bd] }, "/store/products": { products: [] } });
+    await getProduct("made-up-path", [], { cached: false });
+    await getProduct("real-product");
+    const [uncached, cached] = fetchMock.mock.calls
+      .filter(([path]) => path === "/store/products")
+      .map(([, init]) => init);
+    expect(uncached).toMatchObject({ cache: "no-store", query: { handle: "made-up-path" } });
+    expect(uncached).not.toHaveProperty("next");
+    expect(cached).toMatchObject({
+      cache: "force-cache",
+      next: { tags: ["product:real-product"] },
+    });
+    expect(uncached.signal).toBeInstanceOf(AbortSignal);
+    expect(cached.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("rethrows other client errors (our bug, not an outage)", async () => {

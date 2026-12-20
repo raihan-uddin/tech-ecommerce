@@ -110,6 +110,24 @@ test.describe("cache headers", () => {
     expect(scanner.headers()["x-nextjs-cache"]).toBeUndefined();
   });
 
+  test("an unknown product-like path is a 404 that never becomes an ISR entry", async ({
+    request,
+  }) => {
+    // Issue 1482: only known products go to the cached twin. Before, every made-up one-segment
+    // path was stored as an ISR entry (`x-nextjs-cache: HIT` on the second request).
+    const id = Date.now().toString(36);
+    for (const path of [`/no-such-page-${id}`, `/bn/no-such-page-${id}`, "/wp-admin"]) {
+      const res = await twice(request, path);
+      expect(res.status(), path).toBe(404);
+      expect(res.headers()["x-nextjs-cache"], path).toBeUndefined();
+      // Short at the edge only, never in a browser.
+      expect(res.headers()["cache-control"] ?? "", path).not.toMatch(/max-age=[1-9]|immutable/);
+    }
+    // A real product next to them is still cached.
+    const product = await twice(request, "/hikvision-ipc2102-4mp");
+    expect(product.headers()["x-nextjs-cache"]).toBe("HIT");
+  });
+
   test("a signed-in visitor with a cart gets the same HTML as a guest", async ({ request }) => {
     const product = "/hikvision-ipc2102-4mp";
     const guest = await twice(request, product);

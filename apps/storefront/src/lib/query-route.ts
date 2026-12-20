@@ -5,8 +5,9 @@
 // page), and a filter change is a client-side navigation that must stay within the same route to
 // keep the sidebar, focus and scroll (issue 1232): they stay on their own per-request routes.
 // Pages without listing controls get a cached twin that the proxy rewrites clean URLs to:
-//   - a product page `/{handle}` → `/[locale]/_p/{handle}` (ISR); with a query it stays on the
-//     catch-all, rendered per request;
+//   - a product page `/{handle}` → `/[locale]/_p/{handle}` (ISR), for a handle in the catalogue
+//     list in memory only (issue 1482: a notFound() render of an ISR route is cached like a page);
+//     with a query, or an unknown handle, it stays on the catch-all, rendered per request;
 //   - All Brands `/brands?q=…` → `/[locale]/_q/brands` (per request; the search is a plain GET
 //     form, so no client state is lost); the clean `/brands` is the cached route.
 
@@ -75,7 +76,9 @@ export function hasPageQuery(search: URLSearchParams): boolean {
  * The internal twin path for a page request, or null to serve it as routed. `pathname` is the
  * external path ("/cctv-camera", "/bn/brands"): English has no prefix, any other locale has its
  * own. `topCategories`: the handles of the top-level categories, whose one-segment paths are
- * listings, not products (`/{handle}` is either).
+ * listings, not products (`/{handle}` is either). `products`: the known product handles
+ * (lib/product-handles.ts), null before the list has loaded; any other path is a listing or a 404,
+ * rendered per request so that it never becomes a cache entry.
  */
 export function catalogueRoutePath(
   pathname: string,
@@ -83,6 +86,7 @@ export function catalogueRoutePath(
   locales: readonly string[],
   defaultLocale: string,
   topCategories: ReadonlySet<string>,
+  products: ReadonlySet<string> | null,
 ): string | null {
   const segments = pathname.split("/").filter(Boolean);
   const locale = segments[0] && locales.includes(segments[0]) ? segments.shift()! : defaultLocale;
@@ -90,17 +94,8 @@ export function catalogueRoutePath(
   const [first, ...rest] = segments;
   if (!first || rest.length) return null;
   if (first === "brands") return query ? `/${locale}/${QUERY_SEGMENT}/brands` : null;
-  if (query || own.has(first) || topCategories.has(first) || !isProductHandle(first)) return null;
+  if (query || own.has(first) || topCategories.has(first) || !products?.has(first)) return null;
   return `/${locale}/${PRODUCT_SEGMENT}/${first}`;
-}
-
-/** A product handle's shape. Anything else stays on the per-request catch-all (an uncached 404). */
-const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const MAX_HANDLE = 150;
-
-/** Whether a path segment can be a product handle, so scanners cannot fill the cache with 404s. */
-export function isProductHandle(segment: string): boolean {
-  return segment.length <= MAX_HANDLE && HANDLE.test(segment);
 }
 
 /** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */

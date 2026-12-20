@@ -4,8 +4,9 @@ import { waitAtMost } from "./wait-at-most.ts";
 // The handles of the top-level categories, for the proxy (lib/query-route.ts, issue 1274): their
 // one-segment paths are listings, every other one-segment path is a product page or a 404. Kept a
 // minute in memory, like the redirect list (lib/redirects.ts). If the backend cannot answer, the
-// last list stays; with none, a category is served by the cached product twin, which still renders
-// it (a filter change then reloads the listing instead of keeping the sidebar state).
+// last list stays; with none, a category whose handle is also a product's is served by the cached
+// product twin (only known products go there, issue 1482), which still renders the category (a
+// filter change then reloads the listing instead of keeping the sidebar state).
 // A request never waits more than WAIT_MS for the list (issue 1306): on a slow backend it goes on
 // with the list in memory while the load finishes in the background.
 

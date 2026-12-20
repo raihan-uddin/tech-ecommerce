@@ -479,19 +479,29 @@ export async function getDetailProductsByIds(
   return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
 }
 
+const PRODUCT_TIMEOUT_MS = 5000;
+
 /**
  * One product by handle with the product page fields, or null (caller calls notFound()).
  * `extraTags`: pages that also show attribute rules (the "X vs Y" winners, issue 194) add
- * `tags.listing`, which the backend drops when an attribute is edited.
+ * `tags.listing`, which the backend drops when an attribute is edited. `cached: false` for a
+ * lookup that is likely a 404 (any path a visitor or bot makes up), so it adds no data cache entry.
  */
 export async function getProduct(
   handle: string,
   extraTags: readonly string[] = [],
+  { cached = true }: { cached?: boolean } = {},
 ): Promise<ProductDetailRecord | null> {
   const region = await getRegion();
-  const res = await storeGet<{ products: ProductDetailRecord[] }>("/store/products", {
-    query: { handle, fields: DETAIL_FIELDS, region_id: region.id, limit: 1 },
-    tags: [tags.product(handle), ...extraTags],
-  });
+  const query = { handle, fields: DETAIL_FIELDS, region_id: region.id, limit: 1 };
+  // A slow backend fails the render after PRODUCT_TIMEOUT_MS instead of holding it, and every
+  // request waiting on the same ISR render with it (issue 1482: a 20 s 404 live). A failed render
+  // looks the product up a second time (error recovery), so the worst case is about twice this.
+  const res = await storeGet<{ products: ProductDetailRecord[] }>(
+    "/store/products",
+    cached
+      ? { query, tags: [tags.product(handle), ...extraTags], timeoutMs: PRODUCT_TIMEOUT_MS }
+      : { query, noStore: true, timeoutMs: PRODUCT_TIMEOUT_MS },
+  );
   return res?.products[0] ?? null;
 }

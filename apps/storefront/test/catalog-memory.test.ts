@@ -12,6 +12,7 @@ const {
   resetCatalogMemory,
   startCatalogMemory,
 } = await import("../src/lib/data/catalog-memory.ts");
+import { productHandles } from "../src/lib/product-handles.ts";
 import type { SitemapProduct } from "../src/lib/sitemap.ts";
 
 // The mega menu's catalogue in memory (issue 1455): a render reads memory and never runs the
@@ -80,6 +81,21 @@ describe("menu catalogue", () => {
     resetCatalogMemory();
     await refreshCatalogMemory(async () => []);
     expect(await memoryProducts()).toEqual([]);
+  });
+
+  it("gives the proxy the loaded handles, and keeps them when a load fails (issue 1482)", async () => {
+    expect(productHandles()).toBeNull();
+    await refreshCatalogMemory(async () => list("a", "b"));
+    expect([...productHandles()!]).toEqual(["a", "b"]);
+    await refreshCatalogMemory(async () => {
+      throw new Error("down");
+    });
+    await refreshCatalogMemory(async () => []);
+    expect([...productHandles()!]).toEqual(["a", "b"]);
+    await refreshCatalogMemory(async () => list("b", "c"));
+    expect([...productHandles()!]).toEqual(["b", "c"]);
+    resetCatalogMemory();
+    expect(productHandles()).toBeNull();
   });
 
   it("a load that hangs times out after 60 s, keeps the old list, and frees the next load", async () => {
