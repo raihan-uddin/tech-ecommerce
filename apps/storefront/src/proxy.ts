@@ -110,22 +110,24 @@ async function catalogueRoute(
 ): Promise<NextResponse> {
   if (intlResponse.headers.has("location")) return intlResponse;
   const { pathname, searchParams } = request.nextUrl;
-  const path =
-    catalogueRoutePath(
-      pathname,
-      searchParams,
-      routing.locales,
-      routing.defaultLocale,
-      await getTopCategoryHandles(),
-      productHandles(),
-    ) ??
-    contentRoutePath(
-      pathname,
-      routing.locales,
-      routing.defaultLocale,
-      knownGuides(),
-      knownStores(),
-    );
+  const catalogue = catalogueRoutePath(
+    pathname,
+    searchParams,
+    routing.locales,
+    routing.defaultLocale,
+    await getTopCategoryHandles(),
+    productHandles(),
+  );
+  const content = catalogue
+    ? null
+    : contentRoutePath(
+        pathname,
+        routing.locales,
+        routing.defaultLocale,
+        knownGuides(),
+        knownStores(),
+      );
+  const path = catalogue ?? content;
   if (!path) {
     // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
     // the page reads is never shared. This header wins over next.config's.
@@ -139,7 +141,11 @@ async function catalogueRoute(
   // The locale header next-intl sets on its own rewrites (its request config may read it).
   const headers = new Headers(request.headers);
   headers.set("X-NEXT-INTL-LOCALE", path.split("/")[1]!);
-  return NextResponse.rewrite(url, { request: { headers } });
+  const response = NextResponse.rewrite(url, { request: { headers } });
+  // An unknown guide, author or showroom slug: never kept at the edge either (next.config's
+  // `cmsEdgeCacheRules` would send s-maxage=600 on its 404). This header wins over next.config's.
+  if (content) response.headers.set("Cache-Control", NO_STORE);
+  return response;
 }
 
 export default async function proxy(request: NextRequest) {

@@ -26,11 +26,12 @@ export function productHandles(): ReadonlySet<string> | null {
 }
 
 /**
- * Whether a one-segment path is worth a product lookup (issue 1484): a handle's shape, or a handle
- * the list has. Scanner paths (`/wp-login.php`, `/Admin`) never reach the backend.
+ * Whether a one-segment path is worth a product lookup (issue 1484): a handle's shape, a handle the
+ * list has, or anything while there is no list (a staff-typed or Unicode handle must not 404 during
+ * a cold start). Once the list is loaded, scanner paths (`/wp-login.php`) never reach the backend.
  */
 export function mayBeProductHandle(segment: string): boolean {
-  return isProductHandle(segment) || !!store.handles?.has(segment);
+  return isProductHandle(segment) || !store.handles || store.handles.has(segment);
 }
 
 /** Tests only. */

@@ -148,7 +148,10 @@ test.describe("cache headers", () => {
       const res = await twice(request, path);
       expect(res.status(), path).toBe(404);
       expect(res.headers()["x-nextjs-cache"], path).toBeUndefined();
-      expect(res.headers()["cache-control"] ?? "", path).not.toMatch(/max-age=[1-9]|immutable/);
+      // Not kept at the edge nor in a browser (next.config's guide rules would send s-maxage=600).
+      expect(res.headers()["cache-control"] ?? "", path).not.toMatch(
+        /s-maxage=[1-9]|max-age=[1-9]|immutable/,
+      );
       expect(await res.text(), path).toMatch(/<meta name="robots" content="noindex/);
     }
     // Nothing on disk, when this run can see the storefront's build (a local `next start`).
