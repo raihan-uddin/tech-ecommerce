@@ -2,22 +2,10 @@
 
 import { cx } from "@technova/ui";
 import { useSyncExternalStore } from "react";
+import type { MegaColumnView, MegaPanelColumns } from "../../lib/catalog/mega-menu.ts";
 
-export interface MegaColumnLink {
-  label: string;
-  href: string;
-  /** The product count: the digits shown, and the words a screen reader hears instead. */
-  count?: { shown: string; spoken: string };
-}
-
-export interface MegaColumnData {
-  id: string;
-  heading: string;
-  links: MegaColumnLink[];
-}
-
-/** The columns route's answer: each top-level category's columns, by category id. */
-export type MegaColumnsBody = Record<string, MegaColumnData[]>;
+/** The columns route's answer: each top-level category's columns around its brand column, by id. */
+export type MegaColumnsBody = Record<string, Pick<MegaPanelColumns, "before" | "after">>;
 
 const loaded = new Map<string, MegaColumnsBody>();
 const pending = new Map<string, Promise<void>>();
@@ -25,7 +13,7 @@ const listeners = new Set<() => void>();
 
 /**
  * Fetches the mega menu columns once per page load (issue 1455). Resolves when they are in, or
- * when the request failed (the panel then shows its footer only, and the next call tries again).
+ * when the request failed (the panel then shows what the page has, and the next call tries again).
  */
 export function loadMegaColumns(src: string): Promise<void> {
   if (loaded.has(src)) return Promise.resolve();
@@ -53,16 +41,10 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 const caption = "text-caption font-semibold uppercase [:lang(bn)_&]:normal-case";
 
-/** One panel's link columns (F-07b 252:44870), once loaded; nothing before (server render included). */
-export function MegaColumns({ src, id }: { src: string; id: string }) {
-  const columns = useSyncExternalStore(
-    subscribe,
-    () => loaded.get(src)?.[id],
-    () => undefined,
-  );
-  if (!columns) return null;
-  return columns.map((col) => (
-    <div key={col.id} data-mega-column className="flex min-w-0 flex-1 flex-col gap-2.5">
+/** One panel column (F-07b 252:44870): the page renders the brand column with it, server side. */
+export function MegaColumn({ col }: { col: MegaColumnView }) {
+  return (
+    <div data-mega-column className="flex min-w-0 flex-1 flex-col gap-2.5">
       <p className={cx(caption, "text-fg-muted")}>{col.heading}</p>
       <ul className="flex flex-col gap-2.5">
         {col.links.map((link) => (
@@ -94,5 +76,23 @@ export function MegaColumns({ src, id }: { src: string; id: string }) {
         ))}
       </ul>
     </div>
-  ));
+  );
+}
+
+/** The columns of one panel before or after its brand column, once loaded; nothing before. */
+export function MegaColumns({
+  src,
+  id,
+  part,
+}: {
+  src: string;
+  id: string;
+  part: "before" | "after";
+}) {
+  const columns = useSyncExternalStore(
+    subscribe,
+    () => loaded.get(src)?.[id]?.[part],
+    () => undefined,
+  );
+  return columns?.map((col) => <MegaColumn key={col.id} col={col} />) ?? null;
 }

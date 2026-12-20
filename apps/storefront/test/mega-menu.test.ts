@@ -5,6 +5,7 @@ import {
   MAX_MENU_BRANDS,
   menuBrandPath,
   panelMenu,
+  splitPanelColumns,
   type MegaMenuBrand,
   type MegaMenuLabels,
   type MegaMenuProduct,
@@ -404,5 +405,43 @@ describe("panelMenu (issue 1455)", () => {
     ]);
     expect(menu.summary).toBe("2 subcategories");
     expect(menu.promo).toBeNull();
+  });
+});
+
+describe("splitPanelColumns (issue 1455)", () => {
+  const count = (n: number) => ({ shown: String(n), spoken: `${n} products` });
+  const col = (id: string, n?: number) => ({
+    id,
+    heading: id,
+    links: [{ label: id, href: `/${id}`, ...(n === undefined ? {} : { count: n }) }],
+  });
+
+  it("keeps the brand column apart from the lazy ones before and after it", () => {
+    const split = splitPanelColumns(
+      [col("cam-cats", 3), col("cam-brands", 2), col("cam-browse"), col("cam-help")],
+      count,
+    );
+    expect(split.before.map((c) => c.id)).toEqual(["cam-cats"]);
+    expect(split.brands).toEqual({
+      id: "cam-brands",
+      heading: "cam-brands",
+      links: [
+        { label: "cam-brands", href: "/cam-brands", count: { shown: "2", spoken: "2 products" } },
+      ],
+    });
+    expect(split.after.map((c) => c.id)).toEqual(["cam-browse", "cam-help"]);
+    expect(split.before[0]!.links[0]!.count).toEqual({ shown: "3", spoken: "3 products" });
+  });
+
+  it("puts every column before when a panel has no brand column", () => {
+    const split = splitPanelColumns([col("cam-cats"), col("cam-help")], count);
+    expect(split).toEqual({
+      before: [
+        { id: "cam-cats", heading: "cam-cats", links: [{ label: "cam-cats", href: "/cam-cats" }] },
+        { id: "cam-help", heading: "cam-help", links: [{ label: "cam-help", href: "/cam-help" }] },
+      ],
+      brands: null,
+      after: [],
+    });
   });
 });

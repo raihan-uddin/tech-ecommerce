@@ -320,6 +320,52 @@ export function buildMegaMenus({
   return out;
 }
 
+/** A panel column as the page shows it: counts already formatted (digits shown, words spoken). */
+export interface MegaColumnView {
+  id: string;
+  heading: string;
+  links: { label: string; href: string; count?: { shown: string; spoken: string } }[];
+}
+
+/** One panel's columns around the server-rendered brand column (issue 1455). */
+export interface MegaPanelColumns {
+  /** The columns before the brand column (all of them when the panel has none). */
+  before: MegaColumnView[];
+  /** The brand links: always in the page's HTML, so brand landing pages are crawlable sitewide. */
+  brands: MegaColumnView | null;
+  after: MegaColumnView[];
+}
+
+export function columnView(
+  col: MegaMenuColumn,
+  count: (n: number) => { shown: string; spoken: string },
+): MegaColumnView {
+  return {
+    id: col.id,
+    heading: col.heading,
+    links: col.links.map((link) => ({
+      label: link.label,
+      href: link.href,
+      ...(link.count === undefined ? {} : { count: count(link.count) }),
+    })),
+  };
+}
+
+/** Splits a panel's columns at its generated Top brands column (`<id>-brands`). */
+export function splitPanelColumns(
+  columns: readonly MegaMenuColumn[],
+  count: (n: number) => { shown: string; spoken: string },
+): MegaPanelColumns {
+  const at = columns.findIndex((col) => col.id.endsWith("-brands"));
+  const view = (cols: readonly MegaMenuColumn[]) => cols.map((col) => columnView(col, count));
+  if (at < 0) return { before: view(columns), brands: null, after: [] };
+  return {
+    before: view(columns.slice(0, at)),
+    brands: columnView(columns[at]!, count),
+    after: view(columns.slice(at + 1)),
+  };
+}
+
 /**
  * The panel of one top-level category: its built menu, or (none built for it, e.g. a CMS
  * category) one column of its sub-categories. Shared by the header (the panel's footer) and the

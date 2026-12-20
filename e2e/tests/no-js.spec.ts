@@ -38,7 +38,8 @@ for (const [name, prefix] of [
 }
 
 // The desktop mega menu without JavaScript (issue 1455): hovering a category shows its panel,
-// whose footer links the category page. The link columns need JavaScript (they load on demand).
+// with its Top brands links and the footer's link to the category page. The other columns need
+// JavaScript (they load on demand).
 test("desktop mega menu: a category's panel links its page with JavaScript off", async ({
   page,
   isMobile,
@@ -49,6 +50,8 @@ test("desktop mega menu: a category's panel links its page with JavaScript off",
   await item.locator("[data-mega-trigger]").hover();
   const panel = item.locator("[data-mega-panel]");
   await expect(panel).toBeVisible();
+  await expect(panel.locator("[data-mega-column]")).toHaveCount(1);
+  await expect(panel.locator("[data-mega-column] a").first()).toBeVisible();
   await panel.locator("[data-mega-footer] a").click();
   await expect(page).toHaveURL(/\/cctv-camera$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

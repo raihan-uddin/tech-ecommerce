@@ -20,11 +20,11 @@ import type { Locale } from "next-intl";
 import type { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { href, type CategoryNode } from "../../lib/catalog/categories.ts";
-import { panelMenu, type MegaMenuData } from "../../lib/catalog/mega-menu.ts";
+import { panelMenu, splitPanelColumns, type MegaMenuData } from "../../lib/catalog/mega-menu.ts";
 import { hasContentPage } from "../../lib/content.ts";
 import { accountsLive, routes } from "../../lib/routes.ts";
 import { CategoryIcon } from "../CategoryIcon.tsx";
-import { MegaColumns } from "./MegaColumns.tsx";
+import { MegaColumn, MegaColumns } from "./MegaColumns.tsx";
 import { MegaMenuEscape } from "./MegaMenuEscape.tsx";
 import { CartLink } from "./CartLink.tsx";
 import { MenuButton } from "./MenuButton.tsx";
@@ -236,6 +236,10 @@ function CategoryBar({
             categories: t("megaCategories"),
             summarySubs: (count) => t("megaSummarySubs", { count: formatNumber(count) }),
           });
+          const { brands } = splitPanelColumns(menu.columns, (n) => ({
+            shown: formatNumber(n),
+            spoken: t("megaLinkCount", { count: n, n: formatNumber(n) }),
+          }));
           const triggerId = `${NAV_ID}-trigger-${c.handle}`;
           const panelId = `${NAV_ID}-panel-${c.handle}`;
           return (
@@ -271,9 +275,12 @@ function CategoryBar({
                 )}
               >
                 <div className="flex items-start gap-6 px-6 py-7 xl:gap-10 xl:px-8">
-                  {/* The columns arrive when the pointer or focus first reaches the bar
-                      (MegaMenuEscape, issue 1455); the footer below links the category itself. */}
-                  <MegaColumns src={columnsSrc} id={c.id} />
+                  {/* The other columns arrive when the pointer or focus first reaches the bar
+                      (MegaMenuEscape, issue 1455). The brand links stay in the HTML (crawlable
+                      sitewide, owner 20 Dec), as does the footer's link to the category. */}
+                  <MegaColumns src={columnsSrc} id={c.id} part="before" />
+                  {brands ? <MegaColumn col={brands} /> : null}
+                  <MegaColumns src={columnsSrc} id={c.id} part="after" />
                   {menu.promo ? (
                     <div
                       data-mega-promo

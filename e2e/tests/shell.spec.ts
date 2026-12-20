@@ -103,16 +103,26 @@ test.describe("desktop", () => {
     request,
   }) => {
     test.skip(!mock, "needs categories (E2E_MOCK=1)");
-    // The sub-categories (phone menu) and the category page itself (the panel's "Show all") are
-    // links in the served HTML. The panels' link columns are not: they load on demand from a
-    // cached route (issue 1455), so pages stop carrying them twice (HTML and RSC payload).
+    // The sub-categories (phone menu), the category page itself (the panel's "Show all") and the
+    // brand landing pages (the panel's Top brands column) are links in the served HTML. The other
+    // columns load on demand from a cached route (issue 1455), so pages stop carrying them twice
+    // (HTML and RSC payload).
     const html = await (await request.get("/")).text();
     expect(html).toContain('href="/cctv-camera/ip-camera"');
     expect(html).toContain('href="/cctv-camera"');
-    expect(html).not.toContain("data-mega-column");
+    const brandLanding = /href="(\/cctv-camera\/[a-z0-9-]+)"/.exec(
+      html.slice(html.indexOf('id="category-nav-panel-cctv-camera"')),
+    )?.[1];
+    expect(brandLanding, "a brand landing link in the CCTV panel's HTML").toBeTruthy();
+    const panelHtml = /id="category-nav-panel-cctv-camera".*?data-mega-footer/s.exec(html)![0];
+    expect(panelHtml.match(/data-mega-column/g)).toHaveLength(1);
+    expect(panelHtml).not.toContain("?sort=");
     const columns = await request.get("/api/mega-menu/en");
     expect(columns.ok()).toBe(true);
-    expect(JSON.stringify(await columns.json())).toContain('"href":"/cctv-camera/ip-camera"');
+    const body = JSON.stringify(await columns.json());
+    expect(body).toContain('"href":"/cctv-camera/ip-camera"');
+    expect(body).toContain("?sort=");
+    expect(body).not.toContain(`"href":"${brandLanding}"`);
     await page.goto("/");
     const items = page.locator("#category-nav li[data-has-panel]");
     const first = items.nth(0).locator("[data-mega-panel]");
