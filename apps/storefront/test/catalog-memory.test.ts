@@ -7,6 +7,7 @@ const {
   catalogProducts,
   markCatalogMemoryStale,
   catalogMemoryDue,
+  MISSING_WARN_MS,
   memoryProducts,
   refreshCatalogMemory,
   resetCatalogMemory,
@@ -167,5 +168,30 @@ describe("menu catalogue", () => {
     markCatalogMemoryStale();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs once when there is still no list a few minutes after start (issue 1484)", async () => {
+    const error = vi.mocked(console.error);
+    startCatalogMemory(async () => {
+      throw new Error("backend down");
+    });
+    await vi.advanceTimersByTimeAsync(MISSING_WARN_MS - 5_000);
+    const missing = () =>
+      error.mock.calls.filter(([l]) => String(l).includes("still no product list"));
+    expect(missing()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(missing()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(MISSING_WARN_MS);
+    expect(missing()).toHaveLength(1);
+  });
+
+  it("does not log when the list loaded", async () => {
+    startCatalogMemory(async () => list("a"));
+    await vi.advanceTimersByTimeAsync(MISSING_WARN_MS + 10_000);
+    expect(
+      vi
+        .mocked(console.error)
+        .mock.calls.some(([l]) => String(l).includes("still no product list")),
+    ).toBe(false);
   });
 });
