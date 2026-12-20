@@ -103,10 +103,26 @@ test.describe("desktop", () => {
     request,
   }) => {
     test.skip(!mock, "needs categories (E2E_MOCK=1)");
-    // The sub-categories and the category page itself ("Show all") are links in the served HTML.
+    // The sub-categories (phone menu), the category page itself (the panel's "Show all") and the
+    // brand landing pages (the panel's Top brands column) are links in the served HTML. The other
+    // columns load on demand from a cached route (issue 1455), so pages stop carrying them twice
+    // (HTML and RSC payload).
     const html = await (await request.get("/")).text();
     expect(html).toContain('href="/cctv-camera/ip-camera"');
     expect(html).toContain('href="/cctv-camera"');
+    const brandLanding = /href="(\/cctv-camera\/[a-z0-9-]+)"/.exec(
+      html.slice(html.indexOf('id="category-nav-panel-cctv-camera"')),
+    )?.[1];
+    expect(brandLanding, "a brand landing link in the CCTV panel's HTML").toBeTruthy();
+    const panelHtml = /id="category-nav-panel-cctv-camera".*?data-mega-footer/s.exec(html)![0];
+    expect(panelHtml.match(/data-mega-column/g)).toHaveLength(1);
+    expect(panelHtml).not.toContain("?sort=");
+    const columns = await request.get("/api/mega-menu/en");
+    expect(columns.ok()).toBe(true);
+    const body = JSON.stringify(await columns.json());
+    expect(body).toContain('"href":"/cctv-camera/ip-camera"');
+    expect(body).toContain("?sort=");
+    expect(body).not.toContain(`"href":"${brandLanding}"`);
     await page.goto("/");
     const items = page.locator("#category-nav li[data-has-panel]");
     const first = items.nth(0).locator("[data-mega-panel]");
@@ -115,6 +131,7 @@ test.describe("desktop", () => {
     await expect(first).toBeHidden();
     await items.nth(0).locator("[data-mega-trigger]").hover();
     await expect(first).toBeVisible();
+    await expect(first.locator("[data-mega-column]").first()).toBeVisible();
     await items.nth(1).locator("[data-mega-trigger]").hover();
     await expect(second).toBeVisible();
     await expect(first).toBeHidden();
@@ -189,6 +206,54 @@ test.describe("desktop", () => {
     await page.keyboard.press("Shift+Tab");
     await expect(panel).toBeHidden();
     await expect(nav.locator('[aria-expanded="true"]')).toHaveCount(0);
+  });
+
+  test("mega menu while its columns load (issue 1455): the latest click or ↓ wins; Esc and focus leaving cancel", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    // Hold the columns until released: each step below happens while they are still loading.
+    let release = () => {};
+    await page.route("**/api/mega-menu/**", async (route) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await route.continue();
+    });
+    const gate = () => new Promise<void>((resolve) => setTimeout(resolve, 300));
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    const item = nav.locator("li[data-has-panel]").first();
+    const trigger = item.locator("[data-mega-trigger]");
+    const panel = item.locator("[data-mega-panel]");
+
+    // Esc before the columns are in: nothing opens once they arrive.
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    // Focus leaving the item before they are in: nothing opens either.
+    await nav.locator("[data-mega-trigger]").nth(1).focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#search-desktop").focus();
+    await gate();
+    release();
+    await gate();
+    await expect(page.locator('#category-nav [aria-expanded="true"]')).toHaveCount(0);
+    await expect(panel).toBeHidden();
+
+    // A hover starts the open, ↓ on the trigger takes over: pinned, focus on the first link.
+    await page.reload();
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    await trigger.hover();
+    await gate();
+    await trigger.focus();
+    await page.keyboard.press("ArrowDown");
+    release();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("link").first()).toBeFocused();
+    // Pinned: the pointer leaving does not close it.
+    await page.mouse.move(720, 860);
+    await gate();
+    await expect(panel).toBeVisible();
   });
 
   test("mega menu arrows (issue 1277): left/right wrap, down enters the panel, up/down walk links, Home/End, Esc back", async ({
