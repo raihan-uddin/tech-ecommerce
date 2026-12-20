@@ -208,6 +208,54 @@ test.describe("desktop", () => {
     await expect(nav.locator('[aria-expanded="true"]')).toHaveCount(0);
   });
 
+  test("mega menu while its columns load (issue 1455): the latest click or ↓ wins; Esc and focus leaving cancel", async ({
+    page,
+  }) => {
+    test.skip(!mock, "needs categories (E2E_MOCK=1)");
+    // Hold the columns until released: each step below happens while they are still loading.
+    let release = () => {};
+    await page.route("**/api/mega-menu/**", async (route) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      await route.continue();
+    });
+    const gate = () => new Promise<void>((resolve) => setTimeout(resolve, 300));
+    await page.goto("/");
+    const nav = page.locator("#category-nav");
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    const item = nav.locator("li[data-has-panel]").first();
+    const trigger = item.locator("[data-mega-trigger]");
+    const panel = item.locator("[data-mega-panel]");
+
+    // Esc before the columns are in: nothing opens once they arrive.
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    // Focus leaving the item before they are in: nothing opens either.
+    await nav.locator("[data-mega-trigger]").nth(1).focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#search-desktop").focus();
+    await gate();
+    release();
+    await gate();
+    await expect(page.locator('#category-nav [aria-expanded="true"]')).toHaveCount(0);
+    await expect(panel).toBeHidden();
+
+    // A hover starts the open, ↓ on the trigger takes over: pinned, focus on the first link.
+    await page.reload();
+    await expect(nav).toHaveAttribute("data-enhanced", "");
+    await trigger.hover();
+    await gate();
+    await trigger.focus();
+    await page.keyboard.press("ArrowDown");
+    release();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("link").first()).toBeFocused();
+    // Pinned: the pointer leaving does not close it.
+    await page.mouse.move(720, 860);
+    await gate();
+    await expect(panel).toBeVisible();
+  });
+
   test("mega menu arrows (issue 1277): left/right wrap, down enters the panel, up/down walk links, Home/End, Esc back", async ({
     page,
   }) => {

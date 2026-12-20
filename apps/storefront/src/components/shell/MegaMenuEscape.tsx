@@ -43,9 +43,13 @@ export function MegaMenuEscape({
     /** Opened by a click or a key press: stays open when the pointer leaves. */
     let pinned = false;
     let timer: number | undefined;
-    /** The item asked to open while the columns are still loading. */
+    /**
+     * The item asked to open while the columns are still loading, and the latest request's pin and
+     * follow-up (a click or ↓ after a hover pins it; ↓ moves focus), applied when they are in.
+     */
     let wanted: HTMLElement | null = null;
     let wantedPin = false;
+    let wantedThen: (() => void) | undefined;
     const columns = () => loadMegaColumns(columnsSrc);
 
     const set = (li: HTMLElement, open: boolean) => {
@@ -62,17 +66,25 @@ export function MegaMenuEscape({
     };
     const open = (li: HTMLElement, pin: boolean, then?: () => void) => {
       window.clearTimeout(timer);
-      wanted = li;
-      wantedPin = pin;
+      if (wanted === li) {
+        wantedPin ||= pin;
+        wantedThen = then ?? wantedThen;
+      } else {
+        wanted = li;
+        wantedPin = pin;
+        wantedThen = then;
+      }
       void columns().then(() => {
         if (wanted !== li) return;
+        const follow = wantedThen;
         wanted = null;
+        wantedThen = undefined;
         if (active && active !== li) set(active, false);
         set(li, true);
         active = li;
-        pinned = pin;
+        pinned = wantedPin;
         scrim?.setAttribute("data-open", "");
-        then?.();
+        follow?.();
       });
     };
 
@@ -113,7 +125,10 @@ export function MegaMenuEscape({
         if (onArrow(e)) e.preventDefault();
         return;
       }
-      if (e.key !== "Escape" || !active) return;
+      if (e.key !== "Escape") return;
+      // Esc also cancels a panel still waiting for its columns.
+      wanted = null;
+      if (!active) return;
       const li = active;
       close();
       // Focus goes back to the trigger unless the shopper is typing somewhere else (the search).
@@ -121,6 +136,8 @@ export function MegaMenuEscape({
       if (!focused || focused === document.body || li.contains(focused)) triggerOf(li)?.focus();
     };
     const onFocusIn = (e: FocusEvent) => {
+      // Focus leaving an item that is still waiting for its columns cancels its open.
+      if (wanted && !wanted.contains(e.target as Node)) wanted = null;
       if (active && !active.contains(e.target as Node)) close();
     };
 

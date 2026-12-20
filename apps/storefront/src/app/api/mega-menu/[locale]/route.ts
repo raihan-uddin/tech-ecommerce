@@ -14,7 +14,7 @@ import {
   buildNavMenus,
 } from "../../../../lib/nav-menus.ts";
 import { prerenderLocales } from "../../../../lib/static-params.ts";
-import { currentTheme } from "../../../../lib/theme-preview.ts";
+import { currentTheme, themePreview } from "../../../../lib/theme-preview.ts";
 
 // The desktop mega menu's columns (issue 1455): the long link lists of every panel, fetched by
 // the browser when the pointer or focus first reaches the category bar (or when the page is idle
@@ -73,5 +73,11 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/mega
   // A browser reuses the answer for a minute (pages viewed in a row), and never past that: Next's
   // ISR default (no max-age, a year of stale-while-revalidate) lets a browser show stale columns
   // while it refetches. The edge and this server keep it as the layout's pages.
-  return Response.json(body, { headers: { "Cache-Control": "public, max-age=60, s-maxage=600" } });
+  // In draft mode (an admin's theme preview) the columns may follow the draft: never cached.
+  const preview = (await themePreview()).active;
+  return Response.json(body, {
+    headers: {
+      "Cache-Control": preview ? "private, no-store" : "public, max-age=60, s-maxage=600",
+    },
+  });
 }
