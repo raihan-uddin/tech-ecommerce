@@ -29,6 +29,10 @@ const NOW = new Date("2026-12-16T05:00:00Z");
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 /** A flash deal ending two hours after the server's now (the mock's test hook). */
 const DEAL = { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] };
+/** Fixed-size boxes for the deal clocks, whose text length depends on the real clock. */
+const COUNTDOWN_BOX = `[data-testid="sale-bar-clock"], [data-testid="flash-countdown"] {
+  display: inline-block !important; width: 12rem !important; overflow: hidden !important;
+  white-space: nowrap !important; vertical-align: middle !important; }`;
 
 /** Loaded and still: web fonts in, the images in view decoded, nothing moving. */
 async function settle(page: Page) {
@@ -137,8 +141,10 @@ for (const [device, options] of Object.entries(VIEWPORTS)) {
           await expect
             .soft(page, `home layout ${layout} ${palette} ${device}`)
             .toHaveScreenshot(`home-layout-${layout}-${palette}-${device}.png`, {
-              // The deal's time left counts from the server's clock (the browser's is fixed).
+              // The deal's time left counts from the server's clock (the browser's is fixed), so
+              // its text and width change from run to run: give both clocks a fixed box and mask it.
               mask: [page.getByTestId("sale-bar-clock"), page.getByTestId("flash-countdown")],
+              style: COUNTDOWN_BOX,
             });
         } finally {
           if (layout === "c") {
