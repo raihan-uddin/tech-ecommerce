@@ -8,6 +8,8 @@
 // globalThis: the instrumentation timer that loads the list and the proxy are separate bundles in
 // one process (as lib/top-categories.ts).
 
+import { isProductHandle } from "./query-route.ts";
+
 const store = ((globalThis as { __tnProductHandles?: State }).__tnProductHandles ??= {});
 interface State {
   handles?: ReadonlySet<string>;
@@ -21,6 +23,15 @@ export function setProductHandles(handles: Iterable<string>): void {
 /** The known product handles, or null before the first list has loaded. */
 export function productHandles(): ReadonlySet<string> | null {
   return store.handles ?? null;
+}
+
+/**
+ * Whether a one-segment path is worth a product lookup (issue 1484): a handle's shape, a handle the
+ * list has, or anything while there is no list (a staff-typed or Unicode handle must not 404 during
+ * a cold start). Once the list is loaded, scanner paths (`/wp-login.php`) never reach the backend.
+ */
+export function mayBeProductHandle(segment: string): boolean {
+  return isProductHandle(segment) || !store.handles || store.handles.has(segment);
 }
 
 /** Tests only. */

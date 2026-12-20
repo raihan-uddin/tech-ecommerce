@@ -1,4 +1,5 @@
 import { readingMinutes } from "../../payload/text.ts";
+import type { KnownGuides } from "../known-slugs.ts";
 import { guidesListPath } from "./paths.ts";
 import {
   GUIDE_PAGE_SIZE,
@@ -179,6 +180,26 @@ export function guidesView(
     chips: chipRow,
     previousPath: page > 1 ? guidesListPath(filter, page - 1) : null,
     nextPath: page < pages ? guidesListPath(filter, page + 1) : null,
+  };
+}
+
+/**
+ * The proxy's known guide paths (lib/known-slugs.ts, issue 1484): every post and author slug (a
+ * locale without the post shows a "not translated" page, not a 404) and each listing's page count,
+ * the most of any locale.
+ */
+export function knownGuidesOf(catalogue: CmsCatalogue): KnownGuides {
+  const pages = new Map<string, number>();
+  for (const filter of ["all", ...GUIDE_TYPES] as const) {
+    for (const locale of ["en", "bn"] as const) {
+      const view = guidesView(catalogue, locale, filter, 1);
+      if (view.kind === "list") pages.set(filter, Math.max(pages.get(filter) ?? 0, view.pages));
+    }
+  }
+  return {
+    guides: new Set(catalogue.posts.map((post) => post.slug)),
+    authors: new Set(catalogue.authors.map((author) => author.slug)),
+    pages,
   };
 }
 

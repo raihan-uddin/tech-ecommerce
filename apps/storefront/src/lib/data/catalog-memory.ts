@@ -26,6 +26,11 @@ const RETRY_MS = 30_000;
 const TICK_MS = 5_000;
 /** A load that hangs never blocks the next one (nor the first render waiting for it). */
 const LOAD_TIMEOUT_MS = 60_000;
+/**
+ * With no list this long after start, one error line (issue 1484): product pages are then cached
+ * by the handle's shape only (lib/query-route.ts), so made-up handle-shaped paths fill the cache.
+ */
+export const MISSING_WARN_MS = 5 * 60_000;
 
 interface State {
   products?: SitemapProduct[];
@@ -34,6 +39,9 @@ interface State {
   loading?: Promise<void>;
   stale?: boolean;
   timer?: ReturnType<typeof setInterval>;
+  /** When the timer started, and whether the "still no list" line was logged. */
+  started?: number;
+  warned?: boolean;
 }
 
 // On globalThis: instrumentation, the layout and the revalidate route are separate bundles in one
@@ -88,8 +96,16 @@ export function catalogMemoryDue(now = Date.now()): boolean {
 /** Started once per process (instrumentation-node.ts): the first load at once, then every tick. */
 export function startCatalogMemory(load: () => Promise<SitemapProduct[]>): void {
   if (store.timer) return;
+  store.started = Date.now();
   const tick = () => {
     if (catalogMemoryDue()) void refreshCatalogMemory(load);
+    if (!store.products && !store.warned && Date.now() - store.started! >= MISSING_WARN_MS) {
+      store.warned = true;
+      console.error(
+        `menu catalogue: still no product list ${MISSING_WARN_MS / 60_000} min after start; ` +
+          "product pages are cached by handle shape until it loads",
+      );
+    }
   };
   store.timer = setInterval(tick, TICK_MS);
   store.timer.unref();

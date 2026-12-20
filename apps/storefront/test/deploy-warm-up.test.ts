@@ -119,7 +119,7 @@ describe("warm-up.mjs", () => {
       expect(lines).toContainEqual(expect.stringMatching(/^ {2}warm \/nvr → 404 in \d+ ms$/));
     });
 
-    it("never throws when the server is gone: home and /bn only, each logged as an error", async () => {
+    it("never throws when the server is gone: home, /bn and the 404 only, each logged as an error", async () => {
       const lines: string[] = [];
       const list = await warmUp("http://127.0.0.1:9", "shop.test", 3, 2, (l) => lines.push(l));
       expect(list).toEqual(["/", "/bn", "/deploy-warm-up-not-found"]);

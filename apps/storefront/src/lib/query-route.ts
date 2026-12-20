@@ -10,6 +10,11 @@
 //     with a query, or an unknown handle, it stays on the catch-all, rendered per request;
 //   - All Brands `/brands?q=…` → `/[locale]/_q/brands` (per request; the search is a plain GET
 //     form, so no client state is lost); the clean `/brands` is the cached route.
+// And the other way round for guides, authors and showrooms (issue 1484): their own routes are
+// cached, and a slug that is not a published one goes to a per-request twin under `_q`.
+
+import { parseGuidePage } from "./cms/paths.ts";
+import type { KnownGuides } from "./known-slugs.ts";
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -63,6 +68,19 @@ export const OWN_ROUTES = [
 
 const own = new Set<string>(OWN_ROUTES);
 
+/** A product handle's shape (Medusa's own handles; the catalogue import's slugs). */
+const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_HANDLE = 150;
+
+/**
+ * Whether a path segment has a product handle's shape. Used while the catalogue list is not loaded
+ * (cold start, failed walk) so real products keep their cached twin, and to skip the product
+ * lookup for scanner paths (`/wp-login.php`) (issue 1484).
+ */
+export function isProductHandle(segment: string): boolean {
+  return segment.length <= MAX_HANDLE && HANDLE.test(segment);
+}
+
 /** Ad and analytics tags and the router's own `_rsc`: the page ignores them, so they stay cached. */
 const IGNORED_PARAM = /^(?:utm_[a-z_]+|fbclid|gclid|gbraid|wbraid|msclkid|ttclid|_rsc)$/i;
 
@@ -77,8 +95,9 @@ export function hasPageQuery(search: URLSearchParams): boolean {
  * external path ("/cctv-camera", "/bn/brands"): English has no prefix, any other locale has its
  * own. `topCategories`: the handles of the top-level categories, whose one-segment paths are
  * listings, not products (`/{handle}` is either). `products`: the known product handles
- * (lib/product-handles.ts), null before the list has loaded; any other path is a listing or a 404,
- * rendered per request so that it never becomes a cache entry.
+ * (lib/product-handles.ts); any other path is a listing or a 404, rendered per request so that it
+ * never becomes a cache entry. null before the list has loaded (or while it cannot load): then any
+ * handle-shaped path goes to the twin, so real products stay cached (issue 1484).
  */
 export function catalogueRoutePath(
   pathname: string,
@@ -94,8 +113,50 @@ export function catalogueRoutePath(
   const [first, ...rest] = segments;
   if (!first || rest.length) return null;
   if (first === "brands") return query ? `/${locale}/${QUERY_SEGMENT}/brands` : null;
-  if (query || own.has(first) || topCategories.has(first) || !products?.has(first)) return null;
+  if (query || own.has(first) || topCategories.has(first)) return null;
+  if (products ? !products.has(first) : !isProductHandle(first)) return null;
   return `/${locale}/${PRODUCT_SEGMENT}/${first}`;
+}
+
+/** Whether `raw` is a listing page after the first (page 1 redirects) that `pages` has. */
+function knownPage(raw: string, pages: number | undefined): boolean {
+  const page = parseGuidePage(raw);
+  return page !== null && page > 1 && page <= (pages ?? 0);
+}
+
+/**
+ * The per-request twin for a guide, author or showroom path whose slug is not a published one, or
+ * null to serve it from its cached route (issue 1484). `guides`, `stores`: lib/known-slugs.ts, null
+ * before their first read (every such path is then rendered per request). The twin renders the
+ * same page, so a page newer than the lists still works; a made-up slug is an uncached 404.
+ */
+export function contentRoutePath(
+  pathname: string,
+  locales: readonly string[],
+  defaultLocale: string,
+  guides: KnownGuides | null,
+  stores: ReadonlySet<string> | null,
+): string | null {
+  const segments = pathname.split("/").filter(Boolean);
+  const locale = segments[0] && locales.includes(segments[0]) ? segments.shift()! : defaultLocale;
+  const [first, second, third, fourth, fifth, ...more] = segments;
+  if (!second || more.length) return null;
+  let known: boolean;
+  if (first === "author" && !third) known = !!guides?.authors.has(second);
+  else if (first === "stores" && !third) known = !!stores?.has(second);
+  else if (first !== "guides") return null;
+  else if (second === "page") {
+    if (!third || fourth) return null;
+    known = knownPage(third, guides?.pages.get("all"));
+  } else if (second === "type") {
+    if (!third) return null;
+    const pages = guides?.pages.get(third);
+    if (!fourth) known = !!pages;
+    else if (fourth === "page" && fifth) known = knownPage(fifth, pages);
+    else return null;
+  } else if (!third) known = !!guides?.guides.has(second);
+  else return null;
+  return known ? null : `/${locale}/${QUERY_SEGMENT}/${segments.join("/")}`;
 }
 
 /** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */

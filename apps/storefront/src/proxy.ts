@@ -10,13 +10,19 @@ import {
 import { isProductionHost } from "./lib/hosts.ts";
 import { indexNowKeyFile } from "./lib/indexnow.ts";
 import { gonePageHtml } from "./lib/gone-page.ts";
-import { catalogueRoutePath, hasPageQuery, isInternalPath } from "./lib/query-route.ts";
+import {
+  catalogueRoutePath,
+  contentRoutePath,
+  hasPageQuery,
+  isInternalPath,
+} from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
 import { productHandles } from "./lib/product-handles.ts";
+import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
   BYPASS_COOKIE,
   hasPreviewCookie,
@@ -94,7 +100,8 @@ const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
 /**
  * A known product's clean URL goes to its cached twin, All Brands with `?q=` to its per-request
- * twin (lib/query-route.ts, issue 1274). Every method, so a server action re-renders the same
+ * twin (lib/query-route.ts, issue 1274), a guide, author or showroom path that is not a published
+ * one to its per-request twin (issue 1484). Every method, so a server action re-renders the same
  * route the page came from. The locale redirects next-intl decided (e.g. /en/… to /…) are kept.
  */
 async function catalogueRoute(
@@ -102,18 +109,29 @@ async function catalogueRoute(
   intlResponse: NextResponse,
 ): Promise<NextResponse> {
   if (intlResponse.headers.has("location")) return intlResponse;
-  const path = catalogueRoutePath(
-    request.nextUrl.pathname,
-    request.nextUrl.searchParams,
+  const { pathname, searchParams } = request.nextUrl;
+  const catalogue = catalogueRoutePath(
+    pathname,
+    searchParams,
     routing.locales,
     routing.defaultLocale,
     await getTopCategoryHandles(),
     productHandles(),
   );
+  const content = catalogue
+    ? null
+    : contentRoutePath(
+        pathname,
+        routing.locales,
+        routing.defaultLocale,
+        knownGuides(),
+        knownStores(),
+      );
+  const path = catalogue ?? content;
   if (!path) {
     // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
     // the page reads is never shared. This header wins over next.config's.
-    if (hasPageQuery(request.nextUrl.searchParams)) {
+    if (hasPageQuery(searchParams)) {
       intlResponse.headers.set("Cache-Control", NO_STORE);
     }
     return intlResponse;
@@ -123,7 +141,11 @@ async function catalogueRoute(
   // The locale header next-intl sets on its own rewrites (its request config may read it).
   const headers = new Headers(request.headers);
   headers.set("X-NEXT-INTL-LOCALE", path.split("/")[1]!);
-  return NextResponse.rewrite(url, { request: { headers } });
+  const response = NextResponse.rewrite(url, { request: { headers } });
+  // An unknown guide, author or showroom slug: never kept at the edge either (next.config's
+  // `cmsEdgeCacheRules` would send s-maxage=600 on its 404). This header wins over next.config's.
+  if (content) response.headers.set("Cache-Control", NO_STORE);
+  return response;
 }
 
 export default async function proxy(request: NextRequest) {

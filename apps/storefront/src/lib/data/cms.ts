@@ -2,10 +2,11 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { mapCatalogue } from "../cms/map.ts";
-import { postTranslated } from "../cms/present.ts";
+import { knownGuidesOf, postTranslated } from "../cms/present.ts";
 import type { CmsCatalogue } from "../cms/types.ts";
 import type { LocaleCode } from "../cms/types.ts";
 import { cmsEnabled } from "../../payload/enabled.ts";
+import { setKnownGuides } from "../known-slugs.ts";
 import { tags } from "./tags.ts";
 
 // Published guides for the shop (issue 519). Payload is imported only after the CMS
@@ -56,8 +57,11 @@ const readCached = unstable_cache(readCatalogue, ["cms-catalogue"], {
 
 export const guideCatalogue = cache(async (): Promise<CmsCatalogue | null> => {
   if (!cmsEnabled()) return null;
-  // A failed read is null for this request only; the next request tries again.
-  return readCached().catch(() => null);
+  // A failed read is null for this request only; the next request tries again (and the proxy
+  // keeps the last known guides).
+  const catalogue = await readCached().catch(() => null);
+  if (catalogue) setKnownGuides(knownGuidesOf(catalogue));
+  return catalogue;
 });
 
 /** True when this language has a published article. The footer link uses it. */
