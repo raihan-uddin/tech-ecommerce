@@ -20,6 +20,7 @@
     "./tokens.css": "./dist/tokens.css",
     "./base.css": "./dist/base.css",
     "./themes/*.css": "./dist/themes/*.css",
+    "./payload-admin/*.css": "./dist/payload-admin/*.css",
     "./tailwind.css": "./dist/tailwind.css",
     "./fonts.css": "./dist/fonts.css",
     "./fonts/*": "./dist/fonts/*",

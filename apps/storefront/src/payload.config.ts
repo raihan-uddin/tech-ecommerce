@@ -7,6 +7,7 @@ import { bnBd } from "@payloadcms/translations/languages/bnBd";
 import { en } from "@payloadcms/translations/languages/en";
 import { buildConfig } from "payload";
 import sharp from "sharp";
+import { cmsAdminTheme } from "./payload/admin-theme.ts";
 import { Authors } from "./payload/collections/authors.ts";
 import { Media } from "./payload/collections/media.ts";
 import { Pages } from "./payload/collections/pages.ts";
@@ -24,6 +25,7 @@ import { seedMissingPages } from "./payload/seed-pages.ts";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
+const adminTheme = cmsAdminTheme();
 
 // In the CMS container (the only one that takes uploads): one image at a time and no
 // decoded-image cache. The shop container's next/image keeps sharp's defaults.
@@ -80,7 +82,21 @@ export default buildConfig({
       baseDir: dirname,
       importMapFile: path.resolve(dirname, "app/(payload)/cms/importMap.ts"),
     },
-    meta: { titleSuffix: " · CMS", robots: "noindex, nofollow" },
+    // The client's name, favicon, logo and icon (issue 589; payload/admin-theme.ts). TN_CMS_ADMIN
+    // is set by the build; Payload's CLI runs without it (the components stay in the import map).
+    meta: {
+      titleSuffix: adminTheme ? `· ${adminTheme.name} CMS` : "· CMS",
+      robots: "noindex, nofollow",
+      ...(adminTheme && {
+        icons: [{ rel: "icon", type: "image/svg+xml", url: adminTheme.favicon }],
+      }),
+    },
+    components: {
+      graphics: {
+        Logo: "./payload/admin/graphics.tsx#Logo",
+        Icon: "./payload/admin/graphics.tsx#Icon",
+      },
+    },
     // Not Gravatar: it would send a hash of every staff email to a third party (and CSP blocks it).
     avatar: "default",
   },
