@@ -137,14 +137,14 @@ for (const [device, options] of Object.entries(VIEWPORTS)) {
           await expect(
             page.getByTestId(layout === "b" ? "category-tiles" : "sale-bar"),
           ).toBeVisible();
+          if (layout === "c") await page.addStyleTag({ content: COUNTDOWN_BOX });
           await settle(page);
           await expect
             .soft(page, `home layout ${layout} ${palette} ${device}`)
             .toHaveScreenshot(`home-layout-${layout}-${palette}-${device}.png`, {
               // The deal's time left counts from the server's clock (the browser's is fixed), so
-              // its text and width change from run to run: give both clocks a fixed box and mask it.
+              // its text and width change from run to run: both clocks get a fixed box (above).
               mask: [page.getByTestId("sale-bar-clock"), page.getByTestId("flash-countdown")],
-              style: COUNTDOWN_BOX,
             });
         } finally {
           if (layout === "c") {
