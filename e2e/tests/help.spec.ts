@@ -79,6 +79,39 @@ test("help center: a search with no match says so", async ({ page }) => {
   await expect(main.locator("details")).toHaveCount(0);
 });
 
+test("help center: search input shows a visible 2px focus outline on Tab (issue 1498)", async ({
+  page,
+}) => {
+  await page.goto("/help");
+  const main = page.locator("#main");
+  const input = main.getByRole("searchbox", { name: "Search help" });
+  await expect(input).toBeVisible();
+  // Use the Skip to content link so keyboard Tab enters #main directly on both desktop and mobile.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  let focused = false;
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press("Tab");
+    if (await input.evaluate((el) => document.activeElement === el)) {
+      focused = true;
+      break;
+    }
+  }
+  expect(focused).toBe(true);
+  await expect(input).toBeFocused();
+  const style = await input.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      outlineColor: cs.outlineColor,
+    };
+  });
+  expect(style.outlineStyle).toBe("solid");
+  expect(style.outlineWidth).toBe("2px");
+  expect(style.outlineColor).not.toBe("rgba(0, 0, 0, 0)");
+});
+
 test("/bn/help is the Bangla page, not a redirect", async ({ page }) => {
   const response = await page.goto("/bn/help");
   expect(response?.status()).toBe(200);
