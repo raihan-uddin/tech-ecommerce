@@ -10,9 +10,19 @@ import { toSavedAddress, type SavedAddress } from "./addresses.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
 import { medusa } from "./medusa.ts";
 import { ORDER_FIELDS } from "./order.ts";
-import { toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
+import { orderStatus, toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
 import { ownAlerts, type OwnAlert, type OwnRequest } from "./own-demand.ts";
 import { routes } from "./routes.ts";
+import {
+  idChunks,
+  monthsByProduct,
+  productIds,
+  rowsOf,
+  type WarrantyOrder,
+  type WarrantyRow,
+} from "./warranty.ts";
+import { storeGet } from "./data/store.ts";
+import { tags } from "./data/tags.ts";
 
 const gone = (err: unknown) =>
   err instanceof FetchError && (err.status === 401 || err.status === 403);
@@ -155,6 +165,50 @@ export async function listRequests(locale: Locale, path: string): Promise<OwnReq
     }),
   );
   return requests;
+}
+
+/** Each read for the warranty list gives up after this long. */
+const WARRANTY_TIMEOUT_MS = 5000;
+
+/**
+ * The customer's products under warranty (issue 925). 1. Their orders with the fulfilments
+ * (delivery days) and each line's `detail.delivered_quantity`, which the Store API's order list
+ * allows. 2. The warranty months of those products (`metadata.warranty`), 100 ids per read, which
+ * no order field returns (checked on Medusa 2.23: `*items.product` comes without metadata). Only
+ * published products are read, so a product taken off the shop drops out of the list.
+ */
+export async function listWarranty(locale: Locale, path: string): Promise<WarrantyRow[]> {
+  const { orders } = await signedIn(locale, path, async () =>
+    medusa().client.fetch<{ orders: (WarrantyOrder & Parameters<typeof orderStatus>[0])[] }>(
+      "/store/orders",
+      {
+        method: "GET",
+        query: {
+          limit: MAX_ORDERS,
+          order: "-created_at",
+          fields: "+fulfillment_status,*fulfillments,*items,*items.detail",
+        },
+        headers: await backendClientHeaders(),
+        signal: AbortSignal.timeout(WARRANTY_TIMEOUT_MS),
+      },
+    ),
+  );
+  const delivered = orders.filter((o) => orderStatus(o) === "delivered");
+  const ids = productIds(delivered);
+  if (!ids.length) return [];
+  const reads = await Promise.all(
+    idChunks(ids).map((chunk) =>
+      storeGet<{ products: { id: string; metadata?: Record<string, unknown> }[] }>(
+        "/store/products",
+        {
+          query: { id: chunk, fields: "id,metadata", limit: chunk.length },
+          tags: [tags.listing],
+          timeoutMs: WARRANTY_TIMEOUT_MS,
+        },
+      ),
+    ),
+  );
+  return rowsOf(delivered, monthsByProduct(reads.flatMap((res) => res?.products ?? [])));
 }
 
 export interface OrderDetail {
