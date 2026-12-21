@@ -1,4 +1,5 @@
 import { Breadcrumb, cx, formatNumber, formatPrice } from "@technova/ui";
+import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import { IconGift } from "@technova/ui/icons";
 import { CategorySupplement } from "../../../components/category/CategorySupplement.tsx";
 import { PageLinks } from "../../../components/category/PageLinks.tsx";
@@ -828,6 +829,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
           />
         </section>
       </div>
+      <CompareTrayHost locale={locale} />
     </main>
   );
 }
