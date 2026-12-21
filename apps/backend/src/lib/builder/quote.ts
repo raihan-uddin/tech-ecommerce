@@ -26,8 +26,9 @@ import { EvaluateBody } from "./validators";
 /**
  * The builder's PDF quotation (#597, Figma P-10 244:13987, spec §2.9), drawn server-side with
  * pdfkit from a fresh engine run: never the browser's prices. Owner rules (15-16 Dec 2026):
- * - a quote is not a price promise: no validity period, no hold; it says "Prices and stock are
- *   confirmed when you place the order";
+ * - a quote is not a price promise: no price hold; it says "Prices and stock are confirmed when
+ *   you place the order". A quotation saved to the account (#607) also says "Valid until …": the
+ *   days in which Accept works, which prices the package again (owner, 21 Dec);
  * - installation `phone` (#1328): "price confirmed over the phone", no amount, total = parts,
  *   with the shop's hotline and WhatsApp from Settings → Business;
  * - no response-time promise, and no invented warranty terms (glossary: never invent promises).
@@ -77,9 +78,14 @@ const T = {
     terms: "Terms",
     pleaseNote: "Please note",
     termDate: "The installation date is confirmed after the order.",
+    validUntil: (d: string) => `Valid until ${d}.`,
     termEstimate:
       "Recording days are estimates and depend on the scene, motion and camera settings.",
     scan: "Scan to open this package online",
+    scanAccount: "Scan to see your quotations online",
+    subtotal: "Subtotal",
+    items: (n: number) => `${n} ${n === 1 ? "item" : "items"}`,
+    priceNote: "Prices and stock are confirmed when you place the order.",
     signature: "Authorised signature",
   },
   bn: {
@@ -112,8 +118,13 @@ const T = {
     terms: "শর্তাবলি",
     pleaseNote: "লক্ষ্য করুন",
     termDate: "অর্ডারের পর ইনস্টলেশনের তারিখ নিশ্চিত করা হবে।",
+    validUntil: (d: string) => `${d} পর্যন্ত বৈধ।`,
     termEstimate: "রেকর্ডিংয়ের দিন আনুমানিক; দৃশ্য, মোশন ও ক্যামেরার সেটিংয়ের ওপর নির্ভর করে।",
     scan: "স্ক্যান করে প্যাকেজটি অনলাইনে খুলুন",
+    scanAccount: "স্ক্যান করে আপনার কোটেশনগুলো অনলাইনে দেখুন",
+    subtotal: "উপমোট",
+    items: (n: number) => `${n}টি পণ্য`,
+    priceNote: "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
     signature: "অনুমোদিত স্বাক্ষর",
   },
 } as const;
@@ -234,6 +245,8 @@ export type QuoteData = {
   warnings: string[];
   terms: string[];
   link: string;
+  /** The line under the QR code. */
+  scan: string;
 };
 
 /** The picks that reproduce this exact package (the QR link opens it). */
@@ -261,6 +274,16 @@ export function picksOf(result: BuildResult): Picks {
 }
 
 /**
+ * `picksOf`, keeping the customer's "no PoE switch" (`poe_switch: null`) when the package has
+ * none: without it, reopening the package in the builder would add a switch back (#607 review I2).
+ * Used by every link that reopens a package (QR code, "Edit in builder", saved packages).
+ */
+export function reopenPicks(result: BuildResult, chosen?: { poe_switch?: unknown } | null): Picks {
+  const picks = picksOf(result);
+  return chosen?.poe_switch === null && !picks.poe_switch ? { ...picks, poe_switch: null } : picks;
+}
+
+/**
  * The builder link for the QR code: the storefront's `?p=` encoding (URL-safe base64 of the
  * state JSON, no padding; apps/storefront/src/lib/builder/state.ts), opened on Review (step 7).
  */
@@ -270,7 +293,7 @@ export function packageLink(
   result: BuildResult,
   request: QuoteBody["request"],
 ) {
-  const state = { answers: request.answers, picks: picksOf(result), step: 7 };
+  const state = { answers: request.answers, picks: reopenPicks(result, request.picks), step: 7 };
   const p = Buffer.from(JSON.stringify(state)).toString("base64url");
   return `${storefront.replace(/\/+$/, "")}${locale === "bn" ? "/bn" : ""}/package-builder/cctv?p=${p}`;
 }
@@ -308,6 +331,8 @@ export function quoteData(
   body: QuoteBody,
   business: Business | null,
   storefront: string,
+  /** A quotation saved to the account (#607): its own number and the last day Accept works. */
+  stored?: { number: string; expires_at: Date },
 ): QuoteData {
   const locale = body.locale;
   const t = T[locale];
@@ -351,7 +376,7 @@ export function quoteData(
   totals.push([t.total, result.totals.total, true]);
   const days = result.storage?.days_motion;
   return {
-    number: quoteNumber(business?.short_name ?? seller.name, result),
+    number: stored?.number ?? quoteNumber(business?.short_name ?? seller.name, result),
     date: formatDate(result.quote.priced_at, locale),
     seller,
     label: packageLabel(result.answers)[locale],
@@ -366,11 +391,61 @@ export function quoteData(
       .filter((c) => c.id === "wireless" && c.level !== "ok")
       .map((c) => c.message[locale]),
     terms: [
+      ...(stored ? [t.validUntil(formatDate(stored.expires_at.toISOString(), locale))] : []),
       t.termDate,
       ...inst.quoted_separately.map((q) => q[locale]),
       ...(result.storage ? [t.termEstimate] : []),
     ],
     link: packageLink(storefront, locale, result, body.request),
+    scan: t.scan,
+  };
+}
+
+/**
+ * A staff quotation (#607, F-33 B2B): products and quantities priced live by the server, with the
+ * same layout, seller details and terms as the builder quote, its number and "Valid until". The
+ * QR code opens the customer's quotations page; nothing here comes from the customer.
+ */
+export function staffQuoteData(
+  input: {
+    title: string;
+    lines: { title: string; quantity: number; unit_price: number; total: number }[];
+    subtotal: number;
+    total: number;
+  },
+  locale: Locale,
+  business: Business | null,
+  storefront: string,
+  stored: { number: string; expires_at: Date; quoted_at: Date },
+): QuoteData {
+  const t = T[locale];
+  const seller = { ...sellerOf(business, locale), whatsapp: business?.whatsapp?.trim() || null };
+  const count = input.lines.reduce((n, l) => n + l.quantity, 0);
+  return {
+    number: stored.number,
+    date: formatDate(stored.quoted_at.toISOString(), locale),
+    seller,
+    label: input.title,
+    summary: t.items(count),
+    rows: input.lines.map((l) => ({
+      title: l.title,
+      quantity: l.quantity,
+      unit: l.unit_price,
+      amount: l.total,
+    })),
+    totals: [
+      [t.subtotal, input.subtotal, false],
+      [t.vat, t.vatText, false],
+      [t.total, input.total, true],
+    ],
+    total: input.total,
+    in_words: t.inWords(amountInWords(input.total, locale)),
+    call: null,
+    note: t.priceNote,
+    warnings: [],
+    terms: [t.validUntil(formatDate(stored.expires_at.toISOString(), locale))],
+    link: `${storefront.replace(/\/+$/, "")}${locale === "bn" ? "/bn" : ""}/account/quotations`,
+    scan: t.scanAccount,
   };
 }
 
@@ -554,7 +629,7 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
   y += 6;
   const qr = 88;
   drawQr(doc, q.link, MARGIN, y, qr);
-  let qy = write(doc, t.scan, MARGIN, y + qr + 4, { muted: true, size: 8, width: 150 });
+  let qy = write(doc, q.scan, MARGIN, y + qr + 4, { muted: true, size: 8, width: 150 });
   qy = brand(() =>
     write(doc, new URL(q.link).host, MARGIN, qy, { bold: true, size: 8.5, width: 150 }),
   );

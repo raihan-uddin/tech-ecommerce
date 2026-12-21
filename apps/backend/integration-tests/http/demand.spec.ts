@@ -747,6 +747,7 @@ medusaIntegrationTestRunner({
             status: "open",
             created_at: expect.any(String),
             product: { title: "Dome camera 4MP", handle: expect.any(String), thumbnail: null },
+            quotation: null, // no staff quotation answers it yet (#607)
           },
         ]);
         expect((await api.get("/store/demand/requests", as(stranger))).data.requests).toEqual([]);

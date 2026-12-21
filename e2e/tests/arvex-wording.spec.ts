@@ -75,6 +75,7 @@ const ACCOUNT = [
   "/account/orders",
   "/account/alerts",
   "/account/quotations",
+  "/account/warranty",
   "/account/addresses",
   "/account/profile",
 ];

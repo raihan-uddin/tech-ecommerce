@@ -154,6 +154,7 @@ Proposed (derived values; owner/designer to confirm, then add to Figma so the ex
 | `--color-overlay` | #050B1A @55% | same | modal/drawer scrim (raw today) |
 | `--color-focus-ring` | brand/primary @18% | same | Input focus ring is hard-coded `#1D4ED8` (Theme 1 blue) |
 | `--color-rating` | = status/warning | same | stars |
+| `--color-focus-ring-inverse` | = text/inverse | same | focus ring on dark surfaces (footer, compare tray, header bar, hero): the brand ring is ~2.4:1 there (issue 1494). Put the `focus-inverse` utility on the dark container. |
 
 ---
 
@@ -363,7 +364,7 @@ The status-colour, muted-on-page and border failures repeat in every palette bec
 >     - `status-*-text` (warning #B45309 / #FBBF24 only).
 >     - **Reverted to Figma (owner, 4 Dec 2026, issue 933):** `text-muted` #64748B (dark #94A3B8), `status-success` and `status-success-text` #16A34A, `status-danger-text` #DC2626, in light and dark. Their AA failures are advisory (`FIGMA_WINS` in `src/contrast.ts`). New `text-inverse-muted` #CBD5E1 for subtitles on dark surfaces.
 >   - In the theme files: lighter dark `brand-primary-text` / `brand-accent-text` per theme.
->   - The focus ring uses `brand-primary-text`.
+>   - The focus ring uses `brand-primary-text`; on dark surfaces `focus-ring-inverse` (white) via the `focus-inverse` utility (issue 1494).
 >   - All 10 themes pass every other AA text pair in light and dark.
 > - Theme & Layout (issue 353, 4 Dec 2026): admin switches only what is designed: the palette (the client's Figma modes) and shopper dark mode (off). Card style, corner and heading-font switches wait for Figma (§10 item 10); see `packages/tokens/README.md`.
 

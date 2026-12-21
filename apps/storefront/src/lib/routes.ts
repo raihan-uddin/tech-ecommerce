@@ -22,6 +22,7 @@ export const routes = {
   accountWishlist: "/account/wishlist",
   accountAlerts: "/account/alerts",
   accountQuotations: "/account/quotations",
+  accountWarranty: "/account/warranty",
   accountAddresses: "/account/addresses",
   accountProfile: "/account/profile",
   login: "/account/login",

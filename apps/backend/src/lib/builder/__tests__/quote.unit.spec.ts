@@ -175,6 +175,17 @@ describe("quote data", () => {
     }
   });
 
+  it("a saved quotation (#607): its own number and 'Valid until', still no price promise", () => {
+    const stored = { number: "Q-2026-00091", expires_at: new Date("2026-12-28T17:59:59.999Z") };
+    const en = quoteData(result(), body("en"), business, SHOP, stored);
+    expect(en.number).toBe("Q-2026-00091");
+    expect(en.terms[0]).toBe("Valid until December 28, 2026.");
+    expect(en.note).toBe(result().quote.note.en);
+    const bn = quoteData(result(), body("bn"), business, SHOP, stored);
+    expect(bn.terms[0]).toMatch(/পর্যন্ত বৈধ।$/);
+    expect(JSON.stringify(en)).not.toMatch(/hold|within|hours/i);
+  });
+
   it("the QR link opens this exact package in the builder, on Review", () => {
     const r = result();
     const link = packageLink(SHOP, "bn", r, body("bn").request);
@@ -192,6 +203,40 @@ describe("quote data", () => {
         disk: { variant_id: "variant_4", quantity: 1 },
       },
       step: 7,
+    });
+  });
+
+  it("the QR link keeps 'no PoE switch' (poe_switch: null), so the builder does not add one (#607)", () => {
+    const request = QuoteBody.parse({
+      request: {
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+        picks: { poe_switch: null },
+      },
+      locale: "en",
+    }).request;
+    const open = (req: QuoteBody["request"], r = result()) =>
+      JSON.parse(
+        Buffer.from(
+          new URL(packageLink(SHOP, "en", r, req)).searchParams.get("p")!,
+          "base64url",
+        ).toString(),
+      );
+    const state = open(request);
+    expect(state.picks.poe_switch).toBeNull();
+    // Round trip: the link's state is a valid request again, still without a switch.
+    expect(
+      open(
+        QuoteBody.parse({ request: { answers: state.answers, picks: state.picks }, locale: "en" })
+          .request,
+      ).picks.poe_switch,
+    ).toBeNull();
+    // Not chosen: nothing added; a switch in the package wins over an old null.
+    expect(open(body("en").request).picks).not.toHaveProperty("poe_switch");
+    const withSwitch = result();
+    withSwitch.lines.push(line("poe_switch", 9, 1, 4000) as (typeof withSwitch.lines)[number]);
+    expect(open(request, withSwitch).picks.poe_switch).toEqual({
+      variant_id: "variant_9",
+      quantity: 1,
     });
   });
 

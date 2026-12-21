@@ -9,6 +9,7 @@ import {
   IconMail,
   IconMapPin,
   IconPackage,
+  IconShield,
   IconTruck,
   IconUser,
 } from "@technova/ui/icons";
@@ -30,11 +31,18 @@ import { themeFlags } from "../../lib/theme-preview.ts";
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
 // pill tabs on tablets (TT-05 259:35151). Phones (M10 30:15192) get the menu as a list on the
 // dashboard and a "My account" back link on the other pages. The menu follows the Figma order
-// (I252:49782;21:6804-6833); entries with nothing behind them yet (saved packages, reward points,
-// warranty and service) are left out (issue 925).
+// (I252:49782;21:6804-6833); entries with nothing behind them yet (saved packages, reward points)
+// are left out (issue 925).
 
 export type AccountSection =
-  "dashboard" | "orders" | "wishlist" | "alerts" | "quotations" | "addresses" | "profile";
+  | "dashboard"
+  | "orders"
+  | "wishlist"
+  | "alerts"
+  | "quotations"
+  | "warranty"
+  | "addresses"
+  | "profile";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -46,6 +54,7 @@ const ITEMS = [
   { id: "wishlist", path: routes.accountWishlist, Icon: IconHeart },
   { id: "alerts", path: routes.accountAlerts, Icon: IconBell },
   { id: "quotations", path: routes.accountQuotations, Icon: IconMail },
+  { id: "warranty", path: routes.accountWarranty, Icon: IconShield },
   { id: "addresses", path: routes.accountAddresses, Icon: IconMapPin },
   { id: "profile", path: routes.accountProfile, Icon: IconUser },
 ] as const;
