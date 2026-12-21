@@ -44,6 +44,8 @@ Guest sign-ups are matched to a person by email and phone when exporting or eras
 
 The wishlist (per-item price alerts included) is in open PRs #1191 and #1208 and is **not on `main` yet**. When it merges, add its table, its retention and its erase step here and in `apps/backend/src/lib/personal-data.ts`. Comparison is not stored per person.
 
+**Saved builder packages and quotations (#607).** `saved_package` (customer id, the package's name, the builder's answers and parts, the price when saved) and `quotation` (number, the package's name and lines, totals, status, dates; the PDF is in the private bucket and `pdf_file_id` is never returned). Only the customer's own routes read them (`/store/customers/me/packages`, `/store/customers/me/quotations`). Kept while the account exists, until the customer deletes a package. Export lists both, without the file id; erase deletes both tables' rows and the PDFs.
+
 ## 6. Email and other messages we send
 
 | Data                                                                                        | Where                                               | Kept for           | Notes                                                 |
