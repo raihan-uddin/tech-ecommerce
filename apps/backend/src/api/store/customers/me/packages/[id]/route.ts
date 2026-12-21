@@ -41,9 +41,12 @@ export async function POST(
   res.json({ package: view });
 }
 
-/** DELETE /store/customers/me/packages/:id. Its quotations stay in the quotations list. */
+/**
+ * DELETE /store/customers/me/packages/:id: deleted for good (no audit need, review L4). Its
+ * quotations stay in the quotations list.
+ */
 export async function DELETE(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const row = await ownPackage(req.scope, sessionCustomer(req), req.params.id!);
-  await accountService(req.scope).softDeleteSavedPackages(row.id);
+  await accountService(req.scope).deleteSavedPackages(row.id);
   res.json({ id: row.id, object: "saved_package", deleted: true });
 }

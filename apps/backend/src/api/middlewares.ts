@@ -1177,12 +1177,18 @@ export default defineMiddlewares({
     {
       matcher: "/store/customers/me/quotations",
       methods: ["GET"],
-      middlewares: [authenticate("customer", ["session", "bearer"])],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("quotation-read")),
+      ],
     },
     {
       matcher: "/store/customers/me/quotations/:id",
       methods: ["GET"],
-      middlewares: [authenticate("customer", ["session", "bearer"])],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("quotation-read")),
+      ],
     },
     {
       matcher: "/store/customers/me/quotations/:id/pdf",

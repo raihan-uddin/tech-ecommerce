@@ -3,11 +3,11 @@ import type { z } from "@medusajs/framework/zod";
 import { builderEnabled } from "../../../../../../../lib/builder";
 import {
   acceptQuotation,
+  customerActor,
   quotationView,
   sessionCustomer,
   type AcceptQuotationBody,
 } from "../../../../../../../lib/builder/account";
-import { shopperActor } from "../../../../../../../lib/google-customer";
 
 const REFUSED = {
   quotation_expired: "This quotation has expired. Ask for a new quote from your saved package.",
@@ -37,7 +37,7 @@ export async function POST(
     sessionCustomer(req),
     req.params.id!,
     req.validatedBody,
-    shopperActor(req),
+    customerActor(),
   );
   switch (out.kind) {
     case "accepted":

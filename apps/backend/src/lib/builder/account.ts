@@ -11,12 +11,13 @@ import { recordAudit } from "../audit/record";
 import {
   acceptAllowed,
   lineChanges,
+  MAX_QUOTATIONS_PER_DAY,
   quotationExpiry,
   quotationStatus,
   storedLines,
   type StoredLine,
 } from "../quotation";
-import { addPackage, PackageNotReady } from "./cart-package";
+import { addPackage, PackageNotReady, removePackage } from "./cart-package";
 import { engine, engineInput } from "./index";
 import { picksOf } from "./quote";
 import { quotePdf } from "./quote-pdf";
@@ -84,6 +85,17 @@ export const accountService = (scope: MedusaContainer) =>
 
 export const sessionCustomer = (req: AuthenticatedMedusaRequest) => req.auth_context.actor_id;
 
+/**
+ * The audit actor for a customer's own quotation (security review M1): no staff user, and no IP
+ * or user agent, so the audit log holds no shopper network data (privacy data map).
+ */
+export const customerActor = (): AuditActor => ({
+  user_id: null,
+  role: "customer",
+  ip: null,
+  user_agent: null,
+});
+
 const notFound = (what: string) =>
   new MedusaError(MedusaError.Types.NOT_FOUND, `${what} not found`);
 
@@ -118,8 +130,11 @@ export async function price(scope: MedusaContainer, request: Request): Promise<B
  * same package), and what it cost when saved.
  */
 export function savedFields(request: Request, result: BuildResult) {
+  const picks: Record<string, unknown> = { ...picksOf(result) };
+  // "No PoE switch" (`poe_switch: null`) is a choice: keep it, or pricing again adds one back.
+  if (request.picks?.poe_switch === null && !picks.poe_switch) picks.poe_switch = null;
   return {
-    request: { answers: request.answers, picks: picksOf(result) },
+    request: { answers: request.answers, picks },
     total_at_save: result.totals.total,
     // A JSON array; the model types json columns as objects.
     lines_at_save: storedLines(result.lines) as unknown as Record<string, unknown>,
@@ -196,6 +211,8 @@ export async function packageViews(scope: MedusaContainer, rows: SavedPackageRow
 }
 
 export class RenderBusy extends Error {}
+/** More than `MAX_QUOTATIONS_PER_DAY` new quotations in 24 hours (review M2): 429. */
+export class QuotationLimit extends Error {}
 
 /**
  * Prices the saved package now and stores it as a quotation with its PDF. The PDF goes to the
@@ -207,12 +224,40 @@ export async function createQuotation(
   pkg: SavedPackageRow,
   locale: "en" | "bn",
   actor: AuditActor,
-) {
+): Promise<{ row: QuotationRow; reused: boolean }> {
   const request = pkg.request as Request;
   const result = await price(scope, request);
   if (result.status !== "ok") throw new PackageNotReady(result);
 
+  // Asking again for the same package at the same prices gives the same quotation (review M2).
   const svc = accountService(scope);
+  const now = new Date();
+  const [latest] = (await svc.listQuotations(
+    {
+      customer_id: pkg.customer_id,
+      saved_package_id: pkg.id,
+      status: "quoted",
+      locale,
+      expires_at: { $gt: now },
+    },
+    { order: { quoted_at: "DESC" }, take: 1 },
+  )) as unknown as QuotationRow[];
+  if (
+    latest &&
+    latest.total === result.totals.total &&
+    lineChanges(latest.lines as StoredLine[], storedLines(result.lines)).length === 0
+  ) {
+    return { row: latest, reused: true };
+  }
+  const [, made] = await svc.listAndCountQuotations(
+    {
+      customer_id: pkg.customer_id,
+      quoted_at: { $gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+    },
+    { take: 1, withDeleted: true },
+  );
+  if (made >= MAX_QUOTATIONS_PER_DAY) throw new QuotationLimit();
+
   const number = await svc.nextQuotationNumber();
   const quoted_at = new Date();
   const expires_at = quotationExpiry(quoted_at);
@@ -265,7 +310,7 @@ export async function createQuotation(
       expires_at,
     },
   });
-  return row;
+  return { row, reused: false };
 }
 
 export type AcceptOutcome =
@@ -327,18 +372,40 @@ export async function acceptQuotation(
     };
   }
 
-  let package_id: string;
+  // Undo the claim (only this claim: same cart and time). Logged, never thrown over the cause.
+  const unclaim = async () => {
+    try {
+      await pg("quotation")
+        .where({ id: q.id, status: "accepted", cart_id: cart.id, accepted_at })
+        .update({ status: "quoted", accepted_at: null, cart_id: null, updated_at: new Date() });
+    } catch (e) {
+      scope
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`quotation ${q.id}: accept could not be undone: ${(e as Error).message}`);
+    }
+  };
+
+  let added: Awaited<ReturnType<typeof addPackage>>;
   try {
-    ({ package_id } = await addPackage(scope, cart.id, {
-      source: { kind: "evaluate", request },
-    }));
+    added = await addPackage(scope, cart.id, { source: { kind: "evaluate", request } });
   } catch (err) {
-    await pg("quotation")
-      .where({ id: q.id, status: "accepted" })
-      .update({ status: "quoted", accepted_at: null, cart_id: null, updated_at: new Date() });
+    await unclaim();
     if (err instanceof PackageNotReady) return { kind: "not_ready", result: err.result };
     throw err;
   }
+  // The cart route prices the package once more (review L1): when that is not the total the
+  // customer confirmed, take the package out again and ask again.
+  if (added.result.totals.total !== total) {
+    await removePackage(scope, cart.id, added.package_id);
+    await unclaim();
+    return {
+      kind: "price_changed",
+      quoted_total: q.total,
+      total: added.result.totals.total,
+      changes: lineChanges(q.lines as StoredLine[], storedLines(added.result.lines)),
+    };
+  }
+  const package_id = added.package_id;
   await recordAudit(scope, {
     actor,
     action: "quotation.accept",

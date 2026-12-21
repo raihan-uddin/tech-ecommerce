@@ -214,12 +214,8 @@ export async function erasePersonalData(
       where ${CONTACT_MATCH} and deleted_at is null and attachment_key is not null`,
     who,
   );
-  const quotationFiles = await qOf(
-    pg,
-    `select pdf_file_id from quotation where customer_id = :id and pdf_file_id is not null`,
-    { id: customerId },
-  );
 
+  const quotationFiles: Record<string, unknown>[] = [];
   const out = await pg.transaction(async (trx) => {
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
@@ -301,9 +297,13 @@ export async function erasePersonalData(
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
       id: customerId,
     });
-    out.quotations = await run(`delete from quotation where customer_id = :id`, {
-      id: customerId,
-    });
+    // The files of exactly the rows deleted here (review L3: no quotation made in between is missed).
+    const quotations = await trx.raw(
+      `delete from quotation where customer_id = :id returning pdf_file_id`,
+      { id: customerId },
+    );
+    quotationFiles.push(...quotations.rows);
+    out.quotations = quotations.rowCount ?? quotations.rows.length;
     out.customer_addresses = await run(
       `update customer_address set ${blankAddress}, address_name = null, deleted_at = now()
         where customer_id = :id and deleted_at is null`,

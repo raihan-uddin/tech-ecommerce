@@ -26,6 +26,19 @@ jest.mock("../../src/lib/client", () => {
   };
 });
 
+// Lets a test change prices between Accept's check and the cart route's own pricing (review L1).
+const beforeAdd: { run?: () => Promise<void> } = {};
+jest.mock("../../src/lib/builder/cart-package", () => {
+  const actual = jest.requireActual("../../src/lib/builder/cart-package");
+  return {
+    ...actual,
+    addPackage: async (...args: unknown[]) => {
+      await beforeAdd.run?.();
+      return actual.addPackage(...args);
+    },
+  };
+});
+
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const PACKAGES = "/store/customers/me/packages";
@@ -44,6 +57,7 @@ medusaIntegrationTestRunner({
 
       beforeEach(async () => {
         resetRateLimits();
+        beforeAdd.run = undefined;
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
@@ -214,6 +228,56 @@ medusaIntegrationTestRunner({
         const del = await api.delete(`${PACKAGES}/${pkg.id}`, me);
         expect(del.data).toMatchObject({ id: pkg.id, deleted: true });
         expect((await api.get(`${PACKAGES}/${pkg.id}`, me)).status).toBe(404);
+        // Deleted for good, not soft-deleted (review L4).
+        const left = await getContainer()
+          .resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE)
+          .listSavedPackages({ id: pkg.id }, { withDeleted: true });
+        expect(left).toEqual([]);
+      });
+
+      it("asking again at the same prices gives the same quotation; a new price, a new one", async () => {
+        const me = await signUp("01711060711");
+        const pkg = (await save(me)).data.package;
+        const first = await quote(me, pkg.id);
+        expect(first.status).toBe(201);
+        const again = await quote(me, pkg.id);
+        expect(again.status).toBe(200);
+        expect(again.data.quotation.id).toBe(first.data.quotation.id);
+        // Another language is another PDF.
+        const bn = await api.post(`${PACKAGES}/${pkg.id}/quote`, { locale: "bn" }, me);
+        expect(bn.status).toBe(201);
+        await setPrice(variant.disk!, 3600);
+        const repriced = await quote(me, pkg.id);
+        expect(repriced.status).toBe(201);
+        expect(repriced.data.quotation.id).not.toBe(first.data.quotation.id);
+        expect(repriced.data.quotation.total).toBe(first.data.quotation.total + 100);
+        expect((await api.get(QUOTES, me)).data.quotations).toHaveLength(3);
+      });
+
+      it("at most 20 new quotations a day per customer: then 429 quotation_limit", async () => {
+        const me = await signUp("01711060712");
+        const pkg = (await save(me)).data.package;
+        const customerId = (await api.get("/store/customers/me", me)).data.customer.id as string;
+        const svc = getContainer().resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
+        const now = Date.now();
+        await svc.createQuotations(
+          Array.from({ length: 20 }, (_, i) => ({
+            number: `Q-2026-9${String(i).padStart(4, "0")}`,
+            customer_id: customerId,
+            title: "Old",
+            lines: [] as unknown as Record<string, unknown>,
+            subtotal: 1,
+            total: 1,
+            quoted_at: new Date(now - i * 60_000),
+            expires_at: new Date(now + 86_400_000),
+          })),
+        );
+        const capped = await quote(me, pkg.id);
+        expect(capped.status).toBe(429);
+        expect(capped.data.code).toBe("quotation_limit");
+        // Another customer is not affected.
+        const other = await signUp("01711060713");
+        expect((await quote(other, (await save(other)).data.package.id)).status).toBe(201);
       });
 
       it("a quotation: number, 7 days to accept, a private PDF for its owner, audited", async () => {
@@ -348,6 +412,41 @@ medusaIntegrationTestRunner({
         const [entry] = await audits("quotation.accept");
         expect(entry!.before).toMatchObject({ total: q.total });
         expect(entry!.after).toMatchObject({ total: q.total + 200 });
+      });
+
+      it("accept: a price change while adding to the cart takes the package out again (review L1)", async () => {
+        const me = await signUp("01711060714");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        const cartId = await cartOf(me);
+        beforeAdd.run = async () => {
+          beforeAdd.run = undefined;
+          await setPrice(variant.xvr!, 3400);
+        };
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, me);
+        expect(res.status).toBe(409);
+        expect(res.data).toMatchObject({ code: "price_changed", total: q.total + 100 });
+        expect((await api.get(`/store/carts/${cartId}`, me)).data.cart.items).toEqual([]);
+        expect((await api.get(`${QUOTES}/${q.id}`, me)).data.quotation.status).toBe("quoted");
+        expect(await audits("quotation.accept")).toHaveLength(0);
+        // Confirming today's total then goes through.
+        const ok2 = await api.post(
+          `${QUOTES}/${q.id}/accept`,
+          { cart_id: cartId, accept_total: q.total + 100 },
+          me,
+        );
+        expect(ok2.status).toBe(200);
+      });
+
+      it("audit rows for customers hold no IP or browser (review M1)", async () => {
+        const me = await signUp("01711060715");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: await cartOf(me) }, me);
+        for (const action of ["quotation.create", "quotation.accept"]) {
+          const [entry] = await audits(action);
+          expect(entry).toMatchObject({ actor_role: "customer", ip: null, user_agent: null });
+        }
       });
 
       it("builder off: package routes and accept are 404; quotations stay readable", async () => {

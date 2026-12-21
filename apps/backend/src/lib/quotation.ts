@@ -13,6 +13,8 @@ import { formatTicketNumber } from "./ticket-number";
 export const QUOTE_VALID_DAYS = 7;
 /** Saved packages per customer. */
 export const MAX_SAVED_PACKAGES = 50;
+/** New quotations a customer can ask for in 24 hours (security review M2). */
+export const MAX_QUOTATIONS_PER_DAY = 20;
 /** Quotations listed per customer (newest first). */
 export const OWN_QUOTATIONS_LIMIT = 100;
 
