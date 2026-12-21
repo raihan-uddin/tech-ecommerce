@@ -441,11 +441,12 @@ export async function acceptQuotation(
     throw err;
   }
   // What the cart actually took (reviews L1, R2): its own lines of this package, at the cart's
-  // prices. When the parts do not add up to what the customer confirmed, take the package out
-  // again (the claim is undone even when that fails) and ask again.
+  // prices. When the cart charges more than the customer confirmed, take the package out again
+  // (the claim is undone even when that fails) and ask again. Less is fine: the cart applies
+  // quantity tier prices the engine does not see yet, and a quote is not a price promise.
   const inCart = await cartLines(scope, cart.id, (l) => packageOf(l)?.id === added.package_id, now);
   const parts = now.reduce((s, l) => s + l.total, 0);
-  if (inCart.total !== parts) {
+  if (inCart.total > parts) {
     try {
       await removePackage(scope, cart.id, added.package_id);
     } finally {

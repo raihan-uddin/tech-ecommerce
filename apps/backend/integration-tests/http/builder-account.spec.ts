@@ -459,6 +459,32 @@ medusaIntegrationTestRunner({
         expect(await audits("quotation.accept")).toHaveLength(0);
       });
 
+      it("accept: a lower quantity-tier price in the cart is accepted in one call", async () => {
+        const me = await signUp("01711060717");
+        const pkg = (await save(me)).data.package; // 2 cameras
+        const q = (await quote(me, pkg.id)).data.quotation;
+        // From 2 cameras the cart charges ৳1,400 each; the engine prices one unit (৳1,450).
+        await updateProductVariantsWorkflow(getContainer()).run({
+          input: {
+            selector: { id: variant.cam! },
+            update: {
+              prices: [
+                { currency_code: "bdt", amount: 1450 },
+                { currency_code: "bdt", amount: 1400, min_quantity: 2 },
+              ],
+            },
+          },
+        });
+        resetBuilderCache();
+        const cartId = await cartOf(me);
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, me);
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
+        const cam = (await api.get(`/store/carts/${cartId}`, me)).data.cart.items.find(
+          (l: { variant_id: string }) => l.variant_id === variant.cam,
+        );
+        expect(cam).toMatchObject({ quantity: 2, unit_price: 1400 });
+      });
+
       it("audit rows for customers hold no IP or browser (review M1)", async () => {
         const me = await signUp("01711060715");
         const pkg = (await save(me)).data.package;
