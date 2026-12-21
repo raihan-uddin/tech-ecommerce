@@ -479,6 +479,8 @@ export async function getDetailProductsByIds(
   return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
 }
 
+const PRODUCT_TIMEOUT_MS = 5000;
+
 export interface CompareSummary {
   id: string;
   title: string;
@@ -499,6 +501,7 @@ export async function getCompareSummaries(ids: readonly string[]): Promise<Compa
     // `*categories`: Medusa drops `categories.id` silently (issue 735).
     query: { id: [...ids], fields: "id,title,metadata,*categories", limit: ids.length },
     noStore: true,
+    timeoutMs: PRODUCT_TIMEOUT_MS,
   });
   const byId = new Map(
     (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
@@ -508,8 +511,6 @@ export async function getCompareSummaries(ids: readonly string[]): Promise<Compa
     return p ? [{ id, title: p.title, categoryIds: (p.categories ?? []).map((c) => c.id) }] : [];
   });
 }
-
-const PRODUCT_TIMEOUT_MS = 5000;
 
 /**
  * One product by handle with the product page fields, or null (caller calls notFound()).

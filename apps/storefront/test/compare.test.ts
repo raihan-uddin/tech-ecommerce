@@ -8,6 +8,7 @@ import {
   parseStoredCompare,
   specTable,
   toggleCompare,
+  withoutUnknown,
 } from "../src/lib/compare.ts";
 
 describe("compare list (issue 193)", () => {
@@ -99,6 +100,13 @@ describe("compare tray: mixed categories (issue 152)", () => {
     expect(mixesCategories([["ip"], ["ip"], ["ip", "dome"]])).toBe(false);
     expect(mixesCategories([["ip"], ["router"]])).toBe(true);
     expect(mixesCategories([["ip"], ["ip"], ["hdd"]])).toBe(true);
+  });
+
+  it("ids the lookup did not find leave the list; others, and later adds, stay in order", () => {
+    expect(withoutUnknown(["a", "gone", "b"], ["a", "gone", "b"], ["b", "a"])).toEqual(["a", "b"]);
+    // "c" was added while "gone" was being looked up.
+    expect(withoutUnknown(["a", "gone", "c"], ["gone"], [])).toEqual(["a", "c"]);
+    expect(withoutUnknown(["a"], ["a"], ["a"])).toEqual(["a"]);
   });
 
   it("a product without a category is left out of the check", () => {

@@ -52,6 +52,18 @@ export function mixesCategories(categoryIds: readonly (readonly string[])[]): bo
   return !known[0]!.some((id) => known.every((ids) => ids.includes(id)));
 }
 
+/**
+ * The list without the ids that were `asked` for and not `found` (a product the shop no longer
+ * has), in order. Ids added since the lookup are kept (issue 152).
+ */
+export function withoutUnknown(
+  list: readonly string[],
+  asked: readonly string[],
+  found: readonly string[],
+): string[] {
+  return list.filter((id) => !asked.includes(id) || found.includes(id));
+}
+
 export interface CompareRow {
   label: string;
   /** One value per product, `null` when that product does not state it. */

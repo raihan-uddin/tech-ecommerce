@@ -185,6 +185,11 @@ export function Consent({
             // Tablets, out-of-stock product: above its always-on bar (S-07 252:16522), which is
             // 86 px: 1 border + 12 + the 49 px outlined button + 24.
             "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-21.5",
+            // Listings: above the docked compare tray (issue 152) at its tallest: phones 80 +
+            // 192, tablets 24 + 172, desktop 24 + 96.
+            "max-md:[body:has([data-compare-tray])_&]:bottom-70",
+            "md:max-lg:[body:has([data-compare-tray])_&]:bottom-50",
+            "lg:[body:has([data-compare-tray])_&]:bottom-30",
           )}
         >
           {/* Same box as the page content, so the card lines up with it at every width (issue 870). */}

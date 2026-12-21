@@ -60,7 +60,8 @@ export function CompareButton({
     const outcome = toggleCompareItem(productId);
     if (outcome === "full") {
       toast?.({ variant: "error", message: labels.full });
-    } else if (outcome === "added") {
+    } else if (outcome === "added" && !document.querySelector("[data-compare-tray-host]")) {
+      // Listing pages have the compare tray (issue 152), which shows the add: no toast there.
       const query = comparePath(getCompare() ?? []).replace(/^\/compare/, "");
       toast?.({
         variant: "success",

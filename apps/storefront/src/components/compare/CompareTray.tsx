@@ -3,7 +3,7 @@
 import { ButtonLink, cx } from "@technova/ui";
 import { IconCompare, IconInfo, IconPackage, IconX } from "@technova/ui/icons";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { COMPARE_MAX, comparePath, mixesCategories } from "../../lib/compare.ts";
+import { COMPARE_MAX, comparePath, mixesCategories, withoutUnknown } from "../../lib/compare.ts";
 import {
   getCompare,
   loadCompare,
@@ -65,9 +65,18 @@ export function CompareTray({
     if (!missing.length) return;
     let live = true;
     fetch(`/api/compare?ids=${missing.join(",")}`)
-      .then((r) => (r.ok ? r.json() : { products: [] }))
-      .then((body: { products: Summary[] }) => {
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { products: Summary[] } | null) => {
+        if (!body) return;
         for (const p of body.products) known.set(p.id, p);
+        // A product the shop no longer has leaves the list, so the count matches the chips and
+        // a stale id does not use up one of the 4 places.
+        const kept = withoutUnknown(
+          getCompare() ?? [],
+          missing,
+          body.products.map((p) => p.id),
+        );
+        if (kept.length !== (getCompare() ?? []).length) setCompare(kept);
         if (live) setLoaded((n) => n + 1);
       })
       .catch(() => {
@@ -78,7 +87,9 @@ export function CompareTray({
     };
   }, [ids]);
 
-  if (!ids?.length) return null;
+  // A hidden marker while empty: the compare buttons skip their "Added" toast on a page with a
+  // tray (the tray is the confirmation). Not a wrapper, which would end the tray's sticky range.
+  if (!ids?.length) return <span hidden data-compare-tray-host="" />;
   const items = ids.flatMap((id) => known.get(id) ?? []);
   const mixed = mixesCategories(items.map((p) => p.categoryIds));
   const link = `${comparePrefix}${comparePath(ids).replace(/^\/compare/, "")}`;
@@ -87,6 +98,9 @@ export function CompareTray({
     <section
       aria-label={labels.region}
       data-testid="compare-tray"
+      data-compare-tray-host=""
+      // Toasts and the cookie banner move above the tray while it shows (Toast.tsx, Consent.tsx).
+      data-compare-tray=""
       className="sticky bottom-20 z-30 mx-auto flex w-full flex-col gap-3 rounded-tile bg-surface-dark px-5 py-3.5 text-fg-inverse shadow-sticky md:bottom-6 lg:w-fit lg:max-w-full"
     >
       {/* One row from lg up (chips shrink); phones and tablets: title and Clear, the chips
