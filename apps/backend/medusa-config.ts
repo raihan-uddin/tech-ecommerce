@@ -147,6 +147,8 @@ export default defineConfig({
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
     { resolve: "./src/modules/wishlist" },
+    // Customers' saved builder packages and their quotations (issues 607, 225)
+    { resolve: "./src/modules/builder-account" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
     // The role each staff invite grants, given on acceptance (#286).

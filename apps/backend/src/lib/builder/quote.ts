@@ -26,8 +26,9 @@ import { EvaluateBody } from "./validators";
 /**
  * The builder's PDF quotation (#597, Figma P-10 244:13987, spec §2.9), drawn server-side with
  * pdfkit from a fresh engine run: never the browser's prices. Owner rules (15-16 Dec 2026):
- * - a quote is not a price promise: no validity period, no hold; it says "Prices and stock are
- *   confirmed when you place the order";
+ * - a quote is not a price promise: no price hold; it says "Prices and stock are confirmed when
+ *   you place the order". A quotation saved to the account (#607) also says "Valid until …": the
+ *   days in which Accept works, which prices the package again (owner, 21 Dec);
  * - installation `phone` (#1328): "price confirmed over the phone", no amount, total = parts,
  *   with the shop's hotline and WhatsApp from Settings → Business;
  * - no response-time promise, and no invented warranty terms (glossary: never invent promises).
@@ -77,6 +78,7 @@ const T = {
     terms: "Terms",
     pleaseNote: "Please note",
     termDate: "The installation date is confirmed after the order.",
+    validUntil: (d: string) => `Valid until ${d}.`,
     termEstimate:
       "Recording days are estimates and depend on the scene, motion and camera settings.",
     scan: "Scan to open this package online",
@@ -112,6 +114,7 @@ const T = {
     terms: "শর্তাবলি",
     pleaseNote: "লক্ষ্য করুন",
     termDate: "অর্ডারের পর ইনস্টলেশনের তারিখ নিশ্চিত করা হবে।",
+    validUntil: (d: string) => `${d} পর্যন্ত বৈধ।`,
     termEstimate: "রেকর্ডিংয়ের দিন আনুমানিক; দৃশ্য, মোশন ও ক্যামেরার সেটিংয়ের ওপর নির্ভর করে।",
     scan: "স্ক্যান করে প্যাকেজটি অনলাইনে খুলুন",
     signature: "অনুমোদিত স্বাক্ষর",
@@ -308,6 +311,8 @@ export function quoteData(
   body: QuoteBody,
   business: Business | null,
   storefront: string,
+  /** A quotation saved to the account (#607): its own number and the last day Accept works. */
+  stored?: { number: string; expires_at: Date },
 ): QuoteData {
   const locale = body.locale;
   const t = T[locale];
@@ -351,7 +356,7 @@ export function quoteData(
   totals.push([t.total, result.totals.total, true]);
   const days = result.storage?.days_motion;
   return {
-    number: quoteNumber(business?.short_name ?? seller.name, result),
+    number: stored?.number ?? quoteNumber(business?.short_name ?? seller.name, result),
     date: formatDate(result.quote.priced_at, locale),
     seller,
     label: packageLabel(result.answers)[locale],
@@ -366,6 +371,7 @@ export function quoteData(
       .filter((c) => c.id === "wireless" && c.level !== "ok")
       .map((c) => c.message[locale]),
     terms: [
+      ...(stored ? [t.validUntil(formatDate(stored.expires_at.toISOString(), locale))] : []),
       t.termDate,
       ...inst.quoted_separately.map((q) => q[locale]),
       ...(result.storage ? [t.termEstimate] : []),
