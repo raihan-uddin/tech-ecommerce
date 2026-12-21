@@ -177,6 +177,7 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | language of the notice |
 | | status | enum `active` \| `sending` \| `notified` \| `failed` \| `cancelled` | `sending` = back in stock, handed to the email provider; `notified` = email sent; `failed` = the last retry failed (#496) |
 | | notified_at | timestamptz, null | |
+| | rearm_count | integer, default 0 | times staff re-armed it (issue 857); part of the back-in-stock email key |
 | `product_request` | variant_id, product_id | text, null | or free text |
 | | product_text | text, null | |
 | | quantity | int | |

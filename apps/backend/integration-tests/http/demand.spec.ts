@@ -11,6 +11,7 @@ import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
+import { backInStockWorkflow } from "../../src/workflows/demand/back-in-stock";
 import { DEMAND_EVENTS } from "../../src/workflows/demand/store-demand";
 import { loadAllClients } from "../helpers/clients";
 import { configureEmail, mockBrevo } from "../helpers/email";
@@ -406,7 +407,7 @@ medusaIntegrationTestRunner({
         expect(await audit.listAuditEntries({ entity_id: req!.id })).toHaveLength(1);
       });
 
-      it("back in stock: 0 → >0 hands active alerts over once, one event and one email each", async () => {
+      it("back in stock: 0 → >0 hands active alerts over once, one email each, in sign-up order", async () => {
         const container = getContainer();
         await configureEmail(container);
         await alert({ variant_id: variantId, email: "one@example.com" });
@@ -430,24 +431,19 @@ medusaIntegrationTestRunner({
           emit.mock.calls
             .flatMap(([m]) => (Array.isArray(m) ? m : [m]))
             .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
-        expect(events()).toHaveLength(2);
-        expect(Object.keys((events()[0] as { data: object }).data)).toEqual(["id"]); // no PII
-        // Oldest sign-up first: the hand-over events go out in sign-up order. The emails are queued
-        // by subscribers that run concurrently, so their send order is not deterministic (flaky in CI).
+        // One event lists the alerts in sign-up order; its subscriber sends them one after another,
+        // so the emails keep that order (issue 857). Ids only, no PII.
+        expect(events()).toHaveLength(1);
+        const data = (events()[0] as { data: { ids: string[] } }).data;
+        expect(Object.keys(data)).toEqual(["ids"]);
         const byEmail = Object.fromEntries(
           (await demand.listStockAlerts({})).map((a) => [a.id, a.email]),
         );
-        expect(events().map((m) => byEmail[(m as { data: { id: string } }).data.id])).toEqual([
-          "one@example.com",
-          "three@example.com",
-        ]);
-        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
-          "one@example.com",
-          "three@example.com",
-        ]);
+        expect(data.ids.map((id) => byEmail[id])).toEqual(["one@example.com", "three@example.com"]);
+        expect(brevo.sent.map((m) => m.to)).toEqual(["one@example.com", "three@example.com"]);
 
         await restock(6); // already handed over: no second send
-        expect(events()).toHaveLength(2);
+        expect(events()).toHaveLength(1);
         expect(brevo.sent).toHaveLength(2);
       });
 
@@ -680,6 +676,114 @@ medusaIntegrationTestRunner({
           .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock);
         expect(events).toHaveLength(1);
         expect(brevo.sent.map((m) => m.to)).toEqual(["shared@example.test"]);
+      });
+
+      it("re-arm: a notified alert waits again and gets a fresh email; demand.edit; audited (issue 857)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        expect(await statuses(noneSending)).toEqual({ "one@example.com": "notified" });
+        expect(brevo.sent).toHaveLength(1);
+        const [al] = await demand.listStockAlerts({});
+        const sales = await staffUser(container, "sales_showroom"); // demand.edit
+        const support = await staffUser(container, "support_readonly"); // view only
+        const rearm = (h: object) =>
+          api.post(`/admin/demand/alerts/${al!.id}`, { status: "active" }, { headers: h, ...ok });
+
+        expect((await rearm(support.headers)).status).toBe(403);
+        const res = await rearm(sales.headers);
+        expect(res.status).toBe(200);
+        expect(res.data.alert).toMatchObject({ id: al!.id, status: "active", notified_at: null });
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const entries = await audit.listAuditEntries({ entity_id: al!.id });
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          action: "demand.alert.rearm",
+          actor_user_id: sales.user.id,
+          entity_type: "stock_alert",
+          before: { status: "notified", rearm_count: 0 },
+          after: { status: "active", notified_at: null, rearm_count: 1 },
+        });
+
+        // Still in stock: the scheduled job hands it over again, under a new email key.
+        await sweepStockAlerts(container);
+        expect(await statuses(noneSending)).toEqual({ "one@example.com": "notified" });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["one@example.com", "one@example.com"]);
+        const rows = (await notifications("success")) as unknown as { idempotency_key: string }[];
+        expect(rows.map((r) => r.idempotency_key).sort()).toEqual([
+          `back-in-stock:${al!.id}`,
+          `back-in-stock:${al!.id}:1`,
+        ]);
+      });
+
+      it("re-arm: only a notified or failed alert, and not while the customer waits again (issue 857)", async () => {
+        const container = getContainer();
+        const sales = await staffUser(container, "sales_showroom");
+        const rearm = (id: string) =>
+          api.post(
+            `/admin/demand/alerts/${id}`,
+            { status: "active" },
+            { headers: sales.headers, ...ok },
+          );
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await alert({ variant_id: variantId, email: "two@example.com" });
+        await alert({ variant_id: variantId, email: "three@example.com" });
+        const by = async (email: string) => (await demand.listStockAlerts({ email }))[0]!;
+        const one = await by("one@example.com");
+        const two = await by("two@example.com");
+        const three = await by("three@example.com");
+
+        expect((await rearm(one.id)).status).toBe(400); // still waiting
+        await demand.updateStockAlerts({ id: one.id, status: "cancelled" });
+        const cancelled = await rearm(one.id);
+        expect(cancelled.status).toBe(400);
+        expect(cancelled.data.message).toBe("Only a notified or failed alert can be re-armed");
+
+        await demand.updateStockAlerts({ id: two.id, status: "failed" });
+        expect((await rearm(two.id)).status).toBe(200);
+        expect((await by("two@example.com")).rearm_count).toBe(1);
+
+        // Notified, and the same guest signed up again: one waiting row per address and product.
+        await demand.updateStockAlerts({ id: three.id, status: "notified" });
+        expect((await alert({ variant_id: variantId, email: "three@example.com" })).status).toBe(
+          201,
+        );
+        const dup = await rearm(three.id);
+        expect(dup.status).toBe(422);
+        expect(dup.data.message).toBe("This customer is already waiting for this product");
+        expect((await demand.retrieveStockAlert(three.id)).status).toBe("notified");
+
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        expect(await audit.listAuditEntries({ action: "demand.alert.rearm" })).toHaveLength(1);
+      });
+
+      it("back in stock: two concurrent runs send each alert once, in sign-up order (issue 857)", async () => {
+        const container = getContainer();
+        const emails = ["a", "b", "c", "d", "e", "f"].map((x) => `${x}@example.com`);
+        for (const email of emails) await alert({ variant_id: variantId, email });
+        await restock(5); // no email connector yet: all wait
+        expect(Object.values(await statuses())).toEqual(emails.map(() => "active"));
+        await configureEmail(container);
+
+        const emit = jest.spyOn(container.resolve(Modules.EVENT_BUS), "emit");
+        const run = () =>
+          backInStockWorkflow(container).run({ input: { variant_ids: [variantId] } });
+        const [first, second] = await Promise.all([run(), run()]);
+        // One run claims the whole queue; the other waits for it and finds nothing left.
+        expect([first.result.length, second.result.length].sort()).toEqual([0, emails.length]);
+
+        expect(await statuses(noneSending)).toEqual(
+          Object.fromEntries(emails.map((e) => [e, "notified"])),
+        );
+        const ids = emit.mock.calls
+          .flatMap(([m]) => (Array.isArray(m) ? m : [m]))
+          .filter((m) => (m as { name: string }).name === DEMAND_EVENTS.backInStock)
+          .flatMap((m) => (m as { data: { ids: string[] } }).data.ids);
+        expect(new Set(ids).size).toBe(emails.length);
+        expect(ids).toHaveLength(emails.length);
+        expect(brevo.sent.map((m) => m.to)).toEqual(emails);
       });
 
       it("store: a customer lists and cancels only their own alerts and requests (issue 925)", async () => {
