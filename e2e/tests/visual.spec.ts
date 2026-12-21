@@ -27,9 +27,15 @@ const PAGES = [
 const NOW = new Date("2026-12-16T05:00:00Z");
 
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
-/** A flash deal ending two hours after NOW, the browser's fixed clock: the countdown never changes. */
+/**
+ * Layout C's clock: the same weekday and hour as NOW (260 weeks later, Dhaka has no daylight
+ * saving), far enough ahead that the server's real clock never reaches the deal's end, and the
+ * shop keeps the deal live.
+ */
+const DEAL_NOW = new Date(NOW.getTime() + 260 * 7 * 86_400_000);
+/** A flash deal ending two hours after DEAL_NOW, the browser's clock: the countdown never changes. */
 const DEAL = {
-  ends_at: new Date(NOW.getTime() + 2 * 3_600_000).toISOString(),
+  ends_at: new Date(DEAL_NOW.getTime() + 2 * 3_600_000).toISOString(),
   products: [{ id: "prod_1" }, { id: "prod_2" }],
 };
 
@@ -128,7 +134,7 @@ for (const [device, options] of Object.entries(VIEWPORTS)) {
             },
             ["theme", "settings", "listing"],
           );
-          await page.clock.setFixedTime(NOW);
+          await page.clock.setFixedTime(layout === "c" ? DEAL_NOW : NOW);
           await page.route("**/*", (route) =>
             route.request().headers()["next-router-prefetch"] ? route.abort() : route.fallback(),
           );

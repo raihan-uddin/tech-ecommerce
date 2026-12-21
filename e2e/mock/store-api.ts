@@ -231,9 +231,7 @@ createServer((req, res) => {
           };
           const fixed = body.ends_at !== undefined;
           flashNow = {
-            starts_at: new Date(
-              fixed ? new Date(body.ends_at!).getTime() - 3 * 3_600_000 : Date.now() - 3_600_000,
-            ).toISOString(),
+            starts_at: new Date(Date.now() - 3_600_000).toISOString(),
             ends_at: fixed
               ? new Date(body.ends_at!).toISOString()
               : new Date(Date.now() + (body.ends_in ?? 0) * 1000).toISOString(),
