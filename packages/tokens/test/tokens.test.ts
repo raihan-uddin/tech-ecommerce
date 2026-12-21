@@ -171,7 +171,7 @@ test("WCAG AA: no text pair fails in any theme or appearance (#41)", () => {
   assert.deepEqual(failures, []);
 });
 
-// Issue 1494: the light-surface ring (brand-primary-text) is about 2.4:1 on Arvex's footer.
+// Issue 1494: the light-surface ring (brand-primary-text) is about 2.4:1 on a dark brand palette's footer.
 // Every dark surface needs a focus ring of at least 3:1 (WCAG 2.2 1.4.11 / 2.4.13).
 test("focus ring on every dark surface is at least 3:1 in every palette and appearance (issue 1494)", () => {
   const darkSurfaces = ["surface-dark", "surface-dark-2", "brand-primary-dark", "surface-hero"];
