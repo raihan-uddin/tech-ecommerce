@@ -7,6 +7,7 @@ import {
   loadLogo,
   quoteData,
   renderQuote,
+  staffQuoteData,
   tokensFileFor,
   type Logo,
   type QuoteBody,
@@ -43,16 +44,13 @@ async function colours(theme: unknown) {
     : null;
 }
 
-/**
- * The quote PDF for a package the engine priced as `ok` (#597), with the shop's business details,
- * logo and colours. `stored` = a quotation saved to the account (#607): its number and expiry.
- * `pdf` is null when the render slots are busy (the caller answers 503).
- */
-export async function quotePdf(
+type Business = Parameters<typeof quoteData>[2];
+
+/** Draws `build`'s quote with the shop's business details, logo and colours (null when busy). */
+async function render(
   container: MedusaContainer,
-  result: BuildResult,
-  body: QuoteBody,
-  stored?: { number: string; expires_at: Date },
+  locale: "en" | "bn",
+  build: (business: Business, storefront: string) => QuoteData,
 ): Promise<{ data: QuoteData; pdf: Buffer | null }> {
   const settings = container.resolve<{ getSetting(key: string): Promise<unknown> }>(
     "shop_settings",
@@ -62,14 +60,36 @@ export async function quotePdf(
     settings.getSetting("theme"),
   ]);
   const storefront = process.env.STOREFRONT_URL || "http://localhost:3000";
-  const data = quoteData(
-    result,
-    body,
-    business as Parameters<typeof quoteData>[2],
-    storefront,
-    stored,
-  );
+  const data = build(business as Business, storefront);
   const [logoNow, colors] = await Promise.all([clientLogo(), colours(theme)]);
-  const pdf = await inRenderSlot(() => renderQuote(data, body.locale, logoNow, colors));
+  const pdf = await inRenderSlot(() => renderQuote(data, locale, logoNow, colors));
   return { data, pdf };
+}
+
+/**
+ * The quote PDF for a package the engine priced as `ok` (#597). `stored` = a quotation saved to
+ * the account (#607): its number and expiry. `pdf` is null when the render slots are busy (the
+ * caller answers 503).
+ */
+export function quotePdf(
+  container: MedusaContainer,
+  result: BuildResult,
+  body: QuoteBody,
+  stored?: { number: string; expires_at: Date },
+) {
+  return render(container, body.locale, (business, storefront) =>
+    quoteData(result, body, business, storefront, stored),
+  );
+}
+
+/** A staff quotation's PDF (#607): products and quantities priced live. */
+export function staffQuotePdf(
+  container: MedusaContainer,
+  input: Parameters<typeof staffQuoteData>[0],
+  locale: "en" | "bn",
+  stored: Parameters<typeof staffQuoteData>[4],
+) {
+  return render(container, locale, (business, storefront) =>
+    staffQuoteData(input, locale, business, storefront, stored),
+  );
 }

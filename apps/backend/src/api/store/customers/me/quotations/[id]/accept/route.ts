@@ -1,6 +1,5 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { z } from "@medusajs/framework/zod";
-import { builderEnabled } from "../../../../../../../lib/builder";
 import {
   acceptQuotation,
   customerActor,
@@ -17,21 +16,20 @@ const REFUSED = {
 
 /**
  * POST /store/customers/me/quotations/:id/accept (F-33 "Accept & Order"): adds the quoted package
- * to the customer's own cart at today's prices (not a price hold). Answers:
- * - 200 `{ quotation, cart_id, package_id }`: added; the order is placed through checkout;
+ * or products to the customer's own cart at today's prices (not a price hold). Answers:
+ * - 200 `{ quotation, cart_id, package_id }`: added (`package_id` null for a staff quotation);
+ *   the order is placed through checkout;
  * - 409 `price_changed` with the quoted and today's total and each changed line: send again with
  *   `accept_total` = today's total to confirm;
- * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, or `package_not_ready`;
- * - 404 for another customer's quotation or cart, and while the builder is off.
+ * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, `package_not_ready`,
+ *   or `lines_unavailable` (a quoted product is gone, has no price or not enough stock);
+ * - 404 for another customer's quotation or cart, and for a builder quotation while the builder
+ *   is off.
  */
 export async function POST(
   req: AuthenticatedMedusaRequest<z.infer<typeof AcceptQuotationBody>>,
   res: MedusaResponse,
 ) {
-  if (!(await builderEnabled(req.scope))) {
-    res.status(404).json({ type: "not_found", message: "The package builder is not available." });
-    return;
-  }
   const out = await acceptQuotation(
     req.scope,
     sessionCustomer(req),
@@ -57,6 +55,14 @@ export async function POST(
         message: `The package is ${out.result.status}.`,
         status: out.result.status,
         checks: out.result.checks.filter((c) => c.level === "block"),
+      });
+      return;
+    case "unavailable":
+      res.status(409).json({
+        type: "not_allowed",
+        code: "lines_unavailable",
+        message: "Some products in this quotation are not available now. Ask us for a new quote.",
+        variant_ids: out.variant_ids,
       });
       return;
     case "price_changed":

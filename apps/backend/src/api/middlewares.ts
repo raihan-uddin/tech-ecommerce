@@ -54,6 +54,7 @@ import {
   SavePackageBody,
   UpdatePackageBody,
 } from "../lib/builder/account";
+import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
@@ -898,6 +899,17 @@ export default defineMiddlewares({
       matcher: "/admin/demand/requests/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateRequestBody)],
+    },
+    // Staff quotations (#607): products and quantities only, priced live by the server.
+    {
+      matcher: "/admin/quotations",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CreateQuotationBody)],
+    },
+    {
+      matcher: "/admin/quotations/:id/cancel",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CancelQuotationBody)],
     },
     {
       matcher: "/admin/demand/tickets/:id",

@@ -18,7 +18,9 @@ import {
   type StoredLine,
 } from "../quotation";
 import { addPackage, PackageNotReady, packageOf, removePackage } from "./cart-package";
-import { engine, engineInput } from "./index";
+import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/core-flows";
+import { liveLines } from "../quotation-staff";
+import { builderEnabled, engine, engineInput } from "./index";
 import { picksOf } from "./quote";
 import { quotePdf } from "./quote-pdf";
 import { EvaluateBody } from "./validators";
@@ -360,9 +362,10 @@ export async function cartLines(
 }
 
 export type AcceptOutcome =
-  | { kind: "accepted"; quotation: QuotationRow; package_id: string; cart_id: string }
+  | { kind: "accepted"; quotation: QuotationRow; package_id: string | null; cart_id: string }
   | { kind: "refused"; code: "quotation_expired" | "quotation_accepted" | "quotation_cancelled" }
   | { kind: "not_ready"; result: BuildResult }
+  | { kind: "unavailable"; variant_ids: string[] }
   | {
       kind: "price_changed";
       quoted_total: number;
@@ -370,13 +373,116 @@ export type AcceptOutcome =
       changes: ReturnType<typeof lineChanges>;
     };
 
+/** What went into the cart: the lines at the price the cart took, and how to take them out. */
+type Added = {
+  package_id: string | null;
+  lines: StoredLine[];
+  total: number;
+  remove: () => Promise<unknown>;
+};
+
+/** Today's lines and total for a quotation, and how to put them in a cart. */
+type Repriced =
+  | { kind: "ok"; lines: StoredLine[]; total: number; add: (cartId: string) => Promise<Added> }
+  | Extract<AcceptOutcome, { kind: "not_ready" } | { kind: "unavailable" }>;
+
+class NotReadyOnAdd extends Error {
+  constructor(readonly result: BuildResult) {
+    super("package not ready");
+  }
+}
+
 /**
- * Accept & Order (F-33). Not a price hold (owner, 15 and 21 Dec 2026): the package is priced
+ * A builder quotation is priced again by the engine and added as one package group; a staff
+ * quotation (no builder request, review I1) is its products and quantities at today's prices and
+ * stock, added as ordinary lines tagged with this attempt, so they can be read back and removed.
+ */
+async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Repriced> {
+  if (q.source === "staff" || !q.request) {
+    const items = (q.lines as StoredLine[]).map((l) => ({
+      variant_id: l.variant_id,
+      quantity: l.quantity,
+    }));
+    const { lines, problems } = await liveLines(scope, items);
+    if (problems.length) {
+      return { kind: "unavailable", variant_ids: problems.map((p) => p.variant_id) };
+    }
+    return {
+      kind: "ok",
+      lines,
+      total: lines.reduce((s, l) => s + l.total, 0),
+      add: async (cartId) => {
+        const attempt = randomUUID();
+        await addToCartWorkflow(scope).run({
+          input: {
+            cart_id: cartId,
+            items: items.map((i) => ({ ...i, metadata: { quotation_accept: attempt } })),
+          },
+        });
+        // What the cart took (reviews L1, R2): the lines of this attempt, at the cart's prices.
+        const inCart = await cartLines(
+          scope,
+          cartId,
+          (l) => l.metadata?.quotation_accept === attempt,
+          lines,
+        );
+        return {
+          package_id: null,
+          lines: inCart.lines,
+          total: inCart.total,
+          remove: () =>
+            inCart.ids.length
+              ? deleteLineItemsWorkflow(scope).run({
+                  input: { cart_id: cartId, ids: inCart.ids },
+                })
+              : Promise.resolve(),
+        };
+      },
+    };
+  }
+  if (!(await builderEnabled(scope))) throw notFound("Quotation");
+  const request = q.request as Request;
+  const result = await price(scope, request);
+  if (result.status !== "ok") return { kind: "not_ready", result };
+  return {
+    kind: "ok",
+    lines: storedLines(result.lines),
+    total: result.totals.total,
+    add: async (cartId) => {
+      try {
+        const added = await addPackage(scope, cartId, { source: { kind: "evaluate", request } });
+        // What the cart took (reviews L1, R2): its lines of this package at the cart's prices,
+        // plus the installation as quoted today (never a cart line).
+        const priced = storedLines(result.lines);
+        const inCart = await cartLines(
+          scope,
+          cartId,
+          (l) => packageOf(l)?.id === added.package_id,
+          priced,
+        );
+        return {
+          package_id: added.package_id,
+          lines: inCart.lines,
+          total: result.totals.total - result.totals.items + inCart.total,
+          remove: () => removePackage(scope, cartId, added.package_id),
+        };
+      } catch (err) {
+        if (err instanceof PackageNotReady) throw new NotReadyOnAdd(err.result);
+        throw err;
+      }
+    },
+  };
+}
+
+/**
+ * Accept & Order (F-33). Not a price hold (owner, 15 and 21 Dec 2026): the quotation is priced
  * again; when a part, quantity or price changed, the customer confirms today's total
  * (`accept_total`) first. The quotation is then claimed (quoted → accepted, in one conditional
- * update, so a double click adds the package once) and the package goes into the customer's own
- * cart as one group, at Medusa's live prices; the order is placed through the normal checkout.
- * If adding to the cart fails, the claim is undone. Audited `quotation.accept`.
+ * update, so a double click adds it once) and goes into the customer's own cart at Medusa's live
+ * prices (a builder package as one group); the order is placed through the normal checkout. When
+ * the cart took a different total than the one confirmed (review L1), it is taken out again and
+ * the customer is asked again; when adding fails, the claim is undone. Builder quotations need
+ * the builder on (404). Audited `quotation.accept`.
  */
 export async function acceptQuotation(
   scope: MedusaContainer,
@@ -394,12 +500,10 @@ export async function acceptQuotation(
     .listCarts({ id: body.cart_id }, { select: ["id", "customer_id", "completed_at"], take: 1 });
   if (!cart || cart.customer_id !== customerId || cart.completed_at) throw notFound("Cart");
 
-  const request = q.request as Request;
-  const result = await price(scope, request);
-  if (result.status !== "ok") return { kind: "not_ready", result };
-  const now = storedLines(result.lines);
-  const changes = lineChanges(q.lines as StoredLine[], now);
-  const total = result.totals.total;
+  const now = await reprice(scope, q);
+  if (now.kind !== "ok") return now;
+  const changes = lineChanges(q.lines as StoredLine[], now.lines);
+  const total = now.total;
   if (!acceptAllowed({ quotedTotal: q.total, total, changes, acceptTotal: body.accept_total })) {
     return { kind: "price_changed", quoted_total: q.total, total, changes };
   }
@@ -432,34 +536,31 @@ export async function acceptQuotation(
     }
   };
 
-  let added: Awaited<ReturnType<typeof addPackage>>;
+  let added: Added;
   try {
-    added = await addPackage(scope, cart.id, { source: { kind: "evaluate", request } });
+    added = await now.add(cart.id);
   } catch (err) {
     await unclaim();
-    if (err instanceof PackageNotReady) return { kind: "not_ready", result: err.result };
+    if (err instanceof NotReadyOnAdd) return { kind: "not_ready", result: err.result };
     throw err;
   }
-  // What the cart actually took (reviews L1, R2): its own lines of this package, at the cart's
-  // prices. When the cart charges more than the customer confirmed, take the package out again
-  // (the claim is undone even when that fails) and ask again. Less is fine: the cart applies
-  // quantity tier prices the engine does not see yet, and a quote is not a price promise.
-  const inCart = await cartLines(scope, cart.id, (l) => packageOf(l)?.id === added.package_id, now);
-  const parts = now.reduce((s, l) => s + l.total, 0);
-  if (inCart.total > parts) {
+  // What the cart took (reviews L1, R2), read back from the cart. When it charges more than the
+  // customer confirmed, take the lines out again (the claim is undone even when that fails) and
+  // ask again. Less is fine: the cart applies quantity tier prices the engine and liveLines do
+  // not see yet, and a quote is not a price promise.
+  if (added.total > total) {
     try {
-      await removePackage(scope, cart.id, added.package_id);
+      await added.remove();
     } finally {
       await unclaim();
     }
     return {
       kind: "price_changed",
       quoted_total: q.total,
-      total: total - parts + inCart.total,
-      changes: lineChanges(q.lines as StoredLine[], inCart.lines),
+      total: added.total,
+      changes: lineChanges(q.lines as StoredLine[], added.lines),
     };
   }
-  const package_id = added.package_id;
   await recordAudit(scope, {
     actor,
     action: "quotation.accept",
@@ -471,7 +572,7 @@ export async function acceptQuotation(
   return {
     kind: "accepted",
     quotation: await ownQuotation(scope, customerId, id),
-    package_id,
+    package_id: added.package_id,
     cart_id: cart.id,
   };
 }
