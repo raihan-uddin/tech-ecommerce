@@ -38,6 +38,18 @@ export function addMonths(day: string, months: number): string {
 export const warrantyEnd = (deliveredAt: string, months: number) =>
   addMonths(dhakaDay(deliveredAt), months);
 
+const dayFormat = (locale: "en" | "bn", month: boolean) =>
+  new Intl.DateTimeFormat(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
+    ...(month ? {} : { day: "numeric" }),
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+/** A "YYYY-MM-DD" day as "3 Dec 2028", or "Dec 2028" with `month` (F-34); Latin digits on bn. */
+export const formatDay = (day: string, locale: "en" | "bn", month = false) =>
+  dayFormat(locale, month).format(new Date(utc(day)));
+
 /** Whole days from today in Dhaka to `end`: 0 on the last day, negative once it has passed. */
 export const daysUntil = (end: string, now: Date) =>
   Math.round((utc(end) - utc(dhakaDay(now))) / DAY_MS);

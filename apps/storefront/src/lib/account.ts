@@ -13,6 +13,7 @@ import { ORDER_FIELDS } from "./order.ts";
 import { toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
 import { ownAlerts, type OwnAlert, type OwnRequest } from "./own-demand.ts";
 import { routes } from "./routes.ts";
+import { warrantyRows, type WarrantyOrder, type WarrantyRow } from "./warranty.ts";
 
 const gone = (err: unknown) =>
   err instanceof FetchError && (err.status === 401 || err.status === 403);
@@ -155,6 +156,37 @@ export async function listRequests(locale: Locale, path: string): Promise<OwnReq
     }),
   );
   return requests;
+}
+
+/** Delivered orders read at once for the warranty list. */
+const WARRANTY_BATCH = 6;
+
+/**
+ * The customer's products under warranty (issue 925), from their delivered orders. The order list
+ * has neither the product metadata (warranty months) nor the fulfilments, so each delivered order
+ * of the customer's own list is read once more: its items carry `variant.product.metadata` and
+ * `detail.delivered_quantity` by default, `*fulfillments` adds the delivery days.
+ */
+export async function listWarranty(locale: Locale, path: string): Promise<WarrantyRow[]> {
+  const delivered = (await listOrders(locale, path)).filter((o) => o.status === "delivered");
+  return signedIn(locale, path, async () => {
+    const headers = await backendClientHeaders();
+    const rows: WarrantyRow[] = [];
+    for (let i = 0; i < delivered.length; i += WARRANTY_BATCH) {
+      const orders = await Promise.all(
+        delivered.slice(i, i + WARRANTY_BATCH).map(async ({ id }) => {
+          const { order } = await medusa().store.order.retrieve(
+            id,
+            { fields: "*fulfillments" },
+            headers,
+          );
+          return order;
+        }),
+      );
+      rows.push(...orders.flatMap((o) => warrantyRows(o as WarrantyOrder)));
+    }
+    return rows;
+  });
 }
 
 export interface OrderDetail {
