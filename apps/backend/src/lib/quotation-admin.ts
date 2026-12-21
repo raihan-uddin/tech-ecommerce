@@ -1,0 +1,60 @@
+import type { MedusaRequest } from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
+import { seesContacts } from "../api/admin/demand/helpers";
+import { quotationView } from "./builder/account";
+
+type Row = Parameters<typeof quotationView>[0] & {
+  customer_id: string;
+  request_id: string | null;
+  created_by: string | null;
+  cart_id: string | null;
+};
+
+/**
+ * Quotations for the admin (`demand.view`): the customer's view plus who made it, the request it
+ * answers and the cart it went into. The customer's name, email, phone and company only with
+ * `customers.view`, as on the Demand board. Never the PDF's storage id, a cost or a margin.
+ */
+export async function adminQuotationViews(req: MedusaRequest, rows: Row[]) {
+  const contacts = seesContacts(req);
+  const customers = contacts
+    ? await customersById(
+        req.scope,
+        rows.map((r) => r.customer_id),
+      )
+    : null;
+  const now = new Date();
+  return rows.map((q) => ({
+    ...quotationView(q, now),
+    customer_id: q.customer_id,
+    request_id: q.request_id,
+    created_by: q.created_by,
+    cart_id: q.cart_id,
+    customer: customers ? (customers.get(q.customer_id) ?? null) : null,
+  }));
+}
+
+async function customersById(scope: MedusaContainer, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const list = unique.length
+    ? await scope
+        .resolve(Modules.CUSTOMER)
+        .listCustomers(
+          { id: unique },
+          { select: ["id", "first_name", "last_name", "email", "phone", "company_name"] },
+        )
+    : [];
+  return new Map(
+    list.map((c) => [
+      c.id,
+      {
+        first_name: c.first_name ?? null,
+        last_name: c.last_name ?? null,
+        email: c.email ?? null,
+        phone: c.phone ?? null,
+        company_name: c.company_name ?? null,
+      },
+    ]),
+  );
+}
