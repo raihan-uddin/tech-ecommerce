@@ -1,8 +1,9 @@
-import { Button, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
+import { ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { Fragment } from "react";
 import { getTranslations } from "next-intl/server";
 import { acceptQuotation } from "../../lib/actions/builder-account.ts";
+import { PendingSubmit } from "./PendingSubmit.tsx";
 import {
   pieceCount,
   type Quotation,
@@ -10,7 +11,8 @@ import {
 } from "../../lib/builder/account-view.ts";
 
 // F-33 (252:53897) quotations table (issue 925): number, items, pieces, amount, status, and
-// Accept & Order (quoted only, within its 7 days) or Download PDF. Accept prices the package
+// Accept & Order (quoted only, within its 7 days; a builder quotation only while the builder is
+// on) and Download PDF. Accept prices the package
 // again at today's prices; when anything changed, `confirm` holds the backend's two totals and
 // the row asks before accepting at today's total. Phones: each row stacks.
 
@@ -36,10 +38,13 @@ export async function QuotationsTable({
   locale,
   quotations,
   confirm,
+  builderOn,
 }: {
   locale: Locale;
   quotations: readonly Quotation[];
   confirm: PriceConfirm | null;
+  /** While the builder is off the backend refuses Accept on a builder quotation (404). */
+  builderOn: boolean;
 }) {
   const t = await getTranslations({ locale, namespace: "account" });
   const cell = "px-3 py-3.5 max-md:p-0";
@@ -74,7 +79,9 @@ export async function QuotationsTable({
         </thead>
         <tbody role="rowgroup" className="divide-y divide-line-default max-md:flex max-md:flex-col">
           {quotations.map((q) => {
-            const asking = confirm?.id === q.id ? confirm : null;
+            // Staff quotations can always be accepted; builder ones only while the builder is on.
+            const acceptable = q.status === "quoted" && (q.source === "staff" || builderOn);
+            const asking = acceptable && confirm?.id === q.id ? confirm : null;
             const date =
               q.status === "quoted"
                 ? t("quoteAcceptBy", { date: formatDate(q.expires_at, locale) })
@@ -140,17 +147,16 @@ export async function QuotationsTable({
                     className="py-3.5 pr-5 pl-3 max-md:order-6 max-md:w-full max-md:p-0"
                   >
                     <span className="flex flex-col items-stretch gap-2">
-                      {q.status === "quoted" && !asking ? (
+                      {acceptable && !asking ? (
                         <form action={acceptQuotation} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={q.id} />
-                          <Button
-                            type="submit"
+                          <PendingSubmit
                             className="w-full"
                             aria-label={t("quoteAcceptFor", { number: q.number })}
                           >
                             {t("quoteAccept")}
-                          </Button>
+                          </PendingSubmit>
                         </form>
                       ) : null}
                       {q.has_pdf ? (
@@ -190,9 +196,9 @@ export async function QuotationsTable({
                             <input type="hidden" name="locale" value={locale} />
                             <input type="hidden" name="id" value={q.id} />
                             <input type="hidden" name="accept_total" value={asking.total} />
-                            <Button type="submit">
+                            <PendingSubmit>
                               {t("quoteConfirmYes", { total: formatPrice(asking.total) })}
-                            </Button>
+                            </PendingSubmit>
                           </form>
                           <a
                             href="?"

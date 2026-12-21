@@ -28,9 +28,9 @@ export const dynamic = "force-dynamic";
 // days" and the corporate-account banner are left out. "Request New Quote" opens the shop's
 // request form, and only while the shop takes requests.
 //
-// Above them, while the package builder is on, the customer's quotations (issue 607): F-33's
-// table with Accept & Order and Download PDF (components/account/QuotationsTable.tsx). Accept
-// prices the package again at today's prices; the page says so before the button.
+// Above them, the customer's quotations (issue 607): F-33's table with Accept & Order and
+// Download PDF (components/account/QuotationsTable.tsx). Accept prices the package again at
+// today's prices; the page says so before the button.
 
 type Props = PageProps<"/[locale]/account/quotations">;
 
@@ -79,19 +79,24 @@ export default async function QuotationsPage({ params, searchParams }: Props) {
   setRequestLocale(locale);
   const customer = await requireCustomer(locale, routes.accountQuotations);
   const query = await searchParams;
-  const [t, requests, storefront, messages, builder] = await Promise.all([
+  // Quotations are always listed (staff quotes do not need the builder); while the builder is
+  // off, a builder quotation keeps its PDF but not Accept (lead decision, PR 1514 review).
+  const [t, requests, storefront, messages, builder, quotes] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     listRequests(locale, routes.accountQuotations),
     getStorefrontSettings(),
     getMessages({ locale }),
     builderOn(),
+    listQuotations(locale, routes.accountQuotations),
   ]);
-  // Quotations come from builder packages: shown while the builder is on.
-  const quotes = builder ? await listQuotations(locale, routes.accountQuotations) : null;
-  const quoteList = quotes?.status === "ok" ? quotes.data : [];
-  const showQuotes = quotes !== null && (quotes.status === "unavailable" || quoteList.length > 0);
+  const quoteList = quotes.status === "ok" ? quotes.data : [];
+  const showQuotes = quotes.status === "unavailable" || quoteList.length > 0;
   const error = ERRORS.find((e) => e === query.error) ?? null;
-  const ready = query.done === "quoted" && typeof query.number === "string" ? query.number : null;
+  // Only a number from the customer's own list: never text taken from the link.
+  const ready =
+    query.done === "quoted" && quoteList.some((q) => q.number === query.number)
+      ? (query.number as string)
+      : null;
   const flags = demandFlags(storefront?.demand);
   const newQuote = flags.request ? (
     <NextIntlClientProvider messages={{ stock: messages.stock, turnstile: messages.turnstile }}>
@@ -129,7 +134,7 @@ export default async function QuotationsPage({ params, searchParams }: Props) {
           <h2 id="quotations-list" className="text-h3 font-semibold text-fg-primary">
             {t("quotationsList")}
           </h2>
-          {quotes?.status === "unavailable" ? (
+          {quotes.status === "unavailable" ? (
             <p
               role="alert"
               data-testid="quotations-unavailable"
@@ -144,6 +149,7 @@ export default async function QuotationsPage({ params, searchParams }: Props) {
                 locale={locale}
                 quotations={quoteList}
                 confirm={priceConfirm(query)}
+                builderOn={builder}
               />
             </>
           )}

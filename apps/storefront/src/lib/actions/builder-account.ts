@@ -138,9 +138,15 @@ export async function addSavedPackage(form: FormData): Promise<void> {
   if (!id) back(locale, routes.accountPackages, { error: "gone" });
   const answer = await call(packagePath(id), "GET");
   if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
-  const pkg = answer.body.package as SavedPackage;
+  const pkg = answer.body.package as SavedPackage | undefined;
+  if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
   const added = await addBuilderPackage({ answers: pkg.request.answers, picks: pkg.request.picks });
-  if (added.status !== "added") back(locale, routes.accountPackages, { error: "cart" });
+  if (added.status !== "added") {
+    // `partial`: a part changed or sold out since it was priced (409); else the cart failed.
+    back(locale, routes.accountPackages, {
+      error: added.partial ? "cart" : "unavailable",
+    });
+  }
   redirect(localePath(routes.cart, locale));
 }
 
@@ -153,7 +159,9 @@ export async function acceptQuotation(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
   if (!id) back(locale, routes.accountQuotations, { error: "gone" });
-  const confirmed = Number(form.get("accept_total"));
+  // Only a confirmed total the page sent (digits); never 0 for a missing or empty field.
+  const raw = form.get("accept_total");
+  const confirmed = typeof raw === "string" && /^\d{1,10}$/.test(raw) ? Number(raw) : undefined;
   let cartId: string;
   try {
     const headers = await backendClientHeaders();
@@ -171,7 +179,7 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     "POST",
     {
       cart_id: cartId,
-      ...(Number.isInteger(confirmed) && confirmed >= 0 ? { accept_total: confirmed } : {}),
+      ...(confirmed !== undefined ? { accept_total: confirmed } : {}),
     },
   );
   if (answer.status === 200) redirect(localePath(routes.cart, locale));

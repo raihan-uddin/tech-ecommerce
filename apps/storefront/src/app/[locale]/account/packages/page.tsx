@@ -7,6 +7,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
 import { PackageDeleteButton } from "../../../../components/account/PackageDeleteButton.tsx";
+import { PendingSubmit } from "../../../../components/account/PendingSubmit.tsx";
 import { listSavedPackages, requireCustomer } from "../../../../lib/account.ts";
 import {
   addSavedPackage,
@@ -100,7 +101,9 @@ export default async function PackagesPage({ params, searchParams }: Props) {
         <ul className="flex flex-col gap-5 max-md:gap-3">
           {packages.map((pkg) => {
             const ok = pkg.current.status === "ok";
-            const direction = deltaDirection(pkg.current.delta);
+            // A price change only means something between two complete packages.
+            const direction =
+              ok && pkg.saved.status === "ok" ? deltaDirection(pkg.current.delta) : null;
             const quote = pkg.quotation;
             return (
               <li
@@ -227,25 +230,23 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                         <form action={quotePackage} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
-                          <Button
-                            type="submit"
+                          <PendingSubmit
                             variant="secondary"
                             className="w-full"
                             aria-label={t("packageGetQuoteFor", { name: pkg.name })}
                           >
                             {t("packageGetQuote")}
-                          </Button>
+                          </PendingSubmit>
                         </form>
                         <form action={addSavedPackage} className="flex">
                           <input type="hidden" name="locale" value={locale} />
                           <input type="hidden" name="id" value={pkg.id} />
-                          <Button
-                            type="submit"
+                          <PendingSubmit
                             className="w-full"
                             aria-label={t("packageAddFor", { name: pkg.name })}
                           >
                             {tProduct("addToCart")}
-                          </Button>
+                          </PendingSubmit>
                         </form>
                       </>
                     ) : null}
