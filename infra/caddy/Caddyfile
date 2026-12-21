@@ -82,9 +82,10 @@ http://{$DOMAIN}:8080 {
 	import common
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
-	# quote, an admin's theme preview start and exit (issue 358) and the mega menu columns (issue
-	# 1455). Handled before the /api block below (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist|builder/quote|theme-preview|theme-preview/exit|mega-menu/(en|bn))$
+	# quote, an admin's theme preview start and exit (issue 358), the mega menu columns (issue
+	# 1455) and the compare tray's product names (issue 152). Handled before the /api block below
+	# (the first matching handle wins).
+	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist|builder/quote|theme-preview|theme-preview/exit|mega-menu/(en|bn)|compare)$
 	handle @public_api {
 		import upstream storefront:3000
 	}

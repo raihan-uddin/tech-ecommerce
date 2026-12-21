@@ -1,4 +1,5 @@
 import { Breadcrumb, ButtonLink } from "@technova/ui";
+import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import { IconBolt } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -160,6 +161,7 @@ export default async function DealsPage({ params }: Props) {
       ) : (
         empty
       )}
+      <CompareTrayHost locale={locale} />
     </main>
   );
 }
