@@ -1,4 +1,5 @@
 import { ListingBusy } from "../../../components/category/LoadMore.tsx";
+import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import { IconSearch } from "@technova/ui/icons";
 import type { Metadata } from "next";
@@ -282,6 +283,7 @@ export default async function SearchPage({ params, searchParams }: Props) {
           </section>
         </div>
       )}
+      <CompareTrayHost locale={locale} />
     </main>
   );
 }

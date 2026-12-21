@@ -481,6 +481,37 @@ export async function getDetailProductsByIds(
 
 const PRODUCT_TIMEOUT_MS = 5000;
 
+export interface CompareSummary {
+  id: string;
+  title: string;
+  categoryIds: string[];
+}
+
+/**
+ * The compare tray's chips (issue 152): name and categories of the chosen products, in the order
+ * asked. Unknown ids and products that redirect to a successor are left out, as on the page.
+ */
+export async function getCompareSummaries(ids: readonly string[]): Promise<CompareSummary[]> {
+  if (!ids.length) return [];
+  const res = await storeGet<{
+    products: (Pick<ProductRecord, "id" | "title" | "metadata"> & {
+      categories?: { id: string }[] | null;
+    })[];
+  }>("/store/products", {
+    // `*categories`: Medusa drops `categories.id` silently (issue 735).
+    query: { id: [...ids], fields: "id,title,metadata,*categories", limit: ids.length },
+    noStore: true,
+    timeoutMs: PRODUCT_TIMEOUT_MS,
+  });
+  const byId = new Map(
+    (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
+  );
+  return ids.flatMap((id) => {
+    const p = byId.get(id);
+    return p ? [{ id, title: p.title, categoryIds: (p.categories ?? []).map((c) => c.id) }] : [];
+  });
+}
+
 /**
  * One product by handle with the product page fields, or null (caller calls notFound()).
  * `extraTags`: pages that also show attribute rules (the "X vs Y" winners, issue 194) add

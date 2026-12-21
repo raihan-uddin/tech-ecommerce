@@ -1436,7 +1436,13 @@
     "full": "You can compare up to {max} products. Remove one to add another.",
     "added": "Added to compare",
     "view": "View comparison",
-    "error": "Could not update the comparison. Try again."
+    "error": "Could not update the comparison. Try again.",
+    "trayLabel": "Products to compare",
+    "trayTitle": "Compare ({n}/{max})",
+    "compareNow": "Compare Now",
+    "clear": "Clear",
+    "trayAdd": "+ Add product",
+    "trayMixed": "These products are from different categories. Compare one type for a useful table."
   },
   "turnstile": {
     "failed": "We could not confirm that you are not a bot. Please try again."
