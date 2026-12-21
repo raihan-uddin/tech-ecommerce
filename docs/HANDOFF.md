@@ -91,6 +91,8 @@ Settings → Notifications edits the `notifications` shop setting (no migration,
 - Photos for 587 products.
 - Recheck Search Console counts in about 2 weeks (#1412).
 
+**Builder: several PoE switches (#1353, 22 Dec):** when no single in-stock switch powers every cabled IP camera, the engine (`poePlan` in `builder-engine.ts`) lets a PoE NVR's own ports take what they can, then picks the cheapest in-stock set of **one switch model, up to `MAX_POE_SWITCHES` = 4**, for the rest; more than that is a `missing_part` (request / ask an engineer). It stays one `poe_switch` line with `quantity` N, so `picksOf`/`reopenPicks`, saved packages, the cart and the PDF carry it as `{ variant_id, quantity: N }`. Port check: the first switch's uplink goes to the NVR and **each further switch's uplink takes a PoE port of the one before** (no `uplink_ports` attribute exists, so a second uplink is never counted on): 32 cameras on the live snapshot take 3 × 16-port, not 2. `Fix.quantity` and `Option.quantity` (absent = 1) carry the count; a switch picked on the step (quantity 1) is raised to the units needed. Single-switch results are unchanged.
+
 **Builder camera groups (#1344, PR #1438, 19 Dec):** the Cameras step shows "Indoor · N cameras" and "Outdoor · N cameras", each with its own pick (P-02 225:7112). Contract (`@technova/clients/builder`, additive):
 - `CameraPick.mount` (`indoor`/`outdoor`): either every camera pick has one or none does (a mix counts as none). A group with no pick is filled by the engine. A pick must cover its group's count, otherwise `camera_count` blocks. Picks without a mount (old links, carts, quotes) work as before.
 - `Line.mount` is set on camera lines. If one model serves both groups, it is merged into one line with no mount and no reason.
