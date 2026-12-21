@@ -2085,3 +2085,132 @@ describe("add-ons: rack and monitor (#1341)", () => {
     expect(parsed.accessories).toMatchObject({ rack: null, monitor: null });
   });
 });
+
+describe("several PoE switches (issue 1353)", () => {
+  const nvr32 = part(
+    "nvr32",
+    "Hikvision DS-7732NI-K4 32-Channel NVR",
+    21000,
+    { signal: "ip", channels: 32, hdd_bays: 4, max_hdd_tb: 10 },
+    { brand: "Hikvision" },
+  );
+  const nvr32poe = part(
+    "nvr32poe",
+    "Hikvision DS-7732NI-K4/16P 32-Channel PoE NVR",
+    30000,
+    { signal: "ip", channels: 32, poe_ports: 16, poe_budget_w: 200, hdd_bays: 4, max_hdd_tb: 10 },
+    { brand: "Hikvision" },
+  );
+  const sw16 = part("sw16", "Uniview NSW2020-16T 16-Port PoE Switch", 9300, {
+    poe_ports: 16,
+    poe_budget_w: 250,
+  });
+  const sw24 = part("sw24", "Uniview NSW2020-24T 24-Port PoE Switch", 14000, {
+    poe_ports: 24,
+    poe_budget_w: 370,
+  });
+  const CAT = [...CATALOGUE, nvr32, nvr32poe, sw16, sw24];
+  const ip32 = (picks: Parameters<typeof evaluate>[0]["picks"] = {}) => ({
+    answers: home(32, 0, { system: "ip" as const }),
+    picks: { recorder: { variant_id: "var_nvr32", quantity: 1 }, ...picks },
+  });
+
+  it("32 IP cameras: a complete package with 2+ switches whose budgets cover the load", () => {
+    const r = evaluate(ip32(), CAT, ctx());
+    expect(r.status).toBe("ok");
+    const [sw] = line(r, "poe_switch");
+    expect(line(r, "poe_switch")).toHaveLength(1);
+    expect(sw!.quantity).toBeGreaterThanOrEqual(2);
+    // 2 × 16 ports leave 31 (one links the switches): the cheapest set is 3 × 16-port
+    // (৳27,900), not 2 × 24-port (৳28,000).
+    expect(ids(r, "poe_switch")).toEqual(["var_sw16×3"]);
+    expect(sw!.total).toBe(27900);
+    expect(sw!.auto).toBe(true);
+    const budget = CAT.find((p) => p.variant_id === sw!.variant_id)!.attributes.poe_budget_w;
+    expect(sw!.quantity * Number(budget)).toBeGreaterThanOrEqual(poeNeedW(32, SETTINGS));
+    expect(check(r, "poe_ports")!.level).toBe("ok");
+    expect(check(r, "poe_ports")!.message.en).toBe(
+      "32 of 46 free PoE ports used on 3 switches (the first switch's uplink goes to the NVR, each other switch's to a PoE port of the one before (2 ports)).",
+    );
+    expect(check(r, "poe_budget")!.level).toBe("ok");
+    expect(check(r, "poe_budget")!.message.en).toBe(
+      `PoE power ${poeNeedW(32, SETTINGS)} of 750 W (with spare) on 3 switches.`,
+    );
+  });
+
+  it("a PoE NVR takes the cameras its ports power and one switch the rest", () => {
+    const r = evaluate(ip32({ recorder: { variant_id: "var_nvr32poe", quantity: 1 } }), CAT, ctx());
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_sw16×1"]);
+    expect(check(r, "poe_ports")!.message.en).toBe(
+      "The NVR powers 16 cameras; 16 of 16 free PoE ports used on the switch (its uplink goes to the NVR).",
+    );
+    expect(check(r, "poe_ports")!.level).toBe("warn");
+  });
+
+  it("round trip: the package's own picks give the same package (save, reopen, quote)", () => {
+    const first = evaluate(ip32(), CAT, ctx());
+    const poe = line(first, "poe_switch")[0]!;
+    const again = evaluate(
+      ip32({ poe_switch: { variant_id: poe.variant_id, quantity: poe.quantity } }),
+      CAT,
+      ctx(),
+    );
+    expect(again.status).toBe("ok");
+    expect(ids(again, "poe_switch")).toEqual(ids(first, "poe_switch"));
+    expect(again.totals.items).toBe(first.totals.items);
+  });
+
+  it("the switch step picks one unit: the engine takes as many as needed", () => {
+    const r = evaluate(ip32({ poe_switch: { variant_id: "var_sw24", quantity: 1 } }), CAT, ctx());
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_sw24×2"]);
+    expect(line(r, "poe_switch")[0]!.auto).toBe(false);
+  });
+
+  it("a switch too small even as a set is blocked, with the cheapest set as the fix", () => {
+    const r = evaluate(ip32({ poe_switch: { variant_id: "var_poe8", quantity: 1 } }), CAT, ctx());
+    expect(r.status).toBe("blocked");
+    const c = check(r, "poe_ports")!;
+    expect(c.level).toBe("block");
+    expect(c.fix).toMatchObject({ variant_id: "var_sw16", quantity: 3 });
+  });
+
+  it("no switch when one is needed: the fix adds the cheapest set", () => {
+    const r = evaluate(ip32({ poe_switch: null }), CAT, ctx());
+    expect(check(r, "poe_ports")!.fix).toMatchObject({
+      variant_id: "var_sw16",
+      quantity: 3,
+      price_difference: 27900,
+    });
+  });
+
+  it("the switch step offers each switch as the units the package takes", () => {
+    const list = options("poe_switch", ip32(), CAT, ctx()).options;
+    const by = (id: string) => list.find((o) => o.variant_id === id)!;
+    expect(by("var_sw16")).toMatchObject({ disabled: false, quantity: 3, price_difference: 0 });
+    expect(by("var_sw24")).toMatchObject({ disabled: false, quantity: 2, price_difference: 100 });
+    expect(by("var_poe8").disabled).toBe(true);
+  });
+
+  it("one switch still wins when it powers every camera alone (unchanged)", () => {
+    const r = evaluate(
+      {
+        answers: home(16, 0, { system: "ip" }),
+        picks: { recorder: { variant_id: "var_nvr32", quantity: 1 } },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(ids(r, "poe_switch")).toEqual(["var_sw16×1"]);
+    expect(check(r, "poe_ports")!.message.en).toBe("16 of 16 PoE ports used.");
+  });
+
+  it("more switches than a package takes: a missing part, so an engineer is offered", () => {
+    // Only 8-port switches: 4 of them leave 29 ports for 32 cameras.
+    const r = evaluate(ip32(), [...CATALOGUE, nvr32], ctx());
+    expect(r.status).toBe("incomplete");
+    expect(check(r, "missing_part")!.message.en).toMatch(/^No PoE switch in stock powers 32/);
+    expect(r.actions).toContain("ask_engineer");
+  });
+});

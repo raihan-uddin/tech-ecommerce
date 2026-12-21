@@ -382,7 +382,11 @@ export function OptionList({
                     // Phones (PM-01): the price drops under the text, lined up with it, so the
                     // name keeps the card's width; from md up it sits on the right.
                     <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums max-md:basis-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:pl-24">
-                      <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
+                      <span className="font-semibold text-fg-primary">
+                        {/* Several PoE switches (issue 1353): "2 × ৳9,300". */}
+                        {o.quantity ? `${formatNumber(o.quantity)} × ` : null}
+                        {formatPrice(o.price)}
+                      </span>
                       <span
                         className={cx(
                           "text-caption",

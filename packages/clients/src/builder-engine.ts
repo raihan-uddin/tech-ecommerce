@@ -250,6 +250,78 @@ export const daysOn = (tb: number, gbDay: number) =>
 export const poeNeedW = (cameras: number, settings: BuilderSettings) =>
   Math.ceil(cameras * settings.poe_watts_per_camera * (1 + settings.poe_spare_percent / 100));
 
+/** Cameras a PoE budget of `w` watts powers, with the spare: the most n with poeNeedW(n) ≤ w. */
+export function camerasOnBudget(w: number, settings: BuilderSettings): number {
+  let n = Math.floor(w / (settings.poe_watts_per_camera * (1 + settings.poe_spare_percent / 100)));
+  while (poeNeedW(n + 1, settings) <= w) n++;
+  while (n > 0 && poeNeedW(n, settings) > w) n--;
+  return n;
+}
+
+/** Most PoE switches the engine combines in one package (issue 1353); more is an engineer's job. */
+export const MAX_POE_SWITCHES = 4;
+
+/**
+ * PoE ports free for cameras on `units` of switch `p` (issue 1353). The first switch's uplink goes
+ * to the recorder; each further switch's uplink takes a PoE port of the switch before it (a second
+ * uplink port is not in the data, so it is never counted on).
+ */
+const switchPorts = (p: Part, units: number) => units * num(p, "poe_ports")! - (units - 1);
+
+/**
+ * Units of switch `p` that power `cameras` cameras (ports and each switch's budget), or null when
+ * more than MAX_POE_SWITCHES would be needed. Ports per switch differ by at most one, so ports
+ * and budget can be checked apart.
+ */
+export function switchUnits(p: Part, cameras: number, settings: BuilderSettings): number | null {
+  const each = camerasOnBudget(num(p, "poe_budget_w")!, settings);
+  for (let n = 1; n <= MAX_POE_SWITCHES; n++) {
+    if (switchPorts(p, n) >= cameras && n * each >= cameras) return n;
+  }
+  return null;
+}
+
+/**
+ * How the PoE is planned for `ip` cabled IP cameras. `best`: the cheapest in-stock switch that
+ * powers them all alone (as before issue 1353). Without one (`multi`), the recorder's own PoE
+ * ports take the cameras they can (`nvr`), and `combo` is the cheapest in-stock set of one switch
+ * model for the `rest`.
+ */
+function poePlan(catalogue: Part[], ip: number, recorder: Part | null, settings: BuilderSettings) {
+  const need = poeNeedW(ip, settings);
+  const fits = (p: Part) => num(p, "poe_ports")! >= ip && num(p, "poe_budget_w")! >= need;
+  const best = cheapest(catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1)));
+  const multi = !best;
+  const nvr =
+    multi && recorder && (num(recorder, "poe_ports") ?? 0) > 0
+      ? Math.min(
+          ip,
+          num(recorder, "poe_ports")!,
+          camerasOnBudget(num(recorder, "poe_budget_w") ?? 0, settings),
+        )
+      : 0;
+  const rest = ip - nvr;
+  let combo: { part: Part; units: number } | null = null;
+  if (multi) {
+    for (const p of catalogue) {
+      if (!isPoeSwitch(p) || p.price === null) continue;
+      const units = switchUnits(p, rest, settings);
+      if (units === null || !sellable(p, units)) continue;
+      const cost = p.price * units;
+      const was = combo ? combo.part.price! * combo.units : Infinity;
+      if (
+        cost < was ||
+        (combo &&
+          cost === was &&
+          (units < combo.units ||
+            (units === combo.units && p.title.localeCompare(combo.part.title) < 0)))
+      )
+        combo = { part: p, units };
+    }
+  }
+  return { need, best, multi, nvr, rest, combo };
+}
+
 /** The installation price for a package worth `items`: the first band it fits, else a survey. */
 export function installBand(items: number, settings: BuilderSettings): number | null {
   const band = [...settings.installation.bands]
@@ -691,12 +763,13 @@ function nextSize(s: State, recorder: Part): Part | null {
   return cheapest(bigger.filter((p) => num(p, "channels") === size));
 }
 
-const fixTo = (part: Part, role: LineRole, current: number, label: L10n): Fix => ({
+const fixTo = (part: Part, role: LineRole, current: number, label: L10n, quantity = 1): Fix => ({
   role,
   variant_id: part.variant_id,
   title: part.title,
-  price_difference: part.price! - current,
+  price_difference: part.price! * quantity - current,
   label,
+  ...(quantity > 1 ? { quantity } : {}),
 });
 
 /**
@@ -1090,14 +1163,19 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
     .filter((l) => connectionOf(s.byVariant.get(l.variant_id)!) === "poe")
     .reduce((n, l) => n + l.quantity, 0);
   if (!ip) return;
-  const need = poeNeedW(ip, s.ctx.settings);
-  const fits = (p: Part) => num(p, "poe_ports")! >= ip && num(p, "poe_budget_w")! >= need;
+  const { need, best, multi, nvr, rest, combo } = poePlan(
+    s.catalogue,
+    ip,
+    recorder,
+    s.ctx.settings,
+  );
   const recorderPoe =
     recorder &&
     (num(recorder, "poe_ports") ?? 0) >= ip &&
     (num(recorder, "poe_budget_w") ?? 0) >= need;
-  const best = cheapest(s.catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1)));
   const pick = picks?.poe_switch ? s.byVariant.get(picks.poe_switch.variant_id) : undefined;
+  // "2 × Switch" when the package takes more than one (issue 1353).
+  const named = (p: Part, units: number) => (units > 1 ? `${units} × ${p.title}` : p.title);
 
   if (recorderPoe && picks?.poe_switch === undefined) {
     check(
@@ -1122,23 +1200,53 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
       ),
       best
         ? fixTo(best, "poe_switch", 0, t(`Add ${best.title}`, `${best.title} যোগ করুন`))
-        : undefined,
+        : combo
+          ? fixTo(
+              combo.part,
+              "poe_switch",
+              0,
+              t(
+                `Add ${named(combo.part, combo.units)}`,
+                `${named(combo.part, combo.units)} যোগ করুন`,
+              ),
+              combo.units,
+            )
+          : undefined,
     );
     return;
   }
   let sw: Part | null = null;
+  let units = 1;
   let auto = true;
   if (pick && isPoeSwitch(pick)) {
-    if (sellable(pick, 1)) {
+    // No single switch is enough: the picked model, as many as it takes (the step picks one).
+    const want = multi
+      ? Math.min(
+          MAX_POE_SWITCHES,
+          Math.max(
+            Math.floor(picks!.poe_switch!.quantity) || 1,
+            switchUnits(pick, rest, s.ctx.settings) ?? 1,
+          ),
+        )
+      : 1;
+    if (sellable(pick, want)) {
       sw = pick;
+      units = want;
       auto = false;
     } else if (best) {
       const reason = swapReason(pick, 1, best);
       s.swaps.push(swapOf("poe_switch", pick, best, reason));
       sw = best;
+    } else if (combo) {
+      s.swaps.push(swapOf("poe_switch", pick, combo.part, swapReason(pick, want, combo.part)));
+      sw = combo.part;
+      units = combo.units;
     }
-  } else {
+  } else if (best) {
     sw = best;
+  } else if (combo) {
+    sw = combo.part;
+    units = combo.units;
   }
   if (!sw) {
     check(
@@ -1154,52 +1262,137 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
   }
   const ports = num(sw, "poe_ports")!;
   const budget = num(sw, "poe_budget_w")!;
-  const fix =
-    best && best.variant_id !== sw.variant_id
-      ? fixTo(
-          best,
-          "poe_switch",
-          sw.price!,
-          t(
-            `Switch to ${best.title}: ${signed(best.price! - sw.price!)}`,
-            `${best.title} নিন: ${signed(best.price! - sw.price!)}`,
+  if (!multi) {
+    const fix =
+      best && best.variant_id !== sw.variant_id
+        ? fixTo(
+            best,
+            "poe_switch",
+            sw.price!,
+            t(
+              `Switch to ${best.title}: ${signed(best.price! - sw.price!)}`,
+              `${best.title} নিন: ${signed(best.price! - sw.price!)}`,
+            ),
+          )
+        : undefined;
+    check(
+      s,
+      "poe_ports",
+      ports < ip ? "block" : ports === ip ? "warn" : "ok",
+      ports < ip
+        ? t(
+            `${ip} IP cameras but ${ports} PoE ports.`,
+            `${ip}টি IP ক্যামেরা, কিন্তু PoE পোর্ট ${ports}টি।`,
+          )
+        : t(`${ip} of ${ports} PoE ports used.`, `${ports}টির মধ্যে ${ip}টি PoE পোর্ট ব্যবহার হচ্ছে।`),
+      ports < ip ? fix : undefined,
+    );
+    check(
+      s,
+      "poe_budget",
+      budget < need ? "block" : "ok",
+      budget < need
+        ? t(
+            `${ip} cameras need about ${need} W (with ${s.ctx.settings.poe_spare_percent}% spare); this switch gives ${budget} W.`,
+            `${ip}টি ক্যামেরার জন্য প্রায় ${need} W দরকার (${s.ctx.settings.poe_spare_percent}% বাড়তি সহ); এই সুইচ দেয় ${budget} W।`,
+          )
+        : t(
+            `PoE power ${need} of ${budget} W (with spare).`,
+            `PoE পাওয়ার ${budget} W-এর মধ্যে ${need} W (বাড়তি সহ)।`,
           ),
+      budget < need ? fix : undefined,
+    );
+    s.lines.push(
+      lineOf(
+        sw,
+        "poe_switch",
+        1,
+        auto,
+        auto ? t(`PoE for ${ip} IP cameras`, `${ip}টি IP ক্যামেরার PoE`) : undefined,
+      ),
+    );
+    return;
+  }
+
+  // Several switches, or a switch beside the NVR's own PoE ports (issue 1353). The port check
+  // counts the uplinks: the first switch's goes to the NVR, each further one takes a PoE port of
+  // the switch before it.
+  const current = sw.price! * units;
+  const fix =
+    combo && (combo.part.variant_id !== sw.variant_id || combo.units !== units)
+      ? fixTo(
+          combo.part,
+          "poe_switch",
+          current,
+          t(
+            `Switch to ${named(combo.part, combo.units)}: ${signed(combo.part.price! * combo.units - current)}`,
+            `${named(combo.part, combo.units)} নিন: ${signed(combo.part.price! * combo.units - current)}`,
+          ),
+          combo.units,
         )
       : undefined;
+  const free = switchPorts(sw, units);
+  const restNeed = poeNeedW(rest, s.ctx.settings);
+  const total = budget * units;
+  const powered = camerasOnBudget(budget, s.ctx.settings) * units;
+  const onNvr = nvr
+    ? t(`The NVR powers ${nvr} cameras; `, `NVR থেকে ${nvr}টি ক্যামেরা পাওয়ার পায়; `)
+    : t("", "");
+  const where = units > 1 ? t(`${units} switches`, `${units}টি সুইচে`) : t("the switch", "সুইচে");
+  const uplink =
+    units > 1
+      ? t(
+          `the first switch's uplink goes to the NVR, each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
+          `প্রথম সুইচের আপলিংক NVR-এ, বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
+        )
+      : t("its uplink goes to the NVR", "এর আপলিংক NVR-এ যায়");
   check(
     s,
     "poe_ports",
-    ports < ip ? "block" : ports === ip ? "warn" : "ok",
-    ports < ip
+    free < rest ? "block" : free === rest ? "warn" : "ok",
+    free < rest
       ? t(
-          `${ip} IP cameras but ${ports} PoE ports.`,
-          `${ip}টি IP ক্যামেরা, কিন্তু PoE পোর্ট ${ports}টি।`,
+          `${onNvr.en}${rest} IP cameras but ${free} free PoE ports on ${where.en} (${uplink.en}).`,
+          `${onNvr.bn}${rest}টি IP ক্যামেরা, কিন্তু ${where.bn} খালি PoE পোর্ট ${free}টি (${uplink.bn})।`,
         )
-      : t(`${ip} of ${ports} PoE ports used.`, `${ports}টির মধ্যে ${ip}টি PoE পোর্ট ব্যবহার হচ্ছে।`),
-    ports < ip ? fix : undefined,
+      : t(
+          `${onNvr.en}${rest} of ${free} free PoE ports used on ${where.en} (${uplink.en}).`,
+          `${onNvr.bn}${where.bn} ${free}টি খালি PoE পোর্টের মধ্যে ${rest}টি ব্যবহার হচ্ছে (${uplink.bn})।`,
+        ),
+    free < rest ? fix : undefined,
   );
   check(
     s,
     "poe_budget",
-    budget < need ? "block" : "ok",
-    budget < need
+    powered < rest ? "block" : "ok",
+    powered < rest
       ? t(
-          `${ip} cameras need about ${need} W (with ${s.ctx.settings.poe_spare_percent}% spare); this switch gives ${budget} W.`,
-          `${ip}টি ক্যামেরার জন্য প্রায় ${need} W দরকার (${s.ctx.settings.poe_spare_percent}% বাড়তি সহ); এই সুইচ দেয় ${budget} W।`,
+          `${rest} cameras need about ${restNeed} W (with ${s.ctx.settings.poe_spare_percent}% spare); ${where.en} give ${total} W (${budget} W each).`,
+          `${rest}টি ক্যামেরার জন্য প্রায় ${restNeed} W দরকার (${s.ctx.settings.poe_spare_percent}% বাড়তি সহ); ${where.bn} মোট ${total} W (প্রতিটি ${budget} W)।`,
         )
       : t(
-          `PoE power ${need} of ${budget} W (with spare).`,
-          `PoE পাওয়ার ${budget} W-এর মধ্যে ${need} W (বাড়তি সহ)।`,
+          `PoE power ${restNeed} of ${total} W (with spare) on ${where.en}.`,
+          `${where.bn} PoE পাওয়ার ${total} W-এর মধ্যে ${restNeed} W (বাড়তি সহ)।`,
         ),
-    budget < need ? fix : undefined,
+    powered < rest ? fix : undefined,
   );
   s.lines.push(
     lineOf(
       sw,
       "poe_switch",
-      1,
+      units,
       auto,
-      auto ? t(`PoE for ${ip} IP cameras`, `${ip}টি IP ক্যামেরার PoE`) : undefined,
+      auto
+        ? nvr
+          ? t(
+              `PoE for ${rest} IP cameras (the NVR powers ${nvr})`,
+              `${rest}টি IP ক্যামেরার PoE (NVR থেকে ${nvr}টি)`,
+            )
+          : t(
+              `PoE for ${ip} IP cameras on ${units} switches`,
+              `${units}টি সুইচে ${ip}টি IP ক্যামেরার PoE`,
+            )
+        : undefined,
     ),
   );
 }
@@ -1808,6 +2001,15 @@ export function options(
     .filter((l) => connectionOf(byVariant.get(l.variant_id)!) === "poe")
     .reduce((n, l) => n + l.quantity, 0);
   const need = poeNeedW(ip, ctx.settings);
+  // No single switch powers every camera (issue 1353): each switch is offered as the units of it
+  // the package would take.
+  const poe = step === "poe_switch" && ip ? poePlan(catalogue, ip, recorder, ctx.settings) : null;
+  const qtyOf = (p: Part) =>
+    step === "cameras"
+      ? Math.max(1, count)
+      : poe?.multi
+        ? (switchUnits(p, poe.rest, ctx.settings) ?? 1)
+        : 1;
 
   // A recorder disk the recorder takes and the shop can sell: cards and desktop disks are then
   // not offered.
@@ -1822,7 +2024,7 @@ export function options(
     );
 
   const why = (p: Part): L10n | undefined => {
-    const qty = step === "cameras" ? Math.max(1, count) : 1;
+    const qty = qtyOf(p);
     if (p.price === null) return t("Price on request", "দাম জানতে যোগাযোগ করুন");
     if (!sellable(p, qty))
       return p.stock === "out" ? t("Out of stock", "স্টকে নেই") : notEnough(p, qty);
@@ -1845,6 +2047,9 @@ export function options(
       return num(p, "storage_tb")! < CARD_TB
         ? t("A memory card: the recorder takes a hard disk", "মেমোরি কার্ড: রেকর্ডারে হার্ড ডিস্ক লাগে")
         : t("A desktop disk: not made for 24/7 recording", "ডেস্কটপ ডিস্ক: ২৪/৭ রেকর্ডিংয়ের জন্য নয়");
+    }
+    if (step === "poe_switch" && poe?.multi && switchUnits(p, poe.rest, ctx.settings) !== null) {
+      return undefined;
     }
     if (step === "poe_switch" && ip) {
       if (num(p, "poe_ports")! < ip)
@@ -1982,7 +2187,7 @@ export function options(
   const list: Option[] = parts
     .map((p) => {
       const reason = why(p);
-      const qty = step === "cameras" ? Math.max(1, count) : 1;
+      const qty = qtyOf(p);
       const attributes = Object.fromEntries(
         Object.entries(p.attributes).filter(
           ([, v]) => typeof v === "string" || typeof v === "number" || typeof v === "boolean",
@@ -2001,6 +2206,7 @@ export function options(
         ...(reason ? { disabled_reason: reason } : {}),
         attributes,
         price_difference: p.price === null ? null : p.price * qty - currentTotal,
+        ...(step === "poe_switch" && qty > 1 ? { quantity: qty } : {}),
         ...(step === "cameras"
           ? {
               mounts: mountsOf(p),
