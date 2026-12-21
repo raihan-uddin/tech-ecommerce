@@ -87,72 +87,76 @@ export function CompareTray({
     <section
       aria-label={labels.region}
       data-testid="compare-tray"
-      className="sticky bottom-20 z-30 mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-3 rounded-tile bg-surface-dark px-5 py-3.5 text-fg-inverse shadow-sticky md:bottom-6 lg:w-fit"
+      className="sticky bottom-20 z-30 mx-auto flex w-full flex-col gap-3 rounded-tile bg-surface-dark px-5 py-3.5 text-fg-inverse shadow-sticky md:bottom-6 lg:w-fit lg:max-w-full"
     >
-      <p className="order-1 flex items-center gap-4 text-body font-semibold">
-        <IconCompare size={20} />
-        {labels.title.replace("{n}", String(ids.length))}
-      </p>
-      <ul className="order-3 flex w-full gap-2 overflow-x-auto lg:order-none lg:w-auto lg:gap-4 lg:overflow-visible">
-        {items.map((p) => (
-          <li
-            key={p.id}
-            className="flex shrink-0 items-center gap-2 rounded-sm bg-surface-dark-2 py-1.5 ps-2.5 pe-1 text-caption"
-          >
-            <IconPackage size={16} />
-            <span className="max-w-40 truncate" title={p.title}>
-              {p.title}
-            </span>
-            <button
-              type="button"
-              aria-label={labels.remove.replace("{title}", p.title)}
-              onClick={() => toggleCompareItem(p.id)}
-              className={cx(
-                "tap-target flex size-5 items-center justify-center rounded-xs text-fg-inverse-muted hover:text-fg-inverse",
-                focus,
-              )}
+      {/* One row from lg up (chips shrink); phones and tablets: title and Clear, the chips
+          scrolling in their own row, then Compare Now. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 lg:flex-nowrap">
+        <p className="flex shrink-0 items-center gap-4 text-body font-semibold whitespace-nowrap">
+          <IconCompare size={20} />
+          {labels.title.replace("{n}", String(ids.length))}
+        </p>
+        <ul className="flex gap-2 overflow-x-auto max-lg:order-2 max-lg:w-full lg:min-w-0 lg:gap-4 lg:overflow-visible">
+          {items.map((p) => (
+            <li
+              key={p.id}
+              className="flex shrink-0 items-center gap-2 rounded-sm bg-surface-dark-2 py-1.5 ps-2.5 pe-1 text-caption lg:min-w-0 lg:shrink"
             >
-              <IconX size={12} />
-            </button>
-          </li>
-        ))}
-        {ids.length < COMPARE_MAX ? (
-          <li className="flex shrink-0">
-            <a
-              href={link}
-              className={cx(
-                "rounded-sm border border-dashed border-fg-muted px-2.5 py-1.5 text-caption text-fg-muted hover:text-fg-inverse",
-                focus,
-              )}
-            >
-              {labels.add}
-            </a>
-          </li>
-        ) : null}
-      </ul>
-      <ButtonLink
-        href={link}
-        variant="accent"
-        className="order-4 flex-1 md:flex-none lg:order-none"
-        data-testid="compare-now"
-      >
-        {labels.compareNow}
-      </ButtonLink>
-      <button
-        type="button"
-        onClick={() => setCompare([])}
-        className={cx(
-          "tap-target order-2 ms-auto rounded-xs text-body font-medium text-fg-muted hover:text-fg-inverse lg:order-none lg:ms-0",
-          focus,
-        )}
-      >
-        {labels.clear}
-      </button>
+              <IconPackage size={16} className="shrink-0" />
+              <span className="max-w-40 min-w-0 truncate" title={p.title}>
+                {p.title}
+              </span>
+              <button
+                type="button"
+                aria-label={labels.remove.replace("{title}", p.title)}
+                onClick={() => toggleCompareItem(p.id)}
+                className={cx(
+                  "tap-target flex size-5 shrink-0 items-center justify-center rounded-xs text-fg-inverse-muted hover:text-fg-inverse",
+                  focus,
+                )}
+              >
+                <IconX size={12} />
+              </button>
+            </li>
+          ))}
+          {ids.length < COMPARE_MAX ? (
+            <li className="flex shrink-0">
+              <a
+                href={link}
+                className={cx(
+                  "rounded-sm border border-dashed border-fg-muted px-2.5 py-1.5 text-caption text-fg-muted hover:text-fg-inverse",
+                  focus,
+                )}
+              >
+                {labels.add}
+              </a>
+            </li>
+          ) : null}
+        </ul>
+        <ButtonLink
+          href={link}
+          variant="accent"
+          className="shrink-0 max-md:flex-1 max-lg:order-3"
+          data-testid="compare-now"
+        >
+          {labels.compareNow}
+        </ButtonLink>
+        <button
+          type="button"
+          onClick={() => setCompare([])}
+          className={cx(
+            "tap-target shrink-0 rounded-xs text-body font-medium text-fg-muted hover:text-fg-inverse max-lg:order-1 max-lg:ms-auto",
+            focus,
+          )}
+        >
+          {labels.clear}
+        </button>
+      </div>
       {/* Always in the page, so a screen reader hears the warning when it appears. */}
       <p
         role="status"
         data-testid="compare-mixed"
-        className={mixed ? "order-5 flex w-full items-center gap-2 text-caption" : "sr-only"}
+        className={mixed ? "flex items-center gap-2 text-caption" : "sr-only"}
       >
         {mixed ? (
           <>

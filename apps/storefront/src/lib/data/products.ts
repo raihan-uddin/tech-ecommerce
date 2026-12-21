@@ -496,7 +496,8 @@ export async function getCompareSummaries(ids: readonly string[]): Promise<Compa
       categories?: { id: string }[] | null;
     })[];
   }>("/store/products", {
-    query: { id: [...ids], fields: "id,title,metadata,categories.id", limit: ids.length },
+    // `*categories`: Medusa drops `categories.id` silently (issue 735).
+    query: { id: [...ids], fields: "id,title,metadata,*categories", limit: ids.length },
     noStore: true,
   });
   const byId = new Map(
