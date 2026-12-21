@@ -52,7 +52,7 @@ export function HeroB({
   const scene = art ? null : (slide.image ?? slide.photo);
   return (
     <section className="flex flex-col gap-4 lg:gap-5">
-      <div className="relative overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse focus-inverse md:rounded-auth">
+      <div className="relative overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth">
         {art ? (
           <h1>
             <ArtworkLink
@@ -124,7 +124,7 @@ export function HeroB({
             />
           </div>
           {slides.length > 1 ? (
-            <nav aria-label={shortcutsLabel}>
+            <nav aria-label={shortcutsLabel} className="focus-inverse">
               <ul className="flex flex-wrap gap-2">
                 {slides.slice(1).map((s) => (
                   <li key={s.cta.href}>
@@ -142,7 +142,7 @@ export function HeroB({
               </ul>
             </nav>
           ) : null}
-          <p className="flex flex-wrap gap-3">
+          <p className="flex flex-wrap gap-3 focus-inverse">
             {art ? null : (
               <a href={slide.cta.href} className={buttonClasses({ size: "lg", className: focus })}>
                 {slide.cta.label}

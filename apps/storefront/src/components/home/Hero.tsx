@@ -53,7 +53,7 @@ export function Slide({
     <div
       className={cx(
         glow,
-        "relative isolate flex h-full flex-col justify-end gap-2 p-4.5 text-fg-inverse",
+        "relative isolate flex h-full flex-col justify-end gap-2 p-4.5 text-fg-inverse focus-inverse",
         "max-md:h-42.5 md:h-75 md:gap-2.5 md:p-6 lg:h-110 lg:justify-center lg:gap-3.5 lg:px-12 lg:py-0",
       )}
     >
@@ -185,7 +185,7 @@ export function Hero({
           <Slide key={i} slide={s} first={i === 0} labels={labels} />
         ))}
         className={cx(
-          "min-w-0 overflow-hidden rounded-2xl bg-surface-hero focus-inverse md:rounded-3xl lg:rounded-hero",
+          "min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:rounded-hero",
           // Artwork without side banners: the slider takes the whole row (stable width).
           artwork ? null : slides.some(isArtwork) ? "lg:flex-1" : "lg:flex-51",
         )}
