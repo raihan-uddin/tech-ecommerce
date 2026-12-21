@@ -8,13 +8,13 @@ type Row = Parameters<typeof quotationView>[0] & {
   customer_id: string;
   request_id: string | null;
   created_by: string | null;
-  cart_id: string | null;
 };
 
 /**
- * Quotations for the admin (`demand.view`): the customer's view plus who made it, the request it
- * answers and the cart it went into. The customer's name, email, phone and company only with
- * `customers.view`, as on the Demand board. Never the PDF's storage id, a cost or a margin.
+ * Quotations for the admin (`demand.view`): the customer's view plus who made it and the request
+ * it answers. The customer's name, email, phone and company only with `customers.view`, as on the
+ * Demand board. Never the PDF's storage id, a cost or a margin, and never the cart id (re-check
+ * M1: a cart id lets anyone read and change that cart through the Store API).
  */
 export async function adminQuotationViews(req: MedusaRequest, rows: Row[]) {
   const contacts = seesContacts(req);
@@ -30,7 +30,6 @@ export async function adminQuotationViews(req: MedusaRequest, rows: Row[]) {
     customer_id: q.customer_id,
     request_id: q.request_id,
     created_by: q.created_by,
-    cart_id: q.cart_id,
     customer: customers ? (customers.get(q.customer_id) ?? null) : null,
   }));
 }

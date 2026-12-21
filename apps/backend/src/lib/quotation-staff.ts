@@ -55,13 +55,19 @@ export type LineProblem = {
 type VariantRow = {
   id: string;
   title?: string | null;
-  product?: { id: string; title: string; status: string } | null;
+  product?: {
+    id: string;
+    title: string;
+    status: string;
+    sales_channels?: { id: string }[] | null;
+  } | null;
   calculated_price?: { calculated_amount?: unknown } | null;
   price_info?: { call_for_price?: boolean | null } | null;
 };
 
 /**
- * Today's price and stock for each item: published products only, Medusa's calculated price
+ * Today's price and stock for each item: published products in the shop's sales channel only
+ * (anything else is `not_found`, re-check L2), Medusa's calculated price
  * (whole taka), not "call for price", and enough sellable stock for the quantity (untracked
  * stock is always enough). Anything else is a problem, in the items' order.
  */
@@ -69,7 +75,13 @@ export async function liveLines(
   container: MedusaContainer,
   items: { variant_id: string; quantity: number }[],
 ): Promise<{ lines: StoredLine[]; problems: LineProblem[] }> {
-  const pricing = await pricingContext(container);
+  const [pricing, [shop]] = await Promise.all([
+    pricingContext(container),
+    container
+      .resolve(Modules.STORE)
+      .listStores({}, { select: ["id", "default_sales_channel_id"], take: 1 }),
+  ]);
+  const channel = shop?.default_sales_channel_id ?? null;
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "product_variant",
     fields: [
@@ -78,6 +90,7 @@ export async function liveLines(
       "product.id",
       "product.title",
       "product.status",
+      "product.sales_channels.id",
       "price_info.call_for_price",
       ...(pricing ? ["calculated_price.*"] : []),
     ],
@@ -92,7 +105,12 @@ export async function liveLines(
   const problems: LineProblem[] = [];
   for (const item of items) {
     const v = rows.get(item.variant_id);
-    if (!v?.product || v.product.status !== ProductStatus.PUBLISHED) {
+    if (
+      !v?.product ||
+      v.product.status !== ProductStatus.PUBLISHED ||
+      !channel ||
+      !(v.product.sales_channels ?? []).some((c) => c.id === channel)
+    ) {
       problems.push({ variant_id: item.variant_id, reason: "not_found" });
       continue;
     }
@@ -210,6 +228,7 @@ export async function createStaffQuotation(
     after: {
       number,
       source: "staff",
+      title: body.title,
       customer_id: body.customer_id,
       request_id: body.request_id ?? null,
       lines: lines.map((l) => ({

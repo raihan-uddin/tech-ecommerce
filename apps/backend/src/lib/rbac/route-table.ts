@@ -533,13 +533,6 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/demand/requests/:id", need: key("demand.edit") },
   // Contact tickets (#851). The file needs customer details as well as the demand board:
   // the list itself hides name, phone, email and the message without customers.view.
-  // Quotations (#607): the Demand board's keys. Contact details inside need customers.view
-  // (the route leaves them out otherwise); prices are live, so creating needs no prices key.
-  { methods: ["GET"], path: "/admin/quotations", need: key("demand.view") },
-  { methods: ["POST"], path: "/admin/quotations", need: key("demand.edit") },
-  { methods: ["GET"], path: "/admin/quotations/:id", need: key("demand.view") },
-  { methods: ["GET"], path: "/admin/quotations/:id/pdf", need: key("demand.view") },
-  { methods: ["POST"], path: "/admin/quotations/:id/cancel", need: key("demand.edit") },
   { methods: ["GET"], path: "/admin/demand/tickets", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/tickets/:id", need: key("demand.edit") },
   {
@@ -547,6 +540,13 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/demand/tickets/:id/file",
     need: all("demand.view", "customers.view"),
   },
+  // Quotations (#607): the Demand board's keys. Contact details inside need customers.view
+  // (the route leaves them out otherwise); prices are live, so creating needs no prices key.
+  { methods: ["GET"], path: "/admin/quotations", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/quotations", need: key("demand.edit") },
+  { methods: ["GET"], path: "/admin/quotations/:id", need: key("demand.view") },
+  { methods: ["GET"], path: "/admin/quotations/:id/pdf", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/quotations/:id/cancel", need: key("demand.edit") },
   // Reviews and questions (issue 903): one key reads the lists and moderates.
   { methods: ["GET"], path: "/admin/reviews", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },

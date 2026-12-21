@@ -1,5 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
+import { ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow, updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBuilderCache } from "../../src/lib/builder";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -136,7 +137,11 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(q)).not.toMatch(/pdf_file_id|builder-quotation-|cost|margin/);
         const [entry] = await audits("quotation.create");
         expect(entry).toMatchObject({ entity_id: q.id, actor_user_id: sales.user.id });
-        expect(entry!.after).toMatchObject({ source: "staff", request_id: request.id });
+        expect(entry!.after).toMatchObject({
+          source: "staff",
+          title: "Office cameras",
+          request_id: request.id,
+        });
 
         // The customer sees it, and the request shows its number.
         const mine = (await api.get(QUOTES, customer)).data.quotations;
@@ -225,6 +230,40 @@ medusaIntegrationTestRunner({
           ],
         });
         expect(await audits("quotation.create")).toHaveLength(0);
+      });
+
+      it("only products in the shop's sales channel can be quoted (re-check L2)", async () => {
+        const customer = await signUp("01711060810");
+        // Published and priced, but in no sales channel of this shop.
+        const { result } = await createProductsWorkflow(getContainer()).run({
+          input: {
+            products: [
+              {
+                title: "Other channel camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    manage_inventory: false,
+                    prices: [{ currency_code: "bdt", amount: 999 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const outside = result[0]!.variants![0]!.id;
+        const res = await create(
+          sales,
+          body(customer.id, { lines: [{ variant_id: outside, quantity: 1 }] }),
+        );
+        expect(res.status).toBe(400);
+        expect(res.data).toMatchObject({
+          code: "lines_unavailable",
+          problems: [{ variant_id: outside, reason: "not_found" }],
+        });
       });
 
       it("the admin PDF is streamed and audited; list filters by status, customer and number", async () => {
@@ -324,8 +363,11 @@ medusaIntegrationTestRunner({
         expect(items.every((l) => !l.is_custom_price && !l.metadata?.package)).toBe(true);
         // Accepted quotations cannot be cancelled.
         expect((await api.post(`${ADMIN}/${q.id}/cancel`, {}, sales)).status).toBe(400);
-        const requests = await api.get(`${ADMIN}/${q.id}`, sales);
-        expect(requests.data.quotation).toMatchObject({ status: "accepted", cart_id: cartId });
+        // The admin never sees the cart id (re-check M1): it would open the customer's cart.
+        const admin = await api.get(`${ADMIN}/${q.id}`, sales);
+        expect(admin.data.quotation).toMatchObject({ status: "accepted" });
+        expect(admin.data.quotation).not.toHaveProperty("cart_id");
+        expect(JSON.stringify((await api.get(ADMIN, sales)).data)).not.toContain(cartId);
       });
 
       it("accept refuses a staff quotation whose product is gone or out of stock", async () => {
