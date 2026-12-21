@@ -210,7 +210,10 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2 max-md:w-full max-md:items-stretch">
-                  <Price amount={pkg.current.total} size="row" className="max-md:self-end" />
+                  {/* An incomplete package has no total yet: no "৳0". */}
+                  {pkg.current.total > 0 ? (
+                    <Price amount={pkg.current.total} size="row" className="max-md:self-end" />
+                  ) : null}
                   <div className="flex flex-wrap gap-2 max-md:[&>*]:flex-1">
                     <ButtonLink
                       href={href(editHref(pkg), locale)}

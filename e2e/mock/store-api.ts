@@ -6,6 +6,7 @@
 import { createServer } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleBuilder, packageForCart } from "./builder.ts";
+import { handleBuilderAccount } from "./builder-account.ts";
 import { handleCarts } from "./carts.ts";
 import { handleOwnDemand, recordDemand } from "./demand.ts";
 import { handleWishlist } from "./wishlist.ts";
@@ -564,6 +565,8 @@ createServer((req, res) => {
     handleBuilder(req, res, url, builderOn, json, (id) => stockNow.get(id)?.stock_state === "out")
   )
     return;
+  // Saved packages and quotations of the signed-in customer (builder-account.ts, issue 925).
+  if (handleBuilderAccount(req, res, url, builderOn, json, readJson)) return;
   // Demand store routes (#685): always 201 {ok: true}, no ids or numbers. Like the backend's
   // strict validators, unknown keys get a 400. A name or email starting with "fail" gets a 503,
   // so the storefront's failure state can be tested.
