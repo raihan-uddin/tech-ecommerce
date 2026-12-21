@@ -1,0 +1,201 @@
+"use server";
+
+import { redirect, unstable_rethrow } from "next/navigation";
+import { localePath } from "../../i18n/alternates.ts";
+import { backendClientHeaders } from "../backend-headers.ts";
+import { usableCart } from "../cart-session.ts";
+import { serverEnv } from "../env.ts";
+import { routes } from "../routes.ts";
+import type { SavedPackage } from "../builder/account-view.ts";
+import { addBuilderPackage } from "./cart.ts";
+
+// Saved packages and quotations in the account (issue 925; backend: issues 225 and 607). Forms
+// post here and come back to the page with `?done=` or `?error=`, so they work without JavaScript.
+// Every route is scoped to the signed-in customer by the backend (another customer's id: 404).
+
+/** Each call gives up after this long ("try again" on the page). */
+const TIMEOUT_MS = 8000;
+const MAX_NAME = 80;
+
+type Locale = "en" | "bn";
+type Answer = { status: number; body: Record<string, unknown> };
+
+const localeOf = (form: FormData): Locale => (form.get("locale") === "bn" ? "bn" : "en");
+const idOf = (form: FormData) => {
+  const id = form.get("id");
+  return typeof id === "string" && /^[\w-]{1,64}$/.test(id) ? id : null;
+};
+
+/** Back to `path` with these query values (`?error=unavailable`, `?done=renamed`, …). */
+function back(locale: Locale, path: string, params: Record<string, string>): never {
+  redirect(`${localePath(path, locale)}?${new URLSearchParams(params)}`);
+}
+
+function toLogin(locale: Locale, path: string): never {
+  redirect(
+    `${localePath(routes.login, locale)}?next=${encodeURIComponent(localePath(path, locale))}`,
+  );
+}
+
+/** A Store API call with the customer's session; status 0 when it failed or timed out. */
+async function call(
+  path: string,
+  method: "GET" | "POST" | "DELETE",
+  body?: object,
+): Promise<Answer> {
+  const env = serverEnv();
+  try {
+    const res = await fetch(`${env.MEDUSA_BACKEND_URL}${path}`, {
+      method,
+      headers: {
+        ...(await backendClientHeaders()),
+        ...(env.MEDUSA_PUBLISHABLE_KEY
+          ? { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }
+          : {}),
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return {
+      status: res.status,
+      body: ((await res.json().catch(() => ({}))) ?? {}) as Answer["body"],
+    };
+  } catch (err) {
+    console.error(`account: ${method} ${path} failed`, err);
+    return { status: 0, body: {} };
+  }
+}
+
+/** The shared answers: 401 → sign in again; 404 → gone (another tab); else "try again". */
+function failed(locale: Locale, path: string, answer: Answer): never {
+  if (answer.status === 401) toLogin(locale, path);
+  back(locale, path, { error: answer.status === 404 ? "gone" : "unavailable" });
+}
+
+const packagePath = (id: string) => `/store/customers/me/packages/${encodeURIComponent(id)}`;
+
+/** Rename a saved package (1–80 characters, like the backend). */
+export async function renamePackage(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  const name = String(form.get("name") ?? "").trim();
+  if (!id) back(locale, routes.accountPackages, { error: "gone" });
+  if (!name || name.length > MAX_NAME) back(locale, routes.accountPackages, { error: "name" });
+  const answer = await call(packagePath(id), "POST", { name });
+  if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
+  back(locale, routes.accountPackages, { done: "renamed" });
+}
+
+/** Delete a saved package for good. Its quotations stay in the quotations list. */
+export async function deletePackage(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  if (id) {
+    const answer = await call(packagePath(id), "DELETE");
+    // Already gone (a second click, another tab): the list shows the truth.
+    if (answer.status !== 200 && answer.status !== 404) {
+      failed(locale, routes.accountPackages, answer);
+    }
+  }
+  back(locale, routes.accountPackages, { done: "deleted" });
+}
+
+/**
+ * Turn a saved package into a quotation (priced now, PDF in the page's language). The same
+ * package at the same prices gets its open quotation back. Then the quotations page names it.
+ */
+export async function quotePackage(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  if (!id) back(locale, routes.accountPackages, { error: "gone" });
+  const answer = await call(`${packagePath(id)}/quote`, "POST", { locale });
+  if (answer.status === 200 || answer.status === 201) {
+    const quotation = answer.body.quotation as { number?: unknown } | undefined;
+    back(locale, routes.accountQuotations, {
+      done: "quoted",
+      ...(typeof quotation?.number === "string" ? { number: quotation.number } : {}),
+    });
+  }
+  // 409: blocked or incomplete; 429: 20 new quotations a day; 503: the PDF renderer is busy.
+  const error =
+    answer.status === 409
+      ? "not_ready"
+      : answer.status === 429
+        ? "limit"
+        : answer.status === 503
+          ? "busy"
+          : null;
+  if (error) back(locale, routes.accountPackages, { error });
+  failed(locale, routes.accountPackages, answer);
+}
+
+/** The saved package into the cart as one group, priced again by the backend (F-30 Add to Cart). */
+export async function addSavedPackage(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  if (!id) back(locale, routes.accountPackages, { error: "gone" });
+  const answer = await call(packagePath(id), "GET");
+  if (answer.status !== 200) failed(locale, routes.accountPackages, answer);
+  const pkg = answer.body.package as SavedPackage;
+  const added = await addBuilderPackage({ answers: pkg.request.answers, picks: pkg.request.picks });
+  if (added.status !== "added") back(locale, routes.accountPackages, { error: "cart" });
+  redirect(localePath(routes.cart, locale));
+}
+
+/**
+ * F-33 "Accept & Order": the quoted package goes into the customer's own cart at today's prices
+ * (not a price hold). When anything changed since the quote, the backend answers `price_changed`
+ * with both totals: the page shows them and the customer accepts again with today's total.
+ */
+export async function acceptQuotation(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  if (!id) back(locale, routes.accountQuotations, { error: "gone" });
+  const confirmed = Number(form.get("accept_total"));
+  let cartId: string;
+  try {
+    const headers = await backendClientHeaders();
+    cartId = await usableCart(headers);
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error("account: no cart for accept", err);
+    back(locale, routes.accountQuotations, { error: "unavailable" });
+  }
+  // The backend only fills the customer's own cart: a guest cart becomes theirs first.
+  const owned = await call(`/store/carts/${encodeURIComponent(cartId)}/customer`, "POST");
+  if (owned.status !== 200) failed(locale, routes.accountQuotations, owned);
+  const answer = await call(
+    `/store/customers/me/quotations/${encodeURIComponent(id)}/accept`,
+    "POST",
+    {
+      cart_id: cartId,
+      ...(Number.isInteger(confirmed) && confirmed >= 0 ? { accept_total: confirmed } : {}),
+    },
+  );
+  if (answer.status === 200) redirect(localePath(routes.cart, locale));
+  const code = typeof answer.body.code === "string" ? answer.body.code : "";
+  if (answer.status === 409 && code === "price_changed") {
+    const changes = Array.isArray(answer.body.changes) ? answer.body.changes.length : 0;
+    back(locale, routes.accountQuotations, {
+      confirm: id,
+      quoted: String(answer.body.quoted_total ?? ""),
+      total: String(answer.body.total ?? ""),
+      changes: String(changes),
+    });
+  }
+  if (answer.status === 409) {
+    back(locale, routes.accountQuotations, {
+      error: [
+        "quotation_expired",
+        "quotation_cancelled",
+        "quotation_accepted",
+        "lines_unavailable",
+      ].includes(code)
+        ? code
+        : "not_ready",
+    });
+  }
+  failed(locale, routes.accountQuotations, answer);
+}

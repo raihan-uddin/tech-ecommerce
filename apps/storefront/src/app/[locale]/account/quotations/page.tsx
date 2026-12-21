@@ -4,8 +4,14 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
+import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx";
+import {
+  QuotationsTable,
+  type PriceConfirm,
+} from "../../../../components/account/QuotationsTable.tsx";
 import { RequestProductButton } from "../../../../components/stock/Demand.tsx";
-import { listRequests, requireCustomer } from "../../../../lib/account.ts";
+import { listQuotations, listRequests, requireCustomer } from "../../../../lib/account.ts";
+import { builderOn } from "../../../../lib/builder/server.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
 import { demandFlags } from "../../../../lib/demand.ts";
@@ -21,11 +27,38 @@ export const dynamic = "force-dynamic";
 // or online acceptance, so Figma's Quote #, Amount, "Accept & Order", "Download PDF", "valid 7
 // days" and the corporate-account banner are left out. "Request New Quote" opens the shop's
 // request form, and only while the shop takes requests.
+//
+// Above them, while the package builder is on, the customer's quotations (issue 607): F-33's
+// table with Accept & Order and Download PDF (components/account/QuotationsTable.tsx). Accept
+// prices the package again at today's prices; the page says so before the button.
 
 type Props = PageProps<"/[locale]/account/quotations">;
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+const ERRORS = [
+  "gone",
+  "unavailable",
+  "not_ready",
+  "quotation_expired",
+  "quotation_cancelled",
+  "quotation_accepted",
+  "lines_unavailable",
+] as const;
+const money = (v: unknown) => {
+  const n = Number(v);
+  return typeof v === "string" && v !== "" && Number.isInteger(n) && n >= 0 ? n : null;
+};
+
+/** `?confirm=<id>&quoted=…&total=…&changes=…`: the backend's price_changed answer (display only). */
+function priceConfirm(query: Record<string, string | string[] | undefined>): PriceConfirm | null {
+  const id =
+    typeof query.confirm === "string" && /^[\w-]{1,64}$/.test(query.confirm) ? query.confirm : null;
+  const quoted = money(query.quoted);
+  const total = money(query.total);
+  if (!id || quoted === null || total === null) return null;
+  return { id, quoted, total, changes: money(query.changes) ?? 0 };
+}
 
 /** F-33 status chips: Quoted (primary), Approved (success), Expired (neutral). */
 const chip: Record<OwnRequest["status"], string> = {
@@ -41,16 +74,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("quotationsTitle"), robots: { index: false, follow: false } };
 }
 
-export default async function QuotationsPage({ params }: Props) {
+export default async function QuotationsPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const customer = await requireCustomer(locale, routes.accountQuotations);
-  const [t, requests, storefront, messages] = await Promise.all([
+  const query = await searchParams;
+  const [t, requests, storefront, messages, builder] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     listRequests(locale, routes.accountQuotations),
     getStorefrontSettings(),
     getMessages({ locale }),
+    builderOn(),
   ]);
+  // Quotations come from builder packages: shown while the builder is on.
+  const quotes = builder ? await listQuotations(locale, routes.accountQuotations) : null;
+  const quoteList = quotes?.status === "ok" ? quotes.data : [];
+  const showQuotes = quotes !== null && (quotes.status === "unavailable" || quoteList.length > 0);
+  const error = ERRORS.find((e) => e === query.error) ?? null;
+  const ready = query.done === "quoted" && typeof query.number === "string" ? query.number : null;
   const flags = demandFlags(storefront?.demand);
   const newQuote = flags.request ? (
     <NextIntlClientProvider messages={{ stock: messages.stock, turnstile: messages.turnstile }}>
@@ -70,6 +111,48 @@ export default async function QuotationsPage({ params }: Props) {
         </div>
         {newQuote}
       </header>
+
+      {error || ready ? (
+        <FocusedStatus
+          className={cx(
+            "self-start rounded-xs text-body font-medium",
+            error ? "text-status-danger-text" : "text-fg-primary",
+            focus,
+          )}
+        >
+          {error ? t(`accountError.${error}`) : t("quoteReady", { number: ready! })}
+        </FocusedStatus>
+      ) : null}
+
+      {showQuotes ? (
+        <section aria-labelledby="quotations-list" className="flex flex-col gap-3">
+          <h2 id="quotations-list" className="text-h3 font-semibold text-fg-primary">
+            {t("quotationsList")}
+          </h2>
+          {quotes?.status === "unavailable" ? (
+            <p
+              role="alert"
+              data-testid="quotations-unavailable"
+              className="text-body text-status-danger-text"
+            >
+              {t("loadFailed")}
+            </p>
+          ) : (
+            <>
+              <p className="text-body-sm text-fg-secondary">{t("quoteAcceptNote")}</p>
+              <QuotationsTable
+                locale={locale}
+                quotations={quoteList}
+                confirm={priceConfirm(query)}
+              />
+            </>
+          )}
+        </section>
+      ) : null}
+
+      {showQuotes ? (
+        <h2 className="text-h3 font-semibold text-fg-primary">{t("requestsList")}</h2>
+      ) : null}
 
       {requests.length ? (
         <div className="overflow-hidden rounded-card border border-line-default bg-surface-card">
