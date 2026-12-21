@@ -5,7 +5,9 @@ import {
   validateReverseChain,
   validateSuccessorTarget,
 } from "../discontinued";
-import { guardSuccessorMetadata } from "../../api/middlewares";
+import { guardSuccessorMetadata, guardSuccessorMetadataBatch } from "../../api/middlewares";
+import { findIncomingRedirectIds } from "../discontinued";
+import { publicMetadata, type ImportProduct } from "../import-catalogue";
 import { findRule } from "../rbac/route-table";
 
 describe("discontinued product validation (issue 179)", () => {
@@ -251,6 +253,95 @@ describe("discontinued product validation (issue 179)", () => {
         manufacturer_discontinued: false,
         redirect_to_successor: false,
       });
+    });
+  });
+
+  describe("guardSuccessorMetadataBatch (issue 1316)", () => {
+    it("strips the successor keys from every create and update item", () => {
+      const next = jest.fn();
+      const mk = () => ({
+        create: [
+          { title: "A", metadata: { successor_id: "prod_1", redirect_to_successor: true, w: 1 } },
+        ],
+        update: [
+          { id: "prod_2", metadata: { successor_id: "prod_1", manufacturer_discontinued: false } },
+          { id: "prod_3" },
+        ],
+        delete: ["prod_4"],
+      });
+      const body = mk();
+      const validatedBody = mk();
+      guardSuccessorMetadataBatch({ body, validatedBody } as never, {} as never, next);
+      expect(next).toHaveBeenCalledTimes(1);
+      for (const b of [body, validatedBody]) {
+        expect(b.create[0]!.metadata).toEqual({ w: 1 });
+        expect(b.update[0]!.metadata).toEqual({
+          manufacturer_discontinued: false,
+          redirect_to_successor: false,
+        });
+        expect(b.update[1]).toEqual({ id: "prod_3" });
+        expect(b.delete).toEqual(["prod_4"]);
+      }
+    });
+
+    it("passes a body without arrays through", () => {
+      const next = jest.fn();
+      guardSuccessorMetadataBatch({ body: undefined } as never, {} as never, next);
+      guardSuccessorMetadataBatch({ body: { create: "x" } } as never, {} as never, next);
+      expect(next).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("catalogue loader (issue 1316)", () => {
+    it("never writes the successor keys, even if the merged file carries them", () => {
+      const p = {
+        name: "A",
+        model_number: null,
+        mpn: null,
+        warranty: null,
+        content: null,
+        metadata: { successor_id: "prod_1", redirect_to_successor: true, unit: "pcs" },
+      } as unknown as ImportProduct;
+      const meta = publicMetadata(p, "published" as never);
+      expect(meta).not.toHaveProperty("successor_id");
+      expect(meta).not.toHaveProperty("redirect_to_successor");
+      expect(meta).toHaveProperty("unit", "pcs");
+    });
+  });
+
+  describe("findIncomingRedirectIds (issue 1316)", () => {
+    it("queries by metadata.successor_id and keeps only active redirects", async () => {
+      const listProducts = jest.fn().mockResolvedValue([
+        {
+          id: "prod_a",
+          metadata: {
+            manufacturer_discontinued: true,
+            redirect_to_successor: true,
+            successor_id: "prod_x",
+          },
+        },
+        {
+          id: "prod_b",
+          metadata: {
+            manufacturer_discontinued: true,
+            redirect_to_successor: false,
+            successor_id: "prod_x",
+          },
+        },
+        {
+          id: "prod_x",
+          metadata: {
+            manufacturer_discontinued: true,
+            redirect_to_successor: true,
+            successor_id: "prod_x",
+          },
+        },
+      ]);
+      const ids = await findIncomingRedirectIds({ listProducts }, "prod_x");
+      expect(ids).toEqual(["prod_a"]);
+      expect(listProducts).toHaveBeenCalledTimes(1);
+      expect(listProducts.mock.calls[0]![0]).toEqual({ metadata: { successor_id: "prod_x" } });
+      expect(listProducts.mock.calls[0]![1]).not.toMatchObject({ take: 10_000 });
     });
   });
 });
