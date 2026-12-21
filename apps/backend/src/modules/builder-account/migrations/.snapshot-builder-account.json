@@ -1,7 +1,5 @@
 {
-  "namespaces": [
-    "public"
-  ],
+  "namespaces": ["public"],
   "name": "public",
   "tables": [
     {
@@ -83,10 +81,7 @@
           "scale": null,
           "default": "'builder'",
           "comment": null,
-          "enumItems": [
-            "builder",
-            "staff"
-          ],
+          "enumItems": ["builder", "staff"],
           "mappedType": "enum"
         },
         "saved_package_id": {
@@ -230,10 +225,7 @@
           "scale": null,
           "default": "'en'",
           "comment": null,
-          "enumItems": [
-            "en",
-            "bn"
-          ],
+          "enumItems": ["en", "bn"],
           "mappedType": "enum"
         },
         "status": {
@@ -249,11 +241,7 @@
           "scale": null,
           "default": "'quoted'",
           "comment": null,
-          "enumItems": [
-            "quoted",
-            "accepted",
-            "cancelled"
-          ],
+          "enumItems": ["quoted", "accepted", "cancelled"],
           "mappedType": "enum"
         },
         "quoted_at": {
@@ -442,9 +430,7 @@
         },
         {
           "keyName": "quotation_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -518,9 +504,7 @@
           "scale": null,
           "default": "'cctv'",
           "comment": null,
-          "enumItems": [
-            "cctv"
-          ],
+          "enumItems": ["cctv"],
           "mappedType": "enum"
         },
         "request": {
@@ -584,11 +568,7 @@
           "scale": null,
           "default": null,
           "comment": null,
-          "enumItems": [
-            "ok",
-            "blocked",
-            "incomplete"
-          ],
+          "enumItems": ["ok", "blocked", "incomplete"],
           "mappedType": "enum"
         },
         "created_at": {
@@ -663,9 +643,7 @@
         },
         {
           "keyName": "saved_package_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
