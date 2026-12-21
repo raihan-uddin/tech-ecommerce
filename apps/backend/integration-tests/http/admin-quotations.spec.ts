@@ -370,6 +370,29 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify((await api.get(ADMIN, sales)).data)).not.toContain(cartId);
       });
 
+      it("accept: a lower quantity-tier price in the cart is accepted in one call", async () => {
+        const customer = await signUp("01711060811");
+        const q = (await create(sales, body(customer.id))).data.quotation; // 3 cameras
+        await updateProductVariantsWorkflow(getContainer()).run({
+          input: {
+            selector: { id: variant.cam! },
+            update: {
+              prices: [
+                { currency_code: "bdt", amount: 1450 },
+                { currency_code: "bdt", amount: 1400, min_quantity: 2 },
+              ],
+            },
+          },
+        });
+        const cartId = await cartOf(customer);
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, customer);
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
+        const cam = (await api.get(`/store/carts/${cartId}`, customer)).data.cart.items.find(
+          (l: { variant_id: string }) => l.variant_id === variant.cam,
+        );
+        expect(cam).toMatchObject({ quantity: 3, unit_price: 1400 });
+      });
+
       it("accept refuses a staff quotation whose product is gone or out of stock", async () => {
         const customer = await signUp("01711060809");
         const q = (await create(sales, body(customer.id))).data.quotation;
