@@ -1,0 +1,372 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
+import { resetBuilderCache } from "../../src/lib/builder";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
+import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
+import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
+import { loadAllClients } from "../helpers/clients";
+
+jest.setTimeout(300 * 1000);
+
+// Saved builder packages and quotations (issues 607, 225; owner, 21 Dec 2026). The builder is
+// switched on for this backend only, as in builder-cart.spec.ts.
+jest.mock("../../src/lib/client", () => {
+  const actual = jest.requireActual("../../src/lib/client");
+  const [first] = jest.requireActual("../helpers/clients").loadAllClients();
+  return {
+    ...actual,
+    loadClient: async (id?: string) => {
+      const c = await actual.loadClient(id || first.id);
+      return { ...c, features: { ...c.features, packageBuilder: true, installation: true } };
+    },
+  };
+});
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+const PACKAGES = "/store/customers/me/packages";
+const QUOTES = "/store/customers/me/quotations";
+const request = { answers: { place: "home", cameras: { indoor: 2, outdoor: 0 } } };
+
+type Opts = { headers: Record<string, string>; validateStatus: () => boolean };
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("saved packages and quotations (#607, #225)", () => {
+      let store: Record<string, string>;
+      let regionId: string;
+      let variant: Record<string, string>;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
+        variant = await seedBuilderCatalogue(container, seeded.salesChannelId);
+      });
+
+      const word = ["saved", "pkg", "607"].join("-");
+      async function signUp(phone: string): Promise<Opts> {
+        const { data } = await api.post("/auth/customer/phonepass/register", {
+          phone,
+          password: word,
+        });
+        await api.post(
+          "/store/customers",
+          { email: `${phone}@example.test` },
+          { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
+        );
+        const login = await api.post("/auth/customer/phonepass", {
+          identifier: phone,
+          password: word,
+        });
+        return {
+          headers: { ...store, authorization: `Bearer ${login.data.token as string}` },
+          ...ok,
+        };
+      }
+      const save = (who: Opts, body: Record<string, unknown> = { name: "Home kit", request }) =>
+        api.post(PACKAGES, body, who);
+      const quote = (who: Opts, id: string) =>
+        api.post(`${PACKAGES}/${id}/quote`, { locale: "en" }, who);
+      const cartOf = async (who: Opts) =>
+        (await api.post("/store/carts", { region_id: regionId }, who)).data.cart.id as string;
+      const setPrice = async (variantId: string, amount: number) => {
+        await updateProductVariantsWorkflow(getContainer()).run({
+          input: {
+            selector: { id: variantId },
+            update: { prices: [{ currency_code: "bdt", amount }] },
+          },
+        });
+        resetBuilderCache();
+      };
+      const audits = (action: string) =>
+        getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action });
+
+      it("saves a package priced by the server and lists it with today's price and delta", async () => {
+        const me = await signUp("01711060701");
+        const res = await save(me, {
+          name: "  Home kit ",
+          request: { ...request, seen_prices: { [variant.cam!]: 1 } },
+        });
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^201 /);
+        const pkg = res.data.package;
+        expect(pkg).toMatchObject({
+          name: "Home kit",
+          builder: "cctv",
+          state: "draft",
+          quotation: null,
+          saved: { status: "ok" },
+          current: { status: "ok", delta: 0 },
+        });
+        expect(pkg.saved.total).toBe(pkg.current.total);
+        // The parts the engine chose are kept, so the package reopens the same; seen prices are not.
+        expect(pkg.request).toEqual({
+          answers: request.answers,
+          picks: expect.objectContaining({ recorder: { variant_id: variant.xvr, quantity: 1 } }),
+        });
+        // Never a cost or margin.
+        expect(JSON.stringify(pkg)).not.toMatch(/cost|margin/i);
+
+        await setPrice(variant.cam!, 1250); // 2 cameras, ৳400 cheaper
+        const list = await api.get(PACKAGES, me);
+        expect(list.status).toBe(200);
+        expect(list.data.packages).toHaveLength(1);
+        expect(list.data.packages[0]).toMatchObject({
+          id: pkg.id,
+          current: { total: pkg.saved.total - 400, delta: -400 },
+        });
+      });
+
+      it("customer A cannot read, change, quote, delete or accept B's packages and quotations", async () => {
+        const a = await signUp("01711060702");
+        const b = await signUp("01711060703");
+        const pkg = (await save(b)).data.package;
+        const q = (await quote(b, pkg.id)).data.quotation;
+        expect(q.number).toMatch(/^Q-\d{4}-\d{5}$/);
+
+        expect((await api.get(PACKAGES, a)).data.packages).toEqual([]);
+        expect((await api.get(QUOTES, a)).data.quotations).toEqual([]);
+        expect((await api.get(`${PACKAGES}/${pkg.id}`, a)).status).toBe(404);
+        expect((await api.post(`${PACKAGES}/${pkg.id}`, { name: "Mine" }, a)).status).toBe(404);
+        expect((await quote(a, pkg.id)).status).toBe(404);
+        expect((await api.delete(`${PACKAGES}/${pkg.id}`, a)).status).toBe(404);
+        expect((await api.get(`${QUOTES}/${q.id}`, a)).status).toBe(404);
+        expect((await api.get(`${QUOTES}/${q.id}/pdf`, a)).status).toBe(404);
+        const aCart = await cartOf(a);
+        expect((await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: aCart }, a)).status).toBe(
+          404,
+        );
+
+        // B's rows are untouched.
+        expect((await api.get(`${PACKAGES}/${pkg.id}`, b)).data.package.name).toBe("Home kit");
+        expect((await api.get(`${QUOTES}/${q.id}`, b)).data.quotation.status).toBe("quoted");
+        // And B cannot accept into A's cart.
+        expect((await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: aCart }, b)).status).toBe(
+          404,
+        );
+      });
+
+      it("guests get 401 on every route", async () => {
+        const guest = { headers: store, ...ok };
+        for (const [method, path] of [
+          ["get", PACKAGES],
+          ["post", PACKAGES],
+          ["get", `${PACKAGES}/spkg_x`],
+          ["post", `${PACKAGES}/spkg_x/quote`],
+          ["get", QUOTES],
+          ["get", `${QUOTES}/quo_x`],
+          ["get", `${QUOTES}/quo_x/pdf`],
+          ["post", `${QUOTES}/quo_x/accept`],
+        ] as const) {
+          const res =
+            method === "get" ? await api.get(path, guest) : await api.post(path, {}, guest);
+          expect(`${method} ${path} ${res.status}`).toBe(`${method} ${path} 401`);
+        }
+      });
+
+      it("rejects invalid bodies (strict): unknown keys, empty names, prices from the browser", async () => {
+        const me = await signUp("01711060704");
+        for (const body of [
+          { name: "", request },
+          { name: "x".repeat(81), request },
+          { name: "Kit", request, total: 1 },
+          { name: "Kit", request: { ...request, lines: [] } },
+          { name: "Kit" },
+        ]) {
+          expect((await save(me, body)).status).toBe(400);
+        }
+        const pkg = (await save(me)).data.package;
+        expect((await api.post(`${PACKAGES}/${pkg.id}`, {}, me)).status).toBe(400);
+        expect((await api.post(`${PACKAGES}/${pkg.id}`, { customer_id: "x" }, me)).status).toBe(
+          400,
+        );
+        expect((await api.post(`${PACKAGES}/${pkg.id}/quote`, { locale: "fr" }, me)).status).toBe(
+          400,
+        );
+        const q = (await quote(me, pkg.id)).data.quotation;
+        for (const body of [{}, { cart_id: "c", accept_total: -1 }, { cart_id: "c", price: 1 }]) {
+          expect((await api.post(`${QUOTES}/${q.id}/accept`, body, me)).status).toBe(400);
+        }
+      });
+
+      it("renames and re-saves a package, deletes it; an incomplete package is a draft with no quote", async () => {
+        const me = await signUp("01711060705");
+        const pkg = (await save(me)).data.package;
+        const renamed = await api.post(`${PACKAGES}/${pkg.id}`, { name: "Shop kit" }, me);
+        expect(renamed.data.package).toMatchObject({ name: "Shop kit", saved: pkg.saved });
+
+        const tooMany = { answers: { place: "home", cameras: { indoor: 9, outdoor: 0 } } };
+        const draft = (await save(me, { name: "Big", request: tooMany })).data.package;
+        expect(draft).toMatchObject({ saved: { status: "incomplete" }, state: "draft" });
+        const refused = await quote(me, draft.id);
+        expect(refused.status).toBe(409);
+        expect(refused.data).toMatchObject({ code: "package_not_ready", status: "incomplete" });
+
+        const del = await api.delete(`${PACKAGES}/${pkg.id}`, me);
+        expect(del.data).toMatchObject({ id: pkg.id, deleted: true });
+        expect((await api.get(`${PACKAGES}/${pkg.id}`, me)).status).toBe(404);
+      });
+
+      it("a quotation: number, 7 days to accept, a private PDF for its owner, audited", async () => {
+        const me = await signUp("01711060706");
+        const pkg = (await save(me)).data.package;
+        const res = await quote(me, pkg.id);
+        expect(res.status).toBe(201);
+        const q = res.data.quotation;
+        expect(q).toMatchObject({
+          title: "Home kit",
+          source: "builder",
+          status: "quoted",
+          saved_package_id: pkg.id,
+          total: pkg.saved.total,
+          has_pdf: true,
+        });
+        const days = (Date.parse(q.expires_at) - Date.parse(q.quoted_at)) / 86_400_000;
+        expect(days).toBeGreaterThan(7);
+        expect(days).toBeLessThanOrEqual(8);
+        // No storage id or URL in the API.
+        expect(JSON.stringify(q)).not.toMatch(/pdf_file_id|builder-quotation-|https?:/);
+        const row = await getContainer()
+          .resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE)
+          .retrieveQuotation(q.id);
+        expect(row.pdf_file_id).toMatch(/builder-quotation-[0-9a-f-]+\.pdf$/);
+
+        const pdf = await api.get(`${QUOTES}/${q.id}/pdf`, { ...me, responseType: "arraybuffer" });
+        expect(pdf.status).toBe(200);
+        expect(pdf.headers["content-type"]).toBe("application/pdf");
+        expect(pdf.headers["cache-control"]).toBe("no-store");
+        expect(pdf.headers["content-disposition"]).toBe(`attachment; filename="${q.number}.pdf"`);
+        expect(Buffer.from(pdf.data).subarray(0, 5).toString()).toBe("%PDF-");
+
+        const listed = (await api.get(PACKAGES, me)).data.packages[0];
+        expect(listed).toMatchObject({
+          state: "quoted",
+          quotation: { id: q.id, number: q.number, status: "quoted" },
+        });
+        const [entry] = await audits("quotation.create");
+        expect(entry).toMatchObject({
+          entity_id: q.id,
+          actor_role: "customer",
+          actor_user_id: null,
+        });
+      });
+
+      it("an expired quotation is shown as expired and cannot be accepted", async () => {
+        const me = await signUp("01711060707");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        await getContainer()
+          .resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE)
+          .updateQuotations({ id: q.id, expires_at: new Date(Date.now() - 1000) });
+        expect((await api.get(`${QUOTES}/${q.id}`, me)).data.quotation.status).toBe("expired");
+        expect((await api.get(PACKAGES, me)).data.packages[0].state).toBe("draft");
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: await cartOf(me) }, me);
+        expect(res.status).toBe(409);
+        expect(res.data.code).toBe("quotation_expired");
+      });
+
+      it("accept adds the package to the customer's cart once, at today's prices", async () => {
+        const me = await signUp("01711060708");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        const cartId = await cartOf(me);
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, me);
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
+        expect(res.data).toMatchObject({ cart_id: cartId, quotation: { status: "accepted" } });
+        const items = (await api.get(`/store/carts/${cartId}`, me)).data.cart.items as {
+          variant_id: string;
+          unit_price: number;
+          is_custom_price?: boolean;
+          metadata?: { package?: { id: string } };
+        }[];
+        expect(items.length).toBeGreaterThan(0);
+        expect(items.every((l) => l.metadata?.package?.id === res.data.package_id)).toBe(true);
+        expect(items.every((l) => !l.is_custom_price)).toBe(true);
+        const sum = (items as unknown as { unit_price: number; quantity: number }[]).reduce(
+          (s, l) => s + l.unit_price * l.quantity,
+          0,
+        );
+        expect(sum).toBe(q.subtotal);
+
+        const again = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, me);
+        expect(again.status).toBe(409);
+        expect(again.data.code).toBe("quotation_accepted");
+        const [entry] = await audits("quotation.accept");
+        expect(entry).toMatchObject({ entity_id: q.id, actor_role: "customer" });
+      });
+
+      it("accept after a price change: 409 price_changed per line, then the confirmed total", async () => {
+        const me = await signUp("01711060709");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        await setPrice(variant.xvr!, 3500);
+        const cartId = await cartOf(me);
+
+        const changed = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, me);
+        expect(changed.status).toBe(409);
+        expect(changed.data).toMatchObject({
+          code: "price_changed",
+          quoted_total: q.total,
+          total: q.total + 200,
+          changes: [
+            {
+              role: "recorder",
+              variant_id: variant.xvr,
+              from: { quantity: 1, unit_price: 3300 },
+              to: { quantity: 1, unit_price: 3500 },
+            },
+          ],
+        });
+        // The old total does not confirm; nothing was added.
+        const stale = await api.post(
+          `${QUOTES}/${q.id}/accept`,
+          { cart_id: cartId, accept_total: q.total },
+          me,
+        );
+        expect(stale.data.code).toBe("price_changed");
+        expect((await api.get(`/store/carts/${cartId}`, me)).data.cart.items).toEqual([]);
+
+        const confirmed = await api.post(
+          `${QUOTES}/${q.id}/accept`,
+          { cart_id: cartId, accept_total: q.total + 200 },
+          me,
+        );
+        expect(confirmed.status).toBe(200);
+        const recorder = (await api.get(`/store/carts/${cartId}`, me)).data.cart.items.find(
+          (l: { variant_id: string }) => l.variant_id === variant.xvr,
+        );
+        expect(recorder.unit_price).toBe(3500);
+        const [entry] = await audits("quotation.accept");
+        expect(entry!.before).toMatchObject({ total: q.total });
+        expect(entry!.after).toMatchObject({ total: q.total + 200 });
+      });
+
+      it("builder off: package routes and accept are 404; quotations stay readable", async () => {
+        const me = await signUp("01711060710");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        await setPackageBuilderSwitch(getContainer(), false);
+        expect((await api.get(PACKAGES, me)).status).toBe(404);
+        expect((await save(me)).status).toBe(404);
+        expect((await quote(me, pkg.id)).status).toBe(404);
+        expect((await api.get(QUOTES, me)).data.quotations).toHaveLength(1);
+        expect((await api.get(`${QUOTES}/${q.id}/pdf`, me)).status).toBe(200);
+        const accept = await api.post(
+          `${QUOTES}/${q.id}/accept`,
+          { cart_id: await cartOf(me) },
+          me,
+        );
+        expect(accept.status).toBe(404);
+      });
+    });
+  },
+});

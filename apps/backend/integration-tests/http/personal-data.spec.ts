@@ -7,6 +7,8 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
+import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
 import { REVIEWS_MODULE } from "../../src/modules/reviews";
@@ -142,6 +144,36 @@ medusaIntegrationTestRunner({
           product_id,
           added_amount: 1,
         });
+        // A saved builder package and its quotation, with the PDF in the private bucket (#607).
+        const [quoteFile] = await container.resolve(Modules.FILE).createFiles([
+          {
+            filename: `builder-quotation-${randomUUID()}.pdf`,
+            mimeType: "application/pdf",
+            content: Buffer.from("%PDF-1.4").toString("base64"),
+            access: "private",
+          },
+        ]);
+        const account = container.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
+        const saved = await account.createSavedPackages({
+          customer_id: customerId,
+          name: "Rahim's shop kit",
+          request: { answers: { place: "shop", cameras: { indoor: 2, outdoor: 0 } } },
+          total_at_save: 9000,
+          lines_at_save: [] as unknown as Record<string, unknown>,
+          status_at_save: "ok",
+        });
+        await account.createQuotations({
+          number: "Q-2026-00001",
+          customer_id: customerId,
+          title: "Rahim's shop kit",
+          saved_package_id: saved.id,
+          lines: [] as unknown as Record<string, unknown>,
+          subtotal: 9000,
+          total: 9000,
+          quoted_at: new Date(),
+          expires_at: new Date(Date.now() + 86_400_000),
+          pdf_file_id: quoteFile!.id,
+        });
         // Someone else's data stays as it is.
         await demand.createStockAlerts({ variant_id, product_id, email: "other@example.test" });
         return {
@@ -152,6 +184,7 @@ medusaIntegrationTestRunner({
           login,
           first,
           ticketFileId: ticketFile!.id,
+          quoteFileId: quoteFile!.id,
         };
       }
 
@@ -250,6 +283,13 @@ medusaIntegrationTestRunner({
         expect(data.contact_tickets[0].ticket_number).toMatch(/^C-\d{4}-\d{5}$/);
         expect(JSON.stringify(data.contact_tickets)).not.toContain("contact-ticket-");
         expect(data.wishlist).toEqual([expect.objectContaining({ added_amount: 1 })]);
+        expect(data.saved_packages).toEqual([
+          expect.objectContaining({ name: "Rahim's shop kit", total_at_save: 9000 }),
+        ]);
+        expect(data.quotations).toEqual([
+          expect.objectContaining({ number: "Q-2026-00001", total: 9000 }),
+        ]);
+        expect(JSON.stringify(data.quotations)).not.toContain("builder-quotation-");
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
         const [entry] = await audit("customer.data_export");
@@ -259,7 +299,8 @@ medusaIntegrationTestRunner({
 
       it("erase: refused while an order is open; then personal details are gone and orders and amounts stay", async () => {
         const container = getContainer();
-        const { customerId, orderId, total, login, ticketFileId } = await customerWithData();
+        const { customerId, orderId, total, login, ticketFileId, quoteFileId } =
+          await customerWithData();
         const owner = await staffUser(container, "owner");
         const erase = () =>
           api.post(
@@ -298,6 +339,8 @@ medusaIntegrationTestRunner({
           product_requests: 1,
           contact_tickets: 1,
           wishlist: 1,
+          saved_packages: 1,
+          quotations: 1,
           logins: 1,
         });
 
@@ -370,6 +413,12 @@ medusaIntegrationTestRunner({
         ]);
         await expect(
           getContainer().resolve(Modules.FILE).retrieveFile(ticketFileId),
+        ).rejects.toThrow();
+        const account = container.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
+        expect(await account.listSavedPackages({}, { withDeleted: true })).toEqual([]);
+        expect(await account.listQuotations({}, { withDeleted: true })).toEqual([]);
+        await expect(
+          getContainer().resolve(Modules.FILE).retrieveFile(quoteFileId),
         ).rejects.toThrow();
 
         // No sign-in any more; the audit entry names who erased whom, and no personal data.
