@@ -13,6 +13,8 @@
 //   POST /__mock/builder-account/fail {mode: "error" | "timeout" | null}  (the two list reads)
 //   POST /__mock/quotations/:id {status?: "cancelled", expired?: true, today_total?: number}
 //   POST /__mock/packages/:id {total_at_save: number}  (a price change since saved)
+//   POST /__mock/staff-quotation {title, variant_id, quantity} (bearer: the customer): a staff
+//     quote (backend PR 2), which Accept adds as plain lines even while the builder is off
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
 import { packageForCart } from "./builder.ts";
@@ -53,8 +55,9 @@ type Quotation = {
   expires_at: string;
   accepted_at: string | null;
   status: "quoted" | "accepted" | "cancelled";
-  /** Mock-only: the package priced again at Accept, and a total that differs from the quote. */
-  _request: Request;
+  source: "builder" | "staff";
+  /** Mock-only: the package priced again at Accept (null for a staff quote), and a total that differs. */
+  _request: Request | null;
   _today_total?: number;
 };
 
@@ -96,7 +99,6 @@ function quotationView(q: Quotation) {
   void customer_id;
   return {
     ...rest,
-    source: "builder",
     status: shownStatus(q),
     installation: null,
     subtotal: q.total,
@@ -157,6 +159,42 @@ export function handleBuilderAccount(
     void readJson().then((b) => {
       failMode = b.mode === "error" || b.mode === "timeout" ? b.mode : null;
       json(res, 200, { mode: failMode });
+    });
+    return true;
+  }
+  if (path === "/__mock/staff-quotation" && method === "POST") {
+    const who = customerFor(req);
+    void readJson().then((b) => {
+      if (!who) return json(res, 401, { type: "unauthorized" });
+      const at = new Date();
+      const quantity = Number(b.quantity ?? 1);
+      const line: Line = {
+        role: "product",
+        variant_id: String(b.variant_id),
+        product_id: String(b.variant_id).replace("variant_", "prod_"),
+        title: String(b.title ?? "Product"),
+        quantity,
+        unit_price: 1000,
+        total: 1000 * quantity,
+      };
+      const q: Quotation = {
+        id: `quot_${(++seq).toString().padStart(4, "0")}`,
+        customer_id: who.id,
+        number: `Q-${at.getUTCFullYear()}-${String(seq).padStart(5, "0")}`,
+        title: String(b.title ?? "Product"),
+        saved_package_id: null,
+        lines: [line],
+        total: line.total,
+        locale: "en",
+        quoted_at: at.toISOString(),
+        expires_at: new Date(at.getTime() + 7 * DAY).toISOString(),
+        accepted_at: null,
+        status: "quoted",
+        source: "staff",
+        _request: null,
+      };
+      quotations.set(q.id, q);
+      json(res, 201, { quotation: quotationView(q) });
     });
     return true;
   }
@@ -287,6 +325,7 @@ export function handleBuilderAccount(
           expires_at: new Date(at.getTime() + 7 * DAY).toISOString(),
           accepted_at: null,
           status: "quoted",
+          source: "builder",
           _request: own.request,
         };
         quotations.set(q.id, q);
@@ -321,7 +360,10 @@ export function handleBuilderAccount(
   }
   if (q && sub === "/accept" && method === "POST") {
     void readJson().then(async (b) => {
-      if (!on) return json(res, 404, { type: "not_found", message: "Not found" });
+      // Like the backend: a builder quotation while the builder is off is a 404.
+      if (!on && q.source === "builder") {
+        return json(res, 404, { type: "not_found", message: "Not found" });
+      }
       const refused =
         shownStatus(q) === "expired"
           ? "quotation_expired"
@@ -361,15 +403,41 @@ export function handleBuilderAccount(
           ],
         });
       }
-      const added = await fetch(`${base}/store/carts/${encodeURIComponent(cartId)}/packages`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ source: { kind: "evaluate", request: q._request } }),
-      });
-      if (!added.ok) {
-        return json(res, 409, { type: "not_allowed", code: "lines_unavailable", variant_ids: [] });
+      // A builder quote goes in as one package; a staff quote as its plain lines.
+      let package_id: string | null = null;
+      if (q._request) {
+        const added = await fetch(`${base}/store/carts/${encodeURIComponent(cartId)}/packages`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ source: { kind: "evaluate", request: q._request } }),
+        });
+        if (!added.ok) {
+          return json(res, 409, {
+            type: "not_allowed",
+            code: "lines_unavailable",
+            variant_ids: [],
+          });
+        }
+        package_id = ((await added.json()) as { package_id: string }).package_id;
+      } else {
+        for (const l of q.lines) {
+          const added = await fetch(
+            `${base}/store/carts/${encodeURIComponent(cartId)}/line-items`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ variant_id: l.variant_id, quantity: l.quantity }),
+            },
+          );
+          if (!added.ok) {
+            return json(res, 409, {
+              type: "not_allowed",
+              code: "lines_unavailable",
+              variant_ids: [l.variant_id],
+            });
+          }
+        }
       }
-      const { package_id } = (await added.json()) as { package_id: string };
       q.status = "accepted";
       q.accepted_at = new Date().toISOString();
       json(res, 200, { quotation: quotationView(q), cart_id: cartId, package_id });

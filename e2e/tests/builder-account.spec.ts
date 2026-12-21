@@ -142,6 +142,7 @@ test.describe("builder on", () => {
   test("Get Quote, PDF, Accept at today's prices after the price-changed confirmation", async ({
     page,
     request,
+    browser,
   }) => {
     const phone = newPhone();
     const token = await newCustomer(request, phone);
@@ -172,6 +173,35 @@ test.describe("builder on", () => {
     expect(pdf.headers()["cache-control"]).toContain("no-store");
     expect((await request.get(pdfHref!)).status()).toBe(401);
 
+    // Another customer: A's PDF is a 404, and an Accept aimed at A's quotation says "gone".
+    const { quotations: own } = (await (
+      await request.get(`${MOCK}/store/customers/me/quotations`, { headers: as(token) })
+    ).json()) as { quotations: { id: string }[] };
+    const other = await browser.newContext();
+    try {
+      const b = await other.newPage();
+      const phoneB = newPhone();
+      const tokenB = await newCustomer(request, phoneB);
+      const pkgB = await save(request, tokenB, "B kit", OK);
+      await request.post(`${MOCK}/store/customers/me/packages/${pkgB.id}/quote`, {
+        headers: as(tokenB),
+        data: { locale: "en" },
+      });
+      await signIn(b, phoneB, "/account/quotations");
+      expect((await b.request.get(`/api/account/quotations/${own[0]!.id}/pdf`)).status()).toBe(404);
+      // B's own Accept form, pointed at A's quotation (what a tampered request would send).
+      const form = b.locator("main").getByTestId("quotation-row").locator("form").first();
+      await form.locator('input[name="id"]').evaluate((el, id) => {
+        (el as HTMLInputElement).value = id;
+      }, own[0]!.id);
+      await form.getByRole("button").click();
+      await expect(b.locator("main").getByRole("status")).toHaveText(
+        "That item is no longer there. The list below is up to date.",
+      );
+    } finally {
+      await other.close();
+    }
+
     // Today's price differs: the page shows both totals and asks before accepting.
     const { quotations } = (await (
       await request.get(`${MOCK}/store/customers/me/quotations`, { headers: as(token) })
@@ -194,6 +224,21 @@ test.describe("builder on", () => {
     // The package says so too.
     await page.goto("/account/packages");
     await expect(main.getByTestId("package-row")).toContainText(/Quote Q-\d{4}-\d{5} accepted/);
+  });
+
+  test("Add to Cart: a double click adds the package once", async ({ page, request }) => {
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    await save(request, token, "Garage kit", OK);
+    await signIn(page, phone, "/account/packages");
+    await page.locator("main").getByRole("button", { name: "Add to Cart: Garage kit" }).dblclick();
+    await page.waitForURL((u) => u.pathname === "/cart");
+    const cartId = (await page.context().cookies()).find((c) => c.name === "tn_cart")?.value;
+    const { cart } = (await (await request.get(`${MOCK}/store/carts/${cartId}`)).json()) as {
+      cart: { items: { metadata?: { package?: { id?: string } } | null }[] };
+    };
+    const ids = new Set(cart.items.map((i) => i.metadata?.package?.id).filter(Boolean));
+    expect(ids.size).toBe(1);
   });
 
   test("expired and cancelled quotations: shown as such, no Accept", async ({ page, request }) => {
@@ -279,4 +324,36 @@ test.describe("builder on", () => {
     expect(await main.innerText()).not.toMatch(/[০-৯]/);
     await noOverflow(page);
   });
+});
+
+test("builder off: quotations stay; a builder quote keeps its PDF without Accept, a staff quote keeps Accept", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  await publishTheme(request, { flags: { package_builder: true } });
+  const pkg = await save(request, token, "Builder kit", OK);
+  await request.post(`${MOCK}/store/customers/me/packages/${pkg.id}/quote`, {
+    headers: as(token),
+    data: { locale: "en" },
+  });
+  await publishTheme(request, null);
+  await request.post(`${MOCK}/__mock/staff-quotation`, {
+    headers: as(token),
+    data: { title: "Staff quote: 2 cameras", variant_id: "variant_2", quantity: 2 },
+  });
+
+  await signIn(page, phone, "/account/quotations");
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { name: "Your quotations" })).toBeVisible();
+  const builderRow = main.getByTestId("quotation-row").filter({ hasText: "Builder kit" });
+  const staffRow = main.getByTestId("quotation-row").filter({ hasText: "Staff quote" });
+  await expect(builderRow.getByRole("link", { name: /^Download PDF of quotation/ })).toBeVisible();
+  await expect(builderRow.getByRole("button", { name: /^Accept & Order/ })).toHaveCount(0);
+  await expect(staffRow.getByRole("link", { name: /^Download PDF of quotation/ })).toBeVisible();
+  await staffRow.getByRole("button", { name: /^Accept & Order quotation/ }).click();
+  await page.waitForURL((u) => u.pathname === "/cart");
+  await page.goto("/account/quotations");
+  await expect(staffRow.getByTestId("quotation-status")).toHaveText("Accepted");
 });
