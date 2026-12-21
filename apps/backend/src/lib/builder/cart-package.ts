@@ -7,6 +7,7 @@ import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/cor
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
 import { engine, engineInput } from "./index";
 import { packageLabel } from "./label";
+import { reopenPicks } from "./quote";
 import { EvaluateBody, QuickQuoteBody } from "./validators";
 
 /**
@@ -60,34 +61,18 @@ export class PackageNotReady extends Error {
   }
 }
 
-/** The parts the engine priced, as picks: reopening them in the builder gives the same package. */
-function picksOf(result: BuildResult) {
-  const one = (role: string) => {
-    const l = result.lines.find((x) => x.role === role);
-    return l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
-  };
-  const cameras = result.lines
-    .filter((l) => l.role === "camera")
-    .map((l) => ({
-      variant_id: l.variant_id,
-      quantity: l.quantity,
-      ...(l.mount ? { mount: l.mount } : {}),
-    }));
-  return {
-    ...(cameras.length ? { cameras } : {}),
-    ...(one("recorder") ? { recorder: one("recorder") } : {}),
-    ...(one("disk") ? { disk: one("disk") } : {}),
-    ...(one("poe_switch") ? { poe_switch: one("poe_switch") } : {}),
-  };
-}
-
 /**
  * "Edit in builder": the storefront's `?p=` value (URL-safe base64 of the state JSON, no padding;
  * apps/storefront/src/lib/builder/state.ts), on Review, with `replace` = this package, so adding
  * the edited package replaces it instead of adding a second one.
  */
-export function editState(answers: unknown, result: BuildResult, packageId: string) {
-  const state = { answers, picks: picksOf(result), step: 7, replace: packageId };
+export function editState(
+  answers: unknown,
+  result: BuildResult,
+  packageId: string,
+  chosen?: { poe_switch?: unknown } | null,
+) {
+  const state = { answers, picks: reopenPicks(result, chosen), step: 7, replace: packageId };
   return Buffer.from(JSON.stringify(state)).toString("base64url");
 }
 
@@ -113,7 +98,12 @@ export async function addPackage(
   const pkg: Omit<CartPackageMeta, "role"> = {
     id,
     label: packageLabel(result.answers),
-    edit: editState(answers, result, id),
+    edit: editState(
+      answers,
+      result,
+      id,
+      body.source.kind === "evaluate" ? body.source.request.picks : undefined,
+    ),
     install: result.installation.mode,
   };
   await addToCartWorkflow(container).run({

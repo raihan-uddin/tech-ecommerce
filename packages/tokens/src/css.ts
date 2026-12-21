@@ -170,7 +170,9 @@ export function tailwindCss(): string {
     "/* A hit area of at least 44 px (spacing 11) centred on a small control: its look and the layout stay as they are (issue 761). Not inside a scroll container, where the area would be clipped. */\n" +
     "@utility tap-target {\n  position: relative;\n" +
     '  &::after {\n    content: "";\n    position: absolute;\n' +
-    "    inset: min(0rem, calc((100% - var(--spacing) * 11) / 2));\n  }\n}\n"
+    "    inset: min(0rem, calc((100% - var(--spacing) * 11) / 2));\n  }\n}\n\n" +
+    "/* On a dark surface (footer, compare tray, header bar, hero), outline-focus-ring inside it uses the inverse ring, which stays >= 3:1 (issue 1494). Put it on the dark container, not around a light field inside it. */\n" +
+    `@utility focus-inverse {\n  ${cssVar("focus-ring")}: var(${cssVar("focus-ring-inverse")});\n}\n`
   );
 }
 

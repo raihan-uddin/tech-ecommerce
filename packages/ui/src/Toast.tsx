@@ -90,7 +90,7 @@ function ToastView({
       className={cx(
         "pointer-events-auto flex min-h-11 w-full items-center gap-4 rounded-lg px-4 py-2.5 text-body shadow-overlay md:min-w-84.5",
         dark
-          ? "bg-surface-dark text-fg-inverse"
+          ? "bg-surface-dark text-fg-inverse focus-inverse"
           : cx("border bg-surface-card text-fg-primary", alertTone[t.variant].box),
       )}
     >

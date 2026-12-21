@@ -206,6 +206,40 @@ describe("quote data", () => {
     });
   });
 
+  it("the QR link keeps 'no PoE switch' (poe_switch: null), so the builder does not add one (#607)", () => {
+    const request = QuoteBody.parse({
+      request: {
+        answers: { place: "home", cameras: { indoor: 2, outdoor: 2 } },
+        picks: { poe_switch: null },
+      },
+      locale: "en",
+    }).request;
+    const open = (req: QuoteBody["request"], r = result()) =>
+      JSON.parse(
+        Buffer.from(
+          new URL(packageLink(SHOP, "en", r, req)).searchParams.get("p")!,
+          "base64url",
+        ).toString(),
+      );
+    const state = open(request);
+    expect(state.picks.poe_switch).toBeNull();
+    // Round trip: the link's state is a valid request again, still without a switch.
+    expect(
+      open(
+        QuoteBody.parse({ request: { answers: state.answers, picks: state.picks }, locale: "en" })
+          .request,
+      ).picks.poe_switch,
+    ).toBeNull();
+    // Not chosen: nothing added; a switch in the package wins over an old null.
+    expect(open(body("en").request).picks).not.toHaveProperty("poe_switch");
+    const withSwitch = result();
+    withSwitch.lines.push(line("poe_switch", 9, 1, 4000) as (typeof withSwitch.lines)[number]);
+    expect(open(request, withSwitch).picks.poe_switch).toEqual({
+      variant_id: "variant_9",
+      quantity: 1,
+    });
+  });
+
   it("the number: the shop's prefix, year and month in Dhaka, and a code of the package", () => {
     expect(quoteNumber("Example Shop", result())).toMatch(/^EXA-Q-2612-[0-9A-Z]{4}$/);
     expect(quoteNumber("Example", result())).toBe(quoteNumber("Example", result()));

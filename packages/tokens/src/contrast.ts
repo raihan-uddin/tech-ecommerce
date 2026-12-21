@@ -94,6 +94,10 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   ui("brand-highlight", "surface-dark", "footer contact icons"),
   ui("focus-ring", "surface-card", "focus outline on card"),
   ui("focus-ring", "surface-page", "focus outline on page"),
+  ui("focus-ring-inverse", "surface-dark", "focus outline in footer, compare tray, dark toast"),
+  ui("focus-ring-inverse", "surface-dark-2", "focus outline on footer service strip"),
+  ui("focus-ring-inverse", "brand-primary-dark", "focus outline on header bar"),
+  ui("focus-ring-inverse", "surface-hero", "focus outline on home and campaign hero"),
   ui("border-strong", "surface-card", "input border"),
   ui("rating", "surface-card", "rating stars"),
 ];

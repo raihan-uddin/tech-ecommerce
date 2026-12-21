@@ -264,6 +264,16 @@ export function picksOf(result: BuildResult): Picks {
 }
 
 /**
+ * `picksOf`, keeping the customer's "no PoE switch" (`poe_switch: null`) when the package has
+ * none: without it, reopening the package in the builder would add a switch back (#607 review I2).
+ * Used by every link that reopens a package (QR code, "Edit in builder", saved packages).
+ */
+export function reopenPicks(result: BuildResult, chosen?: { poe_switch?: unknown } | null): Picks {
+  const picks = picksOf(result);
+  return chosen?.poe_switch === null && !picks.poe_switch ? { ...picks, poe_switch: null } : picks;
+}
+
+/**
  * The builder link for the QR code: the storefront's `?p=` encoding (URL-safe base64 of the
  * state JSON, no padding; apps/storefront/src/lib/builder/state.ts), opened on Review (step 7).
  */
@@ -273,7 +283,7 @@ export function packageLink(
   result: BuildResult,
   request: QuoteBody["request"],
 ) {
-  const state = { answers: request.answers, picks: picksOf(result), step: 7 };
+  const state = { answers: request.answers, picks: reopenPicks(result, request.picks), step: 7 };
   const p = Buffer.from(JSON.stringify(state)).toString("base64url");
   return `${storefront.replace(/\/+$/, "")}${locale === "bn" ? "/bn" : ""}/package-builder/cctv?p=${p}`;
 }

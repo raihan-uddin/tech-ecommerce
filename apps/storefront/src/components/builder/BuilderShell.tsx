@@ -553,7 +553,7 @@ export function BuilderShell({
       <div
         data-testid="phone-package-bar"
         data-builder-phone-bar=""
-        className="fixed inset-x-0 bottom-16.25 z-30 flex items-center justify-between gap-3 bg-surface-dark px-gutter py-2.5 text-fg-inverse shadow-sticky md:hidden"
+        className="fixed inset-x-0 bottom-16.25 z-30 flex items-center justify-between gap-3 bg-surface-dark px-gutter py-2.5 text-fg-inverse shadow-sticky focus-inverse md:hidden"
       >
         <button
           type="button"
