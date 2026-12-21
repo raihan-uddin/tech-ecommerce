@@ -85,3 +85,54 @@ test("light surfaces keep the brand ring", async ({ page }) => {
   expect(pageRing).not.toBe("");
   expect(pageRing).not.toBe(footerRing);
 });
+
+/** A token's colour as the browser computes it (rgb), read at the root, outside any scope. */
+const tokenColor = (page: Page, token: string) =>
+  page.evaluate((name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }, token);
+
+async function outlineColor(control: Locator) {
+  await control.page().keyboard.press("Shift");
+  await control.focus();
+  await expect(control).toBeFocused();
+  return control.evaluate((el) => getComputedStyle(el).outlineColor);
+}
+
+test("hero artwork keeps the brand ring (the inset ring is drawn on the image)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // Off-screen carousel slides are inert and cannot take focus.
+  const artwork = page.locator("a[data-artwork]:not([inert] *):visible");
+  test.skip((await artwork.count()) === 0, "this client's home has no artwork banner");
+  const brand = await tokenColor(page, "--tn-focus-ring");
+  for (const link of await artwork.all()) expect(await outlineColor(link)).toBe(brand);
+});
+
+test("header cart: inverse ring on the dark bar (desktop, tablet), brand ring on the white phone bar", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  const brand = await tokenColor(page, "--tn-focus-ring");
+  const inverse = await tokenColor(page, "--tn-focus-ring-inverse");
+  expect(brand).not.toBe(inverse);
+  const cart = () =>
+    page.locator("header").getByRole("link", { name: /cart/i }).locator("visible=true").first();
+  if (isMobile) {
+    // 390: the phone header is white.
+    expect(await outlineColor(cart())).toBe(brand);
+    return;
+  }
+  // 1440: the desktop header bar is dark.
+  expect(await outlineColor(cart())).toBe(inverse);
+  // 834: the tablet header row is dark.
+  await page.setViewportSize({ width: 834, height: 1112 });
+  expect(await outlineColor(cart())).toBe(inverse);
+});
