@@ -1,7 +1,7 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminProduct, DetailWidgetProps } from "@medusajs/framework/types";
 import { Button, Container, Label, Switch, Text, toast } from "@medusajs/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SeoFields, TextField } from "../components/content-fields";
 import { SerpPreview } from "../components/serp-preview";
@@ -16,7 +16,8 @@ import {
 } from "../lib/content";
 import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
-import { apiPost, errorText } from "../lib/sdk";
+import { canonicalWarning, CANONICAL_FALLBACK_NOTE, type CanonicalProblem } from "../lib/seo";
+import { apiGet, apiPost, errorText } from "../lib/sdk";
 
 /** The product-only SEO fields (issue 304), as the form holds them. */
 type ProductExtra = { canonical_url: string; gtin: string; mpn: string; merchant_feed: boolean };
@@ -64,6 +65,27 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
   if (/^https?:\/\//i.test(extra.canonical_url.trim())) delete errors.canonical_url;
   const invalid = Object.keys(errors).length > 0;
   const noindexChanged = noindex !== savedNoindex;
+
+  // Warn when the canonical page is hidden from Google, redirects or does not exist (issue 1324).
+  // The server judges; the field is checked a moment after typing stops.
+  const [typedCanonical, setTypedCanonical] = useState(extra.canonical_url.trim());
+  useEffect(() => {
+    const id = setTimeout(() => setTypedCanonical(extra.canonical_url.trim()), 500);
+    return () => clearTimeout(id);
+  }, [extra.canonical_url]);
+  const canonicalCheck = useQuery({
+    queryKey: ["canonical-check", typedCanonical, product.handle],
+    queryFn: () =>
+      apiGet<{ problem: CanonicalProblem | null }>("/admin/seo/canonical-check", {
+        path: typedCanonical,
+        handle: product.handle,
+      }),
+    enabled: typedCanonical.startsWith("/"),
+    retry: false,
+  });
+  const canonicalNote = typedCanonical.startsWith("/")
+    ? canonicalWarning(canonicalCheck.data?.problem)
+    : null;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -126,6 +148,11 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
           en="Leave empty: this page is its own canonical. Only another page of this shop is allowed."
           bn="ফাঁকা রাখলে এই পেজই ক্যানোনিকাল। শুধু এই দোকানের অন্য পেজ দেওয়া যাবে।"
         />
+        {canonicalNote && (
+          <Text size="small" className="text-ui-fg-error" role="alert" id="canonical_warning">
+            {t(canonicalNote)} {t(CANONICAL_FALLBACK_NOTE)}
+          </Text>
+        )}
         <div className="grid grid-cols-2 gap-x-3">
           <TextField
             id="product_gtin"
