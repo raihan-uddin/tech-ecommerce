@@ -73,8 +73,43 @@ test("4 is the limit: no Add chip, and a fifth shows a message (desktop)", async
   await expect(tray(page).getByText("Compare (4/4)")).toBeVisible();
   await expect(tray(page).getByRole("link", { name: "+ Add product" })).toHaveCount(0);
   await buttons.nth(4).click();
-  await expect(page.getByText("You can compare up to 4 products.")).toBeVisible();
+  const message = page.getByText("You can compare up to 4 products.");
+  await expect(message).toBeVisible();
   await expect(tray(page).getByText("Compare (4/4)")).toBeVisible();
+  // The message sits above the tray, not over it.
+  const toastBox = (await message.boundingBox())!;
+  const trayBox = (await tray(page).boundingBox())!;
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(trayBox.y);
+});
+
+test("tablet 834: after an add nothing covers the tray (no Added toast on listings)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "one tablet run is enough");
+  await page.setViewportSize({ width: 834, height: 1112 });
+  await page.goto(LISTING);
+  await page.getByTestId("product-grid").getByTestId("compare-toggle").first().click();
+  await expect(tray(page).getByText("Compare (1/4)")).toBeVisible();
+  await expect(page.getByText("Added to compare")).toHaveCount(0);
+  // Real clicks: they fail when another element sits on top (toBeVisible would not notice).
+  await tray(page).getByText("Compare (1/4)").click();
+  await tray(page)
+    .getByRole("button", { name: /from comparison$/ })
+    .first()
+    .click();
+  await expect(page.getByTestId("compare-tray")).toHaveCount(0);
+});
+
+test("a product the shop no longer has leaves the list, so count and chips agree", async ({
+  page,
+}) => {
+  await seed(page, LISTING, ["prod_1", "prod_gone"]);
+  await expect(tray(page).getByText("Compare (1/4)")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("tn_compare")))
+    .toBe('["prod_1"]');
+  await expect(page.getByRole("link", { name: "+ Add product" })).toBeVisible();
 });
 
 test("different product types show the same-category warning", async ({ page }) => {

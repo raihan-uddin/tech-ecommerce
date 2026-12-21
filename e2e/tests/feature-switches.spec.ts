@@ -153,6 +153,7 @@ test.describe("Wishlist and compare switches (#1426, #1427)", () => {
         page.getByTestId("product-grid").getByRole("button", { name: /compare|তুলনা/i }),
       ).toHaveCount(0);
       await expect(page.getByTestId("compare-tray")).toHaveCount(0);
+      expect((await request.get("/api/compare?ids=prod_1")).status()).toBe(404);
       expect((await page.goto(`${prefix}/compare`))?.status()).toBe(404);
 
       await publishTheme(request, null);
