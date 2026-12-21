@@ -415,6 +415,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/seo/indexability",
     need: { all: ["catalogue.view", "content.view"] },
   },
+  // Reads one product's state by its handle (issue 1324): the product SEO widget's canonical check.
+  { methods: ["GET"], path: "/admin/seo/canonical-check", need: key("catalogue.view") },
   // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
   { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
   // An attribute's labels, unit and options (issue 1125): the shop's filter vocabulary.

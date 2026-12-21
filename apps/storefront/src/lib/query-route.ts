@@ -13,6 +13,7 @@
 // And the other way round for guides, authors and showrooms (issue 1484): their own routes are
 // cached, and a slug that is not a published one goes to a per-request twin under `_q`.
 
+import { OWN_ROUTES } from "@technova/clients/canonical-target";
 import { parseGuidePage } from "./cms/paths.ts";
 import type { KnownGuides } from "./known-slugs.ts";
 
@@ -23,48 +24,11 @@ export const PRODUCT_SEGMENT = "_p";
 export const QUERY_SEGMENT = "_q";
 
 /**
- * Top-level folders and metadata routes of `app/[locale]` and `app/(checkout)/[locale]` other than
- * the catalogue catch-all. A path starting with one of them is not a category or product page.
- * test/query-route.test.ts keeps this list in step with the folders.
+ * Top-level folders and metadata routes other than the catalogue catch-all (a path starting with
+ * one of them is not a category or product page). Shared with the admin (issue 1324);
+ * test/query-route.test.ts keeps the list in step with the folders.
  */
-export const OWN_ROUTES = [
-  "about",
-  "account",
-  "apple-icon",
-  "author",
-  "brand",
-  "brands",
-  "campaign",
-  "cart",
-  "checkout",
-  "compare",
-  "contact",
-  "cookie-policy",
-  "corporate-sales",
-  "deals",
-  "delivery",
-  "emi-terms",
-  "faq",
-  "guides",
-  "help",
-  "how-to-buy",
-  "icon",
-  "offers",
-  "opengraph-image",
-  "order-confirmed",
-  "package-builder",
-  "payment-terms",
-  "price-list",
-  "privacy",
-  "refund",
-  "returns",
-  "reward-points",
-  "search",
-  "stores",
-  "terms",
-  "track-order",
-  "warranty",
-] as const;
+export { OWN_ROUTES };
 
 const own = new Set<string>(OWN_ROUTES);
 
