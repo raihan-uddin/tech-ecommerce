@@ -145,11 +145,14 @@ test.describe("Wishlist and compare switches (#1426, #1427)", () => {
       );
       // The wishlist is still there.
       await expect(header(page).locator('a[href$="/account/wishlist"]').first()).toBeAttached();
+      // A list kept from before: no compare tray either (issue 152).
+      await page.evaluate(() => localStorage.setItem("tn_compare", '["prod_1","prod_2"]'));
       await page.goto(`${prefix}${LISTING}`);
       await expect(page.getByTestId("product-grid").first()).toBeVisible();
       await expect(
         page.getByTestId("product-grid").getByRole("button", { name: /compare|তুলনা/i }),
       ).toHaveCount(0);
+      await expect(page.getByTestId("compare-tray")).toHaveCount(0);
       expect((await page.goto(`${prefix}/compare`))?.status()).toBe(404);
 
       await publishTheme(request, null);
