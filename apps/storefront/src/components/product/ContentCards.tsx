@@ -249,7 +249,7 @@ export function HelpCard({
   return (
     <section
       aria-labelledby="help-choosing"
-      className="flex flex-col items-start gap-2.5 rounded-card bg-surface-dark p-4.5"
+      className="flex flex-col items-start gap-2.5 rounded-card bg-surface-dark p-4.5 focus-inverse"
     >
       <IconHeadset size={28} className="text-fg-muted" />
       <h2 id="help-choosing" className="text-h3 text-fg-inverse">
