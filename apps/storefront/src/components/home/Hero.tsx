@@ -53,7 +53,7 @@ export function Slide({
     <div
       className={cx(
         glow,
-        "relative isolate flex h-full flex-col justify-end gap-2 p-4.5 text-fg-inverse",
+        "relative isolate flex h-full flex-col justify-end gap-2 p-4.5 text-fg-inverse focus-inverse",
         "max-md:h-42.5 md:h-75 md:gap-2.5 md:p-6 lg:h-110 lg:justify-center lg:gap-3.5 lg:px-12 lg:py-0",
       )}
     >

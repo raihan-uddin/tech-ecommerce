@@ -234,13 +234,28 @@ const fulfillmentStatus = (o: Order) =>
       ? "shipped"
       : "not_fulfilled";
 
-/** An order as the Store API returns it: public metadata only, no mock fields. */
+/**
+ * An order as the Store API returns it: public metadata only, no mock fields. Like Medusa, the
+ * shipments are its `fulfillments` (delivery days, issue 925) and each item's
+ * `detail.delivered_quantity` is its quantity once something was delivered.
+ */
 function publicOrder(o: Order) {
   const ready = (o.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
+  const delivered = o._shipments.some((s) => s.delivered_at);
   return {
     ...Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith("_"))),
     fulfillment_status: fulfillmentStatus(o),
     metadata: ready ? { pickup_ready: { at: ready } } : {},
+    fulfillments: o._shipments.map((s, i) => ({
+      id: `ful_${o.id}_${i}`,
+      shipped_at: s.shipped_at,
+      delivered_at: s.delivered_at,
+      canceled_at: null,
+    })),
+    items: ((o.items ?? []) as (Json & { quantity: number })[]).map((item) => ({
+      ...item,
+      detail: { delivered_quantity: delivered ? item.quantity : 0 },
+    })),
   };
 }
 

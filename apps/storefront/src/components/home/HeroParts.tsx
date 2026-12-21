@@ -319,7 +319,7 @@ export function HeroBanners({ banners, className }: { banners: HeroBanner[]; cla
             className={cx(
               glow,
               i % 2 ? "bg-surface-hero" : "bg-brand-primary-dark",
-              "relative isolate flex flex-1 flex-col justify-center gap-1.5 overflow-hidden rounded-hero px-6 text-fg-inverse",
+              "relative isolate flex flex-1 flex-col justify-center gap-1.5 overflow-hidden rounded-hero px-6 text-fg-inverse focus-inverse",
             )}
           >
             {b.image ? (

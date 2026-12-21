@@ -101,7 +101,7 @@ export function CompareTray({
       data-compare-tray-host=""
       // Toasts and the cookie banner move above the tray while it shows (Toast.tsx, Consent.tsx).
       data-compare-tray=""
-      className="sticky bottom-20 z-30 mx-auto flex w-full flex-col gap-3 rounded-tile bg-surface-dark px-5 py-3.5 text-fg-inverse shadow-sticky md:bottom-6 lg:w-fit lg:max-w-full"
+      className="sticky bottom-20 z-30 mx-auto flex w-full flex-col gap-3 rounded-tile bg-surface-dark px-5 py-3.5 text-fg-inverse shadow-sticky focus-inverse md:bottom-6 lg:w-fit lg:max-w-full"
     >
       {/* One row from lg up (chips shrink); phones and tablets: title and Clear, the chips
           scrolling in their own row, then Compare Now. */}

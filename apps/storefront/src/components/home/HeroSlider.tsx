@@ -305,7 +305,7 @@ export function HeroSlider({
       {many ? (
         carousel ? (
           // Carousel: the tabs and Pause share the bar under the slide.
-          <div className="flex h-13 bg-overlay max-lg:hidden">
+          <div className="flex h-13 bg-overlay focus-inverse max-lg:hidden">
             <div
               role="tablist"
               aria-label={controls.choose}
@@ -322,7 +322,7 @@ export function HeroSlider({
             aria-label={label}
             onKeyDown={onKey}
             className={cx(
-              "flex h-13 bg-overlay max-lg:hidden",
+              "flex h-13 bg-overlay focus-inverse max-lg:hidden",
               !tabsBelow && "absolute inset-x-0 bottom-0",
             )}
           >
@@ -332,7 +332,7 @@ export function HeroSlider({
       ) : null}
       {carousel ? (
         // Phones and tablets: dots and Pause under the slide (the artwork stays uncovered).
-        <div className="flex h-11 items-center justify-center bg-overlay lg:hidden">
+        <div className="flex h-11 items-center justify-center bg-overlay focus-inverse lg:hidden">
           {slides.map((_, i) => (
             <button
               key={i}
