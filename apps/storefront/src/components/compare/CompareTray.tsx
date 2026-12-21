@@ -147,9 +147,11 @@ export function CompareTray({
             </li>
           ) : null}
         </ul>
+        {/* Primary, not Figma's accent: on dark-brand palettes the accent matches the tray
+            (owner, 21 Dec 2026). */}
         <ButtonLink
           href={link}
-          variant="accent"
+          variant="primary"
           className="shrink-0 max-md:flex-1 max-lg:order-3"
           data-testid="compare-now"
         >
