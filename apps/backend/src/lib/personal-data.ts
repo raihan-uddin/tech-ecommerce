@@ -134,6 +134,17 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from wishlist_item where customer_id = ? and deleted_at is null order by created_at`,
     [customerId],
   );
+  const savedPackages = await q(
+    `select name, builder, request, total_at_save, lines_at_save, created_at, updated_at
+       from saved_package where customer_id = ? and deleted_at is null order by created_at`,
+    [customerId],
+  );
+  const quotations = await q(
+    `select number, title, lines, subtotal, total, locale, status, quoted_at, expires_at,
+            accepted_at
+       from quotation where customer_id = ? and deleted_at is null order by quoted_at`,
+    [customerId],
+  );
 
   const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
     customer;
@@ -150,6 +161,8 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     product_requests: requests,
     contact_tickets: contactTickets,
     wishlist,
+    saved_packages: savedPackages,
+    quotations,
   };
 }
 
@@ -202,6 +215,7 @@ export async function erasePersonalData(
     who,
   );
 
+  const quotationFiles: Record<string, unknown>[] = [];
   const out = await pg.transaction(async (trx) => {
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
@@ -280,6 +294,16 @@ export async function erasePersonalData(
     out.wishlist = await run(`delete from wishlist_item where customer_id = :id`, {
       id: customerId,
     });
+    out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {
+      id: customerId,
+    });
+    // The files of exactly the rows deleted here (review L3: no quotation made in between is missed).
+    const quotations = await trx.raw(
+      `delete from quotation where customer_id = :id returning pdf_file_id`,
+      { id: customerId },
+    );
+    quotationFiles.push(...quotations.rows);
+    out.quotations = quotations.rowCount ?? quotations.rows.length;
     out.customer_addresses = await run(
       `update customer_address set ${blankAddress}, address_name = null, deleted_at = now()
         where customer_id = :id and deleted_at is null`,
@@ -304,6 +328,14 @@ export async function erasePersonalData(
   });
 
   const files = container.resolve(Modules.FILE);
+  for (const row of quotationFiles) {
+    if (typeof row.pdf_file_id !== "string" || !row.pdf_file_id) continue;
+    try {
+      await files.deleteFiles(row.pdf_file_id);
+    } catch {
+      // The quotation row is gone. A leftover private object is not public.
+    }
+  }
   for (const row of ticketFiles) {
     const key = row.attachment_key;
     if (typeof key !== "string" || !key) continue;

@@ -177,6 +177,8 @@ export function fileNeed(idOrName: string): { all: string[] } {
   // Contact-form files hold the visitor's attachment (#851). Before the private/ catch-all,
   // which would otherwise allow anyone with customers.export (Accounts) to download them.
   if (n.includes("contact-ticket-")) return { all: ["demand.view", "customers.view"] };
+  // Builder quotation PDFs (#607): the quote board's key, like the quotation routes.
+  if (n.includes("builder-quotation-")) return { all: ["demand.view"] };
   if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
   if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
   if (n.includes("product-exports")) return { all: ["prices.view"] }; // they contain prices

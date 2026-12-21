@@ -87,6 +87,14 @@ describe("admin route table (#284)", () => {
     expect(satisfies(role("sales_showroom"), fileNeed(key))).toBe(true);
   });
 
+  it("builder quotation PDFs need demand.view, not the export key (#607)", () => {
+    const key = "private/builder-quotation-abc.pdf";
+    expect(fileNeed(key)).toEqual({ all: ["demand.view"] });
+    expect(satisfies(role("accounts"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("writer"), fileNeed(key))).toBe(false);
+    expect(satisfies(role("sales_showroom"), fileNeed(key))).toBe(true);
+  });
+
   it("core Medusa admin routes: mapped requirement or Owner only (snapshot, review on upgrade)", () => {
     const routes = adminRoutes(
       CORE_ADMIN_API,

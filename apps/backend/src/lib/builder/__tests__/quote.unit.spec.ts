@@ -175,6 +175,17 @@ describe("quote data", () => {
     }
   });
 
+  it("a saved quotation (#607): its own number and 'Valid until', still no price promise", () => {
+    const stored = { number: "Q-2026-00091", expires_at: new Date("2026-12-28T17:59:59.999Z") };
+    const en = quoteData(result(), body("en"), business, SHOP, stored);
+    expect(en.number).toBe("Q-2026-00091");
+    expect(en.terms[0]).toBe("Valid until December 28, 2026.");
+    expect(en.note).toBe(result().quote.note.en);
+    const bn = quoteData(result(), body("bn"), business, SHOP, stored);
+    expect(bn.terms[0]).toMatch(/পর্যন্ত বৈধ।$/);
+    expect(JSON.stringify(en)).not.toMatch(/hold|within|hours/i);
+  });
+
   it("the QR link opens this exact package in the builder, on Review", () => {
     const r = result();
     const link = packageLink(SHOP, "bn", r, body("bn").request);

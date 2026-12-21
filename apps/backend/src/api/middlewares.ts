@@ -48,6 +48,12 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
+import {
+  AcceptQuotationBody,
+  QuotePackageBody,
+  SavePackageBody,
+  UpdatePackageBody,
+} from "../lib/builder/account";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
@@ -525,6 +531,14 @@ const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
 /** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
 const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
+/** A quotation saved to the account (#607): a PDF render and a stored file, so per account too. */
+const accountQuoteLimit = rateLimit({
+  name: "account-quote",
+  windowSec: 600,
+  perIp: 20,
+  perIdentifier: 10,
+  identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+});
 
 export default defineMiddlewares({
   routes: [
@@ -1090,6 +1104,108 @@ export default defineMiddlewares({
         wishlistOn,
         authenticate("customer", ["session", "bearer"]),
         rateLimit(wishlistLimit("wishlist-price-alert")),
+      ],
+    },
+    // Saved packages and quotations (issues 607, 225): signed in only; every route reads and
+    // changes only the session customer's rows (another customer's id: 404). Packages are part
+    // of the builder (404 while it is off) and every call prices them, so the builder limits
+    // apply. Quotations stay readable while the builder is off; Accept checks the switch itself.
+    {
+      matcher: "/store/customers/me/packages",
+      methods: ["GET"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        builderBurst,
+        builderLimit,
+      ],
+    },
+    {
+      matcher: "/store/customers/me/packages",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(SavePackageBody),
+        builderBurst,
+        builderLimit,
+        rateLimit(wishlistLimit("saved-package-write")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/packages/:id",
+      methods: ["GET"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        builderBurst,
+        builderLimit,
+      ],
+    },
+    {
+      matcher: "/store/customers/me/packages/:id",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(UpdatePackageBody),
+        builderBurst,
+        builderLimit,
+        rateLimit(wishlistLimit("saved-package-write")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/packages/:id",
+      methods: ["DELETE"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("saved-package-write")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/packages/:id/quote",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(QuotePackageBody),
+        builderBurst,
+        accountQuoteLimit,
+      ],
+    },
+    {
+      matcher: "/store/customers/me/quotations",
+      methods: ["GET"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("quotation-read")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/quotations/:id",
+      methods: ["GET"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("quotation-read")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/quotations/:id/pdf",
+      methods: ["GET"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit(wishlistLimit("quotation-pdf")),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/quotations/:id/accept",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(AcceptQuotationBody),
+        builderBurst,
+        rateLimit(wishlistLimit("quotation-accept")),
       ],
     },
     // The customer's own alerts and requests (issue 925): signed in only; the routes filter on
