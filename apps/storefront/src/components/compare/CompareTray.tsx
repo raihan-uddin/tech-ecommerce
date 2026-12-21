@@ -1,0 +1,166 @@
+"use client";
+
+import { ButtonLink, cx } from "@technova/ui";
+import { IconCompare, IconInfo, IconPackage, IconX } from "@technova/ui/icons";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { COMPARE_MAX, comparePath, mixesCategories } from "../../lib/compare.ts";
+import {
+  getCompare,
+  loadCompare,
+  setCompare,
+  subscribeCompare,
+  toggleCompareItem,
+} from "../../lib/compare-store.ts";
+
+export interface CompareTrayLabels {
+  /** The region's name ("Products to compare"). */
+  region: string;
+  /** "Compare ({n}/{max})" with `{n}` left in. */
+  title: string;
+  compareNow: string;
+  clear: string;
+  add: string;
+  mixed: string;
+  /** "Remove {title} from comparison" with `{title}` left in. */
+  remove: string;
+}
+
+interface Summary {
+  id: string;
+  title: string;
+  categoryIds: string[];
+}
+
+// Names already looked up in this page view; a removed chip never asks again.
+const known = new Map<string, Summary>();
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+
+/**
+ * The docked compare tray (issue 152; T-02 198:2130, desktop T-10…T-13): the products in the
+ * browser's compare list (lib/compare-store.ts, shared with the header count and the compare
+ * buttons) as chips, Compare Now and Clear. Sticky at the bottom of the screen and the last thing
+ * in the page's main column, so it stops above the footer instead of covering its links. Phones
+ * and tablets (no frame): the chips scroll in their own row and Clear sits beside the title.
+ * Nothing renders while the list is empty.
+ */
+export function CompareTray({
+  comparePrefix,
+  labels,
+}: {
+  /** The compare page in this locale ("/compare" or "/bn/compare"), without the query. */
+  comparePrefix: string;
+  labels: CompareTrayLabels;
+}) {
+  const ids = useSyncExternalStore(subscribeCompare, getCompare, () => null);
+  const [, setLoaded] = useState(0);
+
+  useEffect(() => {
+    if (getCompare() === null) loadCompare();
+  }, []);
+
+  useEffect(() => {
+    const missing = (ids ?? []).filter((id) => !known.has(id));
+    if (!missing.length) return;
+    let live = true;
+    fetch(`/api/compare?ids=${missing.join(",")}`)
+      .then((r) => (r.ok ? r.json() : { products: [] }))
+      .then((body: { products: Summary[] }) => {
+        for (const p of body.products) known.set(p.id, p);
+        if (live) setLoaded((n) => n + 1);
+      })
+      .catch(() => {
+        // Offline or backend down: the count still shows, without chips.
+      });
+    return () => {
+      live = false;
+    };
+  }, [ids]);
+
+  if (!ids?.length) return null;
+  const items = ids.flatMap((id) => known.get(id) ?? []);
+  const mixed = mixesCategories(items.map((p) => p.categoryIds));
+  const link = `${comparePrefix}${comparePath(ids).replace(/^\/compare/, "")}`;
+
+  return (
+    <section
+      aria-label={labels.region}
+      data-testid="compare-tray"
+      className="sticky bottom-20 z-30 mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-3 rounded-tile bg-surface-dark px-5 py-3.5 text-fg-inverse shadow-sticky md:bottom-6 lg:w-fit"
+    >
+      <p className="order-1 flex items-center gap-4 text-body font-semibold">
+        <IconCompare size={20} />
+        {labels.title.replace("{n}", String(ids.length))}
+      </p>
+      <ul className="order-3 flex w-full gap-2 overflow-x-auto lg:order-none lg:w-auto lg:gap-4 lg:overflow-visible">
+        {items.map((p) => (
+          <li
+            key={p.id}
+            className="flex shrink-0 items-center gap-2 rounded-sm bg-surface-dark-2 py-1.5 ps-2.5 pe-1 text-caption"
+          >
+            <IconPackage size={16} />
+            <span className="max-w-40 truncate" title={p.title}>
+              {p.title}
+            </span>
+            <button
+              type="button"
+              aria-label={labels.remove.replace("{title}", p.title)}
+              onClick={() => toggleCompareItem(p.id)}
+              className={cx(
+                "tap-target flex size-5 items-center justify-center rounded-xs text-fg-inverse-muted hover:text-fg-inverse",
+                focus,
+              )}
+            >
+              <IconX size={12} />
+            </button>
+          </li>
+        ))}
+        {ids.length < COMPARE_MAX ? (
+          <li className="flex shrink-0">
+            <a
+              href={link}
+              className={cx(
+                "rounded-sm border border-dashed border-fg-muted px-2.5 py-1.5 text-caption text-fg-muted hover:text-fg-inverse",
+                focus,
+              )}
+            >
+              {labels.add}
+            </a>
+          </li>
+        ) : null}
+      </ul>
+      <ButtonLink
+        href={link}
+        variant="accent"
+        className="order-4 flex-1 md:flex-none lg:order-none"
+        data-testid="compare-now"
+      >
+        {labels.compareNow}
+      </ButtonLink>
+      <button
+        type="button"
+        onClick={() => setCompare([])}
+        className={cx(
+          "tap-target order-2 ms-auto rounded-xs text-body font-medium text-fg-muted hover:text-fg-inverse lg:order-none lg:ms-0",
+          focus,
+        )}
+      >
+        {labels.clear}
+      </button>
+      {/* Always in the page, so a screen reader hears the warning when it appears. */}
+      <p
+        role="status"
+        data-testid="compare-mixed"
+        className={mixed ? "order-5 flex w-full items-center gap-2 text-caption" : "sr-only"}
+      >
+        {mixed ? (
+          <>
+            <IconInfo size={16} />
+            {labels.mixed}
+          </>
+        ) : null}
+      </p>
+    </section>
+  );
+}

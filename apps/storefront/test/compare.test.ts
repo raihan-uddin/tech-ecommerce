@@ -3,6 +3,7 @@ import {
   COMPARE_MAX,
   compareRow,
   comparePath,
+  mixesCategories,
   parseCompareIds,
   parseStoredCompare,
   specTable,
@@ -82,5 +83,26 @@ describe("spec rows", () => {
       ["Brand", "Warranty", "model"],
     );
     expect(rows.map((r) => r.label)).toEqual(["Resolution", "Lens"]);
+  });
+});
+
+describe("compare tray: mixed categories (issue 152)", () => {
+  it("warns only when two or more products share no category", () => {
+    expect(mixesCategories([])).toBe(false);
+    expect(mixesCategories([["ip"]])).toBe(false);
+    expect(
+      mixesCategories([
+        ["ip", "cctv"],
+        ["cctv", "analog"],
+      ]),
+    ).toBe(false);
+    expect(mixesCategories([["ip"], ["ip"], ["ip", "dome"]])).toBe(false);
+    expect(mixesCategories([["ip"], ["router"]])).toBe(true);
+    expect(mixesCategories([["ip"], ["ip"], ["hdd"]])).toBe(true);
+  });
+
+  it("a product without a category is left out of the check", () => {
+    expect(mixesCategories([["ip"], []])).toBe(false);
+    expect(mixesCategories([[], ["ip"], ["router"]])).toBe(true);
   });
 });

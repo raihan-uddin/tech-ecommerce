@@ -1,4 +1,5 @@
 import { Breadcrumb, ButtonLink, SectionTitle, Tabs } from "@technova/ui";
+import { CompareTrayHost } from "../../../components/compare/CompareTrayHost.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
@@ -302,6 +303,7 @@ export default async function OffersPage({ params }: Props) {
           ) : null}
         </>
       )}
+      <CompareTrayHost locale={locale} />
     </main>
   );
 }

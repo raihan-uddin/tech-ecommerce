@@ -42,6 +42,16 @@ export function comparePath(ids: readonly string[]): string {
   return ids.length ? `/compare?ids=${ids.join(",")}` : "/compare";
 }
 
+/**
+ * The compare tray's warning (issue 152): two or more products with no category in common, so
+ * the comparison mixes product types. One product, or one with no category, never warns.
+ */
+export function mixesCategories(categoryIds: readonly (readonly string[])[]): boolean {
+  const known = categoryIds.filter((ids) => ids.length);
+  if (known.length < 2) return false;
+  return !known[0]!.some((id) => known.every((ids) => ids.includes(id)));
+}
+
 export interface CompareRow {
   label: string;
   /** One value per product, `null` when that product does not state it. */

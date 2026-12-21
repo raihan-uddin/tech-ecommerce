@@ -479,6 +479,35 @@ export async function getDetailProductsByIds(
   return ids.map((id) => byId.get(id)).filter((p): p is ProductDetailRecord => !!p);
 }
 
+export interface CompareSummary {
+  id: string;
+  title: string;
+  categoryIds: string[];
+}
+
+/**
+ * The compare tray's chips (issue 152): name and categories of the chosen products, in the order
+ * asked. Unknown ids and products that redirect to a successor are left out, as on the page.
+ */
+export async function getCompareSummaries(ids: readonly string[]): Promise<CompareSummary[]> {
+  if (!ids.length) return [];
+  const res = await storeGet<{
+    products: (Pick<ProductRecord, "id" | "title" | "metadata"> & {
+      categories?: { id: string }[] | null;
+    })[];
+  }>("/store/products", {
+    query: { id: [...ids], fields: "id,title,metadata,categories.id", limit: ids.length },
+    noStore: true,
+  });
+  const byId = new Map(
+    (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p)).map((p) => [p.id, p]),
+  );
+  return ids.flatMap((id) => {
+    const p = byId.get(id);
+    return p ? [{ id, title: p.title, categoryIds: (p.categories ?? []).map((c) => c.id) }] : [];
+  });
+}
+
 const PRODUCT_TIMEOUT_MS = 5000;
 
 /**
