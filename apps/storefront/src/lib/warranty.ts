@@ -130,6 +130,17 @@ export const productIds = (orders: readonly WarrantyOrder[]) => [
   ),
 ];
 
+/** Product ids per products read: more in one query string passes the 16 KB header limit. */
+export const PRODUCT_CHUNK = 100;
+
+/** The ids sorted (stable cache keys), in reads of at most `size`. */
+export function idChunks(ids: readonly string[], size = PRODUCT_CHUNK): string[][] {
+  const sorted = [...ids].sort();
+  const chunks: string[][] = [];
+  for (let i = 0; i < sorted.length; i += size) chunks.push(sorted.slice(i, i + size));
+  return chunks;
+}
+
 /** Warranty months per product id, by the catalogue's rule (`metadata.warranty`, lib/orders.ts). */
 export function monthsByProduct(
   products: readonly { id: string; metadata?: Record<string, unknown> | null }[],

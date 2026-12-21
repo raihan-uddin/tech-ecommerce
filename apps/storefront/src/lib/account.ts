@@ -14,6 +14,7 @@ import { orderStatus, toOrderRow, type OrderRow, type Tracking } from "./orders.
 import { ownAlerts, type OwnAlert, type OwnRequest } from "./own-demand.ts";
 import { routes } from "./routes.ts";
 import {
+  idChunks,
   monthsByProduct,
   productIds,
   rowsOf,
@@ -170,10 +171,10 @@ export async function listRequests(locale: Locale, path: string): Promise<OwnReq
 const WARRANTY_TIMEOUT_MS = 5000;
 
 /**
- * The customer's products under warranty (issue 925), in two reads. 1. Their orders with the
- * fulfilments (delivery days) and each line's `detail.delivered_quantity`, which the Store API's
- * order list allows. 2. The warranty months of those products (`metadata.warranty`), which no
- * order field returns (checked on Medusa 2.23: `*items.product` comes without metadata). Only
+ * The customer's products under warranty (issue 925). 1. Their orders with the fulfilments
+ * (delivery days) and each line's `detail.delivered_quantity`, which the Store API's order list
+ * allows. 2. The warranty months of those products (`metadata.warranty`), 100 ids per read, which
+ * no order field returns (checked on Medusa 2.23: `*items.product` comes without metadata). Only
  * published products are read, so a product taken off the shop drops out of the list.
  */
 export async function listWarranty(locale: Locale, path: string): Promise<WarrantyRow[]> {
@@ -195,15 +196,19 @@ export async function listWarranty(locale: Locale, path: string): Promise<Warran
   const delivered = orders.filter((o) => orderStatus(o) === "delivered");
   const ids = productIds(delivered);
   if (!ids.length) return [];
-  const res = await storeGet<{ products: { id: string; metadata?: Record<string, unknown> }[] }>(
-    "/store/products",
-    {
-      query: { id: ids, fields: "id,metadata", limit: ids.length },
-      tags: [tags.listing],
-      timeoutMs: WARRANTY_TIMEOUT_MS,
-    },
+  const reads = await Promise.all(
+    idChunks(ids).map((chunk) =>
+      storeGet<{ products: { id: string; metadata?: Record<string, unknown> }[] }>(
+        "/store/products",
+        {
+          query: { id: chunk, fields: "id,metadata", limit: chunk.length },
+          tags: [tags.listing],
+          timeoutMs: WARRANTY_TIMEOUT_MS,
+        },
+      ),
+    ),
   );
-  return rowsOf(delivered, monthsByProduct(res?.products ?? []));
+  return rowsOf(delivered, monthsByProduct(reads.flatMap((res) => res?.products ?? [])));
 }
 
 export interface OrderDetail {

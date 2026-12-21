@@ -4,6 +4,7 @@ import {
   daysUntil,
   deliveredAt,
   dhakaDay,
+  idChunks,
   monthsByProduct,
   monthsUntil,
   productIds,
@@ -101,6 +102,19 @@ describe("monthsByProduct / productIds", () => {
         },
       ]),
     ).toEqual(["p1", "p2"]);
+  });
+});
+
+describe("idChunks", () => {
+  it("250 ids become 3 reads of at most 100, sorted, the same for any input order", () => {
+    const ids = Array.from({ length: 250 }, (_, i) => `prod_${String(i).padStart(3, "0")}`);
+    const chunks = idChunks([...ids].reverse());
+    expect(chunks.map((c) => c.length)).toEqual([100, 100, 50]);
+    expect(chunks.flat()).toEqual(ids);
+    expect(idChunks(ids)).toEqual(chunks);
+  });
+  it("no ids, no reads", () => {
+    expect(idChunks([])).toEqual([]);
   });
 });
 
