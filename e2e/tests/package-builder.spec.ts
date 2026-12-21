@@ -1587,6 +1587,37 @@ test.describe("on", () => {
     await expect(side.getByRole("button", { name: "Add package to cart" })).toBeVisible();
   });
 
+  test("sidebar (#1407): passing checks fold behind a toggle that opens and closes; a problem keeps them open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/package-builder/cctv?p=${camerasState()}`);
+    const side = page.locator("aside").getByTestId("package-summary");
+    await expect(side).toHaveAttribute("data-status", "ok");
+    await expect(side.getByTestId("package-storage")).toHaveCount(1);
+    await expect(side).not.toContainText("answers saved automatically");
+    const toggle = side.getByTestId("package-checks-toggle");
+    const list = side.getByTestId("package-checks");
+    await expect(toggle).toHaveText(/^All checks passed \(\d+\)$/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(list).toBeHidden();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(list).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(list).toBeHidden();
+    // A blocking check: no toggle, the list is open.
+    await page.goto(
+      `/package-builder/cctv?p=${camerasState({ answers: { place: "home", cameras: { indoor: 4, outdoor: 2 } }, step: 1 })}`,
+    );
+    await page.getByRole("button", { name: "I have a recorder (DVR / XVR / NVR)" }).click();
+    await page.getByRole("button", { name: "4 channels" }).click();
+    await expect(side).toHaveAttribute("data-status", "blocked");
+    await expect(side.getByTestId("package-checks-toggle")).toHaveCount(0);
+    await expect(side.locator('[data-check="recorder_channels"]')).toBeVisible();
+  });
+
   test("step 1 (#1335): Warehouse and Other still build (or say what is missing); a place card can be chosen", async ({
     page,
   }) => {
