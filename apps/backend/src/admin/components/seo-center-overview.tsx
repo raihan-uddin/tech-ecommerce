@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
+import { reportState } from "../lib/seo";
 import { apiGet, apiPost, errorText, isApiMissing } from "../lib/sdk";
 import { PageHeader } from "./notices";
 
@@ -179,11 +180,13 @@ export function SeoKpiRow() {
   const missing = issues.isError && isApiMissing(issues.error);
   const data = issues.data;
   const pages = data && !missing ? String(data.total) : "—";
-  const pagesHint: Pair = !data
-    ? { en: "Not run yet", bn: "এখনো চলেনি" }
-    : data.last_outcome === "incomplete" || data.complete === false
-      ? { en: "The last report did not finish", bn: "শেষ রিপোর্ট শেষ হয়নি" }
-      : { en: "From the stored report", bn: "সেভ করা রিপোর্ট থেকে" };
+  const state = reportState(data);
+  const pagesHint: Pair =
+    state === "never"
+      ? { en: "Not run yet", bn: "এখনো চলেনি" }
+      : state === "unfinished"
+        ? { en: "The last report did not finish", bn: "শেষ রিপোর্ট শেষ হয়নি" }
+        : { en: "From the stored report", bn: "সেভ করা রিপোর্ট থেকে" };
   return (
     <div className="grid gap-3 px-6 py-4 sm:grid-cols-2 xl:grid-cols-5">
       <KpiCard

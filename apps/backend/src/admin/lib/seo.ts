@@ -7,3 +7,17 @@ export function tokenFromPaste(input: string): string {
   const content = /content\s*=\s*["']([^"']*)["']/i.exec(text);
   return (content ? content[1]! : text).trim();
 }
+
+export type ReportState = "never" | "unfinished" | "done";
+
+/** Tells a report that never ran apart from one that failed or did not finish (issue 1492). */
+export function reportState(data?: {
+  last_outcome: "success" | "incomplete" | "failed" | "never";
+  complete: boolean;
+}): ReportState {
+  if (!data || data.last_outcome === "never") return "never";
+  if (data.last_outcome === "incomplete" || data.last_outcome === "failed" || !data.complete) {
+    return "unfinished";
+  }
+  return "done";
+}
