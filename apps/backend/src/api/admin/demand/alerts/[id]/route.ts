@@ -9,8 +9,10 @@ export const UpdateAlertBody = z
   .strict();
 
 /**
- * POST /admin/demand/alerts/:id {status} (`demand.edit`): cancel an alert, re-activate it, or
- * mark it notified by hand (e.g. after a phone call). Audited.
+ * POST /admin/demand/alerts/:id {status} (`demand.edit`): cancel an alert, mark it notified by
+ * hand (e.g. after a phone call), or re-arm it (`active`, issue 857): only a notified or failed
+ * alert, which then waits again and gets a fresh email (400 otherwise; 422 when the same customer
+ * already waits for the product). Audited.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateAlertBody>>,
