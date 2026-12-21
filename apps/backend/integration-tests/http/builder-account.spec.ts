@@ -27,7 +27,7 @@ jest.mock("../../src/lib/client", () => {
 });
 
 // Lets a test change prices between Accept's check and the cart route's own pricing (review L1).
-const beforeAdd: { run?: () => Promise<void> } = {};
+const beforeAdd: { run?: () => Promise<void>; removeFails?: boolean } = {};
 jest.mock("../../src/lib/builder/cart-package", () => {
   const actual = jest.requireActual("../../src/lib/builder/cart-package");
   return {
@@ -35,6 +35,10 @@ jest.mock("../../src/lib/builder/cart-package", () => {
     addPackage: async (...args: unknown[]) => {
       await beforeAdd.run?.();
       return actual.addPackage(...args);
+    },
+    removePackage: async (...args: unknown[]) => {
+      if (beforeAdd.removeFails) throw new Error("remove failed (test)");
+      return actual.removePackage(...args);
     },
   };
 });
@@ -58,6 +62,7 @@ medusaIntegrationTestRunner({
       beforeEach(async () => {
         resetRateLimits();
         beforeAdd.run = undefined;
+        beforeAdd.removeFails = false;
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
@@ -412,6 +417,7 @@ medusaIntegrationTestRunner({
         const [entry] = await audits("quotation.accept");
         expect(entry!.before).toMatchObject({ total: q.total });
         expect(entry!.after).toMatchObject({ total: q.total + 200 });
+        expect(entry!.after).not.toHaveProperty("cart_id");
       });
 
       it("accept: a price change while adding to the cart takes the package out again (review L1)", async () => {
@@ -436,6 +442,21 @@ medusaIntegrationTestRunner({
           me,
         );
         expect(ok2.status).toBe(200);
+      });
+
+      it("accept: when taking the package out fails, the quotation is still released (review R1)", async () => {
+        const me = await signUp("01711060716");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        beforeAdd.run = async () => {
+          beforeAdd.run = undefined;
+          await setPrice(variant.xvr!, 3400);
+        };
+        beforeAdd.removeFails = true;
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: await cartOf(me) }, me);
+        expect(res.status).toBeGreaterThanOrEqual(500);
+        expect((await api.get(`${QUOTES}/${q.id}`, me)).data.quotation.status).toBe("quoted");
+        expect(await audits("quotation.accept")).toHaveLength(0);
       });
 
       it("audit rows for customers hold no IP or browser (review M1)", async () => {

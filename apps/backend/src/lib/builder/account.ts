@@ -17,7 +17,7 @@ import {
   storedLines,
   type StoredLine,
 } from "../quotation";
-import { addPackage, PackageNotReady, removePackage } from "./cart-package";
+import { addPackage, PackageNotReady, packageOf, removePackage } from "./cart-package";
 import { engine, engineInput } from "./index";
 import { picksOf } from "./quote";
 import { quotePdf } from "./quote-pdf";
@@ -313,6 +313,52 @@ export async function createQuotation(
   return { row, reused: false };
 }
 
+type CartLine = {
+  id: string;
+  variant_id: string | null;
+  quantity: unknown;
+  unit_price: unknown;
+  metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * The cart's lines that `pick` selects, as stored lines at the cart's own prices (whole taka),
+ * with role, title and camera group taken from the matching priced line.
+ */
+export async function cartLines(
+  scope: MedusaContainer,
+  cartId: string,
+  pick: (l: CartLine) => boolean,
+  priced: StoredLine[],
+) {
+  const rows = (
+    (await scope
+      .resolve(Modules.CART)
+      .listLineItems(
+        { cart_id: cartId },
+        { select: ["id", "variant_id", "quantity", "unit_price", "metadata"] },
+      )) as unknown as CartLine[]
+  ).filter(pick);
+  const used = new Set<StoredLine>();
+  const lines = rows.map((l): StoredLine => {
+    const role = (l.metadata?.package as { role?: string } | undefined)?.role;
+    const match = priced.find(
+      (p) => !used.has(p) && p.variant_id === l.variant_id && (!role || p.role === role),
+    );
+    if (match) used.add(match);
+    const unit = Math.round(Number(l.unit_price));
+    const quantity = Number(l.quantity);
+    return {
+      ...(match ?? { role: role ?? "item", product_id: "", title: "" }),
+      variant_id: l.variant_id ?? "",
+      quantity,
+      unit_price: unit,
+      total: unit * quantity,
+    };
+  });
+  return { ids: rows.map((l) => l.id), lines, total: lines.reduce((s, l) => s + l.total, 0) };
+}
+
 export type AcceptOutcome =
   | { kind: "accepted"; quotation: QuotationRow; package_id: string; cart_id: string }
   | { kind: "refused"; code: "quotation_expired" | "quotation_accepted" | "quotation_cancelled" }
@@ -351,7 +397,8 @@ export async function acceptQuotation(
   const request = q.request as Request;
   const result = await price(scope, request);
   if (result.status !== "ok") return { kind: "not_ready", result };
-  const changes = lineChanges(q.lines as StoredLine[], storedLines(result.lines));
+  const now = storedLines(result.lines);
+  const changes = lineChanges(q.lines as StoredLine[], now);
   const total = result.totals.total;
   if (!acceptAllowed({ quotedTotal: q.total, total, changes, acceptTotal: body.accept_total })) {
     return { kind: "price_changed", quoted_total: q.total, total, changes };
@@ -393,16 +440,22 @@ export async function acceptQuotation(
     if (err instanceof PackageNotReady) return { kind: "not_ready", result: err.result };
     throw err;
   }
-  // The cart route prices the package once more (review L1): when that is not the total the
-  // customer confirmed, take the package out again and ask again.
-  if (added.result.totals.total !== total) {
-    await removePackage(scope, cart.id, added.package_id);
-    await unclaim();
+  // What the cart actually took (reviews L1, R2): its own lines of this package, at the cart's
+  // prices. When the parts do not add up to what the customer confirmed, take the package out
+  // again (the claim is undone even when that fails) and ask again.
+  const inCart = await cartLines(scope, cart.id, (l) => packageOf(l)?.id === added.package_id, now);
+  const parts = now.reduce((s, l) => s + l.total, 0);
+  if (inCart.total !== parts) {
+    try {
+      await removePackage(scope, cart.id, added.package_id);
+    } finally {
+      await unclaim();
+    }
     return {
       kind: "price_changed",
       quoted_total: q.total,
-      total: added.result.totals.total,
-      changes: lineChanges(q.lines as StoredLine[], storedLines(added.result.lines)),
+      total: total - parts + inCart.total,
+      changes: lineChanges(q.lines as StoredLine[], inCart.lines),
     };
   }
   const package_id = added.package_id;
@@ -412,7 +465,7 @@ export async function acceptQuotation(
     entity_type: "quotation",
     entity_id: q.id,
     before: { status: "quoted", total: q.total },
-    after: { status: "accepted", total, cart_id: cart.id, customer_id: customerId, changes },
+    after: { status: "accepted", total, customer_id: customerId, changes },
   });
   return {
     kind: "accepted",
