@@ -90,13 +90,16 @@ export function deliveredAt(fulfillments: readonly Fulfillment[] | null | undefi
   return days[0] ?? null;
 }
 
-type Item = Parameters<typeof lineWarrantyMonths>[0] & {
+type Item = {
   id: string;
+  product_id?: string | null;
   title?: string | null;
   product_title?: string | null;
   product_handle?: string | null;
   quantity?: number;
   detail?: { delivered_quantity?: number | null } | null;
+  /** How the line was sold (our backend adds it to order lines, issue 840). */
+  sale_unit?: { sold_by?: string } | null;
 };
 
 export interface WarrantyOrder {
@@ -112,6 +115,7 @@ export interface WarrantyRow {
   handle: string | null;
   orderId: string;
   displayId: number;
+  /** Pieces delivered; 1 for a line sold by the metre (its quantity is a length). */
   quantity: number;
   months: number;
   deliveredAt: string;
@@ -119,16 +123,39 @@ export interface WarrantyRow {
   end: string;
 }
 
+/** The products of these orders, once each: what to read the warranty months of. */
+export const productIds = (orders: readonly WarrantyOrder[]) => [
+  ...new Set(
+    orders.flatMap((o) => (o.items ?? []).flatMap((i) => (i.product_id ? [i.product_id] : []))),
+  ),
+];
+
+/** Warranty months per product id, by the catalogue's rule (`metadata.warranty`, lib/orders.ts). */
+export function monthsByProduct(
+  products: readonly { id: string; metadata?: Record<string, unknown> | null }[],
+): Map<string, number> {
+  return new Map(
+    products.flatMap((p) => {
+      const months = lineWarrantyMonths({ variant: { product: p } });
+      return months ? [[p.id, months] as const] : [];
+    }),
+  );
+}
+
 /**
  * The order's products under a warranty: those with warranty months, once delivered. An item
  * with `detail.delivered_quantity` 0 has not arrived yet (an order delivered in parts).
  */
-export function warrantyRows(order: WarrantyOrder): WarrantyRow[] {
+export function warrantyRows(
+  order: WarrantyOrder,
+  months: ReadonlyMap<string, number>,
+): WarrantyRow[] {
   const at = deliveredAt(order.fulfillments);
   if (!at) return [];
   return (order.items ?? []).flatMap((item) => {
-    const months = lineWarrantyMonths(item);
-    if (!months || item.detail?.delivered_quantity === 0) return [];
+    const term = item.product_id ? months.get(item.product_id) : undefined;
+    const delivered = item.detail?.delivered_quantity ?? item.quantity ?? 1;
+    if (!term || delivered <= 0) return [];
     return [
       {
         id: item.id,
@@ -136,12 +163,30 @@ export function warrantyRows(order: WarrantyOrder): WarrantyRow[] {
         handle: item.product_handle ?? null,
         orderId: order.id,
         displayId: order.display_id ?? 0,
-        quantity: item.quantity ?? 1,
-        months,
+        quantity: item.sale_unit?.sold_by === "metre" ? 1 : delivered,
+        months: term,
         deliveredAt: at,
-        end: warrantyEnd(at, months),
+        end: warrantyEnd(at, term),
       },
     ];
+  });
+}
+
+/**
+ * Every order's rows. An order that cannot be read (an unreadable date, say) is logged and
+ * leaves out only its own rows.
+ */
+export function rowsOf(
+  orders: readonly WarrantyOrder[],
+  months: ReadonlyMap<string, number>,
+): WarrantyRow[] {
+  return orders.flatMap((order) => {
+    try {
+      return warrantyRows(order, months);
+    } catch (err) {
+      console.error(`warranty: order ${order.id} skipped`, err);
+      return [];
+    }
   });
 }
 

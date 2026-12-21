@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addMonths,
   daysUntil,
   deliveredAt,
   dhakaDay,
+  monthsByProduct,
   monthsUntil,
+  productIds,
+  rowsOf,
   sortRows,
   warrantyEnd,
   warrantyRows,
@@ -13,10 +16,6 @@ import {
 } from "../src/lib/warranty.ts";
 
 // "My products under warranty" (issue 925): cover runs from the delivery day in Dhaka.
-
-const withWarranty = (months: unknown) => ({
-  variant: { product: { metadata: { warranty: months } } },
-});
 
 describe("dhakaDay", () => {
   it("uses the Dhaka calendar day (UTC+6)", () => {
@@ -79,27 +78,67 @@ describe("deliveredAt", () => {
   });
 });
 
+describe("monthsByProduct / productIds", () => {
+  it("keeps products with warranty months only (the catalogue's rule)", () => {
+    const months = monthsByProduct([
+      { id: "p1", metadata: { warranty: 24 } },
+      { id: "p2", metadata: { warranty: "12" } },
+      { id: "p3", metadata: {} },
+      { id: "p4" },
+    ]);
+    expect([...months]).toEqual([["p1", 24]]);
+  });
+  it("lists each product once", () => {
+    expect(
+      productIds([
+        { id: "o1", items: [{ id: "a", product_id: "p1" }, { id: "b" }] },
+        {
+          id: "o2",
+          items: [
+            { id: "c", product_id: "p1" },
+            { id: "d", product_id: "p2" },
+          ],
+        },
+      ]),
+    ).toEqual(["p1", "p2"]);
+  });
+});
+
 describe("warrantyRows", () => {
-  const delivered = [{ delivered_at: "2026-12-03T08:00:00Z" }];
+  const months = new Map([
+    ["camera", 24],
+    ["disk", 12],
+    ["recorder", 12],
+    ["cable", 12],
+  ]);
   const order = {
     id: "order_1",
     display_id: 1042,
-    fulfillments: delivered,
+    fulfillments: [{ delivered_at: "2026-12-03T08:00:00Z" }],
     items: [
       {
         id: "i1",
+        product_id: "camera",
         product_title: "Camera",
         product_handle: "camera",
-        quantity: 2,
-        ...withWarranty(24),
+        quantity: 3,
+        detail: { delivered_quantity: 2 },
       },
-      { id: "i2", product_title: "Cable", ...withWarranty(undefined) },
-      { id: "i3", title: "Disk", ...withWarranty(12), detail: { delivered_quantity: 0 } },
-      { id: "i4", title: "Recorder", ...withWarranty(12), detail: { delivered_quantity: 1 } },
+      { id: "i2", product_id: "adapter", product_title: "Adapter", quantity: 1 },
+      { id: "i3", product_id: "disk", title: "Disk", detail: { delivered_quantity: 0 } },
+      { id: "i4", product_id: "recorder", title: "Recorder", quantity: 1 },
+      {
+        id: "i5",
+        product_id: "cable",
+        title: "Cable",
+        quantity: 30,
+        detail: { delivered_quantity: 30 },
+        sale_unit: { sold_by: "metre" },
+      },
     ],
   };
-  it("lists delivered products with a warranty only", () => {
-    expect(warrantyRows(order)).toEqual([
+  it("lists delivered products with a warranty, with the pieces delivered", () => {
+    expect(warrantyRows(order, months)).toEqual([
       {
         id: "i1",
         title: "Camera",
@@ -111,12 +150,22 @@ describe("warrantyRows", () => {
         deliveredAt: "2026-12-03T08:00:00.000Z",
         end: "2028-12-03",
       },
-      expect.objectContaining({ id: "i4", title: "Recorder", handle: null, end: "2027-12-03" }),
+      expect.objectContaining({ id: "i4", title: "Recorder", handle: null, quantity: 1 }),
+      // A length is not a count of pieces.
+      expect.objectContaining({ id: "i5", quantity: 1, end: "2027-12-03" }),
     ]);
   });
   it("lists nothing while the order has no delivery date", () => {
-    expect(warrantyRows({ ...order, fulfillments: [{ delivered_at: null }] })).toEqual([]);
-    expect(warrantyRows({ ...order, fulfillments: undefined })).toEqual([]);
+    expect(warrantyRows({ ...order, fulfillments: [{ delivered_at: null }] }, months)).toEqual([]);
+    expect(warrantyRows({ ...order, fulfillments: undefined }, months)).toEqual([]);
+  });
+  it("one order that cannot be read drops only its own rows (logged)", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = { ...order, id: "order_bad", fulfillments: [{ delivered_at: "not a date" }] };
+    const rows = rowsOf([broken, order], months);
+    expect(rows.map((r) => r.orderId)).toEqual(["order_1", "order_1", "order_1"]);
+    expect(log).toHaveBeenCalledWith("warranty: order order_bad skipped", expect.any(RangeError));
+    log.mockRestore();
   });
 });
 
