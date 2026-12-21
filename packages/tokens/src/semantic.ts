@@ -365,6 +365,13 @@ export const COLOR_TOKENS: readonly ColorTokenDef[] = [
     note: NEW,
   },
   {
+    name: "focus-ring-inverse",
+    tailwind: "focus-ring-inverse",
+    source: { ref: "text-inverse" },
+    use: "Focus outline on dark surfaces (footer, compare tray, header bar, hero); the focus-inverse utility switches focus-ring to it inside a dark container",
+    note: NEW,
+  },
+  {
     name: "focus-ring-soft",
     tailwind: "focus-ring-soft",
     source: { alpha: { of: "brand-primary", amount: 0.18 } },

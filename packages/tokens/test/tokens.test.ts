@@ -171,6 +171,24 @@ test("WCAG AA: no text pair fails in any theme or appearance (#41)", () => {
   assert.deepEqual(failures, []);
 });
 
+// Issue 1494: the light-surface ring (brand-primary-text) is about 2.4:1 on Arvex's footer.
+// Every dark surface needs a focus ring of at least 3:1 (WCAG 2.2 1.4.11 / 2.4.13).
+test("focus ring on every dark surface is at least 3:1 in every palette and appearance (issue 1494)", () => {
+  const darkSurfaces = ["surface-dark", "surface-dark-2", "brand-primary-dark", "surface-hero"];
+  const failures: string[] = [];
+  for (const th of themes) {
+    for (const app of ["light", "dark"] as const) {
+      const { results } = checkContrast(th.colors[app], app);
+      for (const bg of darkSurfaces) {
+        const r = results.find((x) => x.fg.startsWith("focus-ring") && x.bg === bg);
+        if (!r) failures.push(`${th.id} ${app}: no focus ring pair on ${bg}`);
+        else if (!r.pass) failures.push(`${th.id} ${app} ${r.fg} on ${bg} = ${r.ratio}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
 test("checkContrast flags a broken palette", () => {
   const tm = client;
   const broken = { ...tm.colors.light, "brand-on-primary": "#5A9BF0" };
@@ -229,6 +247,8 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
     "max-w-page",
     "md:px-gutter",
     "tap-target",
+    "focus-inverse",
+    "md:focus-inverse",
   ]);
   assert.match(out, /\.bg-brand-primary \{\s*background-color: var\(--tn-brand-primary\)/);
   assert.match(out, /\.text-fg-muted \{\s*color: var\(--tn-text-muted\)/);
@@ -243,6 +263,9 @@ test("Tailwind v4: token utilities resolve to theme variables; default palette i
   );
   // Issue 761: the 44 px hit area is a pseudo-element, so the control keeps its size.
   assert.match(out, /\.tap-target \{\s*position: relative;\s*&::after \{[^}]*inset: min\(/);
+  // Issue 1494: inside a dark container, outline-focus-ring follows the inverse ring.
+  assert.match(out, /\.focus-inverse \{\s*--tn-focus-ring: var\(--tn-focus-ring-inverse\)/);
+  assert.match(out, /\.md\\:focus-inverse \{\s*--tn-focus-ring: var\(--tn-focus-ring-inverse\)/);
 });
 
 test("displayFont (#698): a theme sets --tn-font-display; none keeps Inter", () => {
