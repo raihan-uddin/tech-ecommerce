@@ -417,13 +417,14 @@ export function Header(p: HeaderProps) {
                   height, so nothing shifts. */}
               <a
                 href={href(routes.home, locale)}
-                className={cx("flex h-12 shrink-0 items-center rounded-sm", focus)}
+                className={cx("flex h-12 shrink-0 items-center rounded-sm focus-inverse", focus)}
               >
                 <Logo logo={p.logo} name={p.name} surface="dark" />
               </a>
               <SearchForm locale={locale} t={t} categories={p.categories} />
-              {/* Header actions (45:16779). */}
-              <div className="flex shrink-0 items-center gap-4 xl:gap-5.5">
+              {/* Header actions (45:16779). The search field is light, so the inverse ring is set on the dark
+                  bar's other controls only (issue 1494). */}
+              <div className="flex shrink-0 items-center gap-4 focus-inverse xl:gap-5.5">
                 {p.compare ? (
                   <CompareLink
                     prefix={href(routes.compare, locale)}
@@ -486,7 +487,7 @@ export function Header(p: HeaderProps) {
                   href={href(routes.builder, locale)}
                   title={t("builder")}
                   className={cx(
-                    "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-3.5 py-3 text-body font-semibold text-fg-inverse 2xl:px-4.5",
+                    "flex shrink-0 items-center gap-2 rounded-lg border border-fg-inverse/35 bg-fg-inverse/8 px-3.5 py-3 text-body font-semibold text-fg-inverse 2xl:px-4.5 focus-inverse",
                     focus,
                   )}
                 >
@@ -511,7 +512,7 @@ export function Header(p: HeaderProps) {
             dialogId={p.menuDialogId}
             label={t("menu")}
             className={cx(
-              "tap-target inline-flex size-6 items-center justify-center rounded-md text-fg-primary md:text-fg-inverse",
+              "tap-target inline-flex size-6 items-center justify-center rounded-md text-fg-primary md:text-fg-inverse md:focus-inverse",
               focus,
             )}
           >
@@ -521,7 +522,7 @@ export function Header(p: HeaderProps) {
           <a
             href={href(routes.home, locale)}
             className={cx(
-              "tap-target flex h-9 max-w-37.5 min-w-0 shrink-0 items-center rounded-sm",
+              "tap-target flex h-9 max-w-37.5 min-w-0 shrink-0 items-center rounded-sm md:focus-inverse",
               focus,
             )}
           >
@@ -543,7 +544,7 @@ export function Header(p: HeaderProps) {
             <WishlistLink
               href={href(routes.accountWishlist, locale)}
               className={cx(
-                "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-inverse max-md:hidden",
+                "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-inverse focus-inverse max-md:hidden",
                 focus,
               )}
               badgeClassName="top-0.5 end-0.5 border-surface-dark"
@@ -554,7 +555,7 @@ export function Header(p: HeaderProps) {
             href={href(routes.cart, locale)}
             label={t("cart")}
             className={cx(
-              "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-primary md:text-fg-inverse",
+              "tap-target inline-flex h-8 w-8.5 items-center justify-center rounded-md text-fg-primary md:text-fg-inverse md:focus-inverse",
               focus,
             )}
             badgeClassName="top-0.5 end-0.5 border-surface-card md:border-surface-dark"

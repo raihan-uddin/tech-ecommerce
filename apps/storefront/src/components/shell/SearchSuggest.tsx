@@ -65,8 +65,9 @@ function writeRecent(list: string[]) {
   }
 }
 
-const heading = "text-caption font-semibold tracking-wide text-fg-muted uppercase";
-const activeRow = "data-active:bg-surface-page";
+const heading = "text-caption font-semibold text-fg-muted uppercase";
+// T-04: the chosen row is tinted (the left column and the phone overlay are surface-page).
+const activeRow = "hover:bg-brand-primary-soft data-active:bg-brand-primary-soft";
 
 /**
  * The header's search field with its suggestions panel (T-04 198:5037; phones M05 27:15325):
@@ -253,6 +254,8 @@ export function SearchSuggest({
   }, [open]);
 
   const results = data && data.q === term ? data : null;
+  // Space above a group's heading: T-04 16 px on desktop, M05 16 px with the overlay's 8 px gap.
+  const groupGap = compact ? "mt-2" : "mt-3";
   const matchingRecent = recent.filter((r) => r.toLowerCase().includes(term.toLowerCase()));
   // Before a query (or one letter): the biggest categories, as a place to start.
   const starters = term.length < MIN_QUERY ? (popular ?? []) : [];
@@ -418,7 +421,7 @@ export function SearchSuggest({
                   className={
                     compact
                       ? "flex flex-col gap-2"
-                      : "flex min-w-0 flex-1 basis-75 flex-col gap-1 border-e border-line-default p-4"
+                      : "flex min-w-0 flex-1 basis-75 flex-col gap-1 bg-surface-page p-4"
                   }
                 >
                   {matchingRecent.length ? (
@@ -429,7 +432,7 @@ export function SearchSuggest({
                           <a
                             {...row(`r:${r}`)}
                             href={searchHref(r)}
-                            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-8 ${activeRow}`}
+                            className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-body text-fg-secondary md:min-h-8 ${activeRow}`}
                           >
                             <IconRefresh size={14} className="shrink-0 text-fg-muted" />
                             <span className="truncate">{r}</span>
@@ -452,7 +455,7 @@ export function SearchSuggest({
                   ) : null}
                   {results?.categories.length ? (
                     <>
-                      <p className={`${heading} ${matchingRecent.length ? "mt-2" : ""}`}>
+                      <p className={`${heading} ${matchingRecent.length ? groupGap : ""}`}>
                         {labels.categories}
                       </p>
                       {results.categories.map((c) => (
@@ -460,7 +463,7 @@ export function SearchSuggest({
                           key={c.href}
                           {...row(`c:${c.href}`)}
                           href={c.href}
-                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-brand-primary-text md:min-h-6 ${activeRow}`}
                         >
                           <span className="truncate">{c.name}</span>
                           <span className="shrink-0 text-fg-muted">{formatNumber(c.count)}</span>
@@ -470,13 +473,13 @@ export function SearchSuggest({
                   ) : null}
                   {results?.brands.length ? (
                     <>
-                      <p className={`${heading} mt-2`}>{labels.brands}</p>
+                      <p className={`${heading} ${groupGap}`}>{labels.brands}</p>
                       {results.brands.map((b) => (
                         <a
                           key={b.href}
                           {...row(`b:${b.href}`)}
                           href={b.href}
-                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                          className={`flex min-h-11 items-center justify-between gap-2 rounded-sm px-1 text-body text-brand-primary-text md:min-h-6 ${activeRow}`}
                         >
                           <span className="truncate">{b.name}</span>
                           <span className="shrink-0 text-fg-muted">{formatNumber(b.count)}</span>
@@ -486,7 +489,7 @@ export function SearchSuggest({
                   ) : null}
                   {starters.length ? (
                     <>
-                      <p className={`${heading} ${matchingRecent.length ? "mt-2" : ""}`}>
+                      <p className={`${heading} ${matchingRecent.length ? groupGap : ""}`}>
                         {labels.popular}
                       </p>
                       {starters.map((c) => (
@@ -494,7 +497,7 @@ export function SearchSuggest({
                           key={c.href}
                           {...row(`s:${c.href}`)}
                           href={c.href}
-                          className={`flex min-h-11 items-center gap-2 rounded-sm px-1 text-body text-fg-primary hover:bg-surface-page md:min-h-6 ${activeRow}`}
+                          className={`flex min-h-11 items-center gap-2 rounded-sm px-1 text-body text-brand-primary-text md:min-h-6 ${activeRow}`}
                         >
                           <span className="truncate">{c.name}</span>
                         </a>
@@ -518,13 +521,11 @@ export function SearchSuggest({
                         key={p.href}
                         {...row(`p:${p.href}`)}
                         href={p.href}
-                        className={`flex min-h-15 items-center gap-3 rounded-sm p-2 hover:bg-surface-page ${activeRow}`}
+                        className={`flex min-h-15 items-center gap-3 rounded-md p-2 ${activeRow}`}
                       >
                         <span
                           className={`flex shrink-0 items-center justify-center overflow-hidden bg-surface-card ${
-                            overlay
-                              ? "size-12 rounded-md"
-                              : "size-11 rounded-sm border border-line-default"
+                            overlay ? "size-12 rounded-md" : "size-11 rounded-sm"
                           }`}
                         >
                           {p.image ? (
@@ -546,7 +547,7 @@ export function SearchSuggest({
                           {/* Two lines: similar models differ at the end of the name. */}
                           <span
                             lang="en"
-                            className={`line-clamp-2 text-fg-primary ${overlay ? "text-caption font-semibold" : "text-body"}`}
+                            className={`line-clamp-2 text-fg-primary ${overlay ? "text-caption font-semibold" : "text-body font-medium"}`}
                           >
                             {p.title}
                           </span>
@@ -569,7 +570,7 @@ export function SearchSuggest({
                     <a
                       {...row("all")}
                       href={searchHref(term)}
-                      className={`flex min-h-11 items-center gap-1.5 self-start rounded-sm px-2 text-body font-semibold text-brand-primary-text hover:bg-surface-page md:min-h-10 ${activeRow}`}
+                      className={`flex min-h-11 items-center gap-1.5 self-start rounded-sm px-2 text-body font-semibold text-brand-primary-text md:min-h-10 ${activeRow}`}
                     >
                       {fill(labels.seeAll, { n: formatNumber(results.total), q: term })}
                       <IconChevronRight size={14} />

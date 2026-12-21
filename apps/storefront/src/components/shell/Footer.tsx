@@ -168,7 +168,7 @@ export function Footer({
   ];
 
   return (
-    <footer className="bg-surface-dark text-fg-inverse">
+    <footer className="bg-surface-dark text-fg-inverse focus-inverse">
       {/* Service strip (3:154): on every page, home included. */}
       <section aria-label={t("highlights")} className="bg-surface-dark-2">
         <ul className="mx-auto grid max-w-page gap-5 px-gutter py-7 md:grid-cols-2 lg:flex lg:justify-between">
