@@ -52,7 +52,7 @@ export function HeroB({
   const scene = art ? null : (slide.image ?? slide.photo);
   return (
     <section className="flex flex-col gap-4 lg:gap-5">
-      <div className="relative overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth">
+      <div className="relative overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse focus-inverse md:rounded-auth">
         {art ? (
           <h1>
             <ArtworkLink

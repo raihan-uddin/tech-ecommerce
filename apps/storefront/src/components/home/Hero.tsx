@@ -185,7 +185,7 @@ export function Hero({
           <Slide key={i} slide={s} first={i === 0} labels={labels} />
         ))}
         className={cx(
-          "min-w-0 overflow-hidden rounded-2xl bg-surface-hero md:rounded-3xl lg:rounded-hero",
+          "min-w-0 overflow-hidden rounded-2xl bg-surface-hero focus-inverse md:rounded-3xl lg:rounded-hero",
           // Artwork without side banners: the slider takes the whole row (stable width).
           artwork ? null : slides.some(isArtwork) ? "lg:flex-1" : "lg:flex-51",
         )}

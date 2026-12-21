@@ -65,7 +65,7 @@ export function HeroC({
   const line = price ? labels.from(price, slide.priceNote) : slide.subtitle;
   return (
     <section className="flex flex-col gap-5 lg:flex-row">
-      <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse md:rounded-auth lg:min-h-125 lg:flex-39">
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl bg-surface-hero text-fg-inverse focus-inverse md:rounded-auth lg:min-h-125 lg:flex-39">
         <div className="relative h-40 bg-surface-card md:h-60 lg:h-auto lg:flex-1">
           {scene ? (
             <Image
