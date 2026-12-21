@@ -148,6 +148,12 @@ export function ToastProvider({ children, regionLabel, closeLabel }: ToastProvid
         "md:[body:has([data-sticky-buy])_&]:bottom-20",
         "md:max-lg:[body:has([data-sticky-oos])_&]:bottom-23.5",
         "max-lg:[body:has([data-cart-sticky])_&]:bottom-23",
+        // Listings: above the docked compare tray (storefront CompareTray, issue 152) at its
+        // tallest (four chips and the mixed-types line): phones 80 + 192, tablets 24 + 172,
+        // desktop 24 + 96, plus a gap.
+        "max-md:[body:has([data-compare-tray])_&]:bottom-72",
+        "md:max-lg:[body:has([data-compare-tray])_&]:bottom-52",
+        "lg:[body:has([data-compare-tray])_&]:bottom-34",
         // Below lg a drawer or dialog fills the screen, and its header and footer hold Close and
         // Checkout: while one is open the toasts are announced but not drawn, and show again,
         // Undo and all (action toasts stay until closed), when it closes (review of #1003).

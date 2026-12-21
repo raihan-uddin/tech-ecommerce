@@ -1,4 +1,5 @@
 import { ListingBusy } from "../../../../components/category/LoadMore.tsx";
+import { CompareTrayHost } from "../../../../components/compare/CompareTrayHost.tsx";
 import { Breadcrumb, cx, formatNumber, Pagination } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -480,6 +481,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
           }
         />
       </section>
+      <CompareTrayHost locale={locale} />
     </main>
   );
 }

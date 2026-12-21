@@ -1,4 +1,5 @@
 import { campaignIndexable, campaignState } from "@technova/clients/campaign-pages";
+import { CompareTrayHost } from "../../../../components/compare/CompareTrayHost.tsx";
 import { Alert, Breadcrumb, ButtonLink, cx } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
@@ -272,6 +273,7 @@ export default async function CampaignPage({ params }: Props) {
           <p className="text-body whitespace-pre-line text-fg-secondary">{terms}</p>
         </section>
       ) : null}
+      <CompareTrayHost locale={locale} />
     </main>
   );
 }

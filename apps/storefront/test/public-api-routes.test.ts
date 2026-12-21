@@ -20,6 +20,8 @@ const PUBLIC = [
   "/api/theme-preview/exit",
   // The desktop mega menu's columns, per locale (issue 1455).
   "/api/mega-menu/[locale]",
+  // The compare tray's product names and categories (issue 152).
+  "/api/compare",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):
