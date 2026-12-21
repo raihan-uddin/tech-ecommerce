@@ -88,8 +88,16 @@ type FlashRow = {
   /** Its quantity is used up: the backend took its deal price away. */
   sold_out?: boolean;
 };
-let flashNow: { starts_at: string; ends_at: string; products: FlashRow[] } | null = null;
-const flashLive = () => (flashNow && new Date(flashNow.ends_at) > new Date() ? flashNow : null);
+let flashNow: {
+  starts_at: string;
+  ends_at: string;
+  fixed: boolean;
+  products: FlashRow[];
+} | null = null;
+// A deal with a fixed end (`ends_at` in the hook) stays live until reset: a test that fixes the
+// browser's clock picks the end for it, so the server's real clock must not expire it.
+const flashLive = () =>
+  flashNow && (flashNow.fixed || new Date(flashNow.ends_at) > new Date()) ? flashNow : null;
 
 /** The product as the Store API prices it while it is in the live flash deal. */
 function withFlashPrice<P extends (typeof products)[number]>(p: P): P {
@@ -216,10 +224,18 @@ createServer((req, res) => {
       req.on("end", () => {
         if (!raw) flashNow = null;
         else {
-          const body = JSON.parse(raw) as { ends_in: number; products: FlashRow[] };
+          const body = JSON.parse(raw) as {
+            ends_in?: number;
+            ends_at?: string;
+            products: FlashRow[];
+          };
+          const fixed = body.ends_at !== undefined;
           flashNow = {
             starts_at: new Date(Date.now() - 3_600_000).toISOString(),
-            ends_at: new Date(Date.now() + body.ends_in * 1000).toISOString(),
+            ends_at: fixed
+              ? new Date(body.ends_at!).toISOString()
+              : new Date(Date.now() + (body.ends_in ?? 0) * 1000).toISOString(),
+            fixed,
             products: body.products,
           };
         }
