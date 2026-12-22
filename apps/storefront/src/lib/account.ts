@@ -263,6 +263,35 @@ export const listQuotations = (locale: Locale, path: string) =>
     (b: { quotations: Quotation[] }) => b.quotations,
   );
 
+/** The saved-package card next to recently viewed gives up after this long (no card). */
+const SAVED_CARD_TIMEOUT_MS = 3000;
+
+/**
+ * The customer's latest saved package, for the card next to recently viewed (issue 1072), or null:
+ * signed out (no session cookie: no call at all), the builder off (404), no package, or the read
+ * failed or took too long. Never redirects and never throws: the card is an extra.
+ */
+export async function latestSavedPackage(): Promise<SavedPackage | null> {
+  if (!(await cookies()).has(AUTH_COOKIE)) return null;
+  try {
+    const { packages } = await medusa().client.fetch<{ packages: SavedPackage[] }>(
+      "/store/customers/me/packages",
+      {
+        method: "GET",
+        headers: await backendClientHeaders(),
+        signal: AbortSignal.timeout(SAVED_CARD_TIMEOUT_MS),
+      },
+    );
+    return packages[0] ?? null;
+  } catch (err) {
+    // 401 (session ended) and 404 (builder off) are expected; anything else is worth a line.
+    if (!(err instanceof FetchError && (err.status === 401 || err.status === 404))) {
+      console.error("saved package card: read failed", err);
+    }
+    return null;
+  }
+}
+
 export interface OrderDetail {
   order: HttpTypes.StoreOrder;
   tracking: Tracking;

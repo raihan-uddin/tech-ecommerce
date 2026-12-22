@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ButtonLink, cx } from "@technova/ui";
-import { IconHeadset, IconPhone, IconShield } from "@technova/ui/icons";
+import { IconCheck, IconHeadset, IconPhone, IconShield } from "@technova/ui/icons";
 import type { ProductContent } from "../../lib/catalog/product-content.ts";
 import type { SpecRow } from "../../lib/catalog/product-detail.ts";
 
@@ -125,6 +125,8 @@ export interface OurTakeLabels {
   warranty: string;
   summaryBn: string;
   compareWith: string;
+  /** "Reviewed by Name, 22 Dec 2026" already written in the page's language; null = no line. */
+  reviewed: string | null;
 }
 
 /**
@@ -153,9 +155,25 @@ export function OurTake({
         className,
       )}
     >
-      <h2 id="our-take" className="text-body-lg font-bold text-fg-primary md:text-h4">
-        {labels.title}
-      </h2>
+      <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+        <h2 id="our-take" className="text-body-lg font-bold text-fg-primary md:text-h4">
+          {labels.title}
+        </h2>
+        {labels.reviewed ? (
+          <p className="flex items-center gap-1.5 text-caption font-semibold text-status-success-text">
+            <IconCheck size={14} className="shrink-0" />
+            {labels.reviewed}
+          </p>
+        ) : null}
+      </div>
+      {c.takeNote ? (
+        <p
+          lang={c.takeNoteLang}
+          className="text-body-sm text-fg-secondary wrap-break-word md:text-body-lg"
+        >
+          {c.takeNote}
+        </p>
+      ) : null}
       {c.pros.length || c.cons.length ? (
         <div className="flex flex-col gap-3 md:flex-row md:gap-4">
           {c.pros.length ? (

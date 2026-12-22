@@ -11,8 +11,11 @@ import {
   seriesLink,
   SEO_TITLE_MAX,
   specPdfUrl,
+  frameUrl,
+  productVideo,
   validGtin,
-  youtubeVideoId,
+  VIEW_360_MAX,
+  VIEW_360_MIN,
 } from "./content-rules.ts";
 
 /**
@@ -52,6 +55,7 @@ export const CONTENT_LIMITS = {
   series: 12,
   series_label: 40,
   best_sellers: 10,
+  view_360: VIEW_360_MAX,
 } as const;
 
 const L = CONTENT_LIMITS;
@@ -64,7 +68,10 @@ export const CONTENT_MESSAGES = {
   some_key: "send at least one field",
   og_image: "an https:// link or a path on this site such as /media/photo.jpg",
   spec_pdf: "an https:// link to a .pdf file",
-  video_url: "a YouTube link",
+  video_url: "a YouTube or Vimeo link, or an uploaded .mp4 video",
+  view_360_frame: "a photo uploaded to this shop (.jpg, .png, .webp or .avif)",
+  view_360_count: "between 8 and 72 photos, or none",
+  view_360_twice: "the same photo twice",
   twice: "the same product twice",
   both: "write both, or leave both empty",
   together: "send the heading and the text together",
@@ -80,6 +87,8 @@ export const CONTENT_MESSAGES = {
   series_link:
     "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
   series_label: "write the English label",
+  date: "a real date such as 2026-12-22",
+  future: "a date that is not in the future",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -93,6 +102,24 @@ const line = (max: number) =>
     .pipe(z.string().max(max).refine(noHtml, M.no_html));
 /** `{en, bn}`; either language may be empty. */
 const pair = <T extends z.ZodType<string>>(t: T) => z.strictObject({ en: t, bn: t });
+
+/** Today in Dhaka (UTC+6, no daylight saving) as `YYYY-MM-DD`. */
+export const dhakaToday = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+
+/** A real calendar date `YYYY-MM-DD`, or "" (clears). Never later than today in Dhaka. */
+const pastDate = z
+  .string()
+  .trim()
+  .superRefine((s, ctx) => {
+    if (s === "") return;
+    const d = new Date(`${s}T00:00:00Z`);
+    const real =
+      /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+      !Number.isNaN(d.getTime()) &&
+      d.toISOString().slice(0, 10) === s;
+    if (!real) ctx.addIssue({ code: "custom", message: M.date });
+    else if (s > dhakaToday()) ctx.addIssue({ code: "custom", message: M.future });
+  });
 
 const someKey = (v: object) => Object.keys(v).length > 0;
 
@@ -147,7 +174,9 @@ const handles = (max: number) =>
 
 /**
  * The product page's content cards (`pros` … `spec_pdf`) and extras (issue 907): `compare_with`
- * and `bought_with` hold product handles, `video_url` a YouTube link.
+ * and `bought_with` hold product handles; `video_url` a YouTube or Vimeo link or an uploaded
+ * `.mp4` (issue 733); `view_360` the 360° view's photos in turning order. Which host may serve the
+ * uploaded files is checked by the backend route (its media storage), not here.
  */
 export const productContentSchema = z
   .strictObject({
@@ -156,6 +185,11 @@ export const productContentSchema = z
     best_for: list.optional(),
     in_box: list.optional(),
     summary_bn: text(L.summary).optional(),
+    // The "Our take" shop note and the "Reviewed by" line (issue 1501).
+    take_note: text(L.intro).optional(),
+    take_note_bn: text(L.intro).optional(),
+    reviewed_by: line(L.name).optional(),
+    reviewed_at: pastDate.optional(),
     compare_with: handles(L.compare_with).optional(),
     bought_with: handles(L.bought_with).optional(),
     spec_pdf: z
@@ -168,10 +202,30 @@ export const productContentSchema = z
       .string()
       .trim()
       .max(L.url)
-      .refine((s) => s === "" || youtubeVideoId(s) !== null, M.video_url)
-      // Saved as `https://youtu.be/<id>`: the id survives the audit log's query-string strip (A1)
-      // and tracking parameters (`?si=`) are dropped.
-      .transform((s) => (s === "" ? s : `https://youtu.be/${youtubeVideoId(s)}`))
+      .refine((s) => s === "" || productVideo(s) !== null, M.video_url)
+      // Saved as `https://youtu.be/<id>` or `https://vimeo.com/<id>`: the id survives the audit
+      // log's query-string strip (A1) and tracking parameters (`?si=`) are dropped.
+      .transform((s) => {
+        const video = s === "" ? null : productVideo(s);
+        if (!video) return s;
+        if (video.kind === "youtube") return `https://youtu.be/${video.id}`;
+        if (video.kind === "vimeo") return `https://vimeo.com/${video.id}`;
+        return video.src;
+      })
+      .optional(),
+    view_360: z
+      .array(
+        z
+          .string()
+          .trim()
+          .max(L.url)
+          .refine((s) => frameUrl(s) !== null, M.view_360_frame),
+      )
+      .refine(
+        (f) => f.length === 0 || (f.length >= VIEW_360_MIN && f.length <= VIEW_360_MAX),
+        M.view_360_count,
+      )
+      .refine((f) => new Set(f).size === f.length, M.view_360_twice)
       .optional(),
   })
   .refine(someKey, M.some_key);

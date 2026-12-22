@@ -74,14 +74,15 @@ export function PageHeader({
 }
 
 /**
- * Search box named by its placeholder. Medusa UI draws the magnifier as an unnamed `role="img"`
- * (axe: role-img-alt, #738); it is decoration, so it is hidden from screen readers.
+ * Search box named by its placeholder, or by its `<Label htmlFor>` when it has an `id`. Medusa UI
+ * draws the magnifier as an unnamed `role="img"` (axe: role-img-alt, #738); it is decoration, so
+ * it is hidden from screen readers.
  */
 export function SearchInput(props: Omit<ComponentProps<typeof Input>, "type">) {
   return (
     <Input
       type="search"
-      aria-label={props.placeholder}
+      aria-label={props.id ? undefined : props.placeholder}
       {...props}
       ref={(el) => {
         el?.parentElement?.querySelector('[role="img"]')?.setAttribute("aria-hidden", "true");

@@ -2,7 +2,7 @@ import type { Locale } from "next-intl";
 import type { Brand, FacetDefinition } from "../data/facets.ts";
 import { ATTR_PARAM } from "./filters.ts";
 import type { ListingFilters } from "./meili.ts";
-import { localLabel } from "./product-detail.ts";
+import { enumDisplay, localLabel } from "./product-detail.ts";
 
 // Facet groups for the filter sidebar (#156): labels from the brand list and the facet
 // definitions, counts from Meilisearch's facetDistribution. Values with no count are dropped
@@ -69,7 +69,10 @@ export function facetGroups(input: {
     const valueLabel = (value: string) => {
       if (def.type === "boolean") return value === "true" ? labels.yes : labels.no;
       const option = def.options?.find((o) => o.value === value);
-      const text = localLabel(option?.label, locale) || value;
+      // no option label: display case ("ip" -> "IP"), never the raw key (issue 765)
+      const text =
+        localLabel(option?.label, locale) ||
+        (def.type === "enum" || def.type === "enum_multi" ? enumDisplay(value) : value);
       return def.unit && def.type === "number" ? `${text} ${def.unit}` : text;
     };
     groups.push({

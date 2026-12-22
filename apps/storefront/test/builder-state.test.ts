@@ -115,6 +115,10 @@ describe("package builder state", () => {
     };
     expect(applyFix({}, fix)).toEqual({ recorder: { variant_id: "nvr8", quantity: 1 } });
     expect(applyFix({}, { ...fix, role: "cable" })).toEqual({});
+    // Several PoE switches (issue 1353): the fix carries their count.
+    expect(applyFix({}, { ...fix, role: "poe_switch", quantity: 3 })).toEqual({
+      poe_switch: { variant_id: "nvr8", quantity: 3 },
+    });
   });
 });
 

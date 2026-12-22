@@ -1,5 +1,21 @@
+import { readdirSync, readFileSync } from "node:fs";
+
 // Sample data for the mock Store API. Category tree mirrors the launch import
 // (a client's import/categories.csv, top part); products and business details are made up.
+
+/** The client the storefront is built for (CLIENT), else the first one in clients/. */
+const CLIENT_ID =
+  process.env.CLIENT ??
+  readdirSync(new URL("../../clients/", import.meta.url), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort()[0]!;
+/** The client's first domain (`clients/<CLIENT>/client.json`), for media-host addresses. */
+const CLIENT_DOMAIN = (
+  JSON.parse(
+    readFileSync(new URL(`../../clients/${CLIENT_ID}/client.json`, import.meta.url), "utf8"),
+  ) as { domains: string[] }
+).domains[0]!;
 
 type Cat = {
   id: string;
@@ -319,6 +335,14 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
               ? ["Solid copper conductors", "Cut to length"]
               : [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
           }),
+      // Issue 733: an MP4 on the shop's media host (media.<domain>: the production CSP's case) and
+      // a 360° view of eight photos on the shop itself, in order.
+      ...(i === 19
+        ? {
+            video_url: `https://media.${CLIENT_DOMAIN}/v/sample-video.mp4`,
+            view_360: Array.from({ length: 8 }, (_, n) => `/brand/360/frame-${n + 1}.webp`),
+          }
+        : {}),
       ...(fullContent
         ? {
             pros: ["Sample pro one", "Sample pro two"],
@@ -326,6 +350,11 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
             best_for: ["Sample use one", "Sample use two"],
             in_box: ["Sample item one", "Sample item two"],
             summary_bn: "নমুনা বাংলা সারাংশ: মক স্টোরের জন্য লেখা।",
+            // Issue 1501: the shop note (both languages) and the reviewed-by line.
+            take_note: "Sample shop note in English.",
+            take_note_bn: "নমুনা দোকানের নোট।",
+            reviewed_by: "Sample review team",
+            reviewed_at: "2026-12-20",
             // The second handle does not exist: only the first becomes a link.
             compare_with: ["dahua-ipc2115-2mp", "no-such-product"],
             spec_pdf: "https://files.example.com/sample-spec-sheet.pdf",

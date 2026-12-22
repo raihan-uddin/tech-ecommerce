@@ -4,8 +4,8 @@ name: CI
 # The jobs below are required checks on main. A path-filtered workflow would leave them
 # "pending" forever on docs-only PRs, so the changed areas are detected here instead and the
 # jobs that cannot be affected are skipped (a skipped job counts as passed). The detection job
-# costs a few seconds. Areas (owner, 17 Dec): backend integration runs for backend, shared
-# packages, client config or anything unrecognised; e2e and the CMS smoke run for storefront,
+# costs a few seconds. Areas (owner, 17 Dec): backend integration and the admin e2e (issue 853)
+# run for backend, shared packages, client config, e2e/admin or anything unrecognised; e2e and the CMS smoke run for storefront,
 # UI, tokens, shared packages, client config, e2e or anything unrecognised. A push to main
 # runs everything it has.
 on:
@@ -49,6 +49,8 @@ jobs:
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
+                # The admin suite (issue 853) runs with the backend jobs.
+                e2e/admin/*) code=true backend=true ;;
                 e2e/tests/visual* | e2e/mock/* | e2e/playwright.config.ts) code=true storefront=true visual=true ;;
                 e2e/*) code=true storefront=true ;;
                 apps/storefront/* | packages/ui/* | packages/tokens/*) code=true storefront=true visual=true ;;
@@ -180,6 +182,108 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm --filter @technova/backend test:integration
+
+  admin-e2e:
+    # Playwright on the Medusa admin (issue 853): the BUILT backend (`medusa start`, as in
+    # production) on a migrated, seeded throwaway Postgres; one staff user per role from
+    # e2e/admin/seed-staff.cjs. Role smoke per role and axe on every extension screen. Same area
+    # as backend integration (backend, shared packages, client config, e2e/admin, anything
+    # unrecognised); pull requests only. Not a required check yet: the lead decides.
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+    name: admin e2e (built backend + Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLIENT: tmebd
+      E2E_ADMIN_URL: http://localhost:9000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Generated per run and masked: database password, boot secrets, the staff password.
+      - name: Throwaway credentials
+        run: |
+          for name in DB_PASSWORD JWT_SECRET COOKIE_SECRET AUTH_MFA_ENCRYPTION_KEY E2E_ADMIN_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Throwaway Postgres 17
+        run: |
+          docker run -d --name pg -p 127.0.0.1:5432:5432 -e POSTGRES_USER=e2e \
+            -e POSTGRES_PASSWORD="$DB_PASSWORD" -e POSTGRES_DB=medusa_e2e postgres:17.12-alpine
+          for i in $(seq 30); do docker exec pg pg_isready -U e2e -d medusa_e2e && break; sleep 1; done
+          echo "DATABASE_URL=postgres://e2e:$DB_PASSWORD@localhost:5432/medusa_e2e" >> "$GITHUB_ENV"
+
+      - id: pw
+        run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright Chromium cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+
+      - name: Chromium (downloaded only on a cache miss) and its OS packages
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = true ]; then
+            pnpm --filter @technova/e2e exec playwright install-deps chromium
+          else
+            pnpm --filter @technova/e2e exec playwright install --with-deps chromium
+          fi
+
+      - name: Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-admin-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-admin-${{ runner.os }}-
+
+      - name: Build the backend and admin
+        run: pnpm turbo run build --filter "@technova/backend..."
+
+      - name: Migrate and seed (store, roles, one staff user per role)
+        working-directory: apps/backend
+        run: |
+          pnpm exec medusa db:migrate
+          pnpm seed
+          pnpm exec medusa exec ../../e2e/admin/seed-staff.cjs
+
+      - name: Start the built backend
+        working-directory: apps/backend/.medusa/server
+        env:
+          NODE_ENV: production
+          ADMIN_CORS: http://localhost:9000
+          AUTH_CORS: http://localhost:9000
+        run: |
+          nohup ../../node_modules/.bin/medusa start > "$GITHUB_WORKSPACE/backend.log" 2>&1 &
+          for i in $(seq 90); do curl -fsS -o /dev/null http://localhost:9000/health && exit 0; sleep 1; done
+          echo "backend did not start"; tail -80 "$GITHUB_WORKSPACE/backend.log"; exit 1
+
+      - name: Admin suite (sign-in per role, role smoke, axe)
+        run: pnpm --filter @technova/e2e test:admin
+
+      - name: Report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-admin
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            backend.log
+          retention-days: 3
 
   cms-smoke:
     # Payload CMS against a real, empty Postgres 17 (issue 1303): migrations, first owner, roles,

@@ -84,6 +84,7 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
             contact={contact.contact}
             call={contact.call}
             whatsapp={contact.whatsapp}
+            pageUrl={localeUrl(builderPaths.cctv, locale, siteUrl())}
           />
         </NotifyMeProvider>
       </NextIntlClientProvider>

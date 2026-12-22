@@ -59,4 +59,14 @@ describe("saved package fields (#607)", () => {
       poe_switch: { variant_id: "variant_3", quantity: 1 },
     });
   });
+
+  it("keeps every PoE switch of a package that takes several (issue 1353)", () => {
+    const saved = savedFields(
+      { answers },
+      result([line("camera", 1, 32, 2000), line("poe_switch", 3, 3, 9300)]),
+    );
+    expect(saved.request.picks).toMatchObject({
+      poe_switch: { variant_id: "variant_3", quantity: 3 },
+    });
+  });
 });

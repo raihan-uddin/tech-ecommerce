@@ -30,6 +30,9 @@ export const StockAlert = model
     locale: model.enum([...LOCALES]).default("en"),
     status: model.enum([...ALERT_STATUSES]).default("active"),
     notified_at: model.dateTime().nullable(),
+    // Times staff re-armed it after `notified` or `failed` (issue 857). Part of the email's
+    // idempotency key, so a re-armed alert gets a fresh email instead of the one already sent.
+    rearm_count: model.number().default(0),
   })
   .indexes([
     // A guest waits once per product and email (issue 1095). A signed-in customer waits once per
