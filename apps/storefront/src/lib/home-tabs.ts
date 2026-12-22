@@ -16,6 +16,8 @@ import { listCategories } from "./data/categories.ts";
 import { catalogProducts } from "./data/catalog-memory.ts";
 import { listProducts } from "./data/products.ts";
 import { tags } from "./data/tags.ts";
+import { listedProducts } from "./catalog/listing.ts";
+import { getOutOfStockMode } from "./data/settings.ts";
 
 // The home page's category tabs (Figma 198:217, issues 143, 881, 1449): "All" is rendered with
 // the page; the category tabs' cards are loaded when a shopper is about to open one
@@ -83,7 +85,14 @@ export interface HomeTabRow {
  */
 export const homeTabRows = unstable_cache(
   async (): Promise<HomeTabRow[]> => {
-    const [categories, all] = await Promise.all([listCategories(), catalogProducts()]);
+    const [categories, catalogue, mode] = await Promise.all([
+      listCategories(),
+      catalogProducts(),
+      getOutOfStockMode(),
+    ]);
+    // With `hide` (issue 817) only categories whose listing has products get a tab; a tab's cards
+    // still include sold-out ones (carousels are not listings).
+    const all = listedProducts(catalogue, mode);
     const counts = categoryProductCounts(
       categories,
       all.map((p) => (p.categories ?? []).map((c) => c.id)),

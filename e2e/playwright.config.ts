@@ -15,6 +15,7 @@ const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
+const OUT_OF_STOCK_SETTINGS = /out-of-stock-settings\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
@@ -28,6 +29,7 @@ const SHOP_SETTINGS = [
   CAMPAIGNS,
   VISUAL,
   FEATURE_SWITCHES,
+  OUT_OF_STOCK_SETTINGS,
 ];
 
 export default defineConfig({
@@ -148,6 +150,14 @@ export default defineConfig({
       name: "feature-switches",
       testMatch: FEATURE_SWITCHES,
       dependencies: ["visual"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
+    // Out-of-stock settings (issue 817) reorder or hide products in every listing, so they run
+    // alone, after everything else.
+    {
+      name: "out-of-stock-settings",
+      testMatch: OUT_OF_STOCK_SETTINGS,
+      dependencies: ["feature-switches"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],

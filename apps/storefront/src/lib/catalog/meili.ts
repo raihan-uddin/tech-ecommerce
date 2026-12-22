@@ -1,4 +1,4 @@
-import type { ListingState } from "./listing.ts";
+import type { ListingState, OutOfStockMode } from "./listing.ts";
 import { productStock, type ApiStockState, type CardProduct } from "./products.ts";
 
 // Meilisearch `products` index queries (modules-and-apis §2.1, set 3 Dec). Pure: builds the
@@ -127,12 +127,26 @@ export interface IndexQuery {
   /** Attributes whose values are numbers (from the facet definitions): compared unquoted. */
   numericAttrs?: ReadonlySet<string>;
   facets: string[];
+  /**
+   * The shop's out-of-stock order (issue 817). `hide` leaves sold-out products out of the hits
+   * and every count; `natural` drops the in-stock step from the price and newest sorts (the
+   * recommended order follows the index's ranking rules, which the backend sets to match).
+   */
+  outOfStock?: OutOfStockMode;
 }
 
 /** Body for `POST /indexes/products/search`. Filters are ANDed; values within one are ORed. */
-export function searchBody({ q, state, category, filters, numericAttrs, facets }: IndexQuery) {
+export function searchBody({
+  q,
+  state,
+  category,
+  filters,
+  numericAttrs,
+  facets,
+  outOfStock = "last",
+}: IndexQuery) {
   const filter: string[] = [];
-  if (state.inStock) filter.push("in_stock = true");
+  if (state.inStock || outOfStock === "hide") filter.push("in_stock = true");
   if (category) filter.push(`category_handles = ${quote(category)}`);
   if (filters.brands.length) {
     filter.push(`brand_handle IN [${filters.brands.map(quote).join(", ")}]`);
@@ -145,7 +159,10 @@ export function searchBody({ q, state, category, filters, numericAttrs, facets }
   }
   if (filters.price?.min !== undefined) filter.push(`price >= ${filters.price.min}`);
   if (filters.price?.max !== undefined) filter.push(`price <= ${filters.price.max}`);
-  const sort = SORTS[state.sort];
+  const sort =
+    outOfStock === "natural"
+      ? SORTS[state.sort]?.filter((x) => x !== "in_stock:desc")
+      : SORTS[state.sort];
   return {
     q: q ?? "",
     page: state.page,

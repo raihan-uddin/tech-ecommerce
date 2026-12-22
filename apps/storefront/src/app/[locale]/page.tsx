@@ -92,6 +92,8 @@ import { currentTheme } from "../../lib/theme-preview.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 import { siteAlternates } from "../../lib/bangla-site.ts";
+import { listedProducts } from "../../lib/catalog/listing.ts";
+import { getOutOfStockMode } from "../../lib/data/settings.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
 // rows, promo banners. Further sections (brands, showroom, FAQ) follow with Payload content.
@@ -278,12 +280,16 @@ async function load(home: HomeBanners) {
   try {
     // Every product's categories (the sitemaps' cached read): which sub-categories fill the tabs
     // and which brands have published products for Top Brands.
-    const [categories, products, all, brands] = await Promise.all([
+    const [categories, products, catalogue, brands, mode] = await Promise.all([
       listCategories(),
       featuredCandidates(),
       catalogProducts(),
       loadBrandsSafe(),
+      getOutOfStockMode(),
     ]);
+    // With `hide` (issue 817) the category picks and Top Brands link to listings that have
+    // something to show. The carousels themselves keep sold-out products.
+    const all = listedProducts(catalogue, mode);
     const counts = categoryProductCounts(
       categories,
       all.map((p) => (p.categories ?? []).map((c) => c.id)),

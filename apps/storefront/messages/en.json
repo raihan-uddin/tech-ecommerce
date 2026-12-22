@@ -654,6 +654,7 @@
     "outTitle": "Out of stock right now",
     "outText": "Get an email the moment it's back, or ask us to source it for you.",
     "outTextNotify": "Get an email the moment it's back.",
+    "waiting": "{count, plural, one {{n} person is waiting for this} other {{n} people are waiting for this}}",
     "outTextRequest": "Ask us to source it for you.",
     "notifyMe": "Notify me when available",
     "notifyShort": "Notify me",
