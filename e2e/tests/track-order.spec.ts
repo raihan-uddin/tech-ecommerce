@@ -86,6 +86,7 @@ test("a guest finds an order by number + phone: status, timeline, courier tracki
   );
   await expect(result.getByTestId("order-status")).toHaveText("Processing");
   await expect(result.getByTestId("timeline-step")).toHaveCount(3);
+  await expect(result.getByTestId("eta")).toHaveCount(0); // no milestones (issue 789)
   await expect(result.getByText(/tracking number appear here when your order ships/)).toBeVisible();
   // What the shopper typed is still there, and nothing personal is shown.
   await expect(number).toHaveValue(`#${order.display_id}`);
@@ -183,3 +184,35 @@ test("/bn: the form and a store-pickup order in Bangla, Latin digits", async ({
   await expect(main).not.toContainText(/[০-৯]/);
   expect(await axeViolations(page)).toEqual([]);
 });
+
+// Delivery milestones (issue 789): the guest lookup shows packed and the ETA, in EN and বাংলা.
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: the lookup shows the packed step and the estimated delivery date`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    await request.post(`${MOCK}/__mock/orders/${order.id}`, {
+      data: { tracking: { packed_at: "2026-12-02T04:00:00.000Z", eta: "2030-01-15" } },
+    });
+    await page.goto(`${prefix}/track-order`);
+    const main = page.locator("main");
+    const bn = prefix === "/bn";
+    await main
+      .getByRole("textbox", { name: bn ? "অর্ডার নম্বর" : "Order ID" })
+      .fill(String(order.display_id));
+    await main.getByRole("textbox", { name: bn ? "মোবাইল নম্বর" : "Phone number" }).fill(phone);
+    await main.locator('form button[type="submit"]').click();
+    const result = main.getByTestId("track-result");
+    const steps = result.getByTestId("timeline-step");
+    await expect(steps).toHaveCount(4);
+    await expect(steps.nth(1)).toContainText(bn ? "প্যাক করা হয়েছে" : "Packed");
+    await expect(steps.nth(1)).toHaveAttribute("data-done", "true");
+    await expect(result.getByTestId("eta")).toHaveText(
+      bn ? "আনুমানিক ডেলিভারি: 15 জানুয়ারি, 2030" : "Estimated delivery: January 15, 2030",
+    );
+    expect(await result.innerText()).not.toMatch(/[০-৯]/);
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}

@@ -1,5 +1,5 @@
 import type { HttpTypes } from "@medusajs/types";
-import { normalizeBdMobile, toLatinDigits } from "@technova/ui";
+import { formatDate, normalizeBdMobile, toLatinDigits } from "@technova/ui";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { onlinePaymentCode, SHOWROOM_PROVIDER } from "./checkout.ts";
 
@@ -202,18 +202,43 @@ export interface Shipment {
 export interface Tracking {
   id: string;
   display_id: number;
-  status: "placed" | "ready_for_pickup" | "shipped" | "delivered" | "canceled";
+  status:
+    | "placed"
+    | "packed"
+    | "ready_for_pickup"
+    | "shipped"
+    | "out_for_delivery"
+    | "delivered"
+    | "canceled";
   fulfilment: "delivery" | "pickup";
   /** Latest delivery or pickup time of any fulfilment; a pickup has no shipment. */
   delivered_at: string | null;
   shipments: Shipment[];
+  /**
+   * Delivery milestones staff set (issue 789): when the order was packed and sent out for
+   * delivery, and the estimated delivery day (YYYY-MM-DD, Dhaka). Null (or missing) on an order
+   * without them, which then reads exactly as before.
+   */
+  packed_at?: string | null;
+  out_for_delivery_at?: string | null;
+  eta?: string | null;
 }
 
+/**
+ * The badge, tab and progress status. Packed is still being prepared and out for delivery is on
+ * its way with the courier, so neither adds a status name (the timeline shows those steps).
+ */
 export const trackingStatus = (t: Pick<Tracking, "status">): OrderStatus =>
-  t.status === "canceled" ? "cancelled" : t.status === "placed" ? "processing" : t.status;
+  t.status === "canceled"
+    ? "cancelled"
+    : t.status === "placed" || t.status === "packed"
+      ? "processing"
+      : t.status === "out_for_delivery"
+        ? "shipped"
+        : t.status;
 
 export interface TimelineStep {
-  key: "placed" | "ready" | "shipped" | "delivered" | "collected";
+  key: "placed" | "packed" | "ready" | "shipped" | "out_for_delivery" | "delivered" | "collected";
   /** ISO time, when the backend has one. */
   at: string | null;
   done: boolean;
@@ -247,8 +272,9 @@ export function orderDiscount(o: {
 }
 
 /**
- * Shipment timeline from what the backend records at launch (manual courier booking): placed,
- * handed to the courier, delivered; for store pickup: placed, ready, collected.
+ * Shipment timeline from what the backend records: placed, handed to the courier, delivered; for
+ * store pickup: placed, ready, collected. Packed and out for delivery (issue 789) are added only
+ * once staff set them, so an order without them shows exactly the three steps it always did.
  */
 export function timeline(
   t: Omit<Tracking, "id">,
@@ -264,15 +290,34 @@ export function timeline(
       { key: "collected", at: t.delivered_at, done: delivered },
     ];
   }
+  const packed = t.packed_at ?? null;
+  const out = t.out_for_delivery_at ?? null;
   return [
     placed,
+    ...(packed ? [{ key: "packed", at: packed, done: true } as const] : []),
     {
       key: "shipped",
       at: first(t.shipments.map((s) => s.shipped_at)),
-      done: t.shipments.length > 0,
+      done: t.shipments.length > 0 || !!out,
     },
+    ...(out ? [{ key: "out_for_delivery", at: out, done: true } as const] : []),
     { key: "delivered", at: t.delivered_at, done: delivered },
   ];
+}
+
+/**
+ * The estimated delivery day (issue 789) as the page shows it, "24 December 2026" in the page's
+ * language with Latin digits; null when none is set, the order is delivered or cancelled, or it is
+ * a pickup. Read at noon in Dhaka so no time zone moves it to another day.
+ */
+export function etaDate(
+  t: Pick<Tracking, "status" | "fulfilment" | "eta">,
+  locale: "en" | "bn",
+): string | null {
+  const eta = t.eta ?? null;
+  if (!eta || !/^\d{4}-\d{2}-\d{2}$/.test(eta)) return null;
+  if (t.fulfilment === "pickup" || t.status === "delivered" || t.status === "canceled") return null;
+  return formatDate(`${eta}T12:00:00+06:00`, locale);
 }
 
 /** "Dec 3, 9:05 AM" in Dhaka time; Bangla month names on bn, Latin digits on both (HANDOFF §2). */
@@ -322,6 +367,7 @@ export const TRACKING_MESSAGE_KEYS = [
   "newTab",
   "noShipmentYet",
   "pickupNote",
+  "eta",
 ] as const;
 
 /** "Order number" field of the guest lookup: digits only ("#12" and Bangla digits accepted). */
