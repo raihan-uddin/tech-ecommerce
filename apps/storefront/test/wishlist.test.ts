@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  guestWishlistPath,
+  parseGuestParam,
   batches,
   MERGE_BATCH,
   parseGuestList,
@@ -95,5 +97,22 @@ describe("wishlistCartPlan (Add All to Cart)", () => {
     );
     expect(plan.lines.map((l) => l.variant_id)).toEqual(["va1"]);
     expect(plan.skipped).toEqual([]);
+  });
+});
+
+// Issue 1555: the guest page is rendered from `?v=`, which the browser fills from its list.
+describe("guest wishlist page address", () => {
+  it("reads safe, unique ids and nothing else", () => {
+    expect(parseGuestParam("variant_1,variant_2,variant_1")).toEqual(["variant_1", "variant_2"]);
+    expect(parseGuestParam("a,<b>,,c d,ok_1")).toEqual(["a", "ok_1"]);
+    expect(parseGuestParam(undefined)).toEqual([]);
+    expect(parseGuestParam(["a", "b,c"])).toEqual(["a", "b", "c"]);
+    const many = Array.from({ length: WISHLIST_MAX + 20 }, (_, i) => `v${i}`).join(",");
+    expect(parseGuestParam(many)).toHaveLength(WISHLIST_MAX);
+  });
+
+  it("builds the address, bare when the list is empty", () => {
+    expect(guestWishlistPath("/account/wishlist", ["a", "b"])).toBe("/account/wishlist?v=a,b");
+    expect(guestWishlistPath("/bn/account/wishlist", [])).toBe("/bn/account/wishlist");
   });
 });

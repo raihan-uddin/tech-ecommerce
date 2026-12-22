@@ -198,6 +198,11 @@ createServer((req, res) => {
           .filter((p) => ids.includes(p.id))
           .map((p) => ({ ...p, ...stockNow.get(p.id) })) as typeof list;
       }
+      // `variants[id][0]=…` (Medusa's variant filter): a guest's browser wishlist (issue 1555).
+      const variantIds = [...q].filter(([k]) => k.startsWith("variants[id]")).map(([, v]) => v);
+      if (variantIds.length) {
+        list = list.filter((p) => p.variants.some((v) => variantIds.includes(v.id)));
+      }
       // Core `q`: a case-insensitive match on the title (the search page until Meilisearch).
       const text = q.get("q")?.toLowerCase();
       if (text) list = list.filter((p) => p.title.toLowerCase().includes(text));
