@@ -248,6 +248,25 @@ medusaIntegrationTestRunner({
         });
       });
 
+      it("attribute: the store product carries the attribute's spec group (issue 1500)", async () => {
+        const group = { key: "image", label: { en: "Image", bn: "ছবি" }, rank: 10 };
+        await attributes.createAttributes({
+          key: "sensor",
+          label: { en: "Sensor", bn: "সেন্সর" },
+          type: "text",
+          spec_group: group,
+        });
+        await attributes.setProductAttributeValues(productId, { sensor: "1/2.9 CMOS" });
+        const res = await api.get(
+          `/store/products/${productId}?fields=+attribute_values.*,+attribute_values.attribute.*`,
+          { headers },
+        );
+        expect(res.data.product.attribute_values[0].attribute).toMatchObject({
+          key: "sensor",
+          spec_group: group,
+        });
+      });
+
       it("attribute: invalid or unknown values are rejected without writing", async () => {
         await attributes.createAttributes({
           key: "channels",

@@ -17,6 +17,9 @@ export const Attribute = model.define("attribute", {
   // null = no winner is shown for this spec.
   better: model.text().nullable(),
   options: model.json().nullable(), // enum / enum_multi: [{value, label: {en, bn}}]
+  // Product page spec table group (issue 1500): {key, label: {en, bn?}, rank}; null = ungrouped.
+  // Attributes with the same group key share one label and rank (the admin keeps them in step).
+  spec_group: model.json().nullable(),
   is_filter: model.boolean().default(false),
   is_builder_attr: model.boolean().default(false),
   category_attributes: model.hasMany(() => CategoryAttribute, { mappedBy: "attribute" }),
