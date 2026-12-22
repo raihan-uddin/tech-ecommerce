@@ -2,34 +2,33 @@ import { randomBytes } from "node:crypto";
 import type { Payload } from "payload";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_ROLES, type RoleKey } from "@technova/permissions";
 import { INFO_PAGES } from "../src/lib/cms/info-pages";
+import { CMS_ROLES } from "../src/payload/access";
 import type { User } from "../src/payload-types";
 
 // CMS access per staff role (issues 296 and 853), against a real, throwaway Postgres. Every CMS
 // role gets an account; each right below is tried through the Local API as that account
-// (overrideAccess: false), so the collections' access rules and hooks decide. The table is written
-// out from the role matrix on purpose: a change to the rules or the matrix must show up here.
+// (overrideAccess: false), so the collections' access rules and hooks decide. What a role should
+// be able to do comes from its keys in the role matrix (@technova/permissions), so the test
+// follows the matrix and fails when Payload's rules do not.
 // Skipped unless PAYLOAD_ACCESS_DATABASE_URL points at an EMPTY database (not the smoke test's).
 const url = process.env.PAYLOAD_ACCESS_DATABASE_URL;
 
-type Rights = {
-  /** Sees draft articles. */
-  readDrafts: boolean;
-  /** Saves a new draft article, page draft, menu draft, author and image. */
-  writeDrafts: boolean;
-  /** Publishes, changes what is live, deletes articles, pages, authors and images. */
-  publish: boolean;
-  /** Sees every CMS account and adds new ones. */
-  manageStaff: boolean;
-};
-
-const RIGHTS: Record<string, Rights> = {
-  owner: { readDrafts: true, writeDrafts: true, publish: true, manageStaff: true },
-  manager: { readDrafts: true, writeDrafts: true, publish: true, manageStaff: false },
-  content_seo: { readDrafts: true, writeDrafts: true, publish: true, manageStaff: false },
-  writer: { readDrafts: true, writeDrafts: true, publish: false, manageStaff: false },
-  support_readonly: { readDrafts: true, writeDrafts: false, publish: false, manageStaff: false },
-};
+/** What a CMS role should be able to do, from its matrix keys. */
+function rightsOf(role: RoleKey) {
+  const keys = DEFAULT_ROLES[role].permissions;
+  return {
+    /** Sees draft articles and pages. */
+    readDrafts: keys.includes("content.view"),
+    /** Saves a new draft article, page draft, menu draft, author and image. */
+    writeDrafts: keys.includes("content.edit"),
+    /** Publishes, changes what is live, deletes articles; changes authors. */
+    publish: keys.includes("content.publish"),
+    /** Sees every CMS account and adds new ones. */
+    manageStaff: keys.includes("staff.manage"),
+  };
+}
 
 const body = {
   root: {
@@ -93,15 +92,20 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     const { getPayload } = await import("payload");
     const { default: config } = await import("../src/payload.config.ts");
     payload = await getPayload({ config });
+    // Empty before anything runs (the config never pushes a schema: no tables until migrate).
+    const pool = (
+      payload.db as unknown as { pool: { query(q: string): Promise<{ rows: { n: string }[] }> } }
+    ).pool;
+    const { rows } = await pool.query(
+      "SELECT count(*) AS n FROM information_schema.tables WHERE table_schema = 'public'",
+    );
+    expect(Number(rows[0]!.n), "PAYLOAD_ACCESS_DATABASE_URL must be an empty database").toBe(0);
     await payload.db.migrate();
-
-    const { totalDocs } = await payload.count({ collection: "users" });
-    expect(totalDocs, "PAYLOAD_ACCESS_DATABASE_URL must be an empty database").toBe(0);
     users.owner = await payload.create({
       collection: "users",
       data: { email: email("owner"), password: pw, name: "Owner", role: "owner" },
     });
-    for (const role of Object.keys(RIGHTS).filter((r) => r !== "owner")) {
+    for (const role of CMS_ROLES.filter((r) => r !== "owner")) {
       users[role] = await payload.create({
         collection: "users",
         data: { email: email(role), password: pw, name: role, role: role as never },
@@ -154,9 +158,10 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     await payload?.destroy();
   });
 
-  it("covers every CMS role, and no other role can have a CMS account", async () => {
-    const { CMS_ROLES } = await import("../src/payload/access");
-    expect([...CMS_ROLES].sort()).toEqual(Object.keys(RIGHTS).sort());
+  it("pinned: a writer cannot publish, only the owner manages staff; no other role gets an account", async () => {
+    // Sanity checks on the matrix itself, so a key change that would weaken the rules is seen.
+    expect(rightsOf("writer").publish).toBe(false);
+    expect(CMS_ROLES.filter((r) => rightsOf(r).manageStaff)).toEqual(["owner"]);
     for (const role of ["sales_showroom", "developer"]) {
       await expect(
         payload.create({
@@ -178,7 +183,8 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(drafts.totalDocs).toBe(0);
   });
 
-  for (const [role, rights] of Object.entries(RIGHTS)) {
+  for (const role of CMS_ROLES) {
+    const rights = rightsOf(role);
     it(`${role}: reads, writes and publishes exactly as the matrix says`, async () => {
       const user = users[role]!;
       const as = { user, overrideAccess: false } as const;
@@ -296,7 +302,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       // Staff: every account visible, and adding one.
       got.seeAllStaff =
         (await payload.find({ collection: "users", limit: 100, ...as })).totalDocs ===
-        Object.keys(RIGHTS).length;
+        CMS_ROLES.length;
       got.addStaff = await allowed(
         payload.create({
           collection: "users",
