@@ -13,6 +13,7 @@ import type DemandModuleService from "../../src/modules/demand/service";
 import { loadAllClients } from "../helpers/clients";
 import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
+import { fileNeed } from "../../src/lib/rbac/route-table";
 
 jest.setTimeout(180 * 1000);
 
@@ -217,6 +218,8 @@ medusaIntegrationTestRunner({
         const row = rows[0]!;
         expect(row.attachment_key).toContain("contact-ticket-");
         expect(String(row.attachment_key)).not.toMatch(/^https?:/i);
+        // The key the real writer stored gets the ticket keys, not the export key (issue 1523).
+        expect(fileNeed(row.attachment_key!)).toEqual({ all: ["demand.view", "customers.view"] });
         expect(row.topic).toBe("order");
 
         const accounts = await staffUser(getContainer(), "accounts");
