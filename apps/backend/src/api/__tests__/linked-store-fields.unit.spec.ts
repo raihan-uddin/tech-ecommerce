@@ -14,7 +14,7 @@ describe("linkedStoreFields: exact allowlist for linked store product fields", (
     ]);
   });
 
-  it("an attribute's public fields include its winner rule (issue 194)", () => {
+  it("an attribute's public fields include its winner rule (issue 194) and spec group (issue 1500)", () => {
     expect(linkedStoreFields("+attribute_values.attribute.*")).toEqual([
       "attribute_values.attribute.key",
       "attribute_values.attribute.label",
@@ -22,6 +22,7 @@ describe("linkedStoreFields: exact allowlist for linked store product fields", (
       "attribute_values.attribute.type",
       "attribute_values.attribute.options",
       "attribute_values.attribute.better",
+      "attribute_values.attribute.spec_group",
     ]);
   });
 
