@@ -46,8 +46,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
-# Screenshot baselines (issue 364): only CI's Linux ones are kept; local runs write their own.
-e2e/tests/visual-baselines/*
-!e2e/tests/visual-baselines/linux/
+# Screenshot baselines (issue 364): never in git (public repo). CI keeps them in the Actions cache.
+e2e/tests/visual-baselines/
 tools/local-demo/.logs/
 .next-old-*/

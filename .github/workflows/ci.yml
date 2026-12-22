@@ -350,6 +350,9 @@ jobs:
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -405,6 +408,37 @@ jobs:
           echo "::add-mask::$secret"
           echo "REVALIDATE_SECRET=$secret" >> "$GITHUB_ENV"
 
+      # Screenshot baselines (issue 364) are not in git (the repo is public): the main branch
+      # records them after each push (job visual-baselines) in the Actions cache, and a pull
+      # request compares with the newest. With the label "visual-change" (an intended change of
+      # look) the screenshots are recorded, not compared, and uploaded for review. No baselines
+      # yet (first run, or evicted after 7 days unused): the screenshots are skipped with a warning.
+      - name: Screenshot baselines from main
+        id: baselines
+        if: env.E2E_VISUAL == '1'
+        uses: actions/cache/restore@v4
+        with:
+          path: e2e/tests/visual-baselines/linux
+          key: visual-baselines-${{ matrix.client }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: visual-baselines-${{ matrix.client }}-
+
+      - name: Screenshot mode
+        if: env.E2E_VISUAL == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          MATCHED: ${{ steps.baselines.outputs.cache-matched-key }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.labels[].name' | grep -qx visual-change; then
+            echo "E2E_ARGS=--update-snapshots=all" >> "$GITHUB_ENV"
+            echo "::notice::Label visual-change: screenshots recorded, not compared (artifact visual-screenshots-$CLIENT)."
+          elif [ -z "$MATCHED" ]; then
+            echo "E2E_VISUAL=0" >> "$GITHUB_ENV"
+            echo "::warning::No screenshot baselines from main in the cache: screenshots not compared."
+          else
+            echo "Comparing with $MATCHED"
+          fi
+
       # One production build, two storefront processes (a second start costs seconds, not a second
       # build or job): port 3000 has no search index, so listings use the Store API fallback
       # (issue 1014); port 3001 points at the mock Meilisearch (same mock process, mock/meili.ts)
@@ -427,7 +461,15 @@ jobs:
           done
 
       - name: e2e without the search index (Store API fallback)
-        run: pnpm test:e2e
+        run: pnpm test:e2e $E2E_ARGS
+
+      - name: Screenshots recorded with the visual-change label
+        if: ${{ !cancelled() && env.E2E_ARGS != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-screenshots-${{ matrix.client }}
+          path: e2e/tests/visual-baselines/linux
+          retention-days: 7
 
       - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs)
         env:
@@ -452,6 +494,96 @@ jobs:
             e2e/tests/visual-baselines/linux
             storefront.log
             storefront-meili.log
+            mock.log
+          retention-days: 3
+
+  visual-baselines:
+    # Issue 364: after each push to main, the per-palette screenshots of that commit are recorded
+    # and kept in the Actions cache (not in git: the repo is public). Pull requests restore the
+    # newest set (e2e job above). Only the screenshot spec runs here.
+    if: ${{ github.event_name == 'push' || github.head_ref == 'fix/855-palette-css' }}
+    name: visual baselines (${{ matrix.client }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [tmebd, arvex]
+    env:
+      CLIENT: ${{ matrix.client }}
+      MEDUSA_BACKEND_URL: http://127.0.0.1:9100
+      MEDUSA_PUBLISHABLE_KEY: pk_mock
+      E2E_BASE_URL: http://127.0.0.1:3000
+      E2E_MOCK: "1"
+      E2E_VISUAL: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - id: pw
+        run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright Chromium cache
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+
+      - name: Chromium (downloaded only on a cache miss) and its OS packages
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = true ]; then
+            pnpm --filter @technova/e2e exec playwright install-deps chromium
+          else
+            pnpm --filter @technova/e2e exec playwright install --with-deps chromium
+          fi
+
+      - name: Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-e2e-${{ matrix.client }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-e2e-${{ matrix.client }}-${{ runner.os }}-
+
+      - name: CI-only revalidate secret
+        run: |
+          secret=$(openssl rand -hex 32)
+          echo "::add-mask::$secret"
+          echo "REVALIDATE_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Mock Store API, production build, start the storefront
+        run: |
+          nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
+          pnpm turbo run build --filter "@technova/storefront..."
+          nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:3000/ && exit 0; sleep 1; done
+          echo "storefront did not start"; tail -50 storefront.log; exit 1
+
+      - name: Record the screenshots
+        run: pnpm --filter @technova/e2e exec playwright test --project visual --no-deps --update-snapshots=all
+
+      - name: Keep them for pull requests
+        uses: actions/cache/save@v4
+        with:
+          path: e2e/tests/visual-baselines/linux
+          key: visual-baselines-${{ matrix.client }}-${{ github.sha }}
+
+      - name: Logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines-logs-${{ matrix.client }}
+          path: |
+            e2e/test-results
+            storefront.log
             mock.log
           retention-days: 3
 
