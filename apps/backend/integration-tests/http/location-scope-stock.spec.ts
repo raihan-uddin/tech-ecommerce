@@ -178,6 +178,26 @@ medusaIntegrationTestRunner({
             "/admin/stock-count/preview",
             { csv: `sku,location,quantity\n${SKU},${other.name},9\n` },
           ],
+          // Security review of PR 1550:
+          ["delete the item (removes its stock everywhere)", "delete", path],
+          [
+            "item batch: update aimed at a foreign level by id",
+            "post",
+            `${path}/location-levels/batch`,
+            { update: [{ id: level.other, location_id: own.id, stocked_quantity: 9 }] },
+          ],
+          [
+            "batch: update aimed at a foreign level by id",
+            "post",
+            "/admin/inventory-items/location-levels/batch",
+            { update: [{ id: level.other, ...row(own.id) }] },
+          ],
+          [
+            "stock count dry run the preview cannot read",
+            "post",
+            "/admin/stock-count/preview",
+            { csv: "nothing to count" },
+          ],
         ];
         const statuses: Record<string, number> = {};
         for (const [name, method, url, body] of refused) {
@@ -246,6 +266,17 @@ medusaIntegrationTestRunner({
         );
         expect(await stockAt(own.id)).toBeNull();
         expect(await stockAt(other.id)).toBe(5);
+
+        // An item stocked only at their own location can be deleted.
+        const inventory = getContainer().resolve(Modules.INVENTORY);
+        const [mine] = await inventory.createInventoryItems([{ sku: "LOC-OWN-ONLY" }]);
+        await inventory.createInventoryLevels([
+          { inventory_item_id: mine!.id, location_id: own.id, stocked_quantity: 0 },
+        ]);
+        expect((await call("delete", `/admin/inventory-items/${mine!.id}`, scoped)).status).toBe(
+          200,
+        );
+        expect(await inventory.listInventoryItems({ id: mine!.id })).toHaveLength(0);
         expect(await denials()).toHaveLength(0);
       });
 
@@ -268,6 +299,11 @@ medusaIntegrationTestRunner({
           ).status,
         ).toBe(200);
         expect(await stockAt(other.id)).toBeNull();
+        // A sheet the preview cannot read: the route's own answer, not a location refusal.
+        expect(
+          (await call("post", "/admin/stock-count/preview", unscoped, { csv: "nothing to count" }))
+            .status,
+        ).toBe(400);
         expect(await denials()).toHaveLength(0);
       });
     });
