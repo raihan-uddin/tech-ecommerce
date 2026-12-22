@@ -45,6 +45,9 @@ export const ALERT_STATUS: Record<
   cancelled: { label: { en: "Cancelled", bn: "বাতিল" }, color: "grey" },
 };
 
+/** Staff may re-arm a sent or failed alert: it waits again and gets a new email (issue 857). */
+export const canRearm = (status: AlertStatus) => status === "notified" || status === "failed";
+
 /** Phone, email and name are customer data: only with `customers.view` (the server strips too). */
 export function showContacts(permissions: string[] | undefined): boolean {
   return !!permissions?.includes("customers.view");

@@ -1,4 +1,11 @@
-import { productHref, requestStatusFilter, showContacts, stageOf, statusFor } from "../demand";
+import {
+  canRearm,
+  productHref,
+  requestStatusFilter,
+  showContacts,
+  stageOf,
+  statusFor,
+} from "../demand";
 
 describe("request stages (lead decision 3 Dec)", () => {
   it("maps stored statuses to New / Called back / Done", () => {
@@ -29,5 +36,13 @@ describe("contacts and links", () => {
   it("links to the product, none for free-text requests", () => {
     expect(productHref("prod_1")).toBe("/products/prod_1");
     expect(productHref(null)).toBeNull();
+  });
+});
+
+describe("re-arming a stock alert (issue 857)", () => {
+  it("only a notified or failed alert", () => {
+    expect(canRearm("notified")).toBe(true);
+    expect(canRearm("failed")).toBe(true);
+    for (const s of ["active", "sending", "cancelled"] as const) expect(canRearm(s)).toBe(false);
   });
 });
