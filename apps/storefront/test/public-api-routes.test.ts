@@ -13,6 +13,8 @@ const PUBLIC = [
   "/api/search/suggest",
   "/api/not-found",
   "/api/account/orders/[id]/invoice",
+  // The customer's own quotation PDF (issue 925).
+  "/api/account/quotations/[id]/pdf",
   "/api/wishlist",
   "/api/builder/quote",
   // An admin's theme preview link and the preview bar's Exit (issue 358).

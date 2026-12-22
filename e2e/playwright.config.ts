@@ -9,6 +9,7 @@ const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
+const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
@@ -19,6 +20,7 @@ const SHOP_SETTINGS = [
   FLASH_DEALS,
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
+  BUILDER_ACCOUNT,
   CAMPAIGNS,
   VISUAL,
   FEATURE_SWITCHES,
@@ -99,10 +101,18 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Campaigns and a flash deal change the offers hub and the sitemap, so they run last.
+    // Saved packages and quotations in the account (issue 925): switches the builder on and off
+    // like the two projects above, so it runs after them, never beside them.
+    {
+      name: "builder-account",
+      testMatch: BUILDER_ACCOUNT,
+      dependencies: ["package-builder-bangla"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     {
       name: "campaigns",
       testMatch: CAMPAIGNS,
-      dependencies: ["package-builder-bangla"],
+      dependencies: ["builder-account"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Screenshot baselines per palette (issue 364): publishes every palette, so it runs last.
