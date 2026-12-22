@@ -319,6 +319,22 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
               ? ["Solid copper conductors", "Cut to length"]
               : [`${(i % 3) + 2}MP image sensor`, "PoE powered"],
           }),
+      // Issue 733: an uploaded MP4 and a 360° view (eight of the shop's own files, in order).
+      ...(i === 19
+        ? {
+            video_url: "/brand/sample-video.mp4",
+            view_360: [
+              "/brand/favicon.svg",
+              "/brand/logo-a.svg",
+              "/brand/logo-a-dark.svg",
+              "/brand/logo-b.svg",
+              "/brand/logo-b-dark.svg",
+              "/brand/logo-c.svg",
+              "/brand/logo-c-dark.svg",
+              "/brand/logo-d.svg",
+            ],
+          }
+        : {}),
       ...(fullContent
         ? {
             pros: ["Sample pro one", "Sample pro two"],
