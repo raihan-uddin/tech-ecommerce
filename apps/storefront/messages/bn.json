@@ -549,6 +549,8 @@
     "inBox": "বাক্সে যা থাকে",
     "summaryBn": "বাংলায় সংক্ষেপে",
     "compareWith": "তুলনা করুন:",
+    "reviewedBy": "রিভিউ করেছেন {name}",
+    "reviewedByDated": "রিভিউ করেছেন {name}, {date}",
     "compareLink": "বনাম {title}",
     "helpTitle": "কোনটি নেবেন বুঝতে পারছেন না?",
     "helpText": "কেনার আগে আমাদের টিমের সাথে কথা বলুন: <nb>{phone}</nb> নম্বরে কল করুন।",

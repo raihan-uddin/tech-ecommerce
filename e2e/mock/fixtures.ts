@@ -326,6 +326,11 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
             best_for: ["Sample use one", "Sample use two"],
             in_box: ["Sample item one", "Sample item two"],
             summary_bn: "নমুনা বাংলা সারাংশ: মক স্টোরের জন্য লেখা।",
+            // Issue 1501: the shop note (both languages) and the reviewed-by line.
+            take_note: "Sample shop note in English.",
+            take_note_bn: "নমুনা দোকানের নোট।",
+            reviewed_by: "Sample review team",
+            reviewed_at: "2026-12-20",
             // The second handle does not exist: only the first becomes a link.
             compare_with: ["dahua-ipc2115-2mp", "no-such-product"],
             spec_pdf: "https://files.example.com/sample-spec-sheet.pdf",

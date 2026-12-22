@@ -80,6 +80,8 @@ export const CONTENT_MESSAGES = {
   series_link:
     "a page of this shop such as /cctv-camera?attr_series=wizsense or /search?q=wizsense, without /bn or #",
   series_label: "write the English label",
+  date: "a real date such as 2026-12-22",
+  future: "a date that is not in the future",
 } as const;
 const M = CONTENT_MESSAGES;
 
@@ -93,6 +95,24 @@ const line = (max: number) =>
     .pipe(z.string().max(max).refine(noHtml, M.no_html));
 /** `{en, bn}`; either language may be empty. */
 const pair = <T extends z.ZodType<string>>(t: T) => z.strictObject({ en: t, bn: t });
+
+/** Today in Dhaka (UTC+6, no daylight saving) as `YYYY-MM-DD`. */
+export const dhakaToday = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+
+/** A real calendar date `YYYY-MM-DD`, or "" (clears). Never later than today in Dhaka. */
+const pastDate = z
+  .string()
+  .trim()
+  .superRefine((s, ctx) => {
+    if (s === "") return;
+    const d = new Date(`${s}T00:00:00Z`);
+    const real =
+      /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+      !Number.isNaN(d.getTime()) &&
+      d.toISOString().slice(0, 10) === s;
+    if (!real) ctx.addIssue({ code: "custom", message: M.date });
+    else if (s > dhakaToday()) ctx.addIssue({ code: "custom", message: M.future });
+  });
 
 const someKey = (v: object) => Object.keys(v).length > 0;
 
@@ -156,6 +176,11 @@ export const productContentSchema = z
     best_for: list.optional(),
     in_box: list.optional(),
     summary_bn: text(L.summary).optional(),
+    // The "Our take" shop note and the "Reviewed by" line (issue 1501).
+    take_note: text(L.intro).optional(),
+    take_note_bn: text(L.intro).optional(),
+    reviewed_by: line(L.name).optional(),
+    reviewed_at: pastDate.optional(),
     compare_with: handles(L.compare_with).optional(),
     bought_with: handles(L.bought_with).optional(),
     spec_pdf: z

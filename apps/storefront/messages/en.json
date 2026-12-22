@@ -549,6 +549,8 @@
     "inBox": "What’s in the box",
     "summaryBn": "বাংলায় সংক্ষেপে",
     "compareWith": "Compare with:",
+    "reviewedBy": "Reviewed by {name}",
+    "reviewedByDated": "Reviewed by {name}, {date}",
     "compareLink": "vs {title}",
     "helpTitle": "Need help choosing?",
     "helpText": "Talk to our team before you buy: call <nb>{phone}</nb>.",

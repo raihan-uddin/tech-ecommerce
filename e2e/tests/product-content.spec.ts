@@ -17,6 +17,9 @@ const locales = [
     take: "Our take",
     lists: ["Pros", "Cons", "Best for", "What’s in the box", "Warranty"],
     months: "12 months warranty",
+    note: "Sample shop note in English.",
+    noteLang: "en",
+    reviewed: "Reviewed by Sample review team, 20 Dec 2026",
     compare: "vs Dahua IPC2115-2MP IP Camera",
     pdf: /Download spec sheet \(PDF\)/,
     help: "Need help choosing?",
@@ -30,6 +33,9 @@ const locales = [
     take: "আমাদের মতামত",
     lists: ["সুবিধা", "অসুবিধা", "যাদের জন্য ভালো", "বাক্সে যা থাকে", "ওয়ারেন্টি"],
     months: "12 মাসের ওয়ারেন্টি",
+    note: "নমুনা দোকানের নোট।",
+    noteLang: "bn",
+    reviewed: /^রিভিউ করেছেন Sample review team, 20 .+ 2026$/,
     compare: "বনাম Dahua IPC2115-2MP IP Camera",
     pdf: /স্পেসিফিকেশন শিট ডাউনলোড \(PDF\)/,
     help: "কোনটি নেবেন বুঝতে পারছেন না?",
@@ -122,6 +128,29 @@ for (const l of locales) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     );
+  });
+
+  // Issue 1501: the reviewed-by line beside the title, the shop note above Pros and Cons.
+  test(`${name}: Our take shows the reviewer line and the shop note above the lists`, async ({
+    page,
+  }) => {
+    await page.goto(`${l.prefix}${FULL}`);
+    const take = page.getByRole("main").getByRole("region", { name: l.take });
+    await expect(take.getByText(l.reviewed)).toBeVisible();
+    const note = take.getByText(l.note, { exact: true });
+    await expect(note).toBeVisible();
+    expect(await note.getAttribute("lang")).toBe(l.noteLang);
+    // The English page never shows the Bangla note (and the other way round).
+    await expect(
+      take.getByText(l.prefix ? "Sample shop note in English." : "নমুনা দোকানের নোট।"),
+    ).toHaveCount(0);
+    const noteBox = (await note.boundingBox())!;
+    const prosBox = (await take
+      .getByRole("heading", { level: 3, name: l.lists[0], exact: true })
+      .boundingBox())!;
+    expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(prosBox.y);
+    const takeBox = (await take.boundingBox())!;
+    expect(noteBox.x + noteBox.width).toBeLessThanOrEqual(takeBox.x + takeBox.width);
   });
 
   test(`${name}: a product with no data shows no product content card`, async ({ page }) => {

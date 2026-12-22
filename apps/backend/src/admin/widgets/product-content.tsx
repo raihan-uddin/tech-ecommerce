@@ -8,6 +8,7 @@ import { Help, PageHeader } from "../components/notices";
 import {
   CONTENT_LIMITS,
   contentErrors,
+  dhakaToday,
   linesOf,
   productContentFormFrom,
   productContentPatch,
@@ -92,6 +93,50 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
         }}
       />
       <div className="flex flex-col gap-y-3 px-6 py-4">
+        <TextField
+          id="product_content_take_note"
+          label={{ en: "Shop note (English)", bn: "দোকানের নোট (ইংরেজি)" }}
+          value={form.take_note}
+          max={L.intro}
+          rows={3}
+          disabled={!canEdit}
+          error={errors.take_note}
+          onChange={(take_note) => set({ take_note })}
+        />
+        <TextField
+          id="product_content_take_note_bn"
+          label={{ en: "Shop note (Bangla)", bn: "দোকানের নোট (বাংলা)" }}
+          value={form.take_note_bn}
+          max={L.intro}
+          rows={3}
+          lang="bn"
+          disabled={!canEdit}
+          error={errors.take_note_bn}
+          onChange={(take_note_bn) => set({ take_note_bn })}
+        />
+        <TextField
+          id="product_content_reviewed_by"
+          label={{ en: "Reviewed by", bn: "রিভিউ করেছেন" }}
+          value={form.reviewed_by}
+          max={L.name}
+          disabled={!canEdit}
+          error={errors.reviewed_by}
+          onChange={(reviewed_by) => set({ reviewed_by })}
+        />
+        <Help
+          en="Shown publicly on the product page. Use a team name if you prefer."
+          bn="পণ্যের পেজে সবার জন্য দেখায়। চাইলে টিমের নাম ব্যবহার করুন।"
+        />
+        <TextField
+          id="product_content_reviewed_at"
+          label={{ en: "Reviewed on", bn: "রিভিউয়ের তারিখ" }}
+          value={form.reviewed_at}
+          type="date"
+          maxDate={dhakaToday()}
+          disabled={!canEdit}
+          error={errors.reviewed_at}
+          onChange={(reviewed_at) => set({ reviewed_at })}
+        />
         {LISTS.map(({ key, label }) => lines(key, label, L.list_items))}
         <TextField
           id="product_content_summary_bn"

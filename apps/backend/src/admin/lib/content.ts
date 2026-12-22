@@ -3,6 +3,7 @@ import {
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
+  dhakaToday,
   filterPageSchema,
   productContentSchema,
   productDetailsSchema,
@@ -15,7 +16,7 @@ import { issueText, type Issue } from "./settings";
 // storefront reads. The forms are checked with the schemas the server uses on save
 // (`@technova/clients/content`), so a widget refuses what the server would refuse.
 
-export { CONTENT_LIMITS };
+export { CONTENT_LIMITS, dhakaToday };
 
 type Meta = Record<string, unknown> | null | undefined;
 export type Pair = { en: string; bn: string };
@@ -208,6 +209,10 @@ type ListKey = (typeof PRODUCT_LIST_KEYS)[number];
 /** The form holds each list as text, one entry per line. */
 export type ProductContentForm = Record<ListKey, string> & {
   summary_bn: string;
+  take_note: string;
+  take_note_bn: string;
+  reviewed_by: string;
+  reviewed_at: string;
   spec_pdf: string;
   video_url: string;
 };
@@ -229,6 +234,10 @@ export function productContentFormFrom(metadata: Meta): ProductContentForm {
       string
     >),
     summary_bn: str(m.summary_bn),
+    take_note: str(m.take_note),
+    take_note_bn: str(m.take_note_bn),
+    reviewed_by: str(m.reviewed_by),
+    reviewed_at: str(m.reviewed_at),
     spec_pdf: str(m.spec_pdf),
     video_url: str(m.video_url),
   };
@@ -390,6 +399,14 @@ const MESSAGES: Record<string, Text> = {
   [CONTENT_MESSAGES.required]: {
     en: "Write this text: the page needs it in both languages",
     bn: "এই লেখাটি লিখুন: পেজটিতে দুই ভাষাতেই লেখা লাগবে",
+  },
+  [CONTENT_MESSAGES.date]: {
+    en: "Use a real date, as year-month-day",
+    bn: "একটি সঠিক তারিখ দিন, বছর-মাস-দিন ক্রমে",
+  },
+  [CONTENT_MESSAGES.future]: {
+    en: "The date cannot be in the future",
+    bn: "তারিখ ভবিষ্যতের হতে পারবে না",
   },
   [CONTENT_MESSAGES.latin_digits]: {
     en: "Use Latin digits (0-9)",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   canonicalPath,
   safeOgImage,
@@ -7,7 +7,7 @@ import {
   validGtin,
   youtubeVideoId,
 } from "../src/content-rules.ts";
-import { CONTENT_LIMITS, validateContent } from "../src/content.ts";
+import { CONTENT_LIMITS, dhakaToday, validateContent } from "../src/content.ts";
 
 const ok = (kind: Parameters<typeof validateContent>[0], value: unknown) => {
   const r = validateContent(kind, value);
@@ -130,6 +130,55 @@ describe("product content patch", () => {
     expect(bad("product_content", { bought_with: ["a", "a"] })).toContain("twice");
     for (const video_url of ["https://vimeo.com/123", "http://youtu.be/dQw4w9WgXcQ", "youtube"]) {
       expect(bad("product_content", { video_url })).toContain("video_url");
+    }
+  });
+});
+
+describe("product shop note and reviewed by (issue 1501)", () => {
+  it("trims the note, collapses the reviewer's spaces and keeps a real date", () => {
+    expect(
+      ok("product_content", {
+        take_note: " Tested in our showroom. ",
+        take_note_bn: "ভালো",
+        reviewed_by: "  Sales \n  team ",
+        reviewed_at: " 2026-12-20 ",
+      }),
+    ).toEqual({
+      take_note: "Tested in our showroom.",
+      take_note_bn: "ভালো",
+      reviewed_by: "Sales team",
+      reviewed_at: "2026-12-20",
+    });
+  });
+
+  it("an empty string clears each key", () => {
+    const clear = { take_note: "", take_note_bn: "", reviewed_by: "", reviewed_at: "" };
+    expect(ok("product_content", clear)).toEqual(clear);
+  });
+
+  it("refuses HTML, long text, a made-up date and a date after today in Dhaka", () => {
+    expect(bad("product_content", { take_note: "<b>x</b>" })).toContain("plain text");
+    expect(bad("product_content", { take_note_bn: "x".repeat(1001) })).toContain("take_note_bn");
+    expect(bad("product_content", { reviewed_by: "x".repeat(121) })).toContain("reviewed_by");
+    expect(bad("product_content", { reviewed_by: "<i>Sales</i>" })).toContain("plain text");
+    for (const reviewed_at of ["2026-02-31", "2026-13-01", "20 Dec 2026", "২০২৬-১২-২০"]) {
+      expect(bad("product_content", { reviewed_at })).toContain("real date");
+    }
+    expect(bad("product_content", { reviewed_at: "2999-01-01" })).toContain("not in the future");
+  });
+
+  it("uses the Dhaka date: just after Dhaka midnight a UTC evening date is already today", () => {
+    vi.useFakeTimers();
+    try {
+      // 2026-12-20 19:00 UTC = 2026-12-21 01:00 in Dhaka.
+      vi.setSystemTime(new Date("2026-12-20T19:00:00Z"));
+      expect(dhakaToday()).toBe("2026-12-21");
+      expect(ok("product_content", { reviewed_at: "2026-12-21" })).toEqual({
+        reviewed_at: "2026-12-21",
+      });
+      expect(bad("product_content", { reviewed_at: "2026-12-22" })).toContain("not in the future");
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

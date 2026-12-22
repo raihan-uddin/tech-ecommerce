@@ -23,6 +23,16 @@ export interface ProductContent {
   inBox: string[];
   /** `metadata.summary_bn`: a short Bangla summary, shown on the Bangla (`bn`) page only. */
   summaryBn: string | null;
+  /**
+   * The shop note above Pros/Cons (issue 1501): `metadata.take_note`; on `/bn` `take_note_bn`,
+   * falling back to `take_note` (then `noteLang` is "en", so the page marks it as English).
+   */
+  takeNote: string | null;
+  takeNoteLang: "en" | "bn";
+  /** `metadata.reviewed_by`: who reviewed the product (shown publicly). */
+  reviewedBy: string | null;
+  /** `metadata.reviewed_at`: a real `YYYY-MM-DD` date, or null. */
+  reviewedAt: string | null;
   /** `metadata.compare_with`: handles of products to compare with (the page links only those that exist). */
   compareHandles: string[];
   /** `metadata.spec_pdf`: the spec sheet, only an https link to a .pdf file. */
@@ -81,6 +91,24 @@ const GLANCE_SPECS = 4;
 const GLANCE_FEATURES = 3;
 
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+/** A real calendar date `YYYY-MM-DD`, else null. */
+const isoDate = (v: unknown) => {
+  const s = text(v);
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : null;
+};
+
+/** "22 Dec 2026" in the page's language: Bangla month names on bn, Latin digits on both. */
+export function reviewedDate(iso: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD-u-nu-latn" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`));
+}
+
 const list = (v: unknown): string[] =>
   Array.isArray(v) ? v.map(text).filter((s): s is string => s !== null) : [];
 
@@ -89,6 +117,8 @@ export function productContent(
   locale?: string,
 ): ProductContent {
   const meta = metadata ?? {};
+  // The English page never shows Bangla note text; /bn falls back to the English note.
+  const noteBn = locale === "bn" ? text(meta.take_note_bn) : null;
   return {
     pros: list(meta.pros),
     cons: list(meta.cons),
@@ -96,6 +126,10 @@ export function productContent(
     inBox: list(meta.in_box),
     // The English page stays English: the Bangla summary belongs to the /bn page only.
     summaryBn: locale === undefined || locale === "bn" ? text(meta.summary_bn) : null,
+    takeNote: noteBn ?? text(meta.take_note),
+    takeNoteLang: noteBn ? "bn" : "en",
+    reviewedBy: text(meta.reviewed_by),
+    reviewedAt: isoDate(meta.reviewed_at),
     compareHandles: [...new Set(list(meta.compare_with))].slice(0, COMPARE_LIMIT),
     specPdf: specPdfUrl(meta.spec_pdf),
     boughtWithHandles: [...new Set(list(meta.bought_with))].slice(0, BOUGHT_WITH_LIMIT),
@@ -116,6 +150,7 @@ export function hasOurTake(c: ProductContent, compareCount: number): boolean {
     c.bestFor.length ||
     c.inBox.length ||
     c.summaryBn ||
+    c.takeNote ||
     compareCount > 0,
   );
 }
