@@ -1219,16 +1219,9 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
   let units = 1;
   let auto = true;
   if (pick && isPoeSwitch(pick)) {
-    // No single switch is enough: the picked model, as many as it takes (the step picks one).
-    const want = multi
-      ? Math.min(
-          MAX_POE_SWITCHES,
-          Math.max(
-            Math.floor(picks!.poe_switch!.quantity) || 1,
-            switchUnits(pick, rest, s.ctx.settings) ?? 1,
-          ),
-        )
-      : 1;
+    // No single switch is enough: the picked model, as many as it takes. The pick's own quantity
+    // is ignored, so a stale count (fewer cameras since) never keeps extra switches.
+    const want = multi ? (switchUnits(pick, rest, s.ctx.settings) ?? 1) : 1;
     if (sellable(pick, want)) {
       sw = pick;
       units = want;
@@ -1315,7 +1308,8 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
   }
 
   // Several switches, or a switch beside the NVR's own PoE ports (issue 1353). The port check
-  // counts the uplinks: the first switch's goes to the NVR, each further one takes a PoE port of
+  // counts the uplinks: the first switch's goes to the NVR's LAN port (or the router), each further
+  // one takes a PoE port of
   // the switch before it.
   const current = sw.price! * units;
   const fix =
@@ -1342,10 +1336,13 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
   const uplink =
     units > 1
       ? t(
-          `the first switch's uplink goes to the NVR, each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
-          `প্রথম সুইচের আপলিংক NVR-এ, বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
+          `the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
+          `প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
         )
-      : t("its uplink goes to the NVR", "এর আপলিংক NVR-এ যায়");
+      : t(
+          "its uplink goes to the NVR's LAN port (or the router)",
+          "এর আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে) যায়",
+        );
   check(
     s,
     "poe_ports",

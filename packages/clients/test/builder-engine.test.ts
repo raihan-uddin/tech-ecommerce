@@ -2130,7 +2130,7 @@ describe("several PoE switches (issue 1353)", () => {
     expect(sw!.quantity * Number(budget)).toBeGreaterThanOrEqual(poeNeedW(32, SETTINGS));
     expect(check(r, "poe_ports")!.level).toBe("ok");
     expect(check(r, "poe_ports")!.message.en).toBe(
-      "32 of 46 free PoE ports used on 3 switches (the first switch's uplink goes to the NVR, each other switch's to a PoE port of the one before (2 ports)).",
+      "32 of 46 free PoE ports used on 3 switches (the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to a PoE port of the one before (2 ports)).",
     );
     expect(check(r, "poe_budget")!.level).toBe("ok");
     expect(check(r, "poe_budget")!.message.en).toBe(
@@ -2143,7 +2143,7 @@ describe("several PoE switches (issue 1353)", () => {
     expect(r.status).toBe("ok");
     expect(ids(r, "poe_switch")).toEqual(["var_sw16×1"]);
     expect(check(r, "poe_ports")!.message.en).toBe(
-      "The NVR powers 16 cameras; 16 of 16 free PoE ports used on the switch (its uplink goes to the NVR).",
+      "The NVR powers 16 cameras; 16 of 16 free PoE ports used on the switch (its uplink goes to the NVR's LAN port (or the router)).",
     );
     expect(check(r, "poe_ports")!.level).toBe("warn");
   });
@@ -2204,6 +2204,88 @@ describe("several PoE switches (issue 1353)", () => {
     );
     expect(ids(r, "poe_switch")).toEqual(["var_sw16×1"]);
     expect(check(r, "poe_ports")!.message.en).toBe("16 of 16 PoE ports used.");
+  });
+
+  it("the pick's quantity never keeps extra switches: 4 picked, 2 needed gives ×2", () => {
+    // Without the 24-port switch no single switch powers 20 cameras.
+    const r = evaluate(
+      {
+        answers: home(20, 0, { system: "ip" }),
+        picks: {
+          recorder: { variant_id: "var_nvr32", quantity: 1 },
+          poe_switch: { variant_id: "var_sw16", quantity: 4 },
+        },
+      },
+      CAT.filter((p) => p !== sw24),
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_sw16×2"]);
+  });
+
+  it("the NVR powers every camera: a picked switch with quantity 3 gives ×1", () => {
+    // Only 8-port switches: none powers 16 cameras alone; the 16-port PoE NVR does.
+    const r = evaluate(
+      {
+        answers: home(16, 0, { system: "ip" }),
+        picks: {
+          recorder: { variant_id: "var_nvr32poe", quantity: 1 },
+          poe_switch: { variant_id: "var_poe8", quantity: 3 },
+        },
+      },
+      [...CATALOGUE, nvr32poe],
+      ctx(),
+    );
+    expect(ids(r, "poe_switch")).toEqual(["var_poe8×1"]);
+  });
+
+  it("stock covers every unit: 2 of the 16-port left, so 2 × 24-port", () => {
+    const r = evaluate(
+      ip32(),
+      CAT.map((p) => (p === sw16 ? { ...sw16, available: 2 } : p)),
+      ctx(),
+    );
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_sw24×2"]);
+  });
+
+  it("at most 4 switches: 61 IP cameras fit on 4 × 16-port, 62 do not", () => {
+    const nvr64 = part("nvr64", "Hikvision DS-9664NI 64-Channel NVR", 60000, {
+      signal: "ip",
+      channels: 64,
+      hdd_bays: 8,
+      max_hdd_tb: 10,
+    });
+    const cam = part(
+      "ipcam",
+      "Uniview IPC2122 2MP IP Dome",
+      3000,
+      {
+        signal: "ip",
+        resolution_mp: 2,
+        indoor_outdoor: "indoor",
+      },
+      { available: 200 },
+    );
+    const cat = [...CATALOGUE, nvr64, cam, sw16];
+    const build = (n: number) =>
+      evaluate(
+        {
+          answers: home(n, 0, { system: "ip" }),
+          picks: {
+            cameras: [{ variant_id: "var_ipcam", quantity: n }],
+            recorder: { variant_id: "var_nvr64", quantity: 1 },
+          },
+        },
+        cat,
+        ctx(),
+      );
+    const fits = build(61);
+    expect(ids(fits, "poe_switch")).toEqual(["var_sw16×4"]);
+    expect(check(fits, "poe_ports")!.level).toBe("warn");
+    const over = build(62);
+    expect(over.status).toBe("incomplete");
+    expect(check(over, "missing_part")!.message.en).toMatch(/^No PoE switch in stock powers 62/);
   });
 
   it("more switches than a package takes: a missing part, so an engineer is offered", () => {
