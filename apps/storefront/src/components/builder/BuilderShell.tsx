@@ -30,6 +30,7 @@ import {
 } from "../../lib/builder/state.ts";
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { AddPackage } from "./AddPackage.tsx";
+import { SavePackage } from "./SavePackage.tsx";
 import {
   AccessoriesStep,
   CameraChoice,
@@ -488,6 +489,8 @@ export function BuilderShell({
                           {surveyLabel}
                         </a>
                       ) : null}
+                      {/* Saved packages in the account (issue 925); drafts too. */}
+                      <SavePackage state={state} />
                     </>
                   }
                 />

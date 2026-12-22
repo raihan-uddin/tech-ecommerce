@@ -72,3 +72,22 @@ export const pieceCount = (lines: readonly PackageLine[]) =>
 /** F-30's "since saved" line: cheaper (down), dearer (up), or nothing when unchanged. */
 export const deltaDirection = (delta: number): "down" | "up" | null =>
   delta < 0 ? "down" : delta > 0 ? "up" : null;
+
+/** Cameras the answers ask for (indoor + outdoor). */
+export const cameraCount = (answers: Pick<CctvAnswers, "cameras">) =>
+  Math.max(0, Number(answers.cameras?.indoor ?? 0)) +
+  Math.max(0, Number(answers.cameras?.outdoor ?? 0));
+
+/**
+ * The builder's suggested name for "Save to my account": "Home / flat · 4 cameras" from the
+ * place and camera labels (already translated), else `fallback`; at most 80 characters, the
+ * backend's limit.
+ */
+export function defaultPackageName(
+  place: string | null,
+  cameras: string | null,
+  fallback: string,
+): string {
+  const parts = [place, cameras].filter((p): p is string => !!p?.trim());
+  return (parts.length ? parts.join(" · ") : fallback).slice(0, 80);
+}

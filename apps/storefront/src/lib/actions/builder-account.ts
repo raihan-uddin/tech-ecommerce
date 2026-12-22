@@ -2,6 +2,8 @@
 
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
+import { safeNext } from "../auth.ts";
+import { decodeState } from "../builder/state.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
@@ -206,4 +208,37 @@ export async function acceptQuotation(form: FormData): Promise<void> {
     });
   }
   failed(locale, routes.accountQuotations, answer);
+}
+
+export type SaveState =
+  { status: "idle" | "name" | "limit" | "error" } | { status: "saved"; name: string; at: number };
+
+/**
+ * The builder's "Save to my account" (Review step, issue 925): the package as the builder has it
+ * now (answers and picks from its `?p=` state), saved under a name. The backend prices it (never
+ * the browser's prices) and keeps a blocked or incomplete one as a draft. Signed out: to sign-in
+ * and back to the same builder link (`next`, the builder's own path with its `?p=`). The 50-package
+ * cap is the backend's 400 `not_allowed`.
+ */
+export async function saveBuilderPackage(_prev: SaveState, form: FormData): Promise<SaveState> {
+  const locale = localeOf(form);
+  const name = String(form.get("name") ?? "").trim();
+  if (!name || name.length > MAX_NAME) return { status: "name" };
+  const state = decodeState(String(form.get("p") ?? ""));
+  // Back to this builder state after signing in; only the builder's own pages.
+  const builder = localePath(routes.builder, locale);
+  const next = safeNext(form.get("next"), builder);
+  const toSignIn = (): never =>
+    redirect(
+      `${localePath(routes.login, locale)}?next=${encodeURIComponent(next.startsWith(builder) ? next : builder)}`,
+    );
+  if (!(await backendClientHeaders()).authorization) toSignIn();
+  const answer = await call("/store/customers/me/packages", "POST", {
+    name,
+    request: { answers: state.answers, picks: state.picks },
+  });
+  if (answer.status === 201) return { status: "saved", name, at: Date.now() };
+  if (answer.status === 401) toSignIn();
+  if (answer.status === 400 && answer.body.type === "not_allowed") return { status: "limit" };
+  return { status: "error" };
 }
