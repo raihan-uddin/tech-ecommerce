@@ -10,6 +10,7 @@
     "./import-config": "./src/import-config.ts",
     "./content": "./src/content.ts",
     "./content-rules": "./src/content-rules.ts",
+    "./canonical-target": "./src/canonical-target.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",

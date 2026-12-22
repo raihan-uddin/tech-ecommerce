@@ -59,6 +59,14 @@ const pill = (tone: "success" | "warning" | "danger") =>
 const focusWithin =
   "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring";
 
+/** Format a recorder channel filter chip label (singular for 1, #1503). */
+export function recorderChannelLabel(
+  n: number,
+  t: (key: "recordersChannels", values: { count: number; n: string }) => string,
+) {
+  return t("recordersChannels", { count: n, n: formatNumber(n) });
+}
+
 /** Builder values worth showing on a card, in this order. */
 const SHOWN_ATTRS = [
   "channels",
@@ -483,7 +491,7 @@ export function OptionList({
                   onClick={() => setFilter({ channels: filters.channels === n ? null : n })}
                   className={filterChip(filters.channels === n)}
                 >
-                  {t("recordersChannels", { n: formatNumber(n) })}
+                  {recorderChannelLabel(n, t)}
                 </button>
               ))}
               {choices.brands.map((b) => (

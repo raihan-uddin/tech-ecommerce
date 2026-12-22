@@ -1,4 +1,19 @@
-import { reportState, tokenFromPaste } from "../seo";
+import { canonicalWarning, reportState, tokenFromPaste } from "../seo";
+
+describe("canonical warning (issue 1324)", () => {
+  it("says something in both languages for each problem", () => {
+    for (const problem of ["noindex", "redirected", "missing"] as const) {
+      const w = canonicalWarning(problem);
+      expect(w?.en).toBeTruthy();
+      expect(w?.bn).toMatch(/[ঀ-৿]/);
+    }
+  });
+
+  it("says nothing when the page is fine or not checked", () => {
+    expect(canonicalWarning(null)).toBeNull();
+    expect(canonicalWarning(undefined)).toBeNull();
+  });
+});
 
 describe("report state (issue 1492)", () => {
   it("is never for no data or an empty snapshot", () => {

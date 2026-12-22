@@ -3,6 +3,7 @@ import {
   IconBell,
   IconChevronLeft,
   IconChevronRight,
+  IconCpu,
   IconHeart,
   IconHome,
   IconLogout,
@@ -31,13 +32,13 @@ import { themeFlags } from "../../lib/theme-preview.ts";
 // Account area frame (#220, #224): breadcrumb, side menu on desktop (F-25 sidebar 252:49782),
 // pill tabs on tablets (TT-05 259:35151). Phones (M10 30:15192) get the menu as a list on the
 // dashboard and a "My account" back link on the other pages. The menu follows the Figma order
-// (I252:49782;21:6804-6833); entries with nothing behind them yet (saved packages, reward points)
-// are left out (issue 925).
+// (I252:49782;21:6804-6833); Reward Points has nothing behind it and is left out (issue 925).
 
 export type AccountSection =
   | "dashboard"
   | "orders"
   | "wishlist"
+  | "packages"
   | "alerts"
   | "quotations"
   | "warranty"
@@ -52,6 +53,7 @@ const ITEMS = [
   { id: "orders", path: routes.accountOrders, Icon: IconPackage },
   { id: "track", path: routes.trackOrder, Icon: IconTruck },
   { id: "wishlist", path: routes.accountWishlist, Icon: IconHeart },
+  { id: "packages", path: routes.accountPackages, Icon: IconCpu },
   { id: "alerts", path: routes.accountAlerts, Icon: IconBell },
   { id: "quotations", path: routes.accountQuotations, Icon: IconMail },
   { id: "warranty", path: routes.accountWarranty, Icon: IconShield },
@@ -116,11 +118,13 @@ export async function AccountMenu({
     themeFlags(),
   ]);
   // Alerts are Notify me and price alert sign-ups: gone while the shop has Notify me off (#1430);
-  // the wishlist while the shop has it off (Theme & layout, issue 1427).
+  // the wishlist while the shop has it off (Theme & layout, issue 1427); saved packages while the
+  // package builder is off (issue 925).
   const shown = ITEMS.filter(
     (item) =>
       (item.id !== "alerts" || demandFlags(storefront?.demand).notify) &&
-      (item.id !== "wishlist" || flags.wishlist),
+      (item.id !== "wishlist" || flags.wishlist) &&
+      (item.id !== "packages" || flags.package_builder),
   );
   const list = variant === "list";
   const tabs = variant === "tabs";

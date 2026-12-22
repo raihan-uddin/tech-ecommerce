@@ -58,6 +58,7 @@ import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/setti
 import { demandFlags } from "../../lib/demand.ts";
 import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
 import { hasShowroomInfo } from "../../lib/home-sections.ts";
+import { usableCanonical } from "../../lib/catalog/canonical-guard.ts";
 import { mayBeProductHandle } from "../../lib/product-handles.ts";
 import { routes } from "../../lib/routes.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
@@ -157,14 +158,19 @@ export async function productMetadata({ product: p }: Found, locale: Locale): Pr
     template("description", { name: p.title, store: site.name }) ??
     t("metaDescription", { name: p.title, store: site.name });
   const origin = siteUrl();
+  // The override is dropped when its target is noindex, redirected or gone (issue 1324).
+  const canonical = await usableCanonical(p.canonicalPath, p.handle, {
+    isCategory: async (h) => (await listCategories()).some((c) => c.handle === h),
+    product: async (h) => (mayBeProductHandle(h) ? getProduct(h) : null),
+  });
   return {
     title,
     description,
     // hreflang only between indexable versions (#258): none while /bn product pages are noindex.
     // Staff may point the canonical at another page of the shop (issue 304), in the same locale;
     // this page then has no hreflang set of its own (that is the canonical page's).
-    alternates: p.canonicalPath
-      ? { canonical: localeUrl(p.canonicalPath, locale, origin) }
+    alternates: canonical
+      ? { canonical: localeUrl(canonical, locale, origin) }
       : await siteAlternates(p.path, locale, origin, indexableLocales(p.noindex, routing.locales)),
     ...socialMetadata({
       locale,
