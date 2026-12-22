@@ -196,6 +196,53 @@ medusaIntegrationTestRunner({
         expect(res.data.attributes.map((a: { key: string }) => a.key)).toContain("nvr_bays");
       });
 
+      it("a PoE switch also lists its uplink attributes, checked like the import (issue 1518)", async () => {
+        const created = await service.createAttributes(
+          (["poe_ports", "uplink_ports", "uplink_speed_mbps"] as const).map((key) => ({
+            key,
+            label: { en: key, bn: "" },
+            type: "number" as const,
+            is_filter: false,
+            is_builder_attr: true,
+          })),
+        );
+        const id = Object.fromEntries(created.map((a) => [a.key, a.id]));
+        const keys = async () =>
+          (
+            (await api.get(path(), { headers: writer.headers, ...ok })).data.attributes as {
+              key: string;
+            }[]
+          ).map((a) => a.key);
+        // Not a PoE switch (no poe_ports): not listed.
+        expect(await keys()).not.toContain("uplink_ports");
+        expect((await set([{ attribute_id: id.poe_ports, value: 16 }])).status).toBe(200);
+        expect(await keys()).toEqual(expect.arrayContaining(["uplink_ports", "uplink_speed_mbps"]));
+        for (const [key, value] of [
+          ["uplink_speed_mbps", 1200],
+          ["uplink_speed_mbps", "1200"],
+          ["uplink_ports", 1.5],
+        ] as const) {
+          const res = await set([
+            { attribute_id: id.poe_ports, value: 16 },
+            { attribute_id: id[key], value },
+          ]);
+          expect([key, value, res.status]).toEqual([key, value, 400]);
+          expect(res.data.message).toContain(key);
+        }
+        const good = await set([
+          { attribute_id: id.poe_ports, value: 16 },
+          { attribute_id: id.uplink_ports, value: 2 },
+          { attribute_id: id.uplink_speed_mbps, value: 1000 },
+        ]);
+        expect(good.status).toBe(200);
+        expect(good.data.values).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ attribute_id: id.uplink_ports, value_number: 2 }),
+            expect.objectContaining({ attribute_id: id.uplink_speed_mbps, value_number: 1000 }),
+          ]),
+        );
+      });
+
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
         await set([{ attribute_id: ids.lens, value: "2.8mm" }]);
         const bad = [

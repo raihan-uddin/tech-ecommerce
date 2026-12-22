@@ -1446,6 +1446,7 @@
     "noQuotesTitle": "No quote requests yet",
     "noQuotesText": "Ask for a bulk or corporate price while signed in, and the request shows up here with its status.",
     "alertRemoved": "Alert removed.",
+    "alertsViewAll": "View all",
     "wishlist": "Wishlist",
     "wishlistCount": "{count, plural, one {{n} saved item} other {{n} saved items}}",
     "wishlistAlertNote": "we’ll alert you on price drops",
