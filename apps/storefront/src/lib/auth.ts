@@ -45,11 +45,18 @@ function hasControl(s: string): boolean {
 const hasControlOrSpace = (s: string) => hasControl(s) || /\s/.test(s);
 
 /**
+ * The longest `next` kept (lead review of PR 1527): it now carries the query string and rides in
+ * the Google pending cookie (lib/google-sign-in.ts), which the browser drops silently past ~4 KB.
+ */
+export const NEXT_MAX = 1024;
+
+/**
  * Where to go after signing in: a same-site path only ("/…", never "//host", "/\host", encoded
  * variants or an external URL), so the `next` parameter cannot send people to another site.
  */
 export function safeNext(next: unknown, fallback = "/"): string {
   if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")) return fallback;
+  if (next.length > NEXT_MAX) return fallback;
   if (hasControlOrSpace(next) || next.includes("\\")) return fallback;
 
   // Inspect the path part (before ? or #) raw and after repeated percent-decoding so encoded
@@ -75,14 +82,9 @@ export function safeNext(next: unknown, fallback = "/"): string {
     }
   }
 
-  // Also reject control chars (e.g. encoded CRLF / NUL) in query or hash.
-  if (cut !== -1) {
-    try {
-      if (hasControl(decodeURIComponent(next.slice(cut)))) return fallback;
-    } catch {
-      return fallback;
-    }
-  }
+  // Also reject encoded control characters (e.g. CRLF, NUL) in the query or hash. Checked on the
+  // raw text, not decoded, so a stray "%" in an otherwise valid query still works.
+  if (cut !== -1 && /%(?:[01][0-9a-f]|7f)/i.test(next.slice(cut))) return fallback;
 
   try {
     const u = new URL(next, SAME_ORIGIN);

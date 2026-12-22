@@ -4,6 +4,7 @@ import {
   parseLogin,
   parseRegister,
   parseReset,
+  NEXT_MAX,
   safeNext,
   strongPassword,
   withQuery,
@@ -179,6 +180,33 @@ describe("safeNext", () => {
       expect(safeNext(bad), String(bad)).toBe("/");
     }
     expect(safeNext("//evil", "/bn")).toBe("/bn");
+  });
+
+  it("falls back when next is longer than 1024 characters (lead review of PR 1527)", () => {
+    const at = (n: number) => `/account/orders?x=${"a".repeat(n - "/account/orders?x=".length)}`;
+    expect(NEXT_MAX).toBe(1024);
+    expect(safeNext(at(1024))).toBe(at(1024));
+    expect(safeNext(at(1025))).toBe("/");
+    expect(safeNext(`/${"a".repeat(100_000)}`, "/bn")).toBe("/bn");
+  });
+
+  it("checks the raw query for encoded control characters; a stray % still works", () => {
+    expect(safeNext("/x?a=%")).toBe("/x?a=%");
+    expect(safeNext("/x?a=100%&b=%zz")).toBe("/x?a=100%&b=%zz");
+    expect(safeNext("/x?a=%e0%a6%95")).toBe("/x?a=%e0%a6%95");
+    expect(safeNext("/x?a=%20b")).toBe("/x?a=%20b");
+    for (const bad of [
+      "/x?a=%00",
+      "/x?a=%0A",
+      "/x?a=%0d%0aSet-Cookie:a=b",
+      "/x?a=%1f",
+      "/x?a=%1F",
+      "/x?a=%7f",
+      "/x?a=%7F",
+      "/x#%0a",
+    ]) {
+      expect(safeNext(bad), bad).toBe("/");
+    }
   });
 });
 
