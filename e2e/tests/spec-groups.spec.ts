@@ -3,15 +3,21 @@ import { axeViolations } from "./helpers.ts";
 
 // Spec table group headers on the product page (issue 1500, T-03 198:3482, header 198:3486).
 // Mock Store API: imou-ipc2104-3mp has Lens (group "Lens", rank 5), Resolution (group "Image",
-// rank 10) and Audio (no group). Desktop shows a header row where each group starts; phones
-// (TM-03 198:11023) keep the plain list.
+// rank 10) and Audio (no group). Desktop shows a header row where each group starts, and "Other"
+// before the ungrouped rows; phones (TM-03 198:11023) keep the plain list.
 test.skip(!process.env.E2E_BASE_URL || !process.env.E2E_MOCK, "needs E2E_BASE_URL and E2E_MOCK=1");
 
 const PRODUCT = "/imou-ipc2104-3mp";
 
 const COPY = {
-  "": { headers: ["Lens", "Image"], rows: ["Lens", "Lens", "Image", "Resolution", "Audio"] },
-  "/bn": { headers: ["লেন্স", "ছবি"], rows: ["লেন্স", "লেন্স", "ছবি", "রেজোলিউশন", "অডিও"] },
+  "": {
+    headers: ["Lens", "Image", "Other"],
+    rows: ["Lens", "Lens", "Image", "Resolution", "Other", "Audio"],
+  },
+  "/bn": {
+    headers: ["লেন্স", "ছবি", "অন্যান্য"],
+    rows: ["লেন্স", "লেন্স", "ছবি", "রেজোলিউশন", "অন্যান্য", "অডিও"],
+  },
 };
 
 /** The fonts Chromium really drew a node's text with. */
@@ -34,8 +40,8 @@ for (const prefix of ["", "/bn"] as const) {
     await page.goto(prefix + PRODUCT);
     const table = page.locator("#product-specs table");
     const headers = table.locator('th[scope="colgroup"]');
-    await expect(headers).toHaveCount(2);
-    // Grouped rows by rank, then the ungrouped Audio row with no header of its own.
+    await expect(headers).toHaveCount(3);
+    // Grouped rows by rank, then the ungrouped Audio row under "Other".
     expect(
       await table
         .locator("tr")

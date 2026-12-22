@@ -33,6 +33,7 @@ import {
   seoName,
   similarInStock,
   similarReason,
+  specHeader,
   successorRedirectPath,
   toProductDetail,
   withVariant,
@@ -489,35 +490,38 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         <table className="w-full border-separate border-spacing-0 text-body-sm md:text-body">
           <caption className="sr-only">{t("specification")}</caption>
           <tbody lang="en">
-            {p.specs.map((row, i) => (
-              <Fragment key={i}>
-                {/* 198:3486: a header row where a spec table group starts (issue 1500), desktop
-                    only; phones (TM-03 198:11023) keep the plain list. */}
-                {row.group && row.group.key !== p.specs[i - 1]?.group?.key ? (
-                  <tr className="max-md:hidden">
+            {p.specs.map((row, i) => {
+              // 198:3486: a header row where a spec table group starts, and "Other" before the
+              // ungrouped rows (issue 1500); desktop only, phones (TM-03 198:11023) keep the list.
+              const header = specHeader(p.specs, i, t("specOther"));
+              return (
+                <Fragment key={i}>
+                  {header ? (
+                    <tr className="max-md:hidden">
+                      <th
+                        colSpan={2}
+                        scope="colgroup"
+                        lang={locale}
+                        className="rounded-sm bg-brand-primary-soft px-4 py-2.5 text-left font-semibold text-brand-primary-text"
+                      >
+                        {header}
+                      </th>
+                    </tr>
+                  ) : null}
+                  <tr className="*:border-b *:border-line-default max-md:last:*:border-b-0">
                     <th
-                      colSpan={2}
-                      scope="colgroup"
-                      lang={locale}
-                      className="rounded-sm bg-brand-primary-soft px-4 py-2.5 text-left font-semibold text-brand-primary-text"
+                      scope="row"
+                      className="w-31 py-2.75 pr-2.5 pl-3.5 text-left align-top font-normal text-fg-secondary md:w-64 md:pr-0 md:pl-4"
                     >
-                      {row.group.label}
+                      {row.label}
                     </th>
+                    <td className="py-2.75 pr-3.5 font-medium text-fg-primary md:pr-4">
+                      {row.value ?? (row.bool ? t("yes") : t("no"))}
+                    </td>
                   </tr>
-                ) : null}
-                <tr className="*:border-b *:border-line-default max-md:last:*:border-b-0">
-                  <th
-                    scope="row"
-                    className="w-31 py-2.75 pr-2.5 pl-3.5 text-left align-top font-normal text-fg-secondary md:w-64 md:pr-0 md:pl-4"
-                  >
-                    {row.label}
-                  </th>
-                  <td className="py-2.75 pr-3.5 font-medium text-fg-primary md:pr-4">
-                    {row.value ?? (row.bool ? t("yes") : t("no"))}
-                  </td>
-                </tr>
-              </Fragment>
-            ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       ) : (

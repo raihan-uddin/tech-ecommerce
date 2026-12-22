@@ -9,6 +9,7 @@ import {
   sharedSpecs,
   similarInStock,
   similarReason,
+  specHeader,
   specRows,
   successorRedirectPath,
   toProductDetail,
@@ -310,6 +311,22 @@ describe("specRows: spec table groups (issue 1500)", () => {
     ]);
   });
 
+  it("header rows: each group where it starts, then Other before the ungrouped rows", () => {
+    const headers = (locale: "en" | "bn", other: string) => {
+      const rows = specRows(record, locale);
+      return rows.map((_, i) => specHeader(rows, i, other));
+    };
+    // Sensor, Frame rate (Image) · Focal length, Aperture (Lens) · Colour, Housing (no group).
+    expect(headers("en", "Other")).toEqual(["Image", null, "Lens", null, "Other", null]);
+    expect(headers("bn", "অন্যান্য")).toEqual(["ছবি", null, "Lens", null, "অন্যান্য", null]);
+  });
+
+  it("header rows: only groups, so no Other", () => {
+    const r = base({ metadata: {}, attribute_values: [attr("sensor", "Sensor", image)] });
+    const rows = specRows(r, "en");
+    expect(rows.map((_, i) => specHeader(rows, i, "Other"))).toEqual(["Image"]);
+  });
+
   it("no groups: the rows exactly as before, in their own order", () => {
     const r = base({
       metadata: { key_specs: { Housing: "Metal" } },
@@ -320,6 +337,9 @@ describe("specRows: spec table groups (issue 1500)", () => {
       { label: "Colour", value: "colour value" },
       { label: "Housing", value: "Metal" },
     ]);
+    // ...and no header rows at all, not even Other.
+    const rows = specRows(r, "en");
+    expect(rows.map((_, i) => specHeader(rows, i, "Other"))).toEqual([null, null, null]);
   });
 });
 

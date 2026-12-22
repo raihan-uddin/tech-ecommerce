@@ -274,6 +274,19 @@ export function groupedRows(rows: SpecRow[]): SpecRow[] {
 }
 
 /**
+ * The header row before spec row `i` (issue 1500), or null for none: a group's label where that
+ * group starts, and `other` before the first ungrouped row once the product has any group, so
+ * ungrouped attributes and key specs do not read as part of the last group. A product with no
+ * group has no headers at all.
+ */
+export function specHeader(rows: readonly SpecRow[], i: number, other: string): string | null {
+  if (!rows.some((r) => r.group)) return null;
+  const key = rows[i]?.group?.key ?? null;
+  if (i > 0 && (rows[i - 1]!.group?.key ?? null) === key) return null;
+  return rows[i]?.group?.label ?? other;
+}
+
+/**
  * Spec table rows: typed attributes first (label in `locale`; in their spec table groups, issue
  * 1500), then the display-only `key_specs` whose label is not already listed (never grouped).
  * Product values stay English (HANDOFF §2); labels are UI, so on /bn they are Bangla wherever

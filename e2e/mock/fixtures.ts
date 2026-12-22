@@ -292,7 +292,7 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
           ]
         : []),
       // i = 4 (issue 1500): its specs are in spec table groups, Lens (rank 5) before Image
-      // (rank 10); Audio has no group, so it comes after them with no header.
+      // (rank 10); Audio has no group, so it comes after them under "Other".
       ...(i % 3 === 1 && !coil
         ? [
             {
