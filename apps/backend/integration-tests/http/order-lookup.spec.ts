@@ -51,6 +51,10 @@ medusaIntegrationTestRunner({
           fulfilment: "delivery",
           delivered_at: null,
           shipments: [],
+          // Delivery milestones (issue 789): none set on a new order.
+          packed_at: null,
+          out_for_delivery_at: null,
+          eta: null,
           placed_at: expect.any(String),
           pickup_ready_at: null,
         });
@@ -108,7 +112,10 @@ medusaIntegrationTestRunner({
         expect(Object.keys(shipped.data.order).sort()).toEqual([
           "delivered_at",
           "display_id",
+          "eta",
           "fulfilment",
+          "out_for_delivery_at",
+          "packed_at",
           "pickup_ready_at",
           "placed_at",
           "shipments",
