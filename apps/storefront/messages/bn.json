@@ -590,7 +590,16 @@
     "similarMore": "আরও একই ধরনের পণ্য",
     "related": "সম্পর্কিত পণ্য",
     "relatedSubtitle": "একই ক্যাটাগরির, স্টকে আছে",
-    "viewAll": "সব দেখুন"
+    "viewAll": "সব দেখুন",
+    "videoWatchVimeo": "Vimeo-তে দেখুন",
+    "view360": "360° ভিউ",
+    "view360Open": "360° ভিউ: {title}",
+    "view360Title": "{title} 360°-এ",
+    "view360Slider": "{title} ঘোরান",
+    "view360Angle": "{total}টির মধ্যে {n} নম্বর কোণ",
+    "view360Left": "বাঁয়ে ঘোরান",
+    "view360Right": "ডানে ঘোরান",
+    "view360Hint": "ঘোরাতে টানুন, সোয়াইপ করুন বা অ্যারো কী চাপুন।"
   },
   "reviews": {
     "title": "রেটিং ও রিভিউ",
