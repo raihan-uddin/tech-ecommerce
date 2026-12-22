@@ -1881,7 +1881,16 @@
     "cablePerCamera": "এই জায়গার জন্য প্রতি ক্যামেরায় ≈ {m} মিটার",
     "changeCableLength": "দৈর্ঘ্য বদলান",
     "cableLengthLabel": "প্রতি ক্যামেরায় ক্যাবল",
-    "metresUnit": "মিটার"
+    "metresUnit": "মিটার",
+    "savePackage": "আমার অ্যাকাউন্টে সেভ করুন",
+    "savePackageName": "প্যাকেজের নাম",
+    "packageDefaultName": "সিসিটিভি প্যাকেজ",
+    "savePackageSaved": "আপনার অ্যাকাউন্টে “{name}” নামে সেভ হয়েছে।",
+    "savePackageView": "অ্যাকাউন্টে দেখুন",
+    "savePackageLimit": "আপনার 50টি প্যাকেজ সেভ করা আছে, এর বেশি রাখা যায় না। এটি সেভ করতে একটি মুছুন।",
+    "savePackageLimitLink": "সেভ করা প্যাকেজ খুলুন",
+    "savePackageNameError": "প্যাকেজের নাম দিন, সর্বোচ্চ 80 অক্ষর।",
+    "savePackageError": "প্যাকেজটি সেভ করা যায়নি। আবার চেষ্টা করুন।"
   },
   "guides": {
     "metaTitle": "ব্লগ ও কেনার গাইড",
