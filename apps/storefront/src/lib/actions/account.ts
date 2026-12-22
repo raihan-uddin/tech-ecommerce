@@ -2,11 +2,21 @@
 
 import { FetchError } from "@medusajs/js-sdk";
 import { normalizeBdMobile } from "@technova/ui";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresses.ts";
-import { safeNext } from "../auth.ts";
-import { backendClientHeaders } from "../backend-headers.ts";
+import {
+  parseEmailChange,
+  parsePasswordChange,
+  safeNext,
+  waitMinutes,
+  type EmailChangeField,
+  type Errors,
+  type PasswordChangeField,
+} from "../auth.ts";
+import { BackendError, ipHeaders, post, SESSION_MAX_AGE } from "../auth-session.ts";
+import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
 
@@ -166,4 +176,121 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
     if (outcome === "failed") console.error("disconnect google failed", status(err));
   }
   redirect(`${localePath(routes.accountProfile, locale)}?google=${outcome}`);
+}
+
+export type PasswordChangeState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<PasswordChangeField> }
+  | { status: "wrong" }
+  | { status: "noPassword" }
+  | { status: "rate"; minutes: number }
+  | { status: "done" }
+  | { status: "error" };
+
+/** Changes the signed-in customer's password and rotates their session cookie (issue 789). */
+export async function changePassword(
+  _prev: PasswordChangeState,
+  form: FormData,
+): Promise<PasswordChangeState> {
+  const locale = localeOf(form);
+  const parsed = parsePasswordChange(form);
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  try {
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/me/password",
+      parsed.value,
+      await backendClientHeaders(),
+    );
+    if (res.token) {
+      (await cookies()).set(AUTH_COOKIE, res.token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: SESSION_MAX_AGE,
+      });
+    }
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 409 && err.code === "no_password") return { status: "noPassword" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("change password failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
+
+export type EmailChangeState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<EmailChangeField> }
+  | { status: "wrong" }
+  | { status: "same" }
+  | { status: "taken" }
+  | { status: "noPassword" }
+  | { status: "unavailable" }
+  | { status: "rate"; minutes: number }
+  | { status: "sent"; email: string }
+  | { status: "error" };
+
+/** Requests a customer email change (confirmation link to new address, notice to old; issue 789). */
+export async function requestEmailChange(
+  _prev: EmailChangeState,
+  form: FormData,
+): Promise<EmailChangeState> {
+  const locale = localeOf(form);
+  const parsed = parseEmailChange(form);
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  try {
+    await post(
+      "/store/customers/me/email",
+      { ...parsed.value, locale },
+      await backendClientHeaders(),
+    );
+    return { status: "sent", email: parsed.value.new_email };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 400 && err.code === "same_email") return { status: "same" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 409 && err.code === "no_password") return { status: "noPassword" };
+      if (err.status === 503 && err.code === "email_unavailable") return { status: "unavailable" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("request email change failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
+
+export type EmailConfirmState =
+  | { status: "idle" }
+  | { status: "done" }
+  | { status: "expired" }
+  | { status: "taken" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/** Confirms a pending email change using the single-use token (issue 789). */
+export async function confirmEmailChange(
+  _prev: EmailConfirmState,
+  form: FormData,
+): Promise<EmailConfirmState> {
+  const raw = form.get("token");
+  const token = typeof raw === "string" ? raw.trim().slice(0, 4096) : "";
+  if (!token) return { status: "expired" };
+  try {
+    await post("/store/customers/email-confirm", { token }, await ipHeaders());
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 400) return { status: "expired" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes || waitMinutes(null) };
+    }
+    console.error("confirm email change failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
 }

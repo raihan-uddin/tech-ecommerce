@@ -59,10 +59,15 @@ class PhonePassAuthService extends AbstractAuthModuleProvider {
     return a.provider_identities?.find((p) => p.provider === PHONEPASS);
   }
 
-  /** Strips the hash before an identity leaves the provider. */
+  /** Strips the hash and pending email-change token metadata before an identity leaves the provider. */
   private sanitize(a: AuthIdentityDTO): AuthIdentityDTO {
     const copy = JSON.parse(JSON.stringify(a)) as AuthIdentityDTO;
-    delete this.identity(copy)?.provider_metadata?.password;
+    const meta = this.identity(copy)?.provider_metadata;
+    if (meta) {
+      delete meta.password;
+      delete meta.email_change_jti_hash;
+      delete meta.email_change_expires_at;
+    }
     return copy;
   }
 

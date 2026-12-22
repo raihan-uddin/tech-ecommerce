@@ -92,6 +92,11 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
+import {
+  ChangeEmailBody,
+  ChangePasswordBody,
+  ConfirmEmailBody,
+} from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
@@ -1354,6 +1359,45 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/logins",
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    // Customer password change and email change (issue 789).
+    {
+      matcher: "/store/customers/me/password",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-password-change",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 5,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(ChangePasswordBody),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/email",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-change",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(ChangeEmailBody),
+      ],
+    },
+    {
+      matcher: "/store/customers/email-confirm",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "customer-email-confirm", windowSec: 900, perIp: 20 }),
+        validateAndTransformBody(ConfirmEmailBody),
+      ],
     },
     {
       matcher: "/store/customers/google",

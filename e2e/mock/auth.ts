@@ -17,7 +17,9 @@ type Customer = {
   email: string | null;
   first_name: string;
   last_name: string;
-  password: string;
+  password: string | null;
+  google?: boolean;
+  tokenVersion: number;
   metadata: Json | null;
 };
 
@@ -50,6 +52,11 @@ const addresses = new Map<string, Json[]>();
 const registrations = new Map<string, { phone: string; email?: string; password: string }>();
 const failures = new Map<string, number>();
 const resets = new Map<string, { customer: string; locale: string }>();
+const emailChanges = new Map<
+  string,
+  { customer: string; oldEmail: string | null; newEmail: string; locale: string }
+>();
+const emailNotices: { to: string; stage: "requested" | "completed" }[] = [];
 let seq = 0;
 const nextId = (p: string) => `${p}_${Date.now().toString(36)}${(seq++).toString(36)}`;
 
@@ -79,11 +86,20 @@ const byIdentifier = (id: unknown) => {
 
 const bearer = (req: IncomingMessage) => /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
 
-/** The signed-in customer for a `jwt_<id>` bearer token (what login returns), else undefined. */
+/** The signed-in customer for a `jwt_<id>` or `jwt_<id>_v<n>` bearer token, else undefined. */
 export function customerFor(req: IncomingMessage): Customer | undefined {
-  const id = bearer(req)?.replace(/^jwt_/, "");
-  return [...customers.values()].find((c) => c.id === id);
+  const raw = bearer(req);
+  if (!raw?.startsWith("jwt_")) return undefined;
+  const rest = raw.slice(4);
+  const vIdx = rest.lastIndexOf("_v");
+  const id = vIdx === -1 ? rest : rest.slice(0, vIdx);
+  const ver = vIdx === -1 ? 0 : Number(rest.slice(vIdx + 2));
+  const c = [...customers.values()].find((x) => x.id === id);
+  if (!c || c.tokenVersion !== ver) return undefined;
+  return c;
 }
+
+const tokenOf = (c: Customer) => (c.tokenVersion ? `jwt_${c.id}_v${c.tokenVersion}` : `jwt_${c.id}`);
 
 function readBody(req: IncomingMessage): Promise<Json> {
   return new Promise((resolve) => {
@@ -117,6 +133,40 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     const c = byEmail(url.searchParams.get("email"));
     const hit = [...resets].reverse().find(([, r]) => r.customer === c?.id);
     return (json(res, 200, { token: hit?.[0] ?? null, locale: hit?.[1].locale ?? null }), true);
+  }
+
+  // Test hook: latest email-change confirmation token & old-address notices (issue 789).
+  if (path === "/__mock/email-change-token") {
+    const email = (url.searchParams.get("email") ?? "").trim().toLowerCase();
+    const hit = [...emailChanges].reverse().find(([, r]) => r.newEmail === email);
+    return (
+      json(res, 200, {
+        token: hit?.[0] ?? null,
+        locale: hit?.[1].locale ?? null,
+        notices: emailNotices.filter((n) => n.to === (url.searchParams.get("old") ?? "").toLowerCase()),
+      }),
+      true
+    );
+  }
+
+  // Test hook: create a Google-only customer with no password (issue 789).
+  if (path === "/__mock/google-customer" && method === "POST") {
+    return run((b) => {
+      const email = String(b.email ?? "").trim().toLowerCase();
+      const c: Customer = {
+        id: nextId("cus"),
+        phone: "",
+        email,
+        first_name: String(b.first_name ?? "Google"),
+        last_name: String(b.last_name ?? "User"),
+        password: null,
+        google: true,
+        tokenVersion: 0,
+        metadata: { signed_up_with: "google" },
+      };
+      customers.set(c.id, c);
+      json(res, 200, { customer: publicCustomer(c), token: tokenOf(c) });
+    });
   }
 
   // Test hook: a customer without a phone (like a Google sign-up, #920) so /account/profile
@@ -186,6 +236,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         first_name: String(b.first_name ?? ""),
         last_name: String(b.last_name ?? ""),
         password: reg.password,
+        tokenVersion: 0,
         metadata: (b.metadata as Json) ?? null,
       };
       customers.set(c.phone, c);
@@ -204,15 +255,100 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     );
   }
 
-  // How the customer can sign in (backend #920): mock customers all have a phonepass login.
+  // How the customer can sign in (backend #920).
   if (path === "/store/customers/me/logins" && method === "GET") {
     const c = customerFor(req);
     return (
       c
-        ? json(res, 200, { logins: { password: true, google: false } })
+        ? json(res, 200, { logins: { password: c.password !== null, google: !!c.google } })
         : json(res, 401, { type: "unauthorized", message: "Unauthorized" }),
       true
     );
+  }
+
+  // Password change with current password (issue 789).
+  if (path === "/store/customers/me/password" && method === "POST") {
+    return run((b) => {
+      const c = customerFor(req);
+      if (!c) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
+      if (c.password === null) {
+        return json(res, 409, { type: "not_allowed", code: "no_password", message: "No password" });
+      }
+      if (!strong(b.new_password)) {
+        return json(res, 400, { type: "invalid_data", message: "Weak password" });
+      }
+      if (c.password !== b.current_password) {
+        return json(res, 401, {
+          type: "not_allowed",
+          code: "wrong_password",
+          message: "Wrong password",
+        });
+      }
+      c.password = String(b.new_password);
+      c.tokenVersion += 1;
+      json(res, 200, { ok: true, token: tokenOf(c) });
+    });
+  }
+
+  // Email change request (issue 789).
+  if (path === "/store/customers/me/email" && method === "POST") {
+    return run((b) => {
+      const c = customerFor(req);
+      if (!c) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
+      if (c.password === null) {
+        return json(res, 409, { type: "not_allowed", code: "no_password", message: "No password" });
+      }
+      if (c.password !== b.current_password) {
+        return json(res, 401, {
+          type: "not_allowed",
+          code: "wrong_password",
+          message: "Wrong password",
+        });
+      }
+      const nextEmail = String(b.new_email ?? "").trim().toLowerCase();
+      if (!nextEmail.includes("@")) {
+        return json(res, 400, { type: "invalid_data", message: "Invalid email" });
+      }
+      if (c.email === nextEmail) {
+        return json(res, 400, { type: "not_allowed", code: "same_email", message: "Same email" });
+      }
+      const existing = byEmail(nextEmail);
+      if (existing && existing.id !== c.id) {
+        return json(res, 409, { type: "not_allowed", code: "email_in_use", message: "Taken" });
+      }
+      const tok = nextId("ec");
+      emailChanges.set(tok, {
+        customer: c.id,
+        oldEmail: c.email,
+        newEmail: nextEmail,
+        locale: b.locale === "bn" ? "bn" : "en",
+      });
+      if (c.email) emailNotices.push({ to: c.email, stage: "requested" });
+      json(res, 200, { ok: true });
+    });
+  }
+
+  // Email change confirmation (issue 789).
+  if (path === "/store/customers/email-confirm" && method === "POST") {
+    return run((b) => {
+      const tok = String(b.token ?? "");
+      const pending = emailChanges.get(tok);
+      if (!pending) {
+        return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
+      }
+      const c = [...customers.values()].find((x) => x.id === pending.customer);
+      if (!c || c.email !== pending.oldEmail) {
+        return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
+      }
+      const existing = byEmail(pending.newEmail);
+      if (existing && existing.id !== c.id) {
+        return json(res, 409, { type: "not_allowed", code: "email_in_use", message: "Taken" });
+      }
+      emailChanges.delete(tok);
+      c.email = pending.newEmail;
+      if (pending.oldEmail) emailNotices.push({ to: pending.oldEmail, stage: "completed" });
+      json(res, 200, { ok: true });
+    });
   }
 
   // Core validates strictly: `email` is not a field a customer can change, and a phonepass
@@ -301,7 +437,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 401, { type: "unauthorized", message: "Wrong phone/email or password" });
       }
       failures.delete(key);
-      json(res, 200, { token: `jwt_${c.id}` });
+      json(res, 200, { token: tokenOf(c) });
     });
   }
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseEmailChange,
   parseForgot,
   parseLogin,
+  parsePasswordChange,
   parseRegister,
   parseReset,
   safeNext,
@@ -119,6 +121,36 @@ describe("forgot and reset", () => {
     expect(parseReset(form({ password: "newpass-123", confirm: "other" }))).toEqual({
       ok: false,
       errors: { token: "required", confirm: "mismatch" },
+    });
+  });
+});
+
+describe("parsePasswordChange and parseEmailChange (issue 789)", () => {
+  it("password change: requires current password, strong new password, and matching confirm", () => {
+    expect(
+      parsePasswordChange(
+        form({ current_password: "old-pass1", new_password: "new-pass123", confirm: "new-pass123" }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: { current_password: "old-pass1", new_password: "new-pass123" },
+    });
+    expect(parsePasswordChange(form({ current_password: "", new_password: "short1" }))).toEqual({
+      ok: false,
+      errors: { current_password: "required", new_password: "weak", confirm: "mismatch" },
+    });
+  });
+
+  it("email change: lowercases valid email and requires current password", () => {
+    expect(
+      parseEmailChange(form({ new_email: " New@Example.COM ", current_password: "old-pass1" })),
+    ).toEqual({
+      ok: true,
+      value: { new_email: "new@example.com", current_password: "old-pass1" },
+    });
+    expect(parseEmailChange(form({ new_email: "nope", current_password: "" }))).toEqual({
+      ok: false,
+      errors: { new_email: "invalid", current_password: "required" },
     });
   });
 });

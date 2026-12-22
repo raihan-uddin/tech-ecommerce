@@ -133,3 +133,32 @@ export function parseReset(
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value: { token, password } };
 }
+
+export type PasswordChangeField = "current_password" | "new_password" | "confirm";
+export function parsePasswordChange(
+  form: FormData,
+): Parsed<PasswordChangeField, { current_password: string; new_password: string }> {
+  const errors: Errors<PasswordChangeField> = {};
+  const current_password = raw(form, "current_password");
+  const new_password = raw(form, "new_password");
+  if (!current_password) errors.current_password = "required";
+  if (!new_password) errors.new_password = "required";
+  else if (!strongPassword(new_password)) errors.new_password = "weak";
+  if (new_password && raw(form, "confirm") !== new_password) errors.confirm = "mismatch";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: { current_password, new_password } };
+}
+
+export type EmailChangeField = "new_email" | "current_password";
+export function parseEmailChange(
+  form: FormData,
+): Parsed<EmailChangeField, { new_email: string; current_password: string }> {
+  const errors: Errors<EmailChangeField> = {};
+  const new_email = text(form, "new_email", 254).toLowerCase();
+  const current_password = raw(form, "current_password");
+  if (!new_email) errors.new_email = "required";
+  else if (!EMAIL.test(new_email)) errors.new_email = "invalid";
+  if (!current_password) errors.current_password = "required";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: { new_email, current_password } };
+}
