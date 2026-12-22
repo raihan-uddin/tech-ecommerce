@@ -91,7 +91,8 @@ for (const prefix of ["", "/bn"]) {
   }) => {
     test.skip(!mock, "needs a cart (E2E_MOCK=1)");
     const bn = prefix === "/bn";
-    await addFromProductPage(page, `${prefix}/hikvision-ipc2102-4mp`, isMobile);
+    // The helper clicks the English button; the cart cookie carries over to /bn.
+    await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
     await page.goto(`${prefix}/checkout`);
     // Issue 1549: a client without the warranty page shows two links, never a dead one.
     const refund = clientHasContent("warranty");
