@@ -2363,3 +2363,113 @@ describe("quantity tier prices (issue 1510)", () => {
     expect(cam.price_difference).toBe(0);
   });
 });
+
+describe("switch uplinks (issue 1518)", () => {
+  const nvr32 = part(
+    "nvr32",
+    "Hikvision DS-7732NI-K4 32-Channel NVR",
+    21000,
+    { signal: "ip", channels: 32, hdd_bays: 4, max_hdd_tb: 10 },
+    { brand: "Hikvision" },
+  );
+  const sw16 = (attrs: Part["attributes"] = {}) =>
+    part("sw16", "Uniview NSW2020-16T 16-Port PoE Switch", 9300, {
+      poe_ports: 16,
+      poe_budget_w: 250,
+      ...attrs,
+    });
+  const sw24 = part("sw24", "Uniview NSW2020-24T 24-Port PoE Switch", 14000, {
+    poe_ports: 24,
+    poe_budget_w: 370,
+  });
+  const ip32 = (cat: Part[]) =>
+    evaluate(
+      {
+        answers: home(32, 0, { system: "ip" }),
+        picks: { recorder: { variant_id: "var_nvr32", quantity: 1 } },
+      },
+      cat,
+      ctx(),
+    );
+
+  it("with 2 uplink ports, 32 IP cameras take 2 × 16-port: the next switch is on the second uplink", () => {
+    const r = ip32([...CATALOGUE, nvr32, sw16({ uplink_ports: 2 }), sw24]);
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_sw16×2"]);
+    expect(check(r, "poe_ports")!.message.en).toBe(
+      "32 of 32 free PoE ports used on 2 switches (the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to the second uplink port of the one before).",
+    );
+    expect(check(r, "poe_ports")!.message.bn).toContain("দ্বিতীয় আপলিংক পোর্টে");
+  });
+
+  it("one uplink, or none in the data: the conservative chain as before (3 × 16-port)", () => {
+    expect(ids(ip32([...CATALOGUE, nvr32, sw16({ uplink_ports: 1 }), sw24]), "poe_switch")).toEqual(
+      ["var_sw16×3"],
+    );
+    expect(ids(ip32([...CATALOGUE, nvr32, sw16(), sw24]), "poe_switch")).toEqual(["var_sw16×3"]);
+  });
+
+  // 24 × 4MP cameras at the settings' 4 Mbps: 96 Mbps, more than 70% of a 100 Mbps uplink.
+  const cams24 = (cat: Part[]) =>
+    evaluate(
+      {
+        answers: home(0, 24, { system: "ip" }),
+        picks: {
+          cameras: [{ variant_id: "var_ds-2cd1043", quantity: 24 }],
+          recorder: { variant_id: "var_nvr32", quantity: 1 },
+        },
+      },
+      cat,
+      ctx(),
+    );
+  const slow = part("slow24", "Giga Link 24-Port PoE Switch (100 Mbps uplink)", 12000, {
+    poe_ports: 24,
+    poe_budget_w: 370,
+    uplink_speed_mbps: 100,
+  });
+  const fast = part("fast24", "Giga Link 24-Port PoE Switch (gigabit uplink)", 14000, {
+    poe_ports: 24,
+    poe_budget_w: 370,
+    uplink_speed_mbps: 1000,
+  });
+
+  it("a gigabit-uplink switch in stock is preferred over a cheaper one whose uplink is too slow", () => {
+    const r = cams24([...CATALOGUE, nvr32, slow, fast]);
+    expect(ids(r, "poe_switch")).toEqual(["var_fast24×1"]);
+    expect(check(r, "uplink")).toBeUndefined();
+  });
+
+  it("no faster switch in stock: the slow one, with a warning in EN and বাংলা", () => {
+    const r = cams24([...CATALOGUE, nvr32, slow, { ...fast, stock: "out", available: 0 }]);
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_slow24×1"]);
+    const c = check(r, "uplink")!;
+    expect(c.level).toBe("warn");
+    expect(c.message.en).toBe(
+      "About 96 Mbps of video goes over the switch's 100 Mbps uplink, more than 70% of it: video may stutter. A switch with a gigabit uplink is better; ask us.",
+    );
+    expect(c.message.bn).toContain("100 Mbps আপলিংক");
+  });
+
+  it("uplink speed unknown, or the video within 70%: no warning, the cheapest as before", () => {
+    const { uplink_speed_mbps: _drop, ...unknown } = slow.attributes;
+    void _drop;
+    const r = cams24([...CATALOGUE, nvr32, { ...slow, attributes: unknown }, fast]);
+    expect(ids(r, "poe_switch")).toEqual(["var_slow24×1"]);
+    expect(check(r, "uplink")).toBeUndefined();
+    // 16 cameras: 64 Mbps, within 70% of 100 Mbps.
+    const few = evaluate(
+      {
+        answers: home(0, 16, { system: "ip" }),
+        picks: {
+          cameras: [{ variant_id: "var_ds-2cd1043", quantity: 16 }],
+          recorder: { variant_id: "var_nvr32", quantity: 1 },
+        },
+      },
+      [...CATALOGUE, nvr32, slow, fast],
+      ctx(),
+    );
+    expect(ids(few, "poe_switch")).toEqual(["var_slow24×1"]);
+    expect(check(few, "uplink")).toBeUndefined();
+  });
+});

@@ -275,11 +275,46 @@ export function camerasOnBudget(w: number, settings: BuilderSettings): number {
 export const MAX_POE_SWITCHES = 4;
 
 /**
- * PoE ports free for cameras on `units` of switch `p` (issue 1353). The first switch's uplink goes
- * to the recorder; each further switch's uplink takes a PoE port of the switch before it (a second
- * uplink port is not in the data, so it is never counted on).
+ * A second uplink port to chain the next switch on (issue 1518): `uplink_ports` of 2 or more.
+ * Unknown (no value) is never counted on.
  */
-const switchPorts = (p: Part, units: number) => units * num(p, "poe_ports")! - (units - 1);
+const chainsOnUplink = (p: Part) => (num(p, "uplink_ports") ?? 1) >= 2;
+
+/**
+ * PoE ports free for cameras on `units` of switch `p` (issue 1353). The first switch's uplink goes
+ * to the recorder; each further switch's uplink goes to a second uplink port of the switch before
+ * it (issue 1518) or, when it has none (or the data does not say), takes one of its PoE ports.
+ */
+const switchPorts = (p: Part, units: number) =>
+  units * num(p, "poe_ports")! - (chainsOnUplink(p) ? 0 : units - 1);
+
+/** Stream estimate for a camera whose bitrate is unknown (no value, no settings row), Mbps. */
+export const DEFAULT_STREAM_MBPS = 4;
+
+/**
+ * Video Mbps of the cabled IP cameras of these lines: each camera's bitrate (its own
+ * `bitrate_mbps_est`, else the settings' H.265 table for its resolution), else
+ * DEFAULT_STREAM_MBPS.
+ */
+function streamMbps(lines: Line[], byVariant: Map<string, Part>, settings: BuilderSettings) {
+  return lines
+    .filter((l) => connectionOf(byVariant.get(l.variant_id)!) === "poe")
+    .reduce(
+      (n, l) =>
+        n +
+        (cameraMbps(byVariant.get(l.variant_id)!, settings) ?? DEFAULT_STREAM_MBPS) * l.quantity,
+      0,
+    );
+}
+
+/** The most of a switch's uplink speed the cameras' video may use (issue 1518). */
+export const UPLINK_MAX_SHARE = 0.7;
+
+/** The switch's uplink would carry more than UPLINK_MAX_SHARE of its known speed. Unknown: no. */
+const slowUplink = (p: Part, mbps: number) => {
+  const speed = num(p, "uplink_speed_mbps");
+  return speed !== null && speed > 0 && mbps > speed * UPLINK_MAX_SHARE;
+};
 
 /**
  * Units of switch `p` that power `cameras` cameras (ports and each switch's budget), or null when
@@ -300,10 +335,18 @@ export function switchUnits(p: Part, cameras: number, settings: BuilderSettings)
  * ports take the cameras they can (`nvr`), and `combo` is the cheapest in-stock set of one switch
  * model for the `rest`.
  */
-function poePlan(catalogue: Part[], ip: number, recorder: Part | null, settings: BuilderSettings) {
+function poePlan(
+  catalogue: Part[],
+  ip: number,
+  recorder: Part | null,
+  settings: BuilderSettings,
+  mbps: number,
+) {
   const need = poeNeedW(ip, settings);
   const fits = (p: Part) => num(p, "poe_ports")! >= ip && num(p, "poe_budget_w")! >= need;
-  const best = cheapest(catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1)));
+  const fitting = catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1));
+  // Issue 1518: a switch whose uplink would be too slow for the video only when no other fits.
+  const best = cheapest(fitting.filter((p) => !slowUplink(p, mbps))) ?? cheapest(fitting);
   const multi = !best;
   const nvr =
     multi && recorder && (num(recorder, "poe_ports") ?? 0) > 0
@@ -314,25 +357,33 @@ function poePlan(catalogue: Part[], ip: number, recorder: Part | null, settings:
         )
       : 0;
   const rest = ip - nvr;
-  let combo: { part: Part; units: number } | null = null;
+  // The first switch's uplink carries the video of every camera on the switches.
+  const restMbps = ip ? (mbps * rest) / ip : 0;
+  type Combo = { part: Part; units: number };
+  const better = (a: Combo, b: Combo | null) => {
+    if (!b) return true;
+    const cost = costOf(a.part, a.units);
+    const was = costOf(b.part, b.units);
+    return (
+      cost < was ||
+      (cost === was &&
+        (a.units < b.units ||
+          (a.units === b.units && a.part.title.localeCompare(b.part.title) < 0)))
+    );
+  };
+  let combo: Combo | null = null;
+  let fast: Combo | null = null;
   if (multi) {
     for (const p of catalogue) {
       if (!isPoeSwitch(p) || p.price === null) continue;
       const units = switchUnits(p, rest, settings);
       if (units === null || !sellable(p, units)) continue;
-      const cost = costOf(p, units);
-      const was = combo ? costOf(combo.part, combo.units) : Infinity;
-      if (
-        cost < was ||
-        (combo &&
-          cost === was &&
-          (units < combo.units ||
-            (units === combo.units && p.title.localeCompare(combo.part.title) < 0)))
-      )
-        combo = { part: p, units };
+      const c = { part: p, units };
+      if (better(c, combo)) combo = c;
+      if (!slowUplink(p, restMbps) && better(c, fast)) fast = c;
     }
   }
-  return { need, best, multi, nvr, rest, combo };
+  return { need, best, multi, nvr, rest, combo: fast ?? combo, mbps, restMbps };
 }
 
 /** The installation price for a package worth `items`: the first band it fits, else a survey. */
@@ -1176,11 +1227,12 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
     .filter((l) => connectionOf(s.byVariant.get(l.variant_id)!) === "poe")
     .reduce((n, l) => n + l.quantity, 0);
   if (!ip) return;
-  const { need, best, multi, nvr, rest, combo } = poePlan(
+  const { need, best, multi, nvr, rest, combo, mbps, restMbps } = poePlan(
     s.catalogue,
     ip,
     recorder,
     s.ctx.settings,
+    streamMbps(cameras, s.byVariant, s.ctx.settings),
   );
   const recorderPoe =
     recorder &&
@@ -1317,6 +1369,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
         auto ? t(`PoE for ${ip} IP cameras`, `${ip}টি IP ক্যামেরার PoE`) : undefined,
       ),
     );
+    uplinkCheck(s, sw, mbps);
     return;
   }
 
@@ -1347,15 +1400,20 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
     : t("", "");
   const where = units > 1 ? t(`${units} switches`, `${units}টি সুইচে`) : t("the switch", "সুইচে");
   const uplink =
-    units > 1
+    units > 1 && chainsOnUplink(sw)
       ? t(
-          `the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
-          `প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
+          "the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to the second uplink port of the one before",
+          "প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের দ্বিতীয় আপলিংক পোর্টে",
         )
-      : t(
-          "its uplink goes to the NVR's LAN port (or the router)",
-          "এর আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে) যায়",
-        );
+      : units > 1
+        ? t(
+            `the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
+            `প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
+          )
+        : t(
+            "its uplink goes to the NVR's LAN port (or the router)",
+            "এর আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে) যায়",
+          );
   check(
     s,
     "poe_ports",
@@ -1403,6 +1461,26 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
               `${units}টি সুইচে ${ip}টি IP ক্যামেরার PoE`,
             )
         : undefined,
+    ),
+  );
+  uplinkCheck(s, sw, restMbps);
+}
+
+/**
+ * Issue 1518: the video over the (first) switch's uplink, when its speed is known and the video
+ * takes more than UPLINK_MAX_SHARE of it. The engine already preferred a faster switch in stock.
+ */
+function uplinkCheck(s: State, sw: Part, mbps: number) {
+  if (!slowUplink(sw, mbps)) return;
+  const speed = num(sw, "uplink_speed_mbps")!;
+  const load = Math.round(mbps);
+  check(
+    s,
+    "uplink",
+    "warn",
+    t(
+      `About ${load} Mbps of video goes over the switch's ${speed} Mbps uplink, more than ${UPLINK_MAX_SHARE * 100}% of it: video may stutter. A switch with a gigabit uplink is better; ask us.`,
+      `সুইচের ${speed} Mbps আপলিংক দিয়ে প্রায় ${load} Mbps ভিডিও যাবে, যা এর ${UPLINK_MAX_SHARE * 100}%-এর বেশি: ভিডিও আটকে যেতে পারে। গিগাবিট আপলিংকের সুইচ ভালো; আমাদের জিজ্ঞেস করুন।`,
     ),
   );
 }
@@ -2019,7 +2097,16 @@ export function options(
   const need = poeNeedW(ip, ctx.settings);
   // No single switch powers every camera (issue 1353): each switch is offered as the units of it
   // the package would take.
-  const poe = step === "poe_switch" && ip ? poePlan(catalogue, ip, recorder, ctx.settings) : null;
+  const poe =
+    step === "poe_switch" && ip
+      ? poePlan(
+          catalogue,
+          ip,
+          recorder,
+          ctx.settings,
+          streamMbps(cameraLines, byVariant, ctx.settings),
+        )
+      : null;
   const qtyOf = (p: Part) =>
     step === "cameras"
       ? Math.max(1, count)

@@ -286,7 +286,12 @@ export type CheckId =
   /** A camera not made for outdoors picked for an outdoor spot (#1344). Only ever `warn`. */
   | "camera_mount"
   /** An add-on the customer asked for is not offered or not in stock (#1341). Only `warn`. */
-  | "addon";
+  | "addon"
+  /**
+   * The video over a PoE switch's uplink is more than 70% of its known speed (issue 1518). Only
+   * `warn`.
+   */
+  | "uplink";
 // `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
 // are not reported to the customer; the server logs them for staff.
 
