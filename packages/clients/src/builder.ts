@@ -237,6 +237,8 @@ export interface Fix {
   /** Change to the package total, whole taka (positive = more expensive). */
   price_difference: number;
   label: L10n;
+  /** Units of the part (several PoE switches, issue 1353); absent = 1. */
+  quantity?: number;
 }
 
 /**
@@ -431,6 +433,11 @@ export interface Option {
   attributes: Record<string, string | number | boolean>;
   /** Change to the package total if chosen instead of the current pick; null without a price. */
   price_difference: number | null;
+  /**
+   * PoE switch step (issue 1353): the units of this switch the package takes when no single
+   * switch powers every camera; absent = 1.
+   */
+  quantity?: number;
   /**
    * The engine suggests it (#1338): the recorder one size up when the engine's own recorder would
    * be full on day one (settings `suggest_next_channel_size`), or the disk the engine picks for

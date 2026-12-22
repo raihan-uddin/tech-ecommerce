@@ -1,7 +1,8 @@
 import type { BuildResult, Option } from "@technova/clients/builder";
-import { NextIntlClientProvider } from "next-intl";
+import { NextIntlClientProvider, createTranslator } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { recorderChannelLabel } from "../src/components/builder/OptionList.tsx";
 import { PackageSummary } from "../src/components/builder/PackageSummary.tsx";
 import {
   DEFAULT_STATE,
@@ -12,6 +13,7 @@ import {
   withPlace,
   type BuilderState,
 } from "../src/lib/builder/state.ts";
+import bn from "../messages/bn.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 
 // The builder panel and place step (18 Dec): a place brings its starting cameras, the panel is a
@@ -89,6 +91,21 @@ describe("recorder filters", () => {
     const four = cameraView(list, { ...NO_CAMERA_FILTERS, channels: 4 }, "var_d", false);
     expect(four.matching).toBe(2);
     expect(four.shown.map((o) => o.variant_id)).toEqual(["var_d", "var_a", "var_b"]);
+  });
+
+  it("renders singular channel chip for 1-channel recorders in EN and Bangla (issue 1503)", () => {
+    const tEn = createTranslator({ locale: "en", messages: en, namespace: "builder" });
+    const tBn = createTranslator({ locale: "bn", messages: bn, namespace: "builder" });
+
+    expect(recorderChannelLabel(1, tEn)).toBe("1 channel");
+    expect(recorderChannelLabel(4, tEn)).toBe("4 channels");
+    expect(recorderChannelLabel(16, tEn)).toBe("16 channels");
+    expect(tEn("attr_channels", { value: "1" })).toBe("1 channel");
+    expect(tEn("attr_channels", { value: "4" })).toBe("4 channels");
+
+    expect(recorderChannelLabel(1, tBn)).toBe("1 চ্যানেল");
+    expect(recorderChannelLabel(4, tBn)).toBe("4 চ্যানেল");
+    expect(tBn("attr_channels", { value: "1" })).toBe("1 চ্যানেল");
   });
 });
 

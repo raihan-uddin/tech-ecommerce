@@ -130,6 +130,23 @@ describe("amount in words", () => {
 });
 
 describe("quote data", () => {
+  it("several PoE switches: one row with their count, and the QR link keeps it (issue 1353)", () => {
+    const r = result();
+    r.lines.push(line("poe_switch", 9, 3, 9300) as never);
+    const q = quoteData(r, body("en"), business, SHOP);
+    expect(q.rows.find((row) => row.title === "Part 9 (poe_switch)")).toMatchObject({
+      quantity: 3,
+      amount: 27900,
+    });
+    const state = JSON.parse(
+      Buffer.from(
+        new URL(packageLink(SHOP, "en", r, body("en").request)).searchParams.get("p")!,
+        "base64url",
+      ).toString(),
+    );
+    expect(state.picks.poe_switch).toEqual({ variant_id: "variant_9", quantity: 3 });
+  });
+
   it("cable and conduit rows are lengths in metres (issue 1379)", () => {
     const r = result();
     r.lines.push(line("cable", 6, 100, 14) as never, line("conduit", 7, 20, 30) as never);

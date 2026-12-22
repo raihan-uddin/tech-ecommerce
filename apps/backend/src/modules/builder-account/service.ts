@@ -1,11 +1,50 @@
 import type { Context } from "@medusajs/framework/types";
-import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
+import {
+  InjectManager,
+  InjectTransactionManager,
+  MedusaContext,
+  MedusaService,
+} from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import { formatQuotationNumber } from "../../lib/quotation";
 import { Quotation } from "./models/quotation";
 import { SavedPackage } from "./models/saved-package";
 
+type NewSavedPackage = {
+  customer_id: string;
+  name: string;
+  request: Record<string, unknown>;
+  total_at_save: number;
+  lines_at_save: Record<string, unknown>;
+  status_at_save: "ok" | "blocked" | "incomplete";
+};
+
 class BuilderAccountModuleService extends MedusaService({ SavedPackage, Quotation }) {
+  /**
+   * Saves a package unless the customer already has `max` (issue 1506). The count and the insert
+   * run in one transaction under a lock on the customer, so parallel saves cannot pass the cap.
+   * Null when the customer is at the cap.
+   */
+  @InjectTransactionManager()
+  async createSavedPackageCapped(
+    data: NewSavedPackage,
+    max: number,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ) {
+    const manager = sharedContext.transactionManager!;
+    await manager.execute(`select pg_advisory_xact_lock(hashtext(?))`, [
+      `saved_package:${data.customer_id}`,
+    ]);
+    const [row] = await manager.execute<{ n: string }[]>(
+      `select count(*)::text as n from saved_package where customer_id = ? and deleted_at is null`,
+      [data.customer_id],
+    );
+    if (Number(row!.n) >= max) return null;
+    const created = await this.createSavedPackages(data, sharedContext);
+    // Read back in the transaction: the created entity lacks the column defaults (`builder`).
+    return this.retrieveSavedPackage(created.id, {}, sharedContext);
+  }
+
   /**
    * The next quotation number (`Q-YYYY-NNNNN`). The sequence is global; the year is Asia/Dhaka.
    * A failed insert still consumes a number, which is fine: numbers need only be unique.

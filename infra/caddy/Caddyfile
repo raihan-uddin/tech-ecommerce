@@ -85,7 +85,7 @@ http://{$DOMAIN}:8080 {
 	# quote, an admin's theme preview start and exit (issue 358), the mega menu columns (issue
 	# 1455) and the compare tray's product names (issue 152). Handled before the /api block below
 	# (the first matching handle wins).
-	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|wishlist|builder/quote|theme-preview|theme-preview/exit|mega-menu/(en|bn)|compare)$
+	@public_api path_regexp ^/api/(cart/summary|search/suggest|not-found|account/orders/[\w-]{1,64}/invoice|account/quotations/[\w-]{1,64}/pdf|wishlist|builder/quote|theme-preview|theme-preview/exit|mega-menu/(en|bn)|compare)$
 	handle @public_api {
 		import upstream storefront:3000
 	}
