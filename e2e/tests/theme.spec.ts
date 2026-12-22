@@ -119,6 +119,8 @@ test("every palette: the page carries only that palette, and the brand images fo
       for (const href of body.match(/\/_next\/static\/[\w/.-]+?\.css/g) ?? []) sheets.add(href);
     }
     const home = await html(request);
+    // Its dark mode comes with it (and no other palette's: expectOnlyPalette).
+    expect(home, `${palette} dark`).toContain(`[data-theme="${palette}"][data-appearance="dark"]`);
     const brand = light(palette)["brand-primary"]!;
     expect(home).toMatch(new RegExp(`<meta name="theme-color"[^>]*content="${brand}"`, "i"));
     const manifest = await (await request.get("/manifest.webmanifest")).json();

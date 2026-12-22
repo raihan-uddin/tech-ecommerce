@@ -416,7 +416,7 @@ jobs:
       # "visual-change" (an intended change of look) the screenshots are recorded, not compared,
       # and uploaded for review. No baselines yet: the screenshots are skipped with a warning.
       - name: Screenshot baselines from main
-        if: env.E2E_VISUAL == '1'
+        if: github.event_name == 'pull_request' && env.E2E_VISUAL == '1'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
