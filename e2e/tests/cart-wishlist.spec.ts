@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage } from "./helpers.ts";
+import { addFromProductPage, newCustomer, signIn } from "./helpers.ts";
 
 // Issue 912: "Move to wishlist" on a cart line and the "View Wishlist (n)" link. A guest's wishlist
 // is the browser's own list (issue 196), so the move works signed out. Desktop and mobile.
@@ -65,4 +65,36 @@ test("/bn: the action and the link are in Bangla", async ({ page, isMobile }) =>
   await move.click();
   await expect(page.getByTestId("cart-line")).toHaveCount(0);
   await expect(page.getByTestId("view-wishlist")).toHaveText("উইশলিস্ট দেখুন (1)");
+});
+
+test("a full wishlist keeps the line in the cart and says why", async ({ page, isMobile }) => {
+  await addFromProductPage(page, IN_STOCK, isMobile);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "tn_wishlist",
+      JSON.stringify(Array.from({ length: 100 }, (_, i) => `variant_fill_${i}`)),
+    ),
+  );
+  await page.goto("/cart");
+  await page.getByTestId("move-to-wishlist").click();
+  await expect(page.getByRole("status").filter({ hasText: "wishlist is full" })).toBeVisible();
+  await expect(page.getByTestId("cart-line")).toHaveCount(1);
+});
+
+test("signed in: the move saves on the account and the line leaves the cart", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  const phone = `017${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  await newCustomer(request, phone);
+  await signIn(page, phone, "/account");
+  await addFromProductPage(page, IN_STOCK, isMobile);
+  await page.goto("/cart");
+  await page.getByTestId("move-to-wishlist").click();
+  await expect(page.getByTestId("cart-line")).toHaveCount(0);
+  await expect(page.getByTestId("view-wishlist")).toHaveText("View Wishlist (1)");
+  // The account's list has it.
+  await page.goto("/account/wishlist");
+  await expect(page.getByTestId("wishlist-summary")).toContainText("1 saved item");
 });

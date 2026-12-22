@@ -746,7 +746,7 @@
     "removeItem": "Remove {title}",
     "clearCart": "Clear Cart",
     "moveToWishlist": "Move to wishlist",
-    "moveToWishlistOf": "Move {title} to wishlist",
+    "moveToWishlistOf": "Move to wishlist: {title}",
     "movedToWishlist": "Moved to your wishlist.",
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not move it to your wishlist. Try again.",

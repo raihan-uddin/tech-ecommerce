@@ -746,7 +746,7 @@
     "removeItem": "{title} সরিয়ে ফেলুন",
     "clearCart": "কার্ট খালি করুন",
     "moveToWishlist": "উইশলিস্টে নিন",
-    "moveToWishlistOf": "{title} উইশলিস্টে নিন",
+    "moveToWishlistOf": "উইশলিস্টে নিন: {title}",
     "movedToWishlist": "উইশলিস্টে নেওয়া হয়েছে।",
     "wishlistFull": "উইশলিস্ট ভরে গেছে। এটি রাখতে একটি পণ্য সরান।",
     "wishlistError": "উইশলিস্টে নেওয়া যায়নি। আবার চেষ্টা করুন।",

@@ -69,7 +69,7 @@ export function MoveToWishlist({
   }
 
   return (
-    <form action={action} className="flex flex-col">
+    <form action={action} className="flex flex-col max-md:mb-3">
       <PendingSubmit
         variant="ghost"
         size="md"
