@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -57,6 +57,8 @@ medusaIntegrationTestRunner({
       let productId: string;
       let variantId: string;
       let handle: string;
+      let itemId: string;
+      let locationId: string;
       const saved = { url: process.env.STOREFRONT_URL, secret: process.env.REVALIDATE_SECRET };
 
       beforeAll(async () => {
@@ -108,14 +110,15 @@ medusaIntegrationTestRunner({
           fields: ["inventory_items.inventory_item_id"],
           filters: { id: variantId },
         });
-        const itemId = (data[0] as { inventory_items: { inventory_item_id: string }[] })
+        itemId = (data[0] as { inventory_items: { inventory_item_id: string }[] })
           .inventory_items[0]!.inventory_item_id;
+        locationId = seeded.locationIds[0]!;
         await createInventoryLevelsWorkflow(container).run({
           input: {
             inventory_levels: [
               {
                 inventory_item_id: itemId,
-                location_id: seeded.locationIds[0]!,
+                location_id: locationId,
                 stocked_quantity: 5,
               },
             ],
@@ -182,6 +185,14 @@ medusaIntegrationTestRunner({
         const setDemand = (value: object) =>
           api.post("/admin/settings/demand", { value }, { headers: owner.headers, ...ok });
 
+        const setStock = (stocked_quantity: number) =>
+          container
+            .resolve(Modules.INVENTORY)
+            .updateInventoryLevels([
+              { inventory_item_id: itemId, location_id: locationId, stocked_quantity },
+            ]);
+        await setStock(0); // the count is for a sold-out product only
+
         expect((await signUp("one@example.com")).status).toBe(201);
         expect((await signUp("two@example.com")).status).toBe(201);
         expect(await waiting()).toBeNull(); // off until the shop turns it on
@@ -211,6 +222,30 @@ medusaIntegrationTestRunner({
         });
         expect(await waiting()).toBeNull(); // still two people
         expect((await signUp("four@example.com")).status).toBe(201);
+        expect(await waiting()).toBe(3);
+
+        // Only waiting alerts count: sending, notified and failed do not; a re-arm counts again.
+        const [four] = await demand.listStockAlerts({ email: "four@example.com" });
+        for (const status of ["sending", "notified", "failed"] as const) {
+          await demand.updateStockAlerts({ id: four!.id, status });
+          expect([status, await waiting()]).toEqual([status, null]);
+        }
+        const rearm = await api.post(
+          `/admin/demand/alerts/${four!.id}`,
+          { status: "active" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(rearm.status).toBe(200);
+        expect(await waiting()).toBe(3);
+
+        // Only for a published product that is sold out: nothing about any other product.
+        await setStock(5);
+        expect(await waiting()).toBeNull();
+        await setStock(0);
+        expect(await waiting()).toBe(3);
+        await container.resolve(Modules.PRODUCT).updateProducts(productId, { status: "draft" });
+        expect(await waiting()).toBeNull();
+        await container.resolve(Modules.PRODUCT).updateProducts(productId, { status: "published" });
         expect(await waiting()).toBe(3);
 
         // Notify me off: no count either.

@@ -146,7 +146,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
           input: { key, value: check.value, actor },
         });
   if (!result) return; // 409 sent: another theme publish held the lock (issue 1420).
-  if (STOREFRONT_KEYS.has(key)) {
+  // A new listing order (issue 817): the search ranking follows first, then listings and settings
+  // are revalidated together, so the edge never caches a page built on the old ranking.
+  const listingChanged =
+    key === "stock" &&
+    (result.previous?.out_of_stock_listing ?? "last") !==
+      (result.value.out_of_stock_listing ?? "last");
+  if (STOREFRONT_KEYS.has(key) && !listingChanged) {
     // The theme has its own tag, served stale while it refreshes (issue 1454); everything else on
     // `settings` (delivery, payments, business details) expires at once.
     void revalidateStorefront(
@@ -158,12 +164,7 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   if (key === "stock" && result.previous?.in_stock_min !== result.value.in_stock_min) {
     void refreshStockStates(req.scope);
   }
-  // The listing order (issue 817): the index's ranking rules follow, and cached listings drop.
-  if (
-    key === "stock" &&
-    (result.previous?.out_of_stock_listing ?? "last") !==
-      (result.value.out_of_stock_listing ?? "last")
-  ) {
+  if (listingChanged) {
     void applyListingOrder(req.scope)
       .catch((err: Error) =>
         req.scope
@@ -171,7 +172,10 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
           .warn(`[stock] search ranking after a listing-order change failed: ${err.message}`),
       )
       .then(() =>
-        revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER)),
+        revalidateStorefront(
+          ["listing", "settings"],
+          req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+        ),
       );
   }
   res.json({ key, value: result.value });

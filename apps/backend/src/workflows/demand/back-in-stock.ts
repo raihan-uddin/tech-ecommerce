@@ -114,9 +114,13 @@ const markStep = createStep(
   },
   async (ids, { container }) => {
     if (!ids?.length) return;
-    await container
-      .resolve<DemandModuleService>(DEMAND_MODULE)
-      .updateStockAlerts({ selector: { id: ids }, data: { status: "active" } });
+    const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    const back = await demand.updateStockAlerts({
+      selector: { id: ids },
+      data: { status: "active" },
+    });
+    // They wait again: the waiting count follows (issue 817).
+    await revalidateWaitingCount(container, [...new Set(back.map((a) => a.product_id))]);
   },
 );
 

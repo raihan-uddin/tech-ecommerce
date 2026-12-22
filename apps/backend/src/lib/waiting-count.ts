@@ -4,6 +4,7 @@ import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { demandSettings } from "./demand-settings";
 import { revalidateStorefront } from "./settings/revalidate";
+import { getStockState } from "./stock-state";
 
 // "N people are waiting for this" on a sold-out product page (issue 817). Off by default; shown
 // only from `waiting_count_min` people (at least 2, default 3), so a page never says "1 person".
@@ -23,13 +24,22 @@ export async function waitingSetting(container: MedusaContainer) {
   };
 }
 
-/** The count to show on the product page, or null (off, or fewer people than the minimum). */
+/**
+ * The count to show on the product page, or null: off, fewer people than the minimum, or not a
+ * published product that is sold out (the only page that shows it), so the route says nothing
+ * about other products.
+ */
 export async function publicWaitingCount(
   container: MedusaContainer,
   productId: string,
 ): Promise<number | null> {
   const { on, min } = await waitingSetting(container);
   if (!on) return null;
+  const [product] = await container
+    .resolve(Modules.PRODUCT)
+    .listProducts({ id: productId, status: "published" }, { select: ["id"], take: 1 });
+  if (!product) return null;
+  if ((await getStockState(container, [productId]))[productId]?.stock_state !== "out") return null;
   const n = await container.resolve<DemandModuleService>(DEMAND_MODULE).waitingCount(productId);
   return n >= min ? n : null;
 }

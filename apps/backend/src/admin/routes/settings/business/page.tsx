@@ -15,7 +15,15 @@ import {
   usePrompt,
 } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useBlocker } from "react-router-dom";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
 import { PaymentsSection } from "../../../components/payments-section";
@@ -1002,19 +1010,44 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
   });
   const savedStock = stockQ.data?.value ?? STOCK_DEFAULT;
   const savedDemand = demandQ.data?.value ?? DEMAND_DEFAULT;
+  // The threshold and the listing order (issue 817) are one setting with two Save buttons: each
+  // keeps its own edit, so one Save never sends the other's unsaved choice, and a refetch after a
+  // save keeps an unsaved edit of the other field.
   const [stock, setStock] = useState<StockSettings>(STOCK_DEFAULT);
+  const [listing, setListing] = useState<OutOfStockListing>("last");
+  const lastSaved = useRef<StockSettings | null>(null);
   const [demand, setDemand] = useState<DemandSettings>(DEMAND_DEFAULT);
   useEffect(() => {
-    if (stockQ.data) setStock(stockQ.data.value ?? STOCK_DEFAULT);
+    if (!stockQ.data) return;
+    const next = stockQ.data.value ?? STOCK_DEFAULT;
+    const prev = lastSaved.current;
+    lastSaved.current = next;
+    // Follow the server only where the field still shows what was saved before.
+    setStock((cur) =>
+      !prev || cur.in_stock_min === prev.in_stock_min
+        ? { in_stock_min: next.in_stock_min }
+        : { in_stock_min: cur.in_stock_min },
+    );
+    setListing((cur) =>
+      !prev || cur === (prev.out_of_stock_listing ?? "last")
+        ? (next.out_of_stock_listing ?? "last")
+        : cur,
+    );
   }, [stockQ.data]);
   useEffect(() => {
     if (demandQ.data) setDemand(demandQ.data.value ?? DEMAND_DEFAULT);
   }, [demandQ.data]);
-  useUnsaved("stock", !!stockQ.data && !same(stock, savedStock));
+  const listingChanged = listing !== (savedStock.out_of_stock_listing ?? "last");
+  const minChanged = stock.in_stock_min !== savedStock.in_stock_min;
+  useUnsaved("stock", !!stockQ.data && (minChanged || listingChanged));
   useUnsaved("demand", !!demandQ.data && !same(demand, savedDemand));
   const errors = stockErrors(stock);
   const saveStock = useMutation({
-    mutationFn: () => apiPost("/admin/settings/stock", { value: stock }),
+    // The saved listing order goes with it, never an unsaved one.
+    mutationFn: () =>
+      apiPost("/admin/settings/stock", {
+        value: { ...savedStock, in_stock_min: stock.in_stock_min },
+      }),
     onSuccess: () => {
       toast.success(t({ en: "Stock setting saved", bn: "স্টক সেটিং সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["settings", "stock"] });
@@ -1041,8 +1074,6 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
-  const listing = stock.out_of_stock_listing ?? "last";
-  const listingChanged = listing !== (savedStock.out_of_stock_listing ?? "last");
   const waitingMin = demand.waiting_count_min ?? 3;
   const listingOptions: { value: OutOfStockListing; label: Pair }[] = [
     {
@@ -1123,7 +1154,6 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                   aria-invalid={!!errors.in_stock_min}
                   onChange={(e) =>
                     setStock({
-                      ...stock,
                       in_stock_min: e.target.value === "" ? NaN : Number(e.target.value),
                     })
                   }
@@ -1132,7 +1162,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
               {canEdit && (
                 <Button
                   size="small"
-                  disabled={Object.keys(errors).length > 0 || same(stock, savedStock)}
+                  disabled={Object.keys(errors).length > 0 || !minChanged}
                   isLoading={saveStock.isPending}
                   onClick={() => saveStock.mutate()}
                 >
@@ -1244,9 +1274,7 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
               <Select
                 value={listing}
                 disabled={!canEdit}
-                onValueChange={(v) =>
-                  setStock({ ...stock, out_of_stock_listing: v as OutOfStockListing })
-                }
+                onValueChange={(v) => setListing(v as OutOfStockListing)}
               >
                 <Select.Trigger id="out_of_stock_listing" className="w-full max-w-md">
                   <Select.Value />
@@ -1260,8 +1288,8 @@ function StockSection({ canEdit }: { canEdit: boolean }) {
                 </Select.Content>
               </Select>
               <Help
-                en="Hidden products still open from their link and still show in search results."
-                bn="লুকানো পণ্য তার লিংকে খোলে এবং সার্চের ফলাফলে দেখা যায়।"
+                en="Only category and brand pages change. Hidden products still open from their link and still show in search, on the home page, in deals and in related products."
+                bn="শুধু ক্যাটাগরি ও ব্র্যান্ড পেজ বদলায়। লুকানো পণ্য তার লিংকে খোলে, আর সার্চে, হোম পেজে, ডিলে ও সম্পর্কিত পণ্যে দেখা যায়।"
               />
             </div>
             {canEdit && (
