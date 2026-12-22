@@ -30,7 +30,8 @@ describe("productContent", () => {
         compareHandles: [],
         specPdf: null,
         boughtWithHandles: [],
-        videoId: null,
+        video: null,
+        view360: [],
         downloads: [],
       });
     }

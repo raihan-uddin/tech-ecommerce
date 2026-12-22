@@ -10,6 +10,7 @@ import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx"
 import { CartThumb } from "../../../../components/cart/CartThumb.tsx";
 import { CardAdd } from "../../../../components/listing/CardAdd.tsx";
 import { listAlerts, requireCustomer } from "../../../../lib/account.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
 import { demandFlags } from "../../../../lib/demand.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -38,16 +39,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function AlertsPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
-  const removed = (await searchParams).removed !== undefined;
+  const sp = await searchParams;
+  const removed = sp.removed !== undefined;
   setRequestLocale(locale);
   // Notify me off (Business & legal → Stock, #1430): the page is closed; the alerts are kept.
   if (!demandFlags((await getStorefrontSettings())?.demand).notify) notFound();
-  const customer = await requireCustomer(locale, routes.accountAlerts);
+  const here = withQuery(routes.accountAlerts, sp);
+  const customer = await requireCustomer(locale, here);
   const [t, tProduct, messages, alerts] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
     getMessages({ locale }),
-    listAlerts(locale, routes.accountAlerts),
+    listAlerts(locale, here),
   ]);
   const productIds = [
     ...new Set(alerts.map((a) => a.product_id).filter((id): id is string => !!id)),

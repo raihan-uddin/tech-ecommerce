@@ -177,8 +177,9 @@ function privateFileKey(name: string, ext: string): RegExp {
  * export file ids reach every role through notifications). Export files need the key of the
  * route that makes them: customer and order exports carry customer data, so `customers.export`;
  * product exports contain prices, so `prices.view`; inventory exports `stock.view`. Any other private file
- * (`private/` key, #22) or export needs `customers.export` (Owner, Manager, Accounts). Public
- * media stays `catalogue.view`. Matched on the file id, name or URL.
+ * (`private/` key, #22, or the local provider's `private-`) or export needs `customers.export`
+ * (Owner, Manager, Accounts). Public media stays `catalogue.view`. Matched on the file id, name
+ * or URL.
  */
 export function fileNeed(idOrName: string): { all: string[] } {
   let n = idOrName;
@@ -198,7 +199,8 @@ export function fileNeed(idOrName: string): { all: string[] } {
   if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
   if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
   if (n.includes("product-exports")) return { all: ["prices.view"] }; // they contain prices
-  if (n.startsWith("private/") || n.includes("-exports")) return { all: ["customers.export"] };
+  // `private/` from R2, `private-<ms>-` from the local provider (dev, tests).
+  if (/^private[/-]/.test(n) || n.includes("-exports")) return { all: ["customers.export"] };
   return { all: ["catalogue.view"] };
 }
 

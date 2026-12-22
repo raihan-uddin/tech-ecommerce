@@ -120,6 +120,9 @@ describe("admin route table (#284)", () => {
       `private/builder-quotation-${UUID}-${ULID}.pdf.exe`,
       `private/contact-ticket-${UUID}-${ULID}.png `,
       `private-1766300000000-builder-quotation-${UUID}.pdf-exports`,
+      // the local provider's prefix on any other private file (issue 1523)
+      `private-1766300000000-builder-quotation-abc.pdf`,
+      `private-1766300000000-notes.txt`,
     ]) {
       expect([id, fileNeed(id)]).toEqual([id, exportKey]);
     }
