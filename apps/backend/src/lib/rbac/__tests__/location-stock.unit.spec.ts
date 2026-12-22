@@ -30,6 +30,10 @@ const scope = {
   resolve: (key: string) => {
     if (key !== Modules.INVENTORY) throw new Error(`unexpected ${key}`);
     return {
+      listInventoryItems: async ({ id }: { id: string[] }) =>
+        [...new Set(LEVELS.map((l) => l.inventory_item_id))]
+          .filter((i) => id.includes(i))
+          .map((i) => ({ id: i })),
       listInventoryLevels: async (filter: { id?: string[]; inventory_item_id?: string }) =>
         LEVELS.filter((l) =>
           filter.id ? filter.id.includes(l.id) : l.inventory_item_id === filter.inventory_item_id,
@@ -110,7 +114,11 @@ describe("stock writes at a location (issue 1541)", () => {
   it("deleting an item: refused while it has stock at another location", async () => {
     expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_1")).toBe(false);
     expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_2")).toBe(true);
-    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_none")).toBe(true);
+    // An item that cannot be found is unknown: refused (security review of PR 1550).
+    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_none")).toBe(false);
+    // An encoded id is the item the router hands Medusa: iitem%5F1 is iitem_1.
+    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem%5F1")).toBe(false);
+    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem%5F2")).toBe(true);
     expect(
       await allowed(access("warehouse_stock"), "DELETE", "/admin/inventory-items/iitem_1"),
     ).toBe(true);

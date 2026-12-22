@@ -198,6 +198,12 @@ export function requestPath(req: MedusaRequest): string | null {
   // One exception: reading a private file by its id, which contains one encoded "/" (#22).
   if (req.method === "GET" && PRIVATE_UPLOAD_PATH.test(raw)) return raw;
   if (/%2f|%2e|%5c|\\|;|\/\//i.test(raw)) return null;
+  // Every segment must decode, as the router decodes it: rules then see the same ids (paramsOf).
+  try {
+    for (const segment of raw.split("/")) decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
   return raw.replace(/\/+$/, "") || "/";
 }
 

@@ -392,6 +392,16 @@ describe("request paths: an encoded / only for reading a private file (#22)", ()
       expect([method, url, path(method!, url!)]).toEqual([method, url, null]);
     }
   });
+
+  it("refuses a path the router could not decode; params are decoded once (security review of PR 1550)", () => {
+    expect(path("DELETE", "/admin/inventory-items/iitem%E0%A4%A")).toBeNull();
+    expect(path("DELETE", "/admin/inventory-items/iitem%5F01ABC")).toBe(
+      "/admin/inventory-items/iitem%5F01ABC",
+    );
+    expect(paramsOf("/admin/inventory-items/:id", "/admin/inventory-items/iitem%5F01ABC")).toEqual({
+      id: "iitem_01ABC",
+    });
+  });
 });
 
 describe("menu links hidden per role", () => {

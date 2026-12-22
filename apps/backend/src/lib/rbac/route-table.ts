@@ -181,11 +181,19 @@ async function levelIdLocations(ctx: CheckContext, found: Named): Promise<Named>
   };
 }
 
-/** Every location an inventory item has stock at: deleting the item removes all its levels. */
+/**
+ * Every location an inventory item has stock at: deleting the item removes all its levels. An
+ * item that cannot be found is unknown (fails closed: refused for location-scoped staff).
+ */
 async function itemLocations(ctx: CheckContext): Promise<Named> {
-  const levels = await ctx.scope
-    .resolve(Modules.INVENTORY)
-    .listInventoryLevels({ inventory_item_id: ctx.params.id! }, { select: ["location_id"] });
+  const inventory = ctx.scope.resolve(Modules.INVENTORY);
+  const id = ctx.params.id ?? "";
+  const [found] = await inventory.listInventoryItems({ id: [id] }, { select: ["id"], take: 1 });
+  if (!found) return { ids: [], unknown: true };
+  const levels = await inventory.listInventoryLevels(
+    { inventory_item_id: id },
+    { select: ["location_id"] },
+  );
   return { ids: levels.map((l) => l.location_id), unknown: false };
 }
 
@@ -735,6 +743,8 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["GET"],
     path: "/admin/uploads/:id",
+    // params are decoded already; fileNeed decodes again, which cannot change the name here:
+    // requestPath() lets a GET through only as private%2f + [a-z0-9._-] (no "%" left).
     need: { check: ({ params }) => fileNeed(params.id ?? "") },
   },
   ...resource(
@@ -897,8 +907,13 @@ export function matches(pattern: string, path: string): boolean {
 export function paramsOf(pattern: string, path: string): Record<string, string> {
   const p = pattern.split("/").filter(Boolean);
   const s = path.split("/").filter(Boolean);
+  // Decoded once, as the router decodes them before the handler sees them, so a rule checks the
+  // same id Medusa acts on (`iitem%5F…` is `iitem_…`; security review of PR 1550). requestPath()
+  // refuses a path that does not decode, so this does not throw for a request the guard let in.
   return Object.fromEntries(
-    p.flatMap((seg, i) => (seg.startsWith(":") && s[i] ? [[seg.slice(1), s[i]!]] : [])),
+    p.flatMap((seg, i) =>
+      seg.startsWith(":") && s[i] ? [[seg.slice(1), decodeURIComponent(s[i]!)]] : [],
+    ),
   );
 }
 
