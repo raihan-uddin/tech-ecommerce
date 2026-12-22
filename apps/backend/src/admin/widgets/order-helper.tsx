@@ -17,7 +17,7 @@ import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
-import { shortDate, shortDay } from "../lib/dates";
+import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import {
@@ -33,6 +33,7 @@ import {
   defaultCourier,
   customerNote,
   dhakaToday,
+  etaText,
   hiddenCoreLabels,
   isCodOrder,
   isPickupOrder,
@@ -726,8 +727,8 @@ function TimelineSection({
         {m.eta && (
           <Text size="small" className="text-ui-fg-subtle">
             {t({
-              en: `Customer sees: arriving by ${shortDay(`${m.eta}T12:00:00+06:00`, "en")}`,
-              bn: `গ্রাহক দেখবেন: ${shortDay(`${m.eta}T12:00:00+06:00`, "bn")}-এর মধ্যে পৌঁছাবে`,
+              en: `Customer sees: “Estimated delivery: ${etaText(m.eta, "en")}”`,
+              bn: `গ্রাহক দেখবেন: “আনুমানিক ডেলিভারি: ${etaText(m.eta, "bn")}”`,
             })}
           </Text>
         )}

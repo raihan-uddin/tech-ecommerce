@@ -1,5 +1,6 @@
 import {
   dhakaToday,
+  etaText,
   milestones,
   timelineClosed,
   callBy,
@@ -255,6 +256,10 @@ describe("delivery timeline (issue 789)", () => {
     expect(timelineClosed("pending", [{ id: "f", delivered_at: "x", canceled_at: "y" }])).toBe(
       false,
     );
+  });
+  it("the ETA in the storefront's words", () => {
+    expect(etaText("2030-01-15", "en")).toBe("January 15, 2030");
+    expect(etaText("2030-01-15", "bn")).toBe("15 জানুয়ারি, 2030");
   });
   it("today in Dhaka", () => {
     expect(dhakaToday(new Date("2026-12-21T18:00:00Z"))).toBe("2026-12-22");
