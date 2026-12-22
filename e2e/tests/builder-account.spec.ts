@@ -320,9 +320,26 @@ test.describe("builder on", () => {
     await page.goto(reviewLink());
     const form = page.getByTestId("save-package");
     await expect(form.getByLabel("Package name")).toHaveValue("Home / flat · 4 cameras");
+    // Server-action POSTs that carry this form (its name field), not the builder's own pricing.
+    let saves = 0;
+    page.on("request", (r) => {
+      if (
+        r.method() === "POST" &&
+        r.headers()["next-action"] &&
+        (r.postData() ?? "").includes("Home / flat")
+      ) {
+        saves++;
+      }
+    });
     await form.getByRole("button", { name: "Save to my account" }).dblclick();
     const status = form.getByTestId("save-package-status");
     await expect(status).toContainText("Saved to your account as “Home / flat · 4 cameras”.");
+    // Still one, a second later: the second click sent nothing.
+    for (let i = 0; i < 4; i++) {
+      await page.waitForTimeout(250);
+      expect(await ownPackages(request, token)).toHaveLength(1);
+    }
+    expect(saves).toBe(1);
     await expect(status.getByRole("link", { name: "View in your account" })).toHaveAttribute(
       "href",
       "/account/packages",
@@ -373,6 +390,26 @@ test.describe("builder on", () => {
     expect(await ownPackages(request, token)).toEqual(["Home / flat · 4 cameras"]);
   });
 
+  test("builder Save with a state that does not decode: an error, nothing saved", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    await signIn(page, phone, "/account/packages");
+    await page.goto(reviewLink());
+    const form = page.getByTestId("save-package");
+    // What a tampered or broken form sends: a `p` that is not a builder state.
+    await form.locator('input[name="p"]').evaluate((el) => {
+      (el as HTMLInputElement).value = "not-a-state";
+    });
+    await form.getByRole("button", { name: "Save to my account" }).click();
+    await expect(form.getByTestId("save-package-status")).toHaveText(
+      "We couldn't save the package. Please try again.",
+    );
+    expect(await ownPackages(request, token)).toEqual([]);
+  });
+
   test("builder Save at the 50-package cap: a friendly message and the way to Saved Packages", async ({
     page,
     request,
@@ -415,6 +452,13 @@ test.describe("builder on", () => {
     await expect(main.getByTestId("quotation-status")).toHaveText("কোট করা");
     await expect(main.getByRole("button", { name: /^কোটেশন Q-.* গ্রহণ ও অর্ডার$/ })).toBeVisible();
     expect(await main.innerText()).not.toMatch(/[০-৯]/);
+    await noOverflow(page);
+
+    // The builder's save form suggests the Bangla place and camera count (Latin digits).
+    await page.goto(`/bn${reviewLink()}`);
+    await expect(page.getByTestId("save-package").getByLabel("প্যাকেজের নাম")).toHaveValue(
+      "বাসা / ফ্ল্যাট · 4টি ক্যামেরা",
+    );
     await noOverflow(page);
   });
 });
