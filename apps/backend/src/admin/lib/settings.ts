@@ -9,6 +9,7 @@ import {
   paymentsSettingsSchema,
   pricingSettingsSchema,
   stockSettingsSchema,
+  demandSettingsSchema,
   taxSettingsSchema,
   type BusinessSettings,
   type DeliverySettings,
@@ -30,10 +31,15 @@ export type DemandSettings = ShopSettings["demand"];
 export type { DeliverySettings };
 
 /** What the server uses until the shop saves its own: in stock from 4, both forms on. */
-export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4 };
+export const STOCK_DEFAULT: StockSettings = { in_stock_min: 4, out_of_stock_listing: "last" };
 /** What the server uses until the shop saves its own: warn only below cost (#753). */
 export const PRICING_DEFAULT: PricingSettings = { min_margin_pct: 0 };
-export const DEMAND_DEFAULT: DemandSettings = { notify_me: true, product_requests: true };
+export const DEMAND_DEFAULT: DemandSettings = {
+  notify_me: true,
+  product_requests: true,
+  waiting_count: false,
+  waiting_count_min: 3,
+};
 export type Weekday = BusinessSettings["opening_hours"][number]["day"];
 
 /** Bangladesh week order (the weekend is Friday). */
@@ -201,6 +207,11 @@ export function taxErrors(t: TaxSettings): Record<string, Text> {
 
 export function stockErrors(s: StockSettings): Record<string, Text> {
   const r = stockSettingsSchema.safeParse(s);
+  return r.success ? {} : issuesByPath(r.error.issues);
+}
+
+export function demandErrors(s: DemandSettings): Record<string, Text> {
+  const r = demandSettingsSchema.safeParse(s);
   return r.success ? {} : issuesByPath(r.error.issues);
 }
 

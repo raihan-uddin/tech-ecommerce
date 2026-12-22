@@ -8,6 +8,7 @@ import { bannerImageProblem } from "../../../../lib/home-banners";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
+import { applyListingOrder } from "../../../../lib/search/sync";
 import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
@@ -156,6 +157,22 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   // A new low-stock threshold changes product states: search index and product pages follow.
   if (key === "stock" && result.previous?.in_stock_min !== result.value.in_stock_min) {
     void refreshStockStates(req.scope);
+  }
+  // The listing order (issue 817): the index's ranking rules follow, and cached listings drop.
+  if (
+    key === "stock" &&
+    (result.previous?.out_of_stock_listing ?? "last") !==
+      (result.value.out_of_stock_listing ?? "last")
+  ) {
+    void applyListingOrder(req.scope)
+      .catch((err: Error) =>
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .warn(`[stock] search ranking after a listing-order change failed: ${err.message}`),
+      )
+      .then(() =>
+        revalidateStorefront(["listing"], req.scope.resolve(ContainerRegistrationKeys.LOGGER)),
+      );
   }
   res.json({ key, value: result.value });
 }

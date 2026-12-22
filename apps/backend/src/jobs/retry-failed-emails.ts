@@ -4,6 +4,7 @@ import { demandSettings } from "../lib/demand-settings";
 import { backInStockKey } from "../lib/email/back-in-stock";
 import { MAX_EMAIL_ATTEMPTS } from "../lib/email/order-emails";
 import { emailChannelOff, eventForQueuedTemplate } from "../lib/notifications/gate";
+import { revalidateWaitingCount } from "../lib/waiting-count";
 import { BACK_IN_STOCK, PRICE_DROP } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
@@ -94,7 +95,7 @@ async function requeueStaleStockAlerts(container: MedusaContainer) {
   const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
   const stale = await demand.listStockAlerts(
     { status: "sending", updated_at: { $lt: new Date(Date.now() - STALE_MS) } },
-    { select: ["id", "variant_id", "email", "rearm_count"], take: 1000 },
+    { select: ["id", "variant_id", "product_id", "email", "rearm_count"], take: 1000 },
   );
   if (!stale.length) return;
   const notifications = container.resolve(Modules.NOTIFICATION);
@@ -121,6 +122,11 @@ async function requeueStaleStockAlerts(container: MedusaContainer) {
   container
     .resolve(ContainerRegistrationKeys.LOGGER)
     .warn(`[demand] ${ids.length} stock alert(s) claimed but never queued: back in the queue`);
+  const requeued = new Set(ids);
+  await revalidateWaitingCount(
+    container,
+    stale.filter((a) => requeued.has(a.id)).map((a) => a.product_id),
+  );
 }
 
 /**
