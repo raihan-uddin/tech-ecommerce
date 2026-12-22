@@ -69,7 +69,6 @@ describe("moveMessage", () => {
     expect(en.cart.movedToWishlistKept).toBe(
       "Saved to your wishlist, but we couldn't remove it from your cart.",
     );
-    expect(bn.cart.movedToWishlistKept).toMatch(/উইশলিস্টে/);
-    expect(bn.cart.movedToWishlistKept).not.toBe(bn.cart.wishlistError);
+    expect(bn.cart.movedToWishlistKept).toBe("উইশলিস্টে রাখা হয়েছে, কিন্তু কার্ট থেকে সরানো যায়নি।");
   });
 });

@@ -203,9 +203,9 @@ test("signed out: /account/wishlist shows the browser's list and a sign-in promp
   await page.goto("/bn/account/wishlist");
   await expect(page.getByTestId("product-grid").locator(":scope > li")).toHaveCount(1);
   const promptBn = page.getByTestId("wishlist-guest-prompt");
-  await expect(promptBn).toContainText("ধরে রাখতে সাইন ইন করুন");
+  await expect(promptBn).toContainText("তালিকাটি রেখে দিতে লগইন করুন");
   const linkBn = new URL(
-    (await promptBn.getByRole("link", { name: "সাইন ইন" }).getAttribute("href"))!,
+    (await promptBn.getByRole("link", { name: "লগইন" }).getAttribute("href"))!,
     page.url(),
   );
   expect(linkBn.pathname).toBe("/bn/account/login");
