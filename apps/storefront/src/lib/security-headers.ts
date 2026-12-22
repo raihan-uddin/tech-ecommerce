@@ -7,6 +7,8 @@ const GA_IMG = "https://www.googletagmanager.com https://*.google-analytics.com"
 // Google's own list for GA4, plus analytics.google.com itself (a wildcard does not cover it).
 const GA_CONNECT =
   "https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com";
+/** Vimeo's player (issue 733), in its do-not-track mode, for a product video on Vimeo. */
+const VIMEO = "https://player.vimeo.com";
 /** Cloudflare Turnstile (issue 34): its script and challenge iframe, on pages with a protected form. */
 const TURNSTILE = "https://challenges.cloudflare.com";
 /** Cloudflare Web Analytics (cookieless): beacon.min.js from here, reports to /cdn-cgi/rum (self) or here. */
@@ -31,9 +33,11 @@ export function contentSecurityPolicy(domains: readonly string[], dev = false): 
     `img-src 'self' data: blob: ${own} ${GA_IMG}`,
     "font-src 'self' data:",
     `connect-src 'self' ${GA_CONNECT} ${CF_INSIGHTS_CONNECT}`,
-    // The product video (issue 907): YouTube's privacy mode, and only once the shopper taps play;
-    // and the Turnstile challenge (issue 34).
-    `frame-src https://www.youtube-nocookie.com ${TURNSTILE}`,
+    // An uploaded product video (issue 733): an .mp4 from the shop or its media host only.
+    `media-src 'self' ${own}`,
+    // The product video (issue 907; Vimeo, issue 733): YouTube's privacy mode and Vimeo's player,
+    // only once the shopper taps play; and the Turnstile challenge (issue 34).
+    `frame-src https://www.youtube-nocookie.com ${VIMEO} ${TURNSTILE}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",

@@ -39,6 +39,15 @@
   max-width: calc((90dvh - var(--spacing) * 48) * 16 / 9);
 }
 
+/* The 360° view (issue 733): its 101:85 stage leaves room for the title row and the Turn buttons,
+   so the controls never scroll away. `view360-fit` below md (fullscreen), `view360-fit-card` the card. */
+@utility view360-fit {
+  max-width: calc((100dvh - var(--spacing) * 44) * 101 / 85);
+}
+@utility view360-fit-card {
+  max-width: calc((90dvh - var(--spacing) * 60) * 101 / 85);
+}
+
 /* The cookie banner is in the server HTML (issue 1098: it paints with the page instead of after
    hydration). A saved choice hides that copy before the first paint (ConsentPrepaint sets
    html[data-consent]); after hydration React renders the banner only when it should show. */
