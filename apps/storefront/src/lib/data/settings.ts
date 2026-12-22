@@ -4,6 +4,7 @@ import type { Locale } from "next-intl";
 import { unstable_cache } from "next/cache";
 import { MedusaUnavailableError, SAFETY_REVALIDATE_SECONDS, storeGet } from "./store.ts";
 import { tags } from "./tags.ts";
+import { outOfStockMode, type OutOfStockMode } from "../catalog/listing.ts";
 
 // Business details from admin settings (issue 367): GET /store/settings/business, shape =
 // docs/architecture/data-model.md §2.8 `business`, wrapped as { business } (lead, 3 Dec).
@@ -186,6 +187,11 @@ export async function getStorefrontSettings(): Promise<StorefrontSettings | null
     if (err instanceof MedusaUnavailableError) return null;
     throw err;
   }
+}
+
+/** Where category and brand pages put sold-out products (issue 817); `last` when unknown. */
+export async function getOutOfStockMode(): Promise<OutOfStockMode> {
+  return outOfStockMode((await getStorefrontSettings())?.listing);
 }
 
 /**

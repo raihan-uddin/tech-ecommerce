@@ -131,6 +131,18 @@ export function outOfStockMode(listing: { out_of_stock?: string } | undefined): 
   return OUT_OF_STOCK_MODES.find((m) => m === listing?.out_of_stock) ?? "last";
 }
 
+/**
+ * The products a category or brand listing shows under `mode`: with `hide`, not the sold-out ones
+ * (`stock_state` `out`). Every count that describes a listing (mega menu, brand index, home
+ * category picks and tabs, Top Brands) is taken over these, so no link leads to an empty page.
+ */
+export function listedProducts<T extends { stock_state?: string | null }>(
+  products: readonly T[],
+  mode: OutOfStockMode,
+): readonly T[] {
+  return mode === "hide" ? products.filter((p) => p.stock_state !== "out") : products;
+}
+
 /** Filter and sort the whole category, then cut the page. Out of stock as `mode` says. */
 export function applyListing(
   all: readonly CardProduct[],
