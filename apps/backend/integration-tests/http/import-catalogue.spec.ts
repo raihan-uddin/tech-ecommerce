@@ -625,7 +625,13 @@ medusaIntegrationTestRunner({
           const p = await container
             .resolve(Modules.PRODUCT)
             .retrieveProduct(id, { select: ["id", "handle", "title", "description", "metadata"] });
-          return { id, handle: p.handle, title: p.title, description: p.description, metadata: p.metadata! };
+          return {
+            id,
+            handle: p.handle,
+            title: p.title,
+            description: p.description,
+            metadata: p.metadata!,
+          };
         };
         const rule = { copyApproved: true, ownCopy: true };
 
