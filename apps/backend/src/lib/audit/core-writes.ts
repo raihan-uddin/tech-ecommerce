@@ -228,6 +228,7 @@ export const SELF_AUDITED = [
   "/admin/questions/:id", // question.answer in its workflow
   "/admin/orders/:id/cod-call",
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
+  "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
   "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking", // courier.book, ids only
   "/admin/staff/invites",
   "/admin/brands",
