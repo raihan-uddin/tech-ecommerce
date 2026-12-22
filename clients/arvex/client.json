@@ -177,7 +177,7 @@
         },
         "subtitle": {
           "en": "Pay only when you receive your order. Delivery ৳80 inside Dhaka, ৳120 outside Dhaka.",
-          "bn": "অর্ডার হাতে পেলে তবেই টাকা দিন। ঢাকার ভেতরে ৳80, ঢাকার বাইরে ৳120।"
+          "bn": "অর্ডার হাতে পেলে তবেই টাকা দিন। ডেলিভারি চার্জ ঢাকার ভেতরে ৳80, ঢাকার বাইরে ৳120।"
         },
         "cta": {
           "en": "Delivery and payment",
@@ -203,7 +203,7 @@
         },
         "subtitle": {
           "en": "Surveillance hard disks and memory cards for your NVR, DVR and cameras.",
-          "bn": "NVR, DVR ও ক্যামেরার জন্য সার্ভেইল্যান্স হার্ডডিস্ক ও মেমোরি কার্ড।"
+          "bn": "NVR, DVR ও ক্যামেরার জন্য সিসিটিভি হার্ডডিস্ক ও মেমোরি কার্ড।"
         },
         "cta": {
           "en": "Shop storage",
@@ -229,7 +229,7 @@
         },
         "subtitle": {
           "en": "A PoE switch runs your IP cameras and carries their video over a single network cable.",
-          "bn": "PoE সুইচ এক নেটওয়ার্ক ক্যাবলেই IP ক্যামেরা চালায়, ভিডিওও আনে।"
+          "bn": "PoE সুইচ একটি নেটওয়ার্ক ক্যাবলেই IP ক্যামেরা চালায় ও ভিডিও আনে।"
         },
         "cta": {
           "en": "Shop PoE switches",
