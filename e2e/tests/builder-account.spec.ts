@@ -300,6 +300,68 @@ test.describe("builder on", () => {
     await expect(main.getByTestId("package-row")).toHaveCount(1);
   });
 
+  // The saved-package card next to recently viewed on the empty cart (issue 1072).
+  test("empty cart: the latest saved package card, with Open in builder and All saved packages", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    await save(request, token, "Older kit", OK);
+    const latest = await save(request, token, "Shop front kit", OK);
+    await signIn(page, phone, "/cart");
+    const card = page.getByTestId("saved-package-card");
+    await expect(card.getByRole("heading", { name: "Your saved package" })).toBeVisible();
+    await expect(card).toContainText("Shop front kit");
+    await expect(card).not.toContainText("Older kit");
+    await expect(card.getByTestId("saved-package-status")).toHaveText("All compatible");
+    await expect(card).toContainText(`৳${latest.current.total.toLocaleString("en-IN")}`);
+    await expect(card.getByRole("link", { name: "All saved packages" })).toHaveAttribute(
+      "href",
+      "/account/packages",
+    );
+    const open = await card.getByRole("link", { name: "Open in builder" }).getAttribute("href");
+    expect(open).toMatch(/^\/package-builder\/cctv\?p=/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(card.getByRole("link", { name: "Open in builder" })).toBeVisible();
+    await noOverflow(page);
+  });
+
+  test("empty cart: no card without a package, signed out, or when the read fails or stalls", async ({
+    page,
+    request,
+  }) => {
+    const card = page.getByTestId("saved-package-card");
+    await page.goto("/cart");
+    await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(card).toHaveCount(0);
+
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    await signIn(page, phone, "/cart");
+    await expect(card).toHaveCount(0);
+
+    await save(request, token, "Kept kit", OK);
+    try {
+      await fail(request, "error");
+      await page.goto("/cart");
+      await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(card).toHaveCount(0);
+      // A read that never answers: the page is not held up, and no card after the 3 s limit.
+      await fail(request, "timeout");
+      const started = Date.now();
+      await page.goto("/cart", { waitUntil: "commit" });
+      await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+      expect(Date.now() - started).toBeLessThan(3_000);
+      await page.waitForLoadState("load");
+      await expect(card).toHaveCount(0);
+    } finally {
+      await fail(request, null);
+    }
+    await page.goto("/cart");
+    await expect(card).toContainText("Kept kit");
+  });
+
   test("/bn: Bangla labels with Latin digits, on a phone", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const phone = newPhone();
@@ -356,4 +418,10 @@ test("builder off: quotations stay; a builder quote keeps its PDF without Accept
   await page.waitForURL((u) => u.pathname === "/cart");
   await page.goto("/account/quotations");
   await expect(staffRow.getByTestId("quotation-status")).toHaveText("Accepted");
+  // The builder is off: no saved-package card on the empty cart (issue 1072), though the customer
+  // has one. (The staff quote's Accept above filled the cart: open a new one.)
+  await page.context().clearCookies({ name: "tn_cart" });
+  await page.goto("/cart");
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByTestId("saved-package-card")).toHaveCount(0);
 });
