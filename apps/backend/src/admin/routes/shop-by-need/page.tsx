@@ -156,7 +156,9 @@ const ShopByNeedPage = () => {
   const { t } = useLang();
   const { can, isLoading } = usePermissions();
   const qc = useQueryClient();
-  const canView = can("content.view") || can("settings.view");
+  // As the menu (lib/rbac/menu.ts): the defaults this screen loads need content.view, so a role
+  // with only settings.view would get a screen that cannot load (issue 853).
+  const canView = can("content.view");
   const canEdit = can("content.publish") || can("settings.edit");
   const [draft, setDraft] = useState<ShopByNeed | null>(null);
   const stored = useQuery({
