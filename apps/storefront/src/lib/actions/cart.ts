@@ -9,6 +9,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { CART_COOKIE } from "../cart.ts";
+import { newCart, usableCart } from "../cart-session.ts";
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { toCartView, type CartView } from "../cart-view.ts";
 import { packageMeta } from "../builder/cart-package.ts";
@@ -16,7 +17,6 @@ import { routing } from "../../i18n/routing.ts";
 import { listWishlist } from "../account.ts";
 import { toCardProduct } from "../catalog/products.ts";
 import { getOnlyVariantId, getProductsByIds } from "../data/products.ts";
-import { getRegion } from "../data/regions.ts";
 import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
@@ -47,19 +47,6 @@ export type AddToCartState =
  * the cart after a successful change, for the drawer (the cart page re-renders from the server).
  */
 export type LineState = { status: "idle" | "error" | "stock"; at?: number; cart?: CartView };
-
-async function newCart(headers: Record<string, string>): Promise<string> {
-  const region = await getRegion();
-  const { cart } = await medusa().store.cart.create({ region_id: region.id }, {}, headers);
-  (await cookies()).set(CART_COOKIE, cart.id, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  return cart.id;
-}
 
 const quantityOf = (form: FormData, min: number) => {
   const q = Number(form.get("quantity") ?? 1);
@@ -125,21 +112,6 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   // Only reached when Medusa accepted the line (stock and call-for-price are checked there), and
   // only after its answer: the checkout never opens on a cart older than this add (issue 758).
   redirect(localePath(routes.checkout, form.get("locale") === "bn" ? "bn" : "en"));
-}
-
-/** The shopper's cart if it can still take lines, else a new one (decided once, before any add). */
-async function usableCart(headers: Record<string, string>): Promise<string> {
-  const existing = (await cookies()).get(CART_COOKIE)?.value;
-  if (existing) {
-    try {
-      const { cart } = await medusa().store.cart.retrieve(existing, {}, headers);
-      if (!cart.completed_at) return existing;
-    } catch (err) {
-      // Gone (completed or deleted): start a new one. Anything else is a real failure.
-      if (!(err instanceof FetchError && err.status === 404)) throw err;
-    }
-  }
-  return newCart(headers);
 }
 
 /**

@@ -366,6 +366,9 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
             mpn: "IPC2111-4MP-OEM",
           }
         : {}),
+      // Issue 1324: its canonical points at i = 13, which has no photo (13 % 5 = 3) and so is
+      // noindex: the page ignores the override and keeps its own canonical.
+      ...(i === 12 ? { canonical_url: "/ezviz-ipc2113-3mp" } : {}),
       // Out of stock (20 % 4 = 0) and stopped by the maker, with no newer model set: its card says
       // "Discontinued" and has no button (S-01 235:9416, issue 179).
       ...(i === 20 ? { manufacturer_discontinued: true } : {}),

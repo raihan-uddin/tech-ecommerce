@@ -3,7 +3,7 @@ import { FetchError } from "@medusajs/js-sdk";
 import type { HttpTypes } from "@medusajs/types";
 import type { Locale } from "next-intl";
 import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { localePath } from "../i18n/alternates.ts";
 import { toSavedAddress, type SavedAddress } from "./addresses.ts";
@@ -13,6 +13,7 @@ import { ORDER_FIELDS } from "./order.ts";
 import { orderStatus, toOrderRow, type OrderRow, type Tracking } from "./orders.ts";
 import { ownAlerts, type OwnAlert, type OwnRequest } from "./own-demand.ts";
 import { routes } from "./routes.ts";
+import type { Quotation, SavedPackage } from "./builder/account-view.ts";
 import {
   idChunks,
   monthsByProduct,
@@ -210,6 +211,57 @@ export async function listWarranty(locale: Locale, path: string): Promise<Warran
   );
   return rowsOf(delivered, monthsByProduct(reads.flatMap((res) => res?.products ?? [])));
 }
+
+/** Saved packages and quotations give up after this long and show "could not load" instead. */
+const BUILDER_ACCOUNT_TIMEOUT_MS = 5000;
+
+/** A read that may fail without failing the page: `off` is the builder's 404. */
+export type AccountRead<T> = { status: "ok"; data: T } | { status: "off" | "unavailable" };
+
+async function readOwn<B, T>(
+  locale: Locale,
+  path: string,
+  url: string,
+  pick: (body: B) => T,
+): Promise<AccountRead<T>> {
+  try {
+    const body = await signedIn(locale, path, async () =>
+      medusa().client.fetch<B>(url, {
+        method: "GET",
+        headers: await backendClientHeaders(),
+        signal: AbortSignal.timeout(BUILDER_ACCOUNT_TIMEOUT_MS),
+      }),
+    );
+    return { status: "ok", data: pick(body) };
+  } catch (err) {
+    // The session ended: signedIn's redirect to the login page.
+    unstable_rethrow(err);
+    if (err instanceof FetchError && err.status === 404) return { status: "off" };
+    console.error(`account: ${url} failed`, err);
+    return { status: "unavailable" };
+  }
+}
+
+/**
+ * The customer's saved builder packages, newest first, priced again now (issue 225). 404 while
+ * the builder is off.
+ */
+export const listSavedPackages = (locale: Locale, path: string) =>
+  readOwn(
+    locale,
+    path,
+    "/store/customers/me/packages",
+    (b: { packages: SavedPackage[] }) => b.packages,
+  );
+
+/** The customer's quotations, newest first (issue 607; the latest 100). */
+export const listQuotations = (locale: Locale, path: string) =>
+  readOwn(
+    locale,
+    path,
+    "/store/customers/me/quotations",
+    (b: { quotations: Quotation[] }) => b.quotations,
+  );
 
 export interface OrderDetail {
   order: HttpTypes.StoreOrder;
