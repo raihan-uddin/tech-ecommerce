@@ -60,11 +60,13 @@ export function SavePackage({ state }: { state: BuilderState }) {
           key={suggested}
           defaultValue={suggested}
           className={cx(
-            "min-h-11 min-w-0 flex-1 rounded-input border border-line-strong bg-surface-card px-3 text-body text-fg-primary md:min-h-10",
+            "min-h-11 min-w-0 flex-1 rounded-input max-md:basis-full border border-line-strong bg-surface-card px-3 text-body text-fg-primary md:min-h-10",
             focus,
           )}
         />
-        <PendingSubmit variant="secondary">{t("savePackage")}</PendingSubmit>
+        <PendingSubmit variant="secondary" className="max-md:w-full">
+          {t("savePackage")}
+        </PendingSubmit>
       </div>
       <p
         role="status"
