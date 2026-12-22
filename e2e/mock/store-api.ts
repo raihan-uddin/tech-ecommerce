@@ -3,7 +3,7 @@
 // Run: node e2e/mock/store-api.ts [port=9100]; then start the storefront with
 // MEDUSA_BACKEND_URL=http://localhost:9100 MEDUSA_PUBLISHABLE_KEY=pk_mock.
 // Fixture values are sample data (not a client's real details).
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { handleAuth } from "./auth.ts";
 import { handleBuilder, packageForCart } from "./builder.ts";
 import { handleBuilderAccount } from "./builder-account.ts";
@@ -28,6 +28,12 @@ import {
 import { categoryFacets, search, type SearchBody } from "./meili.ts";
 
 const port = Number(process.argv[2] ?? 9100);
+/**
+ * E2E_SLOW_WALK_MS: the catalogue walk (the storefront's whole-catalogue list, fields
+ * `handle,updated_at,…`) answers this late, as a cold backend right after a deploy does
+ * (cold-start.spec.ts, issue 1482). Everything else answers at once.
+ */
+const slowWalkMs = Number(process.env.E2E_SLOW_WALK_MS ?? 0);
 
 /**
  * Test hook (cart.spec.ts): a product's stock as the cart page's check (`id` query) sees it, after
@@ -150,6 +156,19 @@ function json(res: import("node:http").ServerResponse, status: number, body: unk
 }
 
 createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${port}`);
+  if (
+    slowWalkMs &&
+    url.pathname === "/store/products" &&
+    url.searchParams.get("fields")?.startsWith("handle,updated_at")
+  ) {
+    setTimeout(() => handle(req, res), slowWalkMs);
+    return;
+  }
+  handle(req, res);
+}).listen(port, () => console.log(`mock store api on http://localhost:${port}`));
+
+function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", `http://localhost:${port}`);
   const q = url.searchParams;
   const limit = Number(q.get("limit") ?? 50);
@@ -653,4 +672,4 @@ createServer((req, res) => {
     return;
   }
   return json(res, 404, { type: "not_found", message: `${url.pathname} not found` });
-}).listen(port, () => console.log(`mock store api on http://localhost:${port}`));
+}
