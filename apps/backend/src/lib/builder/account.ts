@@ -21,7 +21,7 @@ import { addPackage, PackageNotReady, packageOf, removePackage } from "./cart-pa
 import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { liveLines } from "../quotation-staff";
 import { builderEnabled, engine, engineInput } from "./index";
-import { picksOf } from "./quote";
+import { reopenPicks } from "./quote";
 import { quotePdf } from "./quote-pdf";
 import { EvaluateBody } from "./validators";
 
@@ -132,11 +132,10 @@ export async function price(scope: MedusaContainer, request: Request): Promise<B
  * same package), and what it cost when saved.
  */
 export function savedFields(request: Request, result: BuildResult) {
-  const picks: Record<string, unknown> = { ...picksOf(result) };
-  // "No PoE switch" (`poe_switch: null`) is a choice: keep it, or pricing again adds one back.
-  if (request.picks?.poe_switch === null && !picks.poe_switch) picks.poe_switch = null;
+  // "No PoE switch" (`poe_switch: null`) is a choice: reopenPicks keeps it, or pricing again adds
+  // one back (the same rule as every link that reopens a package).
   return {
-    request: { answers: request.answers, picks },
+    request: { answers: request.answers, picks: reopenPicks(result, request.picks) },
     total_at_save: result.totals.total,
     // A JSON array; the model types json columns as objects.
     lines_at_save: storedLines(result.lines) as unknown as Record<string, unknown>,
