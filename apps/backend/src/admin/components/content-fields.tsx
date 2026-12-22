@@ -24,6 +24,8 @@ export function TextField({
   error,
   lang,
   placeholder,
+  type,
+  maxDate,
 }: {
   id: string;
   label: Pair;
@@ -40,6 +42,9 @@ export function TextField({
   /** The language typed in this box (Bangla boxes use the Bangla font). */
   lang?: "en" | "bn";
   placeholder?: string;
+  /** "date" for a date picker (with `maxDate`, the latest day it offers). */
+  type?: "date";
+  maxDate?: string;
 }) {
   const { t } = useLang();
   const length = value.trim().length;
@@ -55,6 +60,8 @@ export function TextField({
     disabled,
     lang,
     placeholder,
+    type,
+    max: maxDate,
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error ? `${id}_error` : undefined,
   };

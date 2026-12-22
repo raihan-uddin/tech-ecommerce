@@ -3,6 +3,7 @@ import {
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
+  dhakaToday,
   filterPageSchema,
   productContentSchema,
   productDetailsSchema,
@@ -15,7 +16,7 @@ import { issueText, type Issue } from "./settings";
 // storefront reads. The forms are checked with the schemas the server uses on save
 // (`@technova/clients/content`), so a widget refuses what the server would refuse.
 
-export { CONTENT_LIMITS };
+export { CONTENT_LIMITS, dhakaToday };
 
 type Meta = Record<string, unknown> | null | undefined;
 export type Pair = { en: string; bn: string };
@@ -203,11 +204,17 @@ export const PRODUCT_LIST_KEYS = [
   "in_box",
   "compare_with",
   "bought_with",
+  // The 360° view's photo links, in turning order (issue 733).
+  "view_360",
 ] as const;
 type ListKey = (typeof PRODUCT_LIST_KEYS)[number];
 /** The form holds each list as text, one entry per line. */
 export type ProductContentForm = Record<ListKey, string> & {
   summary_bn: string;
+  take_note: string;
+  take_note_bn: string;
+  reviewed_by: string;
+  reviewed_at: string;
   spec_pdf: string;
   video_url: string;
 };
@@ -229,6 +236,10 @@ export function productContentFormFrom(metadata: Meta): ProductContentForm {
       string
     >),
     summary_bn: str(m.summary_bn),
+    take_note: str(m.take_note),
+    take_note_bn: str(m.take_note_bn),
+    reviewed_by: str(m.reviewed_by),
+    reviewed_at: str(m.reviewed_at),
     spec_pdf: str(m.spec_pdf),
     video_url: str(m.video_url),
   };
@@ -348,8 +359,20 @@ const MESSAGES: Record<string, Text> = {
     bn: "https:// দিয়ে শুরু এবং .pdf দিয়ে শেষ লিংক দিন",
   },
   [CONTENT_MESSAGES.video_url]: {
-    en: "Use a YouTube link, such as https://www.youtube.com/watch?v=… or https://youtu.be/…",
-    bn: "YouTube লিংক দিন, যেমন https://www.youtube.com/watch?v=… অথবা https://youtu.be/…",
+    en: "Use a YouTube or Vimeo link (https://youtu.be/…, https://vimeo.com/…), or the link of an .mp4 video uploaded to this shop",
+    bn: "YouTube বা Vimeo লিংক দিন (https://youtu.be/…, https://vimeo.com/…), অথবা এই দোকানে আপলোড করা .mp4 ভিডিওর লিংক",
+  },
+  [CONTENT_MESSAGES.view_360_frame]: {
+    en: "Use links of photos uploaded to this shop (.jpg, .png, .webp or .avif)",
+    bn: "এই দোকানে আপলোড করা ছবির লিংক দিন (.jpg, .png, .webp বা .avif)",
+  },
+  [CONTENT_MESSAGES.view_360_count]: {
+    en: "A 360° view needs 8 to 72 photos; leave it empty for none",
+    bn: "360° ভিউয়ের জন্য 8 থেকে 72টি ছবি লাগে; না চাইলে খালি রাখুন",
+  },
+  [CONTENT_MESSAGES.view_360_twice]: {
+    en: "The same photo is listed twice",
+    bn: "একই ছবি দুবার দেওয়া হয়েছে",
   },
   [CONTENT_MESSAGES.twice]: {
     en: "The same product is listed twice",
@@ -390,6 +413,14 @@ const MESSAGES: Record<string, Text> = {
   [CONTENT_MESSAGES.required]: {
     en: "Write this text: the page needs it in both languages",
     bn: "এই লেখাটি লিখুন: পেজটিতে দুই ভাষাতেই লেখা লাগবে",
+  },
+  [CONTENT_MESSAGES.date]: {
+    en: "Use a real date, as year-month-day",
+    bn: "একটি সঠিক তারিখ দিন, বছর-মাস-দিন ক্রমে",
+  },
+  [CONTENT_MESSAGES.future]: {
+    en: "The date cannot be in the future",
+    bn: "তারিখ ভবিষ্যতের হতে পারবে না",
   },
   [CONTENT_MESSAGES.latin_digits]: {
     en: "Use Latin digits (0-9)",

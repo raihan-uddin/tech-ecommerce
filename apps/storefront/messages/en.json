@@ -550,6 +550,8 @@
     "inBox": "What’s in the box",
     "summaryBn": "বাংলায় সংক্ষেপে",
     "compareWith": "Compare with:",
+    "reviewedBy": "Reviewed by {name}",
+    "reviewedByDated": "Reviewed by {name}, {date}",
     "compareLink": "vs {title}",
     "helpTitle": "Need help choosing?",
     "helpText": "Talk to our team before you buy: call <nb>{phone}</nb>.",
@@ -589,7 +591,16 @@
     "similarMore": "More similar products",
     "related": "Related Products",
     "relatedSubtitle": "In stock, from the same category",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "videoWatchVimeo": "Watch on Vimeo",
+    "view360": "360° View",
+    "view360Open": "360° View of {title}",
+    "view360Title": "{title} in 360°",
+    "view360Slider": "Turn {title}",
+    "view360Angle": "Angle {n} of {total}",
+    "view360Left": "Turn left",
+    "view360Right": "Turn right",
+    "view360Hint": "Drag, swipe or use the arrow keys to turn."
   },
   "reviews": {
     "title": "Ratings & Reviews",
@@ -735,6 +746,12 @@
     "remove": "Remove",
     "removeItem": "Remove {title}",
     "clearCart": "Clear Cart",
+    "moveToWishlist": "Move to wishlist",
+    "moveToWishlistOf": "Move to wishlist: {title}",
+    "movedToWishlist": "Moved to your wishlist.",
+    "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
+    "wishlistError": "Could not move it to your wishlist. Try again.",
+    "viewWishlist": "View Wishlist ({n})",
     "requestQuotation": "Request Quotation (B2B)",
     "summary": "Order Summary",
     "subtotal": "Subtotal ({count, plural, one {{n} item} other {{n} items}})",
@@ -785,7 +802,10 @@
     "packagePart": "Part of a package: change or remove it in the cart",
     "packagePartOut": "Out of stock now.",
     "packagePartShort": "Only {count} left.",
-    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})"
+    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})",
+    "savedPackageTitle": "Your saved package",
+    "savedPackageOpen": "Open in builder",
+    "savedPackageAll": "All saved packages"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -1242,7 +1262,9 @@
     "tracking": "Shipment tracking",
     "step": {
       "placed": "Order placed",
+      "packed": "Packed",
       "shipped": "Handed to courier",
+      "out_for_delivery": "Out for delivery",
       "delivered": "Delivered",
       "ready": "Ready for pickup",
       "collected": "Collected"
@@ -1431,6 +1453,7 @@
     "noQuotesTitle": "No quote requests yet",
     "noQuotesText": "Ask for a bulk or corporate price while signed in, and the request shows up here with its status.",
     "alertRemoved": "Alert removed.",
+    "alertsViewAll": "View all",
     "wishlist": "Wishlist",
     "wishlistCount": "{count, plural, one {{n} saved item} other {{n} saved items}}",
     "wishlistAlertNote": "we’ll alert you on price drops",
@@ -1462,7 +1485,8 @@
     "googleAlreadyConnected": "A Google account is already connected to this account.",
     "googleLastLogin": "Google is the only way to sign in to this account, so it can't be disconnected. Call or visit us to set up sign-in with your mobile number first.",
     "googleConnectCancelled": "Connecting Google was cancelled.",
-    "googleConnectFailed": "Connecting Google didn't work. Please try again."
+    "googleConnectFailed": "Connecting Google didn't work. Please try again.",
+    "eta": "Estimated delivery: {date}"
   },
   "specLabels": {
     "signal": "Signal",

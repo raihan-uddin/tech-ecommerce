@@ -10,9 +10,24 @@ import { z } from "zod";
  */
 
 const handle = z.string().regex(/^[a-z0-9-]+$/, "a category handle");
+/**
+ * A banner text: at most 120 characters as the shop shows it. A placeholder such as
+ * `{{delivery.insideDhaka}}` (issue 1544: filled with the current fee) counts as the amount it
+ * becomes, so naming both fees still leaves room for the sentence.
+ */
+const PLACEHOLDER = /\{\{\s*[\w.]+\s*\}\}/g;
+const shownText = () =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .refine((v) => v.replace(PLACEHOLDER, "৳0,000").length <= 120, {
+      message: "Too long: at most 120 characters",
+    });
 const text = z.strictObject({
-  en: z.string().trim().min(1).max(120),
-  bn: z.string().trim().min(1).max(120).optional(),
+  en: shownText(),
+  bn: shownText().optional(),
 });
 /**
  * A path on this site, for a button that should not go to the banner's category: lowercase

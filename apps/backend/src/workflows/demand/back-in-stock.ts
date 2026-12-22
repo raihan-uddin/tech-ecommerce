@@ -16,9 +16,10 @@ import type IntegrationsModuleService from "../../modules/integrations/service";
 import type DemandModuleService from "../../modules/demand/service";
 import { DEMAND_EVENTS } from "./store-demand";
 
-// When stock arrives (#324, #185): active alerts of variants that now have stock become
-// `sending`, and one `demand.stock_alert.back_in_stock {id}` event per address and variant is
-// emitted (the oldest sign-up; issue 1095), oldest first. The `demand-back-in-stock-email` subscriber queues the email; the email provider
+// When stock arrives (#324, #185): active alerts of variants that now have stock are claimed
+// (`sending`) in one statement, and one `demand.stock_alert.back_in_stock {ids}` event lists one
+// alert per address and variant (the oldest sign-up; issue 1095), oldest first (issue 857). The
+// `demand-back-in-stock-email` subscriber queues the emails in that order; the email provider
 // marks the alert `notified`, or `failed` after the last retry (#496). While the email connector
 // is not configured the alerts stay `active`; the `retry-failed-emails` job runs this again.
 // Alerts exist only while people wait for stock, so "has active alerts and now has stock" is the
@@ -71,27 +72,15 @@ const markStep = createStep(
     if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
-      { select: ["id", "variant_id", "email"], order: { created_at: "ASC" } },
+      { select: ["variant_id"] },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const stock = await availableQuantities(container, [
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
-    const stocked = alerts.filter((a) => (stock.get(a.variant_id) ?? 0) > 0);
-    const ids = stocked.map((a) => a.id);
-    if (!ids.length) return new StepResponse(none, [] as string[]);
-    // One email per address and product (issue 1095): a guest row and an account row can wait with
-    // the same email. All of them are claimed; only the oldest gets the email, and the provider
-    // settles the others with it (settleStockAlert).
-    const seen = new Set<string>();
-    const send = stocked
-      .filter((a) => {
-        const key = `${a.variant_id}\u0000${a.email}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .map((a) => a.id);
+    const stocked = [...stock].filter(([, n]) => n > 0).map(([id]) => id);
+    const waiting = alerts.filter((a) => stocked.includes(a.variant_id)).length;
+    if (!waiting) return new StepResponse(none, [] as string[]);
     const email = await container
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
       .getConfig("email");
@@ -99,11 +88,25 @@ const markStep = createStep(
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
-          `[demand] ${ids.length} stock alert(s) wait: the email connector is not configured in admin`,
+          `[demand] ${waiting} stock alert(s) wait: the email connector is not configured in admin`,
         );
       return new StepResponse(none, [] as string[]);
     }
-    await demand.updateStockAlerts({ selector: { id: ids }, data: { status: "sending" } });
+    // One atomic claim (issue 857): with several workers, each alert is claimed by one run only.
+    const claimed = await demand.claimStockAlerts(stocked);
+    const ids = claimed.map((a) => a.id);
+    // One email per address and product (issue 1095): a guest row and an account row can wait with
+    // the same email. All of them are claimed; only the oldest gets the email, and the provider
+    // settles the others with it (settleStockAlert).
+    const seen = new Set<string>();
+    const send = claimed
+      .filter((a) => {
+        const key = `${a.variant_id}\u0000${a.email}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((a) => a.id);
     return new StepResponse({ ids, send }, ids);
   },
   async (ids, { container }) => {
@@ -119,9 +122,10 @@ export const backInStockWorkflow = createWorkflow(
   (input: { variant_ids: string[] }) => {
     const marked = markStep(input);
     when({ marked }, ({ marked }) => marked.send.length > 0).then(() => {
+      // One event with the ids in sign-up order: one subscriber sends them one after another.
       emitEventStep({
         eventName: DEMAND_EVENTS.backInStock,
-        data: transform({ marked }, ({ marked }) => marked.send.map((id) => ({ id }))),
+        data: transform({ marked }, ({ marked }) => ({ ids: marked.send })),
       });
     });
     return new WorkflowResponse(transform({ marked }, ({ marked }) => marked.ids));

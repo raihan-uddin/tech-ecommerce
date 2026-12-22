@@ -124,3 +124,92 @@ export function youtubeVideoId(v: unknown): string | null {
   }
   return id && YOUTUBE_ID.test(id) ? id : null;
 }
+
+// ---- Product video and 360° view (issue 733) ----------------------------------------------
+
+const VIMEO_ID = /^\d{6,12}$/;
+
+/**
+ * The video id of a Vimeo link (vimeo.com/<id>, player.vimeo.com/video/<id>), or null. Played in
+ * Vimeo's do-not-track mode (`dnt=1`).
+ */
+export function vimeoVideoId(v: unknown): string | null {
+  const raw = str(v);
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return null;
+  const host = url.hostname.replace(/^www\./, "");
+  const parts = url.pathname.split("/").filter(Boolean);
+  const id =
+    host === "vimeo.com"
+      ? parts[0]
+      : host === "player.vimeo.com" && parts[0] === "video"
+        ? parts[1]
+        : null;
+  return id && VIMEO_ID.test(id) ? id : null;
+}
+
+/**
+ * A media file's address: an https URL without credentials, or a path on the shop itself
+ * ("/media/x.mp4"), whose file name ends in one of `ext`. Never another scheme (no `javascript:`,
+ * `data:`). Which host may serve it is the caller's rule (the media host, `ownMediaHost`).
+ */
+function mediaFile(v: unknown, ext: RegExp): string | null {
+  const raw = str(v);
+  if (!raw) return null;
+  // The file name, lower case, without the query or fragment.
+  if (SITE_IMAGE_PATH.test(raw)) return ext.test(raw.split(/[?#]/)[0]!.toLowerCase()) ? raw : null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return ext.test(url.pathname.toLowerCase()) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An uploaded product video: an `.mp4` file (https or a path on the shop), or null. */
+export const mp4Url = (v: unknown) => mediaFile(v, /\.mp4$/);
+
+/** One photo of a 360° view: a `.jpg`, `.jpeg`, `.png`, `.webp` or `.avif` photo, or null. */
+export const frameUrl = (v: unknown) => mediaFile(v, /\.(jpe?g|png|webp|avif)$/);
+
+/** Photos a 360° view needs and may have: fewer does not turn; more is too heavy to open. */
+export const VIEW_360_MIN = 8;
+export const VIEW_360_MAX = 72;
+
+/** The product video `metadata.video_url` holds: YouTube, Vimeo, or an uploaded MP4. */
+export type ProductVideo =
+  { kind: "youtube"; id: string } | { kind: "vimeo"; id: string } | { kind: "mp4"; src: string };
+
+/** The product video a link points to, or null (only YouTube, Vimeo and `.mp4` files). */
+export function productVideo(v: unknown): ProductVideo | null {
+  const youtube = youtubeVideoId(v);
+  if (youtube) return { kind: "youtube", id: youtube };
+  const vimeo = vimeoVideoId(v);
+  if (vimeo) return { kind: "vimeo", id: vimeo };
+  const src = mp4Url(v);
+  return src ? { kind: "mp4", src } : null;
+}
+
+/**
+ * Whether a media address is on one of `hosts` or a subdomain of one (media.<domain> on R2). A
+ * path on the shop itself is the shop's own. Used for uploaded videos and 360° photos.
+ */
+export function ownMediaHost(address: string, hosts: readonly string[]): boolean {
+  if (SITE_IMAGE_PATH.test(address)) return true;
+  try {
+    const host = new URL(address).hostname.toLowerCase();
+    return hosts.some((h) => {
+      const d = h.toLowerCase();
+      return host === d || host.endsWith(`.${d}`);
+    });
+  } catch {
+    return false;
+  }
+}

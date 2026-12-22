@@ -11,6 +11,7 @@ import { categoryBottom, categoryFaqs } from "../src/lib/catalog/category-bottom
 import { buildMegaMenus, type MegaMenuLabels } from "../src/lib/catalog/mega-menu.ts";
 import { priceListAnswer } from "../src/lib/catalog/price-list.ts";
 import { productContent } from "../src/lib/catalog/product-content.ts";
+import { site } from "../src/lib/site.ts";
 import { toProductDetail } from "../src/lib/catalog/product-detail.ts";
 import { featured, featuredSubtitle, toCardProduct } from "../src/lib/catalog/products.ts";
 import { seoOverrides } from "../src/lib/seo-metadata.ts";
@@ -161,6 +162,11 @@ describe("product search overrides saved in admin", () => {
 });
 
 describe("product notes saved in admin", () => {
+  const frames = Array.from(
+    { length: 8 },
+    (_, i) => `https://media.${site.domains[0]}/360/frame-${i + 1}.webp`,
+  );
+
   it("every saved value is shown: nothing is dropped or cut by the reader", () => {
     const { metadata } = saved("product_content", {
       pros: Array.from({ length: 10 }, (_, i) => ` Pro ${i} `),
@@ -168,10 +174,15 @@ describe("product notes saved in admin", () => {
       best_for: ["Shops"],
       in_box: ["Camera", "Screws"],
       summary_bn: " রাতে পরিষ্কার ছবি দেয়। ",
+      take_note: " Tested in our showroom. ",
+      reviewed_by: "  Sales   team ",
+      reviewed_at: "2026-12-20",
       compare_with: ["cam-a", "cam-b", "cam-c"],
       spec_pdf: "https://cdn.example.com/bullet-4mp.pdf",
       bought_with: ["nvr-a", "cable-b", "hdd-c"],
       video_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      // Issue 733: photos on this shop's media host (`media.<domain>`).
+      view_360: frames,
     });
     expect(productContent(metadata)).toEqual({
       pros: Array.from({ length: 10 }, (_, i) => `Pro ${i}`),
@@ -179,12 +190,33 @@ describe("product notes saved in admin", () => {
       bestFor: ["Shops"],
       inBox: ["Camera", "Screws"],
       summaryBn: "রাতে পরিষ্কার ছবি দেয়।",
+      takeNote: "Tested in our showroom.",
+      takeNoteLang: "en",
+      reviewedBy: "Sales team",
+      reviewedAt: "2026-12-20",
       compareHandles: ["cam-a", "cam-b", "cam-c"],
       specPdf: "https://cdn.example.com/bullet-4mp.pdf",
       boughtWithHandles: ["nvr-a", "cable-b", "hdd-c"],
-      videoId: "dQw4w9WgXcQ",
+      video: { kind: "youtube", id: "dQw4w9WgXcQ" },
+      view360: frames,
       downloads: [],
     });
+  });
+
+  it("an uploaded video and 360° photos on the shop's media host are shown (issue 733)", () => {
+    const mp4 = `https://media.${site.domains[0]}/v/demo.mp4`;
+    const { metadata } = saved("product_content", { video_url: mp4, view_360: frames });
+    expect(productContent(metadata)).toMatchObject({
+      video: { kind: "mp4", src: mp4 },
+      view360: frames,
+    });
+    // Saved directly in Medusa (never through the admin route): another host is not shown.
+    expect(
+      productContent({
+        video_url: "https://evil.test/demo.mp4",
+        view_360: frames.map((f) => f.replace(site.domains[0]!, "evil.test")),
+      }),
+    ).toMatchObject({ video: null, view360: [] });
   });
 
   it("cleared keys read as not written", () => {
@@ -194,13 +226,15 @@ describe("product notes saved in admin", () => {
       summary_bn: "",
       bought_with: [],
       video_url: "",
+      view_360: [],
     });
     expect(productContent(metadata)).toMatchObject({
       pros: [],
       specPdf: null,
       summaryBn: null,
       boughtWithHandles: [],
-      videoId: null,
+      video: null,
+      view360: [],
     });
   });
 });

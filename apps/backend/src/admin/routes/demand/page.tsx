@@ -1,6 +1,6 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { BellAlert } from "@medusajs/icons";
-import { Badge, Container, Heading, Select, Table, Tabs, Text, toast } from "@medusajs/ui";
+import { Badge, Button, Container, Heading, Select, Table, Tabs, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -8,6 +8,7 @@ import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
 import {
   ALERT_STATUS,
+  canRearm,
   productHref,
   requestStatusFilter,
   showContacts,
@@ -284,8 +285,9 @@ function RequestsTable({ contacts, canEdit }: { contacts: boolean; canEdit: bool
   );
 }
 
-function AlertsTable({ contacts }: { contacts: boolean }) {
+function AlertsTable({ contacts, canEdit }: { contacts: boolean; canEdit: boolean }) {
   const { lang, t } = useLang();
+  const qc = useQueryClient();
   const [status, setStatus] = useState<AlertStatus | "all">("active");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -298,6 +300,20 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
         limit: PAGE,
         offset,
       }),
+  });
+  // Re-arm (issue 857): the alert waits again and gets a new email when the product is in stock.
+  const rearm = useMutation({
+    mutationFn: (id: string) => apiPost(`/admin/demand/alerts/${id}`, { status: "active" }),
+    onSuccess: () => {
+      toast.success(
+        t({
+          en: "Alert re-armed: we email the customer when it is in stock",
+          bn: "অ্যালার্ট আবার চালু হয়েছে: স্টকে এলে গ্রাহককে ইমেইল করা হবে",
+        }),
+      );
+      qc.invalidateQueries({ queryKey: ["demand"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
   });
   return (
     <>
@@ -371,6 +387,17 @@ function AlertsTable({ contacts }: { contacts: boolean }) {
                       {shortDate(a.notified_at, lang)}
                     </Text>
                   )}
+                  {canEdit && canRearm(a.status) && (
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      className="mt-1"
+                      disabled={rearm.isPending}
+                      onClick={() => rearm.mutate(a.id)}
+                    >
+                      {t({ en: "Re-arm", bn: "আবার চালু করুন" })}
+                    </Button>
+                  )}
                 </Table.Cell>
               </Table.Row>
             ))}
@@ -411,7 +438,7 @@ const DemandPage = () => {
           <RequestsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
         <Tabs.Content value="alerts">
-          <AlertsTable contacts={contacts} />
+          <AlertsTable contacts={contacts} canEdit={can("demand.edit")} />
         </Tabs.Content>
         <Tabs.Content value="tickets">
           <TicketsTable contacts={contacts} canEdit={can("demand.edit")} />

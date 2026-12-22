@@ -249,7 +249,8 @@ export function handleBuilderAccount(
     if (!id && method === "GET") {
       const rows = [...packages.values()]
         .filter((p) => p.customer_id === customer.id)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        // Newest first; two saved in the same millisecond keep their order (ids count up).
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
       return (json(res, 200, { packages: rows.map(packageView) }), true);
     }
     if (!id && method === "POST") {

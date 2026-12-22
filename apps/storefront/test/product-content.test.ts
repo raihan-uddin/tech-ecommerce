@@ -6,6 +6,7 @@ import {
   helpContact,
   productContent,
   productDownloads,
+  reviewedDate,
   specPdfUrl,
 } from "../src/lib/catalog/product-content.ts";
 
@@ -22,10 +23,15 @@ describe("productContent", () => {
         bestFor: [],
         inBox: [],
         summaryBn: null,
+        takeNote: null,
+        takeNoteLang: "en",
+        reviewedBy: null,
+        reviewedAt: null,
         compareHandles: [],
         specPdf: null,
         boughtWithHandles: [],
-        videoId: null,
+        video: null,
+        view360: [],
         downloads: [],
       });
     }
@@ -199,5 +205,56 @@ describe("productDownloads (issue 808)", () => {
     const out = productDownloads(many, "en");
     expect(out).toHaveLength(10);
     expect(out.map((d) => d.title).slice(0, 3)).toEqual(["Doc 0", "Doc 1", "Doc 2"]);
+  });
+});
+
+describe("shop note and reviewed by (issue 1501)", () => {
+  const meta = {
+    take_note: "Tested in our showroom.",
+    take_note_bn: "আমাদের শোরুমে পরীক্ষা করা।",
+    reviewed_by: " Sales team ",
+    reviewed_at: "2026-12-20",
+  };
+
+  it("reads the English note on the English page and never the Bangla one", () => {
+    const c = productContent({ take_note_bn: meta.take_note_bn }, "en");
+    expect(c.takeNote).toBeNull();
+    const en = productContent(meta, "en");
+    expect(en).toMatchObject({
+      takeNote: "Tested in our showroom.",
+      takeNoteLang: "en",
+      reviewedBy: "Sales team",
+      reviewedAt: "2026-12-20",
+    });
+  });
+
+  it("reads the Bangla note on /bn", () => {
+    expect(productContent(meta, "bn")).toMatchObject({
+      takeNote: "আমাদের শোরুমে পরীক্ষা করা।",
+      takeNoteLang: "bn",
+    });
+  });
+
+  it("falls back to the English note on /bn and marks it as English", () => {
+    const c = productContent({ take_note: meta.take_note, take_note_bn: "  " }, "bn");
+    expect(c.takeNote).toBe("Tested in our showroom.");
+    expect(c.takeNoteLang).toBe("en");
+  });
+
+  it("ignores a date that is not a real date", () => {
+    expect(productContent({ reviewed_at: "2026-02-31" }).reviewedAt).toBeNull();
+    expect(productContent({ reviewed_at: "2026-13-01" }).reviewedAt).toBeNull();
+    expect(productContent({ reviewed_at: "yesterday" }).reviewedAt).toBeNull();
+  });
+
+  it("a note makes the card; the reviewer alone does not", () => {
+    expect(hasOurTake(productContent({ take_note: "Good." }, "en"), 0)).toBe(true);
+    expect(hasOurTake(productContent({ reviewed_by: "Sales team" }, "en"), 0)).toBe(false);
+    expect(hasOurTake(productContent({ take_note_bn: "ভালো।" }, "en"), 0)).toBe(false);
+  });
+
+  it("writes the date in the page language with Latin digits", () => {
+    expect(reviewedDate("2026-12-20", "en")).toBe("20 Dec 2026");
+    expect(reviewedDate("2026-12-20", "bn")).toMatch(/^20 .+ 2026$/);
   });
 });

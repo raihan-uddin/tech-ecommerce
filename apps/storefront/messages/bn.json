@@ -550,6 +550,8 @@
     "inBox": "বাক্সে যা থাকে",
     "summaryBn": "বাংলায় সংক্ষেপে",
     "compareWith": "তুলনা করুন:",
+    "reviewedBy": "রিভিউ করেছেন {name}",
+    "reviewedByDated": "রিভিউ করেছেন {name}, {date}",
     "compareLink": "বনাম {title}",
     "helpTitle": "কোনটি নেবেন বুঝতে পারছেন না?",
     "helpText": "কেনার আগে আমাদের টিমের সাথে কথা বলুন: <nb>{phone}</nb> নম্বরে কল করুন।",
@@ -589,7 +591,16 @@
     "similarMore": "আরও একই ধরনের পণ্য",
     "related": "সম্পর্কিত পণ্য",
     "relatedSubtitle": "একই ক্যাটাগরির, স্টকে আছে",
-    "viewAll": "সব দেখুন"
+    "viewAll": "সব দেখুন",
+    "videoWatchVimeo": "Vimeo-তে দেখুন",
+    "view360": "360° ভিউ",
+    "view360Open": "360° ভিউ: {title}",
+    "view360Title": "{title} 360°-এ",
+    "view360Slider": "{title} ঘোরান",
+    "view360Angle": "{total}টির মধ্যে {n} নম্বর কোণ",
+    "view360Left": "বাঁয়ে ঘোরান",
+    "view360Right": "ডানে ঘোরান",
+    "view360Hint": "ঘোরাতে টানুন, সোয়াইপ করুন বা অ্যারো কী চাপুন।"
   },
   "reviews": {
     "title": "রেটিং ও রিভিউ",
@@ -735,6 +746,12 @@
     "remove": "সরান",
     "removeItem": "{title} সরিয়ে ফেলুন",
     "clearCart": "কার্ট খালি করুন",
+    "moveToWishlist": "উইশলিস্টে নিন",
+    "moveToWishlistOf": "উইশলিস্টে নিন: {title}",
+    "movedToWishlist": "উইশলিস্টে নেওয়া হয়েছে।",
+    "wishlistFull": "উইশলিস্ট ভরে গেছে। এটি রাখতে একটি পণ্য সরান।",
+    "wishlistError": "উইশলিস্টে নেওয়া যায়নি। আবার চেষ্টা করুন।",
+    "viewWishlist": "উইশলিস্ট দেখুন ({n})",
     "requestQuotation": "কোটেশন চান (B2B)",
     "summary": "অর্ডারের সারসংক্ষেপ",
     "subtotal": "সাবটোটাল ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
@@ -785,7 +802,10 @@
     "packagePart": "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান",
     "packagePartOut": "এখন স্টকে নেই।",
     "packagePartShort": "মাত্র {count}টি বাকি।",
-    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})"
+    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
+    "savedPackageTitle": "আপনার সেভ করা প্যাকেজ",
+    "savedPackageOpen": "বিল্ডারে খুলুন",
+    "savedPackageAll": "সব সেভ করা প্যাকেজ"
   },
   "auth": {
     "loginTitle": "লগইন",
@@ -1242,7 +1262,9 @@
     "tracking": "শিপমেন্ট ট্র্যাকিং",
     "step": {
       "placed": "অর্ডার করা হয়েছে",
+      "packed": "প্যাক করা হয়েছে",
       "shipped": "কুরিয়ারে দেওয়া হয়েছে",
+      "out_for_delivery": "ডেলিভারির পথে",
       "delivered": "ডেলিভারি হয়েছে",
       "ready": "শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
       "collected": "নেওয়া হয়েছে"
@@ -1431,6 +1453,7 @@
     "noQuotesTitle": "এখনও কোনো কোটেশনের অনুরোধ নেই",
     "noQuotesText": "সাইন ইন থাকা অবস্থায় বেশি পরিমাণ বা কর্পোরেট দামের জন্য অনুরোধ করলে সেটি অবস্থাসহ এখানে দেখা যাবে।",
     "alertRemoved": "অ্যালার্ট সরানো হয়েছে।",
+    "alertsViewAll": "সব দেখুন",
     "wishlist": "উইশলিস্ট",
     "wishlistCount": "{count, plural, one {{n}টি সংরক্ষিত পণ্য} other {{n}টি সংরক্ষিত পণ্য}}",
     "wishlistAlertNote": "দাম কমলে আমরা জানাব",
@@ -1462,7 +1485,8 @@
     "googleAlreadyConnected": "এই অ্যাকাউন্টে আগেই একটি Google অ্যাকাউন্ট সংযুক্ত আছে।",
     "googleLastLogin": "এই অ্যাকাউন্টে সাইন ইনের একমাত্র উপায় Google, তাই এটি বিচ্ছিন্ন করা যাবে না। আগে মোবাইল নম্বর দিয়ে সাইন ইন চালু করতে আমাদের কল করুন বা শোরুমে আসুন।",
     "googleConnectCancelled": "Google সংযুক্ত করা বাতিল হয়েছে।",
-    "googleConnectFailed": "Google সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।"
+    "googleConnectFailed": "Google সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।",
+    "eta": "আনুমানিক ডেলিভারি: {date}"
   },
   "specLabels": {
     "signal": "সিগন্যাল",

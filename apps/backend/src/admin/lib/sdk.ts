@@ -55,6 +55,10 @@ const KNOWN_BN: Record<string, string> = {
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
+  "Only a notified or failed alert can be re-armed":
+    "শুধু জানানো হয়েছে বা ইমেইল যায়নি এমন অ্যালার্ট আবার চালু করা যায়।",
+  "This customer is already waiting for this product":
+    "এই গ্রাহক ইতিমধ্যে এই পণ্যের জন্য অপেক্ষায় আছেন।",
   "Metrics were refreshed in the last 5 minutes. Try again later.":
     "গত ৫ মিনিটের মধ্যে মেট্রিক্স রিফ্রেশ হয়েছে। একটু পরে আবার চেষ্টা করুন।",
   "The keyword list can have at most 50 keywords.":
