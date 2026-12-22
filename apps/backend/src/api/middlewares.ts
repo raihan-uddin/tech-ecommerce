@@ -58,6 +58,7 @@ import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
@@ -1473,7 +1474,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StaffNoteBody)],
     },
-    { matcher: "/admin/orders/:id", methods: ["POST"], middlewares: [refuseStaffNotesWrite] },
+    {
+      matcher: "/admin/orders/:id",
+      methods: ["POST"],
+      middlewares: [refuseStaffNotesWrite, holdOrderMetadataLock],
+    },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],
