@@ -134,6 +134,51 @@ export function withPickupReady(ready: PickupReady): { pickup_ready: PickupReady
   return { pickup_ready: ready };
 }
 
+/** Delivery milestones (issue 789) as staff see them; set only by POST /admin/orders/:id/tracking. */
+export type Milestones = {
+  packed_at: string | null;
+  out_for_delivery_at: string | null;
+  eta: string | null;
+};
+
+export function milestones(metadata: Metadata): Milestones {
+  const t = metadata?.tracking;
+  const m = (t && typeof t === "object" && !Array.isArray(t) ? t : {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return {
+    packed_at: str(m.packed_at),
+    out_for_delivery_at: str(m.out_for_delivery_at),
+    eta: str(m.eta),
+  };
+}
+
+/** The timeline is closed once the order is cancelled or a parcel was delivered (the server agrees). */
+export function timelineClosed(
+  status: string | null | undefined,
+  fulfillments: Fulfillment[] | undefined,
+): boolean {
+  return (
+    status === "canceled" || (fulfillments ?? []).some((f) => f.delivered_at && !f.canceled_at)
+  );
+}
+
+/** Today in Dhaka, YYYY-MM-DD: the earliest ETA the server accepts. */
+export const dhakaToday = (now = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(now);
+
+/**
+ * The ETA as the storefront writes it ("January 15, 2030" / "15 জানুয়ারি, 2030": the shop's date
+ * format, Latin digits), so the admin preview matches what the customer reads.
+ */
+export function etaText(eta: string, lang: "en" | "bn"): string {
+  return new Intl.DateTimeFormat(lang === "bn" ? "bn-BD-u-nu-latn" : "en-BD", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Dhaka",
+  }).format(new Date(`${eta}T12:00:00+06:00`));
+}
+
 export function isCodOrder(providerIds: (string | null | undefined)[]): boolean {
   return providerIds.includes(COD_PROVIDER);
 }

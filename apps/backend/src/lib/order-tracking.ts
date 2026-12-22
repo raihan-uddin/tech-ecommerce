@@ -4,7 +4,53 @@ import { trackingTemplates } from "./couriers";
 import { fulfilmentType } from "./email/order-emails";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
-export type TrackingStatus = "placed" | "ready_for_pickup" | "shipped" | "delivered" | "canceled";
+export type TrackingStatus =
+  | "placed"
+  | "packed"
+  | "ready_for_pickup"
+  | "shipped"
+  | "out_for_delivery"
+  | "delivered"
+  | "canceled";
+
+/**
+ * Delivery milestones staff set (issue 789), kept in `order.metadata.tracking` with who set them
+ * (`packed_by`, `out_for_delivery_by`: staff ids, never shown to customers). `eta` is a Dhaka
+ * calendar day, YYYY-MM-DD. An order without them (every older order) reads all three as null.
+ */
+export type OrderMilestones = {
+  packed_at: string | null;
+  out_for_delivery_at: string | null;
+  eta: string | null;
+};
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day "YYYY-MM-DD" (no 2026-02-30). */
+export function isCalendarDay(v: unknown): v is string {
+  if (typeof v !== "string" || !DAY.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+/** Today in Dhaka, "YYYY-MM-DD". */
+export const dhakaToday = (now = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(now);
+
+/** The milestones of an order, from its metadata; anything malformed reads as not set. */
+export function milestonesOf(
+  metadata: Record<string, unknown> | null | undefined,
+): OrderMilestones {
+  const t = metadata?.tracking;
+  const m = t && typeof t === "object" && !Array.isArray(t) ? (t as Record<string, unknown>) : {};
+  const time = (v: unknown) => (typeof v === "string" && ISO_TIME.test(v) ? v : null);
+  return {
+    packed_at: time(m.packed_at),
+    out_for_delivery_at: time(m.out_for_delivery_at),
+    eta: isCalendarDay(m.eta) ? m.eta : null,
+  };
+}
 
 /** Order fields `trackingView` needs (query.graph on "order"). */
 export const TRACKING_FIELDS = [
@@ -27,7 +73,9 @@ export type TrackingOrderRow = {
 
 /**
  * Status and courier tracking of one order (#624, #341 launch part), with no personal data.
- * Status: canceled → delivered → shipped → ready_for_pickup → placed (first that applies).
+ * Status: canceled → delivered → out_for_delivery → shipped → packed → ready_for_pickup → placed
+ * (first that applies; issue 789 added packed and out_for_delivery, from staff milestones). The
+ * milestones (`packed_at`, `out_for_delivery_at`, `eta`) are all null on an order without them.
  * `delivered_at` counts every fulfilment, shipped or not: a store pickup is never shipped, staff
  * mark it picked up (#796). `shipments` are only the fulfilments handed to a courier.
  */
@@ -44,17 +92,29 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
       .sort()
       .at(-1) ?? null;
   const fulfilment = await fulfilmentType(container, order);
+  const milestones = milestonesOf(order.metadata);
   const status: TrackingStatus =
     order.status === "canceled"
       ? "canceled"
       : delivered_at
         ? "delivered"
-        : shipments.length
-          ? "shipped"
-          : fulfilment === "pickup" && order.metadata?.pickup_ready
-            ? "ready_for_pickup"
-            : "placed";
-  return { display_id: order.display_id, status, fulfilment, delivered_at, shipments };
+        : milestones.out_for_delivery_at
+          ? "out_for_delivery"
+          : shipments.length
+            ? "shipped"
+            : milestones.packed_at
+              ? "packed"
+              : fulfilment === "pickup" && order.metadata?.pickup_ready
+                ? "ready_for_pickup"
+                : "placed";
+  return {
+    display_id: order.display_id,
+    status,
+    fulfilment,
+    delivered_at,
+    shipments,
+    ...milestones,
+  };
 }
 
 /**

@@ -4,25 +4,22 @@ import { createRequire } from "node:module";
 import { extensionScreens, openScreen, staffState } from "../staff.ts";
 
 // axe on every admin extension screen (issue 853), as the Owner, who can open all of them. Only
-// <main>, the screen itself: Medusa's own top bar and menu are not our code (their findings are
-// listed in issue 1517). Serious and critical violations fail the test, except those in
-// KNOWN, which wait for that issue. Rules as in the storefront suite (WCAG 2 A/AA + best
-// practice); colour contrast is left to the token checks.
+// <main>, the screen itself, scanned once it has loaded. Serious and critical violations fail the
+// test, except those in KNOWN. Rules as in the storefront suite (WCAG 2 A/AA + best practice);
+// colour contrast is left to the token checks.
+//
+// Medusa core UI is outside this scan and has known findings (issue 1517), one line each:
+// - top bar icon buttons have no accessible name (button-name): core layout, outside <main>
+// - login page password field has no label: core page, not an extension screen
+// - Profile page actions menu trigger has no name (button-name): core page, not an extension screen
 
 const axeSource = readFileSync(
   createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
   "utf8",
 );
 
-/** "<screen> <rule id>" pairs waiting for issue 1517. Remove each when fixed. */
-const KNOWN = new Set<string>([
-  // Filter tabs with no tab panels: aria-controls names nothing.
-  "/order-queue aria-valid-attr-value",
-  "/products-overview aria-valid-attr-value",
-  "/seo aria-valid-attr-value",
-  // Radix Select trigger points at its closed list.
-  "/settings/activity-log aria-valid-attr-value",
-]);
+/** "<screen> <rule id>" pairs allowed to fail for now, each with a reason and an issue. */
+const KNOWN = new Set<string>([]);
 
 type Finding = { rule: string; impact: string; nodes: string[] };
 
