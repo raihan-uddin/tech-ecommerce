@@ -25,12 +25,15 @@ export function TrackingTimeline({
   pickup,
   locale,
   title,
+  eta,
 }: {
   steps: TimelineStep[];
   shipments: Shipment[];
   status: OrderStatus;
   pickup: boolean;
   locale: Locale;
+  /** The estimated delivery day, already formatted (etaDate); none on older orders (issue 789). */
+  eta?: string | null;
   /** Card heading. The courier line sits on its right (F-27). Omit on the guest lookup. */
   title?: ReactNode;
 }) {
@@ -135,6 +138,12 @@ export function TrackingTimeline({
           </li>
         ))}
       </ol>
+
+      {eta ? (
+        <p data-testid="eta" className="text-body font-semibold text-fg-primary">
+          {t("eta", { date: eta })}
+        </p>
+      ) : null}
 
       {shipments.length || status === "cancelled" || status === "delivered" ? null : (
         <p className="text-body text-fg-secondary">

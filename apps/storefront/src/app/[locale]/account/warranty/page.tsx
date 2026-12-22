@@ -5,6 +5,7 @@ import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { listWarranty, requireCustomer } from "../../../../lib/account.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { routes } from "../../../../lib/routes.ts";
 import { dhakaDay, formatDay, sortRows, warrantyState } from "../../../../lib/warranty.ts";
@@ -36,13 +37,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("warranty"), robots: { index: false, follow: false } };
 }
 
-export default async function WarrantyPage({ params }: Props) {
+export default async function WarrantyPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.accountWarranty);
+  const here = withQuery(routes.accountWarranty, await searchParams);
+  const customer = await requireCustomer(locale, here);
   const [t, rows] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listWarranty(locale, routes.accountWarranty),
+    listWarranty(locale, here),
   ]);
   const now = new Date();
   const claim = `${href(routes.contact, locale)}#contact-form-title`;

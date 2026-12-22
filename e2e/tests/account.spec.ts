@@ -338,6 +338,8 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps.nth(0)).toHaveAttribute("data-done", "true");
   await expect(steps.nth(1)).toContainText("Handed to courier");
   await expect(steps.nth(1)).toHaveAttribute("data-done", "false");
+  // An order without delivery milestones (issue 789) reads exactly as before: no ETA either.
+  await expect(main.getByTestId("eta")).toHaveCount(0);
   await expect(main.getByText(/tracking number appear here when your order ships/)).toBeVisible();
   await expect(main.getByTestId("order-item")).toHaveCount(2);
   await expect(main.getByTestId("order-item").first()).toContainText("12 months warranty");
@@ -390,6 +392,85 @@ test("order detail: timeline, courier and tracking link once shipped, then deliv
   await expect(steps.nth(2)).toHaveAttribute("data-done", "true");
   await expect(shipment.getByRole("link")).toHaveCount(0);
 });
+
+// Delivery milestones staff set in admin (issue 789): packed, out for delivery and the ETA.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: packed, out for delivery and the estimated delivery date`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const order = await placeOrder(request, token);
+    await staff(request, order.id, {
+      tracking: { packed_at: "2026-12-02T04:00:00.000Z", eta: "2030-01-15" },
+    });
+    const path = `${bn ? "/bn" : ""}/account/orders/${order.id}`;
+    await signIn(page, phone, path, bn);
+    const main = page.locator("main");
+    const steps = main.getByTestId("timeline-step");
+    await expect(steps).toHaveCount(4);
+    await expect(steps.nth(1)).toContainText(bn ? "প্যাক করা হয়েছে" : "Packed");
+    await expect(steps.nth(1)).toHaveAttribute("data-done", "true");
+    // Dhaka time (UTC+6), Latin digits.
+    await expect(steps.nth(1).locator("time")).toHaveText(
+      bn ? /^2 ডিসে, 10:00/ : /Dec 2, 10:00\sAM/i,
+    );
+    await expect(steps.nth(2)).toHaveAttribute("data-done", "false");
+    const eta = main.getByTestId("eta");
+    await expect(eta).toHaveText(
+      bn ? "আনুমানিক ডেলিভারি: 15 জানুয়ারি, 2030" : "Estimated delivery: January 15, 2030",
+    );
+    // Still being prepared.
+    await expect(main.getByTestId("order-status")).toHaveText(bn ? "প্রস্তুত হচ্ছে" : "Processing");
+
+    await staff(request, order.id, {
+      tracking: {
+        packed_at: "2026-12-02T04:00:00.000Z",
+        out_for_delivery_at: "2026-12-03T03:30:00.000Z",
+        eta: "2030-01-15",
+      },
+      shipments: [
+        {
+          courier: "Pathao",
+          tracking_number: "PX-789",
+          tracking_url: null,
+          shipped_at: "2026-12-02T09:05:00.000Z",
+          delivered_at: null,
+        },
+      ],
+    });
+    await page.reload();
+    await expect(steps).toHaveCount(5);
+    await expect(steps.nth(3)).toContainText(bn ? "ডেলিভারির পথে" : "Out for delivery");
+    await expect(steps.nth(3)).toHaveAttribute("data-done", "true");
+    await expect(steps.nth(4)).toHaveAttribute("data-done", "false");
+    await expect(main.getByTestId("order-status")).toHaveText(
+      bn ? "কুরিয়ারে দেওয়া হয়েছে" : "Shipped",
+    );
+    expect(await main.getByTestId("timeline-step").allInnerTexts()).not.toContainEqual(
+      expect.stringMatching(/[০-৯]/),
+    );
+    await expect(eta).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+
+    // Delivered: the ETA goes away.
+    await staff(request, order.id, {
+      shipments: [
+        {
+          courier: "Pathao",
+          tracking_number: "PX-789",
+          tracking_url: null,
+          shipped_at: "2026-12-02T09:05:00.000Z",
+          delivered_at: "2026-12-03T08:00:00.000Z",
+        },
+      ],
+    });
+    await page.reload();
+    await expect(steps.nth(4)).toHaveAttribute("data-done", "true");
+    await expect(eta).toHaveCount(0);
+  });
+}
 
 test("order detail: store pickup becomes ready; a cancelled order says so", async ({
   page,

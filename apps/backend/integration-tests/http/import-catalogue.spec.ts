@@ -624,8 +624,14 @@ medusaIntegrationTestRunner({
           const id = (await productRows(container)).get(erp)!.id;
           const p = await container
             .resolve(Modules.PRODUCT)
-            .retrieveProduct(id, { select: ["id", "title", "description", "metadata"] });
-          return { id, title: p.title, description: p.description, metadata: p.metadata! };
+            .retrieveProduct(id, { select: ["id", "handle", "title", "description", "metadata"] });
+          return {
+            id,
+            handle: p.handle,
+            title: p.title,
+            description: p.description,
+            metadata: p.metadata!,
+          };
         };
         const rule = { copyApproved: true, ownCopy: true };
 
@@ -636,6 +642,8 @@ medusaIntegrationTestRunner({
           seo_noindex_auto: ["unapproved_copy"],
         });
 
+        const handleBefore = (await read("1")).handle;
+
         // Staff edit product 2's description: its text is theirs from now on.
         await container
           .resolve(Modules.PRODUCT)
@@ -645,11 +653,14 @@ medusaIntegrationTestRunner({
         // and stays noindex, as its page does not show the approved words.
         const result = await importCatalogue(
           container,
-          { categories, products: [own(1), own(2)] },
+          // The file now carries another handle for product 1: the name is refreshed, the URL is
+          // not (issue 765: a changed name never moves the product's address).
+          { categories, products: [{ ...own(1), handle: "renamed-by-the-file" }, own(2)] },
           rule,
         );
         const one = await read("1");
         expect(one).toMatchObject({ title: "Own camera 1", description: "Own text." });
+        expect(one.handle).toBe(handleBefore);
         expect(one.metadata).toMatchObject({
           key_specs: { Channels: "8" },
           features: ["Remote view"],

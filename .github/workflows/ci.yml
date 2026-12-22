@@ -308,6 +308,8 @@ jobs:
       # CI-only throwaway credentials for the service container above; the test makes its own
       # secret and passwords.
       PAYLOAD_SMOKE_DATABASE_URL: postgres://payload:payload@localhost:5432/payload
+      # Role access per CMS role (issue 853): its own empty database in the same container.
+      PAYLOAD_ACCESS_DATABASE_URL: postgres://payload:payload@localhost:5432/payload_access
       CLIENT: tmebd
     steps:
       - uses: actions/checkout@v4
@@ -324,13 +326,16 @@ jobs:
       # The storefront's vitest config reads the built tokens and client packages.
       - run: pnpm exec turbo run build --filter "@technova/storefront^..."
 
-      # Fails if the suite was skipped (no database): every test must pass, none skipped.
-      - name: CMS Local API smoke
+      - name: Empty database for the role access test
+        run: PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_access"
+
+      # Fails if a suite was skipped (no database): every test must pass, none skipped.
+      - name: CMS Local API smoke and role access
         working-directory: apps/storefront
         env:
           NO_COLOR: "1"
         run: |
-          pnpm exec vitest run test/cms-local-api.test.ts --reporter=verbose | tee cms-smoke.log
+          pnpm exec vitest run test/cms-local-api.test.ts test/cms-role-access.test.ts --reporter=verbose | tee cms-smoke.log
           grep -Eq "Tests +[0-9]+ passed \([0-9]+\)" cms-smoke.log
 
   e2e:

@@ -68,7 +68,20 @@ export interface Part {
    * shown from `UNITS_SOLD_MIN` up (`Option.units_sold`).
    */
   units_sold?: number | null;
+  /**
+   * Quantity prices (issue 1510): the unit price the cart charges from `min_quantity` up (Medusa's
+   * `min_quantity` tier prices), ascending, each from 2 up. Absent or empty = `price` at any
+   * quantity.
+   */
+  tiers?: { min_quantity: number; amount: number }[] | null;
 }
+
+/** The unit price the cart charges for `quantity` of a part (its tier, else `price`). */
+export const unitPrice = (p: Part, quantity: number): number =>
+  [...(p.tiers ?? [])].reverse().find((t) => quantity >= t.min_quantity)?.amount ?? p.price!;
+
+/** What `quantity` of a part costs at the cart's price for that quantity. */
+const costOf = (p: Part, quantity: number) => unitPrice(p, quantity) * quantity;
 
 export interface EngineContext {
   settings: BuilderSettings;
@@ -262,11 +275,46 @@ export function camerasOnBudget(w: number, settings: BuilderSettings): number {
 export const MAX_POE_SWITCHES = 4;
 
 /**
- * PoE ports free for cameras on `units` of switch `p` (issue 1353). The first switch's uplink goes
- * to the recorder; each further switch's uplink takes a PoE port of the switch before it (a second
- * uplink port is not in the data, so it is never counted on).
+ * A second uplink port to chain the next switch on (issue 1518): `uplink_ports` of 2 or more.
+ * Unknown (no value) is never counted on.
  */
-const switchPorts = (p: Part, units: number) => units * num(p, "poe_ports")! - (units - 1);
+const chainsOnUplink = (p: Part) => (num(p, "uplink_ports") ?? 1) >= 2;
+
+/**
+ * PoE ports free for cameras on `units` of switch `p` (issue 1353). The first switch's uplink goes
+ * to the recorder; each further switch's uplink goes to a second uplink port of the switch before
+ * it (issue 1518) or, when it has none (or the data does not say), takes one of its PoE ports.
+ */
+const switchPorts = (p: Part, units: number) =>
+  units * num(p, "poe_ports")! - (chainsOnUplink(p) ? 0 : units - 1);
+
+/** Stream estimate for a camera whose bitrate is unknown (no value, no settings row), Mbps. */
+export const DEFAULT_STREAM_MBPS = 4;
+
+/**
+ * Video Mbps of the cabled IP cameras of these lines: each camera's bitrate (its own
+ * `bitrate_mbps_est`, else the settings' H.265 table for its resolution), else
+ * DEFAULT_STREAM_MBPS.
+ */
+function streamMbps(lines: Line[], byVariant: Map<string, Part>, settings: BuilderSettings) {
+  return lines
+    .filter((l) => connectionOf(byVariant.get(l.variant_id)!) === "poe")
+    .reduce(
+      (n, l) =>
+        n +
+        (cameraMbps(byVariant.get(l.variant_id)!, settings) ?? DEFAULT_STREAM_MBPS) * l.quantity,
+      0,
+    );
+}
+
+/** The most of a switch's uplink speed the cameras' video may use (issue 1518). */
+export const UPLINK_MAX_SHARE = 0.7;
+
+/** The switch's uplink would carry more than UPLINK_MAX_SHARE of its known speed. Unknown: no. */
+const slowUplink = (p: Part, mbps: number) => {
+  const speed = num(p, "uplink_speed_mbps");
+  return speed !== null && speed > 0 && mbps > speed * UPLINK_MAX_SHARE;
+};
 
 /**
  * Units of switch `p` that power `cameras` cameras (ports and each switch's budget), or null when
@@ -287,10 +335,18 @@ export function switchUnits(p: Part, cameras: number, settings: BuilderSettings)
  * ports take the cameras they can (`nvr`), and `combo` is the cheapest in-stock set of one switch
  * model for the `rest`.
  */
-function poePlan(catalogue: Part[], ip: number, recorder: Part | null, settings: BuilderSettings) {
+function poePlan(
+  catalogue: Part[],
+  ip: number,
+  recorder: Part | null,
+  settings: BuilderSettings,
+  mbps: number,
+) {
   const need = poeNeedW(ip, settings);
   const fits = (p: Part) => num(p, "poe_ports")! >= ip && num(p, "poe_budget_w")! >= need;
-  const best = cheapest(catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1)));
+  const fitting = catalogue.filter((p) => isPoeSwitch(p) && fits(p) && sellable(p, 1));
+  // Issue 1518: a switch whose uplink would be too slow for the video only when no other fits.
+  const best = cheapest(fitting.filter((p) => !slowUplink(p, mbps))) ?? cheapest(fitting);
   const multi = !best;
   const nvr =
     multi && recorder && (num(recorder, "poe_ports") ?? 0) > 0
@@ -301,25 +357,33 @@ function poePlan(catalogue: Part[], ip: number, recorder: Part | null, settings:
         )
       : 0;
   const rest = ip - nvr;
-  let combo: { part: Part; units: number } | null = null;
+  // The first switch's uplink carries the video of every camera on the switches.
+  const restMbps = ip ? (mbps * rest) / ip : 0;
+  type Combo = { part: Part; units: number };
+  const better = (a: Combo, b: Combo | null) => {
+    if (!b) return true;
+    const cost = costOf(a.part, a.units);
+    const was = costOf(b.part, b.units);
+    return (
+      cost < was ||
+      (cost === was &&
+        (a.units < b.units ||
+          (a.units === b.units && a.part.title.localeCompare(b.part.title) < 0)))
+    );
+  };
+  let combo: Combo | null = null;
+  let fast: Combo | null = null;
   if (multi) {
     for (const p of catalogue) {
       if (!isPoeSwitch(p) || p.price === null) continue;
       const units = switchUnits(p, rest, settings);
       if (units === null || !sellable(p, units)) continue;
-      const cost = p.price * units;
-      const was = combo ? combo.part.price! * combo.units : Infinity;
-      if (
-        cost < was ||
-        (combo &&
-          cost === was &&
-          (units < combo.units ||
-            (units === combo.units && p.title.localeCompare(combo.part.title) < 0)))
-      )
-        combo = { part: p, units };
+      const c = { part: p, units };
+      if (better(c, combo)) combo = c;
+      if (!slowUplink(p, restMbps) && better(c, fast)) fast = c;
     }
   }
-  return { need, best, multi, nvr, rest, combo };
+  return { need, best, multi, nvr, rest, combo: fast ?? combo, mbps, restMbps };
 }
 
 /** The installation price for a package worth `items`: the first band it fits, else a survey. */
@@ -404,8 +468,8 @@ const lineOf = (
   thumbnail: part.thumbnail,
   sku: part.sku,
   quantity,
-  unit_price: part.price!,
-  total: part.price! * quantity,
+  unit_price: unitPrice(part, quantity),
+  total: costOf(part, quantity),
   auto,
   ...(reason ? { reason } : {}),
 });
@@ -767,7 +831,7 @@ const fixTo = (part: Part, role: LineRole, current: number, label: L10n, quantit
   role,
   variant_id: part.variant_id,
   title: part.title,
-  price_difference: part.price! * quantity - current,
+  price_difference: costOf(part, quantity) - current,
   label,
   ...(quantity > 1 ? { quantity } : {}),
 });
@@ -1082,7 +1146,7 @@ function storageFor(
           ? fixTo(
               fit,
               "disk",
-              disk.price! * quantity,
+              costOf(disk, quantity),
               t(`Switch to ${fit.title}`, `${fit.title} নিন`),
             )
           : undefined,
@@ -1163,11 +1227,12 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
     .filter((l) => connectionOf(s.byVariant.get(l.variant_id)!) === "poe")
     .reduce((n, l) => n + l.quantity, 0);
   if (!ip) return;
-  const { need, best, multi, nvr, rest, combo } = poePlan(
+  const { need, best, multi, nvr, rest, combo, mbps, restMbps } = poePlan(
     s.catalogue,
     ip,
     recorder,
     s.ctx.settings,
+    streamMbps(cameras, s.byVariant, s.ctx.settings),
   );
   const recorderPoe =
     recorder &&
@@ -1304,6 +1369,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
         auto ? t(`PoE for ${ip} IP cameras`, `${ip}টি IP ক্যামেরার PoE`) : undefined,
       ),
     );
+    uplinkCheck(s, sw, mbps);
     return;
   }
 
@@ -1311,7 +1377,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
   // counts the uplinks: the first switch's goes to the NVR's LAN port (or the router), each further
   // one takes a PoE port of
   // the switch before it.
-  const current = sw.price! * units;
+  const current = costOf(sw, units);
   const fix =
     combo && (combo.part.variant_id !== sw.variant_id || combo.units !== units)
       ? fixTo(
@@ -1319,8 +1385,8 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
           "poe_switch",
           current,
           t(
-            `Switch to ${named(combo.part, combo.units)}: ${signed(combo.part.price! * combo.units - current)}`,
-            `${named(combo.part, combo.units)} নিন: ${signed(combo.part.price! * combo.units - current)}`,
+            `Switch to ${named(combo.part, combo.units)}: ${signed(costOf(combo.part, combo.units) - current)}`,
+            `${named(combo.part, combo.units)} নিন: ${signed(costOf(combo.part, combo.units) - current)}`,
           ),
           combo.units,
         )
@@ -1334,15 +1400,20 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
     : t("", "");
   const where = units > 1 ? t(`${units} switches`, `${units}টি সুইচে`) : t("the switch", "সুইচে");
   const uplink =
-    units > 1
+    units > 1 && chainsOnUplink(sw)
       ? t(
-          `the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
-          `প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
+          "the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to the second uplink port of the one before",
+          "প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের দ্বিতীয় আপলিংক পোর্টে",
         )
-      : t(
-          "its uplink goes to the NVR's LAN port (or the router)",
-          "এর আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে) যায়",
-        );
+      : units > 1
+        ? t(
+            `the first switch's uplink goes to the NVR's LAN port (or the router), each other switch's to a PoE port of the one before (${units - 1} ${units - 1 === 1 ? "port" : "ports"})`,
+            `প্রথম সুইচের আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে), বাকি প্রতিটি সুইচের আপলিংক আগের সুইচের একটি PoE পোর্টে (${units - 1}টি পোর্ট)`,
+          )
+        : t(
+            "its uplink goes to the NVR's LAN port (or the router)",
+            "এর আপলিংক NVR-এর LAN পোর্টে (বা রাউটারে) যায়",
+          );
   check(
     s,
     "poe_ports",
@@ -1390,6 +1461,39 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
               `${units}টি সুইচে ${ip}টি IP ক্যামেরার PoE`,
             )
         : undefined,
+    ),
+  );
+  uplinkCheck(s, sw, restMbps);
+}
+
+/**
+ * Issue 1518: the video over the (first) switch's uplink, when its speed is known and the video
+ * takes more than UPLINK_MAX_SHARE of it. The engine already preferred a faster switch in stock.
+ */
+function uplinkCheck(s: State, sw: Part, mbps: number) {
+  if (!slowUplink(sw, mbps)) return;
+  const speed = num(sw, "uplink_speed_mbps")!;
+  // Rounded up: never shown as less than it is.
+  const load = Math.ceil(mbps);
+  const share = UPLINK_MAX_SHARE * 100;
+  // Already gigabit or more: only a faster uplink helps (review of PR 1540).
+  const better =
+    speed >= 1000
+      ? t(
+          "A switch with a faster uplink (2.5G / 10G) is better; ask us.",
+          "আরও দ্রুত আপলিংকের (2.5G / 10G) সুইচ ভালো; আমাদের জিজ্ঞেস করুন।",
+        )
+      : t(
+          "A switch with a gigabit uplink is better; ask us.",
+          "গিগাবিট আপলিংকের সুইচ ভালো; আমাদের জিজ্ঞেস করুন।",
+        );
+  check(
+    s,
+    "uplink",
+    "warn",
+    t(
+      `About ${load} Mbps of video goes over the switch's ${speed} Mbps uplink, more than ${share}% of it: video may stutter. ${better.en}`,
+      `সুইচের ${speed} Mbps আপলিংক দিয়ে প্রায় ${load} Mbps ভিডিও যাবে, যা এর ${share}%-এর বেশি: ভিডিও আটকে যেতে পারে। ${better.bn}`,
     ),
   );
 }
@@ -1671,7 +1775,10 @@ function stockAcrossLines(s: State) {
       continue;
     }
     same.quantity += l.quantity;
-    same.total = same.quantity * same.unit_price;
+    // One cart line: its quantity may reach a tier (issue 1510).
+    const part = s.byVariant.get(same.variant_id)!;
+    same.unit_price = unitPrice(part, same.quantity);
+    same.total = costOf(part, same.quantity);
     same.auto = same.auto && l.auto;
     // One model for both groups (#1344): the line covers every camera, so no single mount.
     if (same.mount !== l.mount) {
@@ -1704,6 +1811,9 @@ function priceChanges(s: State, seen: Record<string, number> | undefined) {
   for (const l of s.lines) {
     const was = seen[l.variant_id];
     if (typeof was !== "number" || was === l.unit_price) continue;
+    // A line moved to another quantity tier (issue 1510): a price level of today, not a change.
+    const part = s.byVariant.get(l.variant_id);
+    if (part && (was === part.price || (part.tiers ?? []).some((t) => t.amount === was))) continue;
     check(
       s,
       "price_changed",
@@ -2000,7 +2110,16 @@ export function options(
   const need = poeNeedW(ip, ctx.settings);
   // No single switch powers every camera (issue 1353): each switch is offered as the units of it
   // the package would take.
-  const poe = step === "poe_switch" && ip ? poePlan(catalogue, ip, recorder, ctx.settings) : null;
+  const poe =
+    step === "poe_switch" && ip
+      ? poePlan(
+          catalogue,
+          ip,
+          recorder,
+          ctx.settings,
+          streamMbps(cameraLines, byVariant, ctx.settings),
+        )
+      : null;
   const qtyOf = (p: Part) =>
     step === "cameras"
       ? Math.max(1, count)
@@ -2173,7 +2292,7 @@ export function options(
               : notEnough(p, g.n + heldByOther(p, g.m));
       const badge = g.badges.get(p.variant_id);
       out[g.m] = {
-        price_difference: p.price === null ? null : p.price * g.n - g.cost,
+        price_difference: p.price === null ? null : costOf(p, g.n) - g.cost,
         ...(reason ? { disabled_reason: reason } : {}),
         ...(badge ? { badge } : {}),
       };
@@ -2202,7 +2321,7 @@ export function options(
         disabled: reason !== undefined,
         ...(reason ? { disabled_reason: reason } : {}),
         attributes,
-        price_difference: p.price === null ? null : p.price * qty - currentTotal,
+        price_difference: p.price === null ? null : costOf(p, qty) - currentTotal,
         ...(step === "poe_switch" && qty > 1 ? { quantity: qty } : {}),
         ...(step === "cameras"
           ? {

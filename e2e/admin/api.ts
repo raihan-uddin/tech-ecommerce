@@ -1,0 +1,161 @@
+import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { staffState } from "./staff.ts";
+
+/** The admin URL, as in playwright.config.ts. */
+export const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:9000";
+
+/** API calls as a signed-in staff role (its saved session). */
+export function staffApi(role: string): Promise<APIRequestContext> {
+  return request.newContext({
+    baseURL: ADMIN_URL,
+    storageState: staffState(role),
+    extraHTTPHeaders: { "x-forwarded-proto": "https" },
+  });
+}
+
+/** The body of a 2xx response; anything else fails with the server's answer. */
+export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise<T> {
+  expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBe(true);
+  return (await res.json()) as T;
+}
+
+/** The sales channel the shop sells on: the one its (first) stock location serves. */
+async function shopChannel(owner: APIRequestContext): Promise<string> {
+  const location = await firstLocation(owner);
+  const { stock_location } = await ok<{ stock_location: { sales_channels: { id: string }[] } }>(
+    await owner.get(`/admin/stock-locations/${location.id}?fields=sales_channels.id`),
+  );
+  return stock_location.sales_channels[0]!.id;
+}
+
+/** Store API as a shopper, with the publishable key of the shop's sales channel. */
+export async function storeApi(owner: APIRequestContext): Promise<APIRequestContext> {
+  const channel = await shopChannel(owner);
+  const { api_keys } = await ok<{
+    api_keys: { token: string; sales_channels: { id: string }[] }[];
+  }>(await owner.get("/admin/api-keys?type=publishable&fields=token,sales_channels.id"));
+  const key = api_keys.find((k) => k.sales_channels.some((c) => c.id === channel));
+  expect(key, "a publishable key for the shop's sales channel").toBeTruthy();
+  return request.newContext({
+    baseURL: ADMIN_URL,
+    extraHTTPHeaders: { "x-publishable-api-key": key!.token },
+  });
+}
+
+/** A published product with one variant, sold on the web channel. */
+export async function createProduct(
+  owner: APIRequestContext,
+  { sku, manageInventory }: { sku: string; manageInventory: boolean },
+) {
+  // Shipping options are offered only for products with a shipping profile.
+  const { shipping_profiles } = await ok<{ shipping_profiles: { id: string }[] }>(
+    await owner.get("/admin/shipping-profiles?limit=1"),
+  );
+  const { product } = await ok<{
+    product: { id: string; title: string; variants: { id: string }[] };
+  }>(
+    await owner.post("/admin/products", {
+      data: {
+        title: `E2E ${sku}`,
+        status: "published",
+        options: [{ title: "Default", values: ["Default"] }],
+        sales_channels: [{ id: await shopChannel(owner) }],
+        shipping_profile_id: shipping_profiles[0]!.id,
+        variants: [
+          {
+            title: "Default",
+            sku,
+            options: { Default: "Default" },
+            manage_inventory: manageInventory,
+            prices: [{ currency_code: "bdt", amount: 5000 }],
+          },
+        ],
+      },
+    }),
+  );
+  return product;
+}
+
+/** The first (seeded) stock location. */
+export async function firstLocation(owner: APIRequestContext) {
+  const { stock_locations } = await ok<{ stock_locations: { id: string; name: string }[] }>(
+    await owner.get("/admin/stock-locations?limit=1&order=created_at"),
+  );
+  return stock_locations[0]!;
+}
+
+/** Sets a product's stock at a location (creates the level). Returns the inventory item id. */
+export async function setStock(
+  owner: APIRequestContext,
+  sku: string,
+  locationId: string,
+  quantity: number,
+): Promise<string> {
+  const { inventory_items } = await ok<{ inventory_items: { id: string }[] }>(
+    await owner.get(`/admin/inventory-items?sku=${encodeURIComponent(sku)}`),
+  );
+  const id = inventory_items[0]!.id;
+  await ok(
+    await owner.post(`/admin/inventory-items/${id}/location-levels`, {
+      data: { location_id: locationId, stocked_quantity: quantity },
+    }),
+  );
+  return id;
+}
+
+/** Stock of an inventory item at a location. */
+export async function stockAt(owner: APIRequestContext, itemId: string, locationId: string) {
+  const { inventory_levels } = await ok<{
+    inventory_levels: { location_id: string; stocked_quantity: number }[];
+  }>(await owner.get(`/admin/inventory-items/${itemId}/location-levels`));
+  return inventory_levels.find((l) => l.location_id === locationId)?.stocked_quantity;
+}
+
+/** A cash-on-delivery order for one unit of `variantId`, placed through the Store API. */
+export async function placeOrder(
+  owner: APIRequestContext,
+  store: APIRequestContext,
+  variantId: string,
+) {
+  const { regions } = await ok<{ regions: { id: string }[] }>(
+    await owner.get("/admin/regions?limit=1"),
+  );
+  const { cart } = await ok<{ cart: { id: string } }>(
+    await store.post("/store/carts", {
+      data: {
+        region_id: regions[0]!.id,
+        email: "shopper@e2e.invalid",
+        shipping_address: {
+          first_name: "Test",
+          last_name: "Shopper",
+          address_1: "Road 1",
+          city: "Dhaka",
+          country_code: "bd",
+          phone: "01700000000",
+        },
+        items: [{ variant_id: variantId, quantity: 1 }],
+      },
+    }),
+  );
+  const { shipping_options } = await ok<{ shipping_options: { id: string }[] }>(
+    await store.get(`/store/shipping-options?cart_id=${cart.id}`),
+  );
+  await ok(
+    await store.post(`/store/carts/${cart.id}/shipping-methods`, {
+      data: { option_id: shipping_options[0]!.id },
+    }),
+  );
+  const { payment_collection } = await ok<{ payment_collection: { id: string } }>(
+    await store.post("/store/payment-collections", { data: { cart_id: cart.id } }),
+  );
+  await ok(
+    await store.post(`/store/payment-collections/${payment_collection.id}/payment-sessions`, {
+      data: { provider_id: "pp_system_default" },
+    }),
+  );
+  const done = await ok<{ type: string; order: { id: string; display_id: number } }>(
+    await store.post(`/store/carts/${cart.id}/complete`),
+  );
+  expect(done.type, JSON.stringify(done)).toBe("order");
+  return done.order;
+}

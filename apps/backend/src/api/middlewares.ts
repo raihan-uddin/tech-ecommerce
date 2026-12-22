@@ -45,6 +45,7 @@ import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/rou
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
@@ -63,6 +64,7 @@ import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -146,21 +148,28 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
 }
 
 /**
- * Staff notes (#755) are append only: they are written by POST /admin/orders/:id/notes alone, so
- * the core order route may not replace or forge them through `metadata.staff_notes`.
+ * Server-owned order metadata: staff notes (#755) are append only, written by
+ * POST /admin/orders/:id/notes alone; the delivery milestones (issue 789) by
+ * POST /admin/orders/:id/tracking alone (lock, rules, audit). The core order route may not replace
+ * or forge either through `metadata`.
  */
+const SERVER_ORDER_METADATA: Record<string, string> = {
+  staff_notes: "Staff notes can only be added with POST /admin/orders/:id/notes.",
+  tracking: "Delivery milestones can only be set with POST /admin/orders/:id/tracking.",
+};
+
 export function refuseStaffNotesWrite(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
   const meta = (req.body as { metadata?: unknown } | undefined)?.metadata;
-  if (meta && typeof meta === "object" && Object.hasOwn(meta, "staff_notes")) {
-    res.status(400).json({
-      type: "invalid_data",
-      message: "Staff notes can only be added with POST /admin/orders/:id/notes.",
-    });
-    return;
+  if (meta && typeof meta === "object") {
+    const key = Object.keys(SERVER_ORDER_METADATA).find((k) => Object.hasOwn(meta, k));
+    if (key) {
+      res.status(400).json({ type: "invalid_data", message: SERVER_ORDER_METADATA[key] });
+      return;
+    }
   }
   next();
 }
@@ -1489,7 +1498,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StaffNoteBody)],
     },
+    {
+      matcher: "/admin/orders/:id/tracking",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(OrderTrackingBody)],
+    },
     { matcher: "/admin/orders/:id", methods: ["POST"], middlewares: [refuseStaffNotesWrite] },
+    // A delivery fee changed on the shipping-option screen shows on the storefront at once
+    // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
+    {
+      matcher: "/admin/shipping-options",
+      methods: ["POST"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
+    {
+      matcher: "/admin/shipping-options/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],

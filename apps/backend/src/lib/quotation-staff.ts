@@ -15,6 +15,7 @@ import { recordAudit } from "./audit/record";
 import { accountService, RenderBusy } from "./builder/account";
 import { staffQuotePdf } from "./builder/quote-pdf";
 import { quotationExpiry, type StoredLine } from "./quotation";
+import { quantityLevels, type StoreTier, unitPriceAt } from "./quantity-prices";
 import { pricingContext } from "./search/documents";
 import { variantAvailability } from "./stock-state";
 
@@ -99,7 +100,11 @@ export async function liveLines(
   });
   const rows = new Map((data as VariantRow[]).map((v) => [v.id, v]));
   const productIds = [...new Set([...rows.values()].map((v) => v.product?.id).filter(Boolean))];
-  const available = await variantAvailability(container, productIds as string[]);
+  const [available, levels] = await Promise.all([
+    variantAvailability(container, productIds as string[]),
+    // Quantity prices (issue 1510): each line at the price the cart charges for its quantity.
+    pricing ? quantityLevels(container, [...rows.keys()], pricing) : new Map<string, StoreTier[]>(),
+  ]);
 
   const lines: StoredLine[] = [];
   const problems: LineProblem[] = [];
@@ -124,7 +129,7 @@ export async function liveLines(
       problems.push({ variant_id: item.variant_id, reason: "out_of_stock" });
       continue;
     }
-    const unit = Math.round(amount);
+    const unit = unitPriceAt(levels.get(v.id), item.quantity) ?? Math.round(amount);
     const variantTitle = v.title && v.title !== "Default" ? ` · ${v.title}` : "";
     lines.push({
       role: "item",
