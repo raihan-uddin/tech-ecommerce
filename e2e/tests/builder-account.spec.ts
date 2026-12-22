@@ -6,7 +6,7 @@ import { axeViolations, newCustomer, publishTheme } from "./helpers.ts";
 // 607). Off: no page, no menu entry, no quotations table. On: list priced again with the change
 // since saved, Edit in the builder, Rename, Delete, Get Quote, the PDF, Accept at today's prices
 // (with the price-changed confirmation), expired and cancelled quotes, and the "could not load"
-// fallback for a failed or stalled read. Runs alone (project "builder-account"): it switches the
+// fallback for a failed or stalled read; and the builder's "Save to my account" (Review step). Runs alone (project "builder-account"): it switches the
 // package builder on for the whole shop.
 
 const SECRET = process.env.REVALIDATE_SECRET;
@@ -298,6 +298,99 @@ test.describe("builder on", () => {
     }
     await page.goto("/account/packages");
     await expect(main.getByTestId("package-row")).toHaveCount(1);
+  });
+
+  // The builder's "Save to my account" (Review step): opened on Review with a package's state.
+  const reviewLink = () =>
+    `/package-builder/cctv?p=${Buffer.from(JSON.stringify({ ...OK, picks: {}, step: 7 })).toString("base64url")}`;
+  const ownPackages = async (request: APIRequestContext, token: string) =>
+    (
+      (await (
+        await request.get(`${MOCK}/store/customers/me/packages`, { headers: as(token) })
+      ).json()) as { packages: { name: string }[] }
+    ).packages.map((x) => x.name);
+
+  test("builder Save to my account: the suggested name, a double click saves once, an edited name", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    await signIn(page, phone, "/account/packages");
+    await page.goto(reviewLink());
+    const form = page.getByTestId("save-package");
+    await expect(form.getByLabel("Package name")).toHaveValue("Home / flat · 4 cameras");
+    await form.getByRole("button", { name: "Save to my account" }).dblclick();
+    const status = form.getByTestId("save-package-status");
+    await expect(status).toContainText("Saved to your account as “Home / flat · 4 cameras”.");
+    await expect(status.getByRole("link", { name: "View in your account" })).toHaveAttribute(
+      "href",
+      "/account/packages",
+    );
+    expect(await ownPackages(request, token)).toEqual(["Home / flat · 4 cameras"]);
+
+    await form.getByLabel("Package name").fill("Front door kit");
+    await form.getByRole("button", { name: "Save to my account" }).click();
+    await expect(status).toContainText("“Front door kit”");
+    expect((await ownPackages(request, token)).sort()).toEqual(
+      ["Front door kit", "Home / flat · 4 cameras"].sort(),
+    );
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(form.getByRole("button", { name: "Save to my account" })).toBeVisible();
+    await noOverflow(page);
+  });
+
+  test("builder Save signed out: sign-in, then back to the same package and saved", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    const link = reviewLink();
+    await page.goto(link);
+    await page
+      .getByTestId("save-package")
+      .getByRole("button", { name: "Save to my account" })
+      .click();
+    await page.waitForURL((u) => u.pathname === "/account/login");
+    const next = new URL(page.url()).searchParams.get("next")!;
+    expect(next.startsWith("/package-builder/cctv?p=")).toBe(true);
+    const state = (u: string) =>
+      JSON.parse(
+        Buffer.from(new URL(u, "https://x.test").searchParams.get("p")!, "base64url").toString(),
+      ) as { answers: unknown; step: number };
+    expect(state(next)).toMatchObject({ answers: OK.answers, step: 7 });
+
+    await page.getByRole("textbox", { name: "Mobile number" }).fill(phone);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.waitForURL((u) => u.pathname === "/package-builder/cctv");
+    expect(state(page.url())).toMatchObject({ answers: OK.answers, step: 7 });
+    const form = page.getByTestId("save-package");
+    await form.getByRole("button", { name: "Save to my account" }).click();
+    await expect(form.getByTestId("save-package-status")).toContainText("Saved to your account");
+    expect(await ownPackages(request, token)).toEqual(["Home / flat · 4 cameras"]);
+  });
+
+  test("builder Save at the 50-package cap: a friendly message and the way to Saved Packages", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await newCustomer(request, phone);
+    for (let i = 0; i < 50; i++) await save(request, token, `Kit ${i + 1}`, OK);
+    await signIn(page, phone, "/account/packages");
+    await page.goto(reviewLink());
+    const form = page.getByTestId("save-package");
+    await form.getByRole("button", { name: "Save to my account" }).click();
+    const status = form.getByTestId("save-package-status");
+    await expect(status).toContainText("You already have 50 saved packages");
+    await expect(status.getByRole("link", { name: "Open Saved Packages" })).toHaveAttribute(
+      "href",
+      "/account/packages",
+    );
+    expect(await ownPackages(request, token)).toHaveLength(50);
   });
 
   test("/bn: Bangla labels with Latin digits, on a phone", async ({ page, request }) => {
