@@ -151,12 +151,66 @@ test("Add All to Cart names what it skipped; Share List copies the list; বা�
   expect(await axeViolations(page)).toEqual([]);
 });
 
-test("signed out: /account/wishlist asks to sign in and comes back (EN and বাংলা)", async ({
+// Issue 1555: a guest's wishlist page shows the list kept in the browser, with a prompt to sign
+// in to keep it, instead of the sign-in wall.
+test("signed out: /account/wishlist shows the browser's list and a sign-in prompt (EN and বাংলা)", async ({
   page,
+  request,
 }) => {
-  for (const prefix of ["", "/bn"]) {
-    await page.goto(`${prefix}/account/wishlist`);
-    expect(new URL(page.url()).pathname).toBe(`${prefix}/account/login`);
-    expect(new URL(page.url()).searchParams.get("next")).toBe(`${prefix}/account/wishlist`);
-  }
+  const product = await productOf(request, IN_STOCK);
+
+  // The heart on the product page saves to this browser.
+  await page.goto(IN_STOCK);
+  const heart = page.getByRole("button", { name: "Add to Wishlist" });
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/account/wishlist");
+  expect(new URL(page.url()).pathname).toBe("/account/wishlist");
+  const card = page.getByTestId("product-grid").locator(":scope > li");
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole("heading", { name: product.title })).toBeVisible();
+  await expect(page.getByTestId("wishlist-summary")).toHaveText("1 saved item");
+  // No price alert for a guest: it needs the account.
+  await expect(card.getByRole("switch")).toHaveCount(0);
+  const prompt = page.getByTestId("wishlist-guest-prompt");
+  await expect(prompt).toContainText("Sign in to keep it");
+  const signIn = prompt.getByRole("link", { name: "Sign in" });
+  await signIn.focus();
+  await expect(signIn).toBeFocused();
+  expect(new URL(page.url()).searchParams.get("v")).toBe(product.variantId);
+  const link = new URL((await signIn.getAttribute("href"))!, page.url());
+  expect(link.pathname).toBe("/account/login");
+  expect(link.searchParams.get("next")).toBe("/account/wishlist");
+  // Nothing wider than the screen (390 px on the phone project).
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  expect(await axeViolations(page)).toEqual([]);
+
+  // The heart on the card removes it; the page shows the empty state and the list is gone.
+  await card.getByRole("button", { name: `Save ${product.title} to wishlist` }).click();
+  await expect(page.getByText("Your wishlist is empty")).toBeVisible();
+  await expect(prompt).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("v")).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("tn_wishlist"))).toBeNull();
+
+  // বাংলা: the same list from the same browser, with the translated prompt.
+  await page.evaluate(
+    (id) => localStorage.setItem("tn_wishlist", JSON.stringify([id])),
+    product.variantId,
+  );
+  await page.goto("/bn/account/wishlist");
+  await expect(page.getByTestId("product-grid").locator(":scope > li")).toHaveCount(1);
+  const promptBn = page.getByTestId("wishlist-guest-prompt");
+  await expect(promptBn).toContainText("তালিকাটি রেখে দিতে লগইন করুন");
+  const linkBn = new URL(
+    (await promptBn.getByRole("link", { name: "লগইন" }).getAttribute("href"))!,
+    page.url(),
+  );
+  expect(linkBn.pathname).toBe("/bn/account/login");
+  expect(linkBn.searchParams.get("next")).toBe("/bn/account/wishlist");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
 });

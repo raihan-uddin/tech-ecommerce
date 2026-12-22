@@ -169,6 +169,41 @@ export async function getProductsByIds(ids: readonly string[]): Promise<ProductR
 }
 
 /**
+ * The products behind saved variants, for a guest's browser wishlist (issue 1555): one entry per
+ * product, in the order of `variantIds` (the newest saved variant of a product is the one kept).
+ * A variant that is gone, or whose product left the shop, is not returned. Never cached.
+ */
+export async function getProductsByVariantIds(
+  variantIds: readonly string[],
+): Promise<{ product: ProductRecord; variantId: string }[]> {
+  if (!variantIds.length) return [];
+  const region = await getRegion();
+  const res = await storeGet<{ products: ProductRecord[] }>("/store/products", {
+    query: {
+      variants: { id: [...variantIds] },
+      fields: PRODUCT_FIELDS,
+      region_id: region.id,
+      limit: variantIds.length,
+    },
+    noStore: true,
+  });
+  const owner = new Map<string, ProductRecord>();
+  for (const p of res?.products ?? []) {
+    if (isRedirectedToSuccessor(p)) continue;
+    for (const v of p.variants ?? []) if (v.id) owner.set(v.id, p);
+  }
+  const seen = new Set<string>();
+  const out: { product: ProductRecord; variantId: string }[] = [];
+  for (const variantId of variantIds) {
+    const product = owner.get(variantId);
+    if (!product || seen.has(product.id)) continue;
+    seen.add(product.id);
+    out.push({ product, variantId });
+  }
+  return out;
+}
+
+/**
  * Published products by handle with card fields (price, stock, variant), in the order asked: the
  * product page's Frequently Bought Together (issue 907). An unknown handle is not returned.
  */
