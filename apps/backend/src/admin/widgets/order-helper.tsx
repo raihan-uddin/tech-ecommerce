@@ -17,7 +17,7 @@ import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
-import { shortDate } from "../lib/dates";
+import { shortDate, shortDay } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import {
@@ -32,10 +32,12 @@ import {
   courierToSave,
   defaultCourier,
   customerNote,
+  dhakaToday,
   hiddenCoreLabels,
   isCodOrder,
   isPickupOrder,
   isShowroomOrder,
+  milestones,
   OTHER_COURIER,
   pendingBooking,
   pickupReady,
@@ -43,6 +45,7 @@ import {
   shipmentBody,
   STAFF_NOTE_MAX,
   staffNotes,
+  timelineClosed,
   trackingUrlError,
   waitingForCourier,
   withPickupReady,
@@ -623,6 +626,127 @@ function PickupSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   );
 }
 
+/**
+ * Delivery timeline (issue 789): packed, out for delivery and the estimated delivery day, which the
+ * customer sees on their order and on the tracking page. The server sets the times and refuses
+ * changes once the order is cancelled or delivered; `orders.fulfil`, like shipping.
+ */
+function TimelineSection({
+  data,
+  status,
+  canFulfil,
+}: {
+  data: Loaded;
+  status: string | undefined;
+  canFulfil: boolean;
+}) {
+  const { lang, t } = useLang();
+  const { order } = data;
+  const m = milestones(order.metadata);
+  const closed = timelineClosed(status, order.fulfillments);
+  const [eta, setEta] = useState(m.eta ?? "");
+  useEffect(() => setEta(m.eta ?? ""), [m.eta]);
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (body: { packed?: boolean; out_for_delivery?: boolean; eta?: string | null }) =>
+      apiPost(`/admin/orders/${order.id}/tracking`, body),
+    onSuccess: () => {
+      toast.success(t({ en: "Delivery timeline saved", bn: "ডেলিভারি টাইমলাইন সেভ হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["order-helper", order.id] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const disabled = !canFulfil || closed || save.isPending;
+  const step = (
+    id: string,
+    label: Pair,
+    at: string | null,
+    flag: "packed" | "out_for_delivery",
+  ) => (
+    <div className="flex flex-col gap-y-1">
+      <div className="flex items-center justify-between">
+        <Label htmlFor={id}>{t(label)}</Label>
+        <Switch
+          id={id}
+          checked={!!at}
+          disabled={disabled}
+          onCheckedChange={(on) => save.mutate({ [flag]: on })}
+        />
+      </div>
+      {at && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {shortDate(at, lang)}
+        </Text>
+      )}
+    </div>
+  );
+  return (
+    <div lang={lang} className="flex flex-col gap-y-3 px-6 py-4">
+      <Text weight="plus">{t({ en: "Delivery timeline", bn: "ডেলিভারি টাইমলাইন" })}</Text>
+      {step("timeline-packed", { en: "Packed", bn: "প্যাক করা হয়েছে" }, m.packed_at, "packed")}
+      {step(
+        "timeline-out",
+        { en: "Out for delivery", bn: "ডেলিভারির পথে" },
+        m.out_for_delivery_at,
+        "out_for_delivery",
+      )}
+      <div className="flex flex-col gap-y-1">
+        <Label htmlFor="timeline-eta">
+          {t({ en: "Estimated delivery date", bn: "আনুমানিক ডেলিভারির তারিখ" })}
+        </Label>
+        <div className="flex items-center gap-x-2">
+          <Input
+            id="timeline-eta"
+            type="date"
+            size="small"
+            min={dhakaToday()}
+            value={eta}
+            disabled={disabled}
+            onChange={(e) => setEta(e.target.value)}
+          />
+          <Button
+            size="small"
+            variant="secondary"
+            disabled={disabled || !eta || eta === m.eta}
+            onClick={() => save.mutate({ eta })}
+          >
+            {t({ en: "Save", bn: "সেভ" })}
+          </Button>
+          {m.eta && (
+            <Button
+              size="small"
+              variant="transparent"
+              disabled={disabled}
+              onClick={() => save.mutate({ eta: null })}
+            >
+              {t({ en: "Clear", bn: "মুছুন" })}
+            </Button>
+          )}
+        </div>
+        {m.eta && (
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({
+              en: `Customer sees: arriving by ${shortDay(`${m.eta}T12:00:00+06:00`, "en")}`,
+              bn: `গ্রাহক দেখবেন: ${shortDay(`${m.eta}T12:00:00+06:00`, "bn")}-এর মধ্যে পৌঁছাবে`,
+            })}
+          </Text>
+        )}
+      </div>
+      {closed ? (
+        <Help
+          en="This order is cancelled or delivered, so its timeline is final."
+          bn="অর্ডারটি বাতিল বা ডেলিভারি হয়ে গেছে, তাই টাইমলাইন আর বদলানো যাবে না।"
+        />
+      ) : (
+        <Help
+          en="The customer sees these steps and the date on their order and on Track order. Shipping with the courier form adds the Shipped step."
+          bn="গ্রাহক তাঁর অর্ডারে ও ট্র্যাক অর্ডার পেজে এই ধাপগুলো আর তারিখ দেখেন। কুরিয়ার ফর্ম দিয়ে শিপ করলে Shipped ধাপ যোগ হয়।"
+        />
+      )}
+    </div>
+  );
+}
+
 /** The shopper's checkout note, read-only. React renders it as text, never as HTML. */
 function CustomerNoteSection({ note }: { note: string }) {
   const { lang, t } = useLang();
@@ -688,7 +812,8 @@ function useHideCoreButtons(labels: string[]) {
 
 /**
  * Order helper (#340, #342, #343 launch parts): the customer's checkout note, COD confirmation
- * call log, internal staff notes (#755), manual courier booking and "ready for pickup". Every write goes through server
+ * call log, internal staff notes (#755), manual courier booking, the delivery timeline (issue 789)
+ * and "ready for pickup". Every write goes through server
  * routes, checked by the guard.
  */
 const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
@@ -730,7 +855,10 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         (d.pickup ? (
           <PickupSection data={d} canEdit={can("orders.edit")} />
         ) : (
-          <CourierSection data={d} canFulfil={can("orders.fulfil")} />
+          <>
+            <CourierSection data={d} canFulfil={can("orders.fulfil")} />
+            <TimelineSection data={d} status={order.status} canFulfil={can("orders.fulfil")} />
+          </>
         ))}
       {d && (d.cod || d.showroom) && (
         <CashSection

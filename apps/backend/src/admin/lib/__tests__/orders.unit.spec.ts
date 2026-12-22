@@ -1,4 +1,7 @@
 import {
+  dhakaToday,
+  milestones,
+  timelineClosed,
   callBy,
   cashToRecord,
   codCallBody,
@@ -228,5 +231,32 @@ describe("hiddenCoreLabels (issue 842)", () => {
       "Mark as shipped",
       "Capture payment",
     ]);
+  });
+});
+
+describe("delivery timeline (issue 789)", () => {
+  it("reads the milestones; an order without them reads all null", () => {
+    expect(milestones(null)).toEqual({ packed_at: null, out_for_delivery_at: null, eta: null });
+    expect(
+      milestones({
+        tracking: { packed_at: "2026-12-22T04:00:00.000Z", packed_by: "u", eta: "2026-12-24" },
+      }),
+    ).toEqual({
+      packed_at: "2026-12-22T04:00:00.000Z",
+      out_for_delivery_at: null,
+      eta: "2026-12-24",
+    });
+    expect(milestones({ tracking: [] }).packed_at).toBeNull();
+  });
+  it("closed once cancelled or a live parcel was delivered", () => {
+    expect(timelineClosed("pending", [])).toBe(false);
+    expect(timelineClosed("canceled", [])).toBe(true);
+    expect(timelineClosed("pending", [{ id: "f", delivered_at: "x" }])).toBe(true);
+    expect(timelineClosed("pending", [{ id: "f", delivered_at: "x", canceled_at: "y" }])).toBe(
+      false,
+    );
+  });
+  it("today in Dhaka", () => {
+    expect(dhakaToday(new Date("2026-12-21T18:00:00Z"))).toBe("2026-12-22");
   });
 });
