@@ -19,7 +19,9 @@ export default defineConfig({
     extraHTTPHeaders: { "x-forwarded-proto": "https" },
   },
   projects: [
-    { name: "sign-in", testMatch: /sign-in\.setup\.ts$/ },
+    // No trace: it would hold the staff password and session cookies (failure artifacts of a
+    // public repository).
+    { name: "sign-in", testMatch: /sign-in\.setup\.ts$/, use: { trace: "off" } },
     { name: "admin", dependencies: ["sign-in"] },
   ],
 });

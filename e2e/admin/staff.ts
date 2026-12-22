@@ -1,3 +1,4 @@
+import { expect, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,4 +32,44 @@ export function extensionScreens(): string[] {
   };
   walk(routes);
   return found.sort();
+}
+
+/** The notice a screen shows to a role that cannot open it (components/notices.tsx NoAccess). */
+export const NO_ACCESS = "Your role cannot open this page. Ask the Owner if you need it.";
+
+/** Admin API requests in flight, per page (the screens load their data after they draw). */
+const inFlight = new WeakMap<Page, Set<object>>();
+function track(page: Page): Set<object> {
+  let open = inFlight.get(page);
+  if (open) return open;
+  const requests = new Set<object>();
+  open = requests;
+  inFlight.set(page, requests);
+  const isApi = (url: string) => new URL(url).pathname.startsWith("/admin/");
+  page.on("request", (r) => void (isApi(r.url()) && requests.add(r)));
+  const done = (r: object) => void requests.delete(r);
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return open;
+}
+
+/**
+ * Opens an extension screen inside the app, as a menu click does (one page load per run), and
+ * waits until it has replaced the previous screen and finished loading: the old heading is gone,
+ * the new heading or the no-access notice shows, no skeleton is left and no /admin/ request is
+ * open.
+ */
+export async function openScreen(page: Page, screen: string) {
+  const open = track(page);
+  await page.evaluate(() => {
+    for (const h of document.querySelectorAll("main h1")) h.setAttribute("data-left", "");
+  });
+  await page.evaluate((path) => {
+    history.pushState({}, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/app${screen}`);
+  await expect(page.locator("main h1[data-left]"), screen).toHaveCount(0);
+  await expect(page.locator("main h1").or(page.getByText(NO_ACCESS)).first(), screen).toBeVisible();
+  await expect(page.locator("main [aria-busy=true], main .animate-pulse"), screen).toHaveCount(0);
+  await expect.poll(() => open.size, { message: `${screen}: requests still open` }).toBe(0);
 }

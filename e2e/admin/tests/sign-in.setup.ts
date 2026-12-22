@@ -17,10 +17,15 @@ for (const role of ROLES.filter((r) => r !== "owner")) {
   setup(`${role} signs in`, async ({ request }) => {
     const body = { data: { email: staffEmail(role), password: staffPassword() } };
     let signIn = await request.post("/auth/user/emailpass", body);
-    // Over the per-minute limit (a retried run): wait for the window, then once more.
+    // Over the per-minute limit (a retried run): wait as long as the server says, then once more.
+    // The hourly limit is not worth waiting for: fail and say so.
     if (signIn.status() === 429) {
-      setup.setTimeout(120_000);
-      await new Promise((r) => setTimeout(r, 61_000));
+      const wait = Number(signIn.headers()["retry-after"] ?? 60);
+      expect(wait, "staff sign-in hourly limit reached: restart the backend").toBeLessThanOrEqual(
+        90,
+      );
+      setup.setTimeout((wait + 30) * 1000);
+      await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
       signIn = await request.post("/auth/user/emailpass", body);
     }
     expect(signIn.status(), role).toBe(200);

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { extensionScreens, staffState } from "../staff.ts";
+import { extensionScreens, openScreen, staffState } from "../staff.ts";
 
 // axe on every admin extension screen (issue 853), as the Owner, who can open all of them. Only
 // <main>, the screen itself: Medusa's own top bar and menu are not our code (their findings are
@@ -59,13 +59,8 @@ test("no serious or critical axe violations on the admin extension screens", asy
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
   const found: Record<string, Finding[]> = {};
   for (const screen of extensionScreens()) {
-    // Opened inside the app, like a click in the menu: one page load for the whole run.
-    await page.evaluate((path) => {
-      history.pushState({}, "", path);
-      dispatchEvent(new PopStateEvent("popstate"));
-    }, `/app${screen}`);
-    await expect(page.getByRole("heading", { level: 1 }).first(), screen).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    // Opened inside the app, like a click in the menu, and scanned once its data has loaded.
+    await openScreen(page, screen);
     const fresh = (await seriousViolations(page)).filter((f) => !KNOWN.has(`${screen} ${f.rule}`));
     if (fresh.length) found[screen] = fresh;
   }
