@@ -1,4 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
+import type {
+  AuthenticatedMedusaRequest,
+  MedusaNextFunction,
+  MedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
@@ -143,6 +149,29 @@ async function passwordLogin(scope: MedusaContainer, customerId: string) {
   return login;
 }
 
+type WithPhone = { tnLoginPhone?: string };
+
+/**
+ * Middleware: puts the signed-in customer's login number on the request, so a wrong current
+ * password counts on the same per-account counter as a failed sign-in (middlewares.ts).
+ */
+export async function attachLoginPhone(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
+  if (customerId) {
+    const login = (await loginsOf(pgOf(req.scope), customerId)).find(
+      (l) => l.provider === PHONEPASS,
+    );
+    if (login) (req as unknown as WithPhone).tnLoginPhone = login.entity_id;
+  }
+  next();
+}
+
+export const loginPhoneOf = (req: MedusaRequest) => (req as unknown as WithPhone).tnLoginPhone;
+
 async function verifyCurrentPassword(scope: MedusaContainer, phone: string, password: string) {
   const res = await scope.resolve(Modules.AUTH).authenticate(PHONEPASS, {
     url: "/store/customers/me/password",
@@ -188,6 +217,20 @@ async function freshToken(scope: MedusaContainer, authIdentityId: string, provid
   );
 }
 
+/**
+ * The revocation stamp: the start of the next whole second (security review of PR 1528, H1).
+ * Tokens carry `iat` in whole seconds and are refused when `iat` is before the stamp, so every
+ * token issued up to and including this second is refused, even one minted a moment after the
+ * change. The caller's fresh token is minted once the clock has reached the stamp (`untilStamp`).
+ */
+export const revocationStamp = (now = Date.now()) => (Math.floor(now / 1000) + 1) * 1000;
+
+/** Waits until `at` (ms): a token minted after this has `iat` not before the stamp. */
+const untilStamp = async (at: number) => {
+  const wait = at - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+};
+
 export async function changeCustomerPassword(
   scope: MedusaContainer,
   authContext: { actor_id: string; auth_identity_id: string; auth_provider?: string },
@@ -198,7 +241,8 @@ export async function changeCustomerPassword(
   await verifyCurrentPassword(scope, login.entity_id, body.current_password);
 
   const hash = await hashPhonepassPassword(body.new_password);
-  const at = new Date().toISOString();
+  const stamp = revocationStamp();
+  const at = new Date(stamp).toISOString();
   const revoked = await pgOf(scope).transaction(async (trx) => {
     await trx.raw(
       `update provider_identity
@@ -212,7 +256,8 @@ export async function changeCustomerPassword(
     return ids;
   });
   forgetRevocation(revoked);
-  // Minted after the stamp, so its `iat` (whole seconds) is not before it.
+  // After the commit, and once the clock reaches the stamp, so this token is not revoked.
+  await untilStamp(stamp);
   return {
     token: await freshToken(scope, authContext.auth_identity_id, authContext.auth_provider),
   };
@@ -334,7 +379,8 @@ export async function confirmCustomerEmailChange(
   session?: { actor_id?: string; auth_identity_id?: string; auth_provider?: string },
 ): Promise<{ ok: true; token?: string }> {
   const invalid = () => new CustomerCredentialsError("invalid_token", 400, INVALID_LINK);
-  const at = new Date().toISOString();
+  const stamp = revocationStamp();
+  const at = new Date(stamp).toISOString();
   let done: { customerId: string; oldEmail: string | null; locale: "en" | "bn"; ids: string[] };
   try {
     done = await pgOf(scope).transaction(async (trx) => {
@@ -402,6 +448,7 @@ export async function confirmCustomerEmailChange(
   }
 
   if (session?.actor_id === done.customerId && session.auth_identity_id) {
+    await untilStamp(stamp);
     return {
       ok: true,
       token: await freshToken(scope, session.auth_identity_id, session.auth_provider),

@@ -8,7 +8,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  * provider's "credentials updated" time when the token is refreshed, so an old token kept working
  * until it expired (a day). This middleware checks every customer request on /store: a token (or
  * session) issued before the latest `password_updated_at` / `sessions_revoked_at` of its login is
- * refused with 401.
+ * dropped, and the request continues as a guest.
  *
  * The times are cached per login for `CACHE_MS`; a change made in this process clears its entry
  * at once (`forgetRevocation`), another backend process sees it within `CACHE_MS`.
@@ -68,16 +68,21 @@ export function isRevoked(iat: unknown, revokedAtMs: number | null): boolean {
 }
 
 type Ctx = { actor_type?: string; auth_identity_id?: string; iat?: unknown };
+type WithSession = { session?: { auth_context?: Ctx } };
 
-/** /store/*: refuses a customer token or session issued before the login's latest change. */
+/**
+ * /store/*: a customer token or session issued before the login's latest change is dropped, so
+ * the request goes on as a guest (security review of PR 1528, M2): the signed-out device keeps its
+ * cart and guest checkout, and the customer routes answer 401 as for anyone signed out.
+ */
 export async function rejectRevokedCustomerSession(
   req: MedusaRequest,
-  res: MedusaResponse,
+  _res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const contexts: Ctx[] = [];
-  const session = (req as unknown as { session?: { auth_context?: Ctx } }).session?.auth_context;
-  if (session) contexts.push(session);
+  const holder = req as unknown as WithSession;
+  const session = holder.session?.auth_context;
+  if (session && (await revoked(req, session))) delete holder.session!.auth_context;
   if (req.headers.authorization) {
     const { http } = req.scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
     const fromJwt = getAuthContextFromJwtToken(
@@ -88,14 +93,12 @@ export async function rejectRevokedCustomerSession(
       http.jwtPublicKey,
       http.jwtVerifyOptions ?? http.jwtOptions,
     ) as Ctx | null;
-    if (fromJwt) contexts.push(fromJwt);
-  }
-  for (const ctx of contexts) {
-    if (ctx.actor_type !== "customer" || !ctx.auth_identity_id) continue;
-    if (isRevoked(ctx.iat, await revokedBefore(req.scope, ctx.auth_identity_id))) {
-      res.status(401).json({ type: "unauthorized", message: "Unauthorized" });
-      return;
-    }
+    if (fromJwt && (await revoked(req, fromJwt))) delete req.headers.authorization;
   }
   next();
+}
+
+async function revoked(req: MedusaRequest, ctx: Ctx) {
+  if (ctx.actor_type !== "customer" || !ctx.auth_identity_id) return false;
+  return isRevoked(ctx.iat, await revokedBefore(req.scope, ctx.auth_identity_id));
 }

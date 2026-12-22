@@ -94,6 +94,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { rejectRevokedCustomerSession } from "../lib/session-revocation";
+import { attachLoginPhone, loginPhoneOf } from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
@@ -269,6 +270,24 @@ const wishlistLimit = (name: string) => ({
  */
 const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120 });
 export const customerOnly = authenticate("customer", ["session", "bearer"]);
+
+/**
+ * A wrong current password on the password or email change (security review of PR 1528, L4)
+ * counts on the same counter as a failed sign-in for that account ("phonepass-login-account",
+ * keyed by the account's number): 5 failures in 15 minutes across all three, then 429. So a
+ * stolen session cannot guess the password faster than the sign-in form allows.
+ */
+const wrongPasswordLimit = [
+  attachLoginPhone,
+  rateLimit({
+    name: "phonepass-login-account",
+    windowSec: 900,
+    perIp: 30,
+    perIdentifier: 5,
+    countStatuses: [401],
+    identifiers: (req) => [loginPhoneOf(req)],
+  }),
+];
 
 /**
  * Staff sign-in, per IP and whatever the answer: 10 a minute and 40 an hour on each route (owner
@@ -1335,6 +1354,13 @@ export default defineMiddlewares({
       ],
     },
     {
+      // Token refresh (security review of PR 1528, H1): a cap per address, so a stolen token
+      // cannot be refreshed in a tight loop.
+      matcher: "/auth/token/refresh",
+      methods: ["POST"],
+      middlewares: [rateLimit({ name: "token-refresh", windowSec: 60, perIp: 30 })],
+    },
+    {
       // Core also logs in on GET, with a JSON body, past every limit above: refuse it.
       // (Customer emailpass is off: authMethodsPerActor in medusa-config.ts.)
       matcher: "/auth/customer/phonepass",
@@ -1402,6 +1428,7 @@ export default defineMiddlewares({
           perIdentifier: 5,
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
+        ...wrongPasswordLimit,
         validateAndTransformBody(ChangePasswordBody),
       ],
     },
@@ -1417,6 +1444,7 @@ export default defineMiddlewares({
           perIdentifier: 3,
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
+        ...wrongPasswordLimit,
         validateAndTransformBody(ChangeEmailBody),
       ],
     },

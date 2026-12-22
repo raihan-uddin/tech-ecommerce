@@ -50,12 +50,14 @@ medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     describe("customer password and email change (issue 789)", () => {
       let store: Record<string, string>;
+      let regionId: string;
 
       beforeEach(async () => {
         resetRateLimits();
         sent = [];
         const seeded = await seedStore(getContainer(), client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
         jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
           if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
           const body = JSON.parse(String(init!.body));
@@ -128,8 +130,14 @@ medusaIntegrationTestRunner({
           const c = await signUp("01711112222", "rahim@example.test");
           const otherSession = (await login("01711112222")).data.token as string;
           const currentSession = (await login("01711112222")).data.token as string;
-          // Core compares whole seconds (token iat vs password_updated_at).
-          await new Promise((r) => setTimeout(r, 1100));
+          // Minted just before the change, usually in the same second (review H1): no sleep.
+          const sameSecond = (await login("01711112222")).data.token as string;
+          const cart = await api.post(
+            "/store/carts",
+            { region_id: regionId },
+            { headers: { ...store, ...bearer(sameSecond) }, ...ok },
+          );
+          expect(cart.status).toBe(200);
 
           const res = await api.post(
             "/store/customers/me/password",
@@ -146,6 +154,25 @@ medusaIntegrationTestRunner({
             ...ok,
           });
           expect(oldCheck.status).toBe(401);
+
+          // A token from the second of the change is refused too, here and on refresh.
+          const sameCheck = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(sameSecond) },
+            ...ok,
+          });
+          expect(sameCheck.status).toBe(401);
+          const refreshed = await api.post(
+            "/auth/token/refresh",
+            {},
+            { headers: bearer(sameSecond), ...ok },
+          );
+          expect(refreshed.status).toBe(401);
+          // A revoked token is a guest on the store, not an error: its cart still loads (M2).
+          const cartAgain = await api.get(`/store/carts/${cart.data.cart.id}`, {
+            headers: { ...store, ...bearer(sameSecond) },
+            ...ok,
+          });
+          expect(cartAgain.status).toBe(200);
 
           // Returned fresh session keeps working.
           const freshCheck = await api.get("/store/customers/me", {
@@ -222,6 +249,36 @@ medusaIntegrationTestRunner({
           );
           expect(limited.status).toBe(429);
         });
+        it("wrong current passwords share the sign-in counter: 5 across the routes, then 429 (review L4)", async () => {
+          await signUp("01711115555", "shared@example.test");
+          const token = (await login("01711115555")).data.token as string;
+          const headers = { headers: { ...store, ...bearer(token) }, ...ok };
+          for (let i = 0; i < 3; i++) {
+            const r = await api.post(
+              "/store/customers/me/password",
+              { current_password: WRONG, new_password: NEW_PASSWORD },
+              headers,
+            );
+            expect(r.status).toBe(401);
+          }
+          await configureEmail(getContainer());
+          for (let i = 0; i < 2; i++) {
+            const r = await api.post(
+              "/store/customers/me/email",
+              { current_password: WRONG, new_email: "x@example.test" },
+              headers,
+            );
+            expect(r.status).toBe(401);
+          }
+          // Even the right password now waits, on the sign-in form as on the routes.
+          expect((await login("01711115555")).status).toBe(429);
+          const email = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "x@example.test" },
+            headers,
+          );
+          expect(email.status).toBe(429);
+        });
       });
 
       describe("POST /store/customers/me/email & /store/customers/email-confirm", () => {
@@ -253,7 +310,6 @@ medusaIntegrationTestRunner({
 
           // Another signed-in device of the customer, older than the change.
           const otherDevice = (await login("01722221111")).data.token as string;
-          await new Promise((r) => setTimeout(r, 1100));
           const confirmRes = await api.post(
             "/store/customers/email-confirm",
             { token: confirmToken },

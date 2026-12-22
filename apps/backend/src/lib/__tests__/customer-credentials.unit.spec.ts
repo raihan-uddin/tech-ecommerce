@@ -6,6 +6,7 @@ import {
   EMAIL_UNUSABLE,
   hashToken,
   PRIVACY_CUSTOMER_ACTOR,
+  revocationStamp,
 } from "../customer-credentials";
 import { credentialsTime, isRevoked } from "../session-revocation";
 
@@ -89,5 +90,16 @@ describe("customer-credentials (issue 789)", () => {
     expect(isRevoked(Math.floor(at / 1000), at)).toBe(false);
     expect(isRevoked(undefined, at)).toBe(true);
     expect(isRevoked(1, null)).toBe(false);
+  });
+
+  it("stamps at the next whole second, so a token from the change's own second is refused", () => {
+    const now = Date.parse("2026-12-23T10:00:00.250Z");
+    const stamp = revocationStamp(now);
+    expect(stamp).toBe(Date.parse("2026-12-23T10:00:01.000Z"));
+    expect(isRevoked(Math.floor(now / 1000), stamp)).toBe(true);
+    expect(isRevoked(Math.floor(stamp / 1000), stamp)).toBe(false);
+    expect(revocationStamp(Date.parse("2026-12-23T10:00:00.000Z"))).toBe(
+      Date.parse("2026-12-23T10:00:01.000Z"),
+    );
   });
 });
