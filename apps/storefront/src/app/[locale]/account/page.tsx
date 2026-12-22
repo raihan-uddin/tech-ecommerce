@@ -12,6 +12,7 @@ import {
 } from "../../../components/account/AccountShell.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { listOrders, requireCustomer } from "../../../lib/account.ts";
+import { withQuery } from "../../../lib/auth.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../lib/content.ts";
 import { greetingPeriod } from "../../../lib/greeting.ts";
@@ -39,13 +40,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("accountTitle"), robots: { index: false, follow: false } };
 }
 
-export default async function AccountPage({ params }: Props) {
+export default async function AccountPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.account);
+  const here = withQuery(routes.account, await searchParams);
+  const customer = await requireCustomer(locale, here);
   const [t, orders, alertCount] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listOrders(locale, routes.account),
+    listOrders(locale, here),
     waitingAlertCount(locale),
   ]);
   const name = customerName(customer);

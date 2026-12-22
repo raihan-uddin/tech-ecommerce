@@ -353,3 +353,53 @@ test("next cannot leave the site", async ({ page, request }) => {
   await page.waitForURL((u) => u.pathname === "/");
   expect(new URL(page.url()).origin).toBe(origin);
 });
+
+test("next rejects encoded open-redirect variants (issue 789)", async ({ page, request }) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/account/login?next=%2F%252fevil.example.com");
+  const origin = new URL(page.url()).origin;
+  await signIn(page, phone);
+  await page.waitForURL((u) => u.pathname === "/");
+  expect(new URL(page.url()).origin).toBe(origin);
+});
+
+test("signed-out account visit keeps its query string through login and back (issue 789)", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/account/orders?status=shipped&q=hikvision");
+  await page.waitForURL((u) => u.pathname === "/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe(
+    "/account/orders?status=shipped&q=hikvision",
+  );
+  await signIn(page, phone);
+  await page.waitForURL(
+    (u) =>
+      u.pathname === "/account/orders" &&
+      u.searchParams.get("status") === "shipped" &&
+      u.searchParams.get("q") === "hikvision",
+  );
+});
+
+test("/bn signed-out account visit keeps its query string through login (issue 789)", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  await customer(request, phone);
+  await page.goto("/bn/account/quotations?done=quoted&number=Q-42");
+  await page.waitForURL((u) => u.pathname === "/bn/account/login");
+  expect(new URL(page.url()).searchParams.get("next")).toBe(
+    "/bn/account/quotations?done=quoted&number=Q-42",
+  );
+  await signIn(page, phone, PASSWORD, L.bn);
+  await page.waitForURL(
+    (u) =>
+      u.pathname === "/bn/account/quotations" &&
+      u.searchParams.get("done") === "quoted" &&
+      u.searchParams.get("number") === "Q-42",
+  );
+});
