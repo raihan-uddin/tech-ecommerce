@@ -61,6 +61,29 @@ describe("spec import: rows", () => {
     ]);
   });
 
+  it("switch uplinks (issue 1518): a value outside the builder rule refuses the row", () => {
+    const UP = new Map<string, AttributeDef>([
+      ["uplink_ports", { key: "uplink_ports", type: "number" }],
+      ["uplink_speed_mbps", { key: "uplink_speed_mbps", type: "number" }],
+    ]);
+    const rows = csv(
+      "sku,uplink_ports,uplink_speed_mbps\nsw-a,2,1000\nsw-b,2,1200\nsw-c,1.5,100\n",
+    );
+    const { keys } = readHeader(rows[0], UP);
+    const out = readRows(rows.slice(1), keys, UP);
+    expect(out.rows).toEqual([
+      { line: 2, ref: "sw-a", values: { uplink_ports: "2", uplink_speed_mbps: "1000" } },
+    ]);
+    expect(out.errors).toEqual([
+      {
+        line: 3,
+        ref: "sw-b",
+        error: "uplink_speed_mbps must be 100, 1000, 2500 or 10000; got 1200",
+      },
+      { line: 4, ref: "sw-c", error: "uplink_ports must be a whole number from 0 to 8; got 1.5" },
+    ]);
+  });
+
   it("a wrong value refuses the row with its line and the reason; other rows go on", () => {
     const { rows, errors } = read(
       "handle,form,power,resolution_mp\ncam-a,turret,,\ncam-b,dome,PoE|12V,\ncam-c,,,4MP\n,dome,,\n",

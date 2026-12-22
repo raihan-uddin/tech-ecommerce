@@ -1,3 +1,4 @@
+import { builderNumberAllowed } from "@technova/clients/builder";
 import type { AttributeFixes } from "./attribute-fixes.ts";
 import { canonicalBrand, detectBrand, type Brand } from "./brand.ts";
 import {
@@ -194,11 +195,16 @@ export const NUMBER_ATTRS = [
   "channels",
   "poe_ports",
   "poe_budget_w",
+  "uplink_ports",
+  "uplink_speed_mbps",
   "hdd_bays",
   "max_hdd_tb",
   "bitrate_mbps_est",
   "storage_tb",
 ];
+/** Number attributes with a fixed set of values (issue 1518): the shared builder rule. */
+export const numberAllowed = builderNumberAllowed;
+
 /** Text attributes a reviewed fix may set, with the one format the category filters use. */
 export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
   lens: /^\d+(\.\d*[1-9])?(-\d+(\.\d*[1-9])?)? mm$/,
@@ -237,7 +243,7 @@ export function parseAttributes(row: Record<string, string>): {
     const raw = get(key);
     if (!raw) continue;
     const n = Number(raw);
-    if (Number.isFinite(n)) values[key] = n;
+    if (Number.isFinite(n) && numberAllowed(key, n)) values[key] = n;
     else flags.push(`attribute_unparsed:${key}`);
   }
   const audio = get("audio").toLowerCase();
