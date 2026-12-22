@@ -358,6 +358,22 @@ describe("request paths: an encoded / only for reading a private file (#22)", ()
 
 describe("menu links hidden per role", () => {
   const scope = {} as MedusaContainer; // no listed page has a rule that reads the DB
+
+  it("every admin extension screen has a menu entry, so its link is hidden from roles that cannot open it (issue 853)", () => {
+    const routes = join(__dirname, "../../../admin/routes");
+    const screens: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (name === "page.tsx")
+          screens.push("/" + relative(routes, dir).split(sep).join("/"));
+      }
+    };
+    walk(routes);
+    expect(screens.length).toBeGreaterThan(0);
+    expect(screens.filter((s) => !(s in MENU_PAGES))).toEqual([]);
+  });
   it("the Owner sees every link; a role with no keys sees none of the listed ones", async () => {
     expect(await hiddenMenu(role("owner"), scope)).toEqual([]);
     expect(
