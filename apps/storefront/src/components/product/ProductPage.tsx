@@ -378,17 +378,36 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   const warrantyText = p.warrantyMonths
     ? t("warrantyMonths", { months: String(p.warrantyMonths) })
     : null;
-  // Product video (issue 907): a YouTube link from admin, played on the page in YouTube's
-  // privacy mode once the shopper taps play.
-  const video = content.videoId
+  // Product video (issue 907; issue 733): YouTube (privacy mode), Vimeo (do-not-track) or an MP4
+  // from the shop's media host, played on the page once the shopper taps play.
+  const video = content.video
     ? {
-        id: content.videoId,
+        source: content.video,
         label: t("videoPlay", { title: p.title }),
         short: t("video"),
         title: t("videoTitle", { title: p.title }),
-        watch: t("videoWatch"),
+        watch: content.video.kind === "vimeo" ? t("videoWatchVimeo") : t("videoWatch"),
         newTab: t("newTab"),
         close: t("close"),
+      }
+    : null;
+  // The 360° view (issue 733): only with the staff's photos; opened from the gallery.
+  const view360 = content.view360.length
+    ? {
+        frames: content.view360,
+        chip: t("view360"),
+        open: t("view360Open", { title: p.title }),
+        labels: {
+          title: t("view360Title", { title: p.title }),
+          slider: t("view360Slider", { title: p.title }),
+          angles: content.view360.map((_, i) =>
+            t("view360Angle", { n: String(i + 1), total: String(content.view360.length) }),
+          ),
+          turnLeft: t("view360Left"),
+          turnRight: t("view360Right"),
+          hint: t("view360Hint"),
+          close: t("close"),
+        },
       }
     : null;
   // Frequently Bought Together (issue 907): only with one variant to add (no option to choose)
@@ -617,6 +636,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
           className={galleryCell}
           images={p.images}
           {...(video ? { video } : {})}
+          {...(view360 ? { view360 } : {})}
           labels={{
             region: t("photos"),
             alts: p.images.map((_, i) =>
