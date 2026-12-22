@@ -16,9 +16,9 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toContain("form-action 'self'");
   });
 
-  it("allows YouTube's privacy mode and Turnstile as frames, and nothing else (907, 34)", () => {
+  it("allows YouTube's privacy mode, Vimeo's player and Turnstile as frames, nothing else (907, 733, 34)", () => {
     expect(directive(csp, "frame-src")).toBe(
-      "frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com",
+      "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com",
     );
     expect(csp).toBe(
       [
@@ -28,7 +28,8 @@ describe("contentSecurityPolicy", () => {
         "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com",
         "font-src 'self' data:",
         "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://cloudflareinsights.com",
-        "frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com",
+        "media-src 'self' https://shop.test https://*.shop.test",
+        "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com",
         "frame-ancestors 'none'",
         "object-src 'none'",
         "base-uri 'self'",
@@ -38,6 +39,14 @@ describe("contentSecurityPolicy", () => {
     // No YouTube or other Google host joins the script or connect lists: the player runs in
     // its own origin.
     expect(csp.replace(directive(csp, "frame-src"), "")).not.toMatch(/youtube|ytimg/);
+  });
+
+  it("plays an uploaded video only from the shop and its media host (733)", () => {
+    expect(directive(csp, "media-src")).toBe(
+      "media-src 'self' https://shop.test https://*.shop.test",
+    );
+    // A video file never comes from Vimeo or YouTube themselves: they play in their own frames.
+    expect(directive(csp, "media-src")).not.toMatch(/vimeo|youtube/);
   });
 
   it("allows Cloudflare Web Analytics: beacon from static.cloudflareinsights.com", () => {

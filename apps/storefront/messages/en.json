@@ -590,7 +590,16 @@
     "similarMore": "More similar products",
     "related": "Related Products",
     "relatedSubtitle": "In stock, from the same category",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "videoWatchVimeo": "Watch on Vimeo",
+    "view360": "360° View",
+    "view360Open": "360° View of {title}",
+    "view360Title": "{title} in 360°",
+    "view360Slider": "Turn {title}",
+    "view360Angle": "Angle {n} of {total}",
+    "view360Left": "Turn left",
+    "view360Right": "Turn right",
+    "view360Hint": "Drag, swipe or use the arrow keys to turn."
   },
   "reviews": {
     "title": "Ratings & Reviews",

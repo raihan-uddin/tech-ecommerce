@@ -9,6 +9,7 @@ import { FocusedStatus } from "../../../../components/account/FocusedStatus.tsx"
 import { PackageDeleteButton } from "../../../../components/account/PackageDeleteButton.tsx";
 import { PendingSubmit } from "../../../../components/account/PendingSubmit.tsx";
 import { listSavedPackages, requireCustomer } from "../../../../lib/account.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import {
   addSavedPackage,
   quotePackage,
@@ -45,12 +46,13 @@ export default async function PackagesPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   if (!(await builderOn())) notFound();
-  const customer = await requireCustomer(locale, routes.accountPackages);
   const query = await searchParams;
+  const here = withQuery(routes.accountPackages, query);
+  const customer = await requireCustomer(locale, here);
   const [t, tProduct, read] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
-    listSavedPackages(locale, routes.accountPackages),
+    listSavedPackages(locale, here),
   ]);
   if (read.status === "off") notFound();
   const done = query.done === "renamed" || query.done === "deleted" ? query.done : null;

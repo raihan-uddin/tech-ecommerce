@@ -129,8 +129,11 @@ export function lineChanges(quoted: StoredLine[], now: StoredLine[]): LineChange
 }
 
 /**
- * Whether Accept may go ahead: when nothing changed, or when the customer confirmed today's
- * total (`accept_total`). Otherwise the route answers `409 price_changed`.
+ * Whether Accept may go ahead: when today's total is the quoted one or lower and only prices
+ * changed (the same parts and quantities; owner, 15 Dec 2026: a lower price is taken without
+ * asking, for example a quantity tier, issue 1510), or when the customer confirmed today's total
+ * (`accept_total`). A higher total, or a part or quantity that changed, answers
+ * `409 price_changed`.
  */
 export function acceptAllowed(input: {
   quotedTotal: number;
@@ -138,6 +141,9 @@ export function acceptAllowed(input: {
   changes: LineChange[];
   acceptTotal?: number;
 }): boolean {
-  if (input.total === input.quotedTotal && input.changes.length === 0) return true;
+  const priceOnly = input.changes.every(
+    (c) => c.from !== null && c.to !== null && c.from.quantity === c.to.quantity,
+  );
+  if (input.total <= input.quotedTotal && priceOnly) return true;
   return input.acceptTotal === input.total;
 }

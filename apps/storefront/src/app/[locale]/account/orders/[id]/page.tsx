@@ -8,6 +8,7 @@ import { OrderStatusBadge } from "../../../../../components/account/OrderStatusB
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
+import { withQuery } from "../../../../../lib/auth.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { areaName } from "../../../../../lib/area-names.ts";
 import { href } from "../../../../../lib/catalog/categories.ts";
@@ -77,11 +78,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("orders"), robots: { index: false, follow: false } };
 }
 
-export default async function OrderPage({ params }: Props) {
+export default async function OrderPage({ params, searchParams }: Props) {
   const { locale: rawLocale, id } = await params;
   const locale = rawLocale as Locale;
   setRequestLocale(locale);
-  const path = `${routes.accountOrders}/${id}`;
+  const path = withQuery(`${routes.accountOrders}/${id}`, await searchParams);
   const customer = await requireCustomer(locale, path);
   const [t, tPdp, { order, tracking }, settings] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
