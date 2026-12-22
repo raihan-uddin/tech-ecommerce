@@ -162,21 +162,22 @@ export function vimeoVideoId(v: unknown): string | null {
 function mediaFile(v: unknown, ext: RegExp): string | null {
   const raw = str(v);
   if (!raw) return null;
-  if (SITE_IMAGE_PATH.test(raw)) return ext.test(raw.split(/[?#]/)[0]!) ? raw : null;
+  // The file name, lower case, without the query or fragment.
+  if (SITE_IMAGE_PATH.test(raw)) return ext.test(raw.split(/[?#]/)[0]!.toLowerCase()) ? raw : null;
   try {
     const url = new URL(raw);
     if (url.protocol !== "https:" || url.username || url.password) return null;
-    return ext.test(url.pathname) ? url.href : null;
+    return ext.test(url.pathname.toLowerCase()) ? url.href : null;
   } catch {
     return null;
   }
 }
 
 /** An uploaded product video: an `.mp4` file (https or a path on the shop), or null. */
-export const mp4Url = (v: unknown) => mediaFile(v, /\.mp4$/i);
+export const mp4Url = (v: unknown) => mediaFile(v, /\.mp4$/);
 
-/** One photo of a 360° view: a `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif` or `.svg` file, or null. */
-export const frameUrl = (v: unknown) => mediaFile(v, /\.(jpe?g|png|webp|avif|svg)$/i);
+/** One photo of a 360° view: a `.jpg`, `.jpeg`, `.png`, `.webp` or `.avif` photo, or null. */
+export const frameUrl = (v: unknown) => mediaFile(v, /\.(jpe?g|png|webp|avif)$/);
 
 /** Photos a 360° view needs and may have: fewer does not turn; more is too heavy to open. */
 export const VIEW_360_MIN = 8;

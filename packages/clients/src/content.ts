@@ -69,7 +69,7 @@ export const CONTENT_MESSAGES = {
   og_image: "an https:// link or a path on this site such as /media/photo.jpg",
   spec_pdf: "an https:// link to a .pdf file",
   video_url: "a YouTube or Vimeo link, or an uploaded .mp4 video",
-  view_360_frame: "a photo uploaded to this shop (.jpg, .png, .webp, .avif or .svg)",
+  view_360_frame: "a photo uploaded to this shop (.jpg, .png, .webp or .avif)",
   view_360_count: "between 8 and 72 photos, or none",
   view_360_twice: "the same photo twice",
   twice: "the same product twice",

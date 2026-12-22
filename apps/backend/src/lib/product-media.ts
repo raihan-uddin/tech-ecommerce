@@ -5,7 +5,9 @@
  * by the content schema) are not files. Runs after the content schema, on its cleaned values.
  */
 
-const STREAM = /^https:\/\/(youtu\.be|vimeo\.com)\//;
+// Exactly the forms the content schema saves for YouTube and Vimeo: anything else is a file
+// (`https://vimeo.com/evil.mp4` and `https://youtu.be/x/../evil.mp4` included) and gets the host check.
+const STREAM = /^https:\/\/(youtu\.be\/[A-Za-z0-9_-]{11}|vimeo\.com\/\d{6,12})$/;
 
 /** Why the video or 360° photos cannot be saved, or null. `mediaUrl` = S3_FILE_URL. */
 export function productMediaProblem(

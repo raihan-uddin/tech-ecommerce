@@ -363,8 +363,8 @@ const MESSAGES: Record<string, Text> = {
     bn: "YouTube বা Vimeo লিংক দিন (https://youtu.be/…, https://vimeo.com/…), অথবা এই দোকানে আপলোড করা .mp4 ভিডিওর লিংক",
   },
   [CONTENT_MESSAGES.view_360_frame]: {
-    en: "Use links of photos uploaded to this shop (.jpg, .png, .webp, .avif or .svg)",
-    bn: "এই দোকানে আপলোড করা ছবির লিংক দিন (.jpg, .png, .webp, .avif বা .svg)",
+    en: "Use links of photos uploaded to this shop (.jpg, .png, .webp or .avif)",
+    bn: "এই দোকানে আপলোড করা ছবির লিংক দিন (.jpg, .png, .webp বা .avif)",
   },
   [CONTENT_MESSAGES.view_360_count]: {
     en: "A 360° view needs 8 to 72 photos; leave it empty for none",

@@ -183,6 +183,7 @@ describe("product video and 360° view (issue 733)", () => {
     );
     for (const frame of [
       "https://media.shop.test/360/a.gif",
+      "https://media.shop.test/360/a.svg",
       "http://media.shop.test/360/a.jpg",
       "javascript:alert(1)//a.jpg",
       "data:image/png;base64,AAAA",
@@ -201,7 +202,10 @@ describe("product video and 360° view (issue 733)", () => {
     });
     expect(productVideo("/media/demo.mp4")).toEqual({ kind: "mp4", src: "/media/demo.mp4" });
     expect(mp4Url("https://media.shop.test/a.MP4")).toBe("https://media.shop.test/a.MP4");
-    expect(frameUrl("/brand/logo-a.svg")).toBe("/brand/logo-a.svg");
+    expect(frameUrl("/media/360/a.WEBP")).toBe("/media/360/a.WEBP");
+    // Real 360° photos are raster: no SVG.
+    expect(frameUrl("/brand/logo-a.svg")).toBeNull();
+    expect(frameUrl("https://media.shop.test/a.svg")).toBeNull();
     expect(frameUrl("https://media.shop.test/a.jpg?v=2")).toBe("https://media.shop.test/a.jpg?v=2");
     expect(ownMediaHost("https://media.shop.test/a.jpg", ["shop.test"])).toBe(true);
     expect(ownMediaHost("https://shop.test/a.jpg", ["shop.test"])).toBe(true);

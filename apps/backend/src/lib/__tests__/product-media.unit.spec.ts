@@ -15,6 +15,14 @@ describe("productMediaProblem", () => {
     expect(productMediaProblem({ video_url: "", view_360: [] }, undefined)).toBeNull();
   });
 
+  it("a file that only starts like YouTube or Vimeo is a file, not a stream", () => {
+    for (const video_url of ["https://vimeo.com/evil.mp4", "https://youtu.be/x/../evil.mp4"]) {
+      expect(productMediaProblem({ video_url }, MEDIA)).toBe(
+        "video_url: only files uploaded to this shop's media storage (media.shop.test)",
+      );
+    }
+  });
+
   it("refuses another host, a path on the storefront and plain http", () => {
     expect(productMediaProblem({ video_url: "https://evil.test/demo.mp4" }, MEDIA)).toBe(
       "video_url: only files uploaded to this shop's media storage (media.shop.test)",
