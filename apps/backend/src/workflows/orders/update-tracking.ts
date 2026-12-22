@@ -7,12 +7,13 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { fulfilmentType } from "../../lib/email/order-emails";
 import { milestonesOf, type OrderMilestones } from "../../lib/order-tracking";
 
 // Delivery milestones on an order (issue 789): packed, out for delivery and the estimated day of
 // delivery, in `metadata.tracking`. The server sets the times and who set them (`*_by`, a staff
 // id the store routes never return); the route holds a lock per order. Refused on a cancelled or
-// delivered order. Audited with the three milestone fields only (no staff ids, no customer data).
+// delivered order and on a store pickup. Audited with the three milestone fields only (no staff ids, no customer data).
 
 type Input = {
   order_id: string;
@@ -29,6 +30,7 @@ type OrderRow = {
   status: string;
   metadata: Record<string, unknown> | null;
   fulfillments?: ({ delivered_at?: unknown; canceled_at?: unknown } | null)[];
+  shipping_methods?: { shipping_option_id?: string | null }[];
 };
 
 const updateTrackingStep = createStep(
@@ -36,7 +38,14 @@ const updateTrackingStep = createStep(
   async (input: Input, { container }) => {
     const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
-      fields: ["id", "status", "metadata", "fulfillments.delivered_at", "fulfillments.canceled_at"],
+      fields: [
+        "id",
+        "status",
+        "metadata",
+        "fulfillments.delivered_at",
+        "fulfillments.canceled_at",
+        "shipping_methods.shipping_option_id",
+      ],
       filters: { id: input.order_id },
     });
     const order = data[0] as unknown as OrderRow | undefined;
@@ -46,6 +55,13 @@ const updateTrackingStep = createStep(
     }
     if ((order.fulfillments ?? []).some((f) => f?.delivered_at && !f.canceled_at)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order is already delivered.");
+    }
+    // A store pickup has its own "ready for pickup" step; the delivery timeline is for parcels.
+    if ((await fulfilmentType(container, order)) === "pickup") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This is a store pickup order: use Ready for pickup instead.",
+      );
     }
     const previous = order.metadata ?? null;
     const prev = (

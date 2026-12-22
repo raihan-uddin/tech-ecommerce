@@ -3,7 +3,12 @@ import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/
 import { dhakaToday } from "../../src/lib/order-tracking";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
+import {
+  COD_PROVIDER,
+  DELIVERY_DHAKA,
+  SHOWROOM_PROVIDER,
+  STORE_PICKUP,
+} from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { placeOrder } from "../helpers/checkout";
@@ -230,6 +235,28 @@ medusaIntegrationTestRunner({
           packed_at: expect.stringMatching(ISO),
           eta: day(3),
         });
+      });
+
+      it("refused on a store pickup order (it has Ready for pickup)", async () => {
+        const container = getContainer();
+        const warehouse = await staffUser(container, "warehouse_stock");
+        const { order } = await placeOrder(api, container, {
+          option: STORE_PICKUP,
+          provider: SHOWROOM_PROVIDER,
+        });
+        const res = await api.post(
+          `/admin/orders/${order.id}/tracking`,
+          { packed: true },
+          opts(warehouse.headers),
+        );
+        expect([res.status, res.data.message]).toEqual([
+          400,
+          "This is a store pickup order: use Ready for pickup instead.",
+        ]);
+        const saved = await container
+          .resolve(Modules.ORDER)
+          .retrieveOrder(order.id, { select: ["metadata"] });
+        expect(saved.metadata ?? {}).not.toHaveProperty("tracking");
       });
 
       it("refused on a cancelled or a delivered order", async () => {
