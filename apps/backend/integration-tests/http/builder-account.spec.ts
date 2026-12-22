@@ -544,6 +544,14 @@ medusaIntegrationTestRunner({
           (l: { variant_id: string }) => l.variant_id === variant.cam,
         );
         expect(cam).toMatchObject({ quantity: 2, unit_price: 1400 });
+        // Issue 1510: the engine prices the tier too, so the cart is today's total (no loop).
+        const items = (await api.get(`/store/carts/${cartId}`, me)).data.cart.items as {
+          unit_price: number;
+          quantity: number;
+        }[];
+        expect(items.reduce((n, l) => n + l.unit_price * l.quantity, 0)).toBe(q.subtotal - 100);
+        const [entry] = await audits("quotation.accept");
+        expect(entry!.after).toMatchObject({ total: q.total - 100 });
       });
 
       it("audit rows for customers hold no IP or browser (review M1)", async () => {

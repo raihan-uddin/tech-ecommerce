@@ -404,25 +404,17 @@ medusaIntegrationTestRunner({
         });
         expect(items.reduce((n, l) => n + l.unit_price * l.quantity, 0)).toBe(q.total);
 
-        // A tier that drops after quoting: one confirm at today's total, then accepted (no loop).
+        // A tier that drops after quoting: lower, so accepted in one call at the cart's total.
         const again = (await create(sales, body(customer.id))).data.quotation;
         await tiers(1350);
         const cart2 = await cartOf(customer);
-        const changed = await api.post(
-          `${QUOTES}/${again.id}/accept`,
-          { cart_id: cart2 },
-          customer,
-        );
-        expect(changed.status).toBe(409);
-        expect(changed.data).toMatchObject({ code: "price_changed", total: again.total - 150 });
-        const confirmed = await api.post(
-          `${QUOTES}/${again.id}/accept`,
-          { cart_id: cart2, accept_total: again.total - 150 },
-          customer,
-        );
-        expect(`${confirmed.status} ${JSON.stringify(confirmed.data).slice(0, 300)}`).toMatch(
-          /^200 /,
-        );
+        const lower = await api.post(`${QUOTES}/${again.id}/accept`, { cart_id: cart2 }, customer);
+        expect(`${lower.status} ${JSON.stringify(lower.data).slice(0, 300)}`).toMatch(/^200 /);
+        const items2 = (await api.get(`/store/carts/${cart2}`, customer)).data.cart.items as {
+          unit_price: number;
+          quantity: number;
+        }[];
+        expect(items2.reduce((n, l) => n + l.unit_price * l.quantity, 0)).toBe(again.total - 150);
       });
 
       it("accept refuses a staff quotation whose product is gone or out of stock", async () => {
