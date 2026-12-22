@@ -92,11 +92,8 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
-import {
-  ChangeEmailBody,
-  ChangePasswordBody,
-  ConfirmEmailBody,
-} from "../lib/customer-credentials";
+import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import { rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
@@ -548,6 +545,9 @@ const accountQuoteLimit = rateLimit({
 
 export default defineMiddlewares({
   routes: [
+    // A customer token or session issued before a password change or an email change (issue 789)
+    // is refused on every store route; core Medusa checks this only when a token is refreshed.
+    { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -1392,10 +1392,13 @@ export default defineMiddlewares({
       ],
     },
     {
+      // No sign-in needed (the link may be opened anywhere); when the same customer is signed in,
+      // that browser gets a fresh token and stays signed in.
       matcher: "/store/customers/email-confirm",
       methods: ["POST"],
       middlewares: [
         rateLimit({ name: "customer-email-confirm", windowSec: 900, perIp: 20 }),
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(ConfirmEmailBody),
       ],
     },

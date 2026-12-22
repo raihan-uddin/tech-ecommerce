@@ -37,8 +37,9 @@ async function configureEmail(container: MedusaContainer) {
   });
 }
 
+// The link carries its token in the fragment (#token=…), so it reaches no server log or referrer.
 const tokenIn = (text: string) =>
-  new URL(text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+  new URLSearchParams(new URL(text.match(/https?:\/\/\S+/)![0]).hash.slice(1)).get("token")!;
 
 medusaIntegrationTestRunner({
   env: {},
@@ -238,19 +239,39 @@ medusaIntegrationTestRunner({
           expect(oldNotice).toBeDefined();
           expect(oldNotice.text).not.toContain("new@example.test");
 
+          expect(confirmMail.text).not.toMatch(/[?&]token=/);
           const confirmToken = tokenIn(confirmMail.text);
+          // Only the token's hash is stored.
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const [stored] = await pg("email_change_token").where({ customer_id: c.id });
+          expect(stored.token_hash).toMatch(/^[0-9a-f]{64}$/);
+          expect(JSON.stringify(stored)).not.toContain(confirmToken);
+
+          // Another signed-in device of the customer, older than the change.
+          const otherDevice = (await login("01722221111")).data.token as string;
+          await new Promise((r) => setTimeout(r, 1100));
           const confirmRes = await api.post(
             "/store/customers/email-confirm",
             { token: confirmToken },
-            { headers: store, ...ok },
+            { headers: { ...store, ...bearer(token) }, ...ok },
           );
           expect(confirmRes.status).toBe(200);
+          // The confirming browser stays signed in with a fresh token; other sessions are out.
+          expect(typeof confirmRes.data.token).toBe("string");
+          for (const old of [token, otherDevice]) {
+            const r = await api.get("/store/customers/me", {
+              headers: { ...store, ...bearer(old) },
+              ...ok,
+            });
+            expect(r.status).toBe(401);
+          }
 
           // Customer email updated; completion notice sent to old address.
           const me = await api.get("/store/customers/me", {
-            headers: { ...store, ...bearer(token) },
+            headers: { ...store, ...bearer(confirmRes.data.token) },
             ...ok,
           });
+          expect(me.status).toBe(200);
           expect(me.data.customer.email).toBe("new@example.test");
           expect(sent.filter((m) => m.to === "old@example.test")).toHaveLength(2);
 
@@ -286,6 +307,43 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("an expired link, an older link after a new request, and a malformed token are refused", async () => {
+          await configureEmail(getContainer());
+          const c = await signUp("01722224444", "first@example.test");
+          const token = (await login("01722224444")).data.token as string;
+          const ask = (new_email: string) =>
+            api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+          const linkFor = (to: string) => tokenIn(sent.filter((m) => m.to === to).at(-1)!.text);
+          const confirm = (t: string) =>
+            api.post("/store/customers/email-confirm", { token: t }, { headers: store, ...ok });
+
+          expect((await ask("second@example.test")).status).toBe(200);
+          const older = linkFor("second@example.test");
+          expect((await ask("third@example.test")).status).toBe(200);
+          const newer = linkFor("third@example.test");
+          // Only the latest link works.
+          expect((await confirm(older)).data.code).toBe("invalid_token");
+
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          await pg("email_change_token")
+            .where({ customer_id: c.id })
+            .update({ expires_at: new Date(Date.now() - 1000) });
+          const expired = await confirm(newer);
+          expect(expired.status).toBe(400);
+          expect(expired.data.code).toBe("invalid_token");
+
+          expect((await confirm("not-a-token")).status).toBe(400);
+          const me = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(token) },
+            ...ok,
+          });
+          expect(me.data.customer.email).toBe("first@example.test");
+        });
+
         it("rejects wrong password, same email, duplicate email, Google-only account, and rate limit", async () => {
           await configureEmail(getContainer());
           await signUp("01722222222", "alice@example.test");
@@ -314,6 +372,8 @@ medusaIntegrationTestRunner({
           );
           expect(dup.status).toBe(409);
           expect(dup.data.code).toBe("email_in_use");
+          // Neutral: it does not say that the address has an account.
+          expect(dup.data.message).toBe("That email can't be used.");
 
           // 4th request in window hits per-customer rate limit (3/15m).
           const limited = await api.post(

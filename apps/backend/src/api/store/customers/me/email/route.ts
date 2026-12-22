@@ -10,10 +10,7 @@ import {
  * Verifies the current password, sends a single-use confirmation link to the new address, and
  * sends a security notice to the old address.
  */
-export async function POST(
-  req: AuthenticatedMedusaRequest<ChangeEmailBody>,
-  res: MedusaResponse,
-) {
+export async function POST(req: AuthenticatedMedusaRequest<ChangeEmailBody>, res: MedusaResponse) {
   try {
     res.json(
       await requestCustomerEmailChange(req.scope, req.auth_context.actor_id, req.validatedBody),

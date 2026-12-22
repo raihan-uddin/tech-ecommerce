@@ -1,41 +1,25 @@
+import { randomBytes } from "node:crypto";
 import {
   ChangeEmailBody,
   ChangePasswordBody,
   ConfirmEmailBody,
-  hashJti,
+  EMAIL_UNUSABLE,
+  hashToken,
   PRIVACY_CUSTOMER_ACTOR,
-  signEmailChangeToken,
-  verifyEmailChangeToken,
-  type EmailChangePayload,
 } from "../customer-credentials";
-
-const SECRET = "test-jwt-secret-for-unit-tests";
+import { credentialsTime, isRevoked } from "../session-revocation";
 
 describe("customer-credentials (issue 789)", () => {
-  it("signs and verifies an email-change token and rejects tampered, wrong-secret or expired tokens", () => {
-    const now = 1_700_000_000_000;
-    const payload: EmailChangePayload = {
-      purpose: "email_change",
-      customer_id: "cus_123",
-      old_email: "old@example.test",
-      new_email: "new@example.test",
-      locale: "bn",
-      jti: "jti_abc",
-      exp: Math.floor(now / 1000) + 1800,
-    };
-    const token = signEmailChangeToken(payload, SECRET);
-    expect(verifyEmailChangeToken(token, SECRET, now)).toEqual(payload);
-    expect(verifyEmailChangeToken(token, "other-secret", now)).toBeNull();
-    expect(verifyEmailChangeToken(`${token}x`, SECRET, now)).toBeNull();
-    expect(verifyEmailChangeToken("not-a-token", SECRET, now)).toBeNull();
-    expect(verifyEmailChangeToken(token, SECRET, now + 1801 * 1000)).toBeNull();
+  it("stores only a 64-char hex SHA-256 of the link token", () => {
+    const h = hashToken("abc");
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashToken("abc")).toBe(h);
+    expect(hashToken("abd")).not.toBe(h);
   });
 
-  it("hashes jti deterministically as 64-char hex", () => {
-    const h = hashJti("abc");
-    expect(h).toMatch(/^[0-9a-f]{64}$/);
-    expect(hashJti("abc")).toBe(h);
-    expect(hashJti("abd")).not.toBe(h);
+  it("answers a taken address neutrally", () => {
+    expect(EMAIL_UNUSABLE).toBe("That email can't be used.");
+    expect(EMAIL_UNUSABLE).not.toMatch(/account|already|registered/i);
   });
 
   it("validates strict request bodies", () => {
@@ -69,7 +53,11 @@ describe("customer-credentials (issue 789)", () => {
     ).toBe(true);
 
     expect(ConfirmEmailBody.safeParse({ token: "" }).success).toBe(false);
-    expect(ConfirmEmailBody.safeParse({ token: "abc.def" }).success).toBe(true);
+    expect(ConfirmEmailBody.safeParse({ token: "abc.def" }).success).toBe(false);
+    expect(ConfirmEmailBody.safeParse({ token: `${"a".repeat(43)}x` }).success).toBe(false);
+    const token = randomBytes(32).toString("base64url");
+    expect(ConfirmEmailBody.safeParse({ token }).success).toBe(true);
+    expect(ConfirmEmailBody.safeParse({ token, extra: 1 }).success).toBe(false);
   });
 
   it("audit actor carries no IP or user agent (privacy data map)", () => {
@@ -79,5 +67,23 @@ describe("customer-credentials (issue 789)", () => {
       ip: null,
       user_agent: null,
     });
+  });
+
+  it("a token issued before the latest password change or sign-out is revoked", () => {
+    const at = Date.parse("2026-12-22T10:00:00.500Z");
+    expect(credentialsTime(null)).toBeNull();
+    expect(credentialsTime({ password: "x" })).toBeNull();
+    expect(
+      credentialsTime({
+        password_updated_at: "2026-12-01T00:00:00Z",
+        sessions_revoked_at: new Date(at).toISOString(),
+      }),
+    ).toBe(at);
+    expect(credentialsTime({ password_updated_at: new Date(at).toISOString() })).toBe(at);
+    expect(isRevoked(Math.floor(at / 1000) - 1, at)).toBe(true);
+    // A token minted in the same second, after the stamp, keeps working.
+    expect(isRevoked(Math.floor(at / 1000), at)).toBe(false);
+    expect(isRevoked(undefined, at)).toBe(true);
+    expect(isRevoked(1, null)).toBe(false);
   });
 });

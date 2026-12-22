@@ -6,6 +6,7 @@ import type {
 } from "@medusajs/framework/types";
 import { AbstractAuthModuleProvider } from "@medusajs/framework/utils";
 import google from "@medusajs/medusa/auth-google";
+import { credentialsTime } from "../../lib/session-revocation";
 
 /** Auth provider id: routes are /auth/customer/google and /auth/customer/google/callback (#920). */
 export const GOOGLE = "google";
@@ -93,10 +94,13 @@ class GoogleAuthService extends Base {
     return { success: true, authIdentity };
   }
 
-  /** Tokens issued before a password change on the same account stop working (issue 789). */
+  /**
+   * Tokens issued before a password change or an email change on the same account stop working
+   * (issue 789).
+   */
   getCredentialsUpdatedAt(pi: ProviderIdentityDTO): Date | null {
-    const at = pi.provider_metadata?.password_updated_at;
-    return typeof at === "string" ? new Date(at) : null;
+    const at = credentialsTime(pi.provider_metadata);
+    return at === null ? null : new Date(at);
   }
 }
 
