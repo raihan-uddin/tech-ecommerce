@@ -60,6 +60,7 @@ function renderShell(
         contact: "/contact",
         call: null,
         whatsapp: null,
+        pageUrl: "https://shop.test/package-builder/cctv",
       }),
     }),
   );

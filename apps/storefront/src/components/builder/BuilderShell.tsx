@@ -29,6 +29,7 @@ import {
   type BuilderState,
 } from "../../lib/builder/state.ts";
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
+import { builderLink, whatsappShareHref } from "../../lib/builder/share.ts";
 import { AddPackage } from "./AddPackage.tsx";
 import {
   AccessoriesStep,
@@ -84,6 +85,7 @@ export function BuilderShell({
   contact,
   call,
   whatsapp,
+  pageUrl,
 }: {
   initialState: BuilderState;
   /** The package for `initialState`, priced on the server (null: the API was down). */
@@ -96,6 +98,8 @@ export function BuilderShell({
   call: InstallCall | null;
   /** The shop's WhatsApp link (https://wa.me/…), when it has one. */
   whatsapp: string | null;
+  /** This builder page's absolute URL, without a query (the WhatsApp share's link). */
+  pageUrl: string;
 }) {
   const locale = useLocale();
   const t = useTranslations("builder");
@@ -202,9 +206,11 @@ export function BuilderShell({
       // No clipboard: the address bar already holds the link.
     }
   };
+  // Built from the state and the page's URL, never `window` during render (issue 1519).
   const waText =
     result && whatsapp
-      ? `${whatsapp}?text=${encodeURIComponent(
+      ? whatsappShareHref(
+          whatsapp,
           [
             t("whatsappText"),
             ...result.lines.map((l) =>
@@ -213,9 +219,9 @@ export function BuilderShell({
                 : `${l.quantity} × ${l.title}`,
             ),
             `${t("total")}: ${formatPrice(result.totals.total)}`,
-            window.location.href,
-          ].join("\n"),
-        )}`
+          ],
+          builderLink(pageUrl, state),
+        )
       : null;
   // The shop's site survey (admin: off | free | paid): no button at all when off.
   const surveyText = surveyLabelKey(result);

@@ -179,8 +179,7 @@ describe("installation priced over the phone", () => {
   });
 
   it("review step: a paid survey is still offered while installation is priced over the phone, with no fee", () => {
-    // The shell builds its WhatsApp text from the page address.
-    vi.stubGlobal("window", { location: { href: "https://shop.test/package-builder/cctv" } });
+    // No `window` here (a server render): the WhatsApp text links the page URL it is given (issue 1519).
     const shell = (r: BuildResult) =>
       provide(
         "en",
@@ -192,6 +191,7 @@ describe("installation priced over the phone", () => {
           ...CONTACT,
           call: CONTACT.call ?? null,
           whatsapp: CONTACT.whatsapp ?? null,
+          pageUrl: "https://shop.test/package-builder/cctv",
         }),
       );
     const paid = (installation: BuildResult["installation"]): BuildResult => ({
@@ -199,6 +199,7 @@ describe("installation priced over the phone", () => {
       survey: { mode: "paid", fee: installation.mode === "band" ? 1500 : null },
     });
     const phone = shell(paid(PHONE));
+    expect(phone).toContain(encodeURIComponent("https://shop.test/package-builder/cctv?p="));
     expect(phone).toContain('data-testid="survey-button"');
     expect(phone).toContain("Ask for a site survey");
     expect(phone).not.toMatch(/Ask for a site survey \(/);
@@ -211,7 +212,6 @@ describe("installation priced over the phone", () => {
     expect(shell({ ...paid(PHONE), survey: { mode: "off", fee: null } })).not.toContain(
       'data-testid="survey-button"',
     );
-    vi.unstubAllGlobals();
   });
 
   it("surveyLabelKey: free, paid with a fee, paid by phone, otherwise none", () => {
