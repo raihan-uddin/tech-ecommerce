@@ -404,6 +404,36 @@ medusaIntegrationTestRunner({
         expect(entry).toMatchObject({ entity_id: q.id, actor_role: "customer" });
       });
 
+      it("quantity tier prices (issue 1510): the quote is priced at the tier and equals the cart after Accept", async () => {
+        // 2 cameras reach a 2+ tier (৳1,300 instead of ৳1,450).
+        await updateProductVariantsWorkflow(getContainer()).run({
+          input: {
+            selector: { id: variant.cam! },
+            update: {
+              prices: [
+                { currency_code: "bdt", amount: 1450 },
+                { currency_code: "bdt", amount: 1300, min_quantity: 2 },
+              ],
+            },
+          },
+        });
+        resetBuilderCache();
+        const me = await signUp("01711060715");
+        const pkg = (await save(me)).data.package;
+        const q = (await quote(me, pkg.id)).data.quotation;
+        const cam = q.lines.find((l: { variant_id: string }) => l.variant_id === variant.cam);
+        expect(cam).toMatchObject({ quantity: 2, unit_price: 1300, total: 2600 });
+        expect(q.total).toBe(pkg.saved.total);
+        const cartId = await cartOf(me);
+        const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, me);
+        expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
+        const items = (await api.get(`/store/carts/${cartId}`, me)).data.cart.items as {
+          unit_price: number;
+          quantity: number;
+        }[];
+        expect(items.reduce((n, l) => n + l.unit_price * l.quantity, 0)).toBe(q.subtotal);
+      });
+
       it("accept after a price change: 409 price_changed per line, then the confirmed total", async () => {
         const me = await signUp("01711060709");
         const pkg = (await save(me)).data.package;

@@ -370,27 +370,59 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify((await api.get(ADMIN, sales)).data)).not.toContain(cartId);
       });
 
-      it("accept: a lower quantity-tier price in the cart is accepted in one call", async () => {
+      it("quantity tier prices (issue 1510): quoted at the tier, accepted in one call at the cart's total", async () => {
         const customer = await signUp("01711060811");
-        const q = (await create(sales, body(customer.id))).data.quotation; // 3 cameras
-        await updateProductVariantsWorkflow(getContainer()).run({
-          input: {
-            selector: { id: variant.cam! },
-            update: {
-              prices: [
-                { currency_code: "bdt", amount: 1450 },
-                { currency_code: "bdt", amount: 1400, min_quantity: 2 },
-              ],
+        const tiers = async (from2: number) => {
+          await updateProductVariantsWorkflow(getContainer()).run({
+            input: {
+              selector: { id: variant.cam! },
+              update: {
+                prices: [
+                  { currency_code: "bdt", amount: 1450 },
+                  { currency_code: "bdt", amount: from2, min_quantity: 2 },
+                ],
+              },
             },
-          },
-        });
+          });
+          resetBuilderCache();
+        };
+        await tiers(1400);
+        const q = (await create(sales, body(customer.id))).data.quotation; // 3 cameras
+        const quotedCam = q.lines.find((l: { variant_id: string }) => l.variant_id === variant.cam);
+        expect(quotedCam).toMatchObject({ quantity: 3, unit_price: 1400, total: 4200 });
         const cartId = await cartOf(customer);
         const res = await api.post(`${QUOTES}/${q.id}/accept`, { cart_id: cartId }, customer);
         expect(`${res.status} ${JSON.stringify(res.data).slice(0, 300)}`).toMatch(/^200 /);
-        const cam = (await api.get(`/store/carts/${cartId}`, customer)).data.cart.items.find(
-          (l: { variant_id: string }) => l.variant_id === variant.cam,
+        const items = (await api.get(`/store/carts/${cartId}`, customer)).data.cart.items as {
+          variant_id: string;
+          quantity: number;
+          unit_price: number;
+        }[];
+        expect(items.find((l) => l.variant_id === variant.cam)).toMatchObject({
+          quantity: 3,
+          unit_price: 1400,
+        });
+        expect(items.reduce((n, l) => n + l.unit_price * l.quantity, 0)).toBe(q.total);
+
+        // A tier that drops after quoting: one confirm at today's total, then accepted (no loop).
+        const again = (await create(sales, body(customer.id))).data.quotation;
+        await tiers(1350);
+        const cart2 = await cartOf(customer);
+        const changed = await api.post(
+          `${QUOTES}/${again.id}/accept`,
+          { cart_id: cart2 },
+          customer,
         );
-        expect(cam).toMatchObject({ quantity: 3, unit_price: 1400 });
+        expect(changed.status).toBe(409);
+        expect(changed.data).toMatchObject({ code: "price_changed", total: again.total - 150 });
+        const confirmed = await api.post(
+          `${QUOTES}/${again.id}/accept`,
+          { cart_id: cart2, accept_total: again.total - 150 },
+          customer,
+        );
+        expect(`${confirmed.status} ${JSON.stringify(confirmed.data).slice(0, 300)}`).toMatch(
+          /^200 /,
+        );
       });
 
       it("accept refuses a staff quotation whose product is gone or out of stock", async () => {

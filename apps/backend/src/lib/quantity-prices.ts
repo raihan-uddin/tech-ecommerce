@@ -170,6 +170,72 @@ export async function ensureBulkList(container: MedusaContainer, lists: string[]
 }
 
 /**
+ * Per variant, the unit price the cart charges from each quantity up, in this pricing context
+ * (Medusa's own calculation at every quantity where some price starts or stops). Only variants
+ * with more than one price level are returned; neighbouring quantities at the same price are one
+ * level. `maxLevels` caps the quantities looked at (the product page table).
+ */
+export async function quantityLevels(
+  container: MedusaContainer,
+  variantIds: string[],
+  context: Record<string, unknown> & { currency_code: string },
+  maxLevels = Infinity,
+): Promise<Map<string, StoreTier[]>> {
+  const out = new Map<string, StoreTier[]>();
+  const variants = await variantPrices(container, variantIds);
+  // Every quantity at which some price starts or stops applying.
+  const points = new Set<number>([1]);
+  for (const v of variants) {
+    for (const p of v.prices) {
+      if (p.currency_code !== context.currency_code) continue;
+      const min = num(p.min_quantity);
+      const max = num(p.max_quantity);
+      if (min !== null && min > 1) points.add(min);
+      if (max !== null && max >= 1) points.add(max + 1);
+    }
+  }
+  if (points.size < 2) return out;
+  const quantities = [...points].sort((a, b) => a - b).slice(0, maxLevels);
+  const pricing = container.resolve(Modules.PRICING);
+  const sets = variants.map((v) => v.price_set_id);
+  const levels = await Promise.all(
+    quantities.map(async (quantity) => {
+      const prices = await pricing.calculatePrices(
+        { id: sets },
+        { context: { ...context, quantity } as never },
+      );
+      return new Map(prices.map((p) => [p.id, p.calculated_amount]));
+    }),
+  );
+  for (const v of variants) {
+    const tiers: StoreTier[] = [];
+    let honest = true;
+    for (const [i, quantity] of quantities.entries()) {
+      const amount = levels[i]!.get(v.price_set_id);
+      if (amount == null) {
+        honest = false; // no price at some quantity: nothing honest to show
+        break;
+      }
+      const last = tiers.at(-1);
+      if (last?.amount === Number(amount)) continue;
+      if (last) last.max_quantity = quantity - 1;
+      tiers.push({ min_quantity: quantity, max_quantity: null, amount: Number(amount) });
+    }
+    if (honest && tiers.length > 1) out.set(v.id, tiers);
+  }
+  return out;
+}
+
+/**
+ * The unit price for `quantity` from a variant's levels (`quantityLevels`), whole taka, or null
+ * when it has none (then its single-unit price applies).
+ */
+export function unitPriceAt(levels: readonly StoreTier[] | undefined, quantity: number) {
+  const level = [...(levels ?? [])].reverse().find((l) => quantity >= l.min_quantity);
+  return level ? Math.round(level.amount) : null;
+}
+
+/**
  * For the product page: per variant, the unit price the cart charges from each quantity up,
  * for a shopper who is not in a customer group. Only variants with more than one price level
  * are returned; neighbouring quantities at the same price are one level.
@@ -183,44 +249,11 @@ export async function storeQuantityPrices(
   const ids = await container
     .resolve(Modules.PRODUCT)
     .listProductVariants({ product_id: [productId] }, { select: ["id"], take: null });
-  const variants = await variantPrices(
+  const levels = await quantityLevels(
     container,
     ids.map((v) => v.id),
+    context,
+    12,
   );
-  // Every quantity at which some price starts or stops applying.
-  const points = new Set<number>([1]);
-  for (const v of variants) {
-    for (const p of v.prices) {
-      if (p.currency_code !== context.currency_code) continue;
-      const min = num(p.min_quantity);
-      const max = num(p.max_quantity);
-      if (min !== null && min > 1) points.add(min);
-      if (max !== null && max >= 1) points.add(max + 1);
-    }
-  }
-  if (points.size < 2) return [];
-  const quantities = [...points].sort((a, b) => a - b).slice(0, 12);
-  const pricing = container.resolve(Modules.PRICING);
-  const sets = variants.map((v) => v.price_set_id);
-  const levels = await Promise.all(
-    quantities.map(async (quantity) => {
-      const prices = await pricing.calculatePrices(
-        { id: sets },
-        { context: { ...context, quantity } as never },
-      );
-      return new Map(prices.map((p) => [p.id, p.calculated_amount]));
-    }),
-  );
-  return variants.flatMap((v) => {
-    const tiers: StoreTier[] = [];
-    for (const [i, quantity] of quantities.entries()) {
-      const amount = levels[i]!.get(v.price_set_id);
-      if (amount == null) return []; // no price at some quantity: nothing honest to show
-      const last = tiers.at(-1);
-      if (last?.amount === Number(amount)) continue;
-      if (last) last.max_quantity = quantity - 1;
-      tiers.push({ min_quantity: quantity, max_quantity: null, amount: Number(amount) });
-    }
-    return tiers.length > 1 ? [{ variant_id: v.id, tiers }] : [];
-  });
+  return [...levels].map(([variant_id, tiers]) => ({ variant_id, tiers }));
 }

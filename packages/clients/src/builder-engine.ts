@@ -68,7 +68,20 @@ export interface Part {
    * shown from `UNITS_SOLD_MIN` up (`Option.units_sold`).
    */
   units_sold?: number | null;
+  /**
+   * Quantity prices (issue 1510): the unit price the cart charges from `min_quantity` up (Medusa's
+   * `min_quantity` tier prices), ascending, each from 2 up. Absent or empty = `price` at any
+   * quantity.
+   */
+  tiers?: { min_quantity: number; amount: number }[] | null;
 }
+
+/** The unit price the cart charges for `quantity` of a part (its tier, else `price`). */
+export const unitPrice = (p: Part, quantity: number): number =>
+  [...(p.tiers ?? [])].reverse().find((t) => quantity >= t.min_quantity)?.amount ?? p.price!;
+
+/** What `quantity` of a part costs at the cart's price for that quantity. */
+const costOf = (p: Part, quantity: number) => unitPrice(p, quantity) * quantity;
 
 export interface EngineContext {
   settings: BuilderSettings;
@@ -307,8 +320,8 @@ function poePlan(catalogue: Part[], ip: number, recorder: Part | null, settings:
       if (!isPoeSwitch(p) || p.price === null) continue;
       const units = switchUnits(p, rest, settings);
       if (units === null || !sellable(p, units)) continue;
-      const cost = p.price * units;
-      const was = combo ? combo.part.price! * combo.units : Infinity;
+      const cost = costOf(p, units);
+      const was = combo ? costOf(combo.part, combo.units) : Infinity;
       if (
         cost < was ||
         (combo &&
@@ -404,8 +417,8 @@ const lineOf = (
   thumbnail: part.thumbnail,
   sku: part.sku,
   quantity,
-  unit_price: part.price!,
-  total: part.price! * quantity,
+  unit_price: unitPrice(part, quantity),
+  total: costOf(part, quantity),
   auto,
   ...(reason ? { reason } : {}),
 });
@@ -767,7 +780,7 @@ const fixTo = (part: Part, role: LineRole, current: number, label: L10n, quantit
   role,
   variant_id: part.variant_id,
   title: part.title,
-  price_difference: part.price! * quantity - current,
+  price_difference: costOf(part, quantity) - current,
   label,
   ...(quantity > 1 ? { quantity } : {}),
 });
@@ -1082,7 +1095,7 @@ function storageFor(
           ? fixTo(
               fit,
               "disk",
-              disk.price! * quantity,
+              costOf(disk, quantity),
               t(`Switch to ${fit.title}`, `${fit.title} নিন`),
             )
           : undefined,
@@ -1311,7 +1324,7 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
   // counts the uplinks: the first switch's goes to the NVR's LAN port (or the router), each further
   // one takes a PoE port of
   // the switch before it.
-  const current = sw.price! * units;
+  const current = costOf(sw, units);
   const fix =
     combo && (combo.part.variant_id !== sw.variant_id || combo.units !== units)
       ? fixTo(
@@ -1319,8 +1332,8 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
           "poe_switch",
           current,
           t(
-            `Switch to ${named(combo.part, combo.units)}: ${signed(combo.part.price! * combo.units - current)}`,
-            `${named(combo.part, combo.units)} নিন: ${signed(combo.part.price! * combo.units - current)}`,
+            `Switch to ${named(combo.part, combo.units)}: ${signed(costOf(combo.part, combo.units) - current)}`,
+            `${named(combo.part, combo.units)} নিন: ${signed(costOf(combo.part, combo.units) - current)}`,
           ),
           combo.units,
         )
@@ -1671,7 +1684,10 @@ function stockAcrossLines(s: State) {
       continue;
     }
     same.quantity += l.quantity;
-    same.total = same.quantity * same.unit_price;
+    // One cart line: its quantity may reach a tier (issue 1510).
+    const part = s.byVariant.get(same.variant_id)!;
+    same.unit_price = unitPrice(part, same.quantity);
+    same.total = costOf(part, same.quantity);
     same.auto = same.auto && l.auto;
     // One model for both groups (#1344): the line covers every camera, so no single mount.
     if (same.mount !== l.mount) {
@@ -2173,7 +2189,7 @@ export function options(
               : notEnough(p, g.n + heldByOther(p, g.m));
       const badge = g.badges.get(p.variant_id);
       out[g.m] = {
-        price_difference: p.price === null ? null : p.price * g.n - g.cost,
+        price_difference: p.price === null ? null : costOf(p, g.n) - g.cost,
         ...(reason ? { disabled_reason: reason } : {}),
         ...(badge ? { badge } : {}),
       };
@@ -2202,7 +2218,7 @@ export function options(
         disabled: reason !== undefined,
         ...(reason ? { disabled_reason: reason } : {}),
         attributes,
-        price_difference: p.price === null ? null : p.price * qty - currentTotal,
+        price_difference: p.price === null ? null : costOf(p, qty) - currentTotal,
         ...(step === "poe_switch" && qty > 1 ? { quantity: qty } : {}),
         ...(step === "cameras"
           ? {
