@@ -4,7 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 const THEME = /theme\.spec\.ts$/;
-const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
+// Delivery settings on the mock: the free-delivery strip (issue 1028) and banner fees (issue 1544).
+const FREE_DELIVERY_OFF = /(free-delivery-off|banner-fees)\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
