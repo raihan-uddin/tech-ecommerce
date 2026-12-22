@@ -1,3 +1,4 @@
+import { builderNumberAllowed } from "@technova/clients/builder";
 import type { AttributeFixes } from "./attribute-fixes.ts";
 import { canonicalBrand, detectBrand, type Brand } from "./brand.ts";
 import {
@@ -201,12 +202,8 @@ export const NUMBER_ATTRS = [
   "bitrate_mbps_est",
   "storage_tb",
 ];
-/** Number attributes with a fixed set of values or whole numbers only (issue 1518). */
-export const NUMBER_ATTR_VALUES: Record<string, (n: number) => boolean> = {
-  uplink_ports: (n) => Number.isInteger(n) && n >= 0 && n <= 8,
-  uplink_speed_mbps: (n) => [100, 1000, 2500, 10000].includes(n),
-};
-export const numberAllowed = (key: string, n: number) => NUMBER_ATTR_VALUES[key]?.(n) ?? true;
+/** Number attributes with a fixed set of values (issue 1518): the shared builder rule. */
+export const numberAllowed = builderNumberAllowed;
 
 /** Text attributes a reviewed fix may set, with the one format the category filters use. */
 export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {

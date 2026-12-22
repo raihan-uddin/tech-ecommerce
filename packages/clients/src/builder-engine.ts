@@ -1473,14 +1473,27 @@ function placePoe(s: State, cameras: Line[], recorder: Part | null, picks: Picks
 function uplinkCheck(s: State, sw: Part, mbps: number) {
   if (!slowUplink(sw, mbps)) return;
   const speed = num(sw, "uplink_speed_mbps")!;
-  const load = Math.round(mbps);
+  // Rounded up: never shown as less than it is.
+  const load = Math.ceil(mbps);
+  const share = UPLINK_MAX_SHARE * 100;
+  // Already gigabit or more: only a faster uplink helps (review of PR 1540).
+  const better =
+    speed >= 1000
+      ? t(
+          "A switch with a faster uplink (2.5G / 10G) is better; ask us.",
+          "আরও দ্রুত আপলিংকের (2.5G / 10G) সুইচ ভালো; আমাদের জিজ্ঞেস করুন।",
+        )
+      : t(
+          "A switch with a gigabit uplink is better; ask us.",
+          "গিগাবিট আপলিংকের সুইচ ভালো; আমাদের জিজ্ঞেস করুন।",
+        );
   check(
     s,
     "uplink",
     "warn",
     t(
-      `About ${load} Mbps of video goes over the switch's ${speed} Mbps uplink, more than ${UPLINK_MAX_SHARE * 100}% of it: video may stutter. A switch with a gigabit uplink is better; ask us.`,
-      `সুইচের ${speed} Mbps আপলিংক দিয়ে প্রায় ${load} Mbps ভিডিও যাবে, যা এর ${UPLINK_MAX_SHARE * 100}%-এর বেশি: ভিডিও আটকে যেতে পারে। গিগাবিট আপলিংকের সুইচ ভালো; আমাদের জিজ্ঞেস করুন।`,
+      `About ${load} Mbps of video goes over the switch's ${speed} Mbps uplink, more than ${share}% of it: video may stutter. ${better.en}`,
+      `সুইচের ${speed} Mbps আপলিংক দিয়ে প্রায় ${load} Mbps ভিডিও যাবে, যা এর ${share}%-এর বেশি: ভিডিও আটকে যেতে পারে। ${better.bn}`,
     ),
   );
 }

@@ -2473,3 +2473,116 @@ describe("switch uplinks (issue 1518)", () => {
     expect(check(few, "uplink")).toBeUndefined();
   });
 });
+
+describe("switch uplinks: several switches and the warning (issue 1518 review)", () => {
+  const nvr64 = (poe: Part["attributes"] = {}) =>
+    part("nvr64", "Hikvision DS-9664NI 64-Channel NVR", 60000, {
+      signal: "ip",
+      channels: 64,
+      hdd_bays: 8,
+      max_hdd_tb: 10,
+      ...poe,
+    });
+  // Both chain on a second uplink: 3 of either take 48 cameras.
+  const slow16 = part("slow16", "Giga Link 16-Port PoE Switch (100 Mbps uplinks)", 8000, {
+    poe_ports: 16,
+    poe_budget_w: 250,
+    uplink_ports: 2,
+    uplink_speed_mbps: 100,
+  });
+  const fast16 = part("fast16", "Giga Link 16-Port PoE Switch (gigabit uplinks)", 9000, {
+    poe_ports: 16,
+    poe_budget_w: 250,
+    uplink_ports: 2,
+    uplink_speed_mbps: 1000,
+  });
+  // 48 × 2MP at the settings' 2 Mbps: 96 Mbps over the first switch's uplink.
+  const cams48 = (cat: Part[]) =>
+    evaluate(
+      {
+        answers: home(48, 0, { system: "ip" }),
+        picks: {
+          cameras: [{ variant_id: "var_ds-2cd1121", quantity: 48 }],
+          recorder: { variant_id: "var_nvr64", quantity: 1 },
+        },
+      },
+      cat,
+      ctx(),
+    );
+
+  it("48 cameras: the gigabit-uplink set (3 ×) over a cheaper 100 Mbps set", () => {
+    const r = cams48([...CATALOGUE, nvr64(), slow16, fast16]);
+    expect(r.status).toBe("ok");
+    expect(ids(r, "poe_switch")).toEqual(["var_fast16×3"]);
+    expect(check(r, "uplink")).toBeUndefined();
+  });
+
+  it("only 2 gigabit switches in stock: the 100 Mbps set (3 ×), with the warning", () => {
+    const r = cams48([...CATALOGUE, nvr64(), slow16, { ...fast16, available: 2 }]);
+    expect(ids(r, "poe_switch")).toEqual(["var_slow16×3"]);
+    expect(check(r, "uplink")!.message.en).toBe(
+      "About 96 Mbps of video goes over the switch's 100 Mbps uplink, more than 70% of it: video may stutter. A switch with a gigabit uplink is better; ask us.",
+    );
+  });
+
+  it("the NVR's own PoE ports take some cameras: the uplink carries only the rest", () => {
+    // 8 on the NVR, 40 on the switches: 80 Mbps, still more than 70 of 100.
+    const some = cams48([
+      ...CATALOGUE,
+      nvr64({ poe_ports: 8, poe_budget_w: 100 }),
+      slow16,
+      { ...fast16, available: 2 },
+    ]);
+    expect(ids(some, "poe_switch")).toEqual(["var_slow16×3"]);
+    expect(check(some, "uplink")!.message.en).toMatch(/^About 80 Mbps of video goes over/);
+    // 16 on the NVR, 32 on the switches: 64 Mbps, within 70%: the cheaper set, no warning.
+    const more = cams48([
+      ...CATALOGUE,
+      nvr64({ poe_ports: 16, poe_budget_w: 200 }),
+      slow16,
+      fast16,
+    ]);
+    expect(ids(more, "poe_switch")).toEqual(["var_slow16×2"]);
+    expect(check(more, "uplink")).toBeUndefined();
+  });
+
+  const heavy = (bitrate: number, speed: number) => {
+    const cam = part(
+      "heavy",
+      "PTZ 4K IP Camera",
+      9000,
+      { signal: "ip", resolution_mp: 8, indoor_outdoor: "indoor", bitrate_mbps_est: bitrate },
+      { available: 100 },
+    );
+    const sw = part("sw24g", "24-Port PoE Switch", 15000, {
+      poe_ports: 24,
+      poe_budget_w: 370,
+      uplink_speed_mbps: speed,
+    });
+    return evaluate(
+      {
+        answers: home(24, 0, { system: "ip" }),
+        picks: {
+          cameras: [{ variant_id: "var_heavy", quantity: 24 }],
+          recorder: { variant_id: "var_nvr64", quantity: 1 },
+        },
+      },
+      [...CATALOGUE, nvr64(), cam, sw],
+      ctx(),
+    );
+  };
+
+  it("already gigabit: the warning asks for a faster (2.5G / 10G) uplink, EN and বাংলা", () => {
+    const c = check(heavy(40, 1000), "uplink")!; // 960 Mbps
+    expect(c.message.en).toBe(
+      "About 960 Mbps of video goes over the switch's 1000 Mbps uplink, more than 70% of it: video may stutter. A switch with a faster uplink (2.5G / 10G) is better; ask us.",
+    );
+    expect(c.message.bn).toContain("2.5G / 10G");
+    expect(c.message.en).not.toContain("gigabit");
+  });
+
+  it("the Mbps in the warning is rounded up", () => {
+    // 24 × 3.01 = 72.24 Mbps.
+    expect(check(heavy(3.01, 100), "uplink")!.message.en).toMatch(/^About 73 Mbps/);
+  });
+});

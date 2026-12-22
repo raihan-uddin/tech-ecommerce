@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { BUILDER_NUMBER_RULES, ROLE_ATTRIBUTES } from "../../../../../lib/builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
 import type AttributeModuleService from "../../../../../modules/attribute/service";
 import { setProductAttributesWorkflow } from "../../../../../workflows/attribute/set-product-attributes";
@@ -10,9 +11,10 @@ import { setProductAttributesWorkflow } from "../../../../../workflows/attribute
 export const ATTRIBUTE_FIELDS = ["id", "key", "label", "type", "unit", "options"] as const;
 
 /**
- * The attributes a product can have (those of its categories, in facet order, then any other
- * attribute it already has a value for, so a full replace never drops a value the editor did not
- * show) and its current values.
+ * The attributes a product can have (those of its categories, in facet order; then the builder
+ * attributes of its builder role that the category does not list, issue 1518: a PoE switch's
+ * uplink ports and speed; then any other attribute it already has a value for, so a full replace
+ * never drops a value the editor did not show) and its current values.
  */
 async function productAttributes(container: MedusaContainer, productId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -35,7 +37,11 @@ async function productAttributes(container: MedusaContainer, productId: string) 
     service.listProductAttributeValues({ product_id: productId }),
   ]);
   const ids = [
-    ...new Set([...links.map((l) => l.attribute_id), ...values.map((v) => v.attribute_id)]),
+    ...new Set([
+      ...links.map((l) => l.attribute_id),
+      ...(await roleAttributeIds(service, values)),
+      ...values.map((v) => v.attribute_id),
+    ]),
   ];
   const attributes = ids.length
     ? await service.listAttributes({ id: ids }, { select: [...ATTRIBUTE_FIELDS] })
@@ -52,6 +58,30 @@ async function productAttributes(container: MedusaContainer, productId: string) 
       value_bool: v.value_bool,
     })),
   };
+}
+
+/**
+ * Builder attributes of the product's role beyond its category's (issue 1518). A PoE switch: a
+ * value for `poe_ports` and none for `channels` (the engine's rule, data entry being partial).
+ */
+async function roleAttributeIds(
+  service: AttributeModuleService,
+  values: { attribute_id: string }[],
+): Promise<string[]> {
+  const extra: readonly string[] = ROLE_ATTRIBUTES.poe_switch;
+  const defs = await service.listAttributes(
+    { key: ["poe_ports", "channels", ...extra] },
+    { select: ["id", "key", "is_builder_attr"] },
+  );
+  const has = (key: string) => {
+    const def = defs.find((d) => d.key === key);
+    return !!def && values.some((v) => v.attribute_id === def.id);
+  };
+  if (!has("poe_ports") || has("channels")) return [];
+  return extra.flatMap((key) => {
+    const def = defs.find((d) => d.key === key && d.is_builder_attr);
+    return def ? [def.id] : [];
+  });
 }
 
 /** GET /admin/products/:id/attributes (`catalogue.view`, #302). */
@@ -103,6 +133,19 @@ export async function POST(
       MedusaError.Types.INVALID_DATA,
       `Unknown attribute: ${unknown.join(", ")}`,
     );
+  }
+  // Builder number rules (issue 1518), the same as the catalogue import: uplink speed and ports.
+  for (const v of values) {
+    const key = keyOf.get(v.attribute_id)!;
+    const rule = BUILDER_NUMBER_RULES[key];
+    // A number may come as text ("1000"), as the attribute module reads it.
+    const n = typeof v.value === "string" && v.value.trim() !== "" ? Number(v.value) : v.value;
+    if (rule && typeof n === "number" && Number.isFinite(n) && !rule.allowed(n)) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `${key} must be ${rule.hint}; got ${n}`,
+      );
+    }
   }
   await setProductAttributesWorkflow(req.scope).run({
     input: {
