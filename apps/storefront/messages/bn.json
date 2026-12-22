@@ -590,7 +590,16 @@
     "similarMore": "আরও একই ধরনের পণ্য",
     "related": "সম্পর্কিত পণ্য",
     "relatedSubtitle": "একই ক্যাটাগরির, স্টকে আছে",
-    "viewAll": "সব দেখুন"
+    "viewAll": "সব দেখুন",
+    "videoWatchVimeo": "Vimeo-তে দেখুন",
+    "view360": "360° ভিউ",
+    "view360Open": "360° ভিউ: {title}",
+    "view360Title": "{title} 360°-এ",
+    "view360Slider": "{title} ঘোরান",
+    "view360Angle": "{total}টির মধ্যে {n} নম্বর কোণ",
+    "view360Left": "বাঁয়ে ঘোরান",
+    "view360Right": "ডানে ঘোরান",
+    "view360Hint": "ঘোরাতে টানুন, সোয়াইপ করুন বা অ্যারো কী চাপুন।"
   },
   "reviews": {
     "title": "রেটিং ও রিভিউ",
@@ -1246,7 +1255,9 @@
     "tracking": "শিপমেন্ট ট্র্যাকিং",
     "step": {
       "placed": "অর্ডার করা হয়েছে",
+      "packed": "প্যাক করা হয়েছে",
       "shipped": "কুরিয়ারে দেওয়া হয়েছে",
+      "out_for_delivery": "ডেলিভারির পথে",
       "delivered": "ডেলিভারি হয়েছে",
       "ready": "শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
       "collected": "নেওয়া হয়েছে"
@@ -1467,7 +1478,8 @@
     "googleAlreadyConnected": "এই অ্যাকাউন্টে আগেই একটি Google অ্যাকাউন্ট সংযুক্ত আছে।",
     "googleLastLogin": "এই অ্যাকাউন্টে সাইন ইনের একমাত্র উপায় Google, তাই এটি বিচ্ছিন্ন করা যাবে না। আগে মোবাইল নম্বর দিয়ে সাইন ইন চালু করতে আমাদের কল করুন বা শোরুমে আসুন।",
     "googleConnectCancelled": "Google সংযুক্ত করা বাতিল হয়েছে।",
-    "googleConnectFailed": "Google সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।"
+    "googleConnectFailed": "Google সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।",
+    "eta": "আনুমানিক ডেলিভারি: {date}"
   },
   "specLabels": {
     "signal": "সিগন্যাল",

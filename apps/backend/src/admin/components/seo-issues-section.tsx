@@ -1,4 +1,4 @@
-import { Badge, Button, Table, Tabs, Text, toast } from "@medusajs/ui";
+import { Badge, Button, Table, Text, toast } from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -7,6 +7,7 @@ import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { FilterTabs } from "./filter-tabs";
 
 // The issues list on SEO Center (issue 529). The report itself is built by the server;
 // this screen reads the stored snapshot and can run a new one (`content.publish`).
@@ -188,114 +189,123 @@ export function SeoIssuesSection() {
           )}
         </div>
       )}
-      <Tabs
+      <FilterTabs
         value={type}
         onValueChange={(next) => {
-          setType(next as "all" | IssueType);
+          setType(next);
           setOffset(0);
         }}
+        tabs={[
+          {
+            value: "all" as const,
+            label: (
+              <>
+                {t({ en: "All", bn: "সব" })} ({data ? data.total : "…"})
+              </>
+            ),
+          },
+          ...TYPES.map((id) => ({
+            value: id,
+            label: (
+              <>
+                {t(TYPE_LABEL[id])} ({data ? data.counts[id] : "…"})
+              </>
+            ),
+          })),
+        ]}
+        lang={lang}
       >
-        <Tabs.List className="flex-wrap px-6 pt-3" lang={lang}>
-          <Tabs.Trigger value="all">
-            {t({ en: "All", bn: "সব" })} ({data ? data.total : "…"})
-          </Tabs.Trigger>
-          {TYPES.map((id) => (
-            <Tabs.Trigger key={id} value={id}>
-              {t(TYPE_LABEL[id])} ({data ? data.counts[id] : "…"})
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-      </Tabs>
-      {report.isError && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-error" role="alert">
-            {t(errorText(report.error))}
-          </Text>
-        </div>
-      )}
-      {data?.last_outcome === "never" && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">
-            {t({
-              en: "No report yet. Run it to list pages that need a fix.",
-              bn: "এখনো কোনো রিপোর্ট নেই। যে পেজগুলো ঠিক করতে হবে, সেগুলো দেখতে এটি চালান।",
-            })}
-          </Text>
-        </div>
-      )}
-      {data?.last_outcome === "incomplete" && !data.generated_at && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">
-            {t({
-              en: "The last run did not finish. Run it again.",
-              bn: "শেষবার শেষ হয়নি। আবার চালান।",
-            })}
-          </Text>
-        </div>
-      )}
-      {rows.length > 0 && (
-        <Table>
-          <Table.Header>
-            <Table.Row>
-              <Table.HeaderCell>{t({ en: "Impact", bn: "প্রভাব" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Issue", bn: "সমস্যা" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Page", bn: "পেজ" })}</Table.HeaderCell>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {rows.map((row) => {
-              const detail = detailOf(row);
-              return (
-                <Table.Row key={`${row.type}-${row.id}`}>
-                  <Table.Cell>
-                    <Badge size="2xsmall" color={IMPACT_COLOR[row.impact]}>
-                      {t(IMPACT_LABEL[row.impact])}
-                    </Badge>
-                  </Table.Cell>
-                  <Table.Cell className="max-w-80 whitespace-normal">
-                    <Text size="small">{t(TYPE_LABEL[row.type])}</Text>
-                    {detail && (
-                      <Text size="small" className="text-ui-fg-subtle">
-                        {t(detail)}
-                      </Text>
-                    )}
-                  </Table.Cell>
-                  <Table.Cell className="max-w-80 whitespace-normal">
-                    <Link to={row.edit_path} className={LINK}>
-                      {row.label}
-                    </Link>
-                    {row.alt_path && (
-                      <>
-                        {" · "}
-                        <Link to={row.alt_path} className={LINK} title={row.alt_label}>
-                          {t({ en: "Show alternatives", bn: "বিকল্প দেখান" })}
-                        </Link>
-                      </>
-                    )}
-                  </Table.Cell>
-                </Table.Row>
-              );
-            })}
-          </Table.Body>
-        </Table>
-      )}
-      {data && data.last_outcome !== "never" && rows.length === 0 && data.generated_at && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">
-            {t({ en: "No issues here.", bn: "এখানে কোনো সমস্যা নেই।" })}
-          </Text>
-        </div>
-      )}
-      <Table.Pagination
-        count={count}
-        pageSize={PAGE}
-        pageIndex={Math.floor(offset / PAGE)}
-        pageCount={Math.max(1, Math.ceil(count / PAGE))}
-        canPreviousPage={offset > 0}
-        canNextPage={offset + PAGE < count}
-        previousPage={() => setOffset(Math.max(0, offset - PAGE))}
-        nextPage={() => setOffset(offset + PAGE)}
-      />
+        {report.isError && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t(errorText(report.error))}
+            </Text>
+          </div>
+        )}
+        {data?.last_outcome === "never" && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({
+                en: "No report yet. Run it to list pages that need a fix.",
+                bn: "এখনো কোনো রিপোর্ট নেই। যে পেজগুলো ঠিক করতে হবে, সেগুলো দেখতে এটি চালান।",
+              })}
+            </Text>
+          </div>
+        )}
+        {data?.last_outcome === "incomplete" && !data.generated_at && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({
+                en: "The last run did not finish. Run it again.",
+                bn: "শেষবার শেষ হয়নি। আবার চালান।",
+              })}
+            </Text>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Impact", bn: "প্রভাব" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Issue", bn: "সমস্যা" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Page", bn: "পেজ" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {rows.map((row) => {
+                const detail = detailOf(row);
+                return (
+                  <Table.Row key={`${row.type}-${row.id}`}>
+                    <Table.Cell>
+                      <Badge size="2xsmall" color={IMPACT_COLOR[row.impact]}>
+                        {t(IMPACT_LABEL[row.impact])}
+                      </Badge>
+                    </Table.Cell>
+                    <Table.Cell className="max-w-80 whitespace-normal">
+                      <Text size="small">{t(TYPE_LABEL[row.type])}</Text>
+                      {detail && (
+                        <Text size="small" className="text-ui-fg-subtle">
+                          {t(detail)}
+                        </Text>
+                      )}
+                    </Table.Cell>
+                    <Table.Cell className="max-w-80 whitespace-normal">
+                      <Link to={row.edit_path} className={LINK}>
+                        {row.label}
+                      </Link>
+                      {row.alt_path && (
+                        <>
+                          {" · "}
+                          <Link to={row.alt_path} className={LINK} title={row.alt_label}>
+                            {t({ en: "Show alternatives", bn: "বিকল্প দেখান" })}
+                          </Link>
+                        </>
+                      )}
+                    </Table.Cell>
+                  </Table.Row>
+                );
+              })}
+            </Table.Body>
+          </Table>
+        )}
+        {data && data.last_outcome !== "never" && rows.length === 0 && data.generated_at && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({ en: "No issues here.", bn: "এখানে কোনো সমস্যা নেই।" })}
+            </Text>
+          </div>
+        )}
+        <Table.Pagination
+          count={count}
+          pageSize={PAGE}
+          pageIndex={Math.floor(offset / PAGE)}
+          pageCount={Math.max(1, Math.ceil(count / PAGE))}
+          canPreviousPage={offset > 0}
+          canNextPage={offset + PAGE < count}
+          previousPage={() => setOffset(Math.max(0, offset - PAGE))}
+          nextPage={() => setOffset(offset + PAGE)}
+        />
+      </FilterTabs>
     </>
   );
 }

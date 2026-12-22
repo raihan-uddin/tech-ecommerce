@@ -590,7 +590,16 @@
     "similarMore": "More similar products",
     "related": "Related Products",
     "relatedSubtitle": "In stock, from the same category",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "videoWatchVimeo": "Watch on Vimeo",
+    "view360": "360° View",
+    "view360Open": "360° View of {title}",
+    "view360Title": "{title} in 360°",
+    "view360Slider": "Turn {title}",
+    "view360Angle": "Angle {n} of {total}",
+    "view360Left": "Turn left",
+    "view360Right": "Turn right",
+    "view360Hint": "Drag, swipe or use the arrow keys to turn."
   },
   "reviews": {
     "title": "Ratings & Reviews",
@@ -1246,7 +1255,9 @@
     "tracking": "Shipment tracking",
     "step": {
       "placed": "Order placed",
+      "packed": "Packed",
       "shipped": "Handed to courier",
+      "out_for_delivery": "Out for delivery",
       "delivered": "Delivered",
       "ready": "Ready for pickup",
       "collected": "Collected"
@@ -1467,7 +1478,8 @@
     "googleAlreadyConnected": "A Google account is already connected to this account.",
     "googleLastLogin": "Google is the only way to sign in to this account, so it can't be disconnected. Call or visit us to set up sign-in with your mobile number first.",
     "googleConnectCancelled": "Connecting Google was cancelled.",
-    "googleConnectFailed": "Connecting Google didn't work. Please try again."
+    "googleConnectFailed": "Connecting Google didn't work. Please try again.",
+    "eta": "Estimated delivery: {date}"
   },
   "specLabels": {
     "signal": "Signal",

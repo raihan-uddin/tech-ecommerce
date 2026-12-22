@@ -15,6 +15,7 @@ import { AlertsPanel } from "../../../components/account/AlertsPanel.tsx";
 import { FocusedStatus } from "../../../components/account/FocusedStatus.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { listAlerts, listOrders, requireCustomer } from "../../../lib/account.ts";
+import { withQuery } from "../../../lib/auth.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../lib/content.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
@@ -49,12 +50,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function AccountPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.account);
-  const removed = (await searchParams).removed !== undefined;
+  const query = await searchParams;
+  const here = withQuery(routes.account, query);
+  const customer = await requireCustomer(locale, here);
+  const removed = query.removed !== undefined;
   const [t, orders, alerts] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listOrders(locale, routes.account),
-    dashboardAlerts(locale),
+    listOrders(locale, here),
+    dashboardAlerts(locale, here),
   ]);
   // One read for the panel and the menu badge.
   const alertCount = await waitingAlertCount(locale, alerts ?? undefined);
@@ -234,10 +237,10 @@ export default async function AccountPage({ params, searchParams }: Props) {
  * The customer's alerts for the dashboard's panel (issue 789): none while the shop has Notify me
  * off, and none when the read fails (the dashboard still renders, without the panel).
  */
-async function dashboardAlerts(locale: Locale): Promise<OwnAlert[] | null> {
+async function dashboardAlerts(locale: Locale, here: string): Promise<OwnAlert[] | null> {
   if (!demandFlags((await getStorefrontSettings())?.demand).notify) return null;
   try {
-    return await listAlerts(locale, routes.account);
+    return await listAlerts(locale, here);
   } catch (err) {
     unstable_rethrow(err);
     console.error("account dashboard: alerts failed", err);

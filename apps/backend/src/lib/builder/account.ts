@@ -545,8 +545,9 @@ export async function acceptQuotation(
   }
   // What the cart took (reviews L1, R2), read back from the cart. When it charges more than the
   // customer confirmed, take the lines out again (the claim is undone even when that fails) and
-  // ask again. Less is fine: the cart applies quantity tier prices the engine and liveLines do
-  // not see yet, and a quote is not a price promise.
+  // ask again. The engine and liveLines price each line at its quantity tier as the cart does
+  // (issue 1510), so the totals are alike; less is still fine (a quote is not a price promise,
+  // and a price can drop between the two reads), so a cheaper cart never loops (review R2).
   if (added.total > total) {
     try {
       await added.remove();

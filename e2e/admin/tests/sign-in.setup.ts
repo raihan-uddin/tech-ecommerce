@@ -1,4 +1,4 @@
-import { expect, test as setup } from "@playwright/test";
+import { expect, test as setup, type APIRequestContext } from "@playwright/test";
 import { ROLES, staffEmail, staffPassword, staffState } from "../staff.ts";
 
 // One sign-in per role, saved for the specs. Staff sign-in allows 10 per minute per IP
@@ -13,24 +13,33 @@ setup("owner signs in through the login form", async ({ page }) => {
   await page.context().storageState({ path: staffState("owner") });
 });
 
+/**
+ * A sign-in request; over the per-minute limit (a retried or repeated run) it waits as long as
+ * the server's Retry-After says, then tries once more. The hourly limit is not worth waiting for:
+ * it fails and says so. Both sign-in routes have their own limit.
+ */
+async function signInPost(
+  request: APIRequestContext,
+  path: string,
+  options: Parameters<APIRequestContext["post"]>[1],
+) {
+  const res = await request.post(path, options);
+  if (res.status() !== 429) return res;
+  const wait = Number(res.headers()["retry-after"] ?? 60);
+  expect(wait, "staff sign-in hourly limit reached: restart the backend").toBeLessThanOrEqual(90);
+  setup.setTimeout((wait + 30) * 1000);
+  await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
+  return request.post(path, options);
+}
+
 for (const role of ROLES.filter((r) => r !== "owner")) {
   setup(`${role} signs in`, async ({ request }) => {
-    const body = { data: { email: staffEmail(role), password: staffPassword() } };
-    let signIn = await request.post("/auth/user/emailpass", body);
-    // Over the per-minute limit (a retried run): wait as long as the server says, then once more.
-    // The hourly limit is not worth waiting for: fail and say so.
-    if (signIn.status() === 429) {
-      const wait = Number(signIn.headers()["retry-after"] ?? 60);
-      expect(wait, "staff sign-in hourly limit reached: restart the backend").toBeLessThanOrEqual(
-        90,
-      );
-      setup.setTimeout((wait + 30) * 1000);
-      await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
-      signIn = await request.post("/auth/user/emailpass", body);
-    }
+    const signIn = await signInPost(request, "/auth/user/emailpass", {
+      data: { email: staffEmail(role), password: staffPassword() },
+    });
     expect(signIn.status(), role).toBe(200);
     const { token } = (await signIn.json()) as { token: string };
-    const session = await request.post("/auth/session", {
+    const session = await signInPost(request, "/auth/session", {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(session.status(), role).toBe(200);

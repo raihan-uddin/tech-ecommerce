@@ -28,6 +28,35 @@ describe("store order metadata allowlist", () => {
     });
   });
 
+  it("keeps the delivery milestones' times and ETA, never who set them (issue 789)", () => {
+    const body = {
+      order: {
+        metadata: {
+          tracking: {
+            packed_at: "2026-12-22T04:00:00.000Z",
+            packed_by: "user_staff",
+            out_for_delivery_at: null,
+            out_for_delivery_by: null,
+            eta: "2026-12-24",
+            extra: "x",
+          },
+        },
+      },
+    };
+    expect(publicOrderMetadata(body)).toEqual({
+      order: {
+        metadata: {
+          tracking: {
+            packed_at: "2026-12-22T04:00:00.000Z",
+            out_for_delivery_at: null,
+            eta: "2026-12-24",
+          },
+        },
+      },
+    });
+    expect(JSON.stringify(publicOrderMetadata(body))).not.toContain("user_staff");
+  });
+
   it("keeps the payment fee line's method and percent (issue 494)", () => {
     expect(
       publicOrderMetadata({

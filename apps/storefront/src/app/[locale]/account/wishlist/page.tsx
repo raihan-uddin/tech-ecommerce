@@ -8,6 +8,7 @@ import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { WishlistActions } from "../../../../components/wishlist/WishlistActions.tsx";
 import { listWishlist, requireCustomer, type WishlistItem } from "../../../../lib/account.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getProductsByIds } from "../../../../lib/data/products.ts";
@@ -36,16 +37,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("wishlist"), robots: { index: false, follow: false } };
 }
 
-export default async function WishlistPage({ params }: Props) {
+export default async function WishlistPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   // The shop switched the wishlist off (Theme & layout, issue 1427): closed; saved items are kept.
   if (!(await themeFlags()).wishlist) notFound();
-  const customer = await requireCustomer(locale, routes.accountWishlist);
+  const here = withQuery(routes.accountWishlist, await searchParams);
+  const customer = await requireCustomer(locale, here);
   const [t, tProduct, items, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
-    listWishlist(locale, routes.accountWishlist),
+    listWishlist(locale, here),
     getStorefrontSettings(),
   ]);
   // One card per product (the newest saved variant of it), newest first.
