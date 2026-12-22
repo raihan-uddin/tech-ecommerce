@@ -273,16 +273,27 @@ function tracking(o: Order) {
       .filter((d): d is string => !!d)
       .sort()
       .at(-1) ?? null;
+  // Delivery milestones staff set (issue 789), in `metadata.tracking`; null on older orders.
+  const m = (o.metadata?.tracking ?? {}) as Record<string, string | null | undefined>;
+  const milestones = {
+    packed_at: m.packed_at ?? null,
+    out_for_delivery_at: m.out_for_delivery_at ?? null,
+    eta: m.eta ?? null,
+  };
   const status =
     o.status === "canceled"
       ? "canceled"
       : delivered_at
         ? "delivered"
-        : shipments.length
-          ? "shipped"
-          : o._pickup && o.metadata?.pickup_ready
-            ? "ready_for_pickup"
-            : "placed";
+        : milestones.out_for_delivery_at
+          ? "out_for_delivery"
+          : shipments.length
+            ? "shipped"
+            : milestones.packed_at
+              ? "packed"
+              : o._pickup && o.metadata?.pickup_ready
+                ? "ready_for_pickup"
+                : "placed";
   return {
     id: o.id,
     display_id: o.display_id,
@@ -290,6 +301,7 @@ function tracking(o: Order) {
     fulfilment: o._pickup ? "pickup" : "delivery",
     delivered_at,
     shipments,
+    ...milestones,
   };
 }
 
@@ -578,7 +590,8 @@ export function handleCarts(
   }
 
   // Test hook: what staff do in admin (#624). Body: {canceled?, pickup_ready?, created_at?,
-  // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at}]}.
+  // shipments?: [{courier, tracking_number, tracking_url, shipped_at, delivered_at}],
+  // tracking?: {packed_at?, out_for_delivery_at?, eta?}} (issue 789: the delivery timeline).
   const staff = /^\/__mock\/orders\/([^/]+)$/.exec(path);
   if (staff && method === "POST") {
     return run((body) => {
@@ -590,6 +603,18 @@ export function handleCarts(
       }
       if (typeof body.created_at === "string") o.created_at = body.created_at;
       if (Array.isArray(body.shipments)) o._shipments = body.shipments as Shipment[];
+      if (body.tracking && typeof body.tracking === "object") {
+        // Only what the store routes return: who set them stays in the backend.
+        const t = body.tracking as Json;
+        o.metadata = {
+          ...o.metadata,
+          tracking: {
+            packed_at: t.packed_at ?? null,
+            out_for_delivery_at: t.out_for_delivery_at ?? null,
+            eta: t.eta ?? null,
+          },
+        };
+      }
       json(res, 200, { ok: true });
     });
   }

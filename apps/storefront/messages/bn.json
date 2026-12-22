@@ -745,6 +745,12 @@
     "remove": "সরান",
     "removeItem": "{title} সরিয়ে ফেলুন",
     "clearCart": "কার্ট খালি করুন",
+    "moveToWishlist": "উইশলিস্টে নিন",
+    "moveToWishlistOf": "উইশলিস্টে নিন: {title}",
+    "movedToWishlist": "উইশলিস্টে নেওয়া হয়েছে।",
+    "wishlistFull": "উইশলিস্ট ভরে গেছে। এটি রাখতে একটি পণ্য সরান।",
+    "wishlistError": "উইশলিস্টে নেওয়া যায়নি। আবার চেষ্টা করুন।",
+    "viewWishlist": "উইশলিস্ট দেখুন ({n})",
     "requestQuotation": "কোটেশন চান (B2B)",
     "summary": "অর্ডারের সারসংক্ষেপ",
     "subtotal": "সাবটোটাল ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
@@ -1255,7 +1261,9 @@
     "tracking": "শিপমেন্ট ট্র্যাকিং",
     "step": {
       "placed": "অর্ডার করা হয়েছে",
+      "packed": "প্যাক করা হয়েছে",
       "shipped": "কুরিয়ারে দেওয়া হয়েছে",
+      "out_for_delivery": "ডেলিভারির পথে",
       "delivered": "ডেলিভারি হয়েছে",
       "ready": "শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
       "collected": "নেওয়া হয়েছে"
@@ -1444,6 +1452,7 @@
     "noQuotesTitle": "এখনও কোনো কোটেশনের অনুরোধ নেই",
     "noQuotesText": "সাইন ইন থাকা অবস্থায় বেশি পরিমাণ বা কর্পোরেট দামের জন্য অনুরোধ করলে সেটি অবস্থাসহ এখানে দেখা যাবে।",
     "alertRemoved": "অ্যালার্ট সরানো হয়েছে।",
+    "alertsViewAll": "সব দেখুন",
     "wishlist": "উইশলিস্ট",
     "wishlistCount": "{count, plural, one {{n}টি সংরক্ষিত পণ্য} other {{n}টি সংরক্ষিত পণ্য}}",
     "wishlistAlertNote": "দাম কমলে আমরা জানাব",
@@ -1475,7 +1484,8 @@
     "googleAlreadyConnected": "এই অ্যাকাউন্টে আগেই একটি Google অ্যাকাউন্ট সংযুক্ত আছে।",
     "googleLastLogin": "এই অ্যাকাউন্টে সাইন ইনের একমাত্র উপায় Google, তাই এটি বিচ্ছিন্ন করা যাবে না। আগে মোবাইল নম্বর দিয়ে সাইন ইন চালু করতে আমাদের কল করুন বা শোরুমে আসুন।",
     "googleConnectCancelled": "Google সংযুক্ত করা বাতিল হয়েছে।",
-    "googleConnectFailed": "Google সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।"
+    "googleConnectFailed": "Google সংযুক্ত করা যায়নি। আবার চেষ্টা করুন।",
+    "eta": "আনুমানিক ডেলিভারি: {date}"
   },
   "specLabels": {
     "signal": "সিগন্যাল",

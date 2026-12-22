@@ -8,6 +8,7 @@ import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresse
 import { safeNext } from "../auth.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
+import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
 
 // Address book and profile changes (#222, #223): Medusa's customer routes, called server side with
@@ -87,8 +88,11 @@ export async function cancelAlert(form: FormData): Promise<void> {
     // Already cancelled or answered (a second click, another tab): the list shows the truth.
     if (status(err) !== 404) throw err;
   }
-  // `removed`: the page says so and moves focus there (the focused row is gone).
-  redirect(`${localePath(routes.accountAlerts, locale)}?removed=1`);
+  // `removed`: the page says so and moves focus there (the focused row is gone). From the
+  // dashboard's panel (issue 789) the customer stays on the dashboard.
+  const back =
+    alertCancelReturn(form.get("return")) === "dashboard" ? routes.account : routes.accountAlerts;
+  redirect(`${localePath(back, locale)}?removed=1`);
 }
 
 /** Medusa keeps one default shipping address: setting this one clears the previous default. */

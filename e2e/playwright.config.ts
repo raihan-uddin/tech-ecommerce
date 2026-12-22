@@ -5,22 +5,26 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 const THEME = /theme\.spec\.ts$/;
 const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
+const BANNER_FEES = /banner-fees\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
+const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
+  BANNER_FEES,
   FOOTER_SETTINGS,
   FLASH_DEALS,
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
   BUILDER_ACCOUNT,
+  ACCOUNT_FIGMA_QA,
   CAMPAIGNS,
   VISUAL,
   FEATURE_SWITCHES,
@@ -71,11 +75,19 @@ export default defineConfig({
       dependencies: ["theme"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Banner fees (issue 1544) change the delivery fees and the home banners shop-wide, so they
+    // run alone after free-delivery-off (both write the mock's delivery settings).
+    {
+      name: "banner-fees",
+      testMatch: BANNER_FEES,
+      dependencies: ["free-delivery-off"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Switching a payment gateway changes the footer of the whole shop, so it runs last.
     {
       name: "footer-settings",
       testMatch: FOOTER_SETTINGS,
-      dependencies: ["free-delivery-off"],
+      dependencies: ["banner-fees"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // A flash deal changes the home page, listing prices and the sitemap, so it runs after them.
@@ -109,10 +121,17 @@ export default defineConfig({
       dependencies: ["package-builder-bangla"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Account pages against Figma at three widths (issue 925): also switches the builder on.
+    {
+      name: "account-figma-qa",
+      testMatch: ACCOUNT_FIGMA_QA,
+      dependencies: ["builder-account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     {
       name: "campaigns",
       testMatch: CAMPAIGNS,
-      dependencies: ["builder-account"],
+      dependencies: ["account-figma-qa"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Screenshot baselines per palette (issue 364): publishes every palette, so it runs last.

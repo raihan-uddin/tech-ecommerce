@@ -9,7 +9,6 @@ import {
   Select,
   Switch,
   Table,
-  Tabs,
   Text,
   Textarea,
   toast,
@@ -37,6 +36,7 @@ import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { tokenFromPaste } from "../../lib/seo";
+import { FilterTabs } from "../../components/filter-tabs";
 
 // SEO Center (issue 511, Figma A09 144:1931). IndexNow (issue 523): status, today's count and
 // the launch-day "submit all". Indexing: which products search engines may index and why not,
@@ -306,88 +306,90 @@ function IndexingSection() {
           </Text>
         )}
       </div>
-      <Tabs
+      <FilterTabs
         value={filter}
         onValueChange={(next) => {
-          setFilter(next as Filter);
+          setFilter(next);
           setOffset(0);
         }}
-      >
-        <Tabs.List className="flex-wrap px-6 pt-3" lang={lang}>
-          {FILTER_TABS.map(({ filter: value, label }) => (
-            <Tabs.Trigger key={value} value={value}>
+        tabs={FILTER_TABS.map(({ filter: value, label }) => ({
+          value,
+          label: (
+            <>
               {t(label)} ({q.data?.counts[value] ?? "…"})
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-      </Tabs>
-      <div className="max-w-sm px-6 py-3">
-        <SearchInput
-          placeholder={t({ en: "Search name or handle", bn: "নাম বা হ্যান্ডেল খুঁজুন" })}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-        />
-      </div>
-      {q.isError && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-error" role="alert">
-            {t(errorText(q.error))}
-          </Text>
+            </>
+          ),
+        }))}
+        lang={lang}
+      >
+        <div className="max-w-sm px-6 py-3">
+          <SearchInput
+            placeholder={t({ en: "Search name or handle", bn: "নাম বা হ্যান্ডেল খুঁজুন" })}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
         </div>
-      )}
-      {rows.length > 0 && (
-        <Table>
-          <Table.Header>
-            <Table.Row>
-              <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Search engines", bn: "সার্চ ইঞ্জিন" })}</Table.HeaderCell>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {rows.map((r) => (
-              <Table.Row key={r.id}>
-                <Table.Cell className="max-w-80 whitespace-normal">
-                  <Link to={`/products/${r.id}`} className={LINK}>
-                    {r.title}
-                  </Link>
-                </Table.Cell>
-                <Table.Cell>
-                  <div className="flex flex-wrap gap-1">
-                    {r.indexable ? (
-                      <Badge size="2xsmall" color="green">
-                        {t({ en: "In search", bn: "সার্চে আছে" })}
-                      </Badge>
-                    ) : (
-                      r.reasons.map((reason) => (
-                        <Badge key={reason} size="2xsmall" color="orange">
-                          {t(REASON[reason])}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </Table.Cell>
+        {q.isError && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t(errorText(q.error))}
+            </Text>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Search engines", bn: "সার্চ ইঞ্জিন" })}</Table.HeaderCell>
               </Table.Row>
-            ))}
-          </Table.Body>
-        </Table>
-      )}
-      {q.data && rows.length === 0 && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">
-            {t({ en: "No products here.", bn: "এখানে কোনো পণ্য নেই।" })}
-          </Text>
-        </div>
-      )}
-      <Table.Pagination
-        count={count}
-        pageSize={PAGE}
-        pageIndex={Math.floor(offset / PAGE)}
-        pageCount={Math.max(1, Math.ceil(count / PAGE))}
-        canPreviousPage={offset > 0}
-        canNextPage={offset + PAGE < count}
-        previousPage={() => setOffset(Math.max(0, offset - PAGE))}
-        nextPage={() => setOffset(offset + PAGE)}
-      />
+            </Table.Header>
+            <Table.Body>
+              {rows.map((r) => (
+                <Table.Row key={r.id}>
+                  <Table.Cell className="max-w-80 whitespace-normal">
+                    <Link to={`/products/${r.id}`} className={LINK}>
+                      {r.title}
+                    </Link>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex flex-wrap gap-1">
+                      {r.indexable ? (
+                        <Badge size="2xsmall" color="green">
+                          {t({ en: "In search", bn: "সার্চে আছে" })}
+                        </Badge>
+                      ) : (
+                        r.reasons.map((reason) => (
+                          <Badge key={reason} size="2xsmall" color="orange">
+                            {t(REASON[reason])}
+                          </Badge>
+                        ))
+                      )}
+                    </div>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        )}
+        {q.data && rows.length === 0 && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({ en: "No products here.", bn: "এখানে কোনো পণ্য নেই।" })}
+            </Text>
+          </div>
+        )}
+        <Table.Pagination
+          count={count}
+          pageSize={PAGE}
+          pageIndex={Math.floor(offset / PAGE)}
+          pageCount={Math.max(1, Math.ceil(count / PAGE))}
+          canPreviousPage={offset > 0}
+          canNextPage={offset + PAGE < count}
+          previousPage={() => setOffset(Math.max(0, offset - PAGE))}
+          nextPage={() => setOffset(offset + PAGE)}
+        />
+      </FilterTabs>
     </>
   );
 }

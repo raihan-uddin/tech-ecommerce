@@ -126,3 +126,17 @@ export async function toggleWishlist(variantId: string): Promise<ToggleOutcome> 
   apply(res.variant_ids);
   return saved ? "removed" : "added";
 }
+
+export type SaveOutcome = "saved" | "full" | "error";
+
+/**
+ * Makes sure `variantId` is on this shopper's list (issue 912, the cart's "Move to wishlist"):
+ * unlike `toggleWishlist`, a product that is already saved stays saved.
+ */
+export async function saveToWishlist(variantId: string): Promise<SaveOutcome> {
+  if (current === null) await refreshWishlist();
+  if (current?.includes(variantId)) return "saved";
+  const outcome = await toggleWishlist(variantId);
+  // "removed" cannot follow a check that the product was not saved; never report it as saved.
+  return outcome === "added" ? "saved" : outcome === "removed" ? "error" : outcome;
+}

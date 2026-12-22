@@ -40,6 +40,18 @@ export const CATALOGUE_ATTRIBUTES: AttributeSeed[] = [
   a("channels", "Channels", "number", bn("Channels", "চ্যানেল")),
   a("poe_ports", "PoE ports", "number", bn("PoE ports", "PoE পোর্ট")),
   a("poe_budget_w", "PoE budget", "number", { unit: "W", ...bn("PoE budget", "PoE বাজেট") }),
+  // PoE switches (issue 1518): uplink ports apart from the PoE ports, and the uplink speed (100,
+  // 1000, 2500 or 10000). The builder chains a second switch on a second uplink and checks the
+  // video against the speed. Not storefront filters.
+  a("uplink_ports", "Uplink ports", "number", {
+    is_filter: false,
+    ...bn("Uplink ports", "আপলিংক পোর্ট"),
+  }),
+  a("uplink_speed_mbps", "Uplink speed", "number", {
+    unit: "Mbps",
+    is_filter: false,
+    ...bn("Uplink speed", "আপলিংক স্পিড"),
+  }),
   a("hdd_bays", "HDD bays", "number", bn("HDD bays", "HDD বে")),
   a("max_hdd_tb", "Max HDD per bay", "number", { unit: "TB" }),
   a("bitrate_mbps_est", "Bitrate (estimate)", "number", { unit: "Mbps", is_filter: false }),
