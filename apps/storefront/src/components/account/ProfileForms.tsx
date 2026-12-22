@@ -2,7 +2,7 @@
 
 import { Alert, Button, ButtonLink, Input, PhoneInput, useKeptForm } from "@technova/ui";
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   changePassword,
   confirmEmailChange,
@@ -202,7 +202,13 @@ export function ChangePasswordForm({ locale }: { locale: "en" | "bn" }) {
           {t("saveError")}
         </Alert>
       ) : null}
-      <Button type="submit" variant="secondary" loading={pending} disabled={pending} className="self-start">
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
         {t("changePasswordLabel")}
       </Button>
     </form>
@@ -292,7 +298,13 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
           {t("saveError")}
         </Alert>
       ) : null}
-      <Button type="submit" variant="secondary" loading={pending} disabled={pending} className="self-start">
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
         {t("sendConfirmLink")}
       </Button>
     </form>
@@ -300,21 +312,24 @@ export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email:
 }
 
 /**
- * Confirmation step on /account/confirm-email (issue 789): submits via POST so email link
- * scanners or browser prefetch cannot consume the single-use token on GET.
+ * Confirmation step on /account/confirm-email (issue 789). The emailed link carries the token in
+ * the fragment (`#token=…`), which no server, log or referrer sees; it is read here, taken out of
+ * the address bar, and sent only when the customer presses the button (a POST), so link scanners
+ * and prefetching cannot use it up.
  */
-export function ConfirmEmailForm({
-  token,
-  profileHref,
-}: {
-  token: string;
-  profileHref: string;
-}) {
+export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
+  const [token, setToken] = useState<string | null>(null);
   const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmailChange, {
     status: "idle",
   });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const found = new URLSearchParams(url.hash.slice(1)).get("token") ?? "";
+    setToken(found);
+    if (url.hash) window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  }, []);
 
   if (state.status === "done") {
     return (
@@ -331,9 +346,9 @@ export function ConfirmEmailForm({
 
   return (
     <form action={action} className="flex flex-col gap-4">
-      <input type="hidden" name="token" value={token} />
+      <input type="hidden" name="token" value={token ?? ""} />
       <p className="text-body text-fg-secondary">{t("emailConfirmIntro")}</p>
-      {state.status === "expired" ? (
+      {state.status === "expired" || token === "" ? (
         <Alert variant="error" live>
           {t("emailConfirmExpired")}
         </Alert>

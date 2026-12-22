@@ -129,7 +129,11 @@ describe("parsePasswordChange and parseEmailChange (issue 789)", () => {
   it("password change: requires current password, strong new password, and matching confirm", () => {
     expect(
       parsePasswordChange(
-        form({ current_password: "old-pass1", new_password: "new-pass123", confirm: "new-pass123" }),
+        form({
+          current_password: "old-pass1",
+          new_password: "new-pass123",
+          confirm: "new-pass123",
+        }),
       ),
     ).toEqual({
       ok: true,

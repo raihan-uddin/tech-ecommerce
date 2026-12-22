@@ -905,7 +905,10 @@ test("profile: change the name; mobile and email are read-only; password by emai
   expect(ec.locale).toBe("en");
   expect(ec.notices.some((n) => n.stage === "requested")).toBe(true);
 
-  await page.goto(`/account/confirm-email?token=${encodeURIComponent(ec.token!)}`);
+  // The link carries the token in the fragment; the page takes it out of the address bar and
+  // sends it only on the button's POST (issue 789).
+  await page.goto(`/account/confirm-email#token=${encodeURIComponent(ec.token!)}`);
+  await expect(page).toHaveURL((u) => u.pathname === "/account/confirm-email" && !u.hash);
   await page.getByRole("button", { name: "Confirm new email" }).click();
   await expect(page.getByText("Your email address has been updated.")).toBeVisible();
 
@@ -955,8 +958,10 @@ test("Google-only account with no password sees notices instead of password/emai
   ]);
   await page.goto("/account/profile");
   const main = page.locator("main");
-  await expect(main.getByText("You sign in with Google, so this account has no password.")).toBeVisible();
-  await expect(main.getByText(/managed through Google sign-in/i)).toBeVisible();
+  await expect(
+    main.getByText("You sign in with Google, so this account has no password."),
+  ).toBeVisible();
+  await expect(main.getByText(/Your email comes from your Google account/)).toBeVisible();
   await expect(main.getByTestId("password-change-form")).toHaveCount(0);
   await expect(main.getByTestId("email-change-form")).toHaveCount(0);
 });

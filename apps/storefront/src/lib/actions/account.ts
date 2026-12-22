@@ -15,7 +15,7 @@ import {
   type Errors,
   type PasswordChangeField,
 } from "../auth.ts";
-import { BackendError, ipHeaders, post, SESSION_MAX_AGE } from "../auth-session.ts";
+import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
@@ -178,6 +178,17 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
   redirect(`${localePath(routes.accountProfile, locale)}?google=${outcome}`);
 }
 
+/** The rotated customer token after a password or email change (same cookie as sign-in). */
+async function setSessionCookie(token: string) {
+  (await cookies()).set(AUTH_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+}
+
 export type PasswordChangeState =
   | { status: "idle" }
   | { status: "invalid"; errors: Errors<PasswordChangeField> }
@@ -201,15 +212,7 @@ export async function changePassword(
       parsed.value,
       await backendClientHeaders(),
     );
-    if (res.token) {
-      (await cookies()).set(AUTH_COOKIE, res.token, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: SESSION_MAX_AGE,
-      });
-    }
+    if (res.token) await setSessionCookie(res.token);
     return { status: "done" };
   } catch (err) {
     if (err instanceof BackendError) {
@@ -279,10 +282,17 @@ export async function confirmEmailChange(
   form: FormData,
 ): Promise<EmailConfirmState> {
   const raw = form.get("token");
-  const token = typeof raw === "string" ? raw.trim().slice(0, 4096) : "";
+  const token = typeof raw === "string" ? raw.trim().slice(0, 64) : "";
   if (!token) return { status: "expired" };
   try {
-    await post("/store/customers/email-confirm", { token }, await ipHeaders());
+    // With the customer's own sign-in when there is one: the backend then sends a fresh token
+    // for this browser, and every other session of the customer is signed out.
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/email-confirm",
+      { token },
+      await backendClientHeaders(),
+    );
+    if (res.token) await setSessionCookie(res.token);
     return { status: "done" };
   } catch (err) {
     if (err instanceof BackendError) {
