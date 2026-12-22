@@ -19,6 +19,14 @@ type NewSavedPackage = {
   status_at_save: "ok" | "blocked" | "incomplete";
 };
 
+/**
+ * First key of the saved-package lock (issue 1523). The two-key form `(int4, int4)` is its own lock
+ * space in Postgres, apart from the one-key locks of the audit chain (`hashtext(...)`) and theme
+ * writes (`THEME_LOCK`), so a customer id can never hash onto them. The number only has to be the
+ * same in every process and unique among two-key locks (this is the only one).
+ */
+export const SAVED_PACKAGE_LOCK = 1523;
+
 class BuilderAccountModuleService extends MedusaService({ SavedPackage, Quotation }) {
   /**
    * Saves a package unless the customer already has `max` (issue 1506). The count and the insert
@@ -32,8 +40,9 @@ class BuilderAccountModuleService extends MedusaService({ SavedPackage, Quotatio
     @MedusaContext() sharedContext: Context<EntityManager> = {},
   ) {
     const manager = sharedContext.transactionManager!;
-    await manager.execute(`select pg_advisory_xact_lock(hashtext(?))`, [
-      `saved_package:${data.customer_id}`,
+    await manager.execute(`select pg_advisory_xact_lock(?, hashtext(?))`, [
+      SAVED_PACKAGE_LOCK,
+      data.customer_id,
     ]);
     const [row] = await manager.execute<{ n: string }[]>(
       `select count(*)::text as n from saved_package where customer_id = ? and deleted_at is null`,
