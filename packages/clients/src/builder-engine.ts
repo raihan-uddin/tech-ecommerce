@@ -1720,6 +1720,9 @@ function priceChanges(s: State, seen: Record<string, number> | undefined) {
   for (const l of s.lines) {
     const was = seen[l.variant_id];
     if (typeof was !== "number" || was === l.unit_price) continue;
+    // A line moved to another quantity tier (issue 1510): a price level of today, not a change.
+    const part = s.byVariant.get(l.variant_id);
+    if (part && (was === part.price || (part.tiers ?? []).some((t) => t.amount === was))) continue;
     check(
       s,
       "price_changed",

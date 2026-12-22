@@ -175,15 +175,18 @@ export async function ensureBulkList(container: MedusaContainer, lists: string[]
  * with more than one price level are returned; neighbouring quantities at the same price are one
  * level. `maxLevels` caps the quantities looked at (the product page table).
  */
+export const MAX_PRICE_LEVELS = 32;
+let levelCapLogged = false;
+
 export async function quantityLevels(
   container: MedusaContainer,
   variantIds: string[],
   context: Record<string, unknown> & { currency_code: string },
-  maxLevels = Infinity,
+  maxLevels = MAX_PRICE_LEVELS,
 ): Promise<Map<string, StoreTier[]>> {
   const out = new Map<string, StoreTier[]>();
   const variants = await variantPrices(container, variantIds);
-  // Every quantity at which some price starts or stops applying.
+  // Every quantity at which some price in the shop's currency starts or stops applying.
   const points = new Set<number>([1]);
   for (const v of variants) {
     for (const p of v.prices) {
@@ -195,6 +198,16 @@ export async function quantityLevels(
     }
   }
   if (points.size < 2) return out;
+  // One price calculation per quantity: capped. Only the default cap is a surprise worth a log
+  // (the product page asks for fewer on purpose), and only once per process.
+  if (points.size > maxLevels && maxLevels === MAX_PRICE_LEVELS && !levelCapLogged) {
+    levelCapLogged = true;
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(
+        `quantity prices: ${points.size} price quantities in ${context.currency_code}; only the first ${maxLevels} are used`,
+      );
+  }
   const quantities = [...points].sort((a, b) => a - b).slice(0, maxLevels);
   const pricing = container.resolve(Modules.PRICING);
   const sets = variants.map((v) => v.price_set_id);
