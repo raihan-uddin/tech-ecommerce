@@ -11,6 +11,8 @@ import {
   chosenAnswers,
   customerChecks,
   decodeState,
+  PLACE_CAMERAS,
+  PLACES,
   DEFAULT_SPOTS,
   DEFAULT_STATE,
   encodeState,
@@ -20,12 +22,7 @@ import {
   spotCounts,
   togglePriority,
 } from "../src/lib/builder/state.ts";
-import {
-  packageHref,
-  placeTileTarget,
-  readyPackage,
-  surveyOffered,
-} from "../src/lib/builder/packages.ts";
+import { placeBuilderHref, readyPackage, surveyOffered } from "../src/lib/builder/packages.ts";
 import { builderUrls } from "../src/lib/sitemap.ts";
 
 const msg = (en: string) => ({ en, bn: "" });
@@ -187,21 +184,25 @@ describe("builder steps 4-7 and ready-made packages", () => {
     expect(priceDifference(-300, "")).toMatch(/^−৳\s?300$/);
   });
 
-  it("knows its presets and the hub card of each", () => {
+  it("knows its presets", () => {
     expect(readyPackage("shop")?.answers.cameras).toEqual({ indoor: 3, outdoor: 1 });
     expect(readyPackage("factory")).toBeNull();
     expect(readyPackage("../x")).toBeNull();
-    expect(packageHref("office")).toBe("/package-builder#package-office");
   });
 
-  it("home place tiles open their package only while the builder is on", () => {
-    expect(placeTileTarget({ package: "home" }, "/cctv-camera", true)).toBe(
-      "/package-builder#package-home",
-    );
-    expect(placeTileTarget({ package: "home" }, "/cctv-camera", false)).toBe("/cctv-camera");
-    expect(placeTileTarget({}, "/cctv-camera", true)).toBe("/cctv-camera");
-    expect(placeTileTarget({ package: "shop" }, null, false)).toBeNull();
-    expect(placeTileTarget({ package: "shop" }, null, true)).toBe("/package-builder#package-shop");
+  it("a home place tile opens the builder with that place answered, on the next step (issue 848)", () => {
+    for (const place of PLACES) {
+      for (const locale of ["en", "bn"] as const) {
+        const link = new URL(placeBuilderHref(place, locale), "https://shop.test");
+        expect(link.pathname).toBe(
+          locale === "bn" ? "/bn/package-builder/cctv" : "/package-builder/cctv",
+        );
+        const state = decodeState(link.searchParams.get("p"));
+        expect(state.answers).toEqual({ place, cameras: PLACE_CAMERAS[place] });
+        expect(state.step).toBe(2);
+        expect(state.picks).toEqual({});
+      }
+    }
   });
 });
 
@@ -260,14 +261,6 @@ describe("site survey (admin: off | free | paid)", () => {
     expect(surveyOffered([priced({ mode: "paid", fee: null })])).toBeNull();
     expect(surveyOffered([priced({ mode: "off", fee: null })])).toBeNull();
     expect(surveyOffered([null, null])).toBeNull();
-  });
-
-  it("a factory tile opens the survey card only when the hub shows it", () => {
-    expect(placeTileTarget({ package: "factory" }, "/cctv", true, true)).toBe(
-      "/package-builder#package-factory",
-    );
-    expect(placeTileTarget({ package: "factory" }, "/cctv", true, false)).toBe("/package-builder");
-    expect(placeTileTarget({ package: "factory" }, "/cctv", false, true)).toBe("/cctv");
   });
 });
 
