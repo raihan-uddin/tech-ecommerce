@@ -5,6 +5,7 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 const THEME = /theme\.spec\.ts$/;
 const FREE_DELIVERY_OFF = /free-delivery-off\.spec\.ts$/;
+const BANNER_FEES = /banner-fees\.spec\.ts$/;
 const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
@@ -16,6 +17,7 @@ const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
 const SHOP_SETTINGS = [
   THEME,
   FREE_DELIVERY_OFF,
+  BANNER_FEES,
   FOOTER_SETTINGS,
   FLASH_DEALS,
   PACKAGE_BUILDER,
@@ -71,11 +73,19 @@ export default defineConfig({
       dependencies: ["theme"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Banner fees (issue 1544) change the delivery fees and the home banners shop-wide, so they
+    // run alone after free-delivery-off (both write the mock's delivery settings).
+    {
+      name: "banner-fees",
+      testMatch: BANNER_FEES,
+      dependencies: ["free-delivery-off"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Switching a payment gateway changes the footer of the whole shop, so it runs last.
     {
       name: "footer-settings",
       testMatch: FOOTER_SETTINGS,
-      dependencies: ["free-delivery-off"],
+      dependencies: ["banner-fees"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // A flash deal changes the home page, listing prices and the sitemap, so it runs after them.

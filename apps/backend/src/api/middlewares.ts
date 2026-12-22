@@ -63,6 +63,7 @@ import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -1487,6 +1488,18 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(OrderTrackingBody)],
     },
     { matcher: "/admin/orders/:id", methods: ["POST"], middlewares: [refuseStaffNotesWrite] },
+    // A delivery fee changed on the shipping-option screen shows on the storefront at once
+    // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
+    {
+      matcher: "/admin/shipping-options",
+      methods: ["POST"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
+    {
+      matcher: "/admin/shipping-options/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],

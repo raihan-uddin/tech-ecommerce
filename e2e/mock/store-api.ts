@@ -50,11 +50,21 @@ const MOCK_LINK_TOKEN = `e2e-link.${"L".repeat(43)}`;
 const MOCK_PREVIEW_TOKEN = `e2e-preview.${"A".repeat(43)}`;
 
 /**
- * Test hook (free-delivery-off.spec.ts): override `delivery.free_over` in storefront settings
- * (issue 1028). POST /__mock/delivery with `{ free_over: number | null }`; an empty body goes back
- * to the fixture default (৳5,000). The storefront shows it after its `settings` tag is revalidated.
+ * Test hook (free-delivery-off.spec.ts, banner-fees.spec.ts): override `delivery` in storefront
+ * settings (issues 1028, 1544). POST /__mock/delivery with `{ free_over?: number | null,
+ * inside_dhaka?: number | null, outside_dhaka?: number | null }` (null = the fee is not read); an
+ * empty body goes back to the fixture default. The storefront shows it after its `settings` tag is
+ * revalidated.
  */
 let freeOverNow: number | null | undefined = undefined;
+let feesNow: { inside_dhaka?: number | null; outside_dhaka?: number | null } = {};
+
+/**
+ * Test hook (banner-fees.spec.ts): the banners saved in admin → Home banners (issue 1081), as
+ * `home_banners` in storefront settings. POST /__mock/home-banners with the setting's value; an
+ * empty body goes back to none saved (client.json banners).
+ */
+let homeBannersNow: unknown = undefined;
 
 /**
  * Test hook (feature-switches.spec.ts): the shop's demand switches (Business & legal → Stock,
@@ -289,10 +299,12 @@ createServer((req, res) => {
       return json(res, 200, {
         storefront: {
           ...storefront,
-          delivery:
-            freeOverNow === undefined
-              ? storefront.delivery
-              : { ...storefront.delivery, free_over: freeOverNow },
+          delivery: {
+            ...storefront.delivery,
+            ...feesNow,
+            ...(freeOverNow === undefined ? {} : { free_over: freeOverNow }),
+          },
+          ...(homeBannersNow === undefined ? {} : { home_banners: homeBannersNow }),
           demand: demandNow,
           theme: themeNow,
           campaign_pages: { campaigns: campaignsNow },
@@ -348,11 +360,29 @@ createServer((req, res) => {
       let raw = "";
       req.on("data", (c) => (raw += c));
       req.on("end", () => {
-        if (!raw) freeOverNow = undefined;
-        else {
-          const body = JSON.parse(raw) as { free_over?: number | null };
-          freeOverNow = body.free_over ?? null;
+        if (!raw) {
+          freeOverNow = undefined;
+          feesNow = {};
+        } else {
+          const body = JSON.parse(raw) as {
+            free_over?: number | null;
+            inside_dhaka?: number | null;
+            outside_dhaka?: number | null;
+          };
+          if ("free_over" in body) freeOverNow = body.free_over ?? null;
+          for (const k of ["inside_dhaka", "outside_dhaka"] as const) {
+            if (k in body) feesNow[k] = body[k] ?? null;
+          }
         }
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/home-banners": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        homeBannersNow = raw ? JSON.parse(raw) : undefined;
         json(res, 200, { ok: true });
       });
       return;

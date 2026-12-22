@@ -49,6 +49,7 @@ import {
   slideLinkExists,
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
+import { bannerValues, fillBannerText } from "../../lib/banner-copy.ts";
 import { toCampaigns } from "../../lib/catalog/campaigns.ts";
 import { asContentDoc, showsPage } from "../../lib/cms/page-source.ts";
 import {
@@ -346,6 +347,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const node = (handle: string) => nodes.find((c) => c.handle === handle);
   const l10n = (v: { en: string; bn?: string | undefined }) => pickL10n(v, locale) ?? v.en;
   const opt = (v?: { en: string; bn?: string | undefined }) => (v ? l10n(v) : undefined);
+  // Banner copy may name the delivery fees (issue 1544): filled from the same settings checkout
+  // reads; a sentence that cannot be filled is left out, a banner without its title, tab or
+  // button text is not shown.
+  const values = bannerValues(storefront?.delivery);
+  const copy = (v?: { en: string; bn?: string | undefined }) =>
+    v ? fillBannerText(l10n(v), values) : undefined;
   /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
   const categoryPaths = new Set(nodes.map((c) => c.path));
   const categoryHandles = new Set(nodes.map((c) => c.handle));
@@ -369,30 +376,33 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   // left out); without them, one slide for the whole shop and the next two top-level categories.
   const presetSlides = homeLists.heroSlides.flatMap((s): HeroSlide[] => {
     const c = node(s.category);
-    if (!c) return [];
+    const [tab, title, cta] = [copy(s.tab), copy(s.title), copy(s.cta)];
+    if (!c || !tab || !title || !cta) return [];
     const pick = data?.hero.get(s.category);
+    const secondaryLabel = s.secondary ? copy(s.secondary.label) : undefined;
     return [
       {
-        tab: l10n(s.tab),
-        eyebrow: opt(s.eyebrow),
-        title: l10n(s.title),
-        subtitle: opt(s.subtitle),
+        tab,
+        eyebrow: copy(s.eyebrow),
+        title,
+        subtitle: copy(s.subtitle),
         from: pick?.from,
-        priceNote: opt(s.priceNote),
+        priceNote: copy(s.priceNote),
         photo: pick?.photo,
         // The shop's banner photo (client.json, issue 848), shown instead of the product photo.
         // Artwork (issue: banners with the words drawn in): the Bangla files on /bn when the
         // shop has them, each falling back to its English one.
         ...localisedImages(s, locale),
         artwork: s.artwork,
-        cta: { label: l10n(s.cta), href: ctaHref(s, c.path) },
+        cta: { label: cta, href: ctaHref(s, c.path) },
         // Only to a page this client has (an info page without text has no route).
         secondary:
           s.secondary &&
+          secondaryLabel &&
           slideLinkExists(s.secondary.path, contentPaths, (slug) =>
             hasContentPage(slug as ContentSlug, locale),
           )
-            ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
+            ? { label: secondaryLabel, href: href(s.secondary.path, locale) }
             : undefined,
       },
     ];
@@ -412,16 +422,17 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       ];
   const presetBanners = homeLists.heroBanners.flatMap((b): HeroBanner[] => {
     const c = node(b.category);
-    return c
+    const [title, cta] = [copy(b.title), copy(b.cta)];
+    return c && title && cta
       ? [
           {
-            eyebrow: opt(b.eyebrow),
-            title: l10n(b.title),
+            eyebrow: copy(b.eyebrow),
+            title,
             photo: data?.hero.get(b.category)?.photo,
             image: localisedImages(b, locale).image,
             artwork: b.artwork,
             art: <CategoryIcon name={c.icon} />,
-            cta: { label: l10n(b.cta), href: ctaHref(b, c.path) },
+            cta: { label: cta, href: ctaHref(b, c.path) },
           },
         ]
       : [];
@@ -485,12 +496,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const promos: PromoBanner[] = homeLists.promoBanners.flatMap((b) => {
     // A banner whose category this catalogue does not have is left out (no dead link).
     const node = tree.flatMap((c) => [c, ...c.children]).find((c) => c.handle === b.category);
-    return node
+    const [title, cta] = [copy(b.title), copy(b.cta)];
+    return node && title && cta
       ? [
           {
-            eyebrow: b.eyebrow ? pickL10n(b.eyebrow, locale) : undefined,
-            title: pickL10n(b.title, locale) ?? b.title.en,
-            cta: { label: pickL10n(b.cta, locale) ?? b.cta.en, href: ctaHref(b, node.path) },
+            eyebrow: copy(b.eyebrow),
+            title,
+            cta: { label: cta, href: ctaHref(b, node.path) },
             tone: b.tone,
             photo: data?.hero.get(b.category)?.photo,
             // A photo uploaded in admin (issue 1081) fills the circle instead.
