@@ -1,13 +1,13 @@
 import { Tabs } from "@medusajs/ui";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 export type FilterTab<T extends string> = { value: T; label: ReactNode };
 
 /**
- * Tabs that filter one list (order queue, products overview, SEO). A tab must control a panel, so
- * every tab gets one: the selected panel holds the list (`children`), the others stay empty and
- * hidden. Without them each tab's aria-controls names nothing (axe aria-valid-attr-value,
- * issue 1517).
+ * Tabs that filter one list (order queue, products overview, SEO). The list (`children`) is
+ * rendered once, in one panel that every tab controls, so switching tabs never remounts it (open
+ * dialogs and half-filled forms keep their state). Each tab's aria-controls names that panel,
+ * and the panel is labelled by the selected tab (axe aria-valid-attr-value, issue 1517).
  */
 export function FilterTabs<T extends string>({
   value,
@@ -22,21 +22,26 @@ export function FilterTabs<T extends string>({
   lang?: string;
   children: ReactNode;
 }) {
+  const panelId = useId();
+  const tabId = (tab: string) => `${panelId}-tab-${tab}`;
   return (
     <Tabs value={value} onValueChange={(next) => onValueChange(next as T)}>
       <Tabs.List className="flex-wrap px-6 pt-3" lang={lang}>
         {tabs.map((tab) => (
-          <Tabs.Trigger key={tab.value} value={tab.value}>
+          // Our id and aria-controls replace Radix's, which name a panel per tab.
+          <Tabs.Trigger
+            key={tab.value}
+            value={tab.value}
+            id={tabId(tab.value)}
+            aria-controls={panelId}
+          >
             {tab.label}
           </Tabs.Trigger>
         ))}
       </Tabs.List>
-      {tabs.map((tab) => (
-        // Mounted always so the tab's aria-controls resolves; `hidden` wins over Radix's own.
-        <Tabs.Content key={tab.value} value={tab.value} forceMount hidden={tab.value !== value}>
-          {tab.value === value && children}
-        </Tabs.Content>
-      ))}
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)}>
+        {children}
+      </div>
     </Tabs>
   );
 }
