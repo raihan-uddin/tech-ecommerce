@@ -2,11 +2,12 @@ import "server-only";
 import { formatNumber } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { connection } from "next/server";
 import { buildCategoryTree, href, type CategoryRecord } from "./catalog/categories.ts";
 import { buildMegaMenus, type MegaMenuLink } from "./catalog/mega-menu.ts";
 import { hasContentPage, type ContentSlug } from "./content.ts";
-import { catalogProducts } from "./data/catalog-memory.ts";
+import { catalogProducts, catalogProductsWithin } from "./data/catalog-memory.ts";
 import { listCategories } from "./data/categories.ts";
 import { cmsNavigation } from "./data/cms-menus.ts";
 import { listBrands } from "./data/facets.ts";
@@ -62,11 +63,30 @@ export async function loadFilterPages() {
   }
 }
 
+/** How long a per-request render waits for the catalogue list before going without it (issue 1482). */
+const MENU_CATALOG_WAIT_MS = 500;
+
+/**
+ * Whether this render is per request (a 404, a listing with a query), not an ISR render whose
+ * output is cached. Next has no public API for it; its own request store says so.
+ */
+function perRequestRender(): boolean {
+  return workUnitAsyncStorage.getStore()?.type === "request";
+}
+
 /** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
 export async function loadMenuCatalog() {
   try {
-    // In memory, refreshed off-request (issue 1455).
-    const [products, brands] = await Promise.all([catalogProducts(), listBrands()]);
+    // In memory, refreshed off-request (issue 1455). Right after a start the first load can take
+    // 20 s or more on a cold backend; a per-request render (every unknown path's 404) does not
+    // wait for it and shows the menu without counts (issue 1482). A cached render still waits, so
+    // no ISR entry keeps the bare menu.
+    const [products, brands] = await Promise.all([
+      perRequestRender()
+        ? catalogProductsWithin(MENU_CATALOG_WAIT_MS).then((list) => list ?? [])
+        : catalogProducts(),
+      listBrands(),
+    ]);
     return { products, brands };
   } catch (err) {
     if (err instanceof MedusaUnavailableError) await connection();

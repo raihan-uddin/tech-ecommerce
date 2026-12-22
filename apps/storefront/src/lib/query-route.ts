@@ -37,9 +37,8 @@ const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_HANDLE = 150;
 
 /**
- * Whether a path segment has a product handle's shape. Used while the catalogue list is not loaded
- * (cold start, failed walk) so real products keep their cached twin, and to skip the product
- * lookup for scanner paths (`/wp-login.php`) (issue 1484).
+ * Whether a path segment has a product handle's shape: used to skip the product lookup for scanner
+ * paths (`/wp-login.php`) (issue 1484).
  */
 export function isProductHandle(segment: string): boolean {
   return segment.length <= MAX_HANDLE && HANDLE.test(segment);
@@ -60,8 +59,10 @@ export function hasPageQuery(search: URLSearchParams): boolean {
  * own. `topCategories`: the handles of the top-level categories, whose one-segment paths are
  * listings, not products (`/{handle}` is either). `products`: the known product handles
  * (lib/product-handles.ts); any other path is a listing or a 404, rendered per request so that it
- * never becomes a cache entry. null before the list has loaded (or while it cannot load): then any
- * handle-shaped path goes to the twin, so real products stay cached (issue 1484).
+ * never becomes a cache entry. null before the list has loaded (or while it cannot load): then
+ * every path renders per request, real products included until the list loads (issue 1482: the
+ * handle-shape fallback of issue 1484 cached every cold-start 404 as an ISR entry, each rendered in
+ * about 20 s while the list loaded).
  */
 export function catalogueRoutePath(
   pathname: string,
@@ -78,7 +79,7 @@ export function catalogueRoutePath(
   if (!first || rest.length) return null;
   if (first === "brands") return query ? `/${locale}/${QUERY_SEGMENT}/brands` : null;
   if (query || own.has(first) || topCategories.has(first)) return null;
-  if (products ? !products.has(first) : !isProductHandle(first)) return null;
+  if (!products?.has(first)) return null;
   return `/${locale}/${PRODUCT_SEGMENT}/${first}`;
 }
 

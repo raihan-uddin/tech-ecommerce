@@ -5,6 +5,7 @@ vi.mock("../src/lib/data/products.ts", () => ({ listProductsForSitemap }));
 
 const {
   catalogProducts,
+  catalogProductsWithin,
   markCatalogMemoryStale,
   catalogMemoryDue,
   MISSING_WARN_MS,
@@ -156,6 +157,17 @@ describe("menu catalogue", () => {
     await refreshCatalogMemory(async () => list("memory"));
     expect(await catalogProducts()).toEqual(list("memory"));
     expect(listProductsForSitemap).toHaveBeenCalledTimes(1);
+  });
+
+  it("the menu waits a bounded time for the first load, then goes without it (issue 1482)", async () => {
+    let finish!: (products: SitemapProduct[]) => void;
+    void refreshCatalogMemory(() => new Promise((resolve) => (finish = resolve)));
+    const read = catalogProductsWithin(1500);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await read).toBeNull();
+    finish(list("a"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await catalogProductsWithin(1500)).toEqual(list("a"));
   });
 
   it("the timer loads at once, then again after a revalidation", async () => {

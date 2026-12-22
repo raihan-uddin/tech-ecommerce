@@ -27,8 +27,8 @@ const TICK_MS = 5_000;
 /** A load that hangs never blocks the next one (nor the first render waiting for it). */
 const LOAD_TIMEOUT_MS = 60_000;
 /**
- * With no list this long after start, one error line (issue 1484): product pages are then cached
- * by the handle's shape only (lib/query-route.ts), so made-up handle-shaped paths fill the cache.
+ * With no list this long after start, one error line (issue 1484): until it loads, product pages
+ * are rendered per request (lib/query-route.ts) and the mega menu has no counts.
  */
 export const MISSING_WARN_MS = 5 * 60_000;
 
@@ -103,7 +103,7 @@ export function startCatalogMemory(load: () => Promise<SitemapProduct[]>): void 
       store.warned = true;
       console.error(
         `menu catalogue: still no product list ${MISSING_WARN_MS / 60_000} min after start; ` +
-          "product pages are cached by handle shape until it loads",
+          "product pages are rendered per request until it loads",
       );
     }
   };
@@ -126,6 +126,23 @@ export async function memoryProducts(): Promise<SitemapProduct[] | null> {
 /** For pages: the list in memory, else the cached walk (no list loaded, e.g. backend down at start). */
 export async function catalogProducts(): Promise<SitemapProduct[]> {
   return (await memoryProducts()) ?? listProductsForSitemap();
+}
+
+/**
+ * catalogProducts(), or null when it takes longer than `ms`: for the shell's mega menu, which is on
+ * every page and 404 (issue 1482). Right after a deploy the first load (or, with none, the walk)
+ * can take 20 s or more on a cold backend; every render waited for it, so a fresh 404 took 20 s.
+ */
+export async function catalogProductsWithin(ms: number): Promise<SitemapProduct[] | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([catalogProducts(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Tests only. */
