@@ -784,7 +784,10 @@
     "packagePart": "Part of a package: change or remove it in the cart",
     "packagePartOut": "Out of stock now.",
     "packagePartShort": "Only {count} left.",
-    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})"
+    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})",
+    "savedPackageTitle": "Your saved package",
+    "savedPackageOpen": "Open in builder",
+    "savedPackageAll": "All saved packages"
   },
   "auth": {
     "loginTitle": "Sign in",
