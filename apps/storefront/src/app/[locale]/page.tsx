@@ -86,8 +86,9 @@ import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
 import { builderPaths } from "../../lib/builder/page.ts";
-import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
-import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/server.ts";
+import { placeBuilderHref } from "../../lib/builder/packages.ts";
+import { sharedQuickPackage } from "../../lib/builder/server.ts";
+import { PLACE_RANGE, PLACES } from "../../lib/builder/state.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
@@ -518,31 +519,40 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         ]
       : [];
   });
-  // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
-  // exists in this catalogue render (never a dead link).
-  // A tile that names a ready-made package opens it on the builder hub while the builder is on.
+  // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need).
+  // Shop by place (issue 848): while the package builder is on, one tile per place of the builder
+  // (its own list and labels), each opening the CCTV builder with that place answered. A client's
+  // `home.shopByPlace` entry naming the place (`package`) may set its title, line and icon. With
+  // the builder off, the configured category tiles as before (only categories that exist).
   const builderOn = (await currentTheme()).flags.package_builder;
-  // A "factory" tile opens the survey card only while the hub shows it (surveys not off). The
-  // ready-made prices are shared and cached, so this asks the builder at most once a minute.
-  const factoryShown =
-    builderOn && site.shopByPlace.some((p) => p.package === "factory")
-      ? surveyOffered(await readyPackagesPriced().catch(() => [])) !== null
-      : false;
-  const placeTiles = site.shopByPlace.flatMap((p) => {
-    const c = node(p.category);
-    const target = placeTileTarget(p, c?.path ?? null, builderOn, factoryShown);
-    return target
-      ? [
-          {
-            id: `${p.category}-${p.title.en}`,
-            title: l10n(p.title),
-            subtitle: opt(p.subtitle),
-            href: href(target, locale),
-            icon: <CategoryIcon name={p.icon ?? c?.icon} />,
-          },
-        ]
-      : [];
-  });
+  const tBuilder = builderOn ? await getTranslations({ locale, namespace: "builder" }) : null;
+  const placeTiles = tBuilder
+    ? PLACES.map((place) => {
+        const own = site.shopByPlace.find((p) => p.package === place);
+        return {
+          id: `place-${place}`,
+          title: own ? l10n(own.title) : tBuilder(`place_${place}`),
+          subtitle: own?.subtitle
+            ? l10n(own.subtitle)
+            : tBuilder("placeRange", { range: PLACE_RANGE[place] }),
+          href: placeBuilderHref(place, locale),
+          icon: <CategoryIcon name={own?.icon ?? "camera"} />,
+        };
+      })
+    : site.shopByPlace.flatMap((p) => {
+        const c = node(p.category);
+        return c
+          ? [
+              {
+                id: `${p.category}-${p.title.en}`,
+                title: l10n(p.title),
+                subtitle: opt(p.subtitle),
+                href: href(c.path, locale),
+                icon: <CategoryIcon name={p.icon ?? c.icon} />,
+              },
+            ]
+          : [];
+      });
   const needTiles = homeLists.shopByNeed.flatMap((n) => {
     const c = node(n.category);
     return c

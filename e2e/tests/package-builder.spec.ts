@@ -1230,6 +1230,41 @@ test.describe("on", () => {
     }
   });
 
+  // ---- Issue 848: Shop by place tiles open the builder with the place answered ---------------
+
+  for (const prefix of ["", "/bn"] as const) {
+    test(`${prefix || "/en"} home: Shop by place opens the builder on System with the place set (issue 848)`, async ({
+      page,
+    }) => {
+      const bn = prefix === "/bn";
+      await page.goto(prefix || "/");
+      const row = page.getByRole("region", {
+        name: bn ? "জায়গা অনুযায়ী কিনুন" : "Shop by place",
+      });
+      // The builder's own places and labels.
+      const tiles = row.getByRole("link");
+      await expect(tiles).toHaveCount(4);
+      await expect(tiles.nth(0)).toContainText(bn ? "বাসা / ফ্ল্যাট" : "Home / flat");
+      await expect(tiles.nth(0)).toContainText(bn ? "2–6টি ক্যামেরা" : "2–6 cameras");
+      await expect(tiles.nth(3)).toContainText(bn ? "কারখানা / ভবন" : "Factory / building");
+      expect(await row.innerText()).not.toMatch(/[০-৯]/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        page.viewportSize()!.width,
+      );
+
+      await tiles.nth(1).click(); // Shop
+      await page.waitForURL((u) => u.pathname === `${prefix}/package-builder/cctv`);
+      const state = JSON.parse(
+        Buffer.from(new URL(page.url()).searchParams.get("p")!, "base64url").toString("utf8"),
+      ) as { step: number; answers: { place: string; cameras: object } };
+      expect(state.step).toBe(2);
+      expect(state.answers).toMatchObject({ place: "shop", cameras: { indoor: 3, outdoor: 1 } });
+      await expect(
+        page.getByRole("button", { name: bn ? "সিস্টেম" : "System", exact: true }),
+      ).toHaveAttribute("aria-current", "step");
+    });
+  }
+
   // ---- Issue 595: Change links on the Review step --------------------------------------------
 
   test("review (#595): each Change link returns to its step with the answers kept, EN and বাংলা", async ({

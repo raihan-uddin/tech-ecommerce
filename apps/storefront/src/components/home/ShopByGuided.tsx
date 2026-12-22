@@ -25,8 +25,9 @@ const focus =
 
 /**
  * Shop by place (T-01 198:178; M-06 on phones): up to 4 cards (2x2 on phones/tablets, 4 columns
- * on desktop). Content comes from client.json `home.shopByPlace` and every tile links to a real
- * category in the catalogue; hidden when unconfigured.
+ * on desktop). While the package builder is on, one card per builder place opening the builder
+ * with that place answered (issue 848); else client.json `home.shopByPlace` category tiles.
+ * Hidden when there are none.
  */
 export function ShopByPlace({ title, items }: { title: string; items: PlaceTile[] }) {
   if (!items.length) return null;

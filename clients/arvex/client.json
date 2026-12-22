@@ -91,7 +91,7 @@
         "category": "ip-camera",
         "title": {
           "en": "Clear HD IP cameras",
-          "bn": "পরিষ্কার HD আইপি ক্যামেরা"
+          "bn": "পরিষ্কার HD IP ক্যামেরা"
         },
         "subtitle": {
           "en": "Network cameras for home and shop",
@@ -146,11 +146,11 @@
         },
         "title": {
           "en": "Stay secure this winter",
-          "bn": "বছর শেষে নিরাপদ থাকুন"
+          "bn": "এই শীতে নিরাপদ থাকুন"
         },
         "subtitle": {
           "en": "Wi-Fi cameras for your home. Watch from your phone.",
-          "bn": "ঘরের জন্য ওয়াই-ফাই ক্যামেরা, দেখুন ফোনে"
+          "bn": "বাসার জন্য Wi-Fi ক্যামেরা। ফোন থেকেই দেখুন।"
         },
         "cta": {
           "en": "Shop Wi-Fi cameras",
@@ -203,7 +203,7 @@
         },
         "subtitle": {
           "en": "Surveillance hard disks and memory cards for your NVR, DVR and cameras.",
-          "bn": "এনভিআর, ডিভিআর ও ক্যামেরার জন্য হার্ড ডিস্ক ও মেমোরি কার্ড"
+          "bn": "NVR, DVR ও ক্যামেরার জন্য সিসিটিভি হার্ডডিস্ক ও মেমোরি কার্ড।"
         },
         "cta": {
           "en": "Shop storage",
@@ -225,11 +225,11 @@
         },
         "title": {
           "en": "Power and data on one cable",
-          "bn": "এক তারেই পাওয়ার ও ডেটা"
+          "bn": "এক ক্যাবলে পাওয়ার ও ডেটা"
         },
         "subtitle": {
           "en": "A PoE switch runs your IP cameras and carries their video over a single network cable.",
-          "bn": "PoE সুইচে এক নেটওয়ার্ক তারেই আইপি ক্যামেরা চলে, ভিডিও আসে"
+          "bn": "PoE সুইচ একটি নেটওয়ার্ক ক্যাবলেই IP ক্যামেরা চালায় ও ভিডিও আনে।"
         },
         "cta": {
           "en": "Shop PoE switches",
@@ -244,7 +244,7 @@
         "image": "/brand/banners/side-power-bn.webp",
         "eyebrow": {
           "en": "UPS & power",
-          "bn": "ইউপিএস ও পাওয়ার"
+          "bn": "UPS ও পাওয়ার"
         },
         "title": {
           "en": "Keep running in a power cut",
@@ -266,11 +266,11 @@
         },
         "title": {
           "en": "See it in our Dhaka showroom",
-          "bn": "শোরুমে এসে দেখে কিনুন"
+          "bn": "ঢাকার শোরুমে এসে দেখে কিনুন"
         },
         "cta": {
           "en": "Find the showroom",
-          "bn": "শোরুম দেখুন"
+          "bn": "শোরুমের ঠিকানা দেখুন"
         }
       }
     ]
