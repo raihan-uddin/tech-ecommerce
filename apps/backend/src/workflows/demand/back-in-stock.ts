@@ -10,6 +10,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
+import { revalidateWaitingCount } from "../../lib/waiting-count";
 import { DEMAND_MODULE } from "../../modules/demand";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
@@ -95,6 +96,8 @@ const markStep = createStep(
     // One atomic claim (issue 857): with several workers, each alert is claimed by one run only.
     const claimed = await demand.claimStockAlerts(stocked);
     const ids = claimed.map((a) => a.id);
+    // They no longer wait: the product pages' waiting count follows (issue 817).
+    await revalidateWaitingCount(container, [...new Set(claimed.map((a) => a.product_id))]);
     // One email per address and product (issue 1095): a guest row and an account row can wait with
     // the same email. All of them are claimed; only the oldest gets the email, and the provider
     // settles the others with it (settleStockAlert).
@@ -111,9 +114,13 @@ const markStep = createStep(
   },
   async (ids, { container }) => {
     if (!ids?.length) return;
-    await container
-      .resolve<DemandModuleService>(DEMAND_MODULE)
-      .updateStockAlerts({ selector: { id: ids }, data: { status: "active" } });
+    const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    const back = await demand.updateStockAlerts({
+      selector: { id: ids },
+      data: { status: "active" },
+    });
+    // They wait again: the waiting count follows (issue 817).
+    await revalidateWaitingCount(container, [...new Set(back.map((a) => a.product_id))]);
   },
 );
 

@@ -236,7 +236,8 @@ describe("discontinued product validation (issue 179)", () => {
       // A changed successor is stripped too: only /discontinued can set it.
       const changed = { metadata: { successor_id: "prod_9" } as Record<string, unknown> };
       guardSuccessorMetadata({ body: changed } as never, { status, json } as never, next);
-      expect(changed.metadata).toEqual({});
+      // Nothing left to write: no metadata change (an empty object would wipe it, issue 817).
+      expect(changed.metadata).toBeUndefined();
       expect(status).not.toHaveBeenCalled();
 
       // Turning manufacturer_discontinued off via core route clears redirect_to_successor
@@ -254,6 +255,19 @@ describe("discontinued product validation (issue 179)", () => {
         redirect_to_successor: false,
       });
     });
+  });
+
+  it("a write of guarded keys only leaves the stored metadata alone (issue 817)", () => {
+    // Medusa replaces product metadata with an empty object instead of merging it.
+    const body: { metadata?: Record<string, unknown>; title: string } = {
+      metadata: { successor_id: "prod_x", in_stock_min: 2 },
+      title: "T",
+    };
+    guardSuccessorMetadata({ body } as never, {} as never, () => undefined);
+    expect(body).toEqual({ title: "T" });
+    const empty = { metadata: {} };
+    guardSuccessorMetadata({ body: empty } as never, {} as never, () => undefined);
+    expect(empty).toEqual({ metadata: {} }); // an explicit empty object stays the caller's choice
   });
 
   describe("guardSuccessorMetadataBatch (issue 1316)", () => {

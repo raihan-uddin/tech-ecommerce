@@ -116,6 +116,22 @@
           "enumItems": [],
           "mappedType": "json"
         },
+        "spec_group": {
+          "name": "spec_group",
+          "type": "jsonb",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "json"
+        },
         "is_filter": {
           "name": "is_filter",
           "type": "boolean",
