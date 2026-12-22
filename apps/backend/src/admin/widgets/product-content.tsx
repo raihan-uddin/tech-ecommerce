@@ -30,7 +30,8 @@ const LISTS: { key: "pros" | "cons" | "best_for" | "in_box"; label: Copy }[] = [
 /**
  * The shop's own notes on the product page (issue 303): good points, things to know, who it suits,
  * what is in the box, a Bangla summary, products to compare with, products bought together, a
- * YouTube video and the spec sheet (issue 907 added the last three but one). Saved through
+ * video (YouTube, Vimeo or an uploaded MP4), the 360° view's photos (issue 733) and the spec
+ * sheet (issue 907 added the bought-together list and the video). Saved through
  * `POST /admin/products/:id/content`, which checks every value with the storefront's own read
  * rules and records who changed what. Needs `catalogue.edit_content` or `catalogue.edit`.
  */
@@ -174,13 +175,26 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
         />
         <TextField
           id="product_content_video_url"
-          label={{ en: "Product video (YouTube link)", bn: "পণ্যের ভিডিও (YouTube লিংক)" }}
+          label={{ en: "Product video", bn: "পণ্যের ভিডিও" }}
           value={form.video_url}
           max={L.url}
           placeholder="https://www.youtube.com/watch?v="
           disabled={!canEdit}
           error={errors.video_url}
           onChange={(video_url) => set({ video_url })}
+        />
+        <Help
+          en="A YouTube or Vimeo link, or the link of an .mp4 video uploaded to this shop's media storage. Nothing of the video loads until a customer taps play."
+          bn="YouTube বা Vimeo লিংক, অথবা এই দোকানের মিডিয়া স্টোরেজে আপলোড করা .mp4 ভিডিওর লিংক। গ্রাহক প্লে না চাপা পর্যন্ত ভিডিওর কিছুই লোড হয় না।"
+        />
+        {lines(
+          "view_360",
+          { en: "360° view (photo links)", bn: "360° ভিউ (ছবির লিংক)" },
+          L.view_360,
+        )}
+        <Help
+          en="8 to 72 photos uploaded to this shop, one link per line, in turning order (the product turned a little between each). Leave empty for no 360° view."
+          bn="এই দোকানে আপলোড করা 8 থেকে 72টি ছবি, প্রতি লাইনে একটি লিংক, ঘোরানোর ক্রমে (প্রতিটির মাঝে পণ্য একটু ঘোরানো)। 360° ভিউ না চাইলে খালি রাখুন।"
         />
         <TextField
           id="product_content_spec_pdf"

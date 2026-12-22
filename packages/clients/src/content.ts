@@ -11,8 +11,11 @@ import {
   seriesLink,
   SEO_TITLE_MAX,
   specPdfUrl,
+  frameUrl,
+  productVideo,
   validGtin,
-  youtubeVideoId,
+  VIEW_360_MAX,
+  VIEW_360_MIN,
 } from "./content-rules.ts";
 
 /**
@@ -52,6 +55,7 @@ export const CONTENT_LIMITS = {
   series: 12,
   series_label: 40,
   best_sellers: 10,
+  view_360: VIEW_360_MAX,
 } as const;
 
 const L = CONTENT_LIMITS;
@@ -64,7 +68,10 @@ export const CONTENT_MESSAGES = {
   some_key: "send at least one field",
   og_image: "an https:// link or a path on this site such as /media/photo.jpg",
   spec_pdf: "an https:// link to a .pdf file",
-  video_url: "a YouTube link",
+  video_url: "a YouTube or Vimeo link, or an uploaded .mp4 video",
+  view_360_frame: "a photo uploaded to this shop (.jpg, .png, .webp, .avif or .svg)",
+  view_360_count: "between 8 and 72 photos, or none",
+  view_360_twice: "the same photo twice",
   twice: "the same product twice",
   both: "write both, or leave both empty",
   together: "send the heading and the text together",
@@ -167,7 +174,9 @@ const handles = (max: number) =>
 
 /**
  * The product page's content cards (`pros` … `spec_pdf`) and extras (issue 907): `compare_with`
- * and `bought_with` hold product handles, `video_url` a YouTube link.
+ * and `bought_with` hold product handles; `video_url` a YouTube or Vimeo link or an uploaded
+ * `.mp4` (issue 733); `view_360` the 360° view's photos in turning order. Which host may serve the
+ * uploaded files is checked by the backend route (its media storage), not here.
  */
 export const productContentSchema = z
   .strictObject({
@@ -193,10 +202,30 @@ export const productContentSchema = z
       .string()
       .trim()
       .max(L.url)
-      .refine((s) => s === "" || youtubeVideoId(s) !== null, M.video_url)
-      // Saved as `https://youtu.be/<id>`: the id survives the audit log's query-string strip (A1)
-      // and tracking parameters (`?si=`) are dropped.
-      .transform((s) => (s === "" ? s : `https://youtu.be/${youtubeVideoId(s)}`))
+      .refine((s) => s === "" || productVideo(s) !== null, M.video_url)
+      // Saved as `https://youtu.be/<id>` or `https://vimeo.com/<id>`: the id survives the audit
+      // log's query-string strip (A1) and tracking parameters (`?si=`) are dropped.
+      .transform((s) => {
+        const video = s === "" ? null : productVideo(s);
+        if (!video) return s;
+        if (video.kind === "youtube") return `https://youtu.be/${video.id}`;
+        if (video.kind === "vimeo") return `https://vimeo.com/${video.id}`;
+        return video.src;
+      })
+      .optional(),
+    view_360: z
+      .array(
+        z
+          .string()
+          .trim()
+          .max(L.url)
+          .refine((s) => frameUrl(s) !== null, M.view_360_frame),
+      )
+      .refine(
+        (f) => f.length === 0 || (f.length >= VIEW_360_MIN && f.length <= VIEW_360_MAX),
+        M.view_360_count,
+      )
+      .refine((f) => new Set(f).size === f.length, M.view_360_twice)
       .optional(),
   })
   .refine(someKey, M.some_key);
