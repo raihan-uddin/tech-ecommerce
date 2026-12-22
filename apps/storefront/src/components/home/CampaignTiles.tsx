@@ -29,13 +29,13 @@ export function CampaignTiles({ label, slides }: { label: string; slides: HeroSl
   if (!tiles.length) return null;
   return (
     <section aria-label={label} data-testid="campaign-tiles">
-      <ul className="flex gap-3 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible">
+      <ul className="flex gap-3 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible">
         {tiles.map((s, i) => (
           <li key={`${s.cta.href}-${i}`} className="w-72 shrink-0 md:w-auto">
             <a
               href={s.cta.href}
               className={cx(
-                "group relative isolate flex h-36 flex-col justify-end overflow-hidden rounded-tile p-5",
+                "group relative isolate flex h-36 flex-col justify-end overflow-hidden rounded-tile p-5 md:h-50 md:rounded-hero md:p-6",
                 s.image ? ON_PHOTO : TONES[i % TONES.length],
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
               )}
@@ -73,9 +73,9 @@ export function CampaignTiles({ label, slides }: { label: string; slides: HeroSl
               {s.image && s.artwork ? (
                 <span className="sr-only">{s.title}</span>
               ) : (
-                <span className="flex max-w-3/5 flex-col gap-1">
-                  <span className="text-h4 font-bold">{s.title}</span>
-                  <span className="inline-flex items-center gap-1 text-caption font-semibold group-hover:underline">
+                <span className="flex max-w-3/5 flex-col gap-1 md:gap-2">
+                  <span className="text-h4 font-bold md:text-h2 md:font-extrabold">{s.title}</span>
+                  <span className="inline-flex items-center gap-1 text-caption font-semibold group-hover:underline md:text-body">
                     {s.cta.label}
                     <IconChevronRight size={14} aria-hidden="true" />
                   </span>
