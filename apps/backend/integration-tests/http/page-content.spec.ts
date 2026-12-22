@@ -488,6 +488,57 @@ medusaIntegrationTestRunner({
           expect(cleared).toMatchObject({ ...untouched, pros: notes.pros });
         });
 
+        it("saves, tidies and clears the shop note and the reviewed-by line (issue 1501)", async () => {
+          const res = await post(
+            path(),
+            {
+              take_note: " Tested in our showroom. ",
+              take_note_bn: "আমাদের শোরুমে পরীক্ষা করা।",
+              reviewed_by: "  Sales \n  team ",
+              reviewed_at: "2026-12-20",
+            },
+            staff.writer,
+          );
+          expect(res.status).toBe(200);
+          const saved = {
+            take_note: "Tested in our showroom.",
+            take_note_bn: "আমাদের শোরুমে পরীক্ষা করা।",
+            reviewed_by: "Sales team",
+            reviewed_at: "2026-12-20",
+          };
+          expect((await storeProduct()).metadata).toEqual({ ...untouched, ...saved });
+          const [entry] = await entries("product.content.update");
+          expect(entry).toMatchObject({ entity_id: productId, after: saved });
+
+          // "" clears each key.
+          const clear = { take_note: "", take_note_bn: "", reviewed_by: "", reviewed_at: "" };
+          expect((await post(path(), clear, staff.writer)).status).toBe(200);
+          expect((await storeProduct()).metadata).toEqual(untouched);
+        });
+
+        it("refuses HTML, a made-up date and a date in the future in the note fields (issue 1501)", async () => {
+          const tomorrow = new Date(Date.now() + 6 * 3_600_000 + 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+          const cases: [string, unknown][] = [
+            ["plain text", { take_note: "<b>Great</b>" }],
+            ["plain text", { take_note_bn: "<script>x</script>" }],
+            ["plain text", { reviewed_by: "<i>Sales</i>" }],
+            ["take_note", { take_note: "x".repeat(1001) }],
+            ["reviewed_by", { reviewed_by: "x".repeat(121) }],
+            ["real date", { reviewed_at: "2026-02-31" }],
+            ["real date", { reviewed_at: "20 Dec 2026" }],
+            ["not in the future", { reviewed_at: tomorrow }],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(path(), body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          expect((await storeProduct()).metadata).toEqual(untouched);
+          expect(await entries("product.content.update")).toHaveLength(0);
+        });
+
         it("refuses what the product page would not show, and saves nothing", async () => {
           const cases: [string, unknown][] = [
             ["spec_pdf", { spec_pdf: "http://cdn.example.com/a.pdf" }],

@@ -23,7 +23,12 @@ import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
-import { atAGlance, hasOurTake, helpContact } from "../../lib/catalog/product-content.ts";
+import {
+  atAGlance,
+  hasOurTake,
+  helpContact,
+  reviewedDate,
+} from "../../lib/catalog/product-content.ts";
 import { enoughHistory } from "../../lib/catalog/price-history.ts";
 import { bulkTable } from "../../lib/catalog/quantity-prices.ts";
 import {
@@ -1281,6 +1286,14 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 warranty: t("warranty"),
                 summaryBn: t("summaryBn"),
                 compareWith: t("compareWith"),
+                reviewed: content.reviewedBy
+                  ? content.reviewedAt
+                    ? t("reviewedByDated", {
+                        name: content.reviewedBy,
+                        date: reviewedDate(content.reviewedAt, locale),
+                      })
+                    : t("reviewedBy", { name: content.reviewedBy })
+                  : null,
               }}
             />
           ) : null}
