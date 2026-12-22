@@ -1,9 +1,15 @@
 import {
   BOUGHT_WITH_LIMIT,
   COMPARE_LIMIT,
+  frameUrl,
+  ownMediaHost,
+  productVideo,
   specPdfUrl,
-  youtubeVideoId,
+  VIEW_360_MAX,
+  VIEW_360_MIN,
+  type ProductVideo,
 } from "@technova/clients/content-rules";
+import { site } from "../site.ts";
 import { whatsappHref } from "../home-sections.ts";
 import type { ProductDetail, SpecRow } from "./product-detail.ts";
 
@@ -39,8 +45,16 @@ export interface ProductContent {
   specPdf: string | null;
   /** `metadata.bought_with`: handles of products bought with this one (issue 907). */
   boughtWithHandles: string[];
-  /** `metadata.video_url`: the YouTube video id of the product video, or null (issue 907). */
-  videoId: string | null;
+  /**
+   * `metadata.video_url`: the product video (issue 907; issue 733): a YouTube or Vimeo id, or an
+   * uploaded `.mp4` on the shop's own media host; else null.
+   */
+  video: ProductVideo | null;
+  /**
+   * `metadata.view_360`: the 360° view's photos in turning order (issue 733), each on the shop's
+   * own media host; empty unless there are 8 to 72 of them.
+   */
+  view360: string[];
   /** `metadata.documents`: the PDF downloads, in the staff's order (issue 808). */
   downloads: ProductDownload[];
 }
@@ -133,9 +147,32 @@ export function productContent(
     compareHandles: [...new Set(list(meta.compare_with))].slice(0, COMPARE_LIMIT),
     specPdf: specPdfUrl(meta.spec_pdf),
     boughtWithHandles: [...new Set(list(meta.bought_with))].slice(0, BOUGHT_WITH_LIMIT),
-    videoId: youtubeVideoId(meta.video_url),
+    video: ownVideo(meta.video_url),
+    view360: ownFrames(meta.view_360),
     downloads: productDownloads(meta.documents, locale),
   };
+}
+
+/** An uploaded file is shown only from the shop's own media host (its domains or a subdomain). */
+const own = (address: string) => ownMediaHost(address, site.domains);
+
+/** The product video, or null: YouTube and Vimeo as they are, an `.mp4` only from our host. */
+function ownVideo(v: unknown): ProductVideo | null {
+  const video = productVideo(v);
+  return video && (video.kind !== "mp4" || own(video.src)) ? video : null;
+}
+
+/** The 360° photos, all valid, distinct and ours, 8 to 72 of them; else none (no slot). */
+function ownFrames(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const frames = v.map(frameUrl);
+  if (frames.some((f) => f === null || !own(f))) return [];
+  const unique = [...new Set(frames as string[])];
+  return unique.length === frames.length &&
+    unique.length >= VIEW_360_MIN &&
+    unique.length <= VIEW_360_MAX
+    ? unique
+    : [];
 }
 
 /**

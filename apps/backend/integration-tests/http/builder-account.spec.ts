@@ -9,6 +9,7 @@ import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
+import { fileNeed } from "../../src/lib/rbac/route-table";
 
 jest.setTimeout(300 * 1000);
 
@@ -339,6 +340,8 @@ medusaIntegrationTestRunner({
           .resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE)
           .retrieveQuotation(q.id);
         expect(row.pdf_file_id).toMatch(/builder-quotation-[0-9a-f-]+\.pdf$/);
+        // The key the real writer stored gets the quote board's key, not the export key (issue 1523).
+        expect(fileNeed(row.pdf_file_id!)).toEqual({ all: ["demand.view"] });
 
         const pdf = await api.get(`${QUOTES}/${q.id}/pdf`, { ...me, responseType: "arraybuffer" });
         expect(pdf.status).toBe(200);

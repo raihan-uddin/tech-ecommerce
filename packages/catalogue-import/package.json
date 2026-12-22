@@ -10,6 +10,7 @@
     "photos": "node src/photos-cli.ts",
     "media": "node src/media-cli.ts",
     "price-check": "node src/price-check-cli.ts",
+    "names-report": "node src/names-report-cli.ts",
     "stock": "node src/stock-cli.ts",
     "lint": "eslint .",
     "typecheck": "tsc",
