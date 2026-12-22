@@ -216,12 +216,16 @@ export async function disconnectGoogle(
   return { disconnected: true };
 }
 
-/** The audit actor for a shopper: no staff user, the IP and user agent of the request. */
-export const shopperActor = (req: MedusaRequest): AuditActor => ({
+/**
+ * The audit actor for a shopper: no staff user, and no IP or user agent (issue 1506). The audit
+ * log is append-only and an erase cannot reach it, so it holds no shopper network data
+ * (docs/privacy-data-map.md).
+ */
+export const shopperActor = (): AuditActor => ({
   user_id: null,
   role: "customer",
-  ip: req.ip ?? null,
-  user_agent: req.get("user-agent") ?? null,
+  ip: null,
+  user_agent: null,
 });
 
 /**
