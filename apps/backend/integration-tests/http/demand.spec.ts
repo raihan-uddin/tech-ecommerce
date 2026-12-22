@@ -759,6 +759,7 @@ medusaIntegrationTestRunner({
         const raced = await rearm(three.id);
         expect(raced.status).toBe(422);
         expect(raced.data.message).toBe("This customer is already waiting for this product");
+        expect(JSON.stringify(raced.data)).not.toContain("three@example.com"); // no address leaks
         expect((await demand.retrieveStockAlert(three.id)).status).toBe("notified");
 
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);

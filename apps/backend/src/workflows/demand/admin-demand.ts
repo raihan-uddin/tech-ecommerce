@@ -121,13 +121,15 @@ const alreadyWaiting = () =>
     "This customer is already waiting for this product",
   );
 
-/** Postgres unique violation, raw or as Medusa maps it. */
+/**
+ * Postgres unique violation (23505), raw or as Medusa's error mapper rewrites it: INVALID_DATA
+ * "… already exists." That message names the email, so it must not reach staff as is.
+ */
 const isUniqueViolation = (err: unknown) => {
-  const e = err as { code?: string; type?: string; name?: string } | null;
+  const e = err as { code?: string; type?: string; message?: string } | null;
   return (
     e?.code === "23505" ||
-    e?.name === "UniqueConstraintViolationException" ||
-    e?.type === MedusaError.Types.DUPLICATE_ERROR
+    (e?.type === MedusaError.Types.INVALID_DATA && /already exists\.$/.test(e.message ?? ""))
   );
 };
 
