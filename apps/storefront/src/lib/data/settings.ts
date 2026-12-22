@@ -137,6 +137,11 @@ export interface StorefrontSettings {
   };
   /** GA4 measurement id from admin Integrations (#549); null when not set. Public by nature. */
   analytics?: { ga4_measurement_id?: string | null };
+  /**
+   * Where category and brand pages put sold-out products (issue 817); read with
+   * `outOfStockMode`. Absent = `last`.
+   */
+  listing?: { out_of_stock?: string };
   /** Notify me and Request this product switches (issue 323); read with `demandFlags`. */
   demand?: { notify_me?: boolean; product_requests?: boolean };
   /** VAT from admin Settings → Tax (issue 627); read with `vatNote`. */

@@ -1,6 +1,12 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
-import { applyFacetedListing, applyListing, type ListingState } from "./catalog/listing.ts";
+import {
+  applyFacetedListing,
+  applyListing,
+  outOfStockMode,
+  type ListingState,
+  type OutOfStockMode,
+} from "./catalog/listing.ts";
 import {
   CATEGORY_FACET,
   facetQueries,
@@ -19,6 +25,7 @@ import {
 import { toCardProduct, type CardProduct, type ProductRecord } from "./catalog/products.ts";
 import { rankMatches } from "./catalog/search-rank.ts";
 import { listProducts, searchProductsByText } from "./data/products.ts";
+import { getStorefrontSettings } from "./data/settings.ts";
 import { SAFETY_REVALIDATE_SECONDS } from "./data/store.ts";
 import { tags } from "./data/tags.ts";
 import { serverEnv } from "./env.ts";
@@ -51,6 +58,11 @@ export interface SearchResult extends ListingResult {
    * category is picked. The index gives counts per category instead (`facets`).
    */
   categoryIds?: string[];
+}
+
+/** The shop's out-of-stock order for listings (issue 817), from the cached storefront settings. */
+async function listingMode(): Promise<OutOfStockMode> {
+  return outOfStockMode((await getStorefrontSettings())?.listing);
 }
 
 /** The trimmed query from `?q=`, or "" (no search yet). */
@@ -168,11 +180,14 @@ export async function searchProducts(
   filters: ListingFilters = NO_FILTERS,
   category?: { handle: string; ids: readonly string[] },
 ): Promise<SearchResult> {
+  // Search never hides sold-out products (issue 817): with `hide` they are listed last.
+  const mode = (await listingMode()) === "natural" ? "natural" : "last";
   const hit = await queryIndex({
     q,
     state,
     filters,
     facets: ["brand_handle", STOCK_FACET, PRICE_FACET, CATEGORY_FACET],
+    outOfStock: mode,
     ...(category ? { category: category.handle } : {}),
   });
   if (hit) return { ...hit, indexed: true };
@@ -187,7 +202,7 @@ export async function searchProducts(
     (p) => !state.inStock || toCardProduct(p).stock !== "out_of_stock",
   );
   return {
-    ...applyListing(ranked.map(toCardProduct), state),
+    ...applyListing(ranked.map(toCardProduct), state, mode),
     facets: {},
     priceBounds: null,
     indexed: false,
@@ -288,9 +303,11 @@ export async function listCategory(input: {
   cached?: boolean;
 }): Promise<ListingResult> {
   const filters = input.brand ? { ...input.filters, brands: [input.brand] } : input.filters;
+  const mode = await listingMode();
   const hit = await queryIndex(
     {
       state: input.state,
+      outOfStock: mode,
       category: input.handle,
       filters,
       numericAttrs: input.numericAttrs,
@@ -310,6 +327,7 @@ export async function listCategory(input: {
       products.map((p) => ({ card: toCardProduct(p), brand: p.brand?.handle })),
       input.state,
       filters,
+      mode,
     ),
     indexed: false,
   };
@@ -337,14 +355,15 @@ export async function listBrand(
   state: ListingState,
   cached = false,
 ): Promise<ListingResult> {
+  const mode = await listingMode();
   const hit = await queryIndex(
-    { state, filters: { brands: [handle], attrs: {} }, facets: [] },
+    { state, filters: { brands: [handle], attrs: {} }, facets: [], outOfStock: mode },
     cached,
   );
   if (hit) return { ...hit, indexed: true };
   const products = await loadProducts(undefined, handle);
   return {
-    ...applyListing(products.map(toCardProduct), state),
+    ...applyListing(products.map(toCardProduct), state, mode),
     facets: {},
     priceBounds: null,
     indexed: false,

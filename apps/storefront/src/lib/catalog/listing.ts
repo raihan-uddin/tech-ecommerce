@@ -118,13 +118,31 @@ const byPrice = (dir: 1 | -1) => (a: CardProduct, b: CardProduct) => {
   return (a.price - b.price) * dir;
 };
 
-/** Filter and sort the whole category, then cut the page. Out of stock is always last. */
-export function applyListing(all: readonly CardProduct[], s: ListingState) {
-  let list = s.inStock ? all.filter((p) => p.stock !== "out_of_stock") : [...all];
+/**
+ * Where a listing puts sold-out products (admin Settings → Stock, issue 817): after the products
+ * that can be bought (`last`, the default), where the sort puts them (`natural`), or left out
+ * (`hide`). Search never hides them: there `hide` lists them last.
+ */
+export const OUT_OF_STOCK_MODES = ["last", "natural", "hide"] as const;
+export type OutOfStockMode = (typeof OUT_OF_STOCK_MODES)[number];
+
+/** The shop's mode from the storefront settings; anything unknown or missing is `last`. */
+export function outOfStockMode(listing: { out_of_stock?: string } | undefined): OutOfStockMode {
+  return OUT_OF_STOCK_MODES.find((m) => m === listing?.out_of_stock) ?? "last";
+}
+
+/** Filter and sort the whole category, then cut the page. Out of stock as `mode` says. */
+export function applyListing(
+  all: readonly CardProduct[],
+  s: ListingState,
+  mode: OutOfStockMode = "last",
+) {
+  let list =
+    s.inStock || mode === "hide" ? all.filter((p) => p.stock !== "out_of_stock") : [...all];
   if (s.sort === "price_asc") list.sort(byPrice(1));
   if (s.sort === "price_desc") list.sort(byPrice(-1));
   if (s.sort === "newest") list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  list = inStockFirst(list);
+  if (mode === "last") list = inStockFirst(list);
   const total = list.length;
   const totalPages = Math.max(1, Math.ceil(total / s.limit));
   const start = (s.page - 1) * s.limit;
@@ -139,13 +157,16 @@ export function applyListing(all: readonly CardProduct[], s: ListingState) {
  * call-for-price products. Spec facets need the index and are not applied here.
  */
 export function applyFacetedListing(
-  all: readonly { card: CardProduct; brand?: string | null | undefined }[],
+  every: readonly { card: CardProduct; brand?: string | null | undefined }[],
   s: ListingState,
   filters: Pick<ListingFilters, "brands" | "price">,
+  mode: OutOfStockMode = "last",
 ): ReturnType<typeof applyListing> & {
   facets: Record<string, Record<string, number>>;
   priceBounds: PriceBounds | null;
 } {
+  // Hidden products are not in the listing at all, so no count includes them (issue 817).
+  const all = mode === "hide" ? every.filter((p) => p.card.stock !== "out_of_stock") : every;
   const { brands, price } = filters;
   const inBrand = (p: (typeof all)[number]) =>
     !brands.length || (!!p.brand && brands.includes(p.brand));
@@ -168,6 +189,7 @@ export function applyFacetedListing(
     ...applyListing(
       matching.map((p) => p.card),
       s,
+      mode,
     ),
     facets: {
       brand_handle: brandCounts,
