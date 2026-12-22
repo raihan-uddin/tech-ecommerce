@@ -51,4 +51,15 @@ describe('"Edit in builder" state (#594)', () => {
       poe_switch: { variant_id: "variant_3", quantity: 1 },
     });
   });
+
+  it("keeps every PoE switch of a package that takes several (issue 1353)", () => {
+    const state = decode(
+      editState(answers, result([line("camera", 1, 32), line("poe_switch", 3, 3)]), "pkg_1"),
+    );
+    expect(state.picks.poe_switch).toEqual({ variant_id: "variant_3", quantity: 3 });
+    expect(EvaluateBody.parse({ answers, picks: state.picks }).picks!.poe_switch).toEqual({
+      variant_id: "variant_3",
+      quantity: 3,
+    });
+  });
 });

@@ -1884,7 +1884,16 @@
     "cablePerCamera": "≈ {m} m per camera for this place",
     "changeCableLength": "change length",
     "cableLengthLabel": "Cable per camera",
-    "metresUnit": "m"
+    "metresUnit": "m",
+    "savePackage": "Save to my account",
+    "savePackageName": "Package name",
+    "packageDefaultName": "CCTV package",
+    "savePackageSaved": "Saved to your account as “{name}”.",
+    "savePackageView": "View in your account",
+    "savePackageLimit": "You already have 50 saved packages, the most you can keep. Delete one to save this one.",
+    "savePackageLimitLink": "Open Saved Packages",
+    "savePackageNameError": "Give the package a name of up to 80 characters.",
+    "savePackageError": "We couldn't save the package. Please try again."
   },
   "guides": {
     "metaTitle": "Blog & buying guides",

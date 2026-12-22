@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  cameraCount,
+  defaultPackageName,
   deltaDirection,
   editHref,
   lineSummary,
@@ -57,5 +59,20 @@ describe("deltaDirection", () => {
     expect(deltaDirection(-200)).toBe("down");
     expect(deltaDirection(150)).toBe("up");
     expect(deltaDirection(0)).toBeNull();
+  });
+});
+
+describe("cameraCount / defaultPackageName", () => {
+  it("adds indoor and outdoor cameras, never below zero", () => {
+    expect(cameraCount({ cameras: { indoor: 3, outdoor: 1 } })).toBe(4);
+    expect(cameraCount({ cameras: { indoor: -2, outdoor: 1 } })).toBe(1);
+  });
+  it("names the package by place and cameras, else the fallback; at most 80 characters", () => {
+    expect(defaultPackageName("Home / flat", "4 cameras", "CCTV package")).toBe(
+      "Home / flat · 4 cameras",
+    );
+    expect(defaultPackageName(null, "2 cameras", "CCTV package")).toBe("2 cameras");
+    expect(defaultPackageName(" ", null, "CCTV package")).toBe("CCTV package");
+    expect(defaultPackageName("x".repeat(90), null, "CCTV package")).toHaveLength(80);
   });
 });
