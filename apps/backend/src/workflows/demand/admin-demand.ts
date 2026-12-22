@@ -115,6 +115,22 @@ type AlertInput = { id: string; status: AlertStatus; actor: AuditActor };
 /** A sent or failed alert can be re-armed: it waits again and gets a fresh email (issue 857). */
 const REARMABLE: AlertStatus[] = ["notified", "failed"];
 
+const alreadyWaiting = () =>
+  new MedusaError(
+    MedusaError.Types.DUPLICATE_ERROR,
+    "This customer is already waiting for this product",
+  );
+
+/** Postgres unique violation, raw or as Medusa maps it. */
+const isUniqueViolation = (err: unknown) => {
+  const e = err as { code?: string; type?: string; name?: string } | null;
+  return (
+    e?.code === "23505" ||
+    e?.name === "UniqueConstraintViolationException" ||
+    e?.type === MedusaError.Types.DUPLICATE_ERROR
+  );
+};
+
 const updateAlertStep = createStep(
   "update-stock-alert-status",
   async ({ id, status }: AlertInput, { container }) => {
@@ -145,12 +161,7 @@ const updateAlertStep = createStep(
         },
         { select: ["id"], take: 1 },
       );
-      if (waiting) {
-        throw new MedusaError(
-          MedusaError.Types.DUPLICATE_ERROR,
-          "This customer is already waiting for this product",
-        );
-      }
+      if (waiting) throw alreadyWaiting();
       after = { status, notified_at: null, rearm_count: current.rearm_count + 1 };
     } else {
       after = {
@@ -160,7 +171,10 @@ const updateAlertStep = createStep(
         rearm_count: current.rearm_count,
       };
     }
-    const updated = await demand.updateStockAlerts({ id, ...after });
+    const updated = await demand.updateStockAlerts({ id, ...after }).catch((err: unknown) => {
+      // A sign-up between the check above and this write hits the unique index (23505).
+      throw status === "active" && isUniqueViolation(err) ? alreadyWaiting() : err;
+    });
     return new StepResponse({ alert: updated, before, after }, { id, before });
   },
   async (undo, { container }) => {

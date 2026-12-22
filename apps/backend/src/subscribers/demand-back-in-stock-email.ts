@@ -1,5 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { queueEmail } from "../lib/email/order-emails";
+import { backInStockKey } from "../lib/email/back-in-stock";
 import { BACK_IN_STOCK } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
@@ -18,16 +20,23 @@ export default async function demandBackInStockEmail({
 }: SubscriberArgs<{ ids?: string[]; id?: string }>) {
   const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
   for (const id of data.ids ?? (data.id ? [data.id] : [])) {
-    const [alert] = await demand.listStockAlerts({ id, status: "sending" }, { take: 1 });
-    if (!alert) continue;
-    await queueEmail(container, {
-      to: alert.email,
-      template: BACK_IN_STOCK,
-      ref: { stock_alert_id: alert.id, locale: alert.locale === "bn" ? "bn" : "en" },
-      // A re-armed alert (issue 857) needs a new key: the old one was already sent or failed.
-      idempotency_key: `${BACK_IN_STOCK}:${alert.id}${alert.rearm_count ? `:${alert.rearm_count}` : ""}`,
-      trigger: name,
-    });
+    // One failed lookup must not drop the rest of the queue: that alert stays `sending`, and the
+    // sweep puts it back in the queue (issue 857).
+    try {
+      const [alert] = await demand.listStockAlerts({ id, status: "sending" }, { take: 1 });
+      if (!alert) continue;
+      await queueEmail(container, {
+        to: alert.email,
+        template: BACK_IN_STOCK,
+        ref: { stock_alert_id: alert.id, locale: alert.locale === "bn" ? "bn" : "en" },
+        idempotency_key: backInStockKey(alert),
+        trigger: name,
+      });
+    } catch (err) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`[demand] back-in-stock email for ${id} not queued: ${(err as Error).message}`);
+    }
   }
 }
 

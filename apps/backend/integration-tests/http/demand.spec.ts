@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner, TestEventUtils } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { retryFailedEmails, sweepStockAlerts } from "../../src/jobs/retry-failed-emails";
 import { resetRateLimits } from "../../src/lib/rate-limit";
@@ -754,6 +754,12 @@ medusaIntegrationTestRunner({
         expect(dup.status).toBe(422);
         expect(dup.data.message).toBe("This customer is already waiting for this product");
         expect((await demand.retrieveStockAlert(three.id)).status).toBe("notified");
+        // The same sign-up landing between the check and the write: the unique index answers.
+        jest.spyOn(demand, "listStockAlerts").mockResolvedValueOnce([]);
+        const raced = await rearm(three.id);
+        expect(raced.status).toBe(422);
+        expect(raced.data.message).toBe("This customer is already waiting for this product");
+        expect((await demand.retrieveStockAlert(three.id)).status).toBe("notified");
 
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         expect(await audit.listAuditEntries({ action: "demand.alert.rearm" })).toHaveLength(1);
@@ -784,6 +790,114 @@ medusaIntegrationTestRunner({
         expect(new Set(ids).size).toBe(emails.length);
         expect(ids).toHaveLength(emails.length);
         expect(brevo.sent.map((m) => m.to)).toEqual(emails);
+      });
+
+      it("back in stock: overlapping runs on two products send each alert once, without errors (issue 857)", async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Bullet camera 2MP",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                sales_channels: [{ id: seeded.salesChannelId }],
+                variants: [
+                  {
+                    title: "Default",
+                    sku: "BULLET-2MP",
+                    options: { Default: "Default" },
+                    manage_inventory: false, // always sellable
+                    prices: [{ currency_code: "bdt", amount: 2500 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const v2 = result[0]!.variants[0]!.id;
+        const emails = ["a", "b", "c", "d"].map((x) => `${x}@example.com`);
+        for (const [i, email] of emails.entries())
+          await alert({ variant_id: i % 2 ? v2 : variantId, email });
+        await restock(5); // no email connector yet: all wait
+        await configureEmail(container);
+
+        const run = (variant_ids: string[]) =>
+          backInStockWorkflow(container).run({ input: { variant_ids } });
+        const runs = await Promise.all([run([variantId, v2]), run([v2, variantId])]);
+        for (const r of runs) expect(r.errors ?? []).toEqual([]);
+        expect(runs.flatMap((r) => r.result).sort()).toEqual(
+          (await demand.listStockAlerts({})).map((a) => a.id).sort(),
+        );
+        expect(await statuses(noneSending)).toEqual(
+          Object.fromEntries(emails.map((e) => [e, "notified"])),
+        );
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual(emails);
+      });
+
+      it("back-in-stock email: one failed lookup does not drop the rest; the sweep re-queues it (issue 857)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const emails = ["a", "b", "c"].map((x) => `${x}@example.com`);
+        for (const email of emails) await alert({ variant_id: variantId, email });
+        const [b] = await demand.listStockAlerts({ email: "b@example.com" });
+        const list = demand.listStockAlerts.bind(demand);
+        let thrown = false;
+        jest.spyOn(demand, "listStockAlerts").mockImplementation(async (filters, config) => {
+          if (!thrown && (filters as { id?: string } | undefined)?.id === b!.id) {
+            thrown = true;
+            throw new Error("database hiccup");
+          }
+          return list(filters, config);
+        });
+
+        await restock(5);
+        expect(
+          await statuses(
+            (s) => s["a@example.com"] === "notified" && s["c@example.com"] === "notified",
+          ),
+        ).toEqual({
+          "a@example.com": "notified",
+          "b@example.com": "sending", // claimed, its email never queued
+          "c@example.com": "notified",
+        });
+        expect(thrown).toBe(true);
+
+        await sweepStockAlerts(container); // within 30 minutes: left alone
+        expect((await demand.retrieveStockAlert(b!.id)).status).toBe("sending");
+
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw(
+          "update stock_alert set updated_at = now() - interval '31 minutes' where status = 'sending'",
+        );
+        await sweepStockAlerts(container); // back in the queue, then handed over again
+        expect(await statuses(noneSending)).toEqual(
+          Object.fromEntries(emails.map((e) => [e, "notified"])),
+        );
+        expect(brevo.sent.map((m) => m.to)).toEqual([
+          "a@example.com",
+          "c@example.com",
+          "b@example.com",
+        ]);
+      });
+
+      it("sweep: a stale sending alert whose email is queued is not sent twice (issue 857)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        brevo.down = true;
+        await alert({ variant_id: variantId, email: "one@example.com" });
+        await restock(5);
+        await notifications("failure"); // queued, waiting for a retry
+
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        await pg.raw("update stock_alert set updated_at = now() - interval '31 minutes'");
+        brevo.down = false;
+        await sweepStockAlerts(container);
+        expect(await statuses()).toEqual({ "one@example.com": "sending" }); // not re-queued
+        await retryFailedEmails(container);
+        expect(await statuses()).toEqual({ "one@example.com": "notified" });
+        expect(brevo.sent).toHaveLength(1);
       });
 
       it("store: a customer lists and cancels only their own alerts and requests (issue 925)", async () => {
