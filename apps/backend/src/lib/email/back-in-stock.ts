@@ -5,7 +5,7 @@ import type DemandModuleService from "../../modules/demand/service";
 import { CURRENCY } from "../seed-store";
 import { linkLocale } from "../bangla-site";
 import { storeInfo, type StockAlertRef } from "./order-emails";
-import type { BackInStockData } from "./templates";
+import { BACK_IN_STOCK, type BackInStockData } from "./templates";
 
 // Back-in-stock email of a "notify me" sign-up (#496). The notification row stores the alert id
 // only; the product name, price and link are read when the email is sent (first try or a retry).
@@ -65,6 +65,13 @@ export async function backInStockData(
     },
   };
 }
+
+/**
+ * The email's idempotency key. A re-armed alert (issue 857) gets a new key: the old one was
+ * already sent or failed, and Medusa never sends a key twice.
+ */
+export const backInStockKey = (alert: { id: string; rearm_count: number }) =>
+  `${BACK_IN_STOCK}:${alert.id}${alert.rearm_count ? `:${alert.rearm_count}` : ""}`;
 
 /** Ends a `sending` alert: `notified` once the email is out, `failed` after the last retry. */
 export async function settleStockAlert(

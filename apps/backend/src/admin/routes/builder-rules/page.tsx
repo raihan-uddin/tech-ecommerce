@@ -25,7 +25,7 @@ import {
   sortedResolutions,
   type SiteSurvey,
 } from "@technova/clients/builder-settings";
-import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -225,9 +225,8 @@ function VariantPicker({
         )}
       </div>
       {!disabled && (
-        <Input
+        <SearchInput
           id={id}
-          type="search"
           size="small"
           placeholder={t({ en: "Search a product by name or SKU", bn: "নাম বা SKU দিয়ে পণ্য খুঁজুন" })}
           value={text}

@@ -1,0 +1,45 @@
+# Admin e2e (issue 853)
+
+Playwright on the Medusa admin, against the **built** backend (`medusa start` from
+`apps/backend/.medusa/server`) and a migrated, seeded **throwaway** database. Never point it at a
+shared, staging or production database: the seed creates staff users with a known password. The
+seed refuses to run when `NODE_ENV` is `production`, when the database name does not end in
+`_e2e`, or when the database has any other user.
+
+- `seed-staff.cjs`: one user per role in `packages/permissions/default-matrix.json`, named
+  `<role>@staff.e2e.invalid`, password from `E2E_ADMIN_PASSWORD`. Location-scoped roles get the
+  first stock location.
+- `tests/sign-in.setup.ts`: the Owner signs in through the login form; the other roles sign in
+  through the API. Each role signs in once (staff sign-in allows 10 a minute per IP).
+- `tests/roles.spec.ts`: per role, what it may open comes from the backend's RBAC
+  (`GET /admin/me/permissions` → `hidden_menu`, from `lib/rbac/menu.ts`). The menu never offers a
+  hidden screen, each allowed screen opens, each hidden one shows the "no access" notice. A new
+  page under `apps/backend/src/admin/routes` needs a `MENU_PAGES` entry (a backend unit test fails
+  until it has one).
+- `tests/a11y.spec.ts`: axe (WCAG 2 A/AA + best practice, contrast off) on every extension screen
+  as the Owner; serious and critical violations fail.
+
+CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated credentials.
+
+## Locally
+
+```bash
+export PATH=/opt/homebrew/bin:$PATH
+docker run -d --name pg-admin-e2e -e POSTGRES_USER=e2e -e POSTGRES_PASSWORD=e2e-local \
+  -e POSTGRES_DB=medusa_e2e -p 127.0.0.1:55432:5432 postgres:17.12-alpine
+export DATABASE_URL=postgres://e2e:e2e-local@localhost:55432/medusa_e2e CLIENT=<id>
+export E2E_ADMIN_PASSWORD=$(openssl rand -hex 16) JWT_SECRET=$(openssl rand -hex 32) \
+  COOKIE_SECRET=$(openssl rand -hex 32) AUTH_MFA_ENCRYPTION_KEY=$(openssl rand -hex 32)
+pnpm --filter @technova/tokens build && pnpm --filter @technova/backend build
+cd apps/backend && pnpm exec medusa db:migrate && pnpm seed \
+  && pnpm exec medusa exec ../../e2e/admin/seed-staff.cjs
+cd .medusa/server && NODE_ENV=production PORT=9000 ../../node_modules/.bin/medusa start &
+E2E_ADMIN_URL=http://localhost:9000 pnpm --filter @technova/e2e test:admin
+```
+
+`ADMIN_CORS` and `AUTH_CORS` must match `E2E_ADMIN_URL` (the defaults are `localhost:9000`):
+otherwise the login form gets a 403. A production backend sets its session cookie only over
+HTTPS, so the suite sends `X-Forwarded-Proto: https`, as Caddy does on the server.
+
+Not covered yet (issue 853): Payload access tests, and theme publish, invoice print,
+own-location stock limit and stock count upload.

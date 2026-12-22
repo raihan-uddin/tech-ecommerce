@@ -786,7 +786,10 @@
     "packagePart": "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান",
     "packagePartOut": "এখন স্টকে নেই।",
     "packagePartShort": "মাত্র {count}টি বাকি।",
-    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})"
+    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
+    "savedPackageTitle": "আপনার সেভ করা প্যাকেজ",
+    "savedPackageOpen": "বিল্ডারে খুলুন",
+    "savedPackageAll": "সব সেভ করা প্যাকেজ"
   },
   "auth": {
     "loginTitle": "লগইন",
