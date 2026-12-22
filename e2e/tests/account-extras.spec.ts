@@ -340,3 +340,64 @@ test("/bn quotations: Bangla labels with Latin digits", async ({ page, request }
   await noOverflow(page);
   expect(await axeViolations(page)).toEqual([]);
 });
+
+// The account dashboard's alerts panel (issue 789, part 3): the newest five, cancel back to the
+// dashboard, "View all" for the alerts page.
+test("dashboard: the alerts panel lists the newest five, cancels back to the dashboard", async ({
+  page,
+  request,
+}) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  // Six alerts: five stock alerts and a price alert, newest last.
+  for (const variant of ["variant_0", "variant_4", "variant_8", "variant_12", "variant_16"]) {
+    await notify(request, token, variant);
+  }
+  const price = await request.post(`${MOCK}/store/demand/price-alerts`, {
+    headers: as(token),
+    data: { variant_id: "variant_2", email: newEmail(), target_amount: 1000, locale: "en" },
+  });
+  expect(price.status()).toBe(201);
+  // One of them was answered (the product came back).
+  const [, , , , oldest] = await own(request, token, "alerts");
+  await setStatus(request, oldest!.id, "notified");
+
+  await signIn(page, phone, "/account");
+  const panel = page.getByTestId("alerts-panel");
+  await expect(panel.getByRole("heading", { name: "Price & Stock Alerts" })).toBeVisible();
+  const rows = panel.getByTestId("alerts-panel-row");
+  await expect(rows).toHaveCount(5);
+  // Newest first: the price alert, with its type, target and date.
+  await expect(rows.first()).toContainText("Price drop");
+  await expect(rows.first()).toContainText("৳1,000");
+  await expect(rows.first()).toContainText(/Added /);
+  await expect(panel.getByRole("link", { name: /View all/ })).toHaveAttribute(
+    "href",
+    "/account/alerts",
+  );
+
+  // Cancel a waiting one from the panel: back on the dashboard, which says so.
+  const first = rows.first();
+  await first.getByRole("button", { name: /^Remove the alert for / }).click();
+  await first.getByTestId("alert-cancel-confirm").getByRole("button", { name: "Yes" }).click();
+  await page.waitForURL((u) => u.pathname === "/account" && u.searchParams.has("removed"));
+  await expect(page.locator("main").getByRole("status")).toHaveText("Alert removed.");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).not.toContainText("Price drop");
+
+  expect(await axeViolations(page)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
+test("/bn dashboard: the alerts panel in Bangla with Latin digits", async ({ page, request }) => {
+  const phone = newPhone();
+  const token = await newCustomer(request, phone);
+  await notify(request, token, "variant_0");
+  await signIn(page, phone, "/bn/account", true);
+  const panel = page.getByTestId("alerts-panel");
+  await expect(panel.getByRole("heading", { name: "দাম ও স্টক অ্যালার্ট" })).toBeVisible();
+  await expect(panel.getByTestId("alerts-panel-row")).toHaveCount(1);
+  expect(await panel.innerText()).not.toMatch(/[০-৯]/);
+});
