@@ -145,21 +145,48 @@ function locationIdsIn(body: unknown, found: Named = { ids: [], unknown: false }
   return found;
 }
 
-/** Batch `delete` lists inventory level ids: their locations come from the database. */
-async function deletedLevelLocations(ctx: CheckContext, found: Named): Promise<Named> {
-  const del = (ctx.body as { delete?: unknown } | null)?.delete;
-  if (del === undefined) return found;
-  if (!Array.isArray(del) || !del.every((id) => typeof id === "string")) {
+/**
+ * Batch entries that name an inventory level by id: every `delete` entry, and an `update` entry's
+ * optional `id`, which Medusa lets override the (item, location) it would otherwise update (core
+ * inventory module, `updateInventoryLevels_`; security review of PR 1550). Their locations come
+ * from the database; an id that is malformed or does not exist is unknown.
+ */
+async function levelIdLocations(ctx: CheckContext, found: Named): Promise<Named> {
+  const body = ctx.body as { delete?: unknown; update?: unknown } | null;
+  const ids: unknown[] = [];
+  let unknown = found.unknown;
+  if (body?.delete !== undefined) {
+    if (Array.isArray(body.delete)) ids.push(...body.delete);
+    else unknown = true;
+  }
+  if (body?.update !== undefined) {
+    if (!Array.isArray(body.update)) unknown = true;
+    else {
+      for (const entry of body.update) {
+        if (entry && typeof entry === "object" && "id" in entry) ids.push(entry.id);
+      }
+    }
+  }
+  if (!ids.every((id): id is string => typeof id === "string" && id !== "")) {
     return { ...found, unknown: true };
   }
-  if (!del.length) return found;
+  if (!ids.length) return { ...found, unknown };
+  const wanted = new Set(ids as string[]);
   const levels = await ctx.scope
     .resolve(Modules.INVENTORY)
-    .listInventoryLevels({ id: del as string[] }, { select: ["id", "location_id"] });
+    .listInventoryLevels({ id: [...wanted] }, { select: ["id", "location_id"] });
   return {
     ids: [...found.ids, ...levels.map((l) => l.location_id)],
-    unknown: found.unknown || levels.length !== new Set(del).size,
+    unknown: unknown || levels.length !== wanted.size,
   };
+}
+
+/** Every location an inventory item has stock at: deleting the item removes all its levels. */
+async function itemLocations(ctx: CheckContext): Promise<Named> {
+  const levels = await ctx.scope
+    .resolve(Modules.INVENTORY)
+    .listInventoryLevels({ inventory_item_id: ctx.params.id! }, { select: ["location_id"] });
+  return { ids: levels.map((l) => l.location_id), unknown: false };
 }
 
 /** `need` at the locations `named` finds in the request (issue 1541). */
@@ -174,9 +201,11 @@ const stockAt = (need: Need, named: (ctx: CheckContext) => Named | Promise<Named
 async function countedLocations(ctx: CheckContext): Promise<Named> {
   const csv = (ctx.body as { csv?: unknown } | null)?.csv;
   if (typeof csv !== "string") return { ids: [], unknown: false }; // refused by the route's schema
-  // A sheet the preview cannot read fails the same way in the route: nothing is written.
+  // Fails closed (security review of PR 1550): if the diff cannot be worked out, the locations are
+  // unknown, so location-scoped staff are refused; others get the route's own error.
   const preview = await previewStockCount(ctx.scope, csv).catch(() => null);
-  return { ids: preview?.changes.map((c) => c.location_id) ?? [], unknown: false };
+  if (!preview) return { ids: [], unknown: true };
+  return { ids: preview.changes.map((c) => c.location_id), unknown: false };
 }
 
 /**
@@ -748,12 +777,12 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/inventory-items/location-levels/batch",
-    need: stockAt(key("stock.edit"), (ctx) => deletedLevelLocations(ctx, locationIdsIn(ctx.body))),
+    need: stockAt(key("stock.edit"), (ctx) => levelIdLocations(ctx, locationIdsIn(ctx.body))),
   },
   {
     methods: ["POST"],
     path: "/admin/inventory-items/:id/location-levels/batch",
-    need: stockAt(key("stock.edit"), (ctx) => deletedLevelLocations(ctx, locationIdsIn(ctx.body))),
+    need: stockAt(key("stock.edit"), (ctx) => levelIdLocations(ctx, locationIdsIn(ctx.body))),
   },
   {
     methods: ["POST", "DELETE"],
@@ -772,6 +801,12 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/inventory-items",
     need: stockAt(key("stock.edit"), ({ body }) => locationIdsIn(body)),
+  },
+  // Deleting an item removes its stock at every location (security review of PR 1550).
+  {
+    methods: ["DELETE"],
+    path: "/admin/inventory-items/:id",
+    need: stockAt(key("stock.edit"), itemLocations),
   },
   ...resource("/admin/inventory-items", key("stock.view"), key("stock.edit")),
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),

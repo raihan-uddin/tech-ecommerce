@@ -27,7 +27,7 @@ exports[`admin route table (#284) core Medusa admin routes: mapped requirement o
   "DELETE /admin/exchanges/:id/request": "refunds.create",
   "DELETE /admin/fulfillment-sets/:id": "settings.edit",
   "DELETE /admin/fulfillment-sets/:id/service-zones/:zone_id": "settings.edit",
-  "DELETE /admin/inventory-items/:id": "stock.edit",
+  "DELETE /admin/inventory-items/:id": "checked per request",
   "DELETE /admin/inventory-items/:id/location-levels/:location_id": "checked per request",
   "DELETE /admin/invites/:id": "staff.manage | staff.invite_limited",
   "DELETE /admin/layouts/:zone/configuration": "OWNER (no rule)",

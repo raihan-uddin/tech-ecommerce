@@ -20,14 +20,20 @@ const access = (role: string, location_id: string | null = null): StaffAccess =>
 });
 const scoped = access("warehouse_stock", OWN);
 
-/** Inventory levels the batch delete may name: id → location. */
-const LEVELS: Record<string, string> = { ilev_own: OWN, ilev_other: OTHER };
+/** Inventory levels a request may name by id, or through their item. */
+const LEVELS = [
+  { id: "ilev_own", inventory_item_id: "iitem_1", location_id: OWN },
+  { id: "ilev_other", inventory_item_id: "iitem_1", location_id: OTHER },
+  { id: "ilev_only_own", inventory_item_id: "iitem_2", location_id: OWN },
+];
 const scope = {
   resolve: (key: string) => {
     if (key !== Modules.INVENTORY) throw new Error(`unexpected ${key}`);
     return {
-      listInventoryLevels: async ({ id }: { id: string[] }) =>
-        id.filter((i) => i in LEVELS).map((i) => ({ id: i, location_id: LEVELS[i]! })),
+      listInventoryLevels: async (filter: { id?: string[]; inventory_item_id?: string }) =>
+        LEVELS.filter((l) =>
+          filter.id ? filter.id.includes(l.id) : l.inventory_item_id === filter.inventory_item_id,
+        ),
     };
   },
 } as unknown as MedusaContainer;
@@ -82,6 +88,32 @@ describe("stock writes at a location (issue 1541)", () => {
         }),
       ).toBe(true);
     }
+  });
+
+  it("batch update by level id: the level's own location counts, not the one sent with it", async () => {
+    // Medusa lets an update entry's id override the (item, location) it would update.
+    for (const path of [
+      `${item}/location-levels/batch`,
+      "/admin/inventory-items/location-levels/batch",
+    ]) {
+      const update = (id: unknown) => ({
+        update: [{ id, inventory_item_id: "iitem_1", location_id: OWN, stocked_quantity: 1 }],
+      });
+      expect(await allowed(scoped, "POST", path, update("ilev_other"))).toBe(false);
+      expect(await allowed(scoped, "POST", path, update("ilev_missing"))).toBe(false);
+      expect(await allowed(scoped, "POST", path, update(42))).toBe(false);
+      expect(await allowed(scoped, "POST", path, update("ilev_own"))).toBe(true);
+      expect(await allowed(scoped, "POST", path, { update: "not a list" })).toBe(false);
+    }
+  });
+
+  it("deleting an item: refused while it has stock at another location", async () => {
+    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_1")).toBe(false);
+    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_2")).toBe(true);
+    expect(await allowed(scoped, "DELETE", "/admin/inventory-items/iitem_none")).toBe(true);
+    expect(
+      await allowed(access("warehouse_stock"), "DELETE", "/admin/inventory-items/iitem_1"),
+    ).toBe(true);
   });
 
   it("fails closed: a location it cannot read is refused for location-scoped staff", async () => {
