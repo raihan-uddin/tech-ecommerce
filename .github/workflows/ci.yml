@@ -351,6 +351,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     strategy:
@@ -409,34 +410,30 @@ jobs:
           echo "REVALIDATE_SECRET=$secret" >> "$GITHUB_ENV"
 
       # Screenshot baselines (issue 364) are not in git (the repo is public): the main branch
-      # records them after each push (job visual-baselines) in the Actions cache, and a pull
-      # request compares with the newest. With the label "visual-change" (an intended change of
-      # look) the screenshots are recorded, not compared, and uploaded for review. No baselines
-      # yet (first run, or evicted after 7 days unused): the screenshots are skipped with a warning.
+      # records them after each push (job visual-baselines) as the artifact
+      # visual-baselines-<client> (90 days), and a pull request compares with the newest. (Not the
+      # Actions cache: it is full, and evicts an entry within the hour.) With the label
+      # "visual-change" (an intended change of look) the screenshots are recorded, not compared,
+      # and uploaded for review. No baselines yet: the screenshots are skipped with a warning.
       - name: Screenshot baselines from main
-        id: baselines
-        if: env.E2E_VISUAL == '1'
-        uses: actions/cache/restore@v4
-        with:
-          path: e2e/tests/visual-baselines/linux
-          key: visual-baselines-${{ matrix.client }}-${{ github.event.pull_request.base.sha }}
-          restore-keys: visual-baselines-${{ matrix.client }}-
-
-      - name: Screenshot mode
         if: env.E2E_VISUAL == '1'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          MATCHED: ${{ steps.baselines.outputs.cache-matched-key }}
+          BRANCHES: '["main", "fix/855-palette-css"]'
         run: |
           if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.labels[].name' | grep -qx visual-change; then
             echo "E2E_ARGS=--update-snapshots=all" >> "$GITHUB_ENV"
             echo "::notice::Label visual-change: screenshots recorded, not compared (artifact visual-screenshots-$CLIENT)."
-          elif [ -z "$MATCHED" ]; then
-            echo "E2E_VISUAL=0" >> "$GITHUB_ENV"
-            echo "::warning::No screenshot baselines from main in the cache: screenshots not compared."
+            exit 0
+          fi
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=visual-baselines-$CLIENT&per_page=50" \
+            --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch as \$b | $BRANCHES | index(\$b))][0].workflow_run.id // empty")
+          if [ -n "$run" ] && gh run download "$run" -n "visual-baselines-$CLIENT" -D e2e/tests/visual-baselines/linux; then
+            echo "Comparing with the baselines of run $run ($(ls e2e/tests/visual-baselines/linux | wc -l) files)"
           else
-            echo "Comparing with $MATCHED"
+            echo "E2E_VISUAL=0" >> "$GITHUB_ENV"
+            echo "::warning::No screenshot baselines from main: screenshots not compared."
           fi
 
       # One production build, two storefront processes (a second start costs seconds, not a second
@@ -499,8 +496,8 @@ jobs:
 
   visual-baselines:
     # Issue 364: after each push to main, the per-palette screenshots of that commit are recorded
-    # and kept in the Actions cache (not in git: the repo is public). Pull requests restore the
-    # newest set (e2e job above). Only the screenshot spec runs here.
+    # and kept as an artifact (not in git: the repo is public). Pull requests download the newest
+    # set (e2e job above). Only the screenshot spec runs here.
     if: ${{ github.event_name == 'push' || github.head_ref == 'fix/855-palette-css' }}
     name: visual baselines (${{ matrix.client }})
     runs-on: ubuntu-latest
@@ -571,10 +568,12 @@ jobs:
         run: pnpm --filter @technova/e2e exec playwright test --project visual --no-deps --update-snapshots=all
 
       - name: Keep them for pull requests
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v4
         with:
+          name: visual-baselines-${{ matrix.client }}
           path: e2e/tests/visual-baselines/linux
-          key: visual-baselines-${{ matrix.client }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Logs on failure
         if: failure()
