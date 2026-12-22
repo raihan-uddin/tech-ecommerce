@@ -99,7 +99,8 @@ export function customerFor(req: IncomingMessage): Customer | undefined {
   return c;
 }
 
-const tokenOf = (c: Customer) => (c.tokenVersion ? `jwt_${c.id}_v${c.tokenVersion}` : `jwt_${c.id}`);
+const tokenOf = (c: Customer) =>
+  c.tokenVersion ? `jwt_${c.id}_v${c.tokenVersion}` : `jwt_${c.id}`;
 
 function readBody(req: IncomingMessage): Promise<Json> {
   return new Promise((resolve) => {
@@ -143,7 +144,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       json(res, 200, {
         token: hit?.[0] ?? null,
         locale: hit?.[1].locale ?? null,
-        notices: emailNotices.filter((n) => n.to === (url.searchParams.get("old") ?? "").toLowerCase()),
+        notices: emailNotices.filter(
+          (n) => n.to === (url.searchParams.get("old") ?? "").toLowerCase(),
+        ),
       }),
       true
     );
@@ -152,7 +155,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
   // Test hook: create a Google-only customer with no password (issue 789).
   if (path === "/__mock/google-customer" && method === "POST") {
     return run((b) => {
-      const email = String(b.email ?? "").trim().toLowerCase();
+      const email = String(b.email ?? "")
+        .trim()
+        .toLowerCase();
       const c: Customer = {
         id: nextId("cus"),
         phone: "",
@@ -185,6 +190,8 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         first_name: typeof b.first_name === "string" ? b.first_name : "Nadia",
         last_name: typeof b.last_name === "string" ? b.last_name : "Islam",
         password,
+        tokenVersion: 0,
+        metadata: null,
       };
       customers.set(c.id, c);
       json(res, 200, { customer: publicCustomer(c) });
@@ -305,7 +312,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
           message: "Wrong password",
         });
       }
-      const nextEmail = String(b.new_email ?? "").trim().toLowerCase();
+      const nextEmail = String(b.new_email ?? "")
+        .trim()
+        .toLowerCase();
       if (!nextEmail.includes("@")) {
         return json(res, 400, { type: "invalid_data", message: "Invalid email" });
       }
@@ -345,9 +354,13 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 409, { type: "not_allowed", code: "email_in_use", message: "Taken" });
       }
       emailChanges.delete(tok);
+      // As the backend: every session of the customer is signed out; the same customer's own
+      // browser gets a fresh token.
+      const sameCustomer = customerFor(req)?.id === c.id;
       c.email = pending.newEmail;
+      c.tokenVersion += 1;
       if (pending.oldEmail) emailNotices.push({ to: pending.oldEmail, stage: "completed" });
-      json(res, 200, { ok: true });
+      json(res, 200, sameCustomer ? { ok: true, token: tokenOf(c) } : { ok: true });
     });
   }
 
