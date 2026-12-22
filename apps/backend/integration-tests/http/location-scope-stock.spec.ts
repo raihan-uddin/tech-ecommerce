@@ -180,6 +180,12 @@ medusaIntegrationTestRunner({
           ],
           // Security review of PR 1550:
           ["delete the item (removes its stock everywhere)", "delete", path],
+          // The router decodes %5F to "_": the same item, so the same check (re-review of PR 1550).
+          [
+            "delete the item, id percent-encoded",
+            "delete",
+            `/admin/inventory-items/${item.replace("_", "%5F")}`,
+          ],
           [
             "item batch: update aimed at a foreign level by id",
             "post",
@@ -220,6 +226,10 @@ medusaIntegrationTestRunner({
         expect(entries).toHaveLength(refused.length + 1);
         expect(entries.every((e) => e.actor_user_id === scoped.user.id)).toBe(true);
         expect(entries.every((e) => e.entity_id === own.id)).toBe(true);
+        // The encoded request reached the server as sent (%5F, not re-encoded to %255F), so it is
+        // the decoding, not a missing item, that refused it.
+        const paths = entries.map((e) => (e.after as { path?: string } | null)?.path ?? "");
+        expect(paths).toContain(`/admin/inventory-items/${item.replace("_", "%5F")}`);
       });
 
       it("allows the same writes at their own location, without an audit denial", async () => {
