@@ -15,6 +15,7 @@ import { hasContentPage } from "../../../../../lib/content.ts";
 import { addressLine, getBusinessSettings } from "../../../../../lib/data/settings.ts";
 import { paidOnline } from "../../../../../lib/order.ts";
 import {
+  etaDate,
   lineWarrantyMonths,
   orderDiscount,
   timeline,
@@ -160,6 +161,7 @@ export default async function OrderPage({ params }: Props) {
           status={status}
           pickup={pickup}
           locale={locale}
+          eta={etaDate(tracking, locale)}
         />
       </section>
 
