@@ -2,6 +2,7 @@
 // contract: apps/backend src/api/store/customers/me/{packages,quotations}, issues 225 and 607).
 // In memory, priced by builder.ts like the cart's packages. Like the backend:
 // - every route is the session customer's own (401 without one; another customer's id: 404);
+// - at most 50 saved packages per customer (400 not_allowed);
 // - the package routes answer 404 while the builder is off; quotations stay readable;
 // - a list prices each package again (`current`, `delta` since saved);
 // - a quote needs an `ok` package (409 package_not_ready); the same package at the same total in
@@ -248,7 +249,8 @@ export function handleBuilderAccount(
     if (!id && method === "GET") {
       const rows = [...packages.values()]
         .filter((p) => p.customer_id === customer.id)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        // Newest first; two saved in the same millisecond keep their order (ids count up).
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
       return (json(res, 200, { packages: rows.map(packageView) }), true);
     }
     if (!id && method === "POST") {
@@ -257,6 +259,14 @@ export function handleBuilderAccount(
         const request = b.request as Request | undefined;
         const priced = request ? price(request) : null;
         if (!name || !priced) return json(res, 400, { type: "invalid_data", message: "Invalid" });
+        // Like the backend: at most 50 saved packages (MedusaError NOT_ALLOWED → 400).
+        const owned = [...packages.values()].filter((p) => p.customer_id === customer.id).length;
+        if (owned >= 50) {
+          return json(res, 400, {
+            type: "not_allowed",
+            message: "You can save up to 50 packages. Delete one first.",
+          });
+        }
         const at = new Date().toISOString();
         const row: SavedPackage = {
           id: `savpkg_${(++seq).toString().padStart(4, "0")}`,

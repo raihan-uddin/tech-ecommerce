@@ -1,7 +1,9 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, NotificationStatus } from "@medusajs/framework/utils";
 import { demandSettings } from "../lib/demand-settings";
+import { backInStockKey } from "../lib/email/back-in-stock";
 import { MAX_EMAIL_ATTEMPTS } from "../lib/email/order-emails";
+import { emailChannelOff, eventForQueuedTemplate } from "../lib/notifications/gate";
 import { BACK_IN_STOCK, PRICE_DROP } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
@@ -63,6 +65,9 @@ export async function retryFailedEmails(container: MedusaContainer) {
  * "Notify me" alerts (#496). Waiting alerts whose product has stock are handed over again: they
  * waited because the email connector was not configured, or a stock event was missed. An alert
  * left in `sending` for a day (its email was never queued or never settled) becomes `failed`.
+ * An alert in `sending` for over STALE_MS whose email was never queued (a worker crashed after
+ * the claim, issue 857) goes back to `active`, keeping its place in the queue, and is handed over
+ * again with the others.
  */
 export async function sweepStockAlerts(container: MedusaContainer) {
   const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
@@ -70,12 +75,52 @@ export async function sweepStockAlerts(container: MedusaContainer) {
     selector: { status: "sending", updated_at: { $lt: new Date(Date.now() - WINDOW_MS) } },
     data: { status: "failed" },
   });
+  await requeueStaleStockAlerts(container);
   const waiting = await demand.listStockAlerts(
     { status: "active" },
     { select: ["variant_id"], take: 1000, order: { created_at: "ASC" } },
   );
   const variant_ids = [...new Set(waiting.map((a) => a.variant_id))];
   if (variant_ids.length) await backInStockWorkflow(container).run({ input: { variant_ids } });
+}
+
+/** A claimed alert has this long to get its email queued before it goes back in the queue. */
+const STALE_MS = 30 * 60 * 1000;
+
+async function requeueStaleStockAlerts(container: MedusaContainer) {
+  // Back-in-stock emails switched off: nothing is queued on purpose; those alerts fail after a day.
+  const event = eventForQueuedTemplate(BACK_IN_STOCK);
+  if (event && (await emailChannelOff(container, event))) return;
+  const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+  const stale = await demand.listStockAlerts(
+    { status: "sending", updated_at: { $lt: new Date(Date.now() - STALE_MS) } },
+    { select: ["id", "variant_id", "email", "rearm_count"], take: 1000 },
+  );
+  if (!stale.length) return;
+  const notifications = container.resolve(Modules.NOTIFICATION);
+  const queued = await notifications.listNotifications(
+    // `idempotency_key` is a real column but missing from FilterableNotificationProps.
+    { idempotency_key: stale.map(backInStockKey) } as Parameters<
+      typeof notifications.listNotifications
+    >[0],
+    { select: ["idempotency_key"], take: stale.length },
+  );
+  const has = new Set(
+    (queued as { idempotency_key?: string | null }[]).map((n) => n.idempotency_key),
+  );
+  // Rows of the same product and address go out as one email (issue 1095): the group is queued
+  // when any of its keys is.
+  const group = (a: { variant_id: string; email: string }) => `${a.variant_id}\u0000${a.email}`;
+  const queuedGroups = new Set(stale.filter((a) => has.has(backInStockKey(a))).map(group));
+  const ids = stale.filter((a) => !queuedGroups.has(group(a))).map((a) => a.id);
+  if (!ids.length) return;
+  await demand.updateStockAlerts({
+    selector: { id: ids, status: "sending" },
+    data: { status: "active" },
+  });
+  container
+    .resolve(ContainerRegistrationKeys.LOGGER)
+    .warn(`[demand] ${ids.length} stock alert(s) claimed but never queued: back in the queue`);
 }
 
 /**

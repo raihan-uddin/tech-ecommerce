@@ -480,15 +480,39 @@ export function guardSuccessorMetadata(
   next: MedusaNextFunction,
 ) {
   for (const b of [req.body, req.validatedBody]) {
-    const meta = (b as { metadata?: unknown } | undefined)?.metadata;
-    if (!meta || typeof meta !== "object" || Array.isArray(meta)) continue;
-    const rec = meta as Record<string, unknown>;
-    for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
-    if (rec.manufacturer_discontinued === false) {
-      rec.redirect_to_successor = false;
+    stripSuccessorKeys((b as { metadata?: unknown } | undefined)?.metadata);
+  }
+  next();
+}
+
+/**
+ * Same guard for `POST /admin/products/batch` (issue 1316): every product in the `create` and
+ * `update` arrays is stripped like a single-product write.
+ */
+export function guardSuccessorMetadataBatch(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  for (const b of [req.body, req.validatedBody]) {
+    const body = b as { create?: unknown; update?: unknown } | undefined;
+    for (const list of [body?.create, body?.update]) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        stripSuccessorKeys((item as { metadata?: unknown } | null | undefined)?.metadata);
+      }
     }
   }
   next();
+}
+
+function stripSuccessorKeys(meta: unknown) {
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
+  const rec = meta as Record<string, unknown>;
+  for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
+  if (rec.manufacturer_discontinued === false) {
+    rec.redirect_to_successor = false;
+  }
 }
 
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
@@ -648,6 +672,11 @@ export default defineMiddlewares({
       matcher: "/admin/products",
       methods: ["POST"],
       middlewares: [guardSuccessorMetadata],
+    },
+    {
+      matcher: "/admin/products/batch",
+      methods: ["POST"],
+      middlewares: [guardSuccessorMetadataBatch],
     },
     {
       matcher: "/admin/products/:id",

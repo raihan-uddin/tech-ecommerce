@@ -549,6 +549,8 @@
     "inBox": "What’s in the box",
     "summaryBn": "বাংলায় সংক্ষেপে",
     "compareWith": "Compare with:",
+    "reviewedBy": "Reviewed by {name}",
+    "reviewedByDated": "Reviewed by {name}, {date}",
     "compareLink": "vs {title}",
     "helpTitle": "Need help choosing?",
     "helpText": "Talk to our team before you buy: call <nb>{phone}</nb>.",
@@ -588,7 +590,16 @@
     "similarMore": "More similar products",
     "related": "Related Products",
     "relatedSubtitle": "In stock, from the same category",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "videoWatchVimeo": "Watch on Vimeo",
+    "view360": "360° View",
+    "view360Open": "360° View of {title}",
+    "view360Title": "{title} in 360°",
+    "view360Slider": "Turn {title}",
+    "view360Angle": "Angle {n} of {total}",
+    "view360Left": "Turn left",
+    "view360Right": "Turn right",
+    "view360Hint": "Drag, swipe or use the arrow keys to turn."
   },
   "reviews": {
     "title": "Ratings & Reviews",
@@ -784,7 +795,10 @@
     "packagePart": "Part of a package: change or remove it in the cart",
     "packagePartOut": "Out of stock now.",
     "packagePartShort": "Only {count} left.",
-    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})"
+    "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})",
+    "savedPackageTitle": "Your saved package",
+    "savedPackageOpen": "Open in builder",
+    "savedPackageAll": "All saved packages"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -1902,7 +1916,16 @@
     "cablePerCamera": "≈ {m} m per camera for this place",
     "changeCableLength": "change length",
     "cableLengthLabel": "Cable per camera",
-    "metresUnit": "m"
+    "metresUnit": "m",
+    "savePackage": "Save to my account",
+    "savePackageName": "Package name",
+    "packageDefaultName": "CCTV package",
+    "savePackageSaved": "Saved to your account as “{name}”.",
+    "savePackageView": "View in your account",
+    "savePackageLimit": "You already have 50 saved packages, the most you can keep. Delete one to save this one.",
+    "savePackageLimitLink": "Open Saved Packages",
+    "savePackageNameError": "Give the package a name of up to 80 characters.",
+    "savePackageError": "We couldn't save the package. Please try again."
   },
   "guides": {
     "metaTitle": "Blog & buying guides",

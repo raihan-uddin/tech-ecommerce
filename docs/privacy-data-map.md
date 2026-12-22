@@ -65,7 +65,7 @@ The wishlist (per-item price alerts included) is in open PRs #1191 and #1208 and
 | Activity log: staff email, role, action, entity id, before and after (field names only for customer and order changes), **IP address and browser** of the staff member (`modules/audit-log/models/audit-entry.ts`, `lib/audit/actor.ts`) | `audit_entry` (append-only; a trigger refuses changes)       | Kept for ever by design; a copy is backed up as encrypted JSON lines to a locked bucket prefix |
 | Admin and CMS access                                                                                                                                                                                                                     | Cloudflare Access (staff emails, one-time PIN or login)      | Cloudflare's rules                                                                             |
 
-The log holds no customer name, phone, email or address: customer and order changes are recorded as field names, never values (`docs/runbooks/personal-data-requests.md` section 4).
+The log holds no customer name, phone, email or address: customer and order changes are recorded as field names, never values (`docs/runbooks/personal-data-requests.md` section 4). A shopper's own actions (Google sign-in, connect and disconnect, quotations) are logged with the role `customer` and the customer id. Since v0.31.0 these rows never carry the shopper's IP address or browser. Google sign-in rows written before v0.31.0 may still hold them, because the log is append-only (section 9).
 
 ## 8. Browsers, analytics, logs and backups
 
@@ -88,7 +88,7 @@ Done by the **Owner** only, on the customer's page in admin (Customers, open the
 - **Erase** (`POST /admin/customers/:id/erase`): one database transaction, refused while an order is open, safe to repeat. The ticket's private file is deleted after that transaction. Code: `apps/backend/src/lib/personal-data.ts`; test: `personal-data.spec.ts`.
 - Steps, identity check and the table of what is kept and why: [runbooks/personal-data-requests.md](runbooks/personal-data-requests.md). Staff version: [staff-guide/08-customers-privacy.md](staff-guide/08-customers-privacy.md).
 
-**What an erase does not reach:** the audit log (it holds no customer details), payment-gateway copies, backups until they expire, delivered emails and Brevo's own records, Google Analytics data, and the copy of a contact message that was emailed to the inbox. The stored ticket and its private file are cleared.
+**What an erase does not reach:** the audit log (it holds no customer name, phone, email or address), including Google sign-in rows written before v0.31.0 that may hold the shopper's IP address and browser (the log is append-only), payment-gateway copies, backups until they expire, delivered emails and Brevo's own records, Google Analytics data, and the copy of a contact message that was emailed to the inbox. The stored ticket and its private file are cleared.
 
 ## 10. Gaps to decide
 

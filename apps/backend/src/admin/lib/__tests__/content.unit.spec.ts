@@ -163,7 +163,12 @@ describe("product page notes form", () => {
       in_box: "",
       compare_with: "dome-2mp",
       bought_with: "",
+      view_360: "",
       summary_bn: "ভালো ক্যামেরা",
+      take_note: "",
+      take_note_bn: "",
+      reviewed_by: "",
+      reviewed_at: "",
       spec_pdf: "",
       video_url: "",
     });
@@ -180,6 +185,32 @@ describe("product page notes form", () => {
     expect(
       productContentPatch(saved, { ...saved, pros: "", in_box: "Camera\nScrews", spec_pdf: "x" }),
     ).toEqual({ pros: [], in_box: ["Camera", "Screws"], spec_pdf: "x" });
+    // The 360° photos (issue 733): one link per line, sent as a list.
+    expect(
+      productContentPatch(saved, {
+        ...saved,
+        view_360: " https://m.test/1.webp \nhttps://m.test/2.webp",
+      }),
+    ).toEqual({ view_360: ["https://m.test/1.webp", "https://m.test/2.webp"] });
+  });
+
+  it("sends the shop note and reviewer fields; marks a future date (issue 1501)", () => {
+    const saved = productContentFormFrom({});
+    expect(
+      productContentPatch(saved, {
+        ...saved,
+        take_note: "Tested in our showroom.",
+        reviewed_by: "Sales team",
+        reviewed_at: "2026-12-20",
+      }),
+    ).toEqual({
+      take_note: "Tested in our showroom.",
+      reviewed_by: "Sales team",
+      reviewed_at: "2026-12-20",
+    });
+    const errors = contentErrors("product_content", { reviewed_at: "2999-01-01" });
+    expect(errors.reviewed_at!.en).toContain("future");
+    expect(errors.reviewed_at!.bn).toBeTruthy();
   });
 
   it("marks what the server would refuse", () => {

@@ -9,6 +9,7 @@ import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
+import { fileNeed } from "../../src/lib/rbac/route-table";
 
 jest.setTimeout(300 * 1000);
 
@@ -285,6 +286,37 @@ medusaIntegrationTestRunner({
         expect((await quote(other, (await save(other)).data.package.id)).status).toBe(201);
       });
 
+      it("at most 50 saved packages, even when saves arrive in parallel (issue 1506)", async () => {
+        const me = await signUp("01711060790");
+        const first = (await save(me)).data.package;
+        const customerId = (await api.get("/store/customers/me", me)).data.customer.id as string;
+        const svc = getContainer().resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
+        await svc.createSavedPackages(
+          Array.from({ length: 45 }, (_, i) => ({
+            customer_id: customerId,
+            name: `Old ${i}`,
+            request: first.request,
+            total_at_save: first.saved.total,
+            lines_at_save: first.saved.lines,
+            status_at_save: "ok" as const,
+          })),
+        );
+        // 46 saved: 8 saves at once, so the early count lets all of them through to the insert.
+        const tries = await Promise.all(
+          Array.from({ length: 8 }, (_, i) => save(me, { name: `Parallel ${i}`, request })),
+        );
+        const statuses = tries.map((r) => r.status).sort();
+        expect(statuses).toEqual([201, 201, 201, 201, 400, 400, 400, 400]);
+        for (const r of tries.filter((t) => t.status === 400)) {
+          expect(r.data.message).toMatch(/up to 50 packages/);
+        }
+        const [, count] = await svc.listAndCountSavedPackages({ customer_id: customerId });
+        expect(count).toBe(50);
+        // Another customer is not affected.
+        const other = await signUp("01711060791");
+        expect((await save(other)).status).toBe(201);
+      });
+
       it("a quotation: number, 7 days to accept, a private PDF for its owner, audited", async () => {
         const me = await signUp("01711060706");
         const pkg = (await save(me)).data.package;
@@ -308,6 +340,8 @@ medusaIntegrationTestRunner({
           .resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE)
           .retrieveQuotation(q.id);
         expect(row.pdf_file_id).toMatch(/builder-quotation-[0-9a-f-]+\.pdf$/);
+        // The key the real writer stored gets the quote board's key, not the export key (issue 1523).
+        expect(fileNeed(row.pdf_file_id!)).toEqual({ all: ["demand.view"] });
 
         const pdf = await api.get(`${QUOTES}/${q.id}/pdf`, { ...me, responseType: "arraybuffer" });
         expect(pdf.status).toBe(200);

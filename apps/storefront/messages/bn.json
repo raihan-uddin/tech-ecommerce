@@ -549,6 +549,8 @@
     "inBox": "বাক্সে যা থাকে",
     "summaryBn": "বাংলায় সংক্ষেপে",
     "compareWith": "তুলনা করুন:",
+    "reviewedBy": "রিভিউ করেছেন {name}",
+    "reviewedByDated": "রিভিউ করেছেন {name}, {date}",
     "compareLink": "বনাম {title}",
     "helpTitle": "কোনটি নেবেন বুঝতে পারছেন না?",
     "helpText": "কেনার আগে আমাদের টিমের সাথে কথা বলুন: <nb>{phone}</nb> নম্বরে কল করুন।",
@@ -588,7 +590,16 @@
     "similarMore": "আরও একই ধরনের পণ্য",
     "related": "সম্পর্কিত পণ্য",
     "relatedSubtitle": "একই ক্যাটাগরির, স্টকে আছে",
-    "viewAll": "সব দেখুন"
+    "viewAll": "সব দেখুন",
+    "videoWatchVimeo": "Vimeo-তে দেখুন",
+    "view360": "360° ভিউ",
+    "view360Open": "360° ভিউ: {title}",
+    "view360Title": "{title} 360°-এ",
+    "view360Slider": "{title} ঘোরান",
+    "view360Angle": "{total}টির মধ্যে {n} নম্বর কোণ",
+    "view360Left": "বাঁয়ে ঘোরান",
+    "view360Right": "ডানে ঘোরান",
+    "view360Hint": "ঘোরাতে টানুন, সোয়াইপ করুন বা অ্যারো কী চাপুন।"
   },
   "reviews": {
     "title": "রেটিং ও রিভিউ",
@@ -784,7 +795,10 @@
     "packagePart": "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান",
     "packagePartOut": "এখন স্টকে নেই।",
     "packagePartShort": "মাত্র {count}টি বাকি।",
-    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})"
+    "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
+    "savedPackageTitle": "আপনার সেভ করা প্যাকেজ",
+    "savedPackageOpen": "বিল্ডারে খুলুন",
+    "savedPackageAll": "সব সেভ করা প্যাকেজ"
   },
   "auth": {
     "loginTitle": "লগইন",
@@ -1902,7 +1916,16 @@
     "cablePerCamera": "এই জায়গার জন্য প্রতি ক্যামেরায় ≈ {m} মিটার",
     "changeCableLength": "দৈর্ঘ্য বদলান",
     "cableLengthLabel": "প্রতি ক্যামেরায় ক্যাবল",
-    "metresUnit": "মিটার"
+    "metresUnit": "মিটার",
+    "savePackage": "আমার অ্যাকাউন্টে সেভ করুন",
+    "savePackageName": "প্যাকেজের নাম",
+    "packageDefaultName": "সিসিটিভি প্যাকেজ",
+    "savePackageSaved": "আপনার অ্যাকাউন্টে “{name}” নামে সেভ হয়েছে।",
+    "savePackageView": "অ্যাকাউন্টে দেখুন",
+    "savePackageLimit": "আপনার 50টি প্যাকেজ সেভ করা আছে, এর বেশি রাখা যায় না। এটি সেভ করতে একটি মুছুন।",
+    "savePackageLimitLink": "সেভ করা প্যাকেজ খুলুন",
+    "savePackageNameError": "প্যাকেজের নাম দিন, সর্বোচ্চ 80 অক্ষর।",
+    "savePackageError": "প্যাকেজটি সেভ করা যায়নি। আবার চেষ্টা করুন।"
   },
   "guides": {
     "metaTitle": "ব্লগ ও কেনার গাইড",

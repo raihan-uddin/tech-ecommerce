@@ -1,13 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   canonicalPath,
   safeOgImage,
   seriesLink,
   specPdfUrl,
+  frameUrl,
+  mp4Url,
+  ownMediaHost,
+  productVideo,
   validGtin,
+  vimeoVideoId,
   youtubeVideoId,
 } from "../src/content-rules.ts";
-import { CONTENT_LIMITS, validateContent } from "../src/content.ts";
+import { CONTENT_LIMITS, dhakaToday, validateContent } from "../src/content.ts";
 
 const ok = (kind: Parameters<typeof validateContent>[0], value: unknown) => {
   const r = validateContent(kind, value);
@@ -130,6 +135,132 @@ describe("product content patch", () => {
     expect(bad("product_content", { bought_with: ["a", "a"] })).toContain("twice");
     for (const video_url of ["https://vimeo.com/123", "http://youtu.be/dQw4w9WgXcQ", "youtube"]) {
       expect(bad("product_content", { video_url })).toContain("video_url");
+    }
+  });
+});
+
+describe("product video and 360° view (issue 733)", () => {
+  const frames = (n: number, host = "https://media.shop.test") =>
+    Array.from({ length: n }, (_, i) => `${host}/360/frame-${i + 1}.webp`);
+
+  it("video: YouTube, Vimeo or an .mp4 file; saved without tracking parameters", () => {
+    expect(ok("product_content", { video_url: "https://vimeo.com/123456789?share=copy" })).toEqual({
+      video_url: "https://vimeo.com/123456789",
+    });
+    expect(
+      ok("product_content", { video_url: "https://player.vimeo.com/video/123456789" }),
+    ).toEqual({
+      video_url: "https://vimeo.com/123456789",
+    });
+    expect(ok("product_content", { video_url: "https://media.shop.test/v/demo.mp4" })).toEqual({
+      video_url: "https://media.shop.test/v/demo.mp4",
+    });
+  });
+
+  it("video: no other host, scheme or file, and nothing that could run script", () => {
+    for (const video_url of [
+      "https://evil.test/watch?v=dQw4w9WgXcQ",
+      "https://vimeo.com.evil.test/123456789",
+      "https://notvimeo.com/123456789",
+      "http://media.shop.test/v/demo.mp4",
+      "https://media.shop.test/v/demo.mov",
+      "https://user:pass@media.shop.test/v/demo.mp4",
+      "javascript:alert(1)//.mp4",
+      "data:video/mp4;base64,AAAA",
+      "//evil.test/x.mp4",
+    ]) {
+      expect(bad("product_content", { video_url })).toContain("video_url");
+    }
+  });
+
+  it("360: 8 to 72 distinct photo files, or none to clear", () => {
+    expect(ok("product_content", { view_360: frames(8) })).toEqual({ view_360: frames(8) });
+    expect(ok("product_content", { view_360: [] })).toEqual({ view_360: [] });
+    expect(bad("product_content", { view_360: frames(7) })).toContain("between 8 and 72");
+    expect(bad("product_content", { view_360: frames(73) })).toContain("between 8 and 72");
+    expect(bad("product_content", { view_360: [...frames(7), frames(1)[0]] })).toContain(
+      "the same photo twice",
+    );
+    for (const frame of [
+      "https://media.shop.test/360/a.gif",
+      "https://media.shop.test/360/a.svg",
+      "http://media.shop.test/360/a.jpg",
+      "javascript:alert(1)//a.jpg",
+      "data:image/png;base64,AAAA",
+      "//evil.test/a.jpg",
+    ]) {
+      expect(bad("product_content", { view_360: [frame, ...frames(7)] })).toContain("view_360");
+    }
+  });
+
+  it("read rules: the id, the file, and whose host serves it", () => {
+    expect(vimeoVideoId("https://www.vimeo.com/123456789")).toBe("123456789");
+    expect(vimeoVideoId("https://vimeo.com/channels/staff")).toBeNull();
+    expect(productVideo("https://youtu.be/dQw4w9WgXcQ")).toEqual({
+      kind: "youtube",
+      id: "dQw4w9WgXcQ",
+    });
+    expect(productVideo("/media/demo.mp4")).toEqual({ kind: "mp4", src: "/media/demo.mp4" });
+    expect(mp4Url("https://media.shop.test/a.MP4")).toBe("https://media.shop.test/a.MP4");
+    expect(frameUrl("/media/360/a.WEBP")).toBe("/media/360/a.WEBP");
+    // Real 360° photos are raster: no SVG.
+    expect(frameUrl("/brand/logo-a.svg")).toBeNull();
+    expect(frameUrl("https://media.shop.test/a.svg")).toBeNull();
+    expect(frameUrl("https://media.shop.test/a.jpg?v=2")).toBe("https://media.shop.test/a.jpg?v=2");
+    expect(ownMediaHost("https://media.shop.test/a.jpg", ["shop.test"])).toBe(true);
+    expect(ownMediaHost("https://shop.test/a.jpg", ["shop.test"])).toBe(true);
+    expect(ownMediaHost("/media/a.jpg", ["shop.test"])).toBe(true);
+    expect(ownMediaHost("https://evilshop.test/a.jpg", ["shop.test"])).toBe(false);
+    expect(ownMediaHost("https://shop.test.evil.test/a.jpg", ["shop.test"])).toBe(false);
+    expect(ownMediaHost("//shop.test/a.jpg", ["shop.test"])).toBe(false);
+  });
+});
+
+describe("product shop note and reviewed by (issue 1501)", () => {
+  it("trims the note, collapses the reviewer's spaces and keeps a real date", () => {
+    expect(
+      ok("product_content", {
+        take_note: " Tested in our showroom. ",
+        take_note_bn: "ভালো",
+        reviewed_by: "  Sales \n  team ",
+        reviewed_at: " 2026-12-20 ",
+      }),
+    ).toEqual({
+      take_note: "Tested in our showroom.",
+      take_note_bn: "ভালো",
+      reviewed_by: "Sales team",
+      reviewed_at: "2026-12-20",
+    });
+  });
+
+  it("an empty string clears each key", () => {
+    const clear = { take_note: "", take_note_bn: "", reviewed_by: "", reviewed_at: "" };
+    expect(ok("product_content", clear)).toEqual(clear);
+  });
+
+  it("refuses HTML, long text, a made-up date and a date after today in Dhaka", () => {
+    expect(bad("product_content", { take_note: "<b>x</b>" })).toContain("plain text");
+    expect(bad("product_content", { take_note_bn: "x".repeat(1001) })).toContain("take_note_bn");
+    expect(bad("product_content", { reviewed_by: "x".repeat(121) })).toContain("reviewed_by");
+    expect(bad("product_content", { reviewed_by: "<i>Sales</i>" })).toContain("plain text");
+    for (const reviewed_at of ["2026-02-31", "2026-13-01", "20 Dec 2026", "২০২৬-১২-২০"]) {
+      expect(bad("product_content", { reviewed_at })).toContain("real date");
+    }
+    expect(bad("product_content", { reviewed_at: "2999-01-01" })).toContain("not in the future");
+  });
+
+  it("uses the Dhaka date: just after Dhaka midnight a UTC evening date is already today", () => {
+    vi.useFakeTimers();
+    try {
+      // 2026-12-20 19:00 UTC = 2026-12-21 01:00 in Dhaka.
+      vi.setSystemTime(new Date("2026-12-20T19:00:00Z"));
+      expect(dhakaToday()).toBe("2026-12-21");
+      expect(ok("product_content", { reviewed_at: "2026-12-21" })).toEqual({
+        reviewed_at: "2026-12-21",
+      });
+      expect(bad("product_content", { reviewed_at: "2026-12-22" })).toContain("not in the future");
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
