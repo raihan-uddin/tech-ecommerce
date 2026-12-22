@@ -9,8 +9,9 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { validateSetting } from "../settings/schemas";
+import { previewStockCount } from "../stock-count";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -23,14 +24,27 @@ export type CheckContext = {
   scope: MedusaContainer;
 };
 
-export type Need =
+type KeyNeed =
   | { all: string[] } // every key
   | { any: string[] } // at least one key
   | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
-  | { blocked: string } // nobody, not even the Owner; the string says where to go instead
-  | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
+  | { blocked: string }; // nobody, not even the Owner; the string says where to go instead
+
+/**
+ * A stock write at these locations (issue 1541): `need`, and for location-scoped staff only their
+ * own location. `unknown` = a location the request names could not be read (a malformed value or
+ * an inventory level that does not exist): refused for location-scoped staff.
+ */
+export interface NeedAtLocations {
+  atLocations: string[];
+  unknown?: boolean;
+  need: Need;
+}
+
+export type Need =
+  KeyNeed | NeedAtLocations | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
 
 export type Rule = { methods: Method[] | "*"; path: string; need: Need };
 
@@ -110,6 +124,59 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
     { methods: READ, path: `${prefix}/*`, need: read },
     { methods: WRITE, path: `${prefix}/*`, need: write },
   ];
+}
+
+/** The locations a request names (issue 1541); `unknown` when one cannot be read. */
+type Named = { ids: string[]; unknown: boolean };
+
+/** Every `location_id` in a body, at any depth (batch `create` / `update`, `location_levels`). */
+function locationIdsIn(body: unknown, found: Named = { ids: [], unknown: false }): Named {
+  if (Array.isArray(body)) for (const v of body) locationIdsIn(v, found);
+  else if (body && typeof body === "object") {
+    for (const [k, v] of Object.entries(body)) {
+      if (k === "location_id") {
+        for (const id of [v].flat()) {
+          if (typeof id === "string" && id) found.ids.push(id);
+          else found.unknown = true;
+        }
+      } else locationIdsIn(v, found);
+    }
+  }
+  return found;
+}
+
+/** Batch `delete` lists inventory level ids: their locations come from the database. */
+async function deletedLevelLocations(ctx: CheckContext, found: Named): Promise<Named> {
+  const del = (ctx.body as { delete?: unknown } | null)?.delete;
+  if (del === undefined) return found;
+  if (!Array.isArray(del) || !del.every((id) => typeof id === "string")) {
+    return { ...found, unknown: true };
+  }
+  if (!del.length) return found;
+  const levels = await ctx.scope
+    .resolve(Modules.INVENTORY)
+    .listInventoryLevels({ id: del as string[] }, { select: ["id", "location_id"] });
+  return {
+    ids: [...found.ids, ...levels.map((l) => l.location_id)],
+    unknown: found.unknown || levels.length !== new Set(del).size,
+  };
+}
+
+/** `need` at the locations `named` finds in the request (issue 1541). */
+const stockAt = (need: Need, named: (ctx: CheckContext) => Named | Promise<Named>): Need => ({
+  check: async (ctx) => {
+    const { ids, unknown } = await named(ctx);
+    return { atLocations: [...new Set(ids)], unknown, need };
+  },
+});
+
+/** Stock count rows: the same diff the route writes, so a location name maps the same way. */
+async function countedLocations(ctx: CheckContext): Promise<Named> {
+  const csv = (ctx.body as { csv?: unknown } | null)?.csv;
+  if (typeof csv !== "string") return { ids: [], unknown: false }; // refused by the route's schema
+  // A sheet the preview cannot read fails the same way in the route: nothing is written.
+  const preview = await previewStockCount(ctx.scope, csv).catch(() => null);
+  return { ids: preview?.changes.map((c) => c.location_id) ?? [], unknown: false };
 }
 
 /**
@@ -576,8 +643,17 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/questions/:id", need: key("reviews.moderate") },
   // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).
   { methods: ["GET"], path: "/admin/stock-count/template", need: key("stock.edit") },
-  { methods: ["POST"], path: "/admin/stock-count/preview", need: key("stock.edit") },
-  { methods: ["POST"], path: "/admin/stock-count/apply", need: key("stock.edit") },
+  // The dry run too: it shows another location's stock (issue 1541).
+  {
+    methods: ["POST"],
+    path: "/admin/stock-count/preview",
+    need: stockAt(key("stock.edit"), countedLocations),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/stock-count/apply",
+    need: stockAt(key("stock.edit"), countedLocations),
+  },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
@@ -666,6 +742,37 @@ export const ROUTE_TABLE: Rule[] = [
 
   // --- Stock ---
   { methods: ["POST"], path: "/admin/inventory-items/export", need: key("stock.view") },
+  // Writes that name a location: location-scoped staff write their own location only (issue
+  // 1541). The location can be in the path, the body (any depth) or, for batch deletes, behind
+  // an inventory level id. Before the catch-all below; batch before :location_id.
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items/location-levels/batch",
+    need: stockAt(key("stock.edit"), (ctx) => deletedLevelLocations(ctx, locationIdsIn(ctx.body))),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items/:id/location-levels/batch",
+    need: stockAt(key("stock.edit"), (ctx) => deletedLevelLocations(ctx, locationIdsIn(ctx.body))),
+  },
+  {
+    methods: ["POST", "DELETE"],
+    path: "/admin/inventory-items/:id/location-levels/:location_id",
+    need: stockAt(key("stock.edit"), ({ params }) => ({
+      ids: [params.location_id!],
+      unknown: false,
+    })),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items/:id/location-levels",
+    need: stockAt(key("stock.edit"), ({ body }) => locationIdsIn(body)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items",
+    need: stockAt(key("stock.edit"), ({ body }) => locationIdsIn(body)),
+  },
   ...resource("/admin/inventory-items", key("stock.view"), key("stock.edit")),
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
@@ -769,9 +876,16 @@ export function findRule(method: string, path: string): Rule | undefined {
   );
 }
 
-export type ResolvedNeed = Exclude<Need, { check: unknown }>;
+export type ResolvedNeed = KeyNeed | ResolvedAtLocations;
+export interface ResolvedAtLocations {
+  atLocations: string[];
+  unknown?: boolean;
+  need: ResolvedNeed;
+}
 
 /** Resolves request-dependent rules to a concrete requirement. */
 export async function resolveNeed(need: Need, ctx: CheckContext): Promise<ResolvedNeed> {
-  return "check" in need ? resolveNeed(await need.check(ctx), ctx) : need;
+  if ("check" in need) return resolveNeed(await need.check(ctx), ctx);
+  if ("atLocations" in need) return { ...need, need: await resolveNeed(need.need, ctx) };
+  return need;
 }

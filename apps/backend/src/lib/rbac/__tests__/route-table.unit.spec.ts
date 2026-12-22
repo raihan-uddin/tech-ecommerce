@@ -15,6 +15,7 @@ import {
   resolveNeed,
   ROUTE_TABLE,
   type Need,
+  type ResolvedNeed,
 } from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
@@ -541,7 +542,7 @@ describe("matrix and route table agree, role by role (#296)", () => {
         const want = expected(r, rule.need);
         if (want === undefined) continue;
         cells++;
-        if (satisfies(role(r), rule.need as Exclude<Need, { check: unknown }>) !== want) {
+        if (satisfies(role(r), rule.need as ResolvedNeed) !== want) {
           wrong.push(`${r} ${String(rule.methods)} ${rule.path}`);
         }
       }
