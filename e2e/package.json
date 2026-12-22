@@ -6,7 +6,8 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:admin": "playwright test -c admin/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

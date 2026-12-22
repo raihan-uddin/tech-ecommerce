@@ -4,5 +4,5 @@
     // page.evaluate() callbacks run in the browser.
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": ["playwright.config.ts", "tests"]
+  "include": ["playwright.config.ts", "tests", "admin"]
 }
