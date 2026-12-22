@@ -72,11 +72,6 @@ export function GuestStepper({
           {pickup ? t("pickupNote") : t("noShipmentYet")}
         </p>
       )}
-      {eta ? (
-        <p data-testid="eta" className="text-body font-semibold text-fg-primary">
-          {t("eta", { date: eta })}
-        </p>
-      ) : null}
       <ol className="flex items-start" aria-label={t("tracking")}>
         {steps.map((s, i) => {
           const next = steps[i + 1];
@@ -127,6 +122,11 @@ export function GuestStepper({
           );
         })}
       </ol>
+      {eta ? (
+        <p data-testid="eta" className="text-body font-semibold text-fg-primary">
+          {t("eta", { date: eta })}
+        </p>
+      ) : null}
     </div>
   );
 }
