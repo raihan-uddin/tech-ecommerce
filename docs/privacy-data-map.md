@@ -63,7 +63,7 @@ The wishlist (per-item price alerts included) is in open PRs #1191 and #1208 and
 | Activity log: staff email, role, action, entity id, before and after (field names only for customer and order changes), **IP address and browser** of the staff member (`modules/audit-log/models/audit-entry.ts`, `lib/audit/actor.ts`) | `audit_entry` (append-only; a trigger refuses changes)       | Kept for ever by design; a copy is backed up as encrypted JSON lines to a locked bucket prefix |
 | Admin and CMS access                                                                                                                                                                                                                     | Cloudflare Access (staff emails, one-time PIN or login)      | Cloudflare's rules                                                                             |
 
-The log holds no customer name, phone, email or address: customer and order changes are recorded as field names, never values (`docs/runbooks/personal-data-requests.md` section 4).
+The log holds no customer name, phone, email or address: customer and order changes are recorded as field names, never values (`docs/runbooks/personal-data-requests.md` section 4). A shopper's own actions (Google sign-in and disconnect, quotations) are logged with the role `customer` and the customer id, never the shopper's IP address or browser.
 
 ## 8. Browsers, analytics, logs and backups
 

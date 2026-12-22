@@ -659,6 +659,8 @@ export function handleBuilder(
   req.on("end", () => {
     const body = JSON.parse(raw || "{}") as Record<string, unknown>;
     if (url.pathname === "/store/builder/cctv/evaluate") {
+      // Like the backend's validator: no answers is a 400, never a crashed mock.
+      if (!body.answers) return json(res, 400, { type: "invalid_data", message: "answers" });
       return json(
         res,
         200,

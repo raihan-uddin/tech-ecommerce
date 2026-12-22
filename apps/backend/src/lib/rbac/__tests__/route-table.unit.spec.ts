@@ -75,10 +75,16 @@ describe("admin route table (#284)", () => {
     expect(unmapped).toEqual([]);
   });
 
+  // The shapes the file providers give the stored names (issue 1506): R2 adds a ULID after the
+  // name, Medusa's local provider (dev, tests) puts `private-<ms>-` in front.
+  const UUID = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
+  const ULID = "01JFQ8Z5K3M7N9P2R4T6V8X0YZ";
+
   it("contact ticket files need demand.view and customers.view, not the export key", () => {
-    const key = "private/contact-ticket-abc.png";
+    const key = `private/contact-ticket-${UUID}-${ULID}.png`;
     expect(fileNeed(key)).toEqual({ all: ["demand.view", "customers.view"] });
-    expect(fileNeed("contact-ticket-abc.pdf")).toEqual({
+    expect(fileNeed(encodeURIComponent(key))).toEqual({ all: ["demand.view", "customers.view"] });
+    expect(fileNeed(`private-1766300000000-contact-ticket-${UUID}.pdf`)).toEqual({
       all: ["demand.view", "customers.view"],
     });
     expect(satisfies(role("accounts"), fileNeed(key))).toBe(false);
@@ -87,12 +93,40 @@ describe("admin route table (#284)", () => {
     expect(satisfies(role("sales_showroom"), fileNeed(key))).toBe(true);
   });
 
-  it("builder quotation PDFs need demand.view, not the export key (#607)", () => {
-    const key = "private/builder-quotation-abc.pdf";
+  it("builder quotation PDFs need demand.view, not the export key (issue 607)", () => {
+    const key = `private/builder-quotation-${UUID}-${ULID}.pdf`;
     expect(fileNeed(key)).toEqual({ all: ["demand.view"] });
+    expect(fileNeed(`private-1766300000000-builder-quotation-${UUID}.pdf`)).toEqual({
+      all: ["demand.view"],
+    });
     expect(satisfies(role("accounts"), fileNeed(key))).toBe(false);
     expect(satisfies(role("writer"), fileNeed(key))).toBe(false);
     expect(satisfies(role("sales_showroom"), fileNeed(key))).toBe(true);
+  });
+
+  it("only the whole key shape lowers a private file to the demand keys (issue 1506)", () => {
+    const exportKey = { all: ["customers.export"] };
+    for (const id of [
+      // the name inside another private file's key
+      `private/customer-exports-builder-quotation-${UUID}-${ULID}.pdf`,
+      `private/customer-exports-x.csv?builder-quotation-${UUID}-${ULID}.pdf`,
+      `private/builder-quotation-${UUID}-${ULID}.pdf/../customer-exports-1.csv`,
+      `private/x/builder-quotation-${UUID}-${ULID}.pdf`,
+      `private/contact-ticket-${UUID}-${ULID}.png.csv`,
+      // not a uuid, no ULID, a wrong extension, or something after the key
+      `private/builder-quotation-abc-${ULID}.pdf`,
+      `private/builder-quotation-${UUID}.pdf`,
+      `private/builder-quotation-${UUID}-${ULID}.csv`,
+      `private/builder-quotation-${UUID}-${ULID}.pdf.exe`,
+      `private/contact-ticket-${UUID}-${ULID}.png `,
+      `private-1766300000000-builder-quotation-${UUID}.pdf-exports`,
+    ]) {
+      expect([id, fileNeed(id)]).toEqual([id, exportKey]);
+    }
+    // Without the private prefix it is not a stored private file at all: the media rule.
+    for (const id of [`builder-quotation-${UUID}-${ULID}.pdf`, `contact-ticket-${UUID}.png`]) {
+      expect([id, fileNeed(id)]).toEqual([id, { all: ["catalogue.view"] }]);
+    }
   });
 
   it("core Medusa admin routes: mapped requirement or Owner only (snapshot, review on upgrade)", () => {

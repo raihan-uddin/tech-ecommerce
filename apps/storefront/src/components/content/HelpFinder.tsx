@@ -73,7 +73,7 @@ export function HelpFinder({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder={placeholder}
-              className="h-full min-w-0 flex-1 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-muted"
+              className="h-full min-w-0 flex-1 rounded-xs bg-transparent text-body text-fg-primary placeholder:text-fg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
             />
           </div>
         </form>

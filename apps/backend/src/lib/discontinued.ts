@@ -119,6 +119,31 @@ export function validateReverseChain(
   return "Another discontinued product already redirects to this product; redirect chains are not allowed.";
 }
 
+type ProductLister = {
+  listProducts(
+    filters: Record<string, unknown>,
+    config: Record<string, unknown>,
+  ): Promise<{ id: string; metadata?: Record<string, unknown> | null }[]>;
+};
+
+/**
+ * Ids of the products that already redirect to `productId` (issue 1316, L3'). Filters on
+ * `metadata.successor_id` in the database, so only the few candidates are loaded, then checks
+ * the redirect flags on them.
+ */
+export async function findIncomingRedirectIds(
+  products: ProductLister,
+  productId: string,
+): Promise<string[]> {
+  const candidates = await products.listProducts(
+    { metadata: { successor_id: productId } },
+    { select: ["id", "metadata"], take: null },
+  );
+  return candidates
+    .filter((c) => c.id !== productId && isRedirectedToSuccessor(c.metadata ?? null))
+    .map((c) => c.id);
+}
+
 /** Snapshot of the three discontinued metadata keys for the audit log. */
 export function discontinuedSnapshot(
   metadata: Record<string, unknown> | null | undefined,

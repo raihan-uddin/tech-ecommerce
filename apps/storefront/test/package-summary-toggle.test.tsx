@@ -122,26 +122,23 @@ describe("PackageSummary collapsed items toggle (issue 1342)", () => {
   });
 
   it("BuilderShell renders the desktop sidebar collapsed by default", () => {
-    vi.stubGlobal("window", { location: { href: "https://shop.test/package-builder/cctv" } });
-    try {
-      const html = renderToStaticMarkup(
-        <NextIntlClientProvider locale="en" messages={{ builder: en.builder }}>
-          <BuilderShell
-            initialState={DEFAULT_STATE}
-            initialResult={makeResult(7)}
-            fromLink={false}
-            contact="/contact"
-            call={null}
-            whatsapp={null}
-          />
-        </NextIntlClientProvider>,
-      );
-      expect(html).toContain('data-testid="package-lines-toggle"');
-      expect(html).toContain('aria-expanded="false"');
-      expect(html).toContain("Show 7 items");
-      expect(html).not.toContain('data-testid="package-lines"');
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    // A server render: no `window` is needed any more (issue 1519).
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{ builder: en.builder }}>
+        <BuilderShell
+          initialState={DEFAULT_STATE}
+          initialResult={makeResult(7)}
+          fromLink={false}
+          contact="/contact"
+          call={null}
+          whatsapp={null}
+          pageUrl="https://shop.test/package-builder/cctv"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain('data-testid="package-lines-toggle"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("Show 7 items");
+    expect(html).not.toContain('data-testid="package-lines"');
   });
 });

@@ -59,6 +59,14 @@ const pill = (tone: "success" | "warning" | "danger") =>
 const focusWithin =
   "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring";
 
+/** Format a recorder channel filter chip label (singular for 1, #1503). */
+export function recorderChannelLabel(
+  n: number,
+  t: (key: "recordersChannels", values: { count: number; n: string }) => string,
+) {
+  return t("recordersChannels", { count: n, n: formatNumber(n) });
+}
+
 /** Builder values worth showing on a card, in this order. */
 const SHOWN_ATTRS = [
   "channels",
@@ -382,7 +390,11 @@ export function OptionList({
                     // Phones (PM-01): the price drops under the text, lined up with it, so the
                     // name keeps the card's width; from md up it sits on the right.
                     <span className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums max-md:basis-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:pl-24">
-                      <span className="font-semibold text-fg-primary">{formatPrice(o.price)}</span>
+                      <span className="font-semibold text-fg-primary">
+                        {/* Several PoE switches (issue 1353): "2 × ৳9,300". */}
+                        {o.quantity ? `${formatNumber(o.quantity)} × ` : null}
+                        {formatPrice(o.price)}
+                      </span>
                       <span
                         className={cx(
                           "text-caption",
@@ -483,7 +495,7 @@ export function OptionList({
                   onClick={() => setFilter({ channels: filters.channels === n ? null : n })}
                   className={filterChip(filters.channels === n)}
                 >
-                  {t("recordersChannels", { n: formatNumber(n) })}
+                  {recorderChannelLabel(n, t)}
                 </button>
               ))}
               {choices.brands.map((b) => (

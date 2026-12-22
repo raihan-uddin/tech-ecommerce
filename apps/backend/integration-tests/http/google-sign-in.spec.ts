@@ -102,7 +102,13 @@ medusaIntegrationTestRunner({
 
       async function auditActions(entityId: string) {
         const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-        let entries: { action: string; after: unknown }[] = [];
+        let entries: {
+          action: string;
+          after: unknown;
+          actor_role: string | null;
+          ip: string | null;
+          user_agent: string | null;
+        }[] = [];
         for (const end = Date.now() + 5000; !entries.length && Date.now() < end;) {
           entries = (await audit.listAuditEntries({ entity_id: entityId })) as typeof entries;
           await new Promise((r) => setTimeout(r, 100));
@@ -149,6 +155,8 @@ medusaIntegrationTestRunner({
         const entries = await auditActions(res.data.customer_id);
         expect(entries.map((e) => e.action)).toEqual(["customer.google_created"]);
         expect(JSON.stringify(entries)).not.toContain("karim@example.test");
+        // A shopper's audit row keeps no IP or browser (issue 1506, docs/privacy-data-map.md).
+        expect(entries[0]).toMatchObject({ actor_role: "customer", ip: null, user_agent: null });
       });
 
       it("a Google account adds its mobile number once; then it cannot be changed or cleared", async () => {

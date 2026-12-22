@@ -158,6 +158,20 @@ export const productDetails: Need = {
       : any("catalogue.edit_content", "catalogue.edit"),
 };
 
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/**
+ * The whole key of a private file the backend stored as `<name>-<uuid>.<ext>` (issue 1506: a
+ * substring match let any id that merely contained the name through). R2 keys are
+ * `private/<name>-<uuid>-<ulid>.<ext>`; Medusa's local provider (dev, tests) writes
+ * `private-<ms>-<name>-<uuid>.<ext>`. Matched on the lower-cased key.
+ */
+function privateFileKey(name: string, ext: string): RegExp {
+  return new RegExp(
+    `^(?:private/${name}-${UUID}-[0-9a-hjkmnp-tv-z]{26}|private-\\d+-${name}-${UUID})\\.${ext}$`,
+  );
+}
+
 /**
  * Who may read an uploaded file (`GET /admin/uploads/:id` returns a fresh download URL, and
  * export file ids reach every role through notifications). Export files need the key of the
@@ -176,9 +190,11 @@ export function fileNeed(idOrName: string): { all: string[] } {
   n = n.toLowerCase();
   // Contact-form files hold the visitor's attachment (#851). Before the private/ catch-all,
   // which would otherwise allow anyone with customers.export (Accounts) to download them.
-  if (n.includes("contact-ticket-")) return { all: ["demand.view", "customers.view"] };
+  if (privateFileKey("contact-ticket", "[a-z0-9]{2,5}").test(n)) {
+    return { all: ["demand.view", "customers.view"] };
+  }
   // Builder quotation PDFs (#607): the quote board's key, like the quotation routes.
-  if (n.includes("builder-quotation-")) return { all: ["demand.view"] };
+  if (privateFileKey("builder-quotation", "pdf").test(n)) return { all: ["demand.view"] };
   if (/(customer|order)-exports/.test(n)) return { all: ["customers.export"] };
   if (n.includes("inventory-item-exports")) return { all: ["stock.view"] };
   if (n.includes("product-exports")) return { all: ["prices.view"] }; // they contain prices
@@ -415,6 +431,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/seo/indexability",
     need: { all: ["catalogue.view", "content.view"] },
   },
+  // Reads one product's state by its handle (issue 1324): the product SEO widget's canonical check.
+  { methods: ["GET"], path: "/admin/seo/canonical-check", need: key("catalogue.view") },
   // Spec attributes (#302): values are product content (Writer, Content & SEO may edit).
   { methods: ["GET"], path: "/admin/attributes", need: key("catalogue.view") },
   // An attribute's labels, unit and options (issue 1125): the shop's filter vocabulary.

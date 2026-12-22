@@ -419,7 +419,8 @@ export function customerChecks(checks: readonly Check[]): Check[] {
 
 /** Apply a check's fix to the picks (one tap: "Switch to 8-channel"). */
 export function applyFix(picks: Picks, fix: NonNullable<Check["fix"]>): Picks {
-  const one = { variant_id: fix.variant_id, quantity: 1 };
+  // Several PoE switches (issue 1353) carry their units.
+  const one = { variant_id: fix.variant_id, quantity: fix.quantity ?? 1 };
   if (fix.role === "recorder") return { ...picks, recorder: one };
   if (fix.role === "disk") return { ...picks, disk: one };
   if (fix.role === "poe_switch") return { ...picks, poe_switch: one };
