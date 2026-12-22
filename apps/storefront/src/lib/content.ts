@@ -5,6 +5,7 @@ import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import {
   fillMarkdown,
+  pageMarked,
   parseFaq,
   type ContentDoc,
   type ContentSet,
@@ -119,5 +120,5 @@ export function renderFaq(doc: ContentDoc, values: Placeholders) {
 
 /** HTML of the page body. The Markdown is ours (repo); setting values are escaped when filled. */
 export function renderContent(doc: ContentDoc, values: Placeholders): string {
-  return marked.parse(fillMarkdown(doc.body, values), { async: false });
+  return pageMarked.parse(fillMarkdown(doc.body, values), { async: false });
 }
