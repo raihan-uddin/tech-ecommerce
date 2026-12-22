@@ -134,19 +134,51 @@ describe("waitMinutes", () => {
 });
 
 describe("safeNext", () => {
-  it("same-site paths only", () => {
+  it("keeps same-site paths including query strings and hashes", () => {
     expect(safeNext("/checkout")).toBe("/checkout");
     expect(safeNext("/bn/cart?x=1")).toBe("/bn/cart?x=1");
+    expect(safeNext("/account/orders?tab=shipped&page=2")).toBe(
+      "/account/orders?tab=shipped&page=2",
+    );
+    expect(safeNext("/account/profile?add=phone&next=%2Fcheckout")).toBe(
+      "/account/profile?add=phone&next=%2Fcheckout",
+    );
+    expect(safeNext("/account/packages?done=renamed#top")).toBe(
+      "/account/packages?done=renamed#top",
+    );
+  });
+
+  it("rejects protocol-relative, backslash, external and encoded redirect variants", () => {
     for (const bad of [
+      "//evil",
       "//evil.com",
+      "///evil.com",
       "https://evil.com",
+      "http://evil.com/account",
+      "/\\evil",
       "/\\evil.com",
+      "/foo\\bar",
+      "/%2fevil",
+      "/%2Fevil.com",
+      "/%2f/evil.com",
+      "/%2F%2Fevil.com",
+      "/%5cevil",
+      "/%5Cevil.com",
+      "/%252fevil",
+      "/%255cevil",
+      "%2f%2fevil.com",
+      "/%09/evil.com",
+      "/account?x=%0d%0aSet-Cookie:a=b",
+      "/%ZZ",
+      "/\t/evil",
       "javascript:alert(1)",
       "",
       null,
+      undefined,
     ]) {
       expect(safeNext(bad), String(bad)).toBe("/");
     }
+    expect(safeNext("//evil", "/bn")).toBe("/bn");
   });
 });
 

@@ -32,12 +32,67 @@ export function waitMinutes(retryAfter: string | null): number {
   return retryAfter && Number.isFinite(s) && s > 0 ? Math.ceil(s / 60) : DEFAULT_WAIT_MINUTES;
 }
 
+const SAME_ORIGIN = "https://same.invalid";
+
+function hasControl(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+const hasControlOrSpace = (s: string) => hasControl(s) || /\s/.test(s);
+
 /**
- * Where to go after signing in: a same-site path only ("/…", never "//host" or a URL), so the
- * `next` parameter cannot send people to another site.
+ * Where to go after signing in: a same-site path only ("/…", never "//host", "/\host", encoded
+ * variants or an external URL), so the `next` parameter cannot send people to another site.
  */
 export function safeNext(next: unknown, fallback = "/"): string {
-  return typeof next === "string" && /^\/(?!\/)[^\s\\]*$/.test(next) ? next : fallback;
+  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")) return fallback;
+  if (hasControlOrSpace(next) || next.includes("\\")) return fallback;
+
+  // Inspect the path part (before ? or #) raw and after repeated percent-decoding so encoded
+  // slashes/backslashes (/%2f, /%5c, /%252f, …) cannot smuggle a protocol-relative redirect.
+  const cut = next.search(/[?#]/);
+  const rawPath = cut === -1 ? next : next.slice(0, cut);
+  let decodedPath = rawPath;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const once = decodeURIComponent(decodedPath);
+      if (once === decodedPath) break;
+      decodedPath = once;
+    } catch {
+      return fallback;
+    }
+    if (
+      !decodedPath.startsWith("/") ||
+      decodedPath.startsWith("//") ||
+      decodedPath.includes("\\") ||
+      hasControlOrSpace(decodedPath)
+    ) {
+      return fallback;
+    }
+  }
+
+  // Also reject control chars (e.g. encoded CRLF / NUL) in query or hash.
+  if (cut !== -1) {
+    try {
+      if (hasControl(decodeURIComponent(next.slice(cut)))) return fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  try {
+    const u = new URL(next, SAME_ORIGIN);
+    if (u.origin !== SAME_ORIGIN || !u.pathname.startsWith("/") || u.pathname.startsWith("//")) {
+      return fallback;
+    }
+  } catch {
+    return fallback;
+  }
+  return next;
 }
 
 /**
