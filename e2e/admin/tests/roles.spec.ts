@@ -64,11 +64,16 @@ for (const role of ROLES) {
         await page.goto(menu, { waitUntil: "domcontentloaded" });
         // The Settings link is in both menus for every role: the menu has rendered.
         await expect(page.locator('a[href="/app/settings"]:visible').first()).toBeVisible();
-        const shown = await page
-          .locator('a[href^="/app/"]:visible')
-          .evaluateAll((links) => links.map((a) => a.getAttribute("href")!.slice("/app".length)));
-        const offered = shown.filter((href) => href in NEEDS && !allowed(href));
-        expect(offered, `${menu}: menu links ${role} cannot open`).toEqual([]);
+        // The links are hidden once the role's keys arrive (a style added after the menu draws),
+        // so poll: a link that never goes is a failure.
+        await expect
+          .poll(async () => {
+            const shown = await page
+              .locator('a[href^="/app/"]:visible')
+              .evaluateAll((links) => links.map((a) => a.getAttribute("href")!.slice(4)));
+            return shown.filter((href) => href in NEEDS && !allowed(href));
+          }, `${menu}: menu links ${role} cannot open`)
+          .toEqual([]);
       }
 
       // Each screen, opened inside the app (the role's keys are loaded once, above).
