@@ -73,6 +73,21 @@ test.afterAll(async ({ request }) => {
   await request.post(`${MOCK}/__mock/listing`, {});
   await request.post(`${MOCK}/__mock/waiting`, {});
   await revalidate(request, ["settings", "listing", `product:${SOLD_OUT.path.slice(1)}`]);
+  // The other storefront processes CI starts from the same build (with the index, and the bulk
+  // one) share this one's data cache on disk but not its revalidated tags: they would keep reading
+  // the `hide` settings this file wrote. Render here again, so the shared entries hold the default.
+  for (const path of [
+    "/",
+    LIST,
+    `/bn${LIST}`,
+    "/brand/dahua",
+    SOLD_OUT.path,
+    `/bn${SOLD_OUT.path}`,
+  ]) {
+    expect((await request.get(path)).status(), path).toBe(200);
+  }
+  const settings = await request.get(`${MOCK}/store/settings/storefront`);
+  expect((await settings.json()).storefront.listing).toEqual({ out_of_stock: "last" });
 });
 
 for (const vp of [

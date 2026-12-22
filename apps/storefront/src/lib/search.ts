@@ -290,9 +290,14 @@ export async function listCategory(input: {
   attribute?: { key: string; value: string };
   /** A cached page's own listing (no query string): the index answer is cached too (issue 1274). */
   cached?: boolean;
+  /**
+   * Price lists (the price-list page and a category's price table) keep every product whatever
+   * the shop's out-of-stock order (issue 817): sold-out products after the rest, as before.
+   */
+  priceList?: boolean;
 }): Promise<ListingResult> {
   const filters = input.brand ? { ...input.filters, brands: [input.brand] } : input.filters;
-  const mode = await getOutOfStockMode();
+  const mode = input.priceList ? "last" : await getOutOfStockMode();
   const hit = await queryIndex(
     {
       state: input.state,
