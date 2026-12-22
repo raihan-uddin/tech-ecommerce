@@ -8,7 +8,6 @@ import {
   Label,
   Select,
   Table,
-  Tabs,
   Text,
   toast,
   usePrompt,
@@ -40,11 +39,11 @@ import {
   type QueuePayment,
   type QueueResponse,
   type QueueRow,
-  type QueueTab,
 } from "../../lib/order-queue";
 import { COD_OUTCOMES } from "../../lib/orders";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { FilterTabs } from "../../components/filter-tabs";
 
 const PAGE = 50;
 const ALL = "all";
@@ -307,177 +306,184 @@ const OrderQueuePage = () => {
           )
         }
       />
-      <Tabs value={f.tab} onValueChange={(tab) => set({ tab: tab as QueueTab })}>
-        <Tabs.List className="flex-wrap px-6 pt-3" lang={lang}>
-          {QUEUE_TABS.map(({ tab, label }) => (
-            <Tabs.Trigger key={tab} value={tab}>
+      <FilterTabs
+        value={f.tab}
+        onValueChange={(tab) => set({ tab })}
+        tabs={QUEUE_TABS.map(({ tab, label }) => ({
+          value: tab,
+          label: (
+            <>
               {t(label)} ({q.data?.counts[tab] ?? "…"})
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-      </Tabs>
-      <Filters f={f} set={set} districts={q.data?.districts ?? []} limited={limited} />
-      {limited && q.data?.from && q.data.to && (
-        <div className="px-6 py-3">
-          <Help
-            en={`Showing ${dayText(q.data.from, "en")} – ${dayText(q.data.to, "en")} (limited to ${RANGE_DAYS} days for your role).`}
-            bn={`${dayText(q.data.from, "bn")} – ${dayText(q.data.to, "bn")} তারিখের অর্ডার দেখানো হচ্ছে (আপনার রোলে সর্বোচ্চ ${RANGE_DAYS} দিন)।`}
-          />
-        </div>
-      )}
-      {q.data?.capped && (
-        <div className="px-6 py-3">
-          <Help
-            en="This date range has more orders than the list reads at once. Choose a shorter range to see them all."
-            bn="এই তারিখের মধ্যে তালিকায় একবারে যত আনা যায় তার চেয়ে বেশি অর্ডার আছে। সব দেখতে তারিখের সীমা ছোট করুন।"
-          />
-        </div>
-      )}
-      <div lang={lang} className="flex flex-wrap items-center gap-2 px-6 py-3">
-        <Text size="small" className="text-ui-fg-subtle">
-          {t({ en: `${chosen.length} selected`, bn: `${chosen.length}টি বাছাই করা হয়েছে` })}
-        </Text>
-        {can("orders.fulfil") && (
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={!toPack.length}
-            isLoading={pack.isPending}
-            onClick={confirmPack}
-          >
-            {t({ en: "Mark packed", bn: "প্যাক হয়েছে বলে মার্ক করুন" })}
-          </Button>
+            </>
+          ),
+        }))}
+        lang={lang}
+      >
+        <Filters f={f} set={set} districts={q.data?.districts ?? []} limited={limited} />
+        {limited && q.data?.from && q.data.to && (
+          <div className="px-6 py-3">
+            <Help
+              en={`Showing ${dayText(q.data.from, "en")} – ${dayText(q.data.to, "en")} (limited to ${RANGE_DAYS} days for your role).`}
+              bn={`${dayText(q.data.from, "bn")} – ${dayText(q.data.to, "bn")} তারিখের অর্ডার দেখানো হচ্ছে (আপনার রোলে সর্বোচ্চ ${RANGE_DAYS} দিন)।`}
+            />
+          </div>
         )}
-        {invoices ? (
-          <Button size="small" variant="secondary" asChild>
-            <a href={invoices} target="_blank" rel="noreferrer">
+        {q.data?.capped && (
+          <div className="px-6 py-3">
+            <Help
+              en="This date range has more orders than the list reads at once. Choose a shorter range to see them all."
+              bn="এই তারিখের মধ্যে তালিকায় একবারে যত আনা যায় তার চেয়ে বেশি অর্ডার আছে। সব দেখতে তারিখের সীমা ছোট করুন।"
+            />
+          </div>
+        )}
+        <div lang={lang} className="flex flex-wrap items-center gap-2 px-6 py-3">
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({ en: `${chosen.length} selected`, bn: `${chosen.length}টি বাছাই করা হয়েছে` })}
+          </Text>
+          {can("orders.fulfil") && (
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={!toPack.length}
+              isLoading={pack.isPending}
+              onClick={confirmPack}
+            >
+              {t({ en: "Mark packed", bn: "প্যাক হয়েছে বলে মার্ক করুন" })}
+            </Button>
+          )}
+          {invoices ? (
+            <Button size="small" variant="secondary" asChild>
+              <a href={invoices} target="_blank" rel="noreferrer">
+                {t({ en: "Print invoices", bn: "ইনভয়েস প্রিন্ট করুন" })}
+              </a>
+            </Button>
+          ) : (
+            <Button size="small" variant="secondary" disabled>
               {t({ en: "Print invoices", bn: "ইনভয়েস প্রিন্ট করুন" })}
-            </a>
-          </Button>
+            </Button>
+          )}
+          {chosen.length > MAX_INVOICES && (
+            <Help
+              en={`Up to ${MAX_INVOICES} invoices print at once.`}
+              bn={`একবারে সর্বোচ্চ ${MAX_INVOICES}টি ইনভয়েস প্রিন্ট করা যায়।`}
+            />
+          )}
+        </div>
+        {q.isError ? (
+          <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
         ) : (
-          <Button size="small" variant="secondary" disabled>
-            {t({ en: "Print invoices", bn: "ইনভয়েস প্রিন্ট করুন" })}
-          </Button>
-        )}
-        {chosen.length > MAX_INVOICES && (
-          <Help
-            en={`Up to ${MAX_INVOICES} invoices print at once.`}
-            bn={`একবারে সর্বোচ্চ ${MAX_INVOICES}টি ইনভয়েস প্রিন্ট করা যায়।`}
-          />
-        )}
-      </div>
-      {q.isError ? (
-        <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
-      ) : (
-        <Table>
-          <Table.Header>
-            <Table.Row>
-              <Table.HeaderCell className="w-10">
-                <Checkbox
-                  aria-label={t({ en: "Select all on this page", bn: "এই পেজের সব বাছাই করুন" })}
-                  checked={allChecked}
-                  onCheckedChange={(c) =>
-                    setSelected(new Set(c === true ? rows.map((r) => r.id) : []))
-                  }
-                />
-              </Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Order", bn: "অর্ডার" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Date", bn: "তারিখ" })}</Table.HeaderCell>
-              <Table.HeaderCell>
-                {t({ en: "Customer · area", bn: "গ্রাহক · এলাকা" })}
-              </Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Items", bn: "পণ্য" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Total", bn: "মোট" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Payment", bn: "পেমেন্ট" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Courier", bn: "কুরিয়ার" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {rows.map((r) => (
-              <Table.Row key={r.id}>
-                <Table.Cell>
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell className="w-10">
                   <Checkbox
-                    aria-label={t({
-                      en: `Select order ${r.display_id}`,
-                      bn: `অর্ডার ${r.display_id} বাছাই করুন`,
-                    })}
-                    checked={selected.has(r.id)}
-                    onCheckedChange={(c) => toggle(r.id, c === true)}
+                    aria-label={t({ en: "Select all on this page", bn: "এই পেজের সব বাছাই করুন" })}
+                    checked={allChecked}
+                    onCheckedChange={(c) =>
+                      setSelected(new Set(c === true ? rows.map((r) => r.id) : []))
+                    }
                   />
-                </Table.Cell>
-                <Table.Cell>
-                  <Link to={`/orders/${r.id}`} className={LINK}>
-                    #{r.display_id}
-                  </Link>
-                </Table.Cell>
-                <Table.Cell>{shortDate(r.created_at, lang)}</Table.Cell>
-                <Table.Cell>
-                  <div className="flex flex-col">
-                    <Text size="small">{r.customer ?? "—"}</Text>
-                    <Text size="xsmall" className="text-ui-fg-subtle">
-                      {[r.phone, r.delivery === "pickup" ? t(DELIVERY.pickup) : r.district]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Text>
-                  </div>
-                </Table.Cell>
-                <Table.Cell className="max-w-64 whitespace-normal">{itemsLine(r.items)}</Table.Cell>
-                <Table.Cell>{formatTaka(r.total)}</Table.Cell>
-                <Table.Cell>
-                  <PaymentCell row={r} />
-                </Table.Cell>
-                <Table.Cell>
-                  <div className="flex flex-col">
-                    <Text size="small">{r.courier ?? "—"}</Text>
-                    {r.tracking_number && (
-                      <Text size="xsmall" className="text-ui-fg-subtle">
-                        {r.tracking_number}
-                      </Text>
-                    )}
-                  </div>
-                </Table.Cell>
-                <Table.Cell>
-                  <Badge size="2xsmall" color={STATUS[r.status].color}>
-                    {t(STATUS[r.status].label)}
-                  </Badge>
-                </Table.Cell>
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Order", bn: "অর্ডার" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Date", bn: "তারিখ" })}</Table.HeaderCell>
+                <Table.HeaderCell>
+                  {t({ en: "Customer · area", bn: "গ্রাহক · এলাকা" })}
+                </Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Items", bn: "পণ্য" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Total", bn: "মোট" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Payment", bn: "পেমেন্ট" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Courier", bn: "কুরিয়ার" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
               </Table.Row>
-            ))}
-          </Table.Body>
-        </Table>
-      )}
-      {q.data && rows.length === 0 && (
-        <div className="px-6 py-4">
-          <Help en="No orders match these filters." bn="এই ফিল্টারে কোনো অর্ডার নেই।" />
-        </div>
-      )}
-      {limited && count > ROW_CAP && (
-        <div className="px-6 py-3">
-          <Help
-            en={`Your role sees the first ${ROW_CAP} orders of a list. Narrow the filters to see older orders.`}
-            bn={`আপনার রোলে তালিকার প্রথম ${ROW_CAP}টি অর্ডার দেখা যায়। পুরোনো অর্ডার দেখতে ফিল্টার ছোট করুন।`}
+            </Table.Header>
+            <Table.Body>
+              {rows.map((r) => (
+                <Table.Row key={r.id}>
+                  <Table.Cell>
+                    <Checkbox
+                      aria-label={t({
+                        en: `Select order ${r.display_id}`,
+                        bn: `অর্ডার ${r.display_id} বাছাই করুন`,
+                      })}
+                      checked={selected.has(r.id)}
+                      onCheckedChange={(c) => toggle(r.id, c === true)}
+                    />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Link to={`/orders/${r.id}`} className={LINK}>
+                      #{r.display_id}
+                    </Link>
+                  </Table.Cell>
+                  <Table.Cell>{shortDate(r.created_at, lang)}</Table.Cell>
+                  <Table.Cell>
+                    <div className="flex flex-col">
+                      <Text size="small">{r.customer ?? "—"}</Text>
+                      <Text size="xsmall" className="text-ui-fg-subtle">
+                        {[r.phone, r.delivery === "pickup" ? t(DELIVERY.pickup) : r.district]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell className="max-w-64 whitespace-normal">
+                    {itemsLine(r.items)}
+                  </Table.Cell>
+                  <Table.Cell>{formatTaka(r.total)}</Table.Cell>
+                  <Table.Cell>
+                    <PaymentCell row={r} />
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className="flex flex-col">
+                      <Text size="small">{r.courier ?? "—"}</Text>
+                      {r.tracking_number && (
+                        <Text size="xsmall" className="text-ui-fg-subtle">
+                          {r.tracking_number}
+                        </Text>
+                      )}
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Badge size="2xsmall" color={STATUS[r.status].color}>
+                      {t(STATUS[r.status].label)}
+                    </Badge>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        )}
+        {q.data && rows.length === 0 && (
+          <div className="px-6 py-4">
+            <Help en="No orders match these filters." bn="এই ফিল্টারে কোনো অর্ডার নেই।" />
+          </div>
+        )}
+        {limited && count > ROW_CAP && (
+          <div className="px-6 py-3">
+            <Help
+              en={`Your role sees the first ${ROW_CAP} orders of a list. Narrow the filters to see older orders.`}
+              bn={`আপনার রোলে তালিকার প্রথম ${ROW_CAP}টি অর্ডার দেখা যায়। পুরোনো অর্ডার দেখতে ফিল্টার ছোট করুন।`}
+            />
+          </div>
+        )}
+        {reachable > PAGE && (
+          <Table.Pagination
+            count={reachable}
+            pageSize={PAGE}
+            pageIndex={offset / PAGE}
+            pageCount={Math.ceil(reachable / PAGE)}
+            canPreviousPage={offset > 0}
+            canNextPage={offset + PAGE < reachable}
+            previousPage={() => {
+              setOffset(offset - PAGE);
+              setSelected(new Set());
+            }}
+            nextPage={() => {
+              setOffset(offset + PAGE);
+              setSelected(new Set());
+            }}
           />
-        </div>
-      )}
-      {reachable > PAGE && (
-        <Table.Pagination
-          count={reachable}
-          pageSize={PAGE}
-          pageIndex={offset / PAGE}
-          pageCount={Math.ceil(reachable / PAGE)}
-          canPreviousPage={offset > 0}
-          canNextPage={offset + PAGE < reachable}
-          previousPage={() => {
-            setOffset(offset - PAGE);
-            setSelected(new Set());
-          }}
-          nextPage={() => {
-            setOffset(offset + PAGE);
-            setSelected(new Set());
-          }}
-        />
-      )}
+        )}
+      </FilterTabs>
     </Container>
   );
 };
