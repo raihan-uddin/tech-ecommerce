@@ -42,7 +42,7 @@ export async function AlertsPanel({
             focus,
           )}
         >
-          {t("viewAll")} →
+          {t("alertsViewAll")} →
         </a>
       </div>
       <ul className="flex flex-col divide-y divide-line-default">

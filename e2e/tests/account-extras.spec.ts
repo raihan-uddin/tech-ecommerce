@@ -371,7 +371,7 @@ test("dashboard: the alerts panel lists the newest five, cancels back to the das
   await expect(rows.first()).toContainText("Price drop");
   await expect(rows.first()).toContainText("৳1,000");
   await expect(rows.first()).toContainText(/Added /);
-  await expect(panel.getByRole("link", { name: /View all/ })).toHaveAttribute(
+  await expect(panel.getByRole("link", { name: /^View all →?$/ })).toHaveAttribute(
     "href",
     "/account/alerts",
   );
@@ -399,5 +399,9 @@ test("/bn dashboard: the alerts panel in Bangla with Latin digits", async ({ pag
   const panel = page.getByTestId("alerts-panel");
   await expect(panel.getByRole("heading", { name: "দাম ও স্টক অ্যালার্ট" })).toBeVisible();
   await expect(panel.getByTestId("alerts-panel-row")).toHaveCount(1);
+  await expect(panel.getByRole("link", { name: /^সব দেখুন →?$/ })).toHaveAttribute(
+    "href",
+    "/bn/account/alerts",
+  );
   expect(await panel.innerText()).not.toMatch(/[০-৯]/);
 });
