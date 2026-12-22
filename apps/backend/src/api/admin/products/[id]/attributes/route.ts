@@ -3,7 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { BUILDER_NUMBER_RULES, ROLE_ATTRIBUTES } from "../../../../../lib/builder/attribute-rules";
+import { ROLE_ATTRIBUTES } from "../../../../../lib/builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
 import type AttributeModuleService from "../../../../../modules/attribute/service";
 import { setProductAttributesWorkflow } from "../../../../../workflows/attribute/set-product-attributes";
@@ -133,19 +133,6 @@ export async function POST(
       MedusaError.Types.INVALID_DATA,
       `Unknown attribute: ${unknown.join(", ")}`,
     );
-  }
-  // Builder number rules (issue 1518), the same as the catalogue import: uplink speed and ports.
-  for (const v of values) {
-    const key = keyOf.get(v.attribute_id)!;
-    const rule = BUILDER_NUMBER_RULES[key];
-    // A number may come as text ("1000"), as the attribute module reads it.
-    const n = typeof v.value === "string" && v.value.trim() !== "" ? Number(v.value) : v.value;
-    if (rule && typeof n === "number" && Number.isFinite(n) && !rule.allowed(n)) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        `${key} must be ${rule.hint}; got ${n}`,
-      );
-    }
   }
   await setProductAttributesWorkflow(req.scope).run({
     input: {
