@@ -11,6 +11,7 @@ const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
+const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
 const FEATURE_SWITCHES = /feature-switches\.spec\.ts$/;
@@ -23,6 +24,7 @@ const SHOP_SETTINGS = [
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
   BUILDER_ACCOUNT,
+  ACCOUNT_FIGMA_QA,
   CAMPAIGNS,
   VISUAL,
   FEATURE_SWITCHES,
@@ -119,10 +121,17 @@ export default defineConfig({
       dependencies: ["package-builder-bangla"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Account pages against Figma at three widths (issue 925): also switches the builder on.
+    {
+      name: "account-figma-qa",
+      testMatch: ACCOUNT_FIGMA_QA,
+      dependencies: ["builder-account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     {
       name: "campaigns",
       testMatch: CAMPAIGNS,
-      dependencies: ["builder-account"],
+      dependencies: ["account-figma-qa"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Screenshot baselines per palette (issue 364): publishes every palette, so it runs last.
