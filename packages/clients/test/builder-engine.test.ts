@@ -2296,3 +2296,70 @@ describe("several PoE switches (issue 1353)", () => {
     expect(r.actions).toContain("ask_engineer");
   });
 });
+
+describe("quantity tier prices (issue 1510)", () => {
+  // 1–9 at ৳1,450, 10+ at ৳1,300 (Medusa min_quantity prices, as the cart charges them).
+  const tiered = (p: Part): Part =>
+    p.variant_id === "var_hac-t1a21" ? { ...p, tiers: [{ min_quantity: 10, amount: 1300 }] } : p;
+  const CAT = CATALOGUE.map(tiered);
+  const pick = (n: number) => ({
+    answers: home(n),
+    picks: { cameras: [{ variant_id: "var_hac-t1a21", quantity: n }] },
+  });
+
+  it("12 cameras are priced at the 10+ tier, and the total follows", () => {
+    const r = evaluate(pick(12), CAT, ctx());
+    const [cam] = line(r, "camera");
+    expect(cam).toMatchObject({ quantity: 12, unit_price: 1300, total: 15600 });
+    expect(r.totals.items).toBe(evaluate(pick(12), CATALOGUE, ctx()).totals.items - 12 * 150);
+  });
+
+  it("below the tier, and a part without tiers, keep the single-unit price", () => {
+    expect(line(evaluate(pick(9), CAT, ctx()), "camera")[0]).toMatchObject({
+      unit_price: 1450,
+      total: 13050,
+    });
+    // Single-price products: the same package as without tiers.
+    expect(evaluate(pick(4), CAT, ctx())).toEqual(evaluate(pick(4), CATALOGUE, ctx()));
+  });
+
+  it("lines of one variant merged into one cart line are priced at the merged quantity", () => {
+    // 6 indoor + 6 outdoor of one model: two picks, one 12-unit line at the tier.
+    const r = evaluate(
+      {
+        answers: home(6, 6),
+        picks: {
+          cameras: [
+            { variant_id: "var_hac-t1a21", quantity: 6, mount: "indoor" },
+            { variant_id: "var_hac-t1a21", quantity: 6, mount: "outdoor" },
+          ],
+        },
+      },
+      CAT,
+      ctx(),
+    );
+    expect(line(r, "camera")).toHaveLength(1);
+    expect(line(r, "camera")[0]).toMatchObject({ quantity: 12, unit_price: 1300, total: 15600 });
+  });
+
+  it("crossing a tier is not a price change: seen ৳1,450, then 12 cameras at ৳1,300", () => {
+    const r = evaluate({ ...pick(12), seen_prices: { "var_hac-t1a21": 1450 } }, CAT, ctx());
+    expect(line(r, "camera")[0]!.unit_price).toBe(1300);
+    expect(check(r, "price_changed")).toBeUndefined();
+  });
+
+  it("going back below the tier is not a price change: seen ৳1,300, then 9 cameras", () => {
+    const r = evaluate({ ...pick(9), seen_prices: { "var_hac-t1a21": 1300 } }, CAT, ctx());
+    expect(line(r, "camera")[0]!.unit_price).toBe(1450);
+    expect(check(r, "price_changed")).toBeUndefined();
+    // A real change still warns.
+    const changed = evaluate({ ...pick(9), seen_prices: { "var_hac-t1a21": 1400 } }, CAT, ctx());
+    expect(check(changed, "price_changed")!.price_change).toMatchObject({ from: 1400, to: 1450 });
+  });
+
+  it("the cameras step prices each option at the group's quantity", () => {
+    const list = options("cameras", pick(12), CAT, ctx()).options;
+    const cam = list.find((o) => o.variant_id === "var_hac-t1a21")!;
+    expect(cam.price_difference).toBe(0);
+  });
+});
