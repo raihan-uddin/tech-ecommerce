@@ -291,6 +291,8 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
             },
           ]
         : []),
+      // i = 4 (issue 1500): its specs are in spec table groups, Lens (rank 5) before Image
+      // (rank 10); Audio has no group, so it comes after them with no header.
       ...(i % 3 === 1 && !coil
         ? [
             {
@@ -299,12 +301,21 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
                 key: "resolution_mp",
                 label: { en: "Resolution", bn: "রেজোলিউশন" },
                 unit: "MP",
+                ...(i === 4
+                  ? { spec_group: { key: "image", label: { en: "Image", bn: "ছবি" }, rank: 10 } }
+                  : {}),
               },
             },
             { value_bool: true, attribute: { key: "audio", label: { en: "Audio" } } },
             {
               value_text: i % 6 === 1 ? "2.8 mm" : "3.6 mm",
-              attribute: { key: "lens", label: { en: "Lens", bn: "লেন্স" } },
+              attribute: {
+                key: "lens",
+                label: { en: "Lens", bn: "লেন্স" },
+                ...(i === 4
+                  ? { spec_group: { key: "lens", label: { en: "Lens", bn: "লেন্স" }, rank: 5 } }
+                  : {}),
+              },
             },
           ]
         : []),
