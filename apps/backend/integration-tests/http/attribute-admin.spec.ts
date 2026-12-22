@@ -553,6 +553,27 @@ medusaIntegrationTestRunner({
           after.data.attributes.find((x: { key: string }) => x.key === "resolution_mp"),
         ).toMatchObject({ label: { en: "Resolution", bn: "রেজোলিউশন" }, unit: "MP" });
 
+        // The same group again, keys in another order: nothing is written or audited.
+        const again = await edit(
+          { spec_group: { rank: 5, label: { en: "Picture" }, key: "image" } },
+          ids.lens!,
+        );
+        expect(again.status).toBe(200);
+
+        // A failed audit write undoes the change on this attribute and on the rest of its group.
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await edit(
+          { spec_group: { key: "image", label: { en: "Photo", bn: "ফটো" }, rank: 7 } },
+          ids.lens!,
+        );
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect((await service.retrieveAttribute(ids.lens!)).spec_group).toEqual(renamed);
+        expect((await service.retrieveAttribute(ids.resolution_mp!)).spec_group).toEqual(renamed);
+
         // null clears this attribute's group only.
         const cleared = await edit({ spec_group: null }, ids.lens!);
         expect(cleared.status).toBe(200);
@@ -582,7 +603,6 @@ medusaIntegrationTestRunner({
         expect((await service.retrieveAttribute(ids.audio!)).spec_group).toBeNull();
 
         // One audit entry per attribute changed; the group key is logged as `group`.
-        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const lens = await audit.listAuditEntries(
           { entity_id: ids.lens!, action: "attribute.update" },
           { order: { created_at: "ASC" } },

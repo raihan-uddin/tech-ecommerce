@@ -75,22 +75,21 @@ export function removedInUse(
     .map((o) => ({ value: o.value, products: used.get(o.value)! }));
 }
 
-/**
- * Medusa merges a JSON column on update, so a group is cleared before it is written: a Bangla
- * label left out must go.
- */
-async function writeGroup(service: AttributeModuleService, id: string, g: SpecGroup | null) {
-  await service.updateAttributes({ id, spec_group: null });
-  if (g)
-    await service.updateAttributes({ id, spec_group: g as unknown as Record<string, unknown> });
-}
+/** JSON with object keys sorted, so the same value compares equal whatever its key order. */
+const stable = (v: unknown): string =>
+  JSON.stringify(v, (_, x) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x,
+  );
 
-/** Restores what the step changed on one attribute. */
-async function restore(service: AttributeModuleService, u: Undo[number]) {
-  const { spec_group, ...rest } = u;
-  if (Object.keys(rest).length > 1) await service.updateAttributes(rest);
-  if ("spec_group" in u) await writeGroup(service, u.id, spec_group as SpecGroup | null);
-}
+/** Whether a field's new value is what is stored already. */
+const unchanged = (field: string, now: unknown, next: unknown) =>
+  field === "spec_group"
+    ? next === null
+      ? now === null || now === undefined
+      : sameGroup(now as SpecGroup | null, next as SpecGroup)
+    : stable(now ?? null) === stable(next ?? null);
 
 const updateStep = createStep(
   "update-attribute-definition",
@@ -147,6 +146,10 @@ const updateStep = createStep(
       change.options = input.options;
     }
     if (input.spec_group !== undefined) change.spec_group = input.spec_group;
+    // Only the fields that really change are written and audited.
+    for (const k of Object.keys(change) as (keyof typeof change)[]) {
+      if (unchanged(k, def[k], change[k])) delete change[k];
+    }
 
     // The other attributes in this group whose label or rank differ from the one saved.
     const group = input.spec_group;
@@ -166,18 +169,14 @@ const updateStep = createStep(
     const undo: Undo = [];
     // `attribute` holds the key: a field named `key` is masked by the audit log.
     const audits: Audit[] = [];
-    if (JSON.stringify(before) === JSON.stringify(change)) {
-      audits.push({ entity_id: def.id, before: {}, after: {} });
-    } else {
-      const { spec_group, ...rest } = change;
-      if (Object.keys(rest).length) {
-        await service.updateAttributes({
-          id: def.id,
-          ...rest,
-          options: (rest.options ?? def.options) as unknown as Record<string, unknown> | null,
-        });
-      }
-      if (spec_group !== undefined) await writeGroup(service, def.id, spec_group);
+    const writes: Undo = [];
+    // Nothing changed on this attribute: no write and no audit entry.
+    if (Object.keys(change).length) {
+      writes.push({
+        id: def.id,
+        ...change,
+        ...(change.options ? {} : { options: def.options }),
+      });
       undo.push({ id: def.id, ...before });
       audits.push({
         entity_id: def.id,
@@ -186,7 +185,7 @@ const updateStep = createStep(
       });
     }
     for (const s of siblings) {
-      await writeGroup(service, s.id, group!);
+      writes.push({ id: s.id, spec_group: group });
       undo.push({ id: s.id, spec_group: s.spec_group });
       audits.push({
         entity_id: s.id,
@@ -194,13 +193,14 @@ const updateStep = createStep(
         after: forAudit({ attribute: s.key, spec_group: group }),
       });
     }
+    // This attribute and the rest of its group in one transaction.
+    if (writes.length) await service.writeAttributeChanges(writes);
     const out: Output = { attribute: { ...def, ...change }, audits };
     return new StepResponse(out, undo);
   },
   async (undo, { container }) => {
     if (!undo?.length) return;
-    const service = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
-    for (const u of undo) await restore(service, u);
+    await container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE).writeAttributeChanges(undo);
   },
 );
 
