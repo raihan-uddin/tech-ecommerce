@@ -176,8 +176,8 @@
           "bn": "পণ্য হাতে পেয়ে টাকা দিন"
         },
         "subtitle": {
-          "en": "Pay only when you receive your order. Delivery ৳80 inside Dhaka, ৳120 outside Dhaka.",
-          "bn": "অর্ডার হাতে পেলে তবেই টাকা দিন। ঢাকার ভেতরে ৳৮০, ঢাকার বাইরে ৳১২০।"
+          "en": "Pay only when you receive your order. Delivery {{delivery.insideDhaka}} inside Dhaka, {{delivery.outsideDhaka}} outside Dhaka.",
+          "bn": "অর্ডার হাতে পেলে তবেই টাকা দিন। ডেলিভারি চার্জ ঢাকার ভেতরে {{delivery.insideDhaka}}, ঢাকার বাইরে {{delivery.outsideDhaka}}।"
         },
         "cta": {
           "en": "Delivery and payment",
