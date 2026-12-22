@@ -18,7 +18,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     res.json(
       await googleCustomer(req.scope, req.auth_context.auth_identity_id, {
         termsAccepted: body.terms_accepted === true,
-        actor: shopperActor(req),
+        actor: shopperActor(),
       }),
     );
   } catch (err) {

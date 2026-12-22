@@ -31,6 +31,7 @@ import {
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { builderLink, whatsappShareHref } from "../../lib/builder/share.ts";
 import { AddPackage } from "./AddPackage.tsx";
+import { SavePackage } from "./SavePackage.tsx";
 import {
   AccessoriesStep,
   CameraChoice,
@@ -494,6 +495,8 @@ export function BuilderShell({
                           {surveyLabel}
                         </a>
                       ) : null}
+                      {/* Saved packages in the account (issue 925); drafts too. */}
+                      <SavePackage state={state} />
                     </>
                   }
                 />

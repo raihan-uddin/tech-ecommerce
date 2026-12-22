@@ -23,7 +23,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
         req.scope,
         req.auth_context.actor_id,
         { query: { code, state }, url: req.url, headers: req.headers as Record<string, unknown> },
-        shopperActor(req),
+        shopperActor(),
       ),
     );
   } catch (err) {
