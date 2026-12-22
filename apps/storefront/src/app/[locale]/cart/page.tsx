@@ -15,6 +15,7 @@ import {
   ClearCartButton,
 } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
+import { MoveToWishlist, ViewWishlistLink } from "../../../components/cart/MoveToWishlist.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartPackageGroup } from "../../../components/cart/CartPackageGroup.tsx";
 import { SummaryPackageRow } from "../../../components/cart/SummaryPackageRow.tsx";
@@ -106,6 +107,12 @@ export default async function CartPage({ params, searchParams }: Props) {
             </ButtonLink>
           }
         />
+        <div className="flex justify-center empty:hidden">
+          <ViewWishlistLink
+            href={href(routes.accountWishlist, locale)}
+            label={t.raw("viewWishlist") as string}
+          />
+        </div>
         {showRecentRow(recent.length) && tProduct ? (
           <RecentlyViewed title={t("recentlyViewed")} clearLabel={t("clearHistory")}>
             <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />
@@ -255,6 +262,19 @@ export default async function CartPage({ params, searchParams }: Props) {
                             <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
                               {formatPrice(i.unitPrice)}
                             </span>
+                            {i.variantId ? (
+                              <MoveToWishlist
+                                lineId={i.id}
+                                variantId={i.variantId}
+                                labels={{
+                                  text: t("moveToWishlist"),
+                                  accessible: t("moveToWishlistOf", { title: i.title }),
+                                  moved: t("movedToWishlist"),
+                                  full: t("wishlistFull"),
+                                  error: t("wishlistError"),
+                                }}
+                              />
+                            ) : null}
                           </div>
                         </div>
                         <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
@@ -306,7 +326,11 @@ export default async function CartPage({ params, searchParams }: Props) {
               >
                 {t("continue")}
               </ButtonLink>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <ViewWishlistLink
+                  href={href(routes.accountWishlist, locale)}
+                  label={t.raw("viewWishlist") as string}
+                />
                 <ClearCartButton label={t("clearCart")} error={t("error")} />
                 {/* Only for clients with a contact page: there is no quote form yet. */}
                 {hasContentPage("contact", locale) ? (
