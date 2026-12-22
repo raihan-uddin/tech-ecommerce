@@ -53,3 +53,13 @@ export function ownAlerts(res: {
 
 /** What was asked for: the product's name, else the shopper's own words. */
 export const requestName = (r: OwnRequest) => r.product?.title ?? r.product_text;
+
+/** Most alerts the account dashboard's panel shows; "View all" opens the alerts page. */
+export const ALERTS_PANEL_LIMIT = 5;
+
+/**
+ * Where a cancel goes back to (issue 789): the dashboard when it was cancelled from its panel
+ * (`return=dashboard`), else the alerts page. Any other value is the alerts page.
+ */
+export const alertCancelReturn = (value: unknown): "dashboard" | "alerts" =>
+  value === "dashboard" ? "dashboard" : "alerts";
