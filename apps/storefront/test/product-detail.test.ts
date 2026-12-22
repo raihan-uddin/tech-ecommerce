@@ -252,6 +252,77 @@ describe("specRows", () => {
   });
 });
 
+describe("specRows: spec table groups (issue 1500)", () => {
+  type Group = { key: string; label: { en: string; bn?: string }; rank: number };
+  const image: Group = { key: "image", label: { en: "Image", bn: "ছবি" }, rank: 10 };
+  const lens: Group = { key: "lens", label: { en: "Lens" }, rank: 20 };
+  const attr = (key: string, en: string, spec_group?: Group | null) => ({
+    value_text: `${key} value`,
+    attribute: { key, label: { en }, type: "text", spec_group },
+  });
+  const record = base({
+    metadata: { key_specs: { Housing: "Metal" } },
+    attribute_values: [
+      attr("focal", "Focal length", lens),
+      attr("colour", "Colour"),
+      attr("sensor", "Sensor", image),
+      attr("aperture", "Aperture", lens),
+      attr("frame_rate", "Frame rate", image),
+    ],
+  });
+
+  it("groups by rank, each group's rows in order; then ungrouped rows; key_specs last", () => {
+    expect(specRows(record, "en").map((r) => [r.label, r.group?.label])).toEqual([
+      ["Sensor", "Image"],
+      ["Frame rate", "Image"],
+      ["Focal length", "Lens"],
+      ["Aperture", "Lens"],
+      ["Colour", undefined],
+      ["Housing", undefined],
+    ]);
+    expect(specRows(record, "en")[0]!.group).toEqual({ key: "image", label: "Image", rank: 10 });
+  });
+
+  it("group labels in বাংলা on /bn, English when the group has no Bangla", () => {
+    expect(specRows(record, "bn").map((r) => r.group?.label)).toEqual([
+      "ছবি",
+      "ছবি",
+      "Lens",
+      "Lens",
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("two attributes that disagree on a group's label or rank: the first one seen wins", () => {
+    const r = base({
+      metadata: {},
+      attribute_values: [
+        attr("sensor", "Sensor", image),
+        attr("focal", "Focal length", lens),
+        attr("frame_rate", "Frame rate", { key: "image", label: { en: "Picture" }, rank: 99 }),
+      ],
+    });
+    expect(specRows(r, "en").map((row) => [row.label, row.group])).toEqual([
+      ["Sensor", { key: "image", label: "Image", rank: 10 }],
+      ["Frame rate", { key: "image", label: "Image", rank: 10 }],
+      ["Focal length", { key: "lens", label: "Lens", rank: 20 }],
+    ]);
+  });
+
+  it("no groups: the rows exactly as before, in their own order", () => {
+    const r = base({
+      metadata: { key_specs: { Housing: "Metal" } },
+      attribute_values: [attr("focal", "Focal length", null), attr("colour", "Colour")],
+    });
+    expect(specRows(r, "en")).toEqual([
+      { label: "Focal length", value: "focal value" },
+      { label: "Colour", value: "colour value" },
+      { label: "Housing", value: "Metal" },
+    ]);
+  });
+});
+
 describe("productJsonLd", () => {
   const opts = { url: "https://shop.test/x", imageBase: "https://shop.test", seller: "Shop" };
   // One variant: a single Offer (several variants give a list, test/variants.test.ts).
