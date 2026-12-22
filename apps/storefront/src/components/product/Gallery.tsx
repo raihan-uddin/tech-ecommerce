@@ -111,6 +111,8 @@ export function VideoButton({
                 src={frame}
                 title={video.title}
                 allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                // The player runs its own scripts in its own origin; it may not navigate this page.
+                sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
                 allowFullScreen
                 referrerPolicy="strict-origin-when-cross-origin"
                 className="aspect-video w-full border-0 bg-surface-dark"

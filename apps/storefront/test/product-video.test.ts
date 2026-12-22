@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { embedSrc, playable, watchHref } from "../src/lib/catalog/product-video.ts";
-import { turn } from "../src/components/product/View360.tsx";
+import { framesToLoad, turn } from "../src/components/product/View360.tsx";
 
 // The product video's player addresses and the 360° view's turning (issue 733).
 
@@ -40,5 +40,17 @@ describe("turn", () => {
     expect(turn(0, -1, 8)).toBe(7);
     expect(turn(2, -11, 8)).toBe(7);
     expect(turn(3, 16, 8)).toBe(3);
+  });
+});
+
+describe("framesToLoad", () => {
+  it("the photo on show and two either side first (wrapping), then the first `upTo`", () => {
+    expect([...framesToLoad(0, 36, 0)].sort((a, b) => a - b)).toEqual([0, 1, 2, 34, 35]);
+    expect([...framesToLoad(10, 36, 6)].sort((a, b) => a - b)).toEqual([
+      0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12,
+    ]);
+    expect(framesToLoad(5, 36, 36).size).toBe(36);
+    // Never more than there are.
+    expect(framesToLoad(0, 8, 99).size).toBe(8);
   });
 });

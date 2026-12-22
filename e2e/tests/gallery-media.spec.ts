@@ -1,19 +1,34 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { axeViolations } from "./helpers.ts";
 
 // The product gallery's video and 360° slots (issue 733; Figma 198:3344 chip, 198:3359 eye thumb)
-// on the mock Store API: a product with an uploaded MP4 and eight 360° photos (`/brand/` files of
-// the client, as the shop's own media), and one without either. Desktop (1440) and mobile (390).
+// on the mock Store API: a product with an uploaded MP4 on the client's media host (an absolute
+// address, so the production Content Security Policy's media-src is checked) and eight 360°
+// photos on the shop itself, and one without either. Desktop (1440) and mobile (390).
 
 const WITH = "/imou-ipc2119-3mp";
 const TITLE = "Imou IPC2119-3MP IP Camera";
 const WITHOUT = "/uniview-ipc2101-3mp";
-const VIDEO = "/brand/sample-video.mp4";
+/** The client the storefront is built for (CLIENT), else the first one in clients/. */
+const CLIENT_ID =
+  process.env.CLIENT ??
+  readdirSync(new URL("../../clients/", import.meta.url), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort()[0]!;
+/** The MP4 is on the client's media host (media.<domain>), as uploads are in production. */
+const DOMAIN = (
+  JSON.parse(
+    readFileSync(new URL(`../../clients/${CLIENT_ID}/client.json`, import.meta.url), "utf8"),
+  ) as { domains: string[] }
+).domains[0]!;
+const VIDEO = `https://media.${DOMAIN}/v/sample-video.mp4`;
 
-/** Every request the page makes, by path. */
+/** Every request the page makes, by full address. */
 function paths(page: Page) {
   const seen: string[] = [];
-  page.on("request", (r) => seen.push(new URL(r.url()).pathname));
+  page.on("request", (r) => seen.push(r.url()));
   return seen;
 }
 
@@ -99,11 +114,15 @@ test("360°: arrow keys, Home / End, buttons and drag turn it; Esc closes", asyn
   await expect(dialog).toBeHidden();
 });
 
-test("video: the uploaded MP4 plays in the dialog, with the browser's controls", async ({
+test("video: the uploaded MP4 plays in the dialog, with the browser's controls, allowed by the CSP", async ({
   page,
   isMobile,
 }) => {
   const seen = paths(page);
+  const blocked: string[] = [];
+  page.on("console", (m) => {
+    if (/Content Security Policy/i.test(m.text())) blocked.push(m.text());
+  });
   await page.goto(WITH);
   const gallery = page.getByRole("region", { name: "Product photos" });
   await (
@@ -118,7 +137,9 @@ test("video: the uploaded MP4 plays in the dialog, with the browser's controls",
   // The shop's own file: no outside player and no "Watch on" link.
   await expect(dialog.locator("iframe")).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: /^Watch on/ })).toHaveCount(0);
+  // The browser asked the media host for the file: the policy did not refuse it.
   await expect.poll(() => seen.includes(VIDEO)).toBe(true);
+  expect(blocked).toEqual([]);
 });
 
 test("reduced motion: the video waits for play, the 360° view never turns by itself", async ({
