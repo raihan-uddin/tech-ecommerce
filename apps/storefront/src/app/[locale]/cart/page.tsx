@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { ProductGrid } from "../../../components/ProductGrid.tsx";
 import { RecentlyViewed } from "../../../components/cart/RecentlyViewed.tsx";
+import { SavedPackageCard } from "../../../components/cart/SavedPackageCard.tsx";
 import { CartCrossSell } from "../../../components/cart/CartCrossSell.tsx";
 import {
   CartLineControls,
@@ -110,6 +111,11 @@ export default async function CartPage({ params, searchParams }: Props) {
             <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />
           </RecentlyViewed>
         ) : null}
+        {/* Next to recently viewed: the latest saved builder package (issue 1072). Streamed, so its
+            account read never holds up the page; renders nothing when it has nothing to show. */}
+        <Suspense fallback={null}>
+          <SavedPackageCard locale={locale} />
+        </Suspense>
       </main>
     );
   }
