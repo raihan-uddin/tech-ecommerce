@@ -2,8 +2,7 @@
 
 import { redirect, unstable_rethrow } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
-import { safeNext } from "../auth.ts";
-import { decodeState } from "../builder/state.ts";
+import { DEFAULT_STATE, decodeState, encodeState } from "../builder/state.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
@@ -217,21 +216,20 @@ export type SaveState =
  * The builder's "Save to my account" (Review step, issue 925): the package as the builder has it
  * now (answers and picks from its `?p=` state), saved under a name. The backend prices it (never
  * the browser's prices) and keeps a blocked or incomplete one as a draft. Signed out: to sign-in
- * and back to the same builder link (`next`, the builder's own path with its `?p=`). The 50-package
- * cap is the backend's 400 `not_allowed`.
+ * and back to the same builder link (built from the decoded state, never from the form). The
+ * 50-package cap is the backend's 400 `not_allowed`; a link that does not decode is an error.
  */
 export async function saveBuilderPackage(_prev: SaveState, form: FormData): Promise<SaveState> {
   const locale = localeOf(form);
   const name = String(form.get("name") ?? "").trim();
   if (!name || name.length > MAX_NAME) return { status: "name" };
+  // A link that does not decode is the default state (the same object): never saved silently.
   const state = decodeState(String(form.get("p") ?? ""));
-  // Back to this builder state after signing in; only the builder's own pages.
-  const builder = localePath(routes.builder, locale);
-  const next = safeNext(form.get("next"), builder);
+  if (state === DEFAULT_STATE) return { status: "error" };
+  // Back to this same builder state after signing in, built here (never from the form).
+  const next = `${localePath(`${routes.builder}/cctv`, locale)}?p=${encodeState(state)}`;
   const toSignIn = (): never =>
-    redirect(
-      `${localePath(routes.login, locale)}?next=${encodeURIComponent(next.startsWith(builder) ? next : builder)}`,
-    );
+    redirect(`${localePath(routes.login, locale)}?next=${encodeURIComponent(next)}`);
   if (!(await backendClientHeaders()).authorization) toSignIn();
   const answer = await call("/store/customers/me/packages", "POST", {
     name,

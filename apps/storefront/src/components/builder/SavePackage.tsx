@@ -42,11 +42,6 @@ export function SavePackage({ state }: { state: BuilderState }) {
     >
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="p" value={p} />
-      <input
-        type="hidden"
-        name="next"
-        value={`${localePath(`${routes.builder}/cctv`, locale)}?p=${p}`}
-      />
       <label htmlFor={id} className="text-caption font-medium text-fg-secondary">
         {t("savePackageName")}
       </label>
