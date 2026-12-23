@@ -14,8 +14,8 @@ import {
   toast,
   usePrompt,
 } from "@medusajs/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
@@ -513,9 +513,12 @@ function BlockedList() {
   const { lang, t } = useLang();
   const qc = useQueryClient();
   const prompt = usePrompt();
+  const [offset, setOffset] = useState(0);
   const q = useQuery({
-    queryKey: ["moderation", "blocks"],
-    queryFn: () => apiGet<{ blocks: Block[] }>("/admin/review-blocks"),
+    queryKey: ["moderation", "blocks", offset],
+    queryFn: () =>
+      apiGet<{ blocks: Block[]; count: number }>("/admin/review-blocks", { limit: PAGE, offset }),
+    placeholderData: keepPreviousData,
   });
   const unblock = useMutation({
     mutationFn: (id: string) => apiDelete(`/admin/review-blocks/${id}`),
@@ -538,6 +541,13 @@ function BlockedList() {
     if (ok) unblock.mutate(b.id);
   };
   const blocks = q.data?.blocks ?? [];
+  const count = q.data?.count ?? 0;
+  // The last row of a later page was unblocked: go back to a page that has rows.
+  useEffect(() => {
+    if (q.isSuccess && offset > 0 && offset >= count) {
+      setOffset(Math.max(0, (Math.ceil(count / PAGE) - 1) * PAGE));
+    }
+  }, [q.isSuccess, offset, count]);
   if (q.isError) return <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>;
   return (
     <div className="divide-y" data-testid="blocked-customers">
@@ -567,6 +577,7 @@ function BlockedList() {
         </div>
       ))}
       <Empty show={q.isSuccess && !blocks.length} />
+      <Pager count={count} offset={offset} setOffset={setOffset} />
     </div>
   );
 }
