@@ -4,8 +4,11 @@ import {
   MetaEventBody,
   metaConfig,
   metaEmail,
+  metaFailureLine,
   metaPhone,
   metaServerEvent,
+  pinnedSourceUrl,
+  purchaseAmounts,
   purchaseEventId,
   sendMetaEvents,
 } from "../meta-capi";
@@ -15,10 +18,12 @@ import {
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const base = {
+  consent: "granted" as const,
   event_id: "AddToCart.1b9d6bcd-bbfd",
   event_source_url: "https://shop.example.test/hikvision-ds-2cd1023",
   user_agent: "Mozilla/5.0 (test)",
 };
+const SOURCE = "https://shop.example.test/hikvision-ds-2cd1023";
 const cart = {
   ...base,
   event_name: "AddToCart" as const,
@@ -37,6 +42,24 @@ describe("what the storefront may send", () => {
     for (const event_name of ["PageView", "ViewContent", "Search", "purchase", ""]) {
       expect(MetaEventBody.safeParse({ ...base, event_name }).success).toBe(false);
     }
+  });
+
+  it("fails closed on consent: only the literal `granted` is taken", () => {
+    const noConsent: Record<string, unknown> = { ...cart };
+    delete noConsent.consent;
+    expect(MetaEventBody.safeParse(noConsent).success).toBe(false);
+    for (const consent of ["denied", "", true, null, "GRANTED"]) {
+      expect(MetaEventBody.safeParse({ ...cart, consent }).success).toBe(false);
+    }
+  });
+
+  it("a purchase takes no value or contents from the caller", () => {
+    const purchase = { ...base, event_name: "Purchase", order_id: "order_01TEST" };
+    expect(MetaEventBody.safeParse({ ...purchase, value: 1 }).success).toBe(false);
+    expect(
+      MetaEventBody.safeParse({ ...purchase, contents: [{ id: "prod_01TEST", quantity: 1 }] })
+        .success,
+    ).toBe(false);
   });
 
   it("refuses a purchase without an order, unknown fields and personal data fields", () => {
@@ -92,18 +115,61 @@ describe("normalising before the hash (Meta's rules)", () => {
   });
 });
 
+describe("what is read on the server, not taken from the caller", () => {
+  it("a purchase's value and products are the order's own lines, without the payment fee", () => {
+    expect(
+      purchaseAmounts({
+        // Items after the coupon, fee line included (Medusa's item_total).
+        item_total: 6344.5,
+        items: [
+          { product_id: "prod_01TEST", quantity: 2, unit_price: 2500 },
+          { product_id: "prod_02TEST", quantity: 1, unit_price: 1250.5 },
+          // The online-payment fee line (issue 494) is no product.
+          {
+            product_id: null,
+            quantity: 1,
+            unit_price: 94,
+            metadata: { payment_fee: { code: "bkash", percent: 1.5 } },
+          },
+        ],
+      }),
+    ).toEqual({
+      value: 6250.5,
+      contents: [
+        { id: "prod_01TEST", quantity: 2 },
+        { id: "prod_02TEST", quantity: 1 },
+      ],
+    });
+    expect(purchaseAmounts(null)).toEqual({ value: 0 });
+  });
+
+  it("the page is the shop's own origin and the caller's path, never a query or fragment", () => {
+    const shop = "https://shop.example.test/";
+    expect(pinnedSourceUrl("https://evil.example.test/camera?email=a@b.c#x", shop)).toBe(
+      "https://shop.example.test/camera",
+    );
+    expect(pinnedSourceUrl("http://shop.example.test/bn/cart?token=secret", shop)).toBe(
+      "https://shop.example.test/bn/cart",
+    );
+    // No shop address configured: nothing to pin to, so nothing is sent.
+    for (const none of [undefined, "", "not a url"]) {
+      expect(pinnedSourceUrl("https://shop.example.test/camera", none)).toBeNull();
+    }
+  });
+});
+
 describe("the event sent to Meta", () => {
   it("an add to cart carries the product, the value and the browser, never an email or phone", () => {
     const event = metaServerEvent(
       { ...cart, fbp: "fb.1.1596403881668.1116446470" },
       // Even if a caller passed contact details by mistake, only a purchase may use them.
-      { ip: "203.0.113.7", eventTime: 1_800_000_000 },
+      { sourceUrl: SOURCE, ip: "203.0.113.7", eventTime: 1_800_000_000 },
     );
     expect(event).toEqual({
       event_name: "AddToCart",
       event_time: 1_800_000_000,
       event_id: cart.event_id,
-      event_source_url: cart.event_source_url,
+      event_source_url: SOURCE,
       action_source: "website",
       user_data: {
         client_user_agent: "Mozilla/5.0 (test)",
@@ -126,13 +192,16 @@ describe("the event sent to Meta", () => {
       event_name: "Purchase",
       event_id: purchaseEventId(1042),
       order_id: "order_01TEST",
-      value: 9000,
-      contents: [
-        { id: "prod_01TEST", quantity: 2 },
-        { id: "prod_02TEST", quantity: 1 },
-      ],
     });
     const event = metaServerEvent(body, {
+      sourceUrl: SOURCE,
+      amounts: {
+        value: 9000,
+        contents: [
+          { id: "prod_01TEST", quantity: 2 },
+          { id: "prod_02TEST", quantity: 1 },
+        ],
+      },
       ip: null,
       eventTime: 1_800_000_000,
       email: " Shopper@Example.test",
@@ -154,7 +223,7 @@ describe("the event sent to Meta", () => {
   it("a guest who gave a mobile number only: no `em`", () => {
     const event = metaServerEvent(
       { ...base, event_name: "Purchase", order_id: "order_01TEST" },
-      { eventTime: 1, email: null, phone: "01712345678" },
+      { sourceUrl: SOURCE, eventTime: 1, email: null, phone: "01712345678" },
     );
     expect(Object.keys(event.user_data).sort()).toEqual(["client_user_agent", "ph"]);
     expect(event.custom_data).toBeUndefined();
@@ -163,7 +232,7 @@ describe("the event sent to Meta", () => {
 
 describe("the request", () => {
   const cfg = { pixel_id: "123456789012345", access_token: "EAAB-test-token" };
-  const event = metaServerEvent(cart, { eventTime: 1_800_000_000 });
+  const event = metaServerEvent(cart, { sourceUrl: SOURCE, eventTime: 1_800_000_000 });
 
   it("needs a pixel id and a token", () => {
     expect(metaConfig(null)).toBeNull();
@@ -208,18 +277,38 @@ describe("the request", () => {
   });
 
   it("a refusal or an outage is a result, never an exception, and never holds the token", async () => {
+    // Meta's "invalid token" answer can repeat the token in its message: the message is never
+    // passed on, and the token is cut out of the fields that are.
     const refused = await sendMetaEvents(
       cfg,
       [event],
       (async () =>
         new Response(
           JSON.stringify({
-            error: { message: "Invalid parameter", type: "OAuthException", code: 100 },
+            error: {
+              message: `Invalid OAuth access token - Cannot parse access token ${cfg.access_token}`,
+              type: `OAuthException ${cfg.access_token}`,
+              code: 190,
+              fbtrace_id: "AbC123",
+            },
           }),
           { status: 400 },
         )) as unknown as typeof fetch,
     );
-    expect(refused).toEqual({ ok: false, status: 400, message: "Invalid parameter" });
+    expect(refused).toEqual({
+      ok: false,
+      status: 400,
+      message: "code 190, type OAuthException [token], fbtrace_id AbC123",
+    });
+    expect(JSON.stringify(refused)).not.toContain(cfg.access_token);
+    const line = metaFailureLine("Lead", refused, cfg);
+    expect(line).toBe(
+      "meta-capi: Lead not accepted (HTTP 400: code 190, type OAuthException [token], fbtrace_id AbC123)",
+    );
+    // Even a result that somehow held the token is logged without it.
+    expect(
+      metaFailureLine("Lead", { status: 400, message: `x ${cfg.access_token}` }, cfg),
+    ).not.toContain(cfg.access_token);
 
     const down = await sendMetaEvents(cfg, [event], (async () => {
       throw new TypeError(`fetch failed for ${cfg.access_token}`);

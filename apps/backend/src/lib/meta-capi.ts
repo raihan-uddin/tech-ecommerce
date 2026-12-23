@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "@medusajs/framework/zod";
+import { withoutPaymentFee } from "./settings/schemas";
 import { normalizeBdMobile } from "./bd-mobile";
 
 /**
@@ -32,13 +33,21 @@ export const META_MAX_AGE_SECONDS = 7 * 24 * 3600;
 const FB_COOKIE = /^fb\.\d\.\d{10,16}\.[\w-]{1,500}$/;
 
 const shared = {
+  /**
+   * The visitor accepted cookies on a banner that named Meta. Required: a call without it is
+   * refused here too, so a caller that forgets the consent check sends nothing (fail closed).
+   */
+  consent: z.literal("granted"),
   /** The id the browser gave the same event (`eventID`). */
   event_id: z.string().regex(/^[\w.-]{8,80}$/),
-  /** The page, without its query: the storefront builds it from its own address. */
+  /** The page. Only its path is used: see pinnedSourceUrl. */
   event_source_url: z.url({ protocol: /^https?$/ }).max(500),
   user_agent: z.string().min(1).max(500),
   fbp: z.string().regex(FB_COOKIE).optional(),
   fbc: z.string().regex(FB_COOKIE).optional(),
+};
+
+const amounts = {
   /** Items after any coupon, in whole or decimal taka: the same number GA4 gets. */
   value: z.number().min(0).max(1_000_000_000).optional(),
   contents: z
@@ -60,13 +69,63 @@ const shared = {
 export const MetaEventBody = z.discriminatedUnion("event_name", [
   z.strictObject({
     event_name: z.literal("Purchase"),
-    /** From the storefront's httpOnly order cookie, never from the browser's request body. */
+    /**
+     * From the storefront's httpOnly order cookie, never from the browser's request body. A
+     * purchase takes no `value` or `contents`: both are read from this order (purchaseAmounts).
+     */
     order_id: z.string().regex(/^[\w-]{1,64}$/),
     ...shared,
   }),
-  z.strictObject({ event_name: z.enum(["AddToCart", "InitiateCheckout", "Lead"]), ...shared }),
+  z.strictObject({
+    event_name: z.enum(["AddToCart", "InitiateCheckout", "Lead"]),
+    ...shared,
+    ...amounts,
+  }),
 ]);
 export type MetaEventBody = z.infer<typeof MetaEventBody>;
+
+export type MetaAmounts = { value?: number; contents?: { id: string; quantity: number }[] };
+
+type OrderLine = {
+  product_id?: string | null;
+  quantity?: unknown;
+  unit_price?: unknown;
+  metadata?: unknown;
+};
+
+/**
+ * A purchase's value and contents from the order itself: the order's item total (products after
+ * any coupon, without delivery) less the online-payment fee line, which is no product (the number
+ * GA4's `purchase` gets), and the product lines.
+ */
+export function purchaseAmounts(
+  order: { item_total?: unknown; items?: readonly (OrderLine | null)[] | null } | null | undefined,
+): MetaAmounts {
+  const lines = (order?.items ?? []).filter((l): l is OrderLine => !!l);
+  const { items, fee } = withoutPaymentFee(lines);
+  const value = Math.max(0, (Number(order?.item_total) || 0) - fee);
+  const contents = items
+    .filter((l) => l.product_id)
+    .map((l) => ({
+      id: l.product_id!,
+      quantity: Math.max(1, Math.round(Number(l.quantity) || 1)),
+    }));
+  return { value: Math.round(value * 100) / 100, ...(contents.length ? { contents } : {}) };
+}
+
+/**
+ * The event's page as Meta gets it: the shop's own origin (STOREFRONT_URL) with the caller's
+ * path, and never its query or fragment (a reset token, an email in a link). Null when the shop's
+ * address is not configured: then nothing is sent.
+ */
+export function pinnedSourceUrl(raw: string, storefrontUrl: string | undefined): string | null {
+  try {
+    const origin = new URL(storefrontUrl ?? "").origin;
+    return /^https?:/.test(origin) ? `${origin}${new URL(raw).pathname}` : null;
+  } catch {
+    return null;
+  }
+}
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -102,31 +161,42 @@ export type MetaServerEvent = {
  * One Conversions API event. `em` and `ph` (SHA-256, never plain) are added only for a purchase,
  * from the order itself; every other event carries the browser's address, name and pixel cookies
  * only. Nothing else about the shopper goes out: no name, street, city or customer id.
+ * `sourceUrl` is the pinned page (pinnedSourceUrl); a purchase's `amounts` come from the order
+ * (purchaseAmounts), every other event's from its body.
  */
 export function metaServerEvent(
   body: MetaEventBody,
-  ctx: { ip?: string | null; eventTime: number; email?: string | null; phone?: string | null },
+  ctx: {
+    sourceUrl: string;
+    ip?: string | null;
+    eventTime: number;
+    email?: string | null;
+    phone?: string | null;
+    amounts?: MetaAmounts;
+  },
 ): MetaServerEvent {
   const em = metaEmail(ctx.email);
   const ph = metaPhone(ctx.phone);
+  const { value, contents }: MetaAmounts =
+    body.event_name === "Purchase" ? (ctx.amounts ?? {}) : body;
   const custom: Record<string, unknown> = {};
-  if (body.value !== undefined) {
+  if (value !== undefined) {
     custom.currency = "BDT";
-    custom.value = body.value;
+    custom.value = value;
   }
-  if (body.contents?.length) {
+  if (contents?.length) {
     custom.content_type = "product";
-    custom.content_ids = body.contents.map((c) => c.id);
-    custom.contents = body.contents;
+    custom.content_ids = contents.map((c) => c.id);
+    custom.contents = contents;
     if (body.event_name !== "AddToCart") {
-      custom.num_items = body.contents.reduce((n, c) => n + c.quantity, 0);
+      custom.num_items = contents.reduce((n, c) => n + c.quantity, 0);
     }
   }
   return {
     event_name: body.event_name,
     event_time: ctx.eventTime,
     event_id: body.event_id,
-    event_source_url: body.event_source_url,
+    event_source_url: ctx.sourceUrl,
     action_source: "website",
     user_data: {
       client_user_agent: body.user_agent,
@@ -159,8 +229,9 @@ export function metaConfig(values: Record<string, string> | null | undefined): M
 
 /**
  * POST the events to Meta, as form fields like Meta's own example (the token is never in the
- * URL, so it cannot reach an access log). Never throws: a result the caller may log. The message
- * is Meta's error text only, which holds no token and no customer data.
+ * URL, so it cannot reach an access log). Never throws: a result the caller may log. Meta's own
+ * error text is never passed on (its "invalid token" message can repeat the token): only the
+ * error's code, type and trace id, and the token is cut out of those too, should it ever appear.
  */
 export async function sendMetaEvents(
   cfg: MetaConfig,
@@ -180,15 +251,31 @@ export async function sendMetaEvents(
     });
     if (res.ok) return { ok: true, status: res.status };
     const body = (await res.json().catch(() => null)) as {
-      error?: { message?: unknown };
+      error?: { code?: unknown; type?: unknown; fbtrace_id?: unknown };
     } | null;
-    const message = typeof body?.error?.message === "string" ? body.error.message : undefined;
-    return {
-      ok: false,
-      status: res.status,
-      ...(message ? { message: message.slice(0, 300) } : {}),
-    };
+    const e = body?.error;
+    const message = [
+      typeof e?.code === "number" ? `code ${e.code}` : "",
+      typeof e?.type === "string" ? `type ${e.type}` : "",
+      typeof e?.fbtrace_id === "string" ? `fbtrace_id ${e.fbtrace_id}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ")
+      .split(cfg.access_token)
+      .join("[token]")
+      .slice(0, 200);
+    return { ok: false, status: res.status, ...(message ? { message } : {}) };
   } catch (err) {
     return { ok: false, status: 0, message: err instanceof Error ? err.name : "error" };
   }
 }
+
+/** The one log line for an event Meta did not take: the event's name and the result, no more. */
+export const metaFailureLine = (
+  eventName: string,
+  sent: { status: number; message?: string },
+  cfg: Pick<MetaConfig, "access_token">,
+) =>
+  `meta-capi: ${eventName} not accepted (HTTP ${sent.status}${sent.message ? `: ${sent.message}` : ""})`
+    .split(cfg.access_token)
+    .join("[token]");

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { META_GRAPH_HOST, purchaseEventId } from "../../src/lib/meta-capi";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -40,6 +41,7 @@ medusaIntegrationTestRunner({
         resetRateLimits();
         await seedRoles(getContainer());
         sent = [];
+        process.env.STOREFRONT_URL = "https://shop.example.test";
         answer = () => new Response(JSON.stringify({ events_received: 1, fbtrace_id: "A1" }));
         jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
           const url = String(input);
@@ -51,8 +53,10 @@ medusaIntegrationTestRunner({
       afterEach(() => jest.restoreAllMocks());
 
       const base = () => ({
+        consent: "granted",
         event_id: `AddToCart.test-${n}`,
-        event_source_url: "https://shop.example.test/camera",
+        // Another site's address with a query: only the path may survive.
+        event_source_url: "https://other.example.test/camera?email=shopper@example.test",
         user_agent: "Mozilla/5.0 (test)",
       });
       const post = (store: Record<string, string>, body: unknown, ip?: string) =>
@@ -97,8 +101,6 @@ medusaIntegrationTestRunner({
             event_name: "Purchase",
             event_id: purchaseEventId(order.display_id),
             order_id: order.id,
-            value: 5000,
-            contents: [{ id: "prod_01TEST", quantity: 1 }],
             fbp: "fb.1.1596403881668.1116446470",
           },
           "203.0.113.7",
@@ -123,7 +125,25 @@ medusaIntegrationTestRunner({
             em: [hash("shopper@example.test")],
             ph: [hash("8801700000000")],
           },
-          custom_data: { currency: "BDT", value: 5000, num_items: 1 },
+        });
+        // Value and products are read from the order, not from the caller.
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["item_total", "items.product_id", "items.quantity"],
+          filters: { id: order.id },
+        });
+        const placed = data[0] as unknown as {
+          item_total: number;
+          items: { product_id: string; quantity: number }[];
+        };
+        expect(Number(placed.item_total)).toBeGreaterThan(0);
+        expect(event.custom_data).toEqual({
+          currency: "BDT",
+          value: Number(placed.item_total),
+          content_type: "product",
+          content_ids: placed.items.map((i) => i.product_id),
+          contents: placed.items.map((i) => ({ id: i.product_id, quantity: Number(i.quantity) })),
+          num_items: placed.items.reduce((n, i) => n + Number(i.quantity), 0),
         });
         expect(Math.abs(event.event_time - Date.now() / 1000)).toBeLessThan(600);
         const raw = sent[0]!.form.get("data")!.toLowerCase();
@@ -148,6 +168,37 @@ medusaIntegrationTestRunner({
         ]) {
           expect((await post(store, body)).status).toBe(204);
         }
+        expect(sent).toEqual([]);
+      });
+
+      it("fails closed: no consent, a caller's own purchase amounts, or no shop address send nothing", async () => {
+        const container = getContainer();
+        await configure(container, { pixel_id: PIXEL, access_token: TOKEN });
+        const { order, seeded } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const store = { "x-publishable-api-key": seeded.publishableKey };
+        const noConsent: Record<string, unknown> = { ...base() };
+        delete noConsent.consent;
+        const purchase = {
+          ...base(),
+          event_name: "Purchase",
+          event_id: purchaseEventId(order.display_id),
+          order_id: order.id,
+        };
+        for (const body of [
+          { ...noConsent, event_name: "Lead" },
+          { ...base(), consent: "denied", event_name: "Lead" },
+          { ...noConsent, ...purchase, consent: undefined },
+          { ...purchase, consent: "yes" },
+          { ...purchase, value: 1 },
+          { ...purchase, contents: [{ id: "prod_01FAKE", quantity: 9 }] },
+        ]) {
+          expect((await post(store, body)).status).toBe(204);
+        }
+        delete process.env.STOREFRONT_URL;
+        expect((await post(store, { ...base(), event_name: "Lead" })).status).toBe(204);
         expect(sent).toEqual([]);
       });
 
@@ -205,7 +256,7 @@ medusaIntegrationTestRunner({
         expect(sent).toEqual([]);
 
         answer = () =>
-          new Response(JSON.stringify({ error: { message: "Invalid parameter" } }), {
+          new Response(JSON.stringify({ error: { message: "Invalid parameter", code: 100 } }), {
             status: 400,
           });
         expect((await post(store, { ...base(), event_name: "Lead" })).status).toBe(204);
