@@ -80,6 +80,22 @@ http://www.{$DOMAIN}:8080 {
 
 http://{$DOMAIN}:8080 {
 	import common
+	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
+	# slow page can be told apart from a slow edge or tunnel (issue 1582):
+	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
+	# No personal data: client address, request and response headers (cookies, user agent) and the
+	# query string (e.g. a reset token) are dropped before the line is written.
+	log {
+		output stderr
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>uri regexp \?.*$ ?…
+			resp_headers delete
+		}
+	}
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
 	# quote, an admin's theme preview start and exit (issue 358), the mega menu columns (issue
