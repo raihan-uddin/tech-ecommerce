@@ -474,16 +474,20 @@ test.describe("GA4 events", () => {
 
 // The rules' browser code (HeroRules, its own chunk) is downloaded only by a home page whose
 // slides have a rule; without one the page loads the plain slider, as before.
-test("the rules' code loads only while a slide has a rule", async ({ page, request }) => {
+test("the rules' code loads only while a slide has a rule", async ({ browser, request }) => {
   test.skip(base.length < 2, "this client has fewer than two hero slides in the catalogue");
-  const scripts: Promise<string>[] = [];
-  page.on("response", (res) => {
-    if (/\/_next\/static\/.*\.js(\?|$)/.test(res.url())) scripts.push(res.text().catch(() => ""));
-  });
+  /** Every script the home page loads, in a fresh browser (nothing cached). */
   const loaded = async () => {
-    scripts.length = 0;
+    const context = await browser.newContext({ baseURL: BASE });
+    const page = await context.newPage();
+    const scripts: Promise<string>[] = [];
+    page.on("response", (res) => {
+      if (res.request().resourceType() === "script") scripts.push(res.text().catch(() => ""));
+    });
     await page.goto("/", { waitUntil: "networkidle" });
-    return (await Promise.all(scripts)).join("\n");
+    const all = (await Promise.all(scripts)).join("\n");
+    await context.close();
+    return all;
   };
   // "select_promotion" is only in HeroRules.
   await save(request, AB());
