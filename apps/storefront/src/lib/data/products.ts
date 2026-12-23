@@ -70,7 +70,11 @@ export async function listProducts({
   const raw = res?.products ?? [];
   const products = raw.filter((p) => !isRedirectedToSuccessor(p));
   const dropped = raw.length - products.length;
-  return { products, count: Math.max(0, (res?.count ?? 0) - dropped) };
+  // `count` is lowered by the products dropped from this page, for display. `total` is the Store
+  // API's own count, the one a paging loop compares its offset with (issue 1316): the lowered
+  // count would end the loop a page early.
+  const total = res?.count ?? 0;
+  return { products, count: Math.max(0, total - dropped), total };
 }
 
 /**
