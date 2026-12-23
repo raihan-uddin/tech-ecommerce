@@ -25,6 +25,12 @@ describe("notification editor (issue 368)", () => {
     expect(preview.segments).toMatchObject({ encoding: "ucs2", segments: 1, limit: 70 });
   });
 
+  it("stores the review request delay only when it is not the default (issue 559)", () => {
+    const draft = draftFromSaved({ templates: {}, review_request_days: 7 });
+    expect(notificationsToSave(draft, 3)).toEqual({ templates: {} });
+    expect(notificationsToSave(draft, 7)).toEqual({ templates: {}, review_request_days: 7 });
+  });
+
   it("omits a blank enabled email, stores a switched-off email, and drops a reset event", () => {
     const draft = draftFromSaved(null);
     expect(channelToSave(draft.order_placed)).toBeUndefined();

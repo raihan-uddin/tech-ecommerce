@@ -22,6 +22,7 @@ export const NOTIFICATION_EVENTS = [
   "password_reset",
   "staff_password_reset",
   "staff_invite",
+  "review_request",
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -37,6 +38,7 @@ export const EVENT_HAS_SENDER: Record<NotificationEvent, boolean> = {
   password_reset: true,
   staff_password_reset: true,
   staff_invite: true,
+  review_request: true,
 };
 
 export const EVENT_LABELS: Record<NotificationEvent, { en: string; bn: string }> = {
@@ -50,6 +52,7 @@ export const EVENT_LABELS: Record<NotificationEvent, { en: string; bn: string }>
   password_reset: { en: "Password reset", bn: "পাসওয়ার্ড রিসেট" },
   staff_password_reset: { en: "Staff password reset", bn: "স্টাফ পাসওয়ার্ড রিসেট" },
   staff_invite: { en: "Staff invite", bn: "স্টাফ আমন্ত্রণ" },
+  review_request: { en: "Review request", bn: "রিভিউয়ের অনুরোধ" },
 };
 
 export const CHANNEL_LABELS: Record<NotificationChannel, { en: string; bn: string }> = {
@@ -80,6 +83,7 @@ export const EVENT_VARIABLES = {
   password_reset: ["customer_name", "reset_url", "store_name", "ttl_minutes"],
   staff_password_reset: ["reset_url", "store_name", "ttl_minutes"],
   staff_invite: ["invite_url", "role", "store_name", "expires_at"],
+  review_request: ["customer_name", "order_no", "product_name", "review_url", "store_name"],
 } as const satisfies Record<NotificationEvent, readonly string[]>;
 
 export const SUBJECT_MAX = 200;
@@ -96,7 +100,16 @@ export type EventChannels = {
 };
 export type NotificationsSettings = {
   templates: Partial<Record<NotificationEvent, EventChannels>>;
+  /** Days between delivery and the review request (issue 559); absent = the default. */
+  review_request_days?: number;
 };
+
+export const REVIEW_REQUEST_DAYS = { default: 3, min: 1, max: 30 } as const;
+
+/** Days after delivery the review request is sent: the saved value, else the default. */
+export function reviewRequestDays(saved: NotificationsSettings | null | undefined): number {
+  return saved?.review_request_days ?? REVIEW_REQUEST_DAYS.default;
+}
 
 const PLACEHOLDER = /\{([a-z_]+)\}/g;
 
@@ -132,6 +145,7 @@ export const REQUIRED_URL_VARIABLE: Partial<Record<NotificationEvent, string>> =
   password_reset: "reset_url",
   staff_password_reset: "reset_url",
   staff_invite: "invite_url",
+  review_request: "review_url",
 };
 
 function eventChannels(event: NotificationEvent) {
@@ -177,6 +191,12 @@ export const notificationsSettingsSchema = z.strictObject({
       },
     )
     .default({}),
+  review_request_days: z
+    .number()
+    .int()
+    .min(REVIEW_REQUEST_DAYS.min)
+    .max(REVIEW_REQUEST_DAYS.max)
+    .optional(),
 });
 
 export function emptyNotifications(): NotificationsSettings {
@@ -196,6 +216,7 @@ export const URL_VARIABLES: readonly string[] = [
   "invite_url",
   "product_url",
   "tracking_url",
+  "review_url",
 ];
 
 /** An https URL as an escaped link; anything else (http, javascript:, junk) as escaped text. */
@@ -430,6 +451,16 @@ export const SAMPLE_VARS: Record<NotificationEvent, Sample> = {
     role: { en: "Manager", bn: "ম্যানেজার" },
     store_name: { en: "The Shop", bn: "দোকান" },
     expires_at: { en: "20 December, 18:00", bn: "20 December, 18:00" },
+  },
+  review_request: {
+    customer_name: { en: "Karim Ahmed", bn: "করিম আহমেদ" },
+    order_no: { en: "1042", bn: "1042" },
+    product_name: { en: "Dome Camera 2MP", bn: "ডোম ক্যামেরা 2MP" },
+    review_url: {
+      en: "https://example.com/dome-camera#write-review",
+      bn: "https://example.com/dome-camera#write-review",
+    },
+    store_name: { en: "The Shop", bn: "দোকান" },
   },
 };
 

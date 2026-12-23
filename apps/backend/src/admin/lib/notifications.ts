@@ -1,5 +1,6 @@
 import {
   NOTIFICATION_EVENTS,
+  REVIEW_REQUEST_DAYS,
   type EventChannels,
   type NotificationEvent,
   type NotificationsSettings,
@@ -77,14 +78,22 @@ export function channelToSave(draft: ChannelDraft): EventChannels | undefined {
   return out;
 }
 
-/** The whole setting. Events still on the defaults are left out. */
-export function notificationsToSave(draft: NotificationDraft): NotificationsSettings {
+/**
+ * The whole setting. Events still on the defaults are left out, and so is the review request
+ * delay (`days`, issue 559) while it is the default.
+ */
+export function notificationsToSave(
+  draft: NotificationDraft,
+  days: number = REVIEW_REQUEST_DAYS.default,
+): NotificationsSettings {
   const templates: NotificationsSettings["templates"] = {};
   for (const event of NOTIFICATION_EVENTS) {
     const saved = channelToSave(draft[event]);
     if (saved) templates[event] = saved;
   }
-  return { templates };
+  return days === REVIEW_REQUEST_DAYS.default
+    ? { templates }
+    : { templates, review_request_days: days };
 }
 
 /** Reset one event to the built-in email and SMS and push off. */

@@ -5,6 +5,7 @@ import {
   renderHtmlTemplate,
   resolveEmail,
   resolveTextChannel,
+  reviewRequestDays,
   smsSegments,
   type BuiltinEmail,
   type NotificationsSettings,
@@ -227,6 +228,33 @@ describe("notification templates (issue 368)", () => {
     if (!invite.ok) expect(invite.error).toMatch(/must include \{invite_url\}/);
     expect(save("staff_invite", "sms", "Join {invite_url}").ok).toBe(true);
     expect(save("order_placed", "sms", "Thanks").ok).toBe(true);
+  });
+
+  it("review request (issue 559): the delay is 1 to 30 whole days, 3 when not set, and the link stays", () => {
+    const days = (review_request_days: unknown) =>
+      validateSetting("notifications", { templates: {}, review_request_days });
+    for (const ok of [1, 3, 30]) expect(days(ok).ok).toBe(true);
+    for (const bad of [0, 31, 2.5, "3", null]) expect(days(bad).ok).toBe(false);
+    expect(reviewRequestDays(null)).toBe(3);
+    expect(reviewRequestDays({ templates: {} })).toBe(3);
+    expect(reviewRequestDays({ templates: {}, review_request_days: 7 })).toBe(7);
+
+    const body = (en: string) =>
+      validateSetting("notifications", {
+        templates: {
+          review_request: {
+            email: { enabled: true, subject: { en: "Review", bn: "" }, body: { en, bn: "" } },
+          },
+        },
+      });
+    const bad = body("Tell us about {product_name}");
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toMatch(/must include \{review_url\}/);
+    expect(body("Review {product_name}: {review_url}").ok).toBe(true);
+    const html = renderHtmlTemplate("{review_url}", {
+      review_url: "https://shop.example.test/cam#write-review",
+    });
+    expect(html).toContain('<a href="https://shop.example.test/cam#write-review">');
   });
 
   it("renders https URL variables as escaped links and anything else as text", () => {

@@ -20,9 +20,11 @@ import {
   EVENT_VARIABLES,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_EVENTS,
+  REVIEW_REQUEST_DAYS,
   SUBJECT_MAX,
   notificationsSettingsSchema,
   previewNotification,
+  reviewRequestDays,
   variableProblem,
   type NotificationChannel,
   type NotificationEvent,
@@ -241,9 +243,12 @@ const NotificationsPage = () => {
     queryFn: () => apiGet<{ value: NotificationsSettings | null }>("/admin/settings/notifications"),
     enabled: canView,
   });
+  // Days between delivery and the review request (issue 559); null = as saved.
+  const [days, setDays] = useState<number | null>(null);
+  const savedDays = reviewRequestDays(stored.data?.value);
   const form = draft ?? draftFromSaved(stored.data?.value);
-  const toSave = notificationsToSave(form);
-  const savedNow = notificationsToSave(draftFromSaved(stored.data?.value));
+  const toSave = notificationsToSave(form, days ?? savedDays);
+  const savedNow = notificationsToSave(draftFromSaved(stored.data?.value), savedDays);
   const dirty = !SAME(toSave, savedNow);
   const check = notificationsSettingsSchema.safeParse(toSave);
   const save = useMutation({
@@ -251,6 +256,7 @@ const NotificationsPage = () => {
     onSuccess: () => {
       toast.success(t({ en: "Notifications saved.", bn: "নোটিফিকেশন সেভ হয়েছে।" }));
       setDraft(null);
+      setDays(null);
       void qc.invalidateQueries({ queryKey: ["settings", "notifications"] });
     },
     onError: (e) => toast.error(t(errorText(e))),
@@ -306,6 +312,29 @@ const NotificationsPage = () => {
             {t({ en: "Variables", bn: "ভেরিয়েবল" })}: {variables}
           </Text>
         </div>
+        {event === "review_request" && (
+          <div className="flex max-w-md flex-col gap-y-1">
+            <Label htmlFor="review-request-days" size="small">
+              {t({ en: "Days after delivery", bn: "ডেলিভারির কত দিন পর" })}
+            </Label>
+            <Input
+              id="review-request-days"
+              type="number"
+              min={REVIEW_REQUEST_DAYS.min}
+              max={REVIEW_REQUEST_DAYS.max}
+              step={1}
+              disabled={!canEdit}
+              value={Number.isNaN(days ?? savedDays) ? "" : (days ?? savedDays)}
+              onChange={(e) => setDays(e.target.value === "" ? NaN : Number(e.target.value))}
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              {t({
+                en: "1 to 30 days. Sent once per order, to customers with an account, while product reviews are on.",
+                bn: "1 থেকে 30 দিন। প্রতি অর্ডারে একবার পাঠানো হয়, অ্যাকাউন্ট আছে এমন গ্রাহককে, যতক্ষণ পণ্যের রিভিউ চালু থাকে।",
+              })}
+            </Text>
+          </div>
+        )}
         {NOTIFICATION_CHANNELS.map((channel) => (
           <ChannelEditor
             key={channel}
@@ -319,7 +348,7 @@ const NotificationsPage = () => {
       </div>
       {canEdit && (
         <div className="flex flex-wrap items-center justify-end gap-2 px-6 py-4">
-          {draft && !check.success && (
+          {(draft || days !== null) && !check.success && (
             <Text size="small" className="text-ui-fg-error" role="alert">
               {check.error.issues[0]?.message}
             </Text>
@@ -329,7 +358,10 @@ const NotificationsPage = () => {
             variant="secondary"
             type="button"
             disabled={save.isPending}
-            onClick={() => setDraft(resetEvent(form, event))}
+            onClick={() => {
+              setDraft(resetEvent(form, event));
+              if (event === "review_request") setDays(REVIEW_REQUEST_DAYS.default);
+            }}
           >
             {t({ en: "Reset to default", bn: "ডিফল্টে ফিরিয়ে নিন" })}
           </Button>
@@ -337,8 +369,11 @@ const NotificationsPage = () => {
             size="small"
             variant="secondary"
             type="button"
-            disabled={!draft || save.isPending}
-            onClick={() => setDraft(null)}
+            disabled={(!draft && days === null) || save.isPending}
+            onClick={() => {
+              setDraft(null);
+              setDays(null);
+            }}
           >
             {t({ en: "Cancel", bn: "বাতিল" })}
           </Button>

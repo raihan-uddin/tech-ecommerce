@@ -17,6 +17,7 @@ export const resolveEmail = templates.resolveEmail;
 export const emailOverrideNeeded = templates.emailOverrideNeeded;
 export const resolveTextChannel = templates.resolveTextChannel;
 export const textChannelActive = templates.textChannelActive;
+export const reviewRequestDays = templates.reviewRequestDays;
 type Locale = import("@technova/clients/notifications", {
   with: { "resolution-mode": "import" },
 }).Locale;
@@ -38,6 +39,7 @@ const TEMPLATE_EVENTS = {
   "order-ready-for-pickup": "order_ready_for_pickup",
   "back-in-stock": "back_in_stock",
   "price-drop": "price_drop",
+  "review-request": "review_request",
 } as const;
 
 export function eventForQueuedTemplate(template: string): NotificationEvent | null {
