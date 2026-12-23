@@ -154,6 +154,55 @@ medusaIntegrationTestRunner({
         expect(email.status).toBe(200);
         expect((await metadataOf(o.id)).cod_call).toEqual(kept.cod_call);
       });
+
+      it("the guard holds for raw __proto__ bodies and a percent-encoded order id (issue 1594)", async () => {
+        const staff = await staffUser(getContainer(), "order_manager");
+        const o = await order();
+        for (const [path, body] of [
+          [`/admin/orders/${o.id}/notes`, { text: "keep me" }],
+          [`/admin/orders/${o.id}/cod-call`, { outcome: "confirmed" }],
+          [`/admin/orders/${o.id}/tracking`, { packed: true }],
+        ] as const) {
+          expect((await post(path, staff.headers, body)).status).toBe(200);
+        }
+        const kept = await metadataOf(o.id);
+        // A raw JSON string: `__proto__` is an own key after JSON.parse on the server, while an
+        // object literal here would set the prototype and never send it.
+        const raw = (path: string, json: string) =>
+          api.post(path, json, {
+            headers: { ...staff.headers, "Content-Type": "application/json" },
+            validateStatus: () => true,
+          });
+        const forged = '{"staff_notes":[],"cod_call":[],"tracking":{},"polluted":true}';
+
+        // Only `__proto__`: nothing to change, so it is refused like an empty object.
+        const only = await raw(`/admin/orders/${o.id}`, `{"metadata":{"__proto__":${forged}}}`);
+        expect(only.status).toBe(400);
+        expect(await metadataOf(o.id)).toEqual(kept);
+
+        // `__proto__` beside a custom key: the custom key alone is written.
+        const beside = await raw(
+          `/admin/orders/${o.id}`,
+          `{"metadata":{"__proto__":${forged},"custom_key":"x"}}`,
+        );
+        expect(beside.status).toBe(200);
+        const saved = await metadataOf(o.id);
+        expect(saved).toEqual({ ...kept, custom_key: "x" });
+        expect(Object.keys(saved).sort()).toEqual([...Object.keys(kept), "custom_key"].sort());
+        expect(Object.hasOwn(saved, "__proto__")).toBe(false);
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+
+        // The same route with the order id percent-encoded in the path still runs the guard.
+        const encoded = `/admin/orders/${o.id.replace(/^o/, "%6F").replace(/_/g, "%5F")}`;
+        expect(encoded).not.toContain(o.id);
+        expect((await post(encoded, staff.headers, { metadata: {} })).status).toBe(400);
+        expect((await raw(encoded, `{"metadata":{"__proto__":${forged}}}`)).status).toBe(400);
+        const viaEncoded = await post(encoded, staff.headers, {
+          metadata: { staff_notes: [], cod_call: [], tracking: {}, encoded_key: "y" },
+        });
+        expect(viaEncoded.status).toBe(200);
+        expect(await metadataOf(o.id)).toEqual({ ...kept, custom_key: "x", encoded_key: "y" });
+      });
     });
   },
 });

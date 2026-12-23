@@ -27,21 +27,24 @@ Guest lookup rules:
 
 ## Response
 
-`{ "order": { … } }`. The guest answer has no order id; the account answer adds `id` and has no
-`placed_at` / `pickup_ready_at` (the account page already has the order).
+`{ "order": { … } }`. The account answer adds `id` and has no `placed_at`, `pickup_ready_at` or
+`cancel` (the account page already has the order). The guest answer carries the order id only
+inside `cancel`, while the order can still be cancelled.
 
-| Field                 | Type                 | Meaning                                                                                        |
-| --------------------- | -------------------- | ---------------------------------------------------------------------------------------------- |
-| `display_id`          | number               | Order number                                                                                   |
-| `status`              | string               | `placed`, `packed`, `ready_for_pickup`, `shipped`, `out_for_delivery`, `delivered`, `canceled` |
-| `fulfilment`          | string               | `delivery` or `pickup`                                                                         |
-| `placed_at`           | ISO time             | Guest only                                                                                     |
-| `packed_at`           | ISO time or null     | Set by staff                                                                                   |
-| `out_for_delivery_at` | ISO time or null     | Set by staff                                                                                   |
-| `eta`                 | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                               |
-| `pickup_ready_at`     | ISO time or null     | Guest only; store pickup                                                                       |
-| `delivered_at`        | ISO time or null     | Latest delivery or pickup                                                                      |
-| `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                 |
+| Field                 | Type                 | Meaning                                                                                           |
+| --------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
+| `display_id`          | number               | Order number                                                                                      |
+| `status`              | string               | `placed`, `packed`, `ready_for_pickup`, `shipped`, `out_for_delivery`, `delivered`, `canceled`    |
+| `fulfilment`          | string               | `delivery` or `pickup`                                                                            |
+| `placed_at`           | ISO time             | Guest only                                                                                        |
+| `packed_at`           | ISO time or null     | Set by staff                                                                                      |
+| `out_for_delivery_at` | ISO time or null     | Set by staff                                                                                      |
+| `eta`                 | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                                  |
+| `pickup_ready_at`     | ISO time or null     | Guest only; store pickup                                                                          |
+| `delivered_at`        | ISO time or null     | Latest delivery or pickup                                                                         |
+| `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
+| `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
+| `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
 
 Each shipment:
 

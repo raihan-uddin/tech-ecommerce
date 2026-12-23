@@ -1,10 +1,12 @@
 import { Breadcrumb } from "@technova/ui";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { BuilderShell } from "../../../../components/builder/BuilderShell.tsx";
 import { NotifyMeProvider } from "../../../../components/builder/OptionList.tsx";
 import { localePath, localeUrl, pageAlternates } from "../../../../i18n/alternates.ts";
+import { AUTH_COOKIE } from "../../../../lib/backend-headers.ts";
 import { builderContact, builderPaths, requireBuilder } from "../../../../lib/builder/page.ts";
 import { evaluate } from "../../../../lib/builder/server.ts";
 import { decodeState } from "../../../../lib/builder/state.ts";
@@ -52,7 +54,7 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
   const raw = (await searchParams).p;
   const p = typeof raw === "string" ? raw : null;
   const state = decodeState(p);
-  const [t, tCommon, tCategory, messages, contact, storefront, initial] = await Promise.all([
+  const [t, tCommon, tCategory, messages, contact, storefront, initial, jar] = await Promise.all([
     getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
@@ -63,6 +65,7 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
       answers: state.answers,
       ...(Object.keys(state.picks).length ? { picks: state.picks } : {}),
     }).catch(() => null),
+    cookies(),
   ]);
   const { notify } = demandFlags(storefront?.demand);
   return (
@@ -84,6 +87,7 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
             contact={contact.contact}
             whatsapp={contact.whatsapp}
             pageUrl={localeUrl(builderPaths.cctv, locale, siteUrl())}
+            signedIn={jar.has(AUTH_COOKIE)}
           />
         </NotifyMeProvider>
       </NextIntlClientProvider>

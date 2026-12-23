@@ -86,9 +86,10 @@ export function redirectTarget(rules: RedirectRules, path: string): string | nul
 
 /**
  * Routes whose dynamic segment carries a case-sensitive backend ID (Medusa ULID) or payment
- * callback; uppercase → lowercase folding must never alter their ID segment (issue 852).
+ * callback; uppercase → lowercase folding must never alter their ID segment (issue 852). A shared
+ * package code (`/b/{code}`, issue 600) is case-sensitive base64url too.
  */
-const PRESERVE_CASE = /^\/(?:account\/orders\/[^/]+|checkout\/payment\/callback)(?:\/|$)/i;
+const PRESERVE_CASE = /^\/(?:account\/orders\/[^/]+|checkout\/payment\/callback|b\/[^/]+)(?:\/|$)/i;
 
 /**
  * Lowercase the raw pathname outside `%XX` percent-escapes, so reserved escapes (`%2F`, `%2B`)

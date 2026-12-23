@@ -973,7 +973,7 @@ test.describe("on", () => {
       const side = page.locator("aside");
       await expect(side.getByTestId("package-summary")).toHaveAttribute("data-status", "ok");
       const link = side.getByRole("link", {
-        name: prefix ? "PDF কোটেশন ডাউনলোড করুন" : "Download PDF quote",
+        name: prefix ? "PDF কোটেশন ডাউনলোড" : "Download PDF quote",
       });
       const href = await link.getAttribute("href");
       expect(href).toMatch(/^\/api\/builder\/quote\?locale=(en|bn)&p=/);

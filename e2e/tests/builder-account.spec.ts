@@ -430,6 +430,136 @@ test.describe("builder on", () => {
     expect(await ownPackages(request, token)).toHaveLength(50);
   });
 
+  // "Email me this quote" (issue 603; owner, 23 Dec 2026): signed-in customers only, to their own
+  // account email; guests get a sign-in link back to the same package. EN and /bn.
+  const EMAIL = {
+    en: {
+      button: "Email me this quote",
+      signIn: "Sign in to email this quote to yourself",
+      sent: (to: string) => `Sent to ${to}. Check your inbox.`,
+      phone: "Mobile number",
+      password: "Password",
+      login: "Sign in",
+      noEmail: "Your account has no email address yet.",
+    },
+    bn: {
+      button: "কোটেশনটি আমাকে ইমেইল করুন",
+      signIn: "কোটেশনটি নিজের ইমেইলে পেতে লগইন করুন",
+      sent: (to: string) => `${to}-এ পাঠানো হয়েছে। ইনবক্স দেখুন।`,
+      phone: "মোবাইল নম্বর",
+      password: "পাসওয়ার্ড",
+      login: "লগইন",
+      noEmail: "আপনার অ্যাকাউন্টে এখনো কোনো ইমেইল নেই।",
+    },
+  } as const;
+  /** A customer whose account has an email (the mock's newCustomer has none). */
+  async function customerWithEmail(request: APIRequestContext, phone: string, email: string) {
+    const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
+      data: { phone, password: PASSWORD },
+    });
+    const { token } = (await reg.json()) as { token: string };
+    await request.post(`${MOCK}/store/customers`, {
+      headers: as(token),
+      data: { first_name: "Karim", last_name: "Ahmed", email },
+    });
+  }
+  const emailsTo = async (request: APIRequestContext, to: string) =>
+    (
+      (await (await request.get(`${MOCK}/__mock/quote-emails`)).json()) as {
+        emails: { to: string; locale: string; total: number }[];
+      }
+    ).emails.filter((e) => e.to === to);
+  const reviewAt = (locale: "en" | "bn") => `${locale === "bn" ? "/bn" : ""}${reviewLink()}`;
+
+  for (const locale of ["en", "bn"] as const) {
+    const s = EMAIL[locale];
+
+    test(`${locale}: Email me this quote sends to the account email and names it masked`, async ({
+      page,
+      request,
+    }) => {
+      const phone = newPhone();
+      const to = `quote${phone}@example.test`;
+      await customerWithEmail(request, phone, to);
+      await signIn(
+        page,
+        phone,
+        `${locale === "bn" ? "/bn" : ""}/account/packages`,
+        locale === "bn",
+      );
+      await page.goto(reviewAt(locale));
+      const side = page.locator("aside");
+      // Next to the PDF quote, in the package summary.
+      await expect(side.locator("a[download]")).toBeVisible();
+      const form = side.getByTestId("email-quote");
+      await form.getByRole("button", { name: s.button }).click();
+      await expect(form.getByTestId("email-quote-status")).toHaveText(s.sent("q…@e…"));
+      // The address is shown masked, never in full.
+      await expect(form.getByTestId("email-quote-status")).not.toContainText(to);
+      const sent = await emailsTo(request, to);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.locale).toBe(locale);
+      const screen = await page.request.post(`${MOCK}/store/builder/cctv/evaluate`, {
+        data: OK,
+      });
+      expect(sent[0]!.total).toBe(
+        ((await screen.json()) as { totals: { total: number } }).totals.total,
+      );
+      expect(await axeViolations(page)).toEqual([]);
+    });
+
+    test(`${locale}: signed out, a sign-in link that comes back to the same package`, async ({
+      page,
+      request,
+    }) => {
+      const phone = newPhone();
+      const to = `back${phone}@example.test`;
+      await customerWithEmail(request, phone, to);
+      await page.goto(reviewAt(locale));
+      const side = page.locator("aside");
+      await expect(side.getByRole("button", { name: s.button })).toHaveCount(0);
+      await side.getByRole("link", { name: s.signIn }).click();
+      await page.waitForURL((u) => u.pathname === `${locale === "bn" ? "/bn" : ""}/account/login`);
+      const next = new URL(page.url()).searchParams.get("next")!;
+      expect(next.startsWith(`${locale === "bn" ? "/bn" : ""}/package-builder/cctv?p=`)).toBe(true);
+      const state = (u: string) =>
+        JSON.parse(
+          Buffer.from(new URL(u, "https://x.test").searchParams.get("p")!, "base64url").toString(),
+        ) as { answers: unknown; step: number };
+      expect(state(next)).toMatchObject({ answers: OK.answers, step: 7 });
+
+      await page.getByRole("textbox", { name: s.phone }).fill(phone);
+      await page.getByLabel(s.password).fill(PASSWORD);
+      await page.getByRole("button", { name: s.login, exact: true }).click();
+      await page.waitForURL(
+        (u) => u.pathname === `${locale === "bn" ? "/bn" : ""}/package-builder/cctv`,
+      );
+      expect(state(page.url())).toMatchObject({ answers: OK.answers, step: 7 });
+      const form = page.locator("aside").getByTestId("email-quote");
+      await form.getByRole("button", { name: s.button }).click();
+      await expect(form.getByTestId("email-quote-status")).toHaveText(s.sent("b…@e…"));
+      expect(await emailsTo(request, to)).toHaveLength(1);
+    });
+  }
+
+  test("Email me this quote without an email on the account: the way to add one", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    await newCustomer(request, phone);
+    await signIn(page, phone, "/account/packages");
+    await page.goto(reviewAt("en"));
+    const form = page.locator("aside").getByTestId("email-quote");
+    await form.getByRole("button", { name: EMAIL.en.button }).click();
+    const status = form.getByTestId("email-quote-status");
+    await expect(status).toContainText(EMAIL.en.noEmail);
+    await expect(status.getByRole("link", { name: "Open account details" })).toHaveAttribute(
+      "href",
+      "/account/profile",
+    );
+  });
+
   // The saved-package card next to recently viewed on the empty cart (issue 1072).
   test("empty cart: the latest saved package card, with Open in builder and All saved packages", async ({
     page,

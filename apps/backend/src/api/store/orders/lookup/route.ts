@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { normalizeBdMobile } from "../../../../lib/bd-mobile";
+import { orderCancelToken } from "../../../../lib/order-access";
 import {
   lookupInput,
   TRACKING_FIELDS,
@@ -21,6 +22,7 @@ export const LOOKUP_MAX_AGE_DAYS = 60;
 
 type Row = TrackingOrderRow & {
   created_at: string | Date;
+  updated_at: string | Date;
   shipping_address?: { phone?: string | null } | null;
 };
 
@@ -34,7 +36,7 @@ type Row = TrackingOrderRow & {
  *   than LOOKUP_MAX_AGE_DAYS, a draft order): 404, so the route does not tell which order
  *   numbers exist.
  * - No personal data: status, courier, tracking number and link, dates. No name, address, email
- *   or items, and **no order id** (core `GET /store/orders/:id` answers anyone who has the id).
+ *   or items. The order id only while the guest may still cancel it (`cancel`, issue 1554).
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -55,7 +57,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (phone && (displayId || orderIds.length)) {
     const { data } = await query.graph({
       entity: "order",
-      fields: [...TRACKING_FIELDS, "created_at", "shipping_address.phone"],
+      fields: [...TRACKING_FIELDS, "created_at", "updated_at", "shipping_address.phone"],
       filters: {
         // The generated filter type takes display_id as text; the column is an integer.
         ...(displayId ? { display_id: displayId as unknown as string } : { id: orderIds }),
@@ -72,11 +74,18 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     return;
   }
   const ready = (order.metadata?.pickup_ready as { at?: unknown } | undefined)?.at;
+  const view = await trackingView(req.scope, order);
   res.json({
     order: {
-      ...(await trackingView(req.scope, order)),
+      ...view,
       placed_at: new Date(order.created_at).toISOString(),
       pickup_ready_at: typeof ready === "string" ? ready : null,
+      // Guest self-cancel (issue 1554): while it can be cancelled, the order id and a 30-minute
+      // token that only cancels it (POST /store/orders/:id/cancel). The id alone opens nothing:
+      // core GET /store/orders/:id answers only the customer or the checkout token (L3).
+      cancel: view.can_cancel
+        ? { order_id: order.id, token: orderCancelToken(order.id, order.updated_at) }
+        : null,
     },
   });
 }

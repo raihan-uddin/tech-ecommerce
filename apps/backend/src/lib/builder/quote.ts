@@ -32,8 +32,9 @@ import { EvaluateBody } from "./validators";
  * - installation `phone` (#1328): "price confirmed over the phone", no amount, total = parts,
  *   with the shop's hotline and WhatsApp from Settings → Business;
  * - no response-time promise, and no invented warranty terms (glossary: never invent promises).
- * Nothing is stored: the number is a reference made from the package and the time it was priced,
- * and the QR code opens the package in the builder (the shared link, `?p=`).
+ * The number is a reference made from the package and the time it was priced, and the QR code
+ * opens the package's read-only shared link `/b/{code}` (issue 600), or the builder (`?p=`) when
+ * that link could not be made.
  */
 
 /**
@@ -333,6 +334,8 @@ export function quoteData(
   storefront: string,
   /** A quotation saved to the account (#607): its own number and the last day Accept works. */
   stored?: { number: string; expires_at: Date },
+  /** The package's read-only shared link (issue 600) for the QR code; else the builder link. */
+  shared?: string,
 ): QuoteData {
   const locale = body.locale;
   const t = T[locale];
@@ -396,7 +399,7 @@ export function quoteData(
       ...inst.quoted_separately.map((q) => q[locale]),
       ...(result.storage ? [t.termEstimate] : []),
     ],
-    link: packageLink(storefront, locale, result, body.request),
+    link: shared ?? packageLink(storefront, locale, result, body.request),
     scan: t.scan,
   };
 }

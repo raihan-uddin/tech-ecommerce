@@ -9,7 +9,8 @@ import { sendPdf } from "../../../../../lib/invoice/http";
  * POST /store/builder/cctv/quote (#597): the package priced again by the engine (never the
  * browser's prices) and returned as an A4 PDF quotation. A package that is not complete, or that
  * a check blocks, gets no quote (409, with its checks), as it cannot be ordered either. Nothing
- * is stored; a signed-in customer's saved quotation is `/store/customers/me/packages/:id/quote`.
+ * about the customer is stored: only the package itself, as a shared link for the QR code
+ * (issue 600); a signed-in customer's saved quotation is `/store/customers/me/packages/:id/quote`.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const body = req.validatedBody as QuoteBody;
