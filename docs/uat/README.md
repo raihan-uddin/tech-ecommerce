@@ -100,7 +100,7 @@ These are known and are not UAT bugs. Do not log them, but do note if they matte
 - Online payment (bKash, card) is switched off unless the client has set up a gateway; check the checkout and skip the online-payment steps if no gateway is on.
 - Couriers are booked by hand at launch: staff book on the courier's site and paste the tracking number.
 - Wishlist, Compare and some Figma extras are not built yet (see `docs/HANDOFF.md`).
-- Returns and refunds are handled case by case at the shop; there is no refund button flow at launch.
+- Returns follow the 18 Dec policy (faulty on arrival: replaced within 24 h of delivery with an unboxing video; refund only when it cannot be replaced); there is no refund button flow at launch.
 
 ## Sign-off sheet
 

@@ -97,6 +97,21 @@ const T = {
       `We received a request to reset the password of your account. The link below works once, within ${min} minutes.`,
     resetButton: "Choose a new password",
     resetIgnore: "If you did not ask for this, ignore this email. Your password stays the same.",
+    emailConfirmSubject: "Confirm your new email address",
+    emailConfirmHeading: "Confirm your new email address",
+    emailConfirmBody: (min: number) =>
+      `We received a request to change the email address on your account. The link below works once, within ${min} minutes.`,
+    emailConfirmButton: "Confirm new email",
+    emailConfirmIgnore:
+      "If you did not ask for this, ignore this email. Your account email stays the same.",
+    emailNoticeRequestedSubject: "Email change requested on your account",
+    emailNoticeRequestedHeading: "Email change requested",
+    emailNoticeRequestedBody:
+      "Someone requested to change the email address on your account. If this was you, check your new inbox for the confirmation link. If this was not you, change your password right away or contact us.",
+    emailNoticeDoneSubject: "Your account email address was changed",
+    emailNoticeDoneHeading: "Your email address was changed",
+    emailNoticeDoneBody:
+      "The email address on your account has been updated. If you did not make this change, contact us right away.",
     backSubject: (title: string) => `Back in stock: ${title}`,
     backHeading: "It's back in stock",
     backBody: (title: string) => `${title} is available to order again.`,
@@ -159,6 +174,21 @@ const T = {
       `আপনার অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
     resetButton: "নতুন পাসওয়ার্ড দিন",
     resetIgnore: "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। আপনার পাসওয়ার্ড বদলাবে না।",
+    emailConfirmSubject: "আপনার নতুন ইমেইল ঠিকানা নিশ্চিত করুন",
+    emailConfirmHeading: "আপনার নতুন ইমেইল ঠিকানা নিশ্চিত করুন",
+    emailConfirmBody: (min: number) =>
+      `আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানোর একটি অনুরোধ আমরা পেয়েছি। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
+    emailConfirmButton: "নতুন ইমেইল নিশ্চিত করুন",
+    emailConfirmIgnore:
+      "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। আপনার অ্যাকাউন্টের ইমেইল বদলাবে না।",
+    emailNoticeRequestedSubject: "আপনার অ্যাকাউন্টের ইমেইল বদলানোর অনুরোধ করা হয়েছে",
+    emailNoticeRequestedHeading: "ইমেইল বদলানোর অনুরোধ",
+    emailNoticeRequestedBody:
+      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানোর অনুরোধ করা হয়েছে। এটি আপনি করে থাকলে নতুন ইমেইলের ইনবক্সে কনফার্মেশন লিংক দেখুন। আপনি না করে থাকলে এখনই পাসওয়ার্ড বদলান বা আমাদের সাথে যোগাযোগ করুন।",
+    emailNoticeDoneSubject: "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা বদলানো হয়েছে",
+    emailNoticeDoneHeading: "আপনার ইমেইল ঠিকানা বদলানো হয়েছে",
+    emailNoticeDoneBody:
+      "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা হালনাগাদ করা হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
@@ -392,6 +422,47 @@ export function renderPasswordReset(
       { p: t.resetBody(data.ttl_minutes) },
       { link: { label: t.resetButton, href: data.reset_url } },
       { p: t.resetIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** Confirmation email sent to the new address during a customer email change (issue 789). */
+export function renderEmailChangeConfirm(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; confirm_url: string; ttl_minutes: number },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.emailConfirmSubject,
+    [
+      { h: t.emailConfirmHeading },
+      { p: t.emailConfirmBody(data.ttl_minutes) },
+      { link: { label: t.emailConfirmButton, href: data.confirm_url } },
+      { p: t.emailConfirmIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** Security notice sent to the old address when an email change is requested or completed (issue 789). */
+export function renderEmailChangeNotice(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; stage: "requested" | "completed" },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  const requested = data.stage === "requested";
+  return render(
+    l,
+    requested ? t.emailNoticeRequestedSubject : t.emailNoticeDoneSubject,
+    [
+      { h: requested ? t.emailNoticeRequestedHeading : t.emailNoticeDoneHeading },
+      { p: requested ? t.emailNoticeRequestedBody : t.emailNoticeDoneBody },
       ...contact(t, data.store, false),
     ],
     data.store,

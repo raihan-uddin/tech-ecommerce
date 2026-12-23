@@ -170,11 +170,12 @@ medusaIntegrationTestRunner({
         expect(admin.status).toBe(200);
         expect(admin.data.order.metadata.staff_notes).toEqual(notes);
 
-        // Append only: the core order route can neither replace nor forge notes.
+        // Append only: the core order route can neither replace nor forge notes (the key is
+        // dropped from its body, issue 1563).
         const forged = await call("post", `/admin/orders/${o.id}`, sales.headers, {
           metadata: { staff_notes: [] },
         });
-        expect(forged.status).toBe(400);
+        expect(forged.status).toBe(200);
         const after = await getContainer()
           .resolve(Modules.ORDER)
           .retrieveOrder(o.id, { select: ["metadata"] });
