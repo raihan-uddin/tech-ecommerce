@@ -10,7 +10,7 @@ Issue #265. A GitHub Actions job (`.github/workflows/lighthouse.yml`) runs Light
 
 ## What it measures
 
-Home, a category (`/cctv-camera/ip-camera`), a product (`/uniview-ipc2101-3mp`), search (`/search?q=camera`), an info page (`/delivery`), a brand page (`/brand/dahua`) and a price list (`/price-list/cctv-camera`) in English, and the home page and the product in বাংলা (`/bn`, `/bn/uniview-ipc2101-3mp`; added 24 Dec 2026, about 4 minutes more per run), plus the home page with home layouts **B (Editorial)** and **C (Deals-first)** (issue 362: each published through the mock's theme hook, C with a live flash deal, same budgets; the job summary lists their scores). Lighthouse mobile with its simulated 4G, median of 3 runs, on Chrome from the runner image. The pages are opened under the client's production name (mapped to 127.0.0.1 inside Chrome only), so the page sees a production host and the SEO checks are real.
+Home, a category (`/cctv-camera/ip-camera`), a product (`/uniview-ipc2101-3mp`), search (`/search?q=camera`), an info page (`/delivery`), a brand page (`/brand/dahua`) and a price list (`/price-list/cctv-camera`) in English, and the home page and the product in বাংলা (`/bn`, `/bn/uniview-ipc2101-3mp`; added 24 Dec 2026, about 2 minutes more per run), plus the home page with home layouts **B (Editorial)** and **C (Deals-first)** (issue 362: each published through the mock's theme hook, C with a live flash deal, same budgets; the job summary lists their scores). Lighthouse mobile with its simulated 4G, median of 3 runs, on Chrome from the runner image. The pages are opened under the client's production name (mapped to 127.0.0.1 inside Chrome only), so the page sees a production host and the SEO checks are real.
 
 ## Budgets
 
