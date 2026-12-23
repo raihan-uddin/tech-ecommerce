@@ -648,7 +648,9 @@
     "questionHint": "10 থেকে 500 অক্ষর। উত্তর এই পেজেই দেওয়া হবে।",
     "questionSubmit": "প্রশ্ন পাঠান",
     "questionSent": "ধন্যবাদ। আমরা উত্তর দিলে আপনার প্রশ্ন এখানে দেখাবে।",
-    "showMoreQuestions": "আরও প্রশ্ন দেখুন"
+    "showMoreQuestions": "আরও প্রশ্ন দেখুন",
+    "faqTitle": "সাধারণ জিজ্ঞাসা",
+    "answeredBy": "উত্তরদাতা: {name}"
   },
   "stock": {
     "outTitle": "এই মুহূর্তে স্টকে নেই",
