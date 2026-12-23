@@ -29,6 +29,7 @@ sed -i 's/^MAINTENANCE=.*/MAINTENANCE=off/' /srv/$P/.env
 dc up -d caddy
 curl -sI https://<DOMAIN>/ | head -1                        # 200
 ```
+If a staff bypass was set for this window, clear it in the same step: "After every window" below.
 
 ## Staff bypass
 Optional. Lets staff browse the real shop while visitors see the page. It is a secret in the env file, checked by Caddy; nothing is committed and an empty value means no bypass.
@@ -41,9 +42,34 @@ grep ^MAINTENANCE_BYPASS /srv/$P/.env       # the value to hand to staff
 ```
 Staff open `https://<DOMAIN>/_staff/<secret>` once. Caddy sets an 8-hour cookie (`maint_bypass`, HttpOnly, Secure, SameSite=Lax) and redirects to `/`; from then on that browser sees the storefront. Anyone else (no cookie, wrong cookie, wrong path) still gets the 503 page.
 
-When the window ends, clear it with the switch: `MAINTENANCE=off` and `MAINTENANCE_BYPASS=` (empty), then `dc up -d caddy`. Cookies from the old secret stop working at once. Treat the secret like a password: share it in the vault or a private message, never in a ticket, and use a new one each window. The link carries the secret in the path, so it appears in Cloudflare logs; that is why it is short-lived. The origin's own access log (Caddy) masks it: everything after `/_staff/` is written as `…`.
+Treat the secret like a password: share it in the vault or a private message, never in a ticket. The link carries the secret in the path, so it ends up in places nobody controls: the chat it was pasted in, each browser's history, Cloudflare's logs. That is why a secret lives for one window only.
 
-Tested with the pinned Caddy image in `apps/storefront/test/maintenance-caddy.test.ts` (503 and headers, the 503 page for a POST, no bypass when the secret is empty, wrong secret or cookie, cookie flags, pass-through with the cookie). The test needs Docker and skips without it.
+### After every window: rotate the secret
+Do this every time, in the same step that opens the shop again. Never keep a secret for the next window.
+
+```sh
+sed -i 's/^MAINTENANCE=.*/MAINTENANCE=off/' /srv/$P/.env
+sed -i 's/^MAINTENANCE_BYPASS=.*/MAINTENANCE_BYPASS=/' /srv/$P/.env     # empty = no bypass
+dc up -d caddy                              # recreates the caddy container only, about 2 seconds
+grep -E '^MAINTENANCE(_BYPASS)?=' /srv/$P/.env                          # off, and empty
+curl -s -o /dev/null -w '%{http_code}\n' https://<DOMAIN>/                 # 200
+```
+
+- The secret is the env variable `MAINTENANCE_BYPASS` in `/srv/<project>/.env`; only the `caddy` container reads it, and only when the container starts. So it takes `dc up -d caddy` (compose sees the changed value and recreates the container). `caddy reload` or `dc restart caddy` keeps the old value.
+- Cookies from the old secret stop working at once. The old link then answers like any unknown path.
+- To change the secret in the middle of a window (it was posted in the wrong place), run the "fresh secret" lines above again and hand out the new link. Staff with the old cookie see the maintenance page until they open the new link.
+- The next window starts with a new `openssl rand -hex 16`, never with an earlier value.
+
+### What the logs keep
+- **Caddy's access log** (shop host) writes everything after `/_staff/` as `…`, and drops the query string and all headers.
+- **Caddy's other lines** are masked the same way since issue 1613: its error line for a request that failed (`http.log.error`, e.g. a 502 while the storefront is down) and reverse_proxy's warnings (`http.handlers.reverse_proxy`). Both used to carry the full path, and the `Referer` of the page that sent the request. They still show the message, host, status and duration.
+- Only a link spelled exactly `/_staff/<secret>` is accepted and masked. A spelling with a percent-encoded prefix (`/%5Fstaff/…`) is refused, and is logged as it was sent, like any other path. If a real secret was ever sent that way, rotate it.
+- **Logs written before that fix may hold an old secret in clear**: a bypass link that was opened while the storefront answered with an error, or after the window while `MAINTENANCE_BYPASS` was still set. Rotating makes the old value useless, which is the fix. Do not edit log files.
+- **How long they are kept:** container logs are Docker `json-file` logs, at most 5 files of 10 MB per container (`infra/compose.prod.yaml`); the oldest is dropped by size, not by age, so on a quiet shop a line can stay for weeks. A container's log is deleted when the container is recreated: every deploy does that for Caddy (each release mounts its own Caddyfile), and so does `dc up -d caddy` after the env change above. Nothing ships these logs off the host. To see whether a current log still holds a bypass path in clear (prints a count, not the lines): `dc logs --no-log-prefix caddy 2>&1 | grep -c '/_staff/[^…"]'`.
+- **cloudflared** does not write request paths at its default log level (`info`) over HTTP/2, which is what compose pins (`--protocol http2`). Over QUIC it logs the full address of a failed request (`Request failed … dest=`), so cloudflared logs from before that pin (issue 1582) can hold a bypass link too; they are deleted with the old container by the deploy that brings the pin. Do not run cloudflared with `--loglevel debug` during a window: debug logs every request with its path and headers.
+- **Cloudflare's own logs** (edge) keep the path as sent. Nothing on the host can change that.
+
+Tested with the pinned Caddy image in `apps/storefront/test/maintenance-caddy.test.ts` (503 and headers, the 503 page for a POST, no bypass when the secret is empty, wrong secret or cookie, cookie flags, pass-through with the cookie, an encoded prefix refused, the secret absent from the access, error and proxy lines). The test needs Docker and skips without it.
 
 ## Notes
 - **Production needs the owner's approval** before the shop is closed, like every production change.

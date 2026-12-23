@@ -2,14 +2,50 @@ import { Button, Input, Label, Text, Textarea } from "@medusajs/ui";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import {
   blankFaq,
+  charCount,
   CONTENT_LIMITS,
   emptyFaq,
-  SEO_SHOWN,
+  lengthTone,
+  SEO_LENGTHS,
+  type LengthTone,
   type Faq,
   type Pair as LangPair,
   type SeoText,
 } from "../lib/content";
 import { Help } from "./notices";
+
+const TONE_CLASS: Record<LengthTone, string> = {
+  ok: "text-ui-fg-muted",
+  warn: "text-ui-tag-orange-text",
+  error: "text-ui-fg-error",
+};
+
+/**
+ * "12/60": how long a text is against its limits, coloured by the one rule (`lengthTone`).
+ * The field counters and the search result preview both draw this.
+ */
+export function LengthCounter({
+  value,
+  shown,
+  max,
+  label,
+}: {
+  value: string;
+  /** Recommended length: a warning above it. */
+  shown?: number;
+  /** Hard limit: an error above it. */
+  max?: number;
+  label?: string;
+}) {
+  const count = charCount(value.trim());
+  const tone = lengthTone(count, { shown, max });
+  return (
+    <span className={TONE_CLASS[tone]} data-tone={tone}>
+      {label ? `${label} ` : ""}
+      {count}/{shown ?? max}
+    </span>
+  );
+}
 
 /** One labelled text box with a character counter and the server's refusal, if any. */
 export function TextField({
@@ -47,13 +83,6 @@ export function TextField({
   maxDate?: string;
 }) {
   const { t } = useLang();
-  const length = value.trim().length;
-  const tone =
-    max && length > max
-      ? "text-ui-fg-error"
-      : shown && length > shown
-        ? "text-ui-tag-orange-text"
-        : "";
   const props = {
     id,
     value,
@@ -70,8 +99,8 @@ export function TextField({
       <div className="flex justify-between gap-x-2">
         <Label htmlFor={id}>{t(label)}</Label>
         {max && (
-          <Text size="xsmall" className={tone || "text-ui-fg-muted"}>
-            {length}/{shown ?? max}
+          <Text size="xsmall" data-testid={`${id}_count`}>
+            <LengthCounter value={value} shown={shown} max={max} />
           </Text>
         )}
       </div>
@@ -118,12 +147,8 @@ export function SeoFields({
       {...extra}
     />
   );
-  const title = { max: CONTENT_LIMITS.seo_title, shown: SEO_SHOWN.title };
-  const description = {
-    max: CONTENT_LIMITS.seo_description,
-    shown: SEO_SHOWN.description,
-    rows: 3,
-  };
+  const title = SEO_LENGTHS.title;
+  const description = { ...SEO_LENGTHS.description, rows: 3 };
   return (
     <>
       {field("seo_title", { en: "Search title (English)", bn: "সার্চ টাইটেল (ইংরেজি)" }, title)}
