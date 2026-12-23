@@ -287,6 +287,9 @@ for (const view of [
       await save(request, AUDIENCE_FIRST());
       const vitals = async (p: Page, storage: Record<string, string>, title: string) => {
         await asVisitor(p, storage);
+        // Without web fonts: their late swap nudges the header's menu by a fraction of a pixel on
+        // some builds, rules or not, and would hide what this test is about.
+        await p.route(/\.woff2?(\?|$)/, (route) => route.abort());
         await p.addInitScript(() => {
           const v = { cls: 0, lcp: [] as { at: number; what: string }[], swapAt: 0, first: "" };
           (window as unknown as { __v: typeof v }).__v = v;
@@ -335,12 +338,10 @@ for (const view of [
         type: "hero-rules vitals",
         description: `${view.name}: everyone LCP ${Math.round(last(everyone).at)} ms (${last(everyone).what}); swapped LCP ${Math.round(last(swapped).at)} ms (${last(swapped).what}), first slide changed at ${Math.round(swapped.swapAt)} ms, CLS ${everyone.cls} / ${swapped.cls}`,
       });
-      if (base[0]!.image) {
-        // A photo slide: the page's own first picture stays the LCP element (painted before the
-        // change; the new picture fills the same box, so it is no new candidate).
-        expect(last(swapped).at).toBeLessThan(swapped.swapAt);
-        expect(last(swapped).what).toBe(last(everyone).what);
-      }
+      // The page's own first slide stays the LCP element: it was painted before the change, and
+      // the new slide fills the same box, so it is no new candidate.
+      expect(last(swapped).at).toBeLessThan(swapped.swapAt);
+      expect(last(swapped).what).toBe(last(everyone).what);
 
       // The preload in the head is for the slide in the page, never for a slide only some get.
       const noJs = await browser.newContext({ javaScriptEnabled: false, viewport: view.viewport });
