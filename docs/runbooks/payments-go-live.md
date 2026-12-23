@@ -39,7 +39,39 @@ _Not written yet: this section comes with the bKash pull request._
 
 ## SSLCOMMERZ
 
-_Not written yet: this section comes with the SSLCOMMERZ pull request._
+Hosted checkout, API v4.00 ([developer.sslcommerz.com/docs](https://developer.sslcommerz.com/docs)): cards, mobile banking and net banking on SSLCOMMERZ's page.
+
+**Get from SSLCOMMERZ:**
+
+| Admin field | What it is | Where it comes from |
+|---|---|---|
+| Store ID | The store's API id | Sandbox: by email after "Create Sandbox Account" on developer.sslcommerz.com. Live: with the merchant agreement, in the client's name |
+| Store password | The store's API password (not the panel login) | Same email |
+
+**Set in SSLCOMMERZ's merchant panel** (sandbox panel and live panel):
+
+- My Store → **IPN Settings**: `https://api.<domain>/hooks/payment/sslcommerz_default`, enabled. (The shop also sends this address with every payment.)
+- For refunds through SSLCOMMERZ in live: ask SSLCOMMERZ to **enable the refund API** for the store and to **register the server's public IP**. Without both, refunds stay by hand.
+- No discount or EMI campaign in the panel: a payment for another amount than the order's is refused by the shop.
+
+**Enter them:** Admin → Settings → Business & legal → Integrations → **SSLCOMMERZ**. Leave "Send refunds through SSLCOMMERZ" Off until the refund lines of the checklist are done.
+
+**Sandbox checklist** (Mode = Sandbox; test cards are on SSLCOMMERZ's developer page):
+
+- [ ] "Card, mobile banking or net banking" shows at checkout; the footer shows the card marks.
+- [ ] Pay with a test card: back on the shop the order is placed and paid in admin for exactly the checkout total; the payment's data has `bank_tran_id` and `val_id` and **no card number**.
+- [ ] Reload the return page, press Back: still one order, one payment.
+- [ ] Pay, then **close the browser on SSLCOMMERZ's success page before it returns**: within a minute the order appears anyway (the IPN placed it). If it does not, look in the backend log for `payment notification without a valid signature was dropped`: stop and tell us, the signature rule needs checking with SSLCOMMERZ.
+- [ ] Fail a payment (test card for failure), cancel one, and leave one page open until it expires: each time back at checkout with "Payment failed", cart kept, cash on delivery still works.
+- [ ] Under Admin → Payments, SSLCOMMERZ has a minimum of ৳10 and a maximum of at most ৳500,000 (SSLCOMMERZ's own limits per payment).
+- [ ] Open `/checkout/payment/return` by hand without paying: no order.
+- [ ] Backend log has no `[payments] sslcommerz` error line and the store password appears nowhere in the log.
+- [ ] **Refund by hand (default):** refund part of a test order in admin: the log says `REFUND NEEDED BY HAND`.
+- [ ] **Refund through SSLCOMMERZ:** set "Send refunds through SSLCOMMERZ" to On; refund part of a test order, then the rest. Both show in the merchant panel's refund list with ids ending `R1` and `R2`; the payment's data lists SSLCOMMERZ's refund references. A third refund is refused in admin.
+
+**Refunds through SSLCOMMERZ**, once On: a refund in admin asks SSLCOMMERZ to send it; SSLCOMMERZ pays it out later (cards take working days), so "refunded" in admin means **requested and accepted**, not yet in the customer's account. Check the merchant panel's refund list for the final state. If SSLCOMMERZ refuses or does not answer, the refund is **not recorded** and admin shows why (`REFUND NOT SENT` in the log); trying again sends the same refund id, so it cannot pay twice.
+
+**Needs the real keys:** every line above. In particular the IPN signature rule is taken from SSLCOMMERZ's own PHP library (its documents list the fields but not the rule), so the "close the browser" line is the one to watch.
 
 ## Nagad
 

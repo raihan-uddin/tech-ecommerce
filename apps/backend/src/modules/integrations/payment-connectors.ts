@@ -39,6 +39,14 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
       ...gatewaySwitch,
       credential("store_id", "Store ID", "স্টোর আইডি", false),
       credential("store_password", "Store password", "স্টোর পাসওয়ার্ড"),
+      // off (the default) = a refund in admin is only recorded and staff send the money from
+      // the merchant panel; on = SSLCOMMERZ's refund API is asked to send it.
+      {
+        key: "refund_api",
+        label: "Send refunds through SSLCOMMERZ (on or off)",
+        label_bn: "SSLCOMMERZ-এর মাধ্যমে রিফান্ড পাঠান (চালু বা বন্ধ)",
+        schema: z.enum(["off", "on"]),
+      },
     ],
   },
   bkash: {

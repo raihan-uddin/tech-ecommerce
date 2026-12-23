@@ -52,7 +52,7 @@ The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as th
    If the gateway says the payment failed or was cancelled, no order is placed: the shopper is back at checkout with a "Payment failed" card, the cart kept, and their contact details, address, delivery choice and the refused method filled in again. "Retry Payment" places the order with the method chosen in the payment step (the terms box must be ticked again); "Change Payment Method" goes to that step.
 4. If the shopper closes the browser after paying, SSLCOMMERZ's notification does step 3 a few seconds later. bKash only takes the money in step 3, so there is nothing to recover.
 
-Nothing in the return address or in the notification is trusted. They only tell the server to go and ask.
+Nothing in the return address or in the notification is trusted. They only tell the server to go and ask. SSLCOMMERZ's notification must also carry its signature for our store; one without it is dropped (log line `payment notification without a valid signature was dropped`).
 
 ## When something goes wrong
 
@@ -74,7 +74,7 @@ Search the backend log for `[payments]`.
 
 ## Limits at launch
 
-- **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy; the refund APIs are a follow-up.)
+- **Refunds are manual by default.** A refund in admin only records it. Send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy.) A gateway whose card under Integrations has a "Send refunds through …" switch sends them itself once that is switched on: `docs/runbooks/payments-go-live.md`.
 - Order, names (EN and বাংলা), minimum and maximum order, districts and the customer fee per method are set under Admin → Settings → Business & legal → Payments (#494). No saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.

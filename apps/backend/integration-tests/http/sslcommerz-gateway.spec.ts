@@ -1,0 +1,305 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
+import { loadAllClients } from "../helpers/clients";
+import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
+import { staffUser } from "../helpers/staff";
+import {
+  CARD_NO,
+  mockSslcommerz,
+  SSL_KEYS,
+  SSL_LIVE,
+  SSL_SANDBOX,
+} from "../helpers/sslcommerz-mock";
+
+jest.setTimeout(240 * 1000);
+
+// SSLCOMMERZ hosted checkout v4.00 (#506) against a mock gateway on this machine that follows
+// https://developer.sslcommerz.com/docs. No request leaves the test; the keys are fakes.
+
+const PROVIDER = "pp_sslcommerz_default";
+const [client] = loadAllClients();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+medusaIntegrationTestRunner({
+  env: { BACKEND_PUBLIC_URL: "https://api.shop.test" },
+  testSuite: ({ api, getContainer }) => {
+    describe("SSLCOMMERZ against the mock gateway (#506)", () => {
+      let ssl: Awaited<ReturnType<typeof mockSslcommerz>>;
+      let container: MedusaContainer;
+      let owner: { authorization: string };
+      /** Every line the backend logged in this test, at any level. */
+      let logged: () => string;
+
+      beforeEach(async () => {
+        container = getContainer();
+        ssl = await mockSslcommerz();
+        resetRateLimits();
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const spies = (["error", "warn", "info"] as const).map((l) => jest.spyOn(logger, l));
+        logged = () => spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join("\n");
+        await seedRoles(container);
+        owner = (await staffUser(container, "owner")).headers;
+      });
+      afterEach(async () => {
+        await ssl.close();
+        jest.restoreAllMocks();
+      });
+
+      const save = (values: Record<string, string>) =>
+        api.post("/admin/integrations/sslcommerz", { values }, { headers: owner });
+      const switchOn = async (extra: Record<string, string> = {}) => {
+        await seedStore(container, client!);
+        await save({ enabled: "on", mode: "sandbox", ...SSL_KEYS, ...extra });
+      };
+      /** A cart with a payment started at the gateway; `ref` is our tran_id. */
+      const startedCart = async () => {
+        const cart = await gatewayCart(api, container);
+        expect((await cart.startPayment(PROVIDER)).status).toBe(200);
+        return { cart, ref: (await cart.session()).data.ref as string };
+      };
+      const paidOrder = async () => {
+        const { cart, ref } = await startedCart();
+        ssl.attempt(ref, { status: "VALID", amount: cart.total });
+        const done = await cart.complete();
+        expect(done.type).toBe("order");
+        const [payment] = await orderPayments(container, done.order!.id);
+        return { cart, ref, orderId: done.order!.id, payment };
+      };
+      const refund = (paymentId: string, amount: number) =>
+        api.post(
+          `/admin/payments/${paymentId}/refund`,
+          { amount },
+          { headers: owner, validateStatus: () => true },
+        );
+      const postIpn = (body: string) =>
+        api.post("/hooks/payment/sslcommerz_default", body, {
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          validateStatus: () => true,
+        });
+      const orderOf = async (cartId: string) => {
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order_cart",
+          fields: ["order_id"],
+          filters: { cart_id: cartId },
+        });
+        return (data[0] as { order_id?: string } | undefined)?.order_id;
+      };
+      /** Medusa handles a webhook a few seconds after it arrives: wait for the paid order. */
+      const orderFromIpn = async (cartId: string) => {
+        for (const end = Date.now() + 30_000; Date.now() < end; await sleep(500)) {
+          const orderId = await orderOf(cartId);
+          if (orderId && (await orderPayments(container, orderId))[0]?.captured_at) return orderId;
+        }
+        return undefined;
+      };
+      const queries = () => ssl.sent("merchantTransIDvalidationAPI.php").length;
+
+      it("is off until switched on with every key: hidden, and no payment can start", async () => {
+        await seedStore(container, client!);
+        const cart = await gatewayCart(api, container);
+        expect(await cart.methods()).toEqual(["cod"]);
+        await save({ mode: "sandbox", ...SSL_KEYS });
+        expect(await cart.methods()).toEqual(["cod"]);
+        expect((await cart.startPayment(PROVIDER)).status).toBeGreaterThanOrEqual(400);
+        expect(ssl.requests).toHaveLength(0);
+        await save({ enabled: "on" });
+        expect(await cart.methods()).toEqual(["cod", "sslcommerz"]);
+      });
+
+      it("paid: the session is for the cart's own total; a second callback changes nothing", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER, { amount: "1.00", ref: "SOMEONEELSE" });
+        const ref = (await cart.session()).data.ref as string;
+        expect(ssl.state.sessions.get(ref)).toEqual({
+          amount: cart.total,
+          ipn_url: "https://api.shop.test/hooks/payment/sslcommerz_default",
+        });
+        // Back on the success address without having paid: no order.
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("pending");
+
+        ssl.attempt(ref, { status: "VALID", amount: cart.total });
+        const done = await cart.complete();
+        expect(done.type).toBe("order");
+        expect(await cart.complete()).toMatchObject({ type: "order", order: done.order });
+        const payments = await orderPayments(container, done.order!.id);
+        expect(payments).toHaveLength(1);
+        expect(payments[0].captures).toHaveLength(1);
+        expect(payments[0].data).toMatchObject({
+          bank_tran_id: `bank-${ref}`,
+          val_id: `val-${ref}`,
+        });
+        expect(JSON.stringify(payments)).not.toContain(CARD_NO);
+        expect(new Set(ssl.hosts)).toEqual(new Set([SSL_SANDBOX]));
+      });
+
+      it("live mode calls the live host", async () => {
+        await switchOn({ mode: "live" });
+        await startedCart();
+        expect(new Set(ssl.hosts)).toEqual(new Set([SSL_LIVE]));
+      });
+
+      it.each([["FAILED"], ["CANCELLED"], ["EXPIRED"], ["UNATTEMPTED"]])(
+        "%s at the gateway: no order, and the cart can pay another way",
+        async (status) => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status, amount: cart.total });
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+        },
+      );
+
+      it("a payment for another amount or currency is not accepted, and staff are told", async () => {
+        await switchOn();
+        const { cart, ref } = await startedCart();
+        ssl.attempt(ref, { status: "VALID", amount: "10.00" });
+        expect((await cart.complete()).type).toBe("refused");
+        expect(logged()).toContain("PAID WITH A DIFFERENT AMOUNT OR CURRENCY");
+
+        const other = await startedCart();
+        ssl.attempt(other.ref, { status: "VALID", amount: other.cart.total, currency: "USD" });
+        expect((await other.cart.complete()).type).toBe("refused");
+      });
+
+      it("the gateway times out: the payment stays open and is confirmed on the next check", async () => {
+        await switchOn();
+        const { cart, ref } = await startedCart();
+        ssl.attempt(ref, { status: "VALID", amount: cart.total });
+        ssl.state.failNext.set("merchantTransIDvalidationAPI.php", "lost");
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("pending");
+        expect(logged()).toContain("payment check failed: SSLCOMMERZ did not answer");
+        expect((await cart.complete()).type).toBe("order");
+      });
+
+      it("the store password is never logged and never returned by the API", async () => {
+        await switchOn();
+        await paidOrder();
+        ssl.state.down = true;
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        const view = await api.get("/admin/integrations/sslcommerz", { headers: owner });
+        expect(logged()).toContain("[payments] sslcommerz: could not start a payment");
+        expect(logged()).not.toContain(SSL_KEYS.store_password);
+        expect(JSON.stringify(view.data)).not.toContain(SSL_KEYS.store_password);
+      });
+
+      describe("IPN", () => {
+        it("a signed IPN places the order when the shopper never comes back; a replay changes nothing", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          const orderId = await orderFromIpn(cart.cartId);
+          expect(orderId).toBeTruthy();
+
+          // The same notification again, and the shopper's late return: one order, one capture.
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          await sleep(8_000);
+          expect(await cart.complete()).toMatchObject({ type: "order", order: { id: orderId } });
+          const payments = await orderPayments(container, orderId!);
+          expect(payments).toHaveLength(1);
+          expect(payments[0].captures).toHaveLength(1);
+        });
+
+        it("a tampered or wrongly signed IPN is dropped before the gateway is asked", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          // Even with the money really there, a notification we cannot trust starts nothing.
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          const before = queries();
+          const forged = [
+            ssl.ipn(ref, "VALID", { change: { amount: "1.00" } }),
+            ssl.ipn(ref, "FAILED", { change: { status: "VALID" } }),
+            ssl.ipn(ref, "VALID", { password: "not-the-store-password" }),
+            ssl.ipn(ref, "VALID", { change: { verify_sign: "" } }),
+            new URLSearchParams({ status: "VALID", tran_id: ref }).toString(),
+          ];
+          for (const body of forged) expect((await postIpn(body)).status).toBe(200);
+          await sleep(9_000);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          expect(queries()).toBe(before);
+          expect(logged()).toContain("without a valid signature was dropped");
+          expect((await cart.session()).status).toBe("pending");
+        });
+
+        it("a signed IPN for a payment the gateway does not confirm places no order", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          for (const status of ["FAILED", "CANCELLED", "EXPIRED", "UNATTEMPTED"]) {
+            expect((await postIpn(ssl.ipn(ref, status))).status).toBe(200);
+          }
+          // Signed VALID (a replay of somebody's old notification), but the gateway says unpaid.
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          await sleep(8_000);
+          for (let i = 0; i < 20 && (await orderOf(cart.cartId)); i++) await sleep(500);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+        });
+      });
+
+      describe("refunds", () => {
+        it("by hand unless switched on: recorded, staff are told, SSLCOMMERZ is not asked", async () => {
+          await switchOn();
+          const { payment } = await paidOrder();
+          const before = queries();
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(logged()).toContain("REFUND NEEDED BY HAND: send 500.00 BDT");
+          expect(queries()).toBe(before);
+        });
+
+        it("through SSLCOMMERZ: each refund has its own id and keeps the gateway's reference", async () => {
+          await switchOn({ refund_api: "on" });
+          const { cart, ref, orderId, payment } = await paidOrder();
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect((await refund(payment.id, Number(cart.total) - 500)).status).toBe(200);
+          expect(ssl.state.refunds.map((r) => [r.refund_trans_id, r.amount])).toEqual([
+            [`${ref}R1`, "500.00"],
+            [`${ref}R2`, (Number(cart.total) - 500).toFixed(2)],
+          ]);
+          const [after] = await orderPayments(container, orderId);
+          expect(after.refunds).toHaveLength(2);
+          expect(after.data.refunds.map((r: { refund_ref_id: string }) => r.refund_ref_id)).toEqual(
+            ssl.state.refunds.map((r) => r.refund_ref_id),
+          );
+          // Medusa itself refuses to refund more than was captured: the gateway is not asked.
+          expect((await refund(payment.id, 1)).status).toBe(400);
+          expect(ssl.state.refunds).toHaveLength(2);
+        });
+
+        it("refused by SSLCOMMERZ: nothing is recorded and staff see why", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          ssl.state.refundsRefused = true;
+          const res = await refund(payment.id, 500);
+          expect(res.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(res.data)).toContain("Refund is not enabled for this store");
+          expect(logged()).toContain("REFUND NOT SENT");
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+        });
+
+        it("no answer: not recorded; trying again sends the same refund, once", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          // SSLCOMMERZ took the request, and its answer never arrived.
+          ssl.state.failNext.set("merchantTransIDvalidationAPI.php", "lost");
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(ssl.state.refunds).toHaveLength(1);
+          const [after] = await orderPayments(container, orderId);
+          expect(after.refunds).toHaveLength(1);
+          expect(after.data.refunds[0].refund_ref_id).toBe(ssl.state.refunds[0]!.refund_ref_id);
+        });
+      });
+    });
+  },
+});

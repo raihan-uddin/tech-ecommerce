@@ -8,8 +8,15 @@ import {
   type StartInput,
   type Verdict,
 } from "../../lib/payments/gateway-provider";
-import { storefrontUrl, text, webhookUrl } from "../../lib/payments/gateways";
-import { checkPayment, createSession, type SslConfig } from "../../lib/payments/sslcommerz";
+import { GatewayError, storefrontUrl, text, webhookUrl } from "../../lib/payments/gateways";
+import { gatewayConfig } from "../../lib/payments/gateway-config";
+import {
+  checkPayment,
+  createSession,
+  initiateRefund,
+  ipnIsGenuine,
+  type SslConfig,
+} from "../../lib/payments/sslcommerz";
 
 const sslConfig = (cfg: GatewayConfig): SslConfig => ({
   mode: cfg.mode,
@@ -51,7 +58,31 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   }
 
   /**
-   * IPN (`POST /hooks/payment/sslcommerz_default`, form encoded). Anyone can post here, so the
+   * SSLCOMMERZ's refund API. It sends the money later (cards take days); what is kept is its
+   * reference for the request. Our id for the refund is the payment's reference and the
+   * refund's number on this payment, so sending the same refund again cannot pay twice.
+   */
+  protected async refund(
+    cfg: GatewayConfig,
+    data: SessionData,
+    refund: { amount: string },
+  ): Promise<SessionData> {
+    if (typeof data.bank_tran_id !== "string" || !data.bank_tran_id) {
+      throw new GatewayError("this payment has no bank transaction id");
+    }
+    const earlier = Array.isArray(data.refunds) ? data.refunds.length : 0;
+    return initiateRefund(sslConfig(cfg), {
+      bank_tran_id: data.bank_tran_id,
+      refund_trans_id: `${String(data.ref)}R${earlier + 1}`,
+      amount: refund.amount,
+      remarks: "Order refund",
+      refe_id: String(data.ref),
+    });
+  }
+
+  /**
+   * IPN (`POST /hooks/payment/sslcommerz_default`, form encoded). Anyone can post here, so an
+   * IPN is dropped unless it carries SSLCOMMERZ's signature for our store, and even then the
    * body is used for one thing only: which session to look at. Medusa then completes that
    * session's cart, which calls `authorizePayment`, which asks SSLCOMMERZ. A forged or replayed
    * IPN therefore cannot mark anything paid, and one for an unknown session is dropped.
@@ -59,8 +90,17 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   async getWebhookActionAndData(
     payload: ProviderWebhookPayload["payload"],
   ): Promise<WebhookActionResult> {
-    const { status, tran_id: ref } = (payload.data ?? {}) as Record<string, unknown>;
+    const fields = (payload.data ?? {}) as Record<string, unknown>;
+    const { status, tran_id: ref } = fields;
     if (status !== "VALID" || typeof ref !== "string" || !/^[0-9A-Z]{26}$/.test(ref)) {
+      return { action: PaymentActions.NOT_SUPPORTED };
+    }
+    const cfg = await gatewayConfig(this.slug);
+    if (!cfg || !ipnIsGenuine(sslConfig(cfg), fields)) {
+      this.logger.warn(
+        `[payments] sslcommerz: a payment notification without a valid signature was dropped, ` +
+          `reference ${ref}`,
+      );
       return { action: PaymentActions.NOT_SUPPORTED };
     }
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };

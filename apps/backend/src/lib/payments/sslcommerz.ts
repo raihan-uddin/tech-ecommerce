@@ -1,9 +1,11 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { GatewayError, gatewayJson, sameAmount } from "./gateways";
 
 /**
- * SSLCOMMERZ hosted checkout, API v4 (https://developer.sslcommerz.com/doc/v4/). Two calls:
+ * SSLCOMMERZ hosted checkout, API v4.00 (https://developer.sslcommerz.com/docs). Two calls:
  * open a session, and ask for a transaction by our own `tran_id`. The second is the only thing
- * that decides "paid": the browser's return and the IPN are just reasons to ask.
+ * that decides "paid": the browser's return and the IPN are just reasons to ask. An IPN must
+ * also carry SSLCOMMERZ's signature before it is a reason to ask.
  */
 const HOST = {
   sandbox: "https://sandbox.sslcommerz.com",
@@ -130,4 +132,105 @@ export async function checkPayment(cfg: SslConfig, tranId: string, amount: strin
     { method: "GET" },
   );
   return verdict(res, tranId, amount);
+}
+
+// --- IPN signature -----------------------------------------------------------------------
+// The documents list `verify_sign` and `verify_key` among the IPN's fields without saying how
+// they are made; the rule here is the one in SSLCOMMERZ's own library
+// (github.com/sslcommerz/SSLCommerz-PHP, `SSLCOMMERZ_hash_verify`): the fields named in
+// `verify_key`, plus `store_passwd` = md5 of the store password, sorted by name, joined as
+// `name=value&…`, and md5 of that is `verify_sign`.
+
+const md5 = (value: string) => createHash("md5").update(value, "utf8").digest("hex");
+
+/** What `verify_sign` must be for these IPN fields. Exported for the mock gateway in tests. */
+export function ipnSignature(fields: Record<string, unknown>, storePassword: string): string {
+  const signed: Record<string, string> = { store_passwd: md5(storePassword) };
+  for (const name of String(fields.verify_key ?? "").split(",")) {
+    if (name && fields[name] != null) signed[name] = String(fields[name]);
+  }
+  return md5(
+    Object.keys(signed)
+      .sort()
+      .map((name) => `${name}=${signed[name]}`)
+      .join("&"),
+  );
+}
+
+/**
+ * True when the IPN was signed with our store password and names our store. The fields that
+ * matter must be among the signed ones, or a signed IPN could carry unsigned extras.
+ */
+export function ipnIsGenuine(cfg: SslConfig, fields: Record<string, unknown>): boolean {
+  const names = String(fields.verify_key ?? "").split(",");
+  if (!["tran_id", "status", "store_id"].every((name) => names.includes(name))) return false;
+  if (fields.store_id !== cfg.store_id || typeof fields.verify_sign !== "string") return false;
+  const theirs = Buffer.from(fields.verify_sign.toLowerCase(), "utf8");
+  const ours = Buffer.from(ipnSignature(fields, cfg.store_password), "utf8");
+  return theirs.length === ours.length && timingSafeEqual(theirs, ours);
+}
+
+// --- Refunds -----------------------------------------------------------------------------
+// "Initiate the refund" and "Query refund status" (same address as the transaction query).
+// SSLCOMMERZ sends the money later; in live it accepts refund calls only from a registered
+// public IP.
+
+const VALIDATOR = "/validator/api/merchantTransIDvalidationAPI.php";
+
+async function validator(cfg: SslConfig, params: Record<string, string>) {
+  const query = new URLSearchParams({
+    ...params,
+    store_id: cfg.store_id,
+    store_passwd: cfg.store_password,
+    format: "json",
+  });
+  const res = await gatewayJson("SSLCOMMERZ", `${HOST[cfg.mode]}${VALIDATOR}?${query}`, {
+    method: "GET",
+  });
+  if (res.APIConnect !== "DONE") {
+    throw new GatewayError(`SSLCOMMERZ refused the request (${String(res.APIConnect)})`);
+  }
+  return res;
+}
+
+export type SslRefund = {
+  /** The bank's id of the paid transaction, kept when it was verified. */
+  bank_tran_id: string;
+  /** Ours, unique per refund and the same on a retry, so a refund is never sent twice. */
+  refund_trans_id: string;
+  amount: string;
+  remarks: string;
+  /** Our reference for the payment, for reconciling in the merchant panel. */
+  refe_id: string;
+};
+
+/**
+ * Asks SSLCOMMERZ to refund; returns its reference for the request. "processing" is its answer
+ * to a request it already has (a retry). Throws GatewayError when it refuses or cannot answer.
+ */
+export async function initiateRefund(cfg: SslConfig, r: SslRefund) {
+  const res = await validator(cfg, {
+    bank_tran_id: r.bank_tran_id,
+    refund_trans_id: r.refund_trans_id,
+    refund_amount: r.amount,
+    refund_remarks: r.remarks.slice(0, 255),
+    refe_id: r.refe_id.slice(0, 50),
+  });
+  const accepted = res.status === "success" || res.status === "processing";
+  if (!accepted || typeof res.refund_ref_id !== "string" || !res.refund_ref_id) {
+    // `errorReason` is SSLCOMMERZ's own text: no secrets in it.
+    throw new GatewayError(
+      `SSLCOMMERZ refused the refund: ${String(res.errorReason || res.status).slice(0, 120)}`,
+    );
+  }
+  return { refund_ref_id: res.refund_ref_id };
+}
+
+/** Where a refund is: "refunded", "processing" or "cancelled" (SSLCOMMERZ's words). */
+export async function refundState(cfg: SslConfig, refundRefId: string) {
+  const res = await validator(cfg, { refund_ref_id: refundRefId });
+  if (res.refund_ref_id !== refundRefId || typeof res.status !== "string") {
+    throw new GatewayError("SSLCOMMERZ does not know this refund");
+  }
+  return { status: res.status, refunded_on: res.refunded_on ?? null };
 }

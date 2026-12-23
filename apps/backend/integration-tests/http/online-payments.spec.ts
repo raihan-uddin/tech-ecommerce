@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { ipnSignature } from "../../src/lib/payments/sslcommerz";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
@@ -585,11 +586,23 @@ medusaIntegrationTestRunner({
         });
 
         describe("IPN", () => {
-          const ipn = (fields: Record<string, string>) =>
-            api.post("/hooks/payment/sslcommerz_default", new URLSearchParams(fields).toString(), {
-              headers: { "content-type": "application/x-www-form-urlencoded" },
-              validateStatus: () => true,
-            });
+          // Signed like SSLCOMMERZ signs it: an unsigned IPN is dropped before anything is asked.
+          const ipn = (fields: Record<string, string>) => {
+            const signed: Record<string, string> = {
+              ...fields,
+              store_id: SSL_KEYS.store_id,
+              verify_key: "status,store_id,tran_id",
+            };
+            signed.verify_sign = ipnSignature(signed, SSL_KEYS.store_password);
+            return api.post(
+              "/hooks/payment/sslcommerz_default",
+              new URLSearchParams(signed).toString(),
+              {
+                headers: { "content-type": "application/x-www-form-urlencoded" },
+                validateStatus: () => true,
+              },
+            );
+          };
           const orderOf = async (cartId: string) => {
             const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
               entity: "order_cart",
