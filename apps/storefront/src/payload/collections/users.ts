@@ -10,15 +10,28 @@ import { CMS_ROLES, manageStaff, roleFieldUpdate, selfOrManager } from "../acces
 /** Passwords: at least 12 characters (Access is the second factor, not a reason for weak ones). */
 export const MIN_PASSWORD = 12;
 
+/** Owners who can sign in: a switched-off owner (issue 580) does not count as "an owner left". */
 const owners = (req: PayloadRequest) =>
-  req.payload.count({ collection: "users", where: { role: { equals: "owner" } }, req });
+  req.payload.count({
+    collection: "users",
+    where: { and: [{ role: { equals: "owner" } }, { disabled: { not_equals: true } }] },
+    req,
+  });
+const LAST_OWNER = "Keep at least one owner: make someone else owner first.";
 
 export const Users: CollectionConfig = {
   slug: "users",
   labels: { singular: "Staff account", plural: "Staff accounts" },
-  admin: { useAsTitle: "email", defaultColumns: ["email", "name", "role"], group: "Admin" },
+  admin: {
+    useAsTitle: "email",
+    defaultColumns: ["email", "name", "role", "disabled"],
+    group: "Admin",
+  },
   auth: {
     tokenExpiration: 8 * 60 * 60,
+    // Sign-ins are sessions stored on the account (Payload's default), so they can be ended:
+    // switching an account off removes them (issue 580). Do not turn this off.
+    useSessions: true,
     maxLoginAttempts: 5,
     lockTime: 15 * 60 * 1000,
     cookies: { secure: process.env.NODE_ENV === "production", sameSite: "Lax" },
@@ -30,8 +43,10 @@ export const Users: CollectionConfig = {
     delete: manageStaff,
     // Unlocking a locked account undoes the lockout below: the owner only.
     unlock: manageStaff,
-    // Payload's admin asks this before it lets an account in: only CMS roles get in.
-    admin: ({ req }) => CMS_ROLES.includes(req.user?.role as (typeof CMS_ROLES)[number]),
+    // Payload's admin asks this before it lets an account in: only CMS roles get in, and never
+    // a switched-off account.
+    admin: ({ req }) =>
+      !req.user?.disabled && CMS_ROLES.includes(req.user?.role as (typeof CMS_ROLES)[number]),
   },
   hooks: {
     beforeOperation: [
@@ -58,20 +73,53 @@ export const Users: CollectionConfig = {
       async ({ data, operation, originalDoc, req }) => {
         if (operation === "create") {
           const { totalDocs } = await req.payload.count({ collection: "users", req });
-          return totalDocs === 0 ? { ...data, role: "owner" } : data;
+          return totalDocs === 0 ? { ...data, role: "owner", disabled: false } : data;
         }
-        if (originalDoc?.role === "owner" && data.role && data.role !== "owner") {
-          if ((await owners(req)).totalDocs <= 1)
-            throw new APIError("Keep at least one owner: make someone else owner first.", 400);
-        }
+        // The last owner who can sign in is not demoted or switched off.
+        const working = originalDoc?.role === "owner" && !originalDoc.disabled;
+        const demoted = !!data.role && data.role !== "owner";
+        const switchedOff = data.disabled === true && !originalDoc?.disabled;
+        if (switchedOff && req.user && String(req.user.id) === String(originalDoc?.id))
+          throw new APIError("You cannot switch off your own account.", 400);
+        if (working && (demoted || switchedOff) && (await owners(req)).totalDocs <= 1)
+          throw new APIError(LAST_OWNER, 400);
         return data;
       },
     ],
     beforeDelete: [
       async ({ id, req }) => {
         const doc = await req.payload.findByID({ collection: "users", id, req, depth: 0 });
-        if (doc.role === "owner" && (await owners(req)).totalDocs <= 1)
-          throw new APIError("Keep at least one owner: make someone else owner first.", 400);
+        if (doc.role === "owner" && !doc.disabled && (await owners(req)).totalDocs <= 1)
+          throw new APIError(LAST_OWNER, 400);
+      },
+    ],
+    // A switched-off account cannot sign in (issue 580). This runs after the password check, so
+    // it tells nothing to someone who does not know the password.
+    beforeLogin: [
+      ({ user }) => {
+        if (user.disabled) throw new APIError("This account is switched off. Ask the owner.", 403);
+      },
+    ],
+    afterChange: [
+      // Switching an account off ends every session it has, in the same transaction; the next
+      // request with an old cookie or token is not signed in (Payload checks the session list).
+      // No CMS audit log yet (#292): the change is written to the server log, without the address.
+      async ({ doc, previousDoc, req }) => {
+        if (!!doc.disabled === !!previousDoc?.disabled) return;
+        if (doc.disabled) {
+          await req.payload.db.updateOne({
+            collection: "users",
+            id: doc.id,
+            data: { sessions: [] },
+            req,
+            returning: false,
+          });
+        }
+        req.payload.logger.info({
+          msg: doc.disabled ? "CMS account switched off" : "CMS account switched on",
+          account: doc.id,
+          by: req.user?.id ?? null,
+        });
       },
     ],
   },
@@ -88,6 +136,23 @@ export const Users: CollectionConfig = {
       })),
       access: { create: roleFieldUpdate, update: roleFieldUpdate },
       saveToJWT: true,
+    },
+    {
+      // Offboarding without deleting (issue 580; the CMS half of #292): the account and what it
+      // wrote stay, it cannot sign in and its sessions end. Only staff.manage (the owner) sets it.
+      name: "disabled",
+      type: "checkbox",
+      defaultValue: false,
+      label: { en: "Account switched off", "bn-BD": "অ্যাকাউন্ট বন্ধ" },
+      access: { create: roleFieldUpdate, update: roleFieldUpdate },
+      admin: {
+        position: "sidebar",
+        description: {
+          en: "Tick to stop this person signing in. They are signed out at once; nothing they wrote is deleted. Untick to let them in again.",
+          "bn-BD":
+            "টিক দিলে এই ব্যক্তি আর সাইন ইন করতে পারবেন না। সঙ্গে সঙ্গে সাইন আউট হয়ে যাবেন; তাঁর লেখা কিছুই মুছবে না। আবার ঢুকতে দিতে টিক তুলে দিন।",
+        },
+      },
     },
   ],
 };

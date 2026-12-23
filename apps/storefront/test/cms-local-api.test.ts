@@ -946,4 +946,147 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     for (const statement of BACKFILL) await pool.query(statement);
     expect(await flags()).toEqual(saved);
   });
+
+  describe("switching a CMS account off (issue 580)", () => {
+    const mail = (name: string) => `${name}-${run}@example.test`;
+    const signIn = (email: string) =>
+      payload.login({ collection: "users", data: { email, password: pw } });
+    /** Who a request carrying this token is, as every CMS request is checked. */
+    const whoIs = async (token: string) =>
+      (await payload.auth({ headers: new Headers({ Authorization: `JWT ${token}` }) })).user;
+    const setDisabled = (id: number, disabled: boolean, by?: { id: number }) =>
+      payload.update({
+        collection: "users",
+        id,
+        data: { disabled },
+        ...(by ? { user: by, overrideAccess: false } : {}),
+      });
+    let leaver: { id: number };
+
+    it("a switched-off account is signed out at once and cannot sign in; the account stays", async () => {
+      const owner = await user(mail("owner"));
+      leaver = await payload.create({
+        collection: "users",
+        data: { email: mail("leaver"), password: pw, name: "Leaver", role: "content_seo" },
+        user: owner,
+        overrideAccess: false,
+      });
+      // Two sessions (two browsers), both working.
+      const first = (await signIn(mail("leaver"))).token!;
+      const second = (await signIn(mail("leaver"))).token!;
+      expect((await whoIs(first))?.id).toBe(leaver.id);
+      expect((await whoIs(second))?.id).toBe(leaver.id);
+
+      const log = vi.spyOn(payload.logger, "info");
+      const off = await setDisabled(leaver.id, true, owner);
+      expect(off.disabled).toBe(true);
+      // Logged with ids only (no CMS audit log yet), never the address.
+      expect(log).toHaveBeenCalledWith({
+        msg: "CMS account switched off",
+        account: leaver.id,
+        by: owner.id,
+      });
+      log.mockRestore();
+
+      // Existing sessions end, and no new one starts, even with the right password.
+      expect(await whoIs(first)).toBeNull();
+      expect(await whoIs(second)).toBeNull();
+      await expect(signIn(mail("leaver"))).rejects.toThrow(/switched off/);
+      expect(
+        (await payload.findByID({ collection: "users", id: leaver.id, showHiddenFields: true }))
+          .sessions ?? [],
+      ).toHaveLength(0);
+      // Not deleted: the account is still there for the owner.
+      expect((await user(mail("leaver"))).role).toBe("content_seo");
+    });
+
+    it("a switched-off account has no rights, even if a request were signed in as it", async () => {
+      const { can } = await import("../src/payload/access.ts");
+      const off = await user(mail("leaver"));
+      for (const key of ["content.view", "content.edit", "content.publish"] as const)
+        expect(can(off, key)).toBe(false);
+      expect(can({ role: "owner", disabled: true }, "staff.manage")).toBe(false);
+      const as = { user: off, overrideAccess: false as const };
+      await expect(payload.find({ collection: "users", ...as })).rejects.toThrow(/not allowed/i);
+      await expect(
+        payload.update({ collection: "users", id: off.id, data: { name: "Back" }, ...as }),
+      ).rejects.toThrow(/not allowed/i);
+      // Visitors' rights only: published articles, no drafts.
+      const seen = await payload.find({ collection: "posts", draft: true, limit: 100, ...as });
+      expect(seen.docs.every((post) => post._status === "published")).toBe(true);
+      const adminAccess = payload.collections.users.config.access.admin as (args: {
+        req: { user: unknown };
+      }) => boolean;
+      expect(adminAccess({ req: { user: off } })).toBe(false);
+    });
+
+    it("only the owner switches accounts off or on; nobody switches themselves off", async () => {
+      const owner = await user(mail("owner"));
+      const editor = await user(mail("content_seo"));
+      const writer = await user(mail("writer"));
+      // Another person's account: not theirs to change at all.
+      await expect(setDisabled(writer.id, true, editor)).rejects.toThrow(/not allowed|not found/i);
+      // Their own account: the field is not theirs to set, in either direction.
+      await payload.update({
+        collection: "users",
+        id: editor.id,
+        data: { name: "Editor", disabled: true },
+        user: editor,
+        overrideAccess: false,
+      });
+      expect((await user(mail("content_seo"))).disabled).toBe(false);
+      const off = await user(mail("leaver"));
+      await expect(setDisabled(off.id, false, off)).rejects.toThrow(/not allowed/i);
+      expect((await user(mail("leaver"))).disabled).toBe(true);
+      expect((await signIn(mail("content_seo"))).token).toBeTruthy();
+      expect((await user(mail("writer"))).disabled).toBe(false);
+
+      await expect(setDisabled(owner.id, true, owner)).rejects.toThrow(/your own account/);
+      expect((await user(mail("owner"))).disabled).toBe(false);
+    });
+
+    it("the last owner who can sign in is never switched off, demoted or deleted", async () => {
+      const owner = await user(mail("owner"));
+      // Without a signed-in user (a script): still refused.
+      await expect(setDisabled(owner.id, true)).rejects.toThrow(/at least one owner/);
+
+      const second = await payload.create({
+        collection: "users",
+        data: { email: mail("owner2"), password: pw, name: "Second owner", role: "owner" },
+        user: owner,
+        overrideAccess: false,
+      });
+      // Two owners: one may be switched off...
+      expect((await setDisabled(second.id, true, owner)).disabled).toBe(true);
+      // ...and then the other is the last one who can sign in, although two have the role.
+      await expect(
+        payload.update({
+          collection: "users",
+          id: owner.id,
+          data: { role: "writer" },
+          user: owner,
+          overrideAccess: false,
+        }),
+      ).rejects.toThrow(/at least one owner/);
+      await expect(payload.delete({ collection: "users", id: owner.id })).rejects.toThrow(
+        /at least one owner/,
+      );
+      await expect(setDisabled(owner.id, true)).rejects.toThrow(/at least one owner/);
+      // The switched-off owner can be removed: it is not the one keeping the CMS open.
+      await payload.delete({
+        collection: "users",
+        id: second.id,
+        user: owner,
+        overrideAccess: false,
+      });
+    });
+
+    it("switched on again by the owner: a new sign-in works, the old sessions stay ended", async () => {
+      const owner = await user(mail("owner"));
+      const on = await setDisabled(leaver.id, false, owner);
+      expect(on.disabled).toBe(false);
+      const { token } = await signIn(mail("leaver"));
+      expect((await whoIs(token!))?.id).toBe(leaver.id);
+    });
+  });
 });

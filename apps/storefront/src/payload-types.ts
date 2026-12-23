@@ -319,6 +319,10 @@ export interface User {
   id: number;
   name: string;
   role: 'owner' | 'manager' | 'content_seo' | 'writer' | 'support_readonly';
+  /**
+   * Tick to stop this person signing in. They are signed out at once; nothing they wrote is deleted. Untick to let them in again.
+   */
+  disabled?: boolean | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -692,6 +696,7 @@ export interface MediaSelect<T extends boolean = true> {
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
   role?: T;
+  disabled?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;
