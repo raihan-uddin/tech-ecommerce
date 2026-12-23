@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { GatewayError, gatewayJson, sameAmount } from "./gateways";
+import { GatewayError, GatewayNoAnswer, gatewayJson, sameAmount } from "./gateways";
 
 /**
  * SSLCOMMERZ hosted checkout, API v4.00 (https://developer.sslcommerz.com/docs). Two calls:
@@ -139,16 +139,20 @@ export async function checkPayment(cfg: SslConfig, tranId: string, amount: strin
 // they are made; the rule here is the one in SSLCOMMERZ's own library
 // (github.com/sslcommerz/SSLCommerz-PHP, `SSLCOMMERZ_hash_verify`): the fields named in
 // `verify_key`, plus `store_passwd` = md5 of the store password, sorted by name, joined as
-// `name=value&…`, and md5 of that is `verify_sign`.
+// `name=value&…`, and md5 of that is `verify_sign`. The password is the only secret in it, so
+// the IPN must never be able to supply `store_passwd` itself: ours is set last, and an IPN
+// whose `verify_key` names it is refused.
 
 const md5 = (value: string) => createHash("md5").update(value, "utf8").digest("hex");
 
 /** What `verify_sign` must be for these IPN fields. Exported for the mock gateway in tests. */
 export function ipnSignature(fields: Record<string, unknown>, storePassword: string): string {
-  const signed: Record<string, string> = { store_passwd: md5(storePassword) };
+  const signed: Record<string, string> = {};
   for (const name of String(fields.verify_key ?? "").split(",")) {
     if (name && fields[name] != null) signed[name] = String(fields[name]);
   }
+  // After the loop, so nothing in the IPN can take the place of our store password.
+  signed.store_passwd = md5(storePassword);
   return md5(
     Object.keys(signed)
       .sort()
@@ -163,6 +167,7 @@ export function ipnSignature(fields: Record<string, unknown>, storePassword: str
  */
 export function ipnIsGenuine(cfg: SslConfig, fields: Record<string, unknown>): boolean {
   const names = String(fields.verify_key ?? "").split(",");
+  if (names.includes("store_passwd")) return false;
   if (!["tran_id", "status", "store_id"].every((name) => names.includes(name))) return false;
   if (fields.store_id !== cfg.store_id || typeof fields.verify_sign !== "string") return false;
   const theirs = Buffer.from(fields.verify_sign.toLowerCase(), "utf8");
@@ -196,17 +201,29 @@ async function validator(cfg: SslConfig, params: Record<string, string>) {
 export type SslRefund = {
   /** The bank's id of the paid transaction, kept when it was verified. */
   bank_tran_id: string;
-  /** Ours, unique per refund and the same on a retry, so a refund is never sent twice. */
+  /** Our transaction id of the payment (the session reference). */
+  tran_id: string;
+  /** Ours, unique per refund; on a retry the id of the request whose outcome is unknown. */
   refund_trans_id: string;
   amount: string;
   remarks: string;
-  /** Our reference for the payment, for reconciling in the merchant panel. */
-  refe_id: string;
+  /** An earlier request with this `refund_trans_id` and amount got no answer. */
+  retry: boolean;
 };
 
 /**
- * Asks SSLCOMMERZ to refund; returns its reference for the request. "processing" is its answer
- * to a request it already has (a retry). Throws GatewayError when it refuses or cannot answer.
+ * Asks SSLCOMMERZ to refund; returns its reference for the request once SSLCOMMERZ has shown
+ * it belongs to this payment.
+ *
+ * - "success": the request was taken.
+ * - "processing" ("the refund has been initiated already") is accepted only on a retry, where
+ *   it means the earlier request with this id was taken. On a first request it means some other
+ *   refund of this payment is in progress, so this one was not taken: `GatewayError`.
+ * - Either way the answer must name our bank transaction and our transaction id, and "Query
+ *   refund status" for the returned reference must name them too and must not say cancelled.
+ *   Neither answer carries the amount (SSLCOMMERZ's documents list none), so the amount
+ *   cannot be checked here.
+ * - No answer to either call: `GatewayNoAnswer`, the outcome is unknown.
  */
 export async function initiateRefund(cfg: SslConfig, r: SslRefund) {
   const res = await validator(cfg, {
@@ -214,14 +231,34 @@ export async function initiateRefund(cfg: SslConfig, r: SslRefund) {
     refund_trans_id: r.refund_trans_id,
     refund_amount: r.amount,
     refund_remarks: r.remarks.slice(0, 255),
-    refe_id: r.refe_id.slice(0, 50),
+    refe_id: r.tran_id.slice(0, 50),
   });
+  if (res.status === "processing" && !r.retry) {
+    throw new GatewayError(
+      "SSLCOMMERZ says a refund of this payment is already in progress; this one was not taken",
+    );
+  }
   const accepted = res.status === "success" || res.status === "processing";
   if (!accepted || typeof res.refund_ref_id !== "string" || !res.refund_ref_id) {
     // `errorReason` is SSLCOMMERZ's own text: no secrets in it.
     throw new GatewayError(
       `SSLCOMMERZ refused the refund: ${String(res.errorReason || res.status).slice(0, 120)}`,
     );
+  }
+  const ours = (x: Record<string, unknown>, tran: unknown) =>
+    x.bank_tran_id === r.bank_tran_id && tran === r.tran_id;
+  let state: Awaited<ReturnType<typeof refundState>>;
+  try {
+    state = await refundState(cfg, res.refund_ref_id);
+  } catch (err) {
+    if (!(err instanceof GatewayError)) throw err;
+    throw new GatewayNoAnswer(
+      `SSLCOMMERZ took the refund but could not confirm it (${err.message})`,
+    );
+  }
+  if (!ours(res, res.trans_id) || !ours(state, state.tran_id) || state.status === "cancelled") {
+    // Accepted, but not provably this payment's refund: staff must look before anything else.
+    throw new GatewayNoAnswer("SSLCOMMERZ's answer does not match this payment's refund");
   }
   return { refund_ref_id: res.refund_ref_id };
 }
@@ -232,5 +269,10 @@ export async function refundState(cfg: SslConfig, refundRefId: string) {
   if (res.refund_ref_id !== refundRefId || typeof res.status !== "string") {
     throw new GatewayError("SSLCOMMERZ does not know this refund");
   }
-  return { status: res.status, refunded_on: res.refunded_on ?? null };
+  return {
+    status: res.status,
+    refunded_on: res.refunded_on ?? null,
+    bank_tran_id: res.bank_tran_id,
+    tran_id: res.tran_id,
+  };
 }

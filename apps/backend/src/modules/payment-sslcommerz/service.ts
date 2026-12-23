@@ -4,6 +4,7 @@ import type { GatewayConfig } from "../../lib/payments/gateway-config";
 import {
   GatewayPaymentProvider,
   sessionIdOf,
+  type RefundAttempt,
   type SessionData,
   type StartInput,
   type Verdict,
@@ -23,6 +24,13 @@ const sslConfig = (cfg: GatewayConfig): SslConfig => ({
   store_id: cfg.values.store_id!,
   store_password: cfg.values.store_password!,
 });
+
+/** Unsigned notifications dropped since the last warning line (see `warnUnsigned`). */
+let unsigned = { warnedAt: 0, dropped: 0 };
+/** For tests: the next unsigned notification is logged again. */
+export const resetUnsignedIpnWarning = () => {
+  unsigned = { warnedAt: 0, dropped: 0 };
+};
 
 /**
  * SSLCOMMERZ hosted checkout (#506), registered as `pp_sslcommerz_default`. The transaction id
@@ -59,25 +67,39 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
 
   /**
    * SSLCOMMERZ's refund API. It sends the money later (cards take days); what is kept is its
-   * reference for the request. Our id for the refund is the payment's reference and the
-   * refund's number on this payment, so sending the same refund again cannot pay twice.
+   * reference for the request. Each refund has its own id, made from Medusa's id for it; an
+   * unknown one is retried with the same id, so SSLCOMMERZ can tell it is the same request.
    */
   protected async refund(
     cfg: GatewayConfig,
     data: SessionData,
-    refund: { amount: string },
+    attempt: RefundAttempt,
   ): Promise<SessionData> {
     if (typeof data.bank_tran_id !== "string" || !data.bank_tran_id) {
       throw new GatewayError("this payment has no bank transaction id");
     }
-    const earlier = Array.isArray(data.refunds) ? data.refunds.length : 0;
     return initiateRefund(sslConfig(cfg), {
       bank_tran_id: data.bank_tran_id,
-      refund_trans_id: `${String(data.ref)}R${earlier + 1}`,
-      amount: refund.amount,
+      tran_id: String(data.ref),
+      refund_trans_id: attempt.request_id,
+      amount: attempt.amount,
       remarks: "Order refund",
-      refe_id: String(data.ref),
+      retry: attempt.retry,
     });
+  }
+
+  /**
+   * Anyone can post unsigned notifications, so they must not flood the log: at most one line a
+   * minute, with how many were dropped since the last line.
+   */
+  private warnUnsigned(ref: string) {
+    unsigned.dropped += 1;
+    if (Date.now() - unsigned.warnedAt < 60_000) return;
+    this.logger.warn(
+      `[payments] sslcommerz: a payment notification without a valid signature was dropped, ` +
+        `reference ${ref} (${unsigned.dropped} dropped since the last such line)`,
+    );
+    unsigned = { warnedAt: Date.now(), dropped: 0 };
   }
 
   /**
@@ -97,10 +119,7 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
     }
     const cfg = await gatewayConfig(this.slug);
     if (!cfg || !ipnIsGenuine(sslConfig(cfg), fields)) {
-      this.logger.warn(
-        `[payments] sslcommerz: a payment notification without a valid signature was dropped, ` +
-          `reference ${ref}`,
-      );
+      this.warnUnsigned(ref);
       return { action: PaymentActions.NOT_SUPPORTED };
     }
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
