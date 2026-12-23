@@ -23,6 +23,10 @@ import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
  * - a locked sign-in still runs the password check and then gets core's own 401;
  * - an address with no account costs the same scrypt work as a wrong password.
  * Attempts made while locked are not counted, so they cannot extend the lock.
+ *
+ * An attempt is counted BEFORE its password is checked (one atomic statement) and given back when
+ * the answer is not a wrong password. So of any burst of parallel sign-ins at most the threshold
+ * get a real answer; the rest are refused like a wrong password, the right password included.
  */
 
 export const ALL_NETWORKS = "*";
@@ -50,18 +54,28 @@ export async function lockedUntil(pg: Pg, account: string, network: string, now:
   return (rows[0]?.until as Date | null | undefined) ?? null;
 }
 
+export type Attempt = {
+  id: string;
+  /** Attempts in the window, this one included (when it was counted). */
+  failures: number;
+  threshold: number;
+  /** The row was locked: the attempt was not counted. */
+  locked: boolean;
+};
+
 /**
- * Counts one wrong password on a row (atomic) and locks it at `threshold`. Returns the lock's
- * end when this failure is the one that set it, else null.
+ * Counts a sign-in attempt on a row BEFORE the password is checked, in one atomic statement, so
+ * a burst of parallel attempts cannot all be checked: each sees its own number. A locked row is
+ * left as it is (attempts while locked do not extend the lock).
  */
-async function countFailure(
+async function countAttempt(
   pg: Pg,
   account: string,
   network: string,
   threshold: number,
   minutes: number,
   now: number,
-): Promise<Date | null> {
+): Promise<Attempt> {
   const at = new Date(now);
   const windowStart = new Date(now - minutes * 60_000);
   const { rows } = await pg.raw(
@@ -69,29 +83,45 @@ async function countFailure(
        (id, account_key, network, failures, window_started_at, created_at, updated_at)
      values (?, ?, ?, 1, ?, ?, ?)
      on conflict (account_key, network) where deleted_at is null do update set
-       failures = case when l.window_started_at <= ? then 1 else l.failures + 1 end,
+       failures = case when l.locked_until > ? then l.failures
+                       when l.window_started_at <= ? then 1 else l.failures + 1 end,
        window_started_at =
-         case when l.window_started_at <= ? then excluded.window_started_at
+         case when l.locked_until > ? then l.window_started_at
+              when l.window_started_at <= ? then excluded.window_started_at
               else l.window_started_at end,
-       updated_at = excluded.updated_at
-     returning id, failures`,
-    [generateEntityId(undefined, "sllock"), account, network, at, at, at, windowStart, windowStart],
+       updated_at = case when l.locked_until > ? then l.updated_at else excluded.updated_at end
+     returning id, failures, coalesce(locked_until > ?, false) as locked`,
+    [
+      generateEntityId(undefined, "sllock"),
+      account,
+      network,
+      at,
+      at,
+      at,
+      at,
+      windowStart,
+      at,
+      windowStart,
+      at,
+      at,
+    ],
   );
-  if (Number(rows[0]!.failures) < threshold) return null;
-  const until = new Date(now + minutes * 60_000);
-  const locked = await pg.raw(
-    `update staff_login_lock set locked_until = ?, updated_at = ?
-      where id = ? and (locked_until is null or locked_until <= ?) returning id`,
-    [until, at, rows[0]!.id, at],
-  );
-  return locked.rows.length ? until : null;
+  const row = rows[0]!;
+  return {
+    id: row.id as string,
+    failures: Number(row.failures),
+    threshold,
+    locked: row.locked === true,
+  };
 }
 
 /**
- * Counts one wrong password for the account on its network and on all networks. Returns the
- * locks this failure set (their end), if any.
+ * Counts one attempt for the account on its network and on all networks. `refused`: a row is
+ * locked, or more attempts than its threshold are already counted in the window (the lock itself
+ * is set when a counted attempt turns out wrong); the attempt is then given back at once and
+ * must be answered like a wrong password whatever the password was.
  */
-export async function recordFailure(
+export async function reserveAttempt(
   pg: Pg,
   account: string,
   network: string,
@@ -99,9 +129,9 @@ export async function recordFailure(
   now: number,
 ) {
   const minutes = rules.lock_minutes;
-  return {
-    network: await countFailure(pg, account, network, rules.lock_network_failures, minutes, now),
-    account: await countFailure(
+  const rows = {
+    network: await countAttempt(pg, account, network, rules.lock_network_failures, minutes, now),
+    account: await countAttempt(
       pg,
       account,
       ALL_NETWORKS,
@@ -110,6 +140,44 @@ export async function recordFailure(
       now,
     ),
   };
+  const refused = Object.values(rows).some((r) => r.locked || r.failures > r.threshold);
+  if (refused) await giveBack(pg, rows);
+  return { rows, refused };
+}
+
+/** Takes a counted attempt off again: it was refused unchecked, or was not a wrong password. */
+export async function giveBack(pg: Pg, rows: Record<string, Attempt>) {
+  for (const r of Object.values(rows)) {
+    if (r.locked) continue;
+    await pg.raw(
+      `update staff_login_lock set failures = failures - 1 where id = ? and failures > 0`,
+      [r.id],
+    );
+  }
+}
+
+/**
+ * A counted attempt was a wrong password: locks each row that has reached its threshold.
+ * Returns the locks this failure set (their end); a lock is set, and so logged, once.
+ */
+export async function lockIfReached(
+  pg: Pg,
+  rows: Record<string, Attempt>,
+  minutes: number,
+  now: number,
+) {
+  const set: Record<string, Date | null> = {};
+  const until = new Date(now + minutes * 60_000);
+  for (const [where, r] of Object.entries(rows)) {
+    const locked = await pg.raw(
+      `update staff_login_lock set locked_until = ?, updated_at = ?
+        where id = ? and failures >= ? and (locked_until is null or locked_until <= ?)
+        returning id`,
+      [until, new Date(now), r.id, r.threshold, new Date(now)],
+    );
+    set[where] = locked.rows.length ? until : null;
+  }
+  return set;
 }
 
 /** A sign-in that worked: this network's count and the all-networks count start again. */
@@ -216,8 +284,8 @@ async function userIdOf(scope: MedusaContainer, email: string) {
 }
 
 /**
- * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: a wrong
- * password is counted, a locked sign-in is refused with core's own 401 even when the password
+ * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the
+ * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the password
  * was right, and a sign-in that works clears the counts. Lock events go to the activity log
  * (`auth.lockout`): the user id when the address is a staff account, else only the keyed hash.
  */
@@ -235,27 +303,31 @@ export async function staffLoginLockout(
   const pg = pgOf(scope);
   const account = accountKey(email);
   const network = networkKey(req.ip);
-  const [locked, [login]] = await Promise.all([
-    lockedUntil(pg, account, network, staffClock.now()),
-    scope
-      .resolve(Modules.AUTH)
-      .listProviderIdentities({ entity_id: email, provider: "emailpass" }, { select: ["id"] }),
-  ]);
+  const rules = await staffLoginSettings(scope);
+  // Counted on the way in: parallel attempts each get their own number (review of PR 1690).
+  const attempt = await reserveAttempt(pg, account, network, rules, staffClock.now());
+  const [login] = await scope
+    .resolve(Modules.AUTH)
+    .listProviderIdentities({ entity_id: email, provider: "emailpass" }, { select: ["id"] });
   // Core answers an unknown address without checking a password: do that work here.
   if (!login) await equaliser.burnPasswordCheck(password);
 
   beforeAnswer(res, async (body) => {
     if (res.statusCode === 200) {
-      if (locked) {
+      // Refused on the way in, or locked since by the attempts that ran next to this one.
+      if (attempt.refused || (await lockedUntil(pg, account, network, staffClock.now()))) {
         res.status(401);
         return REFUSED;
       }
       await clearFailures(pg, account, network);
       return body;
     }
-    if (res.statusCode !== 401 || locked) return body;
-    const rules = await staffLoginSettings(scope);
-    const set = await recordFailure(pg, account, network, rules, staffClock.now());
+    if (attempt.refused) return body;
+    if (res.statusCode !== 401) {
+      await giveBack(pg, attempt.rows);
+      return body;
+    }
+    const set = await lockIfReached(pg, attempt.rows, rules.lock_minutes, staffClock.now());
     const userId = await userIdOf(scope, email);
     for (const [where, until] of Object.entries(set)) {
       if (!until) continue;
