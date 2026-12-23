@@ -137,6 +137,55 @@ describe("order email templates (#487)", () => {
     expect(evil.html).not.toContain("javascript:");
   });
 
+  it("parcel status emails (issue 508): out for delivery, delivered, failed attempt", () => {
+    const out = renderEmail("order-out-for-delivery", base);
+    expect(out.subject).toBe("Order #1042 is out for delivery");
+    // Cash on delivery: the payment reminder; then the parcel and the shop's hotline (settings).
+    expect(out.text).toContain("Please keep your phone on so the delivery person can reach you.");
+    expect(out.text).toContain("Pay cash when it is delivered.");
+    expect(out.text).toContain("Tracking number: PA123");
+    expect(out.html).toContain('href="https://merchant.pathao.com/tracking?consignment_id=PA123"');
+    expect(out.text).toContain("Hotline: 01900000000");
+
+    const delivered = renderEmail("order-delivered", base);
+    expect(delivered.subject).toBe("Order #1042 has been delivered");
+    expect(delivered.text).toContain("If anything is wrong with it, please contact us.");
+
+    const failed = renderEmail("order-delivery-failed", base);
+    expect(failed.subject).toBe("Order #1042 could not be delivered");
+    expect(failed.text).toContain("Please contact us so we can arrange the delivery again.");
+    expect(failed.text).toContain("Hotline: 01900000000");
+
+    // A parcel without a courier booking (staff's own delivery): the order number only.
+    const bare = renderEmail("order-delivered", { ...base, shipment: undefined });
+    expect(bare.text).toContain("Order number: #1042");
+    expect(bare.text).not.toContain("Tracking number");
+    // No shop name or contact detail of our own: only what the settings gave.
+    const noHotline = renderEmail("order-delivery-failed", {
+      ...base,
+      store: { ...base.store, hotline: null },
+    });
+    expect(noHotline.text).not.toContain("Hotline");
+  });
+
+  it("parcel status emails in বাংলা", () => {
+    const out = renderEmail("order-out-for-delivery", bn(base));
+    expect(out.subject).toBe("অর্ডার #1042 ডেলিভারির পথে");
+    expect(out.text).toContain("আপনার অর্ডারটি ডেলিভারির পথে");
+    expect(out.text).toContain("ফোন চালু রাখুন");
+    expect(out.text).toContain("ট্র্যাকিং নম্বর: PA123");
+    expect(out.html).toContain('lang="bn"');
+
+    const delivered = renderEmail("order-delivered", bn(base));
+    expect(delivered.subject).toBe("অর্ডার #1042 ডেলিভারি হয়েছে");
+    expect(delivered.text).toContain("আপনার অর্ডারটি ডেলিভারি হয়েছে");
+
+    const failed = renderEmail("order-delivery-failed", bn(base));
+    expect(failed.subject).toBe("অর্ডার #1042 ডেলিভারি দেওয়া যায়নি");
+    expect(failed.text).toContain("আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।");
+    expect(failed.text).toContain("হটলাইন: 01900000000");
+  });
+
   it("escapes HTML from order data", () => {
     const m = renderEmail("order-placed", {
       ...base,

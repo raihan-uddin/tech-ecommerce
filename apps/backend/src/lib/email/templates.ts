@@ -51,6 +51,9 @@ export type OrderEmailData = {
 export const TEMPLATES = [
   "order-placed",
   "order-shipped",
+  "order-out-for-delivery",
+  "order-delivered",
+  "order-delivery-failed",
   "order-ready-for-pickup",
   "order-canceled",
   "staff-new-order",
@@ -68,6 +71,16 @@ const T = {
     payShowroom: "Pay at the showroom when you collect it.",
     shippedSubject: (n: number) => `Order #${n} is on its way`,
     shippedHeading: "Your order has been handed to the courier",
+    outSubject: (n: number) => `Order #${n} is out for delivery`,
+    outHeading: "Your order is out for delivery",
+    outBody: "Please keep your phone on so the delivery person can reach you.",
+    deliveredSubject: (n: number) => `Order #${n} has been delivered`,
+    deliveredHeading: "Your order has been delivered",
+    deliveredBody: "Thank you for your order. If anything is wrong with it, please contact us.",
+    failedSubject: (n: number) => `Order #${n} could not be delivered`,
+    failedHeading: "We could not deliver your order",
+    failedBody:
+      "The courier tried to deliver your order but could not. Please contact us so we can arrange the delivery again.",
     readySubject: (n: number) => `Order #${n} is ready for pickup`,
     readyHeading: "Your order is ready for pickup",
     readyBody: "Your order is ready to collect at our showroom. Please bring your order number.",
@@ -153,6 +166,16 @@ const T = {
     payShowroom: "নেওয়ার সময় শোরুমে পেমেন্ট করবেন।",
     shippedSubject: (n: number) => `অর্ডার #${n} কুরিয়ারে দেওয়া হয়েছে`,
     shippedHeading: "আপনার অর্ডারটি কুরিয়ারে দেওয়া হয়েছে",
+    outSubject: (n: number) => `অর্ডার #${n} ডেলিভারির পথে`,
+    outHeading: "আপনার অর্ডারটি ডেলিভারির পথে",
+    outBody: "ডেলিভারি কর্মী যেন আপনার সাথে যোগাযোগ করতে পারেন, সে জন্য ফোন চালু রাখুন।",
+    deliveredSubject: (n: number) => `অর্ডার #${n} ডেলিভারি হয়েছে`,
+    deliveredHeading: "আপনার অর্ডারটি ডেলিভারি হয়েছে",
+    deliveredBody: "অর্ডার করার জন্য ধন্যবাদ। অর্ডারে কোনো সমস্যা থাকলে আমাদের সাথে যোগাযোগ করুন।",
+    failedSubject: (n: number) => `অর্ডার #${n} ডেলিভারি দেওয়া যায়নি`,
+    failedHeading: "আপনার অর্ডারটি ডেলিভারি দেওয়া যায়নি",
+    failedBody:
+      "কুরিয়ার আপনার অর্ডারটি ডেলিভারি দেওয়ার চেষ্টা করেছে, কিন্তু দিতে পারেনি। আবার ডেলিভারির ব্যবস্থা করতে আমাদের সাথে যোগাযোগ করুন।",
     readySubject: (n: number) => `অর্ডার #${n} শোরুম থেকে নেওয়ার জন্য প্রস্তুত`,
     readyHeading: "আপনার অর্ডারটি শোরুম থেকে নেওয়ার জন্য প্রস্তুত",
     readyBody: "আপনি এখন শোরুম থেকে অর্ডারটি নিতে পারবেন। আসার সময় অর্ডার নম্বরটি সাথে রাখবেন।",
@@ -333,6 +356,22 @@ function contact(t: Strings, store: OrderEmailData["store"], showroom: boolean):
   return rows.length ? [{ rows }] : [];
 }
 
+/** Order number, then courier, tracking number and link when the parcel has them. */
+function parcel(t: Strings, data: OrderEmailData): Block[] {
+  const s = data.shipment;
+  const href = safeUrl(s?.tracking_url);
+  return [
+    {
+      rows: [
+        [t.orderNumber, `#${data.order.display_id}`],
+        ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
+        ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
+      ],
+    },
+    ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
+  ];
+}
+
 /** Subject, HTML and text for one template. Staff alerts are always in English. */
 export function renderEmail(
   template: TemplateId,
@@ -358,26 +397,50 @@ export function renderEmail(
         ],
         data.store,
       );
-    case "order-shipped": {
-      const s = data.shipment;
-      const href = safeUrl(s?.tracking_url);
+    case "order-shipped":
       return render(
         locale,
         t.shippedSubject(o.display_id),
+        [{ h: t.shippedHeading }, ...parcel(t, data)],
+        data.store,
+      );
+    // Parcel status emails (issue 508): the same rows as the shipped email, then the hotline.
+    case "order-out-for-delivery":
+      return render(
+        locale,
+        t.outSubject(o.display_id),
         [
-          { h: t.shippedHeading },
-          {
-            rows: [
-              [t.orderNumber, `#${o.display_id}`],
-              ...(s?.courier ? ([[t.courier, s.courier]] as [string, string][]) : []),
-              ...(s ? ([[t.trackingNumber, s.tracking_number]] as [string, string][]) : []),
-            ],
-          },
-          ...(href ? [{ link: { label: t.trackOrder, href } }] : []),
+          { h: t.outHeading },
+          { p: [t.outBody, paySentence(t, o)].filter(Boolean).join(" ") },
+          ...parcel(t, data),
+          ...contact(t, data.store, false),
         ],
         data.store,
       );
-    }
+    case "order-delivered":
+      return render(
+        locale,
+        t.deliveredSubject(o.display_id),
+        [
+          { h: t.deliveredHeading },
+          { p: t.deliveredBody },
+          ...parcel(t, data),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
+    case "order-delivery-failed":
+      return render(
+        locale,
+        t.failedSubject(o.display_id),
+        [
+          { h: t.failedHeading },
+          { p: t.failedBody },
+          ...parcel(t, data),
+          ...contact(t, data.store, false),
+        ],
+        data.store,
+      );
     case "order-ready-for-pickup":
       return render(
         locale,

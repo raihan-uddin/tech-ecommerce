@@ -9,6 +9,7 @@ import type IntegrationsModuleService from "../../modules/integrations/service";
 import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/record";
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS } from "../couriers";
+import { queueParcelStatusEmail } from "../email/delivery-status-emails";
 import { COD_PROVIDER } from "../seed-store";
 import { pathaoProvider } from "./pathao";
 import {
@@ -354,6 +355,12 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
         },
       });
       changed++;
+      // The customer's email for this status, once per parcel (issue 508); never fails the job.
+      if (next !== booking.status) {
+        await queueParcelStatusEmail(container, f.id, next, "courier-status").catch((err) =>
+          logger.warn(`[courier] status email not queued: fulfillment=${f.id} ${err.name}`),
+        );
+      }
     } catch (err) {
       logger.warn(
         `[courier] status check failed: courier=${booking.courier} fulfillment=${f.id} ` +
