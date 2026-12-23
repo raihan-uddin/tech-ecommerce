@@ -81,25 +81,42 @@ test.afterAll(async ({ request }) => {
   await publish(request, null);
 });
 
+const nextStep = (page: Page) =>
+  page
+    .getByRole("button", { name: /Next: / })
+    .first()
+    .click();
+
 test("builder: builder_start once, builder_step on a step change, no contents sent", async ({
   page,
 }) => {
   await stubGoogle(page);
   await page.goto(`${prod}/package-builder/cctv`);
-  await page
-    .getByRole("button", { name: /Next: / })
-    .first()
-    .click();
+  await nextStep(page);
 
   await expect.poll(() => named(page, "builder_start")).toEqual([{ type: "cctv" }]);
   await expect.poll(() => named(page, "builder_step")).toEqual([{ step: 2, type: "cctv" }]);
 
-  // A reload the same day is not a second start; the next step change still counts.
+  // A second change on the same page is not a second start, and without Accept the once key is
+  // not stored (issue 1597).
+  await nextStep(page);
+  await expect.poll(() => named(page, "builder_step")).toHaveLength(2);
+  expect(await named(page, "builder_start")).toHaveLength(1);
+  expect(await page.evaluate(() => window.localStorage.getItem("tn_ga_once"))).toBeNull();
+});
+
+test("builder, analytics accepted: a reload the same day is not a second start", async ({
+  page,
+}) => {
+  await stubGoogle(page);
+  await page.addInitScript(() => window.localStorage.setItem("tn_consent", "granted"));
+  await page.goto(`${prod}/package-builder/cctv`);
+  await nextStep(page);
+  await expect.poll(() => named(page, "builder_start")).toEqual([{ type: "cctv" }]);
+
+  // The next step change still counts.
   await page.reload();
-  await page
-    .getByRole("button", { name: /Next: / })
-    .first()
-    .click();
+  await nextStep(page);
   await expect.poll(() => named(page, "builder_step")).toHaveLength(1);
   expect(await named(page, "builder_start")).toEqual([]);
   expect((await named(page, "builder_step"))[0]).toMatchObject({ type: "cctv" });
