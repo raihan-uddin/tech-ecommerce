@@ -1,0 +1,224 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
+import { loadAllClients } from "../helpers/clients";
+import { gatewayCart, orderPayments } from "../helpers/gateway-cart";
+import {
+  mockNagad,
+  NAGAD_KEYS,
+  NAGAD_LIVE,
+  NAGAD_SANDBOX,
+  PAYER_NUMBER,
+} from "../helpers/nagad-mock";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+// Nagad online payment (#503) against a mock gateway on this machine that follows the "Nagad
+// Online Payment API Integration Guide" v3.3. No request leaves the test; the RSA keys are
+// made for the test run.
+
+const PROVIDER = "pp_nagad_default";
+const [client] = loadAllClients();
+
+medusaIntegrationTestRunner({
+  testSuite: ({ api, getContainer }) => {
+    describe("Nagad against the mock gateway (#503)", () => {
+      let nagad: Awaited<ReturnType<typeof mockNagad>>;
+      let container: MedusaContainer;
+      let owner: { authorization: string };
+      /** Every line the backend logged in this test, at any level. */
+      let logged: () => string;
+
+      beforeEach(async () => {
+        container = getContainer();
+        nagad = await mockNagad();
+        resetRateLimits();
+        const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+        const spies = (["error", "warn", "info"] as const).map((l) => jest.spyOn(logger, l));
+        logged = () => spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))).join("\n");
+        await seedRoles(container);
+        owner = (await staffUser(container, "owner")).headers;
+      });
+      afterEach(async () => {
+        await nagad.close();
+        jest.restoreAllMocks();
+      });
+
+      const save = (values: Record<string, string>) =>
+        api.post(
+          "/admin/integrations/nagad",
+          { values },
+          { headers: owner, validateStatus: () => true },
+        );
+      /** The owner enters the keys and switches Nagad on in an installed store. */
+      const switchOn = async (extra: Record<string, string> = {}) => {
+        await seedStore(container, client!);
+        const res = await save({ enabled: "on", mode: "sandbox", ...NAGAD_KEYS, ...extra });
+        expect(res.status).toBe(200);
+      };
+      /** A cart sent to Nagad's page; `pay` plays the shopper there. */
+      const atNagad = async () => {
+        const cart = await gatewayCart(api, container);
+        expect((await cart.startPayment(PROVIDER)).status).toBe(200);
+        return cart;
+      };
+      const shopper = (status: string) => {
+        nagad.only().order.status = status;
+      };
+
+      it("is off until switched on with every key: hidden, and no payment can start", async () => {
+        await seedStore(container, client!);
+        const cart = await gatewayCart(api, container);
+        expect(await cart.methods()).toEqual(["cod"]);
+        expect((await cart.startPayment(PROVIDER)).status).toBeGreaterThanOrEqual(400);
+
+        // Keys without the switch change nothing.
+        expect((await save({ mode: "sandbox", ...NAGAD_KEYS })).status).toBe(200);
+        expect(await cart.methods()).toEqual(["cod"]);
+        expect((await cart.startPayment(PROVIDER)).status).toBeGreaterThanOrEqual(400);
+        expect(nagad.requests).toHaveLength(0);
+
+        await save({ enabled: "on" });
+        expect(await cart.methods()).toEqual(["cod", "nagad"]);
+      });
+
+      it("paid: verified with Nagad for the cart's own total; a second return changes nothing", async () => {
+        await switchOn();
+        const cart = await gatewayCart(api, container);
+        // Nothing the browser sends decides the amount, the order id or the payment reference.
+        const started = await cart.startPayment(PROVIDER, {
+          amount: "1.00",
+          order_id: "SOMEONEELSESORDER",
+          payment_ref_id: "SOMEONE-ELSES-PAYMENT",
+        });
+        expect(started.status).toBe(200);
+        const { ref, order } = nagad.only();
+        const session = await cart.session();
+        expect(order.amount).toBe(cart.total);
+        expect(order.orderId).toBe(session.id.slice(-20));
+        expect(session.data).toMatchObject({
+          payment_ref_id: ref,
+          order_id: order.orderId,
+          amount: cart.total,
+          redirect_url: `http://sandbox.mynagad.com:10060/check-out/${ref}`,
+        });
+
+        // Coming back (or opening the return address by hand) before paying places no order.
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("pending");
+
+        shopper("Success");
+        const done = await cart.complete();
+        expect(done.type).toBe("order");
+        const again = await cart.complete();
+        expect(again).toMatchObject({ type: "order", order: { id: done.order!.id } });
+
+        const payments = await orderPayments(container, done.order!.id);
+        expect(payments).toHaveLength(1);
+        expect(payments[0].captures).toHaveLength(1);
+        expect(Number(payments[0].amount)).toBe(Number(cart.total));
+        expect(payments[0].data.issuer_payment_ref).toBe("70IZV6G7");
+        expect(JSON.stringify(payments)).not.toContain(PAYER_NUMBER);
+        expect(new Set(nagad.hosts)).toEqual(new Set([NAGAD_SANDBOX]));
+      });
+
+      it("live mode calls the live host", async () => {
+        await switchOn({ mode: "live" });
+        const cart = await atNagad();
+        expect((await cart.session()).data.redirect_url).toMatch(/^https:\/\//);
+        expect(new Set(nagad.hosts)).toEqual(new Set([NAGAD_LIVE]));
+      });
+
+      it.each(["Cancelled", "Aborted"])(
+        "%s on Nagad's page: no order, and the cart can pay another way",
+        async (status) => {
+          await switchOn();
+          const cart = await atNagad();
+          shopper(status);
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await cart.session()).status).toBe("error");
+          expect((await cart.startPayment(COD_PROVIDER)).status).toBe(200);
+          expect((await cart.complete()).type).toBe("order");
+        },
+      );
+
+      it("a payment for another amount is not accepted, and staff are told", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        shopper("Success");
+        nagad.state.reportAmount = "1.00";
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("error");
+        expect(logged()).toContain("PAID WITH A DIFFERENT AMOUNT OR CURRENCY");
+      });
+
+      it("Nagad's answer is lost, then Nagad is down: the payment stays open and is confirmed later", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        shopper("Success");
+        nagad.state.failNext.set("/verify/payment/", "lost");
+        expect((await cart.complete()).type).toBe("refused");
+        nagad.state.down = true;
+        expect((await cart.complete()).type).toBe("refused");
+        expect((await cart.session()).status).toBe("pending");
+        nagad.state.down = false;
+        const done = await cart.complete();
+        expect(done.type).toBe("order");
+        expect(await orderPayments(container, done.order!.id)).toHaveLength(1);
+      });
+
+      it("an answer Nagad did not sign starts no payment", async () => {
+        await switchOn();
+        nagad.state.forgeSignature = true;
+        const cart = await gatewayCart(api, container);
+        expect((await cart.startPayment(PROVIDER)).status).toBeGreaterThanOrEqual(400);
+        expect(nagad.sent("/check-out/complete/")).toHaveLength(0);
+        expect(logged()).toContain(
+          "[payments] nagad: could not start a payment: Nagad's answer is not signed with Nagad's key",
+        );
+        expect((await cart.complete()).type).toBe("refused");
+      });
+
+      it("the private key is never logged and never returned by the API; a bad key is refused", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        shopper("Success");
+        await cart.complete();
+        nagad.state.down = true;
+        await (await gatewayCart(api, container)).startPayment(PROVIDER);
+        const view = await api.get("/admin/integrations/nagad", { headers: owner });
+        const secret = NAGAD_KEYS.merchant_private_key;
+        for (const part of [secret, secret.slice(0, 60), secret.slice(200, 260)]) {
+          expect(logged()).not.toContain(part);
+          expect(JSON.stringify(view.data)).not.toContain(part);
+        }
+        expect(logged()).toContain("[payments] nagad: could not start a payment");
+
+        expect((await save({ server_ip: "not-an-ip" })).status).toBe(400);
+        expect((await save({ signature: "md5" })).status).toBe(400);
+        expect((await save({ merchant_id: "../../x" })).status).toBe(400);
+      });
+
+      it("refunds are by hand: recorded, staff are told, Nagad is not called", async () => {
+        await switchOn();
+        const cart = await atNagad();
+        shopper("Success");
+        const done = await cart.complete();
+        const [payment] = await orderPayments(container, done.order!.id);
+        const calls = nagad.requests.length;
+        const res = await api.post(
+          `/admin/payments/${payment.id}/refund`,
+          { amount: 500 },
+          { headers: owner, validateStatus: () => true },
+        );
+        expect(res.status).toBe(200);
+        expect(logged()).toContain("REFUND NEEDED BY HAND: send 500.00 BDT");
+        expect(nagad.requests).toHaveLength(calls);
+      });
+    });
+  },
+});

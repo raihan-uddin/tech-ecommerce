@@ -20,6 +20,7 @@ The footer's "We accept" marks follow the same switch: bKash adds the bKash mark
 |---|---|
 | SSLCOMMERZ | Store ID, Store password |
 | bKash (tokenised checkout) | Username, Password, App key, App secret |
+| Nagad (online payment) | Merchant ID, Merchant private key, Nagad public key, Server public IP address |
 
 Keys are stored encrypted in the database. They are never in git or in an env file.
 
@@ -79,4 +80,4 @@ Search the backend log for `[payments]`.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
 - bKash is built from bKash's API documents (v2) and tested against a mock. Test it with the client's sandbox keys before going live; bKash did not publish the live address in its documents, so confirm it in the go-live email (`tokenized.pay.bka.sh` is used).
-- Nagad is not built (#503).
+- Nagad is built from Nagad's merchant integration guide (v3.3) and tested against a mock. Nagad does not publish the guide, so more of it needs confirming in Nagad's sandbox than for the other two: `docs/runbooks/payments-go-live.md`. Nagad has no refund API in the guide: Nagad refunds are always sent from the merchant panel.

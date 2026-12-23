@@ -320,6 +320,7 @@ describe("Admin → Payments (#494)", () => {
       "showroom",
       "sslcommerz",
       "bkash",
+      "nagad",
     ]);
     const saved = paymentsValue(null);
     const bkashFirst = { methods: [saved.methods[3]!, saved.methods[0]!] };
@@ -328,6 +329,7 @@ describe("Admin → Payments (#494)", () => {
       "cod",
       "showroom",
       "sslcommerz",
+      "nagad",
     ]);
   });
 

@@ -43,7 +43,47 @@ _Not written yet: this section comes with the SSLCOMMERZ pull request._
 
 ## Nagad
 
-_Not written yet: this section comes with the Nagad pull request._
+Nagad online payment (merchant checkout), API version `v-0.2.0`, from the "Nagad Online Payment API Integration Guide" v3.3 (October 2021). Nagad gives the guide to merchants with the sandbox account and does not publish it; **ask Nagad for the current guide with the sandbox credentials and send it to us**, so the code is checked against the version Nagad supports today.
+
+**Get from Nagad** (merchant onboarding; separate sets for sandbox and live):
+
+| Admin field | What it is | Where it comes from |
+|---|---|---|
+| Merchant ID | The merchant's id for the API | Nagad's onboarding email / merchant portal |
+| Merchant private key | **Our** RSA key (2048 bit). We make the key pair on the server, give Nagad the **public** half and paste the private half here. It never leaves the server and is never sent by email or chat | Made by us: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out merchant-private.pem`, then `openssl pkey -in merchant-private.pem -pubout -out merchant-public.pem` (send only `merchant-public.pem` to Nagad; delete `merchant-private.pem` after pasting) |
+| Nagad public key | Nagad's RSA public key for the merchant | Merchant portal → key management, or the onboarding email |
+| Server public IP address | The server's public IPv4. Nagad registers it; calls from another address are refused | The VPS's address (`curl -4 ifconfig.me` on the server) |
+| Request signature | Leave empty (= sha256). Set `sha1` only if Nagad's sandbox answers "Failed to verify signature" | See "Needs the real keys" |
+
+The keys can be pasted with or without their `-----BEGIN…` / `-----END…` lines.
+
+**Tell Nagad:** the callback address `https://<domain>/checkout/payment/return` (and `https://<domain>/bn/checkout/payment/return`), and the server's public IP.
+
+**Enter them:** Admin → Settings → Business & legal → Integrations → **Nagad (online payment)**.
+
+**Sandbox checklist** (Mode = Sandbox; Nagad gives a test wallet number, PIN and OTP with the sandbox account):
+
+- [ ] "Nagad" shows at checkout; the footer shows the Nagad mark.
+- [ ] Place an order with Nagad: the browser goes to Nagad's page showing exactly the checkout total. (Nagad's sandbox page is plain `http://sandbox.mynagad.com`; that is expected in sandbox only.)
+- [ ] Pay with the test wallet: back on the shop the order is placed and paid in admin for exactly that total; the payment's data has Nagad's reference and **no wallet number**.
+- [ ] Reload the return page, press Back: still one order, one payment.
+- [ ] Cancel on Nagad's page; enter a wrong PIN until it fails; leave the page open until Nagad times out: each time back at checkout with "Payment failed", cart kept, cash on delivery still works.
+- [ ] Pay, then close the browser before Nagad returns to the shop: **no order is placed** (Nagad has no server notification in this integration). Find the payment in Nagad's merchant panel and place the order by hand or refund it. This is the case the daily check below exists for.
+- [ ] Open `/checkout/payment/return` by hand without paying: no order.
+- [ ] Backend log has no `[payments] nagad` error line and no part of a key appears in the log.
+- [ ] Refund part of a test order in admin: the log says `REFUND NEEDED BY HAND`; send it from Nagad's merchant panel.
+
+**Refunds are always by hand for Nagad:** the guide has no refund API. A refund in admin records it; send the money from the merchant panel.
+
+**Needs the real keys** (nothing here has run against Nagad): every line above, and these points where the guide is unclear or silent, each with what to change if the sandbox disagrees:
+
+| Point | Built as | If Nagad's sandbox refuses |
+|---|---|---|
+| Request signature | SHA256withRSA (what published merchant integrations use) | The guide's text says SHA1withRSA: set Request signature = `sha1` |
+| Live API address | `https://api.mynagad.com/api/dfs` | Send us the address from the go-live email (a code change) |
+| Sandbox API address | `http://sandbox.mynagad.com:10080/remote-payment-gateway-1.0/api/dfs` | Same |
+| `X-KM-IP-V4` header | The "Server public IP address" field | Check the address Nagad registered |
+| Order id | The last 20 characters of our payment reference (letters and digits; Nagad allows 5 to 20) | Tell us Nagad's rule |
 
 ## Notifications from the gateway
 

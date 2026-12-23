@@ -52,4 +52,51 @@ export const PAYMENT_CONNECTORS: Record<string, ConnectorDef> = {
       credential("app_secret", "App secret", "অ্যাপ সিক্রেট"),
     ],
   },
+  // Nagad (#503). The two keys are long: the merchant's own RSA private key and Nagad's public
+  // key from its merchant portal, pasted as shown there (with or without the BEGIN/END lines).
+  nagad: {
+    name: "Nagad (online payment)",
+    category: "payments",
+    fields: [
+      ...gatewaySwitch,
+      {
+        key: "merchant_id",
+        label: "Merchant ID",
+        label_bn: "মার্চেন্ট আইডি",
+        required: true,
+        schema: z.string().regex(/^[0-9A-Za-z]{5,20}$/, "letters and digits only"),
+      },
+      {
+        key: "merchant_private_key",
+        label: "Merchant private key",
+        label_bn: "মার্চেন্ট প্রাইভেট কী",
+        secret: true,
+        required: true,
+        schema: z.string().min(100).max(5000),
+      },
+      {
+        key: "nagad_public_key",
+        label: "Nagad public key",
+        label_bn: "Nagad পাবলিক কী",
+        required: true,
+        schema: z.string().min(100).max(2000),
+      },
+      // Sent with every call (X-KM-IP-V4); Nagad registers the server's address.
+      {
+        key: "server_ip",
+        label: "Server public IP address",
+        label_bn: "সার্ভারের পাবলিক আইপি ঠিকানা",
+        required: true,
+        schema: z.ipv4(),
+      },
+      // Nagad's guide says SHA1withRSA; published integrations sign with SHA256withRSA, the
+      // default. Change it only if Nagad's sandbox answers "Failed to verify signature".
+      {
+        key: "signature",
+        label: "Request signature (sha256 or sha1)",
+        label_bn: "রিকোয়েস্ট সিগনেচার (sha256 বা sha1)",
+        schema: z.enum(["sha256", "sha1"]),
+      },
+    ],
+  },
 };

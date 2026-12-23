@@ -199,7 +199,7 @@ export default defineConfig({
     },
     {
       // COD = Medusa's built-in pp_system_default; pay at showroom = pp_showroom_default (#625).
-      // Online gateways (#491): pp_sslcommerz_default and pp_bkash_default. Registered always,
+      // Online gateways (#491): pp_sslcommerz_default, pp_bkash_default, pp_nagad_default. Registered always,
       // switched off until the client saves keys and turns one on in admin (Integrations).
       resolve: "@medusajs/medusa/payment",
       options: {
@@ -207,6 +207,7 @@ export default defineConfig({
           { resolve: "./src/modules/payment-showroom", id: "default" },
           { resolve: "./src/modules/payment-sslcommerz", id: "default" },
           { resolve: "./src/modules/payment-bkash", id: "default" },
+          { resolve: "./src/modules/payment-nagad", id: "default" },
         ],
       },
     },

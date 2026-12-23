@@ -24,6 +24,13 @@ export const GATEWAYS = [
     marks: ["bkash"],
     card_gateway: null,
   },
+  {
+    slug: "nagad",
+    provider_id: "pp_nagad_default",
+    code: "nagad",
+    marks: ["nagad"],
+    card_gateway: null,
+  },
 ] as const;
 
 export type GatewaySlug = (typeof GATEWAYS)[number]["slug"];
