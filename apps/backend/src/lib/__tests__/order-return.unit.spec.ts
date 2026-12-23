@@ -1,0 +1,78 @@
+import { returnView, type ReturnOrderRow } from "../order-return";
+
+// The return-request rule (issue 230): window from the last delivery, quantities left.
+
+const DELIVERED = "2026-12-10T06:00:00.000Z";
+const at = (iso: string) => new Date(iso);
+
+const order = (over: Partial<ReturnOrderRow> = {}): ReturnOrderRow => ({
+  id: "order_1",
+  status: "pending",
+  customer_id: "cus_1",
+  is_draft_order: false,
+  items: [
+    { id: "a", title: "Camera", detail: { delivered_quantity: 2 } },
+    { id: "fee", title: "Payment fee", detail: { delivered_quantity: 0 } },
+  ],
+  fulfillments: [{ delivered_at: DELIVERED, canceled_at: null, location_id: "loc_1" }],
+  ...over,
+});
+
+describe("returnView", () => {
+  it("is open until exactly `days` after the delivery, then closed", () => {
+    const open = returnView(order(), 7, at("2026-12-17T06:00:00.000Z"));
+    expect(open).toMatchObject({
+      block: null,
+      window_days: 7,
+      deadline: "2026-12-17T06:00:00.000Z",
+      requested: false,
+      location_id: "loc_1",
+      items: [{ id: "a", title: "Camera", thumbnail: null, returnable_quantity: 2 }],
+    });
+    expect(returnView(order(), 7, at("2026-12-17T06:00:00.001Z")).block).toBe("window_closed");
+  });
+
+  it("counts from the last delivery, and ignores cancelled fulfilments", () => {
+    const two = order({
+      fulfillments: [
+        { delivered_at: DELIVERED, location_id: "loc_1" },
+        { delivered_at: "2026-12-12T06:00:00.000Z", location_id: "loc_2" },
+        { delivered_at: "2026-12-20T06:00:00.000Z", canceled_at: "2026-12-20T07:00:00.000Z" },
+      ],
+    });
+    expect(returnView(two, 1, at("2026-12-13T05:00:00.000Z"))).toMatchObject({
+      block: null,
+      deadline: "2026-12-13T06:00:00.000Z",
+    });
+  });
+
+  it("no window, nothing delivered, a cancelled order", () => {
+    const now = at("2026-12-11T00:00:00.000Z");
+    expect(returnView(order(), null, now)).toMatchObject({
+      block: "not_offered",
+      deadline: null,
+      items: [],
+    });
+    expect(returnView(order({ fulfillments: [{ delivered_at: null }] }), 7, now).block).toBe(
+      "not_delivered",
+    );
+    expect(returnView(order({ fulfillments: [] }), 7, now).block).toBe("not_delivered");
+    expect(returnView(order({ status: "canceled" }), 7, now).block).toBe("not_delivered");
+  });
+
+  it("leaves out what is already in a return: requested, received or dismissed", () => {
+    const now = at("2026-12-11T00:00:00.000Z");
+    const item = (detail: object) =>
+      order({ items: [{ id: "a", detail: { delivered_quantity: 3, ...detail } }] });
+    const one = returnView(
+      item({ return_requested_quantity: 1, return_received_quantity: "1" }),
+      7,
+      now,
+    );
+    expect(one).toMatchObject({ block: null, requested: true });
+    expect(one.items).toEqual([{ id: "a", title: "", thumbnail: null, returnable_quantity: 1 }]);
+    expect(
+      returnView(item({ return_requested_quantity: 2, return_dismissed_quantity: 1 }), 7, now),
+    ).toMatchObject({ block: "nothing_left", requested: true, items: [] });
+  });
+});

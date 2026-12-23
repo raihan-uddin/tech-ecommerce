@@ -52,6 +52,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
+import { ReturnRequestBody } from "./store/orders/[id]/return-request/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
 import {
   AcceptQuotationBody,
@@ -1015,6 +1016,22 @@ export default defineMiddlewares({
         rateLimit({ name: "order-cancel", windowSec: 900, perIp: 10 }),
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(CancelOrderBody),
+      ],
+    },
+    // Customer return request (issue 230): the order's signed-in customer only; the route
+    // answers 404 to anyone else. 10 requests per IP in 15 min, like the self-cancel.
+    {
+      matcher: "/store/orders/:id/return-request",
+      methods: ["GET"],
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/orders/:id/return-request",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "order-return-request", windowSec: 900, perIp: 10 }),
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(ReturnRequestBody),
       ],
     },
     // One order: its customer, or whoever has the token handed out at checkout (security

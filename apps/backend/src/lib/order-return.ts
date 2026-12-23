@@ -1,0 +1,163 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { SHOP_SETTINGS_MODULE } from "../modules/shop-settings";
+import type ShopSettingsModuleService from "../modules/shop-settings/service";
+
+/**
+ * Customer return request (issue 230): a signed-in customer may ask to return items of their own
+ * delivered order while the return window is open. The window is Business settings → Support →
+ * "Replacement period (days)", counted from the delivery; not set = returns by request are not
+ * offered. The rule lives here so both routes (what may be returned, the request) and the tests
+ * share it. Staff handle the request with Medusa's native return (receive, refund or exchange);
+ * nothing is refunded automatically.
+ */
+
+/** Order fields `returnView` reads (query.graph on "order"). */
+export const RETURN_FIELDS = [
+  "id",
+  "status",
+  "customer_id",
+  "is_draft_order",
+  "items.id",
+  "items.title",
+  "items.product_title",
+  "items.thumbnail",
+  "items.detail.delivered_quantity",
+  "items.detail.return_requested_quantity",
+  "items.detail.return_received_quantity",
+  "items.detail.return_dismissed_quantity",
+  "fulfillments.delivered_at",
+  "fulfillments.canceled_at",
+  "fulfillments.location_id",
+];
+
+type Quantity = number | string | null | undefined;
+
+export type ReturnOrderRow = {
+  id: string;
+  status: string;
+  customer_id: string | null;
+  is_draft_order: boolean;
+  items?:
+    | ({
+        id: string;
+        title?: string | null;
+        product_title?: string | null;
+        thumbnail?: string | null;
+        detail?: {
+          delivered_quantity?: Quantity;
+          return_requested_quantity?: Quantity;
+          return_received_quantity?: Quantity;
+          return_dismissed_quantity?: Quantity;
+        } | null;
+      } | null)[]
+    | null;
+  fulfillments?:
+    | ({
+        delivered_at?: string | Date | null;
+        canceled_at?: unknown;
+        location_id?: string | null;
+      } | null)[]
+    | null;
+};
+
+/**
+ * Why a return cannot be requested, or null when it can.
+ * - `not_offered`: the shop has no return window set.
+ * - `not_delivered`: nothing was delivered yet, or the order is cancelled.
+ * - `window_closed`: the window after the (last) delivery has passed.
+ * - `nothing_left`: every delivered unit is already in a return.
+ */
+export type ReturnBlock = "not_offered" | "not_delivered" | "window_closed" | "nothing_left";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The return window in days from Business settings, or null when returns are not offered. */
+export async function returnWindowDays(container: MedusaContainer): Promise<number | null> {
+  const business = (await container
+    .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+    .getSetting("business")) as { support?: { return_period_days?: unknown } } | null;
+  const days = business?.support?.return_period_days;
+  return typeof days === "number" && Number.isInteger(days) && days > 0 ? days : null;
+}
+
+/**
+ * What the customer may return now. `items` are the lines with their returnable quantity:
+ * delivered, less what is already in a return (requested, received or dismissed). `requested`
+ * says a return already exists for some unit. `location_id` is where the order shipped from: a
+ * request goes back there until staff choose another location.
+ */
+export function returnView(order: ReturnOrderRow, windowDays: number | null, now = new Date()) {
+  const delivered = (order.fulfillments ?? []).filter((f) => f && !f.canceled_at && f.delivered_at);
+  const last = delivered.map((f) => new Date(f!.delivered_at!).getTime()).sort((a, b) => b - a)[0];
+  const deadline =
+    windowDays && last !== undefined ? new Date(last + windowDays * DAY_MS).toISOString() : null;
+  const n = (v: Quantity) => Number(v ?? 0);
+  const lines = (order.items ?? []).flatMap((i) => (i ? [i] : []));
+  const items = lines.map((i) => ({
+    id: i.id,
+    title: i.product_title ?? i.title ?? "",
+    thumbnail: i.thumbnail ?? null,
+    returnable_quantity: Math.max(
+      0,
+      n(i.detail?.delivered_quantity) -
+        n(i.detail?.return_requested_quantity) -
+        n(i.detail?.return_received_quantity) -
+        n(i.detail?.return_dismissed_quantity),
+    ),
+  }));
+  const block: ReturnBlock | null = !windowDays
+    ? "not_offered"
+    : order.status === "canceled" || last === undefined
+      ? "not_delivered"
+      : now.getTime() > last + windowDays * DAY_MS
+        ? "window_closed"
+        : items.every((i) => i.returnable_quantity === 0)
+          ? "nothing_left"
+          : null;
+  return {
+    block,
+    window_days: windowDays,
+    deadline,
+    requested: lines.some(
+      (i) => n(i.detail?.return_requested_quantity) + n(i.detail?.return_received_quantity) > 0,
+    ),
+    items: block ? [] : items.filter((i) => i.returnable_quantity > 0),
+    location_id: delivered[0]?.location_id ?? null,
+  };
+}
+
+/** The signed-in customer's own order (never a draft), or undefined: the routes answer 404. */
+export async function ownOrderForReturn(
+  container: MedusaContainer,
+  orderId: string,
+  customerId: string | undefined,
+): Promise<ReturnOrderRow | undefined> {
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "order",
+    fields: RETURN_FIELDS,
+    filters: { id: orderId },
+  });
+  const order = data[0] as unknown as ReturnOrderRow | undefined;
+  return order && !order.is_draft_order && customerId && order.customer_id === customerId
+    ? order
+    : undefined;
+}
+
+/** The reasons a customer picks from, with the Bangla label the seed stores (issue 348). */
+export async function returnReasons(container: MedusaContainer) {
+  const reasons = await container
+    .resolve(Modules.ORDER)
+    .listReturnReasons({}, { order: { created_at: "ASC" } });
+  return reasons.map((r) => {
+    const bn = (r.metadata as { label_bn?: unknown } | null)?.label_bn;
+    return {
+      id: r.id,
+      value: r.value,
+      label: { en: r.label, bn: typeof bn === "string" ? bn : "" },
+    };
+  });
+}
+
+/** Longest note kept with a request, in characters. */
+export const RETURN_NOTE_MAX = 500;
