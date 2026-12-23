@@ -427,14 +427,19 @@ jobs:
             echo "::notice::Label visual-change: screenshots recorded, not compared (artifact visual-screenshots-$CLIENT)."
             exit 0
           fi
+          # A failed lookup or download fails the step (set -e); only "no baseline artifact on
+          # main" skips the screenshots.
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=visual-baselines-$CLIENT&per_page=50" \
             --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch as \$b | $BRANCHES | index(\$b))][0].workflow_run.id // empty")
-          if [ -n "$run" ] && gh run download "$run" -n "visual-baselines-$CLIENT" -D e2e/tests/visual-baselines/linux; then
-            echo "Comparing with the baselines of run $run ($(ls e2e/tests/visual-baselines/linux | wc -l) files)"
-          else
+          if [ -z "$run" ]; then
             echo "E2E_VISUAL=0" >> "$GITHUB_ENV"
-            echo "::warning::No screenshot baselines from main: screenshots not compared."
+            echo "::warning::No screenshot baselines from main yet: screenshots not compared."
+            exit 0
           fi
+          gh run download "$run" -n "visual-baselines-$CLIENT" -D e2e/tests/visual-baselines/linux
+          count=$(find e2e/tests/visual-baselines/linux -name '*.png' | wc -l)
+          [ "$count" -gt 0 ] || { echo "::error::Baseline artifact of run $run has no screenshots."; exit 1; }
+          echo "Comparing with the baselines of run $run ($count files)"
 
       # One production build, two storefront processes (a second start costs seconds, not a second
       # build or job): port 3000 has no search index, so listings use the Store API fallback
