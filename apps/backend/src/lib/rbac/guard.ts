@@ -11,6 +11,7 @@ import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { auditActor } from "../audit/actor";
 import { recordAuditWithRetry } from "../audit/record";
 import { issuedBeforeRevoke, type StaffSession } from "../staff/session-revocation";
+import { sessionProblem } from "../staff/sessions";
 import { OWNER_ROLE } from "./matrix";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
 
@@ -153,6 +154,8 @@ export function peekStaffAccess(req: MedusaRequest): StaffAccess | undefined {
  * bursts of it). Only ids, the role, the method, the path (no query string) and the keys: never
  * request bodies or personal data.
  */
+const TYPES: Record<number, string> = { 401: "unauthorized", 403: "not_allowed" };
+
 export function deny(
   req: MedusaRequest,
   res: MedusaResponse,
@@ -173,9 +176,7 @@ export function deny(
       `[rbac] denied user=${actor?.actor_id ?? "-"} role=${role} ${req.method} ${path} ` +
         `required=${required.join(",") || "-"} status=${status}`,
     );
-  res
-    .status(status)
-    .json({ type: status === 403 ? "not_allowed" : "invalid_data", message, required });
+  res.status(status).json({ type: TYPES[status] ?? "invalid_data", message, required });
 }
 
 function requiredKeys(need: ResolvedNeed): string[] {
@@ -242,6 +243,11 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   const session = (req as unknown as { session?: StaffSession }).session;
   const fromCookie = session?.auth_context === actor ? session : undefined;
   if (issuedBeforeRevoke(access.sessions_revoked_at, actor, fromCookie))
+    return deny(req, res, "Your session has ended. Sign in again.", [], 401);
+  // Idle for too long, or signed in too long ago (issue 288). The admin's own polling of the
+  // notification list does not count as the person being there.
+  const active = !(req.method === "GET" && path.toLowerCase() === "/admin/notifications");
+  if (await sessionProblem(req, actor, { bearer: !fromCookie, active }))
     return deny(req, res, "Your session has ended. Sign in again.", [], 401);
   if (!access.role)
     return deny(req, res, "This account has no role yet. Ask the Owner to assign one.");

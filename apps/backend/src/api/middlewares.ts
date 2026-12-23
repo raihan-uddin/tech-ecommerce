@@ -106,6 +106,7 @@ import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/sessi
 import { staffLoginLockout } from "../lib/staff/login-lockout";
 import { staffPasswordRules } from "../lib/staff/password-policy";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
+import { staffSessions } from "../lib/staff/sessions";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -738,7 +739,8 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
-    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
+    // … and one whose session is over; every staff token gets its session id (issue 288).
+    { matcher: "/auth/*", middlewares: [staffSessionRevocation, staffSessions] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {

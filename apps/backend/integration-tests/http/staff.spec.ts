@@ -550,11 +550,17 @@ medusaIntegrationTestRunner({
             expect(refreshed.data.token).toBeUndefined();
             expect((await toSession(headers)).status).toBe(401);
           }
+          // A login made while the account is off, after the second of the switch-off (issue 1636).
+          await nextSecond();
+          const whileOff = await login("leaver@shop.test");
+          expect((await me(whileOff)).status).toBe(403);
 
           expect((await switchAccount(user.id, "enable", owner.headers)).status).toBe(200);
-          for (const headers of [bearer, cookie]) {
+          // Switching on ends the sessions again: that login dies too.
+          for (const headers of [bearer, cookie, whileOff]) {
             const ended = await me(headers);
             expect(ended.status).toBe(401);
+            expect(ended.data.type).toBe("unauthorized");
             expect(ended.data.message).toMatch(/Sign in again/);
             // Nor can it be traded for a new token or a new session.
             const refreshed = await refresh(headers);
@@ -562,6 +568,7 @@ medusaIntegrationTestRunner({
             expect(refreshed.data.token).toBeUndefined();
           }
           expect((await toSession(bearer)).status).toBe(401);
+          expect((await toSession(whileOff)).status).toBe(401);
           expect((await me(cookie)).status).toBe(401);
 
           // Signing in again works once the second of the switch-off is over, with the old
