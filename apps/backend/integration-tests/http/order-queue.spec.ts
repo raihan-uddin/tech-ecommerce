@@ -124,7 +124,7 @@ medusaIntegrationTestRunner({
         // Each packed order is in the audit log (core write audit).
         const audit = await waitForAuditEntries(
           container,
-          { entity_id: rows.map((r) => r.id) },
+          { action: "order.fulfillments", entity_id: rows.map((r) => r.id) },
           rows.length,
         );
         expect(new Set(audit.map((a) => a.entity_id)).size).toBe(2);

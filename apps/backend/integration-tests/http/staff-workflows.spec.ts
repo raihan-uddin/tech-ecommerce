@@ -103,7 +103,14 @@ medusaIntegrationTestRunner({
         expect(getStoreStatus(settled)).toBe("delivered");
 
         // Order status changes land in the audit log.
-        expect((await waitForAuditEntries(container, {})).length).toBeGreaterThan(0);
+        expect(
+          (
+            await waitForAuditEntries(container, {
+              action: "payment.capture",
+              entity_id: paymentId,
+            })
+          ).length,
+        ).toBeGreaterThan(0);
       });
 
       it("warehouse: counts stock at a location; sales and content staff cannot change it", async () => {
