@@ -74,7 +74,7 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
         limit: 100,
       }),
   });
-  // The locations this staff member may use: the server leaves out any other (issue 315).
+  // Every location, each marked `editable` when this staff member may change stock there.
   const locationList = useQuery({
     queryKey: ["expected-restock-locations"],
     enabled: panel?.kind === "receive",
@@ -251,7 +251,7 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
               ) : editable && panel?.kind === "receive" && panel.record.id === r.id ? (
                 <ReceiveForm
                   record={r}
-                  locations={locationList.data?.locations}
+                  locations={locationList.data?.locations.filter((l) => l.editable)}
                   failed={locationList.isError}
                   busy={write.isPending}
                   onClose={() => setPanel(null)}
