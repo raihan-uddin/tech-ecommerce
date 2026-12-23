@@ -9,7 +9,9 @@ import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
+import { BlockReviewAuthorBody } from "./admin/review-blocks/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
+import { BulkApproveReviewsBody } from "./admin/reviews/bulk/approve/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
 import { CreateFilterPageBody, UpdateFilterPageBody } from "./admin/filter-pages/validators";
 import { AttachMediaBody } from "./admin/media/attach/route";
@@ -1152,6 +1154,16 @@ export default defineMiddlewares({
       matcher: "/admin/questions/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AnswerQuestionBody)],
+    },
+    {
+      matcher: "/admin/reviews/bulk/approve",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(BulkApproveReviewsBody)],
+    },
+    {
+      matcher: "/admin/review-blocks",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(BlockReviewAuthorBody)],
     },
     {
       matcher: "/store/products/:id/reviews",

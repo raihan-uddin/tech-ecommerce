@@ -197,15 +197,16 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | rating | int | 1–5 (check constraint) |
 | | title | text, null | up to 100 characters |
 | | text | text | 10–2,000 characters, plain text |
-| | status | enum `pending` \| `approved` \| `rejected` | new and edited reviews are `pending` |
+| | status | enum `pending` \| `approved` \| `rejected` \| `hidden` | new and edited reviews are `pending`; `hidden` (issue 326) = staff took it off the page, kept and reversible |
 | | reply, replied_at | text / timestamptz, null | the shop's public reply |
 | `product_question` | product_id, customer_id | text | |
 | | author_name | text, null | as above |
 | | question | text | 10–500 characters, plain text |
-| | status | enum `pending` \| `published` \| `rejected` | `published` needs an answer |
+| | status | enum `pending` \| `published` \| `rejected` \| `hidden` | `published` needs an answer |
 | | answer, answered_at | text / timestamptz, null | from staff |
+| `review_block` | customer_id | text | issue 326: a customer who may not write reviews or questions; **unique**; unblocking deletes the row (the audit log keeps the history) |
 
-Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module.
+Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module. Staff delete a review or question with a soft delete (`deleted_at`): no route returns it or brings it back. Store routes never return a `hidden`, deleted or pending item, the word `hidden`, or anything about the block list.
 
 ### 2.6c `media`: the media library (issue 808) · POST-LAUNCH
 | Model | Field | Type | Notes |
