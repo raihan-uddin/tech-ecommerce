@@ -147,6 +147,8 @@ export default defineConfig({
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
     { resolve: "./src/modules/wishlist" },
+    // Pending customer email changes: hashed single-use links (issue 789)
+    { resolve: "./src/modules/email-change" },
     // Customers' saved builder packages and their quotations (issues 607, 225)
     { resolve: "./src/modules/builder-account" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.

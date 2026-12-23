@@ -1,0 +1,529 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
+import { pruneEmailChangeTokens } from "../../src/jobs/prune-email-change-tokens";
+import { BREVO_API } from "../../src/lib/email/brevo";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { GOOGLE } from "../../src/modules/auth-google/service";
+import { CONNECTORS } from "../../src/modules/integrations/catalog";
+import { prepareValues } from "../../src/modules/integrations/service";
+import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
+import { loadAllClients } from "../helpers/clients";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+// Test passwords are built at run time, so no literal looks like a real one to a secret scanner.
+const pw = (s: string) => ["t", s, "Z9"].join("-");
+const PASSWORD = pw("camera");
+const NEW_PASSWORD = pw("fresh-one");
+const WRONG = pw("wrong");
+const WEAK = ["sh", "1"].join("");
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
+const realFetch = global.fetch;
+let sent: { to: string; subject: string; text: string; tags?: string[] }[] = [];
+
+async function configureEmail(container: MedusaContainer) {
+  const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
+    provider: "brevo",
+    mode: "sandbox",
+    api_key: "test-api-key-0000000000000000-ABCD",
+    from_email: "shop@example.test",
+    from_name: "Test Shop",
+  });
+  await updateConnectorWorkflow(container).run({
+    input: { slug: "email", actor: { user_id: null, role: null }, settings, secrets },
+  });
+}
+
+// The link carries its token in the fragment (#token=…), so it reaches no server log or referrer.
+const tokenIn = (text: string) =>
+  new URLSearchParams(new URL(text.match(/https?:\/\/\S+/)![0]).hash.slice(1)).get("token")!;
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("customer password and email change (issue 789)", () => {
+      let store: Record<string, string>;
+      let regionId: string;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        sent = [];
+        const seeded = await seedStore(getContainer(), client!);
+        store = { "x-publishable-api-key": seeded.publishableKey };
+        regionId = seeded.regionId;
+        jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+          if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+          const body = JSON.parse(String(init!.body));
+          sent.push({
+            to: body.to[0].email,
+            subject: body.subject,
+            text: body.textContent,
+            tags: body.tags,
+          });
+          return new Response(JSON.stringify({ messageId: `<m${sent.length}@test>` }), {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          });
+        });
+      });
+
+      afterEach(() => jest.restoreAllMocks());
+
+      async function signUp(phone: string, email?: string, password = PASSWORD) {
+        const reg = await api.post(
+          "/auth/customer/phonepass/register",
+          { phone, password, ...(email && { email }) },
+          ok,
+        );
+        expect(reg.status).toBe(200);
+        const created = await api.post(
+          "/store/customers",
+          { first_name: "Rahim", last_name: "Uddin", ...(email && { email }) },
+          { headers: { ...store, ...bearer(reg.data.token) }, ...ok },
+        );
+        expect(created.status).toBe(200);
+        return created.data.customer as { id: string; phone: string; email: string | null };
+      }
+
+      const login = (identifier: string, password = PASSWORD) =>
+        api.post("/auth/customer/phonepass", { identifier, password }, ok);
+
+      async function createGoogleOnlyCustomer(email: string) {
+        const container = getContainer();
+        const customers = container.resolve(Modules.CUSTOMER);
+        const auth = container.resolve(Modules.AUTH);
+        const customer = await customers.createCustomers({
+          email,
+          first_name: "Google",
+          last_name: "User",
+          has_account: true,
+          metadata: { signed_up_with: GOOGLE },
+        });
+        const ai = await auth.createAuthIdentities({
+          app_metadata: { customer_id: customer.id },
+          provider_identities: [
+            {
+              entity_id: `sub_${email}`,
+              provider: GOOGLE,
+              user_metadata: { email, email_verified: true },
+            },
+          ],
+        });
+        const full = await auth.retrieveAuthIdentity(ai.id, { relations: ["provider_identities"] });
+        const { http } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+        const token = await generateJwtTokenForAuthIdentity(
+          { authIdentity: full, actorType: "customer", authProvider: GOOGLE, container },
+          { secret: http.jwtSecret!, expiresIn: http.jwtExpiresIn, options: http.jwtOptions },
+        );
+        return { customer, token };
+      }
+
+      describe("POST /store/customers/me/password", () => {
+        it("changes password, revokes other sessions, returns a fresh token, and audits without IP/UA", async () => {
+          const c = await signUp("01711112222", "rahim@example.test");
+          const otherSession = (await login("01711112222")).data.token as string;
+          const currentSession = (await login("01711112222")).data.token as string;
+          // Minted just before the change, usually in the same second (review H1): no sleep.
+          const sameSecond = (await login("01711112222")).data.token as string;
+          const cart = await api.post(
+            "/store/carts",
+            { region_id: regionId },
+            { headers: { ...store, ...bearer(sameSecond) }, ...ok },
+          );
+          expect(cart.status).toBe(200);
+
+          const res = await api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: NEW_PASSWORD },
+            { headers: { ...store, ...bearer(currentSession) }, ...ok },
+          );
+          expect(res.status).toBe(200);
+          expect(res.data.ok).toBe(true);
+          expect(typeof res.data.token).toBe("string");
+
+          // Older session is revoked.
+          const oldCheck = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(otherSession) },
+            ...ok,
+          });
+          expect(oldCheck.status).toBe(401);
+
+          // A token from the second of the change is refused too, here and on refresh.
+          const sameCheck = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(sameSecond) },
+            ...ok,
+          });
+          expect(sameCheck.status).toBe(401);
+          const refreshed = await api.post(
+            "/auth/token/refresh",
+            {},
+            { headers: bearer(sameSecond), ...ok },
+          );
+          expect(refreshed.status).toBe(401);
+          // A revoked token is a guest on the store, not an error: its cart still loads (M2).
+          const cartAgain = await api.get(`/store/carts/${cart.data.cart.id}`, {
+            headers: { ...store, ...bearer(sameSecond) },
+            ...ok,
+          });
+          expect(cartAgain.status).toBe(200);
+
+          // Returned fresh session keeps working.
+          const freshCheck = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(res.data.token) },
+            ...ok,
+          });
+          expect(freshCheck.status).toBe(200);
+          expect(freshCheck.data.customer.id).toBe(c.id);
+
+          // Old password fails; new password works.
+          expect((await login("01711112222", PASSWORD)).status).toBe(401);
+          expect((await login("01711112222", NEW_PASSWORD)).status).toBe(200);
+
+          // Audit row has no IP, no user agent, and field names only.
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const entries = await audit.listAuditEntries({
+            action: "customer.password_changed",
+            entity_id: c.id,
+          });
+          expect(entries).toHaveLength(1);
+          expect(entries[0]).toMatchObject({
+            actor_user_id: null,
+            actor_role: "customer",
+            ip: null,
+            user_agent: null,
+            after: { fields: ["password"] },
+          });
+        });
+
+        it("rejects wrong current password (401), weak password (400), and Google-only accounts (409)", async () => {
+          await signUp("01711113333");
+          const token = (await login("01711113333")).data.token as string;
+
+          const wrong = await api.post(
+            "/store/customers/me/password",
+            { current_password: WRONG, new_password: NEW_PASSWORD },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(wrong.status).toBe(401);
+          expect(wrong.data.code).toBe("wrong_password");
+
+          const weak = await api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: WEAK },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(weak.status).toBe(400);
+
+          const google = await createGoogleOnlyCustomer("google-only@example.test");
+          const noPass = await api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: NEW_PASSWORD },
+            { headers: { ...store, ...bearer(google.token) }, ...ok },
+          );
+          expect(noPass.status).toBe(409);
+          expect(noPass.data.code).toBe("no_password");
+        });
+
+        it("rate-limits password changes per customer (429)", async () => {
+          await signUp("01711114444");
+          const token = (await login("01711114444")).data.token as string;
+          for (let i = 0; i < 5; i++) {
+            const r = await api.post(
+              "/store/customers/me/password",
+              { current_password: WRONG, new_password: NEW_PASSWORD },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+            expect(r.status).toBe(401);
+          }
+          const limited = await api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: NEW_PASSWORD },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(limited.status).toBe(429);
+        });
+        it("wrong current passwords share the sign-in counter: 5 across the routes, then 429 (review L4)", async () => {
+          await signUp("01711115555", "shared@example.test");
+          const token = (await login("01711115555")).data.token as string;
+          const headers = { headers: { ...store, ...bearer(token) }, ...ok };
+          for (let i = 0; i < 3; i++) {
+            const r = await api.post(
+              "/store/customers/me/password",
+              { current_password: WRONG, new_password: NEW_PASSWORD },
+              headers,
+            );
+            expect(r.status).toBe(401);
+          }
+          await configureEmail(getContainer());
+          for (let i = 0; i < 2; i++) {
+            const r = await api.post(
+              "/store/customers/me/email",
+              { current_password: WRONG, new_email: "x@example.test" },
+              headers,
+            );
+            expect(r.status).toBe(401);
+          }
+          // Even the right password now waits, on the sign-in form as on the routes.
+          expect((await login("01711115555")).status).toBe(429);
+          const email = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "x@example.test" },
+            headers,
+          );
+          expect(email.status).toBe(429);
+        });
+      });
+
+      describe("POST /store/customers/me/email & /store/customers/email-confirm", () => {
+        it("emails confirmation link to new address, notice to old address, updates email once, and audits without IP/UA", async () => {
+          await configureEmail(getContainer());
+          const c = await signUp("01722221111", "old@example.test");
+          const token = (await login("01722221111")).data.token as string;
+
+          const reqRes = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "new@example.test", locale: "en" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(reqRes.status).toBe(200);
+          expect(sent).toHaveLength(2);
+          const confirmMail = sent.find((m) => m.to === "new@example.test")!;
+          const oldNotice = sent.find((m) => m.to === "old@example.test")!;
+          expect(confirmMail).toBeDefined();
+          expect(oldNotice).toBeDefined();
+          expect(oldNotice.text).not.toContain("new@example.test");
+
+          expect(confirmMail.text).not.toMatch(/[?&]token=/);
+          const confirmToken = tokenIn(confirmMail.text);
+          // Only the token's hash is stored.
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const [stored] = await pg("email_change_token").where({ customer_id: c.id });
+          expect(stored.token_hash).toMatch(/^[0-9a-f]{64}$/);
+          expect(JSON.stringify(stored)).not.toContain(confirmToken);
+
+          // Another signed-in device of the customer, older than the change.
+          const otherDevice = (await login("01722221111")).data.token as string;
+          const confirmRes = await api.post(
+            "/store/customers/email-confirm",
+            { token: confirmToken },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(confirmRes.status).toBe(200);
+          // The confirming browser stays signed in with a fresh token; other sessions are out.
+          expect(typeof confirmRes.data.token).toBe("string");
+          for (const old of [token, otherDevice]) {
+            const r = await api.get("/store/customers/me", {
+              headers: { ...store, ...bearer(old) },
+              ...ok,
+            });
+            expect(r.status).toBe(401);
+          }
+
+          // Customer email updated; completion notice sent to old address.
+          const me = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(confirmRes.data.token) },
+            ...ok,
+          });
+          expect(me.status).toBe(200);
+          expect(me.data.customer.email).toBe("new@example.test");
+          expect(sent.filter((m) => m.to === "old@example.test")).toHaveLength(2);
+
+          // Single-use: replay is rejected.
+          const replay = await api.post(
+            "/store/customers/email-confirm",
+            { token: confirmToken },
+            { headers: store, ...ok },
+          );
+          expect(replay.status).toBe(400);
+          expect(replay.data.code).toBe("invalid_token");
+
+          // Audit rows have no IP, no user agent, and no email values.
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const reqEntries = await audit.listAuditEntries({
+            action: "customer.email_change_requested",
+            entity_id: c.id,
+          });
+          const doneEntries = await audit.listAuditEntries({
+            action: "customer.email_changed",
+            entity_id: c.id,
+          });
+          expect(reqEntries).toHaveLength(1);
+          expect(doneEntries).toHaveLength(1);
+          for (const e of [reqEntries[0], doneEntries[0]]) {
+            expect(e).toMatchObject({
+              actor_user_id: null,
+              actor_role: "customer",
+              ip: null,
+              user_agent: null,
+              after: { fields: ["email"] },
+            });
+          }
+        });
+
+        it("a password change voids a pending email-change link (review L4)", async () => {
+          await configureEmail(getContainer());
+          await signUp("01722225555", "before@example.test");
+          const token = (await login("01722225555")).data.token as string;
+          const asked = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "after@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(asked.status).toBe(200);
+          const link = tokenIn(sent.find((m) => m.to === "after@example.test")!.text);
+          const changed = await api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: NEW_PASSWORD },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(changed.status).toBe(200);
+          const confirm = await api.post(
+            "/store/customers/email-confirm",
+            { token: link },
+            { headers: store, ...ok },
+          );
+          expect(confirm.status).toBe(400);
+          expect(confirm.data.code).toBe("invalid_token");
+          const me = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(changed.data.token) },
+            ...ok,
+          });
+          expect(me.data.customer.email).toBe("before@example.test");
+        });
+
+        it("used or expired links are purged after 30 days; pending ones stay (issue 1557)", async () => {
+          const c = await signUp("01722226666", "purge@example.test");
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const day = 86_400_000;
+          const now = Date.now();
+          const row = (n: number, consumed: number | null, expires: number) => ({
+            id: `emchg_purge_${n}`,
+            customer_id: c.id,
+            token_hash: String(n).repeat(64).slice(0, 64),
+            new_email: `p${n}@example.test`,
+            consumed_at: consumed === null ? null : new Date(now - consumed * day),
+            expires_at: new Date(now + expires * day),
+          });
+          await pg("email_change_token").insert([
+            row(1, 40, -40), // used 40 days ago
+            row(2, null, -31), // expired 31 days ago, never used
+            row(3, 5, -5), // used 5 days ago: kept
+            row(4, null, -1), // expired yesterday: kept
+            row(5, null, 0.01), // still pending: kept
+          ]);
+          expect(await pruneEmailChangeTokens(getContainer())).toBe(2);
+          const left = (await pg("email_change_token").where({ customer_id: c.id })) as {
+            id: string;
+          }[];
+          expect(left.map((r) => r.id).sort()).toEqual([
+            "emchg_purge_3",
+            "emchg_purge_4",
+            "emchg_purge_5",
+          ]);
+        });
+
+        it("an expired link, an older link after a new request, and a malformed token are refused", async () => {
+          await configureEmail(getContainer());
+          const c = await signUp("01722224444", "first@example.test");
+          const token = (await login("01722224444")).data.token as string;
+          const ask = (new_email: string) =>
+            api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+          const linkFor = (to: string) => tokenIn(sent.filter((m) => m.to === to).at(-1)!.text);
+          const confirm = (t: string) =>
+            api.post("/store/customers/email-confirm", { token: t }, { headers: store, ...ok });
+
+          expect((await ask("second@example.test")).status).toBe(200);
+          const older = linkFor("second@example.test");
+          expect((await ask("third@example.test")).status).toBe(200);
+          const newer = linkFor("third@example.test");
+          // Only the latest link works.
+          expect((await confirm(older)).data.code).toBe("invalid_token");
+
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          await pg("email_change_token")
+            .where({ customer_id: c.id })
+            .update({ expires_at: new Date(Date.now() - 1000) });
+          const expired = await confirm(newer);
+          expect(expired.status).toBe(400);
+          expect(expired.data.code).toBe("invalid_token");
+
+          expect((await confirm("not-a-token")).status).toBe(400);
+          const me = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(token) },
+            ...ok,
+          });
+          expect(me.data.customer.email).toBe("first@example.test");
+        });
+
+        it("rejects wrong password, same email, duplicate email, Google-only account, and rate limit", async () => {
+          await configureEmail(getContainer());
+          await signUp("01722222222", "alice@example.test");
+          await signUp("01722223333", "bob@example.test");
+          const token = (await login("01722222222")).data.token as string;
+
+          const wrong = await api.post(
+            "/store/customers/me/email",
+            { current_password: WRONG, new_email: "c@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(wrong.status).toBe(401);
+
+          const same = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "alice@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(same.status).toBe(400);
+          expect(same.data.code).toBe("same_email");
+
+          const dup = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "bob@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          // Neutral (issue 1557): the same answer as a sent link; that inbox is told someone
+          // tried, and gets no link.
+          expect(dup.status).toBe(200);
+          expect(dup.data).toEqual({ ok: true });
+          const toBob = sent.filter((m) => m.to === "bob@example.test");
+          expect(toBob).toHaveLength(1);
+          expect(toBob[0]!.tags).toEqual(["customer-email-change-in-use"]);
+          expect(toBob[0]!.text).not.toMatch(/confirm-email/);
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          expect(await pg("email_change_token").where({ new_email: "bob@example.test" })).toEqual(
+            [],
+          );
+
+          // 4th request in window hits per-customer rate limit (3/15m).
+          const limited = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "d@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(limited.status).toBe(429);
+
+          const google = await createGoogleOnlyCustomer("google-email@example.test");
+          const noPass = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "other@example.test" },
+            { headers: { ...store, ...bearer(google.token) }, ...ok },
+          );
+          expect(noPass.status).toBe(409);
+          expect(noPass.data.code).toBe("no_password");
+        });
+      });
+    });
+  },
+});
