@@ -49,7 +49,6 @@ const shell = (state: BuilderState, locale: "en" | "bn" = "en") =>
       initialResult: RESULT,
       fromLink: true,
       contact: "/contact",
-      call: null,
       whatsapp: null,
       pageUrl: "https://shop.test/package-builder/cctv",
     }),
