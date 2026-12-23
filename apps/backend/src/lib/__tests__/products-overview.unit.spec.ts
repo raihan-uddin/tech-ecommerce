@@ -33,6 +33,7 @@ describe("products overview flags (issue 306)", () => {
       skus: ["DH-4MP"],
       missing_seo: false,
       missing_content: false,
+      content_status: "distributor_copy",
       needs_photo: false,
       noindex: false,
       needs_check: false,
@@ -65,6 +66,37 @@ describe("products overview flags (issue 306)", () => {
   });
 });
 
+describe("content status (issue 303)", () => {
+  const status = (over: Partial<OverviewProduct>) => overviewRow(product(over)).content_status;
+
+  it("unique only when staff marked it; unmarked text counts as distributor copy", () => {
+    expect(status({ metadata: { content_status: "unique" } })).toBe("unique");
+    expect(status({ metadata: { content_status: "distributor_copy" } })).toBe("distributor_copy");
+    for (const metadata of [null, {}, { content_status: "Unique" }, { content_status: true }]) {
+      expect(status({ metadata })).toBe("distributor_copy");
+    }
+  });
+
+  it("no description is missing, whatever the mark says", () => {
+    expect(status({ description: " ", metadata: { content_status: "unique" } })).toBe("missing");
+    expect(status({ description: null })).toBe("missing");
+  });
+
+  it("each product is in exactly one of the three tabs", () => {
+    const rows = [
+      overviewRow(product({ metadata: { content_status: "unique" } })),
+      overviewRow(product()),
+      overviewRow(product({ description: "" })),
+    ];
+    const tabs = ["unique_content", "distributor_copy", "missing_content"] as const;
+    expect(rows.map((r) => tabs.filter((t) => inTab(r, t)))).toEqual([
+      ["unique_content"],
+      ["distributor_copy"],
+      ["missing_content"],
+    ]);
+  });
+});
+
 describe("products overview tabs and search", () => {
   const rows = [
     overviewRow(product(), { stock_state: "in" }),
@@ -94,6 +126,8 @@ describe("products overview tabs and search", () => {
       out_of_stock: 1,
       missing_seo: 1,
       missing_content: 1,
+      unique_content: 0,
+      distributor_copy: 2,
       needs_photo: 1,
       noindex: 1,
       needs_check: 0,

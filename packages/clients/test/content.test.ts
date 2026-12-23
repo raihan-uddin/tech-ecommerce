@@ -117,7 +117,59 @@ describe("product content patch", () => {
       "compare_with",
     );
     expect(bad("product_content", { compare_with: ["a", "a"] })).toContain("twice");
-    expect(bad("product_content", { warranty_text: "1 year" })).toContain("warranty_text");
+    expect(bad("product_content", { price: 100 })).toContain("price");
+  });
+
+  it("Bangla name and description, warranty terms and the content mark (issue 303)", () => {
+    expect(
+      ok("product_content", {
+        title_bn: "  ডাহুয়া ৪ মেগাপিক্সেল\nবুলেট ক্যামেরা ",
+        description_bn: " প্রথম লাইন\n\nদ্বিতীয় লাইন ",
+        warranty_text: " 2 years brand warranty. ",
+        warranty_text_bn: "২ বছরের ব্র্যান্ড ওয়ারেন্টি।",
+        content_status: "unique",
+      }),
+    ).toEqual({
+      title_bn: "ডাহুয়া ৪ মেগাপিক্সেল বুলেট ক্যামেরা",
+      description_bn: "প্রথম লাইন\n\nদ্বিতীয় লাইন",
+      warranty_text: "2 years brand warranty.",
+      warranty_text_bn: "২ বছরের ব্র্যান্ড ওয়ারেন্টি।",
+      content_status: "unique",
+    });
+    // "" clears each of them.
+    const clear = {
+      title_bn: "",
+      description_bn: "",
+      warranty_text: "",
+      warranty_text_bn: "",
+      content_status: "",
+    };
+    expect(ok("product_content", clear)).toEqual(clear);
+    expect(ok("product_content", { content_status: "distributor_copy" })).toEqual({
+      content_status: "distributor_copy",
+    });
+
+    const tooLong: [string, number][] = [
+      ["title_bn", CONTENT_LIMITS.product_title],
+      ["description_bn", CONTENT_LIMITS.product_description],
+      ["warranty_text", CONTENT_LIMITS.warranty_text],
+      ["warranty_text_bn", CONTENT_LIMITS.warranty_text],
+    ];
+    for (const [key, max] of tooLong) {
+      expect(ok("product_content", { [key]: "x".repeat(max) })).toHaveProperty(key);
+      expect(bad("product_content", { [key]: "x".repeat(max + 1) })).toContain(key);
+      // Stored HTML is refused, a script and an event handler alike.
+      expect(bad("product_content", { [key]: "<script>alert(1)</script>" })).toContain(
+        "plain text",
+      );
+      expect(bad("product_content", { [key]: '<img src=x onerror="alert(1)">' })).toContain(
+        "plain text",
+      );
+    }
+    // `missing` is worked out from the description, never saved.
+    for (const content_status of ["missing", "Unique", "copy", 1, null]) {
+      expect(bad("product_content", { content_status })).toContain("content_status");
+    }
   });
 
   it("bought together: up to 3 distinct handles; video: a YouTube link only (issue 907)", () => {

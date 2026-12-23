@@ -44,6 +44,9 @@ export const CONTENT_LIMITS = {
   list_items: 10,
   list_item: 200,
   summary: 600,
+  product_title: 200,
+  product_description: 10000,
+  warranty_text: 600,
   compare_with: COMPARE_LIMIT,
   bought_with: BOUGHT_WITH_LIMIT,
   model: 120,
@@ -123,6 +126,14 @@ const pastDate = z
 
 const someKey = (v: object) => Object.keys(v).length > 0;
 
+/**
+ * What staff mark a product's text as (issue 303): written by this shop, or the distributor's
+ * copy. A product nobody marked counts as distributor copy, and one without a description as
+ * `missing` (the products overview works that out; it is never saved).
+ */
+export const CONTENT_STATUSES = ["unique", "distributor_copy"] as const;
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
+
 const seoFields = {
   seo_title: line(L.seo_title).optional(),
   seo_title_bn: line(L.seo_title).optional(),
@@ -177,6 +188,9 @@ const handles = (max: number) =>
  * and `bought_with` hold product handles; `video_url` a YouTube or Vimeo link or an uploaded
  * `.mp4` (issue 733); `view_360` the 360° view's photos in turning order. Which host may serve the
  * uploaded files is checked by the backend route (its media storage), not here.
+ * Issue 303: `title_bn` and `description_bn` (the product's name and description on the Bangla
+ * page; English stays the product's own title and description), `warranty_text` and
+ * `warranty_text_bn` (the warranty terms in words) and `content_status` ("" clears the mark).
  */
 export const productContentSchema = z
   .strictObject({
@@ -190,6 +204,11 @@ export const productContentSchema = z
     take_note_bn: text(L.intro).optional(),
     reviewed_by: line(L.name).optional(),
     reviewed_at: pastDate.optional(),
+    title_bn: line(L.product_title).optional(),
+    description_bn: text(L.product_description).optional(),
+    warranty_text: text(L.warranty_text).optional(),
+    warranty_text_bn: text(L.warranty_text).optional(),
+    content_status: z.enum(["", ...CONTENT_STATUSES]).optional(),
     compare_with: handles(L.compare_with).optional(),
     bought_with: handles(L.bought_with).optional(),
     spec_pdf: z
