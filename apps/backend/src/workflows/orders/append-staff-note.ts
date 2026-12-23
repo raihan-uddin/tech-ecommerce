@@ -7,9 +7,11 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 
 // Internal staff notes on an order (#755), stored like the COD call notes (#343): the server
-// appends to `metadata.staff_notes` under a lock per order, so notes are append only. Never shown
+// appends to `metadata.staff_notes` under the order's metadata lock (lib/order-metadata.ts, issue
+// 1539), so notes are append only. Never shown
 // to customers: the store order routes keep only allowlisted metadata keys (lib/order-privacy.ts).
 
 export type StaffNote = {
@@ -26,9 +28,6 @@ type Input = { order_id: string; text: string; actor: AuditActor };
 const appendStaffNoteStep = createStep(
   "append-staff-note",
   async ({ order_id, text, actor }: Input, { container }) => {
-    const orders = container.resolve(Modules.ORDER);
-    const order = await orders.retrieveOrder(order_id, { select: ["id", "metadata"] });
-    const previous = (order.metadata ?? null) as Record<string, unknown> | null;
     const [user] = actor.user_id
       ? await container
           .resolve(Modules.USER)
@@ -44,16 +43,17 @@ const appendStaffNoteStep = createStep(
       staff_name: name || user?.email || "",
       at: new Date().toISOString(),
     };
-    const notes = Array.isArray(previous?.staff_notes) ? (previous.staff_notes as StaffNote[]) : [];
-    const staff_notes = [...notes, note];
-    await orders.updateOrders(order_id, { metadata: { ...(previous ?? {}), staff_notes } });
-    return new StepResponse({ order_id, note, staff_notes }, { order_id, previous });
+    const { before, after: staff_notes } = await writeOrderMetadataKey(
+      container,
+      order_id,
+      "staff_notes",
+      (current) => [...(Array.isArray(current) ? (current as StaffNote[]) : []), note],
+    );
+    return new StepResponse({ order_id, note, staff_notes }, { order_id, before });
   },
   async (undo, { container }) => {
     if (!undo) return;
-    await container
-      .resolve(Modules.ORDER)
-      .updateOrders(undo.order_id, { metadata: undo.previous ?? {} });
+    await restoreOrderMetadataKey(container, undo.order_id, "staff_notes", undo.before);
   },
 );
 
