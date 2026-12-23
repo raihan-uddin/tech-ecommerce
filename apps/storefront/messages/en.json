@@ -1933,7 +1933,7 @@
     "emailQuoteSent": "Sent to {to}. Check your inbox.",
     "emailQuoteNoEmail": "Your account has no email address yet. Add one in your account details.",
     "emailQuoteNoEmailLink": "Open account details",
-    "emailQuoteLimit": "You've emailed 5 quotes this hour. Please try again later.",
+    "emailQuoteLimit": "You've emailed many quotes just now. Please try again later.",
     "emailQuoteNotReady": "This package can't be quoted as it is. Fix the checks above first.",
     "emailQuoteError": "We couldn't send the email. Please try again."
   },

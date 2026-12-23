@@ -115,7 +115,7 @@ const T = {
     quoteBody: "Here is the quotation you asked for. The PDF is attached to this email.",
     quoteNumber: "Quotation number",
     quotePackage: "Package",
-    quoteOpen: "Open the package in the builder",
+    quoteOpen: "Open the package",
     quoteNote: "Prices and stock are confirmed when you place the order.",
   },
   bn: {
@@ -177,7 +177,7 @@ const T = {
     quoteBody: "আপনার চাওয়া কোটেশনটি পাঠালাম। PDF ফাইলটি এই ইমেইলের সাথে সংযুক্ত আছে।",
     quoteNumber: "কোটেশন নম্বর",
     quotePackage: "প্যাকেজ",
-    quoteOpen: "বিল্ডারে প্যাকেজটি খুলুন",
+    quoteOpen: "প্যাকেজটি খুলুন",
     quoteNote: "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
   },
 } satisfies Record<Locale, unknown>;

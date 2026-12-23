@@ -16,6 +16,8 @@ import { addBuilderPackage } from "./cart.ts";
 
 /** Each call gives up after this long ("try again" on the page). */
 const TIMEOUT_MS = 8000;
+/** "Email me this quote": a PDF render and a Brevo call (up to 15 s) behind one request. */
+const EMAIL_QUOTE_TIMEOUT_MS = 25_000;
 const MAX_NAME = 80;
 
 type Locale = "en" | "bn";
@@ -43,6 +45,7 @@ async function call(
   path: string,
   method: "GET" | "POST" | "DELETE",
   body?: object,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<Answer> {
   const env = serverEnv();
   try {
@@ -57,7 +60,7 @@ async function call(
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return {
       status: res.status,
@@ -262,10 +265,14 @@ export async function emailBuilderQuote(
   const toSignIn = (): never =>
     redirect(`${localePath(routes.login, locale)}?next=${encodeURIComponent(next)}`);
   if (!(await backendClientHeaders()).authorization) toSignIn();
-  const answer = await call("/store/builder/cctv/quote/email", "POST", {
-    request: { answers: state.answers, picks: state.picks },
-    locale,
-  });
+  // Longer than the PDF render plus Brevo's 15 s; a retry of the same package within 10 minutes
+  // is not emailed twice by the backend (security review, PR 1575).
+  const answer = await call(
+    "/store/builder/cctv/quote/email",
+    "POST",
+    { request: { answers: state.answers, picks: state.picks }, locale },
+    EMAIL_QUOTE_TIMEOUT_MS,
+  );
   if (answer.status === 200 && typeof answer.body.sent_to === "string") {
     return { status: "sent", to: answer.body.sent_to, at: Date.now() };
   }

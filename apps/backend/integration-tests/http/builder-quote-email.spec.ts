@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { formatPrice } from "../../src/lib/email/format";
-import { resetRateLimits } from "../../src/lib/rate-limit";
+import { MAX_PER_ADDRESS } from "../../src/api/store/builder/cctv/quote/email/route";
+import { digest, hit, resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
@@ -120,14 +121,48 @@ medusaIntegrationTestRunner({
 
       it("at most 5 emails per customer an hour (429 after)", async () => {
         const me = await signUp("01711060304", "limit603@example.test");
+        // Six different requests (the same one twice is not sent again).
+        const asks = [1, 2, 3].flatMap((indoor) =>
+          (["en", "bn"] as const).map((locale) => ({
+            request: { answers: { place: "home", cameras: { indoor, outdoor: 0 } } },
+            locale,
+          })),
+        );
         const statuses: number[] = [];
-        for (let i = 0; i < 6; i++) {
-          statuses.push(
-            (await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok })).status,
-          );
+        for (const ask of asks) {
+          statuses.push((await api.post(ROUTE, ask, { headers: me, ...ok })).status);
         }
         expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
         expect(brevo.sent).toHaveLength(5);
+      });
+
+      it("the same request twice (a retry after a timeout): one email", async () => {
+        const me = await signUp("01711060306", "twice603@example.test");
+        const first = await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok });
+        const again = await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok });
+        expect([first.status, again.status]).toEqual([200, 200]);
+        expect(again.data).toEqual({ sent_to: "t…@e…" });
+        expect(brevo.sent).toHaveLength(1);
+      });
+
+      it("one address: at most 10 quote emails a day; a failed send is given back", async () => {
+        const to = "cap603@example.test";
+        const me = await signUp("01711060307", to);
+        const key = `rl:builder-quote-email:to:${digest(to)}`;
+        // Nine already sent to this address today (from any account).
+        for (let i = 0; i < MAX_PER_ADDRESS - 1; i++) await hit(key, 86_400);
+        // Brevo down: 502, nothing counted, and the same request may be sent again.
+        brevo.down = true;
+        const down = await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok });
+        expect(down.status).toBe(502);
+        brevo.down = false;
+        const tenth = await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok });
+        expect(tenth.status).toBe(200);
+        expect(brevo.sent).toHaveLength(1);
+        const over = await api.post(ROUTE, { request, locale: "bn" }, { headers: me, ...ok });
+        expect(over.status).toBe(429);
+        expect(over.data.code).toBe("recipient_limit");
+        expect(brevo.sent).toHaveLength(1);
       });
 
       it("the builder switched off: 404", async () => {
