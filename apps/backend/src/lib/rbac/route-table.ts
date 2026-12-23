@@ -813,6 +813,16 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/expected-restocks/:id/receive",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
+  // Reorder points (issue 316). The all-locations point (`location_id: null`) is not a location
+  // of their own for staff limited to one.
+  { methods: ["GET"], path: "/admin/reorder-points", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/reorder-points/report", need: key("stock.view") },
+  { methods: ["GET"], path: "/admin/products/:id/reorder-points", need: key("stock.view") },
+  {
+    methods: ["POST"],
+    path: "/admin/reorder-points",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },

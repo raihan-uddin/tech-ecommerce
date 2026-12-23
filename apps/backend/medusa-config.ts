@@ -145,6 +145,8 @@ export default defineConfig({
     { resolve: "./src/modules/demand" },
     // Expected restock records behind the "Expected ~date" stock state (issue 319)
     { resolve: "./src/modules/expected-restock" },
+    // Reorder points per variant and location (issue 316)
+    { resolve: "./src/modules/reorder-point" },
     // Product reviews and questions (issue 903)
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
