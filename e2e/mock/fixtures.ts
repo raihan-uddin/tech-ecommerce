@@ -441,10 +441,16 @@ export const products = Array.from({ length: 39 + BULK }, (_, i) => {
     // i = 10 has no stock_state (the backend's lookup failed): unknown, not out of stock.
     ...(i === 10 ? {} : { stock_state: stock === 0 ? "out" : stock <= 3 ? "low" : "in" }),
     ...(stock > 0 && stock <= 3 ? { low_stock_qty: stock } : {}),
-    // Issue 319: i = 16 (out of stock) is expected back in 9 days. i = 4 (out of stock) has a
-    // date that passed yesterday, as a search document has until the nightly reindex (the real
-    // Store API drops it at once): the storefront must show nothing for it.
-    ...(i === 16 ? { expected_date: dhakaDay(9) } : i === 4 ? { expected_date: dhakaDay(-1) } : {}),
+    // Issue 319: i = 16 (out of stock) is expected back on a fixed day far ahead, so its card
+    // reads the same on any day (screenshots). i = 20 has the same date but is discontinued:
+    // its page says it will not be restocked, and no date. i = 4 (out of stock) has a date that
+    // passed yesterday, as a search document has until the nightly reindex (the real Store API
+    // drops it at once): the storefront must show nothing for it.
+    ...(i === 16 || i === 20
+      ? { expected_date: "2099-06-15" }
+      : i === 4
+        ? { expected_date: dhakaDay(-1) }
+        : {}),
     ...(coil
       ? {
           options: [

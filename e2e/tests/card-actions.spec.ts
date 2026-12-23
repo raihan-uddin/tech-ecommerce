@@ -137,7 +137,7 @@ for (const prefix of ["", "/bn"] as const) {
     await expect(email).toBeInViewport();
   });
 
-  // Issue 319 (fixtures.ts): i = 16 is expected back in 9 days; i = 4 has a date that passed
+  // Issue 319 (fixtures.ts): i = 16 is expected back on 15 June 2099; i = 4 has a date that passed
   // yesterday, as a search document has until its next reindex.
   test(`${prefix || "/en"}: an out-of-stock card says when it is expected, and nothing once the date has passed`, async ({
     page,

@@ -952,7 +952,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 notify={demand.notify}
                 request={demand.request}
                 waiting={waiting}
-                {...(p.expectedDate && isExpected(p.expectedDate)
+                // A discontinued model is not restocked: no date beside "will not be restocked".
+                {...(!p.discontinued && p.expectedDate && isExpected(p.expectedDate)
                   ? {
                       expected: (
                         <ExpectedDate date={p.expectedDate}>
