@@ -120,6 +120,13 @@ Keep `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` in the env file: the CMS still 
 
 **The staff sync (#1416) keeps running:** it keeps the **Shop staff** group in step with staff and invites (the `/cms` application can keep using that group) and logs `cloudflare access sync: ADMIN_ACCESS=off …` on each run. Leave it configured.
 
+**The Owner's sign-in is locked (issue 288).** Anyone who knows a staff email can lock that email for their own network by typing five wrong passwords, and for every network with 50 (from many networks, since one address is stopped after 10). Accepted by the lead on 24 Dec 2026: it costs the Owner at most 15 minutes, the same as the limits before it. The ways out, quickest first:
+
+1. Wait 15 minutes: the lock ends on its own and attempts made meanwhile do not extend it.
+2. A second Owner (or anyone with `staff.manage`) clicks **Unlock** in Roles & staff. Keep two Owner accounts for this.
+3. "Forgot password" on the sign-in page: the reset link works while the sign-in is locked and clears the lock. **It needs the email connector**: with no connector saved (Settings → Integrations → Email) or email switched off, no mail is sent and this way is closed.
+4. On the server: `infra/scripts/clear-staff-lock.sh` (below).
+
 **When the owner (or anyone) is locked out by the limits.** The counters end on their own: 15 minutes for failed logins, at most an hour for the sign-in limits. A sign-in lock (issue 288) is cleared by any Owner who can still sign in: Roles & staff → **Unlock**. When nobody can, the locks are the rows of the table `staff_login_lock` with `account_key = <digest>`, where `<digest>` is the first 32 hex characters of HMAC-SHA256 of the lower-cased email, keyed with SHA-256 of `technova:rate-limit:<COOKIE_SECRET>` (`digest` in `apps/backend/src/lib/rate-limit.ts`). To clear them for one account, on the server:
 
 ```sh
