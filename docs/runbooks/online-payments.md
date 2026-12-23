@@ -74,7 +74,7 @@ Search the backend log for `[payments]`.
 
 ## Limits at launch
 
-- **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (No refunds at launch is the owner's decision; the refund APIs are a follow-up.)
+- **Refunds are manual.** A refund in admin only records it. Send the money from the gateway's merchant panel. (A refund is given only when a faulty product cannot be replaced, the owner's 18 Dec policy; the refund APIs are a follow-up.)
 - Order, names (EN and বাংলা), minimum and maximum order, districts and the customer fee per method are set under Admin → Settings → Business & legal → Payments (#494). No saved cards yet. SSLCOMMERZ itself accepts ৳10 to ৳500,000 per payment, so a maximum above that has no effect.
 - Do not set up discount campaigns inside the SSLCOMMERZ panel: a payment for a different amount is refused.
 - SSLCOMMERZ marks some payments as risky (`risk_level` 1 in the payment's data in admin). Call the customer before shipping those.
