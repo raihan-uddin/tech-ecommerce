@@ -75,4 +75,4 @@ docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"' \
 
 - Slow in `curl`, fast in Caddy's log: the time went to Cloudflare or the tunnel. Check `docker logs <project>-cloudflared-1` for connection warnings. The tunnel uses HTTP/2 over TCP (`--protocol http2`), because QUIC (UDP) kept timing out on arvex-prod.
 - Slow in Caddy's log too: the storefront or what it waits on (Medusa logs each request's `duration` in ms; `docker stats --no-stream`, `free -m`).
-- The host must be the installation's own machine (README "one host per installation"): another project's services on it compete for the same CPU, memory and swap.
+- Keep other projects off a production host: their services compete for the same CPU, memory and swap (on arvex-prod a second project's MySQL filled the swap).
