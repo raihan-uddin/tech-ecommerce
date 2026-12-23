@@ -209,7 +209,12 @@ type Pg = {
   raw(sql: string, bindings: unknown[]): Promise<{ rows: { id: string }[] }>;
   transaction<T>(run: (trx: Pg) => Promise<T>): Promise<T>;
 };
-const MFA_TABLES = ["auth_mfa_factor", "auth_mfa_recovery_code"] as const;
+// … and any password-reset link not yet used (issue 288): it must not work after a re-enable.
+const MFA_TABLES = [
+  "auth_mfa_factor",
+  "auth_mfa_recovery_code",
+  "auth_password_reset_token",
+] as const;
 
 /**
  * Removes the leaver's two-factor setup (#290): Medusa's MFA factors and recovery codes of every

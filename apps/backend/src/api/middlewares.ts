@@ -104,7 +104,7 @@ import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffLoginLockout } from "../lib/staff/login-lockout";
-import { staffPasswordRules } from "../lib/staff/password-policy";
+import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-policy";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import { staffSessions } from "../lib/staff/sessions";
 import {
@@ -1656,7 +1656,7 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass/reset-password",
       methods: ["POST"],
-      middlewares: [staffResetLimit],
+      middlewares: [staffResetLimit, staffResetRequested],
     },
     {
       matcher: "/auth/user/emailpass/register",

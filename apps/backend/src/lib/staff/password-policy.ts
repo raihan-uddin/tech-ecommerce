@@ -7,7 +7,8 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
-import { accountKey } from "./login-lockout";
+import { recordAuditWithRetry } from "../audit/record";
+import { accountKey, pgOf, removeLocks, userIdOf } from "./login-lockout";
 import { beforeAnswer, staffLoginSettings } from "./login-settings";
 
 /**
@@ -124,6 +125,56 @@ function resetLinkEmail(req: MedusaRequest): string | null {
  * refused password does not use up the reset link: 400 with the reason. A password that was
  * set is added to the login's history.
  */
+const resetActor = (req: MedusaRequest) => ({
+  user_id: null,
+  role: null,
+  ip: req.ip ?? null,
+  user_agent: req.get("user-agent") ?? null,
+});
+
+/**
+ * POST /auth/user/emailpass/reset-password ("Forgot password"): written to the activity log
+ * before core answers, for any address, so the answer and its timing stay the same whether or
+ * not the address is a staff account. The user id, else the keyed hash; never the link.
+ */
+export async function staffResetRequested(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const email = (req.body as { identifier?: unknown } | undefined)?.identifier;
+  if (typeof email === "string" && email) {
+    const userId = await userIdOf(req.scope, email);
+    await recordAuditWithRetry(req.scope, {
+      actor: resetActor(req),
+      action: "auth.password_reset_requested",
+      entity_type: "user",
+      entity_id: userId,
+      after: userId ? null : { email_hash: accountKey(email) },
+    });
+  }
+  next();
+}
+
+/**
+ * A reset link was used: the sign-in lock is cleared (a locked-out person gets back in this
+ * way), every session and token from before ends, and it goes to the activity log.
+ */
+async function passwordWasReset(req: MedusaRequest, email: string) {
+  await removeLocks(pgOf(req.scope), accountKey(email));
+  const userId = await userIdOf(req.scope, email);
+  if (userId) {
+    await req.scope.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).revokeSessions(userId);
+  }
+  await recordAuditWithRetry(req.scope, {
+    actor: resetActor(req),
+    action: "auth.password_reset_completed",
+    entity_type: "user",
+    entity_id: userId,
+    after: { sessions_ended: !!userId, ...(userId ? {} : { email_hash: accountKey(email) }) },
+  });
+}
+
 export const staffPasswordRules =
   (route: "register" | "update") =>
   async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
@@ -148,6 +199,7 @@ export const staffPasswordRules =
     beforeAnswer(res, async (answer) => {
       if (res.statusCode === 200) {
         await rememberPassword(req.scope, email, password, settings.password_history);
+        if (route === "update") await passwordWasReset(req, email);
       }
       return answer;
     });

@@ -208,7 +208,7 @@ export const equaliser = {
 };
 
 /** The staff user with this sign-in email (as typed), if any. */
-async function userIdOf(scope: MedusaContainer, email: string) {
+export async function userIdOf(scope: MedusaContainer, email: string) {
   const [user] = await scope
     .resolve(Modules.USER)
     .listUsers({ email: email.trim().toLowerCase() }, { select: ["id"], take: 1 });
@@ -218,8 +218,9 @@ async function userIdOf(scope: MedusaContainer, email: string) {
 /**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: a wrong
  * password is counted, a locked sign-in is refused with core's own 401 even when the password
- * was right, and a sign-in that works clears the counts. Lock events go to the activity log
- * (`auth.lockout`): the user id when the address is a staff account, else only the keyed hash.
+ * was right, and a sign-in that works clears the counts. Every sign-in goes to the activity log
+ * (`auth.login`, `auth.login_failed`, and `auth.lockout` when a lock is set) with the client
+ * address and browser: the user id when the address is a staff account, else only the keyed hash.
  */
 export async function staffLoginLockout(
   req: MedusaRequest,
@@ -244,32 +245,47 @@ export async function staffLoginLockout(
   // Core answers an unknown address without checking a password: do that work here.
   if (!login) await equaliser.burnPasswordCheck(password);
 
+  const actor = {
+    user_id: null,
+    role: null,
+    ip: req.ip ?? null,
+    user_agent: req.get("user-agent") ?? null,
+  };
+  /** The activity log: who (user id, else the keyed hash of the address), never what was typed. */
+  const log = async (action: string, after: Record<string, unknown>) => {
+    const userId = await userIdOf(scope, email);
+    await recordAuditWithRetry(scope, {
+      actor,
+      action,
+      entity_type: "user",
+      entity_id: userId,
+      after: { ...after, ...(userId ? {} : { email_hash: account }) },
+    });
+  };
+
   beforeAnswer(res, async (body) => {
     if (res.statusCode === 200) {
       if (locked) {
         res.status(401);
+        await log("auth.login_failed", { reason: "locked" });
         return REFUSED;
       }
       await clearFailures(pg, account, network);
+      const pending = !!(body as { mfa_required?: unknown } | null)?.mfa_required;
+      await log("auth.login", pending ? { two_factor: "pending" } : {});
       return body;
     }
-    if (res.statusCode !== 401 || locked) return body;
+    if (res.statusCode !== 401) return body;
+    await log("auth.login_failed", { reason: locked ? "locked" : "wrong_password" });
+    if (locked) return body;
     const rules = await staffLoginSettings(scope);
     const set = await recordFailure(pg, account, network, rules, staffClock.now());
-    const userId = await userIdOf(scope, email);
     for (const [where, until] of Object.entries(set)) {
       if (!until) continue;
-      await recordAuditWithRetry(scope, {
-        actor: { user_id: null, role: null, ip: req.ip ?? null, user_agent: req.get("user-agent") },
-        action: "auth.lockout",
-        entity_type: "user",
-        entity_id: userId,
-        after: {
-          locked: where,
-          locked_until: until.toISOString(),
-          minutes: rules.lock_minutes,
-          ...(userId ? {} : { email_hash: account }),
-        },
+      await log("auth.lockout", {
+        locked: where,
+        locked_until: until.toISOString(),
+        minutes: rules.lock_minutes,
       });
     }
     return body;

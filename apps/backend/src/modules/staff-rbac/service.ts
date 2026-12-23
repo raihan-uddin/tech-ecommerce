@@ -180,6 +180,18 @@ class StaffRbacModuleService extends MedusaService({
     }
     return current?.disabled ?? false;
   }
+
+  /** Ends every session and token the account has: its password was reset (issue 288). */
+  @InjectTransactionManager()
+  async revokeSessions(userId: string, @MedusaContext() sharedContext: Context = {}) {
+    const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    const change = { sessions_revoked_at: sessionsRevokedStamp() };
+    if (current) {
+      await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
+    } else {
+      await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
+    }
+  }
 }
 
 export default StaffRbacModuleService;
