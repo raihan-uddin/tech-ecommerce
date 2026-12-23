@@ -153,9 +153,12 @@ medusaIntegrationTestRunner({
         await settle();
         expect(await rows("order-out-for-delivery")).toHaveLength(0);
 
+        // Staff tick "out for delivery" first, then the courier reports it for the same parcel:
+        // both use the parcel's key, so there is exactly one email.
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        const out = await waitFor(() => subjects("ডেলিভারির পথে")[0]);
         courier.state.pathaoStatus = "Assigned_for_Delivery";
         expect(await syncCourierStatuses(o.container)).toBe(1);
-        const out = await waitFor(() => subjects("ডেলিভারির পথে")[0]);
         expect(out).toMatchObject({
           to: "shopper@example.test",
           subject: `অর্ডার #${n} ডেলিভারির পথে`,
@@ -164,8 +167,9 @@ medusaIntegrationTestRunner({
         expect(out!.text).toContain("পণ্য হাতে পাওয়ার পর ক্যাশে পেমেন্ট করবেন।");
         expect(out!.text).toContain("কুরিয়ার: Pathao");
 
-        // The job again, and staff ticking "out for delivery" on the same parcel: nothing more.
+        // The job again, and staff unticking and ticking it again: nothing more.
         expect(await syncCourierStatuses(o.container)).toBe(0);
+        expect((await o.outForDelivery(false)).status).toBe(200);
         expect((await o.outForDelivery(true)).status).toBe(200);
         await settle();
         expect(subjects("ডেলিভারির পথে")).toHaveLength(1);
@@ -223,13 +227,20 @@ medusaIntegrationTestRunner({
       it("staff by hand: out for delivery and delivered, once each; a guest without email and a pickup get none", async () => {
         const o = await placed({});
         const n = o.order.display_id;
+        // No parcel yet: there is no parcel key to send it under, so nothing is sent.
+        expect((await o.outForDelivery(true)).status).toBe(200);
+        await settle();
+        expect(await rows("order-out-for-delivery")).toEqual([]);
+
+        // Packed (the shop's own delivery, no courier): sent once, under the parcel's key.
+        const parcel = await o.pack();
+        expect((await o.outForDelivery(false)).status).toBe(200);
         expect((await o.outForDelivery(true)).status).toBe(200);
         const out = await waitFor(() => subjects("out for delivery")[0]);
         expect(out!.subject).toBe(`Order #${n} is out for delivery`);
         expect(out!.text).toContain("Pay cash when it is delivered.");
-        // No parcel yet: sent once for the order.
         expect((await rows("order-out-for-delivery"))[0]).toMatchObject({
-          idempotency_key: `order-out-for-delivery:${o.order.id}`,
+          idempotency_key: `order-out-for-delivery:${parcel}`,
           data: { order_id: o.order.id, locale: "en" },
         });
         // Unticked and ticked again: no second email.
@@ -238,7 +249,6 @@ medusaIntegrationTestRunner({
         await settle();
         expect(subjects("out for delivery")).toHaveLength(1);
 
-        const parcel = await o.pack();
         expect((await o.markDelivered(parcel)).status).toBe(200);
         const delivered = await waitFor(() => subjects("has been delivered")[0]);
         expect(delivered!.subject).toBe(`Order #${n} has been delivered`);
@@ -252,8 +262,9 @@ medusaIntegrationTestRunner({
         // A guest who gave a mobile number only: nothing is queued.
         sent = [];
         const guest = await placed({ email: null });
+        const guestParcel = await guest.pack();
         expect((await guest.outForDelivery(true)).status).toBe(200);
-        expect((await guest.markDelivered(await guest.pack())).status).toBe(200);
+        expect((await guest.markDelivered(guestParcel)).status).toBe(200);
         // A store pickup handed over at the counter: no "delivered" email.
         const pickup = await placed({ pickup: true });
         expect((await pickup.markDelivered(await pickup.pack())).status).toBe(200);
@@ -278,12 +289,13 @@ medusaIntegrationTestRunner({
               },
             },
           });
+        const parcel = await o.pack();
         expect((await o.outForDelivery(true)).status).toBe(200);
         await settle();
         expect(await rows("order-out-for-delivery")).toEqual([]);
         expect(subjects("out for delivery")).toEqual([]);
 
-        expect((await o.markDelivered(await o.pack())).status).toBe(200);
+        expect((await o.markDelivered(parcel)).status).toBe(200);
         expect(await waitFor(() => subjects("has been delivered")[0])).toBeTruthy();
       });
     });

@@ -5,9 +5,10 @@ import { buildOrderEmailData, queueEmail } from "./order-emails";
 
 /**
  * Parcel status emails (issue 508): out for delivery, delivered and a failed delivery attempt.
- * One email per parcel and status: the idempotency key is the template and the parcel
- * (fulfilment) id, a unique column of the notification table, so a retried job, a repeated event
- * or a second worker never sends it twice. A store pickup gets none (it has "ready for pickup").
+ * One email per parcel and status: on every path the idempotency key is
+ * `<template>:<fulfilment id>`, a unique column of the notification table, so a retried job, a
+ * repeated event, a second worker, or staff and the courier reporting the same thing never send
+ * it twice. A store pickup gets none (it has "ready for pickup").
  */
 const TEMPLATES = {
   out_for_delivery: "order-out-for-delivery",
@@ -18,34 +19,10 @@ const TEMPLATES = {
 /** Staff ticked "out for delivery" on an order (`update-order-tracking` workflow). */
 export const ORDER_OUT_FOR_DELIVERY = "order.out_for_delivery";
 
-async function queue(
-  container: MedusaContainer,
-  template: (typeof TEMPLATES)[keyof typeof TEMPLATES],
-  orderId: string,
-  /** What the email is sent once for: the parcel, or the order when it has no single parcel. */
-  key: string,
-  /** The parcel whose courier and tracking number the email shows. */
-  fulfillmentId: string | null,
-  trigger: string,
-) {
-  const email = await buildOrderEmailData(container, orderId);
-  if (!email || email.order.fulfilment === "pickup") return;
-  await queueEmail(container, {
-    to: email.order.email,
-    template,
-    ref: {
-      order_id: orderId,
-      locale: email.locale,
-      ...(fulfillmentId && { fulfillment_id: fulfillmentId }),
-    },
-    idempotency_key: `${template}:${key}`,
-    trigger,
-  });
-}
-
 /**
  * A parcel reached `status` (a store status of COURIER_STATUSES): from the courier status job,
- * and from "mark as delivered". Statuses without an email do nothing.
+ * from "mark as delivered" and from the staff milestone below. Statuses without an email do
+ * nothing.
  */
 export async function queueParcelStatusEmail(
   container: MedusaContainer,
@@ -54,22 +31,30 @@ export async function queueParcelStatusEmail(
   trigger: string,
 ) {
   if (!Object.hasOwn(TEMPLATES, status)) return;
+  const template = TEMPLATES[status as keyof typeof TEMPLATES];
   const found = await readShipment(container, fulfillmentId);
   if (!found) return;
-  await queue(
-    container,
-    TEMPLATES[status as keyof typeof TEMPLATES],
-    found.orderId,
-    fulfillmentId,
-    found.shipment.tracking_number ? fulfillmentId : null,
+  const email = await buildOrderEmailData(container, found.orderId);
+  if (!email || email.order.fulfilment === "pickup") return;
+  await queueEmail(container, {
+    to: email.order.email,
+    template,
+    ref: {
+      order_id: found.orderId,
+      locale: email.locale,
+      // The courier and tracking number are shown only when the parcel has them.
+      ...(found.shipment.tracking_number && { fulfillment_id: fulfillmentId }),
+    },
+    idempotency_key: `${template}:${fulfillmentId}`,
     trigger,
-  );
+  });
 }
 
 /**
  * Staff set the order's "out for delivery" milestone, which belongs to the order, not a parcel.
- * With exactly one parcel on its way it is that parcel's email, so the courier reporting the
- * same status later sends nothing more; otherwise it is sent once for the order.
+ * It is sent for each of the order's parcels on their way (handed to a courier and not
+ * delivered; when none was handed over, the packed ones), under the parcel's own key, so the
+ * courier reporting the same status sends nothing more. An order without a parcel yet gets none.
  */
 export async function queueOutForDeliveryEmail(
   container: MedusaContainer,
@@ -83,29 +68,16 @@ export async function queueOutForDeliveryEmail(
       "fulfillments.shipped_at",
       "fulfillments.delivered_at",
       "fulfillments.canceled_at",
-      "fulfillments.labels.tracking_number",
     ],
     filters: { id: orderId },
   });
-  type Parcel = {
-    id: string;
-    shipped_at?: unknown;
-    delivered_at?: unknown;
-    canceled_at?: unknown;
-    labels?: { tracking_number?: string | null }[];
-  };
+  type Parcel = { id: string; shipped_at?: unknown; delivered_at?: unknown; canceled_at?: unknown };
   const order = data[0] as unknown as { fulfillments?: (Parcel | null)[] } | undefined;
-  if (!order) return;
-  const onTheWay = (order.fulfillments ?? []).filter(
-    (f): f is Parcel => !!f?.shipped_at && !f.delivered_at && !f.canceled_at,
+  const open = (order?.fulfillments ?? []).filter(
+    (f): f is Parcel => !!f && !f.delivered_at && !f.canceled_at,
   );
-  const parcel = onTheWay.length === 1 ? onTheWay[0]! : null;
-  await queue(
-    container,
-    TEMPLATES.out_for_delivery,
-    orderId,
-    parcel?.id ?? orderId,
-    parcel?.labels?.some((l) => l.tracking_number) ? parcel.id : null,
-    trigger,
-  );
+  const shipped = open.filter((f) => f.shipped_at);
+  for (const parcel of shipped.length ? shipped : open) {
+    await queueParcelStatusEmail(container, parcel.id, "out_for_delivery", trigger);
+  }
 }
