@@ -15,6 +15,8 @@ echo 'a test key shipped by a package' > ctx/app/node_modules/pkg/test/server.ke
 echo 'made up' | tee ctx/planted/env ctx/planted/key ctx/planted/.git/config > /dev/null
 
 fail=0
+# The planted values are made at run time, so no secret-looking literal sits in git.
+val="v$$x$(date +%s)"
 # expect <pass|fail> <text the output must hold, or ""> <what> <Dockerfile lines after the clean base>
 expect() {
   printf 'FROM scratch\nENV NODE_ENV=production PORT=3000\nARG PNPM_VERSION=10.33.0\nCOPY app /app\n%s\n' "$4" > Dockerfile
@@ -26,18 +28,18 @@ expect() {
   else echo "✖ $3: expected $1 with \"$2\", got $got"; cat out.txt; fail=1; fi
 }
 expect pass "no secret found" "clean image (.env.example and a package's test key are allowed)" ""
-expect fail "sets API_TOKEN" "ENV with a secret" "ENV API_TOKEN=made-up-value"
-expect fail "sets DATABASE_URL" "ENV with a database URL" "ENV DATABASE_URL=made-up-value"
-expect fail "sets NPM_TOKEN" "ARG with a secret default" "ARG NPM_TOKEN=made-up-value"
-expect fail "sets npm_config_authToken" "a secret name in lower case" "ENV npm_config_authToken=made-up-value"
-expect fail "URL with a password" "a URL with a password in it" "ENV UPSTREAM=https://user:made-up@host.example/path"
+expect fail "sets API_TOKEN" "ENV with a secret" "ENV API_TOKEN=$val"
+expect fail "sets DATABASE_URL" "ENV with a database URL" "ENV DATABASE_URL=$val"
+expect fail "sets NPM_TOKEN" "ARG with a secret default" "ARG NPM_TOKEN=$val"
+expect fail "sets npm_config_authToken" "a secret name in lower case" "ENV npm_config_authToken=$val"
+expect fail "URL with a password" "a URL with a password in it" "ENV UPSTREAM=https://user:$val@host.example/path"
 expect fail "/app/.env" "an env file" "COPY planted/env /app/.env"
 expect fail "/app/.env.production" "an env file for one environment" "COPY planted/env /app/.env.production"
 expect fail "/srv/prod.env" "a *.env file" "COPY planted/env /srv/prod.env"
 expect fail "/home/node/.ssh/id_ed25519" "an SSH key" "COPY planted/key /home/node/.ssh/id_ed25519"
 expect fail "/app/tls/server.key" "a key file" "COPY planted/key /app/tls/server.key"
 expect fail "git folder in the image: /repo/.git/" "a .git folder" "COPY planted/.git /repo/.git"
-if grep -q "made-up" all.txt; then echo "✖ a value was printed"; fail=1; fi
+if grep -qF "$val" all.txt; then echo "✖ a value was printed"; fail=1; fi
 
 if bash "$script" "no-such-image-$$" > out.txt 2>&1; then echo "✖ a missing image passed"; fail=1
 else echo "✓ a missing image fails"; fi

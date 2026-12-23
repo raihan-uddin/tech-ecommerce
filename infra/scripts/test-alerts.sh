@@ -7,13 +7,15 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
 env_dir="$tmp/srv" bin="$tmp/bin"
 mkdir -p "$env_dir" "$bin"
-cat > "$env_dir/.env" <<'ENV'
+# Made at run time, so no password-looking literal sits in git (the repository is public).
+smtp_pw="t$$x$(date +%s)"
+cat > "$env_dir/.env" <<ENV
 COMPOSE_PROJECT_NAME=acme-prod
 ALERT_EMAIL_TO=owner@example.com,second@example.com
 ALERT_EMAIL_FROM=alerts@example.com
 ALERT_SMTP_URL=smtps://smtp.example.com:465
 ALERT_SMTP_USER=smtp-user
-ALERT_SMTP_PASSWORD=smtp-pass-for-the-test
+ALERT_SMTP_PASSWORD=$smtp_pw
 ENV
 chmod 600 "$env_dir/.env"
 
@@ -74,9 +76,9 @@ grep -q '^Subject: \[acme-prod\] no successful backup for 27 h' "$FAKE_OUT/mail.
   && ok "mail subject names the installation and the age" || { bad "mail subject"; cat "$FAKE_OUT/mail.txt"; }
 grep -q -- '--mail-rcpt owner@example.com --mail-rcpt second@example.com' "$FAKE_OUT/curl.args" \
   && ok "every recipient gets it" || { bad "recipients"; cat "$FAKE_OUT/curl.args"; }
-if grep -q 'smtp-pass-for-the-test' "$FAKE_OUT/curl.args"; then bad "SMTP password on the command line"
+if grep -qF "$smtp_pw" "$FAKE_OUT/curl.args"; then bad "SMTP password on the command line"
 else ok "SMTP password is not on the command line"; fi
-grep -q 'user = "smtp-user:smtp-pass-for-the-test"' "$FAKE_OUT/curl.conf" \
+grep -qF "user = \"smtp-user:$smtp_pw\"" "$FAKE_OUT/curl.conf" \
   && ok "SMTP login reaches curl through its config file" || bad "curl config file"
 run 1 0 "still stale an hour later: no second mail"
 aged "25 hours ago" "$env_dir/backup-freshness.alerted"
