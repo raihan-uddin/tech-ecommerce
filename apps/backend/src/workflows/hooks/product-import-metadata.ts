@@ -1,5 +1,6 @@
-import { CSVNormalizer } from "@medusajs/framework/utils";
+import { CSVNormalizer, MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../../lib/discontinued";
+import { checkProductText } from "../../lib/product-text-guard";
 
 type ImportedProducts = {
   toCreate: Record<string, { metadata?: unknown }>;
@@ -21,7 +22,12 @@ const proccess = CSVNormalizer.prototype.proccess;
 CSVNormalizer.prototype.proccess = function (this: CSVNormalizer, ...args) {
   const products = proccess.apply(this, args) as ImportedProducts;
   for (const group of [products.toCreate, products.toUpdate]) {
-    for (const product of Object.values(group)) stripSuccessorKeys(product);
+    for (const product of Object.values(group)) {
+      stripSuccessorKeys(product);
+      // The product text keys of issue 303 keep the content route's rules here too.
+      const error = checkProductText(product);
+      if (error) throw new MedusaError(MedusaError.Types.INVALID_DATA, error);
+    }
   }
   return products as ReturnType<typeof proccess>;
 };

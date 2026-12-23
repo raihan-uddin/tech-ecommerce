@@ -40,6 +40,18 @@ describe("CSV import metadata guard", () => {
     expect(toUpdate.prod_1).not.toHaveProperty("metadata");
   });
 
+  it("keeps the content route's rules for the product text keys (issue 303)", () => {
+    const row = (metadata: unknown) => [
+      { "Product Id": "prod_1", "Product Metadata": JSON.stringify(metadata) },
+    ];
+    expect(() => normalise(row({ description_bn: "<script>alert(1)</script>" }))).toThrow(
+      "plain text",
+    );
+    expect(() => normalise(row({ content_status: "missing" }))).toThrow("content_status");
+    const { toUpdate } = normalise(row({ title_bn: " নাম \n এক ", content_status: "unique" }));
+    expect(toUpdate.prod_1!.metadata).toEqual({ title_bn: "নাম এক", content_status: "unique" });
+  });
+
   it("passes rows without a metadata column through", () => {
     const { toCreate } = normalise([{ "Product Handle": "plain", "Product Title": "Plain" }]);
     expect(toCreate.plain).toMatchObject({ handle: "plain", title: "Plain" });

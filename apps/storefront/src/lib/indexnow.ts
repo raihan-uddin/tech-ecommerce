@@ -4,9 +4,14 @@
 
 const VALID = /^[A-Za-z0-9-]{8,128}$/;
 
+/** The configured key, or null when IndexNow is off (unset or not a valid key). */
+export function indexNowKey(key: string | undefined): string | null {
+  const k = key?.trim();
+  return k && VALID.test(k) ? k : null;
+}
+
 /** The key file's text when `pathname` is `/<key>.txt` for the configured key, else null. */
 export function indexNowKeyFile(pathname: string, key: string | undefined): string | null {
-  const k = key?.trim();
-  if (!k || !VALID.test(k)) return null;
-  return pathname === `/${k}.txt` ? k : null;
+  const k = indexNowKey(key);
+  return k && pathname === `/${k}.txt` ? k : null;
 }

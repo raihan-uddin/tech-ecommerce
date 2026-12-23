@@ -362,6 +362,40 @@ describe("the PDF", () => {
     },
   );
 
+  it.each([
+    ["en", "Trade licence"],
+    ["bn", "ট্রেড লাইসেন্স"],
+  ] as const)(
+    "%s: a legal id prints only when it has a value, never 'Trade licence: —'",
+    async (locale, label) => {
+      const none = { trade_licence: null, tin: null, bin: null, dbid: null };
+      const printed = async (legal: Record<keyof typeof none, string | null>) => {
+        const spy = jest.spyOn(PDFDocument.prototype, "text");
+        try {
+          const q = quoteData(result(), body(locale), { ...business, legal }, SHOP);
+          await renderQuote(q, locale, null);
+          return spy.mock.calls.map((c) => String(c[0])).join("");
+        } finally {
+          spy.mockRestore();
+        }
+      };
+      const set = await printed({ ...none, trade_licence: "TRAD/1" });
+      expect(set).toContain(label);
+      expect(set).toContain("TRAD/1");
+      for (const trade_licence of [null, "", "   "]) {
+        for (const legal of [
+          { ...none, trade_licence },
+          { ...none, trade_licence, tin: "123456789012" },
+        ]) {
+          const text = await printed(legal);
+          expect(text).not.toContain(label);
+          expect(text).not.toContain(": —");
+          expect(text.includes("TIN: 123456789012")).toBe(!!legal.tin);
+        }
+      }
+    },
+  );
+
   it("a client without a brand folder prints its name instead of a logo", () => {
     expect(loadLogo(clients, "no-such-client", "A")).toBeNull();
     expect(loadLogo(clients, withLogo, "A")).toMatchObject({ width: expect.any(Number) });

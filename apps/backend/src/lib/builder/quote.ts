@@ -13,7 +13,6 @@ import { sellerOf, type BusinessSetting, type InvoiceData } from "../invoice/dat
 import {
   BODY,
   MARGIN,
-  NOT_SET,
   newPdf,
   rule,
   write as writeText,
@@ -558,13 +557,15 @@ function drawQuote(doc: Doc, q: QuoteData, locale: Locale, logo: Logo, colors: C
   ]) {
     if (line) fy = write(doc, line, MARGIN, fy, { width: half, muted: true });
   }
-  fy = write(
-    doc,
-    q.seller.legal.map((l) => `${LEGAL_LABEL[l.id]!(t)}: ${l.value ?? NOT_SET}`).join(" · "),
-    MARGIN,
-    fy,
-    { width: half, muted: true, size: 8.5 },
-  );
+  if (q.seller.legal.length) {
+    fy = write(
+      doc,
+      q.seller.legal.map((l) => `${LEGAL_LABEL[l.id]!(t)}: ${l.value}`).join(" · "),
+      MARGIN,
+      fy,
+      { width: half, muted: true, size: 8.5 },
+    );
+  }
   y = fy + 16;
 
   // The package: its name and what the builder checked.

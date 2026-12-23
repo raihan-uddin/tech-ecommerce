@@ -123,7 +123,9 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
+import { checkProductText, descriptionOutdatesStatus } from "../lib/product-text-guard";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -572,6 +574,61 @@ export function guardSuccessorMetadataBatch(
   next();
 }
 
+/**
+ * The product text keys of issue 303 (`title_bn`, `description_bn`, `warranty_text(_bn)`,
+ * `content_status`) pass the content route's validation on the core product routes too, single
+ * and batch: 400 with the same messages, cleaned values written back.
+ */
+export function guardProductText(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  for (const b of [req.body, req.validatedBody]) {
+    const body = b as { create?: unknown; update?: unknown } | undefined;
+    const batch = [body?.create, body?.update].flatMap((list) => (Array.isArray(list) ? list : []));
+    for (const product of [body, ...batch]) {
+      const error = checkProductText(product as { metadata?: unknown } | undefined);
+      if (error) {
+        res.status(400).json({ type: "invalid_data", message: error });
+        return;
+      }
+    }
+  }
+  next();
+}
+
+/**
+ * `content_status` says whose text the description is, so a core product update that changes the
+ * description clears the mark unless it sets one itself (issue 303). Medusa's edit form resends
+ * the description unchanged, hence the comparison with the stored one.
+ */
+export async function clearOutdatedContentStatus(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  try {
+    const sent = req.body as { description?: unknown; metadata?: unknown } | undefined;
+    if (sent && "description" in sent) {
+      const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "product",
+        fields: ["description", "metadata"],
+        filters: { id: req.params.id },
+      });
+      if (descriptionOutdatesStatus(data[0], sent)) {
+        for (const b of [req.body, req.validatedBody]) {
+          const body = b as { metadata?: Record<string, unknown> | null } | undefined;
+          if (body) body.metadata = { ...body.metadata, content_status: "" };
+        }
+      }
+    }
+    next();
+  } catch (e) {
+    next(e as Error);
+  }
+}
+
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
 export function hideLoaderMetadata(
   _req: MedusaRequest,
@@ -655,6 +712,7 @@ const leadLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
 });
 /** Per IP: no tighter than the hourly cap over a day. */
+// Honeypot posts count too: they use up the mobile's daily allowance (issue 1614).
 const leadDayLimit = rateLimit({
   name: "builder-lead-day",
   windowSec: 86400,
@@ -816,17 +874,22 @@ export default defineMiddlewares({
     {
       matcher: "/admin/products",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadata],
+      middlewares: [guardSuccessorMetadata, guardProductText],
     },
     {
       matcher: "/admin/products/batch",
       methods: ["POST"],
-      middlewares: [guardSuccessorMetadataBatch],
+      middlewares: [guardSuccessorMetadataBatch, guardProductText],
     },
     {
       matcher: "/admin/products/:id",
       methods: ["POST"],
-      middlewares: [staffOwnsNoindex, guardSuccessorMetadata],
+      middlewares: [
+        staffOwnsNoindex,
+        guardSuccessorMetadata,
+        guardProductText,
+        clearOutdatedContentStatus,
+      ],
     },
     {
       matcher: "/admin/users/:id/role",

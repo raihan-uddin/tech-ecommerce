@@ -112,14 +112,19 @@ const upTo =
       input: ctx.value,
     });
   };
-/** Plain text that may have line breaks. */
-const text = (max: number) => z.string().trim().check(upTo(max)).refine(noHtml, M.no_html);
+/**
+ * Plain text that may have line breaks. Saved in Unicode's composed form (NFC), so the same
+ * Bangla word typed on two keyboards is stored and searched as one spelling. The length is
+ * counted on the text as typed, which is what the admin's counter shows.
+ */
+const text = (max: number) =>
+  z.string().trim().check(upTo(max)).refine(noHtml, M.no_html).normalize("NFC");
 /** One line of plain text: runs of whitespace (line breaks too) become one space. */
 const line = (max: number) =>
   z
     .string()
     .transform((s) => s.replace(/\s+/g, " ").trim())
-    .pipe(z.string().check(upTo(max)).refine(noHtml, M.no_html));
+    .pipe(z.string().check(upTo(max)).refine(noHtml, M.no_html).normalize("NFC"));
 /** `{en, bn}`; either language may be empty. */
 const pair = <T extends z.ZodType<string>>(t: T) => z.strictObject({ en: t, bn: t });
 
