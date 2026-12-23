@@ -411,8 +411,10 @@ export async function bookedParcel(
   courier: string,
   parcel: { consignment_id: string; reference: string },
 ): Promise<string | null> {
-  const displayId = Number(/^(\d{1,9})(-\d{1,3})?$/.exec(parcel.reference)?.[1]);
-  if (!displayId) return null;
+  // The order number as text: that is how Medusa's generated Order type declares the filter
+  // (Postgres compares it with the integer column).
+  const displayId = /^(\d{1,9})(-\d{1,3})?$/.exec(parcel.reference)?.[1];
+  if (!displayId || !Number(displayId)) return null;
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: ["id", "fulfillments.id", "fulfillments.metadata"],
