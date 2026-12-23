@@ -177,8 +177,11 @@ describe("admin route table (#284)", () => {
     expect(await need("POST", "/admin/orders/o_1/CREDIT-LINES")).toEqual({
       all: ["refunds.create"],
     });
+    // No location_id in the body: Medusa picks one, so it is unknown (issue 1548).
     expect(await need("POST", "/admin/orders/o_1/FULFILLMENTS")).toEqual({
-      all: ["orders.fulfil"],
+      atLocations: [],
+      unknown: true,
+      need: { all: ["orders.fulfil"] },
     });
     expect(await need("POST", "/admin/payment-collections/pc_1/mark-as-paid")).toEqual({
       all: ["payments.mark_paid"],
