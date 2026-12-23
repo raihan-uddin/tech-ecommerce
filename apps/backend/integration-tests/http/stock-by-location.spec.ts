@@ -24,7 +24,7 @@ type Row = {
   status: string;
 };
 type Body = {
-  locations: { id: string; name: string; skus_in_stock: number }[];
+  locations: { id: string; name: string; skus_in_stock: number; editable: boolean }[];
   rows: Row[];
   count: number;
   offset: number;
@@ -32,8 +32,8 @@ type Body = {
 };
 
 // Stock by location (issue 315): the matrix is the inventory levels, the low-stock filter is the
-// shop's stock state, pages are cut on the server, the route needs `stock.view`, and staff
-// limited to a location get that location only.
+// shop's stock state, pages are cut on the server, the route needs `stock.view`, and everyone
+// sees every location; staff limited to a location may edit their own only (issue 1615).
 
 medusaIntegrationTestRunner({
   env: {},
@@ -45,6 +45,7 @@ medusaIntegrationTestRunner({
       let owner: Record<string, string>;
       let writer: Record<string, string>;
       let scoped: Record<string, string>;
+      let viewer: Record<string, string>;
 
       beforeEach(async () => {
         const container = getContainer();
@@ -114,6 +115,7 @@ medusaIntegrationTestRunner({
           .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
           .setUserRole(limited.user.id, "warehouse_stock", own);
         scoped = limited.headers;
+        viewer = (await staffUser(container, "sales_showroom")).headers; // stock.view only
       });
 
       const get = (query = "", headers = owner) =>
@@ -150,7 +152,12 @@ medusaIntegrationTestRunner({
 
         const card = (id: string) => res.data.locations.find((l) => l.id === id);
         expect(card(own)).toMatchObject({ skus_in_stock: 2 }); // Alpha, Charlie
-        expect(card(other)).toEqual({ id: other, name: "Second warehouse", skus_in_stock: 2 });
+        expect(card(other)).toEqual({
+          id: other,
+          name: "Second warehouse",
+          skus_in_stock: 2,
+          editable: true,
+        });
         expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|2500/i);
       });
 
@@ -175,20 +182,28 @@ medusaIntegrationTestRunner({
         }
       });
 
-      it("staff limited to a location get that location only", async () => {
-        const res = await get("", scoped);
-        expect(res.status).toBe(200);
-        expect(res.data.locations.map((l) => l.id)).toEqual([own]);
-        expect(res.data.locations[0]).toMatchObject({ skus_in_stock: 2 });
-        expect(JSON.stringify(res.data)).not.toContain(other);
-        // Bravo has 6 at the other location: for this staff member it is out.
-        expect(res.data.rows.map((r) => [r.sku, r.available, r.status])).toEqual([
-          ["SBL-A", 10, "in"],
-          ["SBL-B", 0, "out"],
+      it("staff limited to a location see every location, and may edit their own only (issue 1615)", async () => {
+        const [all, mine] = [await get(""), await get("", scoped)];
+        expect(mine.status).toBe(200);
+        // The same rows, quantities and states as the Owner: Bravo (0 here, 6 there) is in stock.
+        expect(mine.data.rows).toEqual(all.data.rows);
+        expect(mine.data.rows.map((r) => [r.sku, r.available, r.status])).toEqual([
+          ["SBL-A", 15, "in"],
+          ["SBL-B", 6, "in"],
           ["SBL-C", 2, "low"],
           ["SBL-E", 0, "out"],
         ]);
-        expect(skus(await get("?low=true", scoped))).toEqual(["SBL-B", "SBL-C", "SBL-E"]);
+        expect(skus(await get("?low=true", scoped))).toEqual(["SBL-C", "SBL-E"]);
+
+        const editable = (res: { data: Body }) =>
+          Object.fromEntries(res.data.locations.map((l) => [l.id, l.editable]));
+        expect(editable(all)).toEqual({ [own]: true, [other]: true });
+        expect(editable(mine)).toEqual({ [own]: true, [other]: false });
+        // The flag comes from the staff member's access: a query parameter cannot change it.
+        const asked = await get(`?editable=true&location_id=${other}`, scoped);
+        expect(editable(asked)).toEqual({ [own]: true, [other]: false });
+        // A role that may only look edits nowhere.
+        expect(editable(await get("", viewer))).toEqual({ [own]: false, [other]: false });
       });
 
       it("a quantity changed in place (Medusa's stock route) is role- and location-checked, audited, and shows in the matrix", async () => {
@@ -198,15 +213,20 @@ medusaIntegrationTestRunner({
           api.post(path(location), { stocked_quantity: 1 }, { headers, ...ok });
 
         expect((await post(own, writer)).status).toBe(403);
+        expect((await post(own, viewer)).status).toBe(403);
+        // A cell of another location, which the scoped user now sees: the write is still refused.
         expect((await post(other, scoped)).status).toBe(403);
-        expect((await get("")).data.rows[0]!.available).toBe(15);
+        expect((await get("", scoped)).data.rows[0]).toMatchObject({
+          levels: { [own]: { stocked: 10 }, [other]: { stocked: 5 } },
+          available: 15,
+        });
 
         expect((await post(own, scoped)).status).toBe(200);
         expect((await get("")).data.rows[0]).toMatchObject({
           levels: { [own]: { stocked: 1 }, [other]: { stocked: 5 } },
           available: 6,
         });
-        expect((await get("", scoped)).data.rows[0]).toMatchObject({ available: 1, status: "low" });
+        expect((await get("", scoped)).data.rows[0]).toMatchObject({ available: 6, status: "in" });
         const audit = await getContainer()
           .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
           .listAuditEntries({ action: "stock.adjust" });
