@@ -9,6 +9,12 @@ import {
   productDetailsSchema,
   productSeoSchema,
 } from "@technova/clients/content";
+import {
+  charCount,
+  SERP_DESCRIPTION_CHARS,
+  SERP_TITLE_CHARS,
+  textChars,
+} from "@technova/clients/content-rules";
 import type { Text } from "./i18n";
 import { issueText, type Issue } from "./settings";
 
@@ -16,7 +22,11 @@ import { issueText, type Issue } from "./settings";
 // storefront reads. The forms are checked with the schemas the server uses on save
 // (`@technova/clients/content`), so a widget refuses what the server would refuse.
 
-export { CONTENT_LIMITS, dhakaToday };
+/**
+ * `charCount`: how many characters a reader sees (an emoji or a Bangla letter with its signs and
+ * joined consonants is one). The counters, the preview and the save check all count with it.
+ */
+export { charCount, CONTENT_LIMITS, dhakaToday };
 
 type Meta = Record<string, unknown> | null | undefined;
 export type Pair = { en: string; bn: string };
@@ -39,18 +49,50 @@ export const SEO_TEXT_KEYS = [
 export type SeoText = Record<(typeof SEO_TEXT_KEYS)[number], string>;
 
 /** About what a search result shows before it is cut; longer text is saved, up to the hard limit. */
-export const SEO_SHOWN = { title: 60, description: 155 } as const;
+export const SEO_SHOWN = { title: SERP_TITLE_CHARS, description: SERP_DESCRIPTION_CHARS } as const;
+/** The lengths a search title and description are judged by: `shown` warns, `max` is refused. */
+export const SEO_LENGTHS = {
+  title: { shown: SEO_SHOWN.title, max: CONTENT_LIMITS.seo_title },
+  description: { shown: SEO_SHOWN.description, max: CONTENT_LIMITS.seo_description },
+} as const;
+
+export type LengthTone = "ok" | "warn" | "error";
+/**
+ * The one rule every length counter follows (issue 304): fine up to the recommended length
+ * (`shown`), a warning above it, an error above the hard limit (`max`, which the save refuses).
+ */
+export function lengthTone(count: number, limits: { shown?: number; max?: number }): LengthTone {
+  if (limits.max !== undefined && count > limits.max) return "error";
+  if (limits.shown !== undefined && count > limits.shown) return "warn";
+  return "ok";
+}
 
 /**
  * Text as a search result cuts it (the SERP preview, issue 304): whole words up to `max`
- * characters, then "…". A guide only: nothing is cut on save.
+ * characters, then "…". Never cut inside a character (an emoji, a Bangla conjunct). A guide
+ * only: nothing is cut on save.
  */
 export function serpCut(text: string, max: number): string {
-  const s = text.replace(/\s+/g, " ").trim();
-  if (s.length <= max) return s;
-  const cut = s.slice(0, max - 1);
+  const chars = textChars(text.replace(/\s+/g, " ").trim());
+  if (chars.length <= max) return chars.join("");
+  const cut = chars.slice(0, max - 1);
   const space = cut.lastIndexOf(" ");
-  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).join("").trimEnd()}…`;
+}
+
+/**
+ * The link line of a search result: "shop.example › bn › dahua-ipc" from the shop's address and
+ * the page's path. Without an address (none is set on this installation) it is the path alone.
+ */
+export function serpUrl(siteUrl: string | null | undefined, path: string): string {
+  let host = "";
+  try {
+    host = siteUrl ? new URL(siteUrl).host : "";
+  } catch {
+    // not an address: the path alone
+  }
+  if (!host) return path;
+  return [host, ...path.split("/").filter(Boolean)].join(" › ");
 }
 
 export function seoTextFromMetadata(metadata: Meta): SeoText {

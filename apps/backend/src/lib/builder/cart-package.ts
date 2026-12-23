@@ -64,15 +64,25 @@ export class PackageNotReady extends Error {
 /**
  * "Edit in builder": the storefront's `?p=` value (URL-safe base64 of the state JSON, no padding;
  * apps/storefront/src/lib/builder/state.ts), on Review, with `replace` = this package, so adding
- * the edited package replaces it instead of adding a second one.
+ * the edited package replaces it instead of adding a second one. `answers` + `picks` are a valid
+ * `EvaluateBody` as stored (issue 1612).
  */
 export function editState(
-  answers: unknown,
+  answers: object,
   result: BuildResult,
   packageId: string,
   chosen?: { poe_switch?: unknown } | null,
 ) {
-  const state = { answers, picks: reopenPicks(result, chosen), step: 7, replace: packageId };
+  // A Quick quote's answers are the engine's resolved ones, where "not asked" is null
+  // (`resolution_mp`, `recorder_channels`). The request bodies take such an answer absent, never
+  // null, and the engine reads both the same, so it is left out: the state is a valid request.
+  const asked = Object.fromEntries(Object.entries(answers).filter(([, v]) => v != null));
+  const state = {
+    answers: asked,
+    picks: reopenPicks(result, chosen),
+    step: 7,
+    replace: packageId,
+  };
   return Buffer.from(JSON.stringify(state)).toString("base64url");
 }
 

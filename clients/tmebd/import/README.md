@@ -85,6 +85,8 @@ The attribute sheet (`builder_attributes.csv`) is not in git because it carries 
 - **`attributesNotFor` in `import.json`:** category handle → attribute keys that are dropped for that category and everything under it. `network` drops the camera and recorder attributes, so a switch never gets a resolution.
 - **`attribute-fixes.csv`:** one row per product and attribute: a number attribute, or the text filters `lens` (`2.8 mm`, `2.8-12 mm`) and `ip_rating` (`IP67`), and the builder attribute `signal` (`ip`, `hd_analog`, `hybrid`), and the yes/no attribute `hdd_surveillance` (`true` or `false`: a disk its maker sells for recorders, from the maker's page or an ERP name that says Surveillance; never guessed, so a disk with no value is not claimed). A value sets it (also for a product with no sheet row, which is how researched filter values are added); an empty value removes a wrong one. `source` is required and says where the value comes from. The import stops on an unknown ERP id, a non-number attribute, a repeated pair or a missing source.
 
+**Power (issue 74):** the sheet's `power` column may name one input or several (`PoE/12V`, `12V/PoE`, `poe + 12v`, `12V, PoE`); they become one value in a fixed order (`12v/poe`), which the store keeps as a list, so the product matches the PoE filter and the 12 V filter. Known inputs: `12v`, `poe`, `ac`, `solar`, `battery`, `usb_5v`. An input the import does not know leaves the product's power empty and is named, with the ERP ids, under "Attributes" in `REPORT.md`. The Package Builder plans a cabled IP camera on PoE whatever its power says; `12v` only matters for a Wi-Fi or 4G camera's adapter.
+
 Rule for PoE ports and PoE budget: fill only from data in this repo, and only with two things that agree or one that is explicit:
 
 1. checked research (`key_specs` at high or medium confidence) states it;
@@ -140,6 +142,7 @@ Applied on 3 Dec 2026 (lead): exclude 71 (ERP placeholder "ACCESSORIES"); discon
 - Handle = brand + model number (no repeat when the model already starts with the brand), else the product name; lowercase, hyphens, ASCII; no ids or query strings.
 - Category handles and storefront paths (`brand`, `bn`, `price-list`, `compare`, `guides`) win. A clashing product gets its real ERP code as a suffix, then `-2`, `-3` … in ERP id order (stable across runs).
 - Same brand + model on two ERP rows is flagged `possible_duplicate` for the owner to merge or retire.
+- **Same model number, different names (issue 73):** `REPORT.md` also lists every pair of published products whose model numbers are equal without case, spaces and hyphens, with both ERP ids and handles. A warning only: nothing is unpublished, merged or renamed. A pair is a variant and is only counted, not listed, when both ERP names state a different capacity, length, colour, line or port count (and the like), or the two have different brands (`src/duplicates.ts`).
 
 ## Go-live stock count (#79 sheet, #629 import)
 
@@ -175,7 +178,8 @@ pnpm --filter @technova/catalogue-import run photos record --client tmebd --id <
 pnpm --filter @technova/catalogue-import run photos research-images --client tmebd [--limit 50]
 ```
 
-- **Worklist:** published products with `needs_photo` and a brand + model number, ordered by ERP sales (120 days), then category leaders (cameras, NVR/DVR, HDD, PoE switches), then the rest.
+- **What counts as a photo (issue 75):** a file in a photo folder (`photoDirs`, what `media build` uploads). A checked manufacturer image link that was never downloaded is a known source, not a photo: the product keeps `needs_photo` and `seo_noindex`, carries the flag `photo_source_known`, and is counted apart in `REPORT.md`. `research-images` downloads those.
+- **Worklist:** published products with `needs_photo` (no photo file yet, whether or not a source is known) and a brand + model number, ordered by ERP sales (120 days), then category leaders (cameras, NVR/DVR, HDD, PoE switches), then the rest.
 - **fetch** sends an honest user agent (`technova-catalogue-import/0.1`) and waits 1.5 s between requests.
   - It refuses the client's own website (any host under `client.json` `domains`) and any host already logged as `blocked` (override only with `--retry-blocked-host`), before sending a request.
   - It checks robots.txt (RFC 9309) for every host, including each redirect hop (max 3), on path + query: the most specific user-agent group only; 4xx = allow all; 5xx or network error = disallow all. robots.txt is cached per host, and the 1.5 s pause applies to every request.
