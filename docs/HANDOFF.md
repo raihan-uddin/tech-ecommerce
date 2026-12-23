@@ -2,6 +2,10 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-1590. RBAC: what a second stock location changes for location-scoped staff (issue 1590, 24 Dec 2026)
+
+Lead decision (b), the owner may overrule; nothing changes while a client has one location. Once a second location is linked to a sales channel, staff limited to a location (default Sales / Showroom) **can no longer confirm an order edit, claim or exchange** that touches another location (any location of the order's sales channel, or one holding the order's reservation): 403 and a `stock.location_denied` audit row, fails closed (issue 1548). **Draft-order conversion and order / claim / exchange cancel stay allowed** for roles with their usual keys (`orders.create`, `orders.edit`, `refunds.create`), whatever the location: they only create or release reservations, never change stocked quantity, and a limit would stop showroom staff converting phone orders. Rules and comments: `apps/backend/src/lib/rbac/route-table.ts`; tests: `integration-tests/http/location-scope-orders.spec.ts`.
+
 ## 0-dec24-330. Home hero: a slide can follow a product's stock (issue 330, 24 Dec 2026)
 
 - **Not Payload.** The hero slides are still the `home_banners` setting (Admin → Home banners, #1230); #329's Payload collection is not built. Status (Shown switch), schedule, EN/বাংলা and "a save shows within a minute" were already there. #330 adds only the stock rule on that store.
