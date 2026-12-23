@@ -4,7 +4,7 @@ slug: warranty
 locale: en
 status: approved
 seo_title: "Returns and warranty"
-seo_description: "How {{business.tradingName}} handles a problem with a product and how to make a manufacturer warranty claim: by phone or at our showroom."
+seo_description: "How {{business.tradingName}} replaces a product that arrives faulty, when a refund is given, and how to claim the manufacturer's warranty."
 ---
 
 # Returns and warranty

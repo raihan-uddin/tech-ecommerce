@@ -754,7 +754,7 @@ The visiting cards name **Ajharul Islam Miraj, CEO**, on both clients’ cards.
 | Cloudflare Access login | **One-time code by email** (free). Google sign-in optional later. |
 | Secrets backup | Owner keeps an **encrypted offline copy** of the server boot secrets and the settings encryption key (own device + one printed/USB copy); used only if the server is lost. |
 | Medusa licence | Build our own minimal RBAC + audit; never buy Enterprise. |
-| Role matrix | 10 roles per `docs/architecture/data-model.md` §2.9 (branch docs/system-design). Accounts sees cost; **no refunds at launch** (`refunds.create` Owner only; refund feature post-launch); Order manager no refunds; Writer edits product text + content; Content & SEO publishes directly. |
+| Role matrix | 10 roles per `docs/architecture/data-model.md` §2.9 (branch docs/system-design). Accounts sees cost; **no refund feature at launch** (`refunds.create` Owner only; refund feature post-launch); Order manager no refunds; Writer edits product text + content; Content & SEO publishes directly. |
 | `/bn` content | UI, menus, categories, policies in Bangla; **product names/specs/descriptions stay English** at launch. `/bn` product pages without a Bangla description show English with a notice and are `noindex` until translated. **Latin digits** in prices. |
 | Delivery | **৳60 inside Dhaka, ৳120 outside**, store pickup free (editable in admin). |
 | COD | **No limit**; staff phone the customer to confirm before shipping (no SMS/OTP at launch). |

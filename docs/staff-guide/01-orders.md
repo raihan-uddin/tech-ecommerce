@@ -33,13 +33,26 @@ Open the order and cancel it. You can cancel only while nothing is packed or pai
 
 ## Refunds and returns
 
-There is **no automatic refund** and no change-of-mind return. The policy (owner, 18 Dec 2026), as on the Returns and warranty page:
+There is **no automatic refund**. The policy (owner, 18 Dec 2026) is the one on the public Returns and warranty page. Do not approve a claim that page refuses.
 
-- A product ordered online that arrives with a manufacturing fault is **replaced**, if the customer tells us **within 24 hours of delivery** and sends an **unboxing video** (one take, from receiving the parcel to the product out of the box). The product is checked at the showroom first.
-- A **refund** is given only when a faulty product cannot be replaced, within 3 to 10 working days. A fee charged by the payment service for the refund is deducted.
+**Replacement.** An order placed online that arrives with a manufacturing fault is replaced, if all of this is true:
+
+- The customer tells us **within 24 hours of delivery**. Count from the order's **Delivered** date: it is the delivered entry in the Activity list on the order page.
+- They send an **unboxing video**: one take, from receiving the parcel to the product out of the box, with the sealed parcel, its label with the order number, the opening and the product clearly visible. Without it, a claim that an item was faulty, wrong, damaged or missing is not accepted.
+- The product is **unscratched**, with its **box intact**, all accessories and the invoice. Otherwise it is not replaced.
+- Our technicians check it at the showroom and confirm the fault. It is replaced with the same product.
+
+**Collection.** A wrong item is collected at no cost. If the customer asks us to collect a faulty product, the delivery charge applies (inside or outside Dhaka, as at checkout).
+
+**Refund.** Only when a faulty product cannot be replaced, within 3 to 10 working days. **The Owner approves it** (the `refunds.create` permission). The customer is paid back by the method the Owner chooses, recorded in the order's notes. The payment service's refund fee is deducted for online payments only.
+
+**Not covered.**
+
 - A product that works but is no longer wanted, or does not suit the customer's setup, is not taken back.
+- A showroom purchase is checked at the counter before the customer leaves; later problems go to the manufacturer's warranty.
+- Software and software licences are not returned once bought.
 
-Record what you agreed in the order's notes. If the shop turns on online payments later, `docs/runbooks/online-payments.md` explains refunds (done by hand at the payment company).
+Record the claim, the check result and the replacement or refund in the order's notes. If the shop turns on online payments later, `docs/runbooks/online-payments.md` explains refunds (done by hand at the payment company).
 
 ## Online payment orders
 

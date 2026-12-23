@@ -35,7 +35,7 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 - **VAT:** not charged; nothing is added to the prices shown.
 - **Privacy:** data is kept in the shop's own installation; emails go through Brevo; Google Analytics only after consent, changeable with the footer's "Cookie settings" link.
 - **Order status** on `/track-order` uses the names the account pages show: Processing, Ready for pickup, Shipped, Delivered, Cancelled.
-- No legal number is typed into a page, and no delivery time, return window or retention period is promised: add them only when the client gives them.
+- No legal number is typed into a page, and no delivery time, return window or retention period is promised: add them only when the client gives them. Exception: the owner's 18 Dec 2026 return rules (report within 24 hours of delivery, refund within 3 to 10 working days) are in the Returns and warranty, Terms and FAQ pages.
 
 ## Rules for the page text
 
