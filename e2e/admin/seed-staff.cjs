@@ -2,7 +2,8 @@
 // the store seed, against a throwaway database only (its name must end in _e2e):
 //   E2E_ADMIN_PASSWORD=<generated> pnpm exec medusa exec ../../e2e/admin/seed-staff.cjs
 // Each user is <role key>@staff.e2e.invalid. Location-scoped roles get the first stock location.
-// Safe to re-run: users that exist are left alone (their role is set again).
+// Safe to re-run: users that exist are left alone (their role is set again). Also seeds ten
+// waiting reviews for the Reviews screen.
 // Plain CommonJS with no imports: `medusa exec` requires this from outside the backend package,
 // so modules are resolved from the container by their registration keys.
 
@@ -55,6 +56,28 @@ async function seedStaff({ container }) {
     await rbac.setUserRole(user.id, key, scoped);
     console.log(`staff: ${email} → ${key}${scoped ? ` @ ${scoped}` : ""}`);
   }
+  await seedReviews(container);
+}
+
+// Ten waiting reviews for the Reviews screen (tests/changes/reviews.spec.ts, issue 326). The
+// customers are made-up ids: the admin list shows the public name only.
+const REVIEW_CUSTOMERS = Array.from({ length: 10 }, (_, i) => `cus_e2e_review_${i}`);
+
+async function seedReviews(container) {
+  const reviews = container.resolve("reviews");
+  const existing = await reviews.listProductReviews({ customer_id: REVIEW_CUSTOMERS });
+  if (existing.length) return;
+  const [product] = await container.resolve("product").listProducts({}, { take: 1 });
+  await reviews.createProductReviews(
+    REVIEW_CUSTOMERS.map((customer_id, i) => ({
+      product_id: product?.id ?? "prod_e2e_reviews",
+      customer_id,
+      author_name: `Buyer ${i}`,
+      rating: 5,
+      text: `E2E review ${i}: works as described.`,
+    })),
+  );
+  console.log(`reviews: ${REVIEW_CUSTOMERS.length} waiting`);
 }
 
 module.exports = { default: seedStaff };

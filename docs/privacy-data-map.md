@@ -39,7 +39,7 @@ Guest sign-ups are matched to a person by email and phone when exporting or eras
 
 ## 4. Reviews and questions
 
-`reviews` module (`apps/backend/src/modules/reviews/models/review.ts`): `customer_id`, `author_name` (first name and last initial, public), title, text, staff reply; questions with answers. Shown only after moderation. Kept without limit. Erase removes the public name; the text and rating stay as product content. Export includes them.
+`reviews` module (`apps/backend/src/modules/reviews/models/review.ts`): `customer_id`, `author_name` (first name and last initial, public), title, text, staff reply; questions with answers. Shown only after moderation. Kept without limit. Erase removes the public name; the text and rating stay as product content. Export includes them. Issue 326: a review or question staff delete is soft-deleted (still exported, removed completely on erase); `review_block` holds the customer id of an account staff stopped from writing them (exported as `review_blocks`, deleted on erase and on unblock).
 
 ## 5. Wishlist and compare
 
