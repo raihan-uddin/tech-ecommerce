@@ -177,7 +177,8 @@ const StockByLocationPage = () => {
                 {l.name}
               </Text>
               <Text size="small" className="text-ui-fg-subtle">
-                {l.skus_in_stock} {t({ en: "products in stock", bn: "টি পণ্য স্টকে আছে" })}
+                {l.skus_in_stock}
+                {t({ en: " products in stock", bn: "টি পণ্য স্টকে আছে" })}
               </Text>
             </div>
           ))}
