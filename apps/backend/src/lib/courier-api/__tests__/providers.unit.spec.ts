@@ -8,6 +8,8 @@ import {
   PATHAO_TOKEN,
   PATHAO_VALUES,
   PATHAO_WEBHOOK_VALUES,
+  ECOURIER_DESTINATION_VALUES,
+  ECOURIER_VALUES,
   REDX_VALUES,
   STEADFAST_CONSIGNMENT,
   STEADFAST_TRACKING,
@@ -25,11 +27,13 @@ const PARCEL: Parcel = {
   cod_amount: 5060,
   item_quantity: 2,
   item_description: "2 × Test camera",
+  destination: ECOURIER_DESTINATION_VALUES, // only eCourier asks for it
 };
 const VALUES: Record<string, Record<string, string>> = {
   pathao: PATHAO_VALUES,
   steadfast: STEADFAST_VALUES,
   redx: REDX_VALUES,
+  ecourier: ECOURIER_VALUES,
 };
 const delays = retry.delaysMs;
 
@@ -47,7 +51,7 @@ afterEach(() => {
 describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (code) => {
   const provider = () => COURIER_PROVIDERS[code]!(VALUES[code]!);
   const orderCalls = () =>
-    courier.calls.filter((c) => /\/orders$|\/create_order$|\/parcel$/.test(c.url));
+    courier.calls.filter((c) => /\/orders$|\/create_order$|\/parcel$|\/order-place$/.test(c.url));
 
   it("books a parcel and returns the courier's ids", async () => {
     const booking = await provider().book(PARCEL);
@@ -69,6 +73,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
     courier.state.pathaoStatus = "Something_New";
     courier.state.steadfastStatus = "something_new";
     courier.state.redxStatus = "something_new";
+    courier.state.ecourierStatus = "something_new";
     expect(await provider().track("C1")).toEqual({
       status: null,
       raw_status: expect.stringMatching(/something_new/i),
@@ -123,6 +128,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
     courier.state.pathaoStatus = long;
     courier.state.steadfastStatus = long;
     courier.state.redxStatus = long;
+    courier.state.ecourierStatus = long;
     expect((await provider().track("C1")).raw_status).toHaveLength(MAX_RAW_STATUS);
     courier.state.next = [
       courier.json(200, {
@@ -130,6 +136,8 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
         data: { consignment_id: long, order_status: "Pending" },
         consignment: { consignment_id: long, tracking_code: long, status: "in_review" },
         tracking_id: long,
+        response_code: 200,
+        ID: long,
       }),
     ];
     await expect(provider().book(PARCEL)).rejects.toBeInstanceOf(CourierError);

@@ -21,6 +21,7 @@ import { shortDate } from "../lib/dates";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import {
+  bookingDestination,
   callBy,
   cancellableWith,
   cashToRecord,
@@ -32,6 +33,7 @@ import {
   courierStatus,
   courierToSave,
   defaultCourier,
+  DESTINATION_LABELS,
   customerCancel,
   customerNote,
   dhakaToday,
@@ -291,7 +293,9 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   const [otherName, setOtherName] = useState("");
   const [tracking, setTracking] = useState("");
   const [url, setUrl] = useState("");
+  const [place, setPlace] = useState<Record<string, string>>({});
   const courier = couriers.find((c) => c.code === code);
+  const destination = bookingDestination(courier, place);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
   const pending = pendingBooking(f);
@@ -316,6 +320,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
       apiPost(`/admin/orders/${data.order.id}/fulfillments/${f.id}/courier-booking`, {
         courier: code,
         ...(pending && { checked: true }),
+        ...(destination && { destination }),
       }),
     onSuccess: done,
     onError: (e) => {
@@ -328,12 +333,31 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
     <div className="flex flex-col gap-y-2 rounded-md border p-3">
       {courier?.api && (
         <div className="flex flex-col gap-y-1">
+          {courier.destination?.map((k) => (
+            <div key={k} className="flex flex-col gap-y-1">
+              <Label htmlFor={`dest-${k}-${f.id}`}>
+                {DESTINATION_LABELS[k] ? t(DESTINATION_LABELS[k]) : k}
+              </Label>
+              <Input
+                id={`dest-${k}-${f.id}`}
+                maxLength={40}
+                value={place[k] ?? ""}
+                onChange={(e) => setPlace({ ...place, [k]: e.target.value })}
+              />
+            </div>
+          ))}
+          {!!courier.destination?.length && (
+            <Help
+              en={`${courier.name} needs these in its own spelling, as its panel lists them.`}
+              bn={`${courier.name}-এর প্যানেলে যেভাবে লেখা আছে, ঠিক সেই বানানে লিখুন।`}
+            />
+          )}
           <Button
             size="small"
             className="self-start"
             data-courier-ship
             isLoading={book.isPending}
-            disabled={ship.isPending}
+            disabled={ship.isPending || destination === null}
             onClick={() => book.mutate()}
           >
             {pending

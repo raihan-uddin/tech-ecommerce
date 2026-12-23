@@ -331,6 +331,50 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
       },
     ],
   },
+  // eCourier (#480). Staging and live each have their own keys (eCourier gives them on request).
+  ecourier: {
+    name: "eCourier",
+    category: "couriers",
+    fields: [
+      {
+        key: "mode",
+        label: "Mode (off, sandbox or live)",
+        label_bn: "মোড (বন্ধ, স্যান্ডবক্স বা লাইভ)",
+        required: true,
+        schema: z.enum(["off", "sandbox", "live"]),
+      },
+      {
+        key: "api_key",
+        label: "API key",
+        label_bn: "API কী",
+        secret: true,
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{4,200}$/, "the key, without spaces"),
+      },
+      {
+        key: "api_secret",
+        label: "API secret",
+        label_bn: "API সিক্রেট",
+        secret: true,
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{4,200}$/, "the secret, without spaces"),
+      },
+      {
+        key: "user_id",
+        label: "User ID (the eCourier login ID)",
+        label_bn: "ইউজার আইডি (eCourier-এর লগইন আইডি)",
+        required: true,
+        schema: z.string().regex(/^[\x21-\x7e]{2,60}$/, "the login ID, without spaces"),
+      },
+      {
+        key: "package_code",
+        label: "Package code (from eCourier's package list, like #2505)",
+        label_bn: "প্যাকেজ কোড (eCourier-এর প্যাকেজ তালিকা থেকে, যেমন #2505)",
+        required: true,
+        schema: z.string().regex(/^#?[A-Za-z0-9_-]{1,20}$/, "a package code looks like #2505"),
+      },
+    ],
+  },
 };
 
 export function connectorDef(slug: string): ConnectorDef | null {

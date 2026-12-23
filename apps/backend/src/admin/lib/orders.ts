@@ -22,7 +22,27 @@ export type Courier = {
   api?: boolean;
   /** What else the courier's API can do from here, e.g. "cancel". */
   actions?: string[];
+  /** What the courier needs for every parcel, in its own names, e.g. ["city", "thana"]. */
+  destination?: string[];
 };
+
+/** Labels for the destination fields a courier asks for; an unknown field shows its own name. */
+export const DESTINATION_LABELS: Record<string, { en: string; bn: string }> = {
+  city: { en: "City", bn: "শহর" },
+  thana: { en: "Thana", bn: "থানা" },
+  area: { en: "Area", bn: "এলাকা" },
+  zip: { en: "Post code", bn: "পোস্ট কোড" },
+};
+
+/** The destination to send with a booking, or null while a field the courier needs is empty. */
+export function bookingDestination(
+  courier: Courier | undefined,
+  typed: Record<string, string>,
+): Record<string, string> | null | undefined {
+  if (!courier?.destination?.length) return undefined;
+  const entries = courier.destination.map((k) => [k, (typed[k] ?? "").trim()] as const);
+  return entries.every(([, v]) => v) ? Object.fromEntries(entries) : null;
+}
 export const OTHER_COURIER = "other";
 
 /** The courier chosen when the form opens: the first one bookable by API, else the first. */

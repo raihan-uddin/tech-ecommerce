@@ -6,6 +6,9 @@ import {
   PATHAO_CONSIGNMENT,
   PATHAO_VALUES,
   PATHAO_WEBHOOK_VALUES,
+  ECOURIER_DESTINATION_VALUES,
+  ECOURIER_ID,
+  ECOURIER_VALUES,
   REDX_TRACKING,
   REDX_VALUES,
   REDX_WEBHOOK_VALUES,
@@ -52,7 +55,7 @@ medusaIntegrationTestRunner({
       afterEach(() => jest.restoreAllMocks());
 
       /** A Cash on Delivery order, packed and booked with `code` from the order page. */
-      async function bookedOrder(code: string) {
+      async function bookedOrder(code: string, destination?: Record<string, string>) {
         const container = getContainer();
         const { order } = await placeOrder(api, container, {
           option: DELIVERY_DHAKA,
@@ -88,11 +91,22 @@ medusaIntegrationTestRunner({
           opts(manager.headers),
         );
         const id = (await read()).fulfillments[0]!.id;
-        const booked = await api.post(
-          `/admin/orders/${order.id}/fulfillments/${id}/courier-booking`,
-          { courier: code },
-          opts(manager.headers),
-        );
+        const book = (body: object) =>
+          api.post(
+            `/admin/orders/${order.id}/fulfillments/${id}/courier-booking`,
+            { courier: code, ...body },
+            opts(manager.headers),
+          );
+        if (destination) {
+          // A courier that asks for the destination books nothing without all of it.
+          for (const body of [{}, { destination: { ...destination, zip: " " } }]) {
+            const refused = await book(body);
+            expect(refused.status).toBe(400);
+            expect(refused.data.message).toMatch(/needs the parcel's .*zip/);
+          }
+          expect(courier.calls).toHaveLength(0);
+        }
+        const booked = await book(destination ? { destination } : {});
         expect(booked.status).toBe(200);
         return {
           container,
@@ -246,6 +260,51 @@ medusaIntegrationTestRunner({
           },
         });
         expect((await o.parcel()).metadata?.courier_booking).toMatchObject({ status: "cancelled" });
+      });
+
+      it("eCourier: no callback; booked with the destination staff give, and only that", async () => {
+        const container = getContainer();
+        await configure(container, "ecourier", ECOURIER_VALUES);
+        // The document has no webhook: there is no callback address for eCourier.
+        expect((await api.post("/hooks/couriers/ecourier", {}, opts({}))).status).toBe(404);
+
+        const o = await bookedOrder("ecourier", { ...ECOURIER_DESTINATION_VALUES, extra: "x" });
+        const [placed] = courier.calls;
+        expect(placed!.url.endsWith("/order-place")).toBe(true);
+        expect(placed!.body).toMatchObject({
+          recipient_city: "Dhaka",
+          recipient_thana: "Badda",
+          recipient_area: "Badda",
+          recipient_zip: "1212",
+          recipient_mobile: "01700000000",
+          package_code: "#2505",
+          payment_method: "COD",
+          product_id: String(o.order.display_id),
+          actual_product_price: 5000,
+        });
+        expect(JSON.stringify(placed!.body)).not.toContain("extra");
+        expect((await o.parcel()).metadata?.courier_booking).toMatchObject({
+          courier: "ecourier",
+          consignment_id: ECOURIER_ID,
+        });
+        const list = await api.get("/admin/couriers", opts(o.manager.headers));
+        expect(
+          list.data.couriers.find((c: { code: string }) => c.code === "ecourier"),
+        ).toMatchObject({
+          api: true,
+          actions: ["check", "cancel", "quote", "areas"],
+          destination: ["city", "thana", "area", "zip"],
+        });
+
+        const cancelled = await api.post(
+          `${o.base}/cancel`,
+          { reason: "Customer does not like" },
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        expect(courier.calls.at(-1)).toMatchObject({
+          body: { tracking: ECOURIER_ID, comment: "Customer does not like" },
+        });
       });
     });
   },

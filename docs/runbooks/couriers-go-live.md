@@ -16,6 +16,7 @@ order page.
 | Steadfast | yes  | every 15 min | no       | no     | no    | no    | yes             | none        |
 | Pathao | yes | every 15 min | yes | no | yes | yes | yes | sandbox |
 | RedX | yes | every 15 min | yes | yes | yes | yes | yes | sandbox |
+| eCourier | yes | every 15 min | no | yes | yes | yes | yes | sandbox |
 
 "Book" is one parcel from the order page, or up to 50 packed parcels at once through
 `POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
@@ -120,12 +121,42 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 - **Not in RedX's document:** what its error answers look like. A refused parcel shows RedX's
   own words when it gives some, else the HTTP status.
 
+## eCourier
+
+- **Document:** <https://ecourier.com.bd/wp-content/uploads/eCourier_Merchant_API_Document_General_v5.1.pdf>
+  (Merchant API v5.1, dated 16 Aug 2021; read 24 Dec 2026). It is the one eCourier's own
+  site offers: ask eCourier whether a newer one exists when the keys arrive.
+- **Get from eCourier:** API key, API secret and User ID (the login ID), for the staging server
+  and for the live one, and the code of the package (delivery plan) parcels are booked under
+  (like `#2505`).
+- **Enter:** Mode, API key, API secret, User ID, Package code.
+- **Test server:** Mode `Sandbox` (eCourier's staging server) with the staging keys.
+- **Test connection** reads the account's package list: it proves the keys and that the package
+  code is one of the account's.
+- **Booking needs the destination in eCourier's names.** The shop's address has no thana or post
+  code, and eCourier refuses a parcel without city, thana, area and post code spelled as in its
+  own lists. The order page shows these four fields when eCourier is chosen; "Book with
+  eCourier" stays off until all are filled. The lists: `GET /admin/couriers/ecourier/areas`
+  (cities), `?city=…` (thanas), `?city=…&thana=…` (post codes), `?postcode=…` (areas).
+- **Only parcels with an amount to collect.** The document's payment methods are all collected
+  at the door and it refuses a price of 0, so a parcel that is already paid is booked in the
+  eCourier panel and its tracking number typed by hand.
+- **A parcel sent twice is refused by eCourier** ("Duplicate product id and mobile supplied"):
+  the order number is sent as the product ID.
+- **Cancel:** "Cancel with eCourier" works only while the parcel is still "Initiated" at
+  eCourier; after pickup eCourier refuses and the reason is shown.
+- **Price (admin API):** `GET /admin/couriers/ecourier/quote` gives the charge of the saved
+  package (`?package_code=…` for another). The document names no collection fee.
+- **Not in eCourier's document:** a callback (status is asked every 15 minutes), and the
+  wording of statuses after a failed delivery or a return: such a parcel keeps its last status
+  on the tracking page and shows eCourier's own wording to staff.
+
 ## Couriers without an API connector
 
 | Courier   | Why                                                              | What is needed                                                       |
 | --------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Paperfly  | Its merchant API document is not published (checked 24 Dec 2026) | The API document from the Paperfly merchant panel or account manager |
-| Sundarban | No merchant API                                                  | Booked by hand                                                       |
+| Sundarban | No connector was asked for; its API was not looked into | Booked by hand |
 
 Code: `apps/backend/src/lib/courier-api/` (one file per courier, `provider.ts` is the shared
 interface), callbacks `apps/backend/src/api/hooks/couriers/[courier]/route.ts`.

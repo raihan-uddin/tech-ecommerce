@@ -1,9 +1,10 @@
+import { ECOURIER_BASE } from "../ecourier";
 import { PATHAO_BASE } from "../pathao";
 import { REDX_BASE } from "../redx";
 import { STEADFAST_BASE } from "../steadfast";
 
 /**
- * A fake Pathao, Steadfast and RedX for tests: answers in the shapes of the couriers' own API documents
+ * A fake Pathao, Steadfast, RedX and eCourier for tests: answers in the shapes of the couriers' own API documents
  * (see pathao.ts and steadfast.ts for the links). No real call is ever made; every value is test
  * data built here, never a real key.
  */
@@ -34,6 +35,20 @@ export const REDX_VALUES = {
 };
 export const REDX_WEBHOOK_VALUES = { webhook_token: fake("redx", "callback", "value", "0006") };
 export const REDX_TRACKING = "20A312THJDJ8";
+export const ECOURIER_VALUES = {
+  mode: "sandbox",
+  api_key: fake("ecourier", "key", "0007"),
+  api_secret: fake("ecourier", "secret", "0008"),
+  user_id: "T0001",
+  package_code: "#2505",
+};
+export const ECOURIER_ID = "ECR1030102170392";
+export const ECOURIER_DESTINATION_VALUES = {
+  city: "Dhaka",
+  thana: "Badda",
+  area: "Badda",
+  zip: "1212",
+};
 export const PATHAO_TOKEN = fake("access", "value");
 export const PATHAO_CONSIGNMENT = "DT010126TESTAB";
 export const STEADFAST_CONSIGNMENT = 1424107;
@@ -52,13 +67,18 @@ export function fakeCouriers(passthrough?: typeof fetch) {
   const state = {
     pathaoStatus: "Pending",
     redxStatus: "pickup-pending",
+    ecourierStatus: "Initiated",
     steadfastStatus: "in_review",
     /** Answers for the next requests, used before the normal ones (errors, outages). */
     next: [] as (Response | Error)[],
   };
   const spy = jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
-    if (![PATHAO_BASE.sandbox, STEADFAST_BASE, REDX_BASE.sandbox].some((b) => url.startsWith(b))) {
+    if (
+      ![PATHAO_BASE.sandbox, STEADFAST_BASE, REDX_BASE.sandbox, ECOURIER_BASE.sandbox].some((b) =>
+        url.startsWith(b),
+      )
+    ) {
       if (passthrough) return passthrough(input, init);
       throw new Error(`unexpected request to ${url}`);
     }
@@ -73,6 +93,68 @@ export function fakeCouriers(passthrough?: typeof fetch) {
     if (forced instanceof Error) throw forced;
     if (forced) return forced;
 
+    if (url.startsWith(ECOURIER_BASE.sandbox)) {
+      const path = url.slice(ECOURIER_BASE.sandbox.length);
+      const names = (...all: string[]) => all.map((n) => ({ name: n, value: n }));
+      if (path === "/order-place") {
+        return json(200, {
+          errors: [],
+          response_code: 200,
+          message: "Order Submitted",
+          ID: ECOURIER_ID,
+        });
+      }
+      if (path === "/track") {
+        return json(200, {
+          response_code: 200,
+          message: "Success",
+          query_data: [
+            {
+              status: [
+                [state.ecourierStatus, "Status has been changed", "2026-12-24 12:01:37"],
+                ["Initiated", "An order has been made by ecommerce", "2026-12-24 12:00:09"],
+              ],
+              REFID: ECOURIER_ID,
+              product_id: "1042",
+              r_area: "Badda",
+              paymentmethod: "COD",
+            },
+          ],
+        });
+      }
+      if (path === "/packages") {
+        return json(200, [
+          {
+            package_name: "SAMEDAY_Inside_120tk",
+            package_code: "#2505",
+            shipping_charge: "120",
+            weight: "Up To 500gm",
+            delivery_time: "Same Day(8Hr)",
+            coverage_id: "1",
+            coverage: "Inside Dhaka",
+          },
+        ]);
+      }
+      if (path === "/cancel-order")
+        return json(200, { success: "true", message: "Order canceled" });
+      if (path === "/city-list") return json(200, names("Dhaka", "Barishal"));
+      if (path === "/thana-list") {
+        return json(200, { success: true, message: names("Agailjhara", "Babuganj") });
+      }
+      if (path === "/postcode-list") {
+        return json(200, {
+          success: true,
+          message: [
+            { name: "8210(Babuganj)", value: "8210" },
+            { name: "8217(Babuganj Bondor)", value: "8217" },
+          ],
+        });
+      }
+      if (path === "/area-list") {
+        return json(200, { success: true, message: names("Abdullah Bag", "Adorsho Nagor") });
+      }
+      return json(404, {});
+    }
     if (url.startsWith(REDX_BASE.sandbox)) {
       const path = url.slice(REDX_BASE.sandbox.length);
       const method = init?.method ?? "GET";

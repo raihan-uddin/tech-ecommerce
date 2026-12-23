@@ -10,6 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS } from "../couriers";
 import { COD_PROVIDER } from "../seed-store";
+import { ecourierProvider } from "./ecourier";
 import { pathaoProvider, pathaoWebhook } from "./pathao";
 import {
   COURIER_ACTIONS,
@@ -30,6 +31,7 @@ export const COURIER_PROVIDERS: Record<string, ProviderFactory> = {
   pathao: pathaoProvider,
   steadfast: steadfastProvider,
   redx: redxProvider,
+  ecourier: ecourierProvider,
 };
 
 /** Status callbacks, for the couriers whose API document has one (POST /hooks/couriers/:code). */
@@ -77,12 +79,24 @@ export async function activeCouriers(container: MedusaContainer): Promise<string
 export async function courierActions(
   container: MedusaContainer,
 ): Promise<Record<string, CourierAction[]>> {
-  const actions: Record<string, CourierAction[]> = {};
+  const info = await courierInfo(container);
+  return Object.fromEntries(Object.entries(info).map(([code, i]) => [code, i.actions]));
+}
+
+/** The same, with what each courier needs from staff for every parcel (`destination`). */
+export async function courierInfo(
+  container: MedusaContainer,
+): Promise<Record<string, { actions: CourierAction[]; destination?: readonly string[] }>> {
+  const info: Awaited<ReturnType<typeof courierInfo>> = {};
   for (const code of Object.keys(COURIER_PROVIDERS)) {
     const provider = await activeProvider(container, code);
-    if (provider) actions[code] = COURIER_ACTIONS.filter((a) => typeof provider[a] === "function");
+    if (!provider) continue;
+    info[code] = {
+      actions: COURIER_ACTIONS.filter((a) => typeof provider[a] === "function"),
+      ...(provider.destination && { destination: provider.destination }),
+    };
   }
-  return actions;
+  return info;
 }
 
 type FulfilmentRow = {
@@ -196,11 +210,17 @@ export async function bookFulfilment(
     actor: AuditActor;
     /** Staff looked on the courier portal after an attempt without an answer: book again. */
     checked?: boolean;
+    /** Where the parcel goes, in the courier's own names, for a courier that asks for it. */
+    destination?: Record<string, string>;
   },
 ): Promise<CourierBooking> {
   const provider = await activeProvider(container, input.courier);
   if (!provider) {
     throw invalid("This courier is not set up for booking from here. Book by hand.");
+  }
+  const missing = (provider.destination ?? []).filter((k) => !input.destination?.[k]?.trim());
+  if (missing.length) {
+    throw invalid(`This courier needs the parcel's ${missing.join(", ")} in its own names.`);
   }
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
@@ -228,7 +248,16 @@ export async function bookFulfilment(
         `An earlier booking got no clear answer. Check the courier portal for reference ${pending.reference} before booking again.`,
       );
     }
-    const parcel = { ...parcelFor(order, f), declared_value: declaredValue(order, f) };
+    const parcel = {
+      ...parcelFor(order, f),
+      declared_value: declaredValue(order, f),
+      // Only what this courier asks for is sent to it.
+      ...(provider.destination && {
+        destination: Object.fromEntries(
+          provider.destination.map((k) => [k, input.destination![k]!.trim()]),
+        ),
+      }),
+    };
     if (pending) {
       await recordAudit(container, {
         actor: input.actor,
@@ -497,7 +526,11 @@ export async function bookMany(
   container: MedusaContainer,
   input: {
     courier: string;
-    parcels: { order_id: string; fulfillment_id: string }[];
+    parcels: {
+      order_id: string;
+      fulfillment_id: string;
+      destination?: Record<string, string>;
+    }[];
     actor: AuditActor;
   },
 ): Promise<BulkResult[]> {
@@ -512,6 +545,7 @@ export async function bookMany(
             fulfillmentId: p.fulfillment_id,
             courier: input.courier,
             actor: input.actor,
+            destination: p.destination,
           }),
         );
       results.push({ fulfillment_id: p.fulfillment_id, ok: true, booking });

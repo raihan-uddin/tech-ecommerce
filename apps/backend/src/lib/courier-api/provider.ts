@@ -37,6 +37,8 @@ export type Parcel = {
   item_description: string;
   /** What the parcel's items are worth, in whole taka, for couriers that insure by value. */
   declared_value?: number;
+  /** The courier's own names for where the parcel goes (see `CourierProvider.destination`). */
+  destination?: Record<string, string>;
 };
 
 export type Booking = {
@@ -54,7 +56,7 @@ export type Tracking = {
 };
 
 /** What the courier charges for a parcel, in whole taka. */
-export type Quote = { delivery_fee: number; cod_fee: number };
+export type Quote = { delivery_fee: number; cod_fee: number | null };
 
 /** A place the courier delivers to, in the courier's own numbering. */
 export type Area = { id: string; name: string };
@@ -73,6 +75,11 @@ export interface CourierProvider {
   cancel?(consignmentId: string, reason: string): Promise<void>;
   quote?(params: Record<string, string>): Promise<Quote>;
   areas?(params: Record<string, string>): Promise<Area[]>;
+  /**
+   * What staff must give for each parcel because the shop's address does not hold it, in the
+   * courier's own names (see `areas`). Booking is refused until every one is given.
+   */
+  destination?: readonly string[];
 }
 
 /** The optional calls, by the name the admin API uses. */
