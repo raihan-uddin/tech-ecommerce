@@ -6,22 +6,27 @@
  *   links are kept 30 days);
  * - or the account has placed at least one order with that address.
  * Everyone else confirms through the link. Customers that already have a row are left alone, so
- * running it again adds nothing. It is its own file so the integration test can run the exact
+ * running it again adds nothing. One pass over the customers: the Google logins are read once
+ * and joined (the login's customer id sits in JSON, which has no index), and the email-change
+ * and order lookups go by \`customer_id\`, which both tables index. It is its own file so the integration test can run the exact
  * statement; it is part of a released migration, so it must not change.
  */
 export const CONFIRM_EXISTING_CUSTOMERS_SQL = `
+with google as (
+  select distinct a.app_metadata->>'customer_id' as customer_id,
+         lower(p.user_metadata->>'email') as email
+    from provider_identity p
+    join auth_identity a on a.id = p.auth_identity_id
+   where p.provider = 'google' and p.deleted_at is null and a.deleted_at is null
+     and p.user_metadata->>'email_verified' = 'true'
+)
 insert into customer_email_confirmation (id, customer_id, email, confirmed_at, source)
 select 'emconf_' || md5(c.id), c.id, lower(c.email), now(), s.source
   from customer c
+  left join google g on g.customer_id = c.id and g.email = lower(c.email)
   cross join lateral (
     select case
-      when exists (
-        select 1 from auth_identity a
-          join provider_identity p on p.auth_identity_id = a.id
-         where a.app_metadata->>'customer_id' = c.id and a.deleted_at is null
-           and p.deleted_at is null and p.provider = 'google'
-           and p.user_metadata->>'email_verified' = 'true'
-           and lower(p.user_metadata->>'email') = lower(c.email)) then 'google'
+      when g.customer_id is not null then 'google'
       when exists (
         select 1 from email_change_token t
          where t.customer_id = c.id and t.consumed_at is not null

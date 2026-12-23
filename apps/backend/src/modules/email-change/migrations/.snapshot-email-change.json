@@ -442,7 +442,18 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "customer_email_confirmation_confirmed_check",
+          "expression": "num_nulls(email, confirmed_at, source) in (0, 3)",
+          "definition": "check ((num_nulls(email, confirmed_at, source) in (0, 3)))"
+        },
+        {
+          "name": "customer_email_confirmation_token_check",
+          "expression": "num_nulls(token_hash, token_email, token_expires_at) in (0, 3)",
+          "definition": "check ((num_nulls(token_hash, token_email, token_expires_at) in (0, 3)))"
+        }
+      ],
       "foreignKeys": {},
       "nativeEnums": {}
     }

@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
 import {
+  confirmCustomerEmail,
   EMAIL_CONFIRM_MAX_PER_ADDRESS,
   emailConfirmation,
   sendEmailConfirmation,
 } from "../../src/lib/email-confirmation";
+import { clearExpiredEmailConfirmLinks } from "../../src/jobs/prune-email-change-tokens";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -478,6 +480,73 @@ medusaIntegrationTestRunner({
         const token = tokenIn(sentTo("nothing@example.test").at(-1)!.text);
         expect((await complete(token)).status).toBe(200);
         expect((await flag(nothing.id)).confirmed).toBe(true);
+      });
+
+      it("a half-filled row is refused by the table: the confirmed part and the link part are each whole or empty", async () => {
+        const insert = (id: string, columns: string, values: string) =>
+          pg().raw(
+            `insert into customer_email_confirmation (id, customer_id, ${columns})
+             values ('${id}', 'cus_${id}', ${values})`,
+          );
+        await expect(insert("half1", "email", "'a@example.test'")).rejects.toThrow(
+          /customer_email_confirmation_confirmed_check/,
+        );
+        await expect(
+          insert("half2", "email, confirmed_at", "'a@example.test', now()"),
+        ).rejects.toThrow(/customer_email_confirmation_confirmed_check/);
+        await expect(insert("half3", "token_hash", "'hash'")).rejects.toThrow(
+          /customer_email_confirmation_token_check/,
+        );
+        await expect(
+          insert("half4", "token_hash, token_expires_at", "'hash', now()"),
+        ).rejects.toThrow(/customer_email_confirmation_token_check/);
+        await insert("whole", "email, confirmed_at, source", "'a@example.test', now(), 'link'");
+        await insert(
+          "link",
+          "token_hash, token_email, token_expires_at",
+          "'hash', 'a@example.test', now()",
+        );
+      });
+
+      it("the nightly job clears a link that expired unused; a pending link and a confirmed address stay", async () => {
+        const container = getContainer();
+        const expired = await signUp("01711158831", "expired@example.test");
+        const pending = await signUp("01711158832", "pending@example.test");
+        const both = await signUp("01711158833", "both@example.test");
+        const token = tokenIn(sentTo("pending@example.test")[0]!.text);
+        // `both`: a confirmed address, then a link asked for after an email change that expired.
+        await confirmCustomerEmail(container, both.id, "both@example.test", "link");
+        await pg().raw(
+          `update customer_email_confirmation
+              set token_hash = 'old-hash', token_email = 'next@example.test',
+                  token_expires_at = now() - interval '1 minute'
+            where customer_id = ?`,
+          [both.id],
+        );
+        await pg().raw(
+          `update customer_email_confirmation set token_expires_at = now() - interval '1 minute'
+            where customer_id = ?`,
+          [expired.id],
+        );
+
+        expect(await clearExpiredEmailConfirmLinks(container)).toBe(2);
+        expect(await clearExpiredEmailConfirmLinks(container)).toBe(0);
+        const { rows } = await pg().raw(
+          `select customer_id, email, token_hash, token_email, token_expires_at
+             from customer_email_confirmation where customer_id in (?, ?)`,
+          [expired.id, both.id],
+        );
+        const cleared = { token_hash: null, token_email: null, token_expires_at: null };
+        expect(rows).toEqual(
+          expect.arrayContaining([
+            { customer_id: expired.id, email: null, ...cleared },
+            { customer_id: both.id, email: "both@example.test", ...cleared },
+          ]),
+        );
+        expect((await flag(both.id)).confirmed).toBe(true);
+        // The pending link still works.
+        expect((await complete(token)).status).toBe(200);
+        expect((await flag(pending.id)).confirmed).toBe(true);
       });
     });
   },

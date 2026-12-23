@@ -13,7 +13,8 @@ export type EmailConfirmSource = (typeof EMAIL_CONFIRM_SOURCES)[number];
  *
  * The same row holds the pending confirm-your-email link: only the SHA-256 of its token
  * (`token_hash`), the address it was sent to and when it expires. A new link replaces it; using
- * it clears it. Deleted by the personal-data erase and listed in docs/privacy-data-map.md.
+ * it clears it. Two check constraints keep each half whole: the confirmed address, its time and
+ * its source are set together or not at all, and so are the link's three columns. Deleted by the personal-data erase and listed in docs/privacy-data-map.md.
  */
 export const CustomerEmailConfirmation = model
   .define("customer_email_confirmation", {
@@ -26,6 +27,16 @@ export const CustomerEmailConfirmation = model
     token_email: model.text().nullable(),
     token_expires_at: model.dateTime().nullable(),
   })
+  .checks([
+    {
+      name: "customer_email_confirmation_confirmed_check",
+      expression: "num_nulls(email, confirmed_at, source) in (0, 3)",
+    },
+    {
+      name: "customer_email_confirmation_token_check",
+      expression: "num_nulls(token_hash, token_email, token_expires_at) in (0, 3)",
+    },
+  ])
   .indexes([
     { on: ["customer_id"], unique: true },
     { on: ["token_hash"], unique: true },

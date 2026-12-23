@@ -439,6 +439,20 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
 
+### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `email_change_token` | customer_id | text | plain id, no link; indexed |
+| | token_hash | text, **unique** | SHA-256 of the link's token; the token itself is never stored |
+| | old_email, new_email | text (old: null) | the address before and the one being confirmed |
+| | locale | enum `en` \| `bn` | language of the emails |
+| | expires_at, consumed_at | timestamptz (consumed: null) | 30 minutes, single use; rows deleted 30 days after use or expiry |
+| `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
+| | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
+| | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+
+A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
+
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.
 
