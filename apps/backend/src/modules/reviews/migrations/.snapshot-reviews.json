@@ -1,7 +1,5 @@
 {
-  "namespaces": [
-    "public"
-  ],
+  "namespaces": ["public"],
   "name": "public",
   "tables": [
     {
@@ -99,12 +97,7 @@
           "scale": null,
           "default": "'pending'",
           "comment": null,
-          "enumItems": [
-            "pending",
-            "published",
-            "rejected",
-            "hidden"
-          ],
+          "enumItems": ["pending", "published", "rejected", "hidden"],
           "mappedType": "enum"
         },
         "answer": {
@@ -220,9 +213,7 @@
         },
         {
           "keyName": "product_question_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -360,12 +351,7 @@
           "scale": null,
           "default": "'pending'",
           "comment": null,
-          "enumItems": [
-            "pending",
-            "approved",
-            "rejected",
-            "hidden"
-          ],
+          "enumItems": ["pending", "approved", "rejected", "hidden"],
           "mappedType": "enum"
         },
         "reply": {
@@ -490,9 +476,7 @@
         },
         {
           "keyName": "product_review_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -615,9 +599,7 @@
         },
         {
           "keyName": "review_block_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
