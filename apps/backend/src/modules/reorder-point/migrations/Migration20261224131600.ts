@@ -1,7 +1,7 @@
 import { Migration } from "@medusajs/framework/mikro-orm/migrations";
 
 // Issue 316: reorder points. A new table only; nothing existing changes.
-export class Migration20261224120000 extends Migration {
+export class Migration20261224131600 extends Migration {
   override async up(): Promise<void> {
     this.addSql(
       `create table if not exists "reorder_point" ("id" text not null, "variant_id" text not null, "location_id" text null, "quantity" integer not null check ("quantity" >= 0), "created_at" timestamptz not null default now(), "updated_at" timestamptz not null default now(), "deleted_at" timestamptz null, constraint "reorder_point_pkey" primary key ("id"));`,
