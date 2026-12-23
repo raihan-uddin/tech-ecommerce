@@ -167,13 +167,52 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   }
 
   /**
-   * No refunds at launch (owner, 3 Dec 2026): the refund is only recorded here. Staff send the
-   * money from the gateway's merchant panel. Also reached when Medusa undoes a paid cart whose
-   * order could not be created, so it is always logged.
+   * Sends a refund through the gateway's own API; returns what to keep about it (the gateway's
+   * reference). Throws GatewayError when the gateway refuses or cannot say whether it went
+   * through. `key` is Medusa's id for this refund: the same on a retry. A gateway without a
+   * refund API leaves this out.
+   */
+  protected refund?(
+    cfg: GatewayConfig,
+    data: SessionData,
+    refund: { amount: string; key: string },
+  ): Promise<SessionData>;
+
+  /**
+   * By default a refund is only recorded here and staff send the money from the gateway's
+   * merchant panel (owner, 3 Dec 2026). With "Send refunds through the gateway" on in the gateway's keys, the
+   * gateway's refund API sends it; if that fails the refund is not recorded and staff see why.
+   * Also reached when Medusa undoes a paid cart whose order could not be created, so it is
+   * always logged.
    */
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
-    this.refundByHand(input.data, money(input.amount));
-    return { data: input.data ?? {} };
+    const data = input.data ?? {};
+    const amount = money(input.amount);
+    const cfg = this.refund ? await gatewayConfig(this.slug) : null;
+    if (!this.refund || cfg?.values.refund_api !== "on") {
+      this.refundByHand(data, amount);
+      return { data };
+    }
+    try {
+      const key = String(input.context?.idempotency_key ?? "");
+      const sent = await this.refund(cfg, data, { amount, key });
+      this.logger.info(
+        `[payments] ${this.slug}: refund of ${amount} BDT sent for reference ${String(data.ref)}`,
+      );
+      const earlier = Array.isArray(data.refunds) ? (data.refunds as unknown[]) : [];
+      return { data: { ...data, refunds: [...earlier, { ...sent, amount, key }] } };
+    } catch (err) {
+      if (!(err instanceof GatewayError)) throw err;
+      this.logger.error(
+        `[payments] ${this.slug}: REFUND NOT SENT for reference ${String(data.ref)} ` +
+          `(${amount} BDT): ${err.message}`,
+      );
+      throw new MedusaError(
+        MedusaError.Types.UNEXPECTED_STATE,
+        `The refund was not sent and is not recorded: ${err.message}. Try again, or send it ` +
+          `from the merchant panel and switch "Send refunds through the gateway" off.`,
+      );
+    }
   }
 
   private refundByHand(data: SessionData = {}, amount: string) {
