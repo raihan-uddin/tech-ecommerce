@@ -137,3 +137,10 @@ test("going to an unknown path inside the shop ends on the 404 page", async ({ p
   await expect(page.locator("#main").getByText("404", { exact: true })).toBeVisible();
   await expect(page.locator("header").filter({ visible: true }).first()).toBeVisible();
 });
+
+test("the 404 page leaves no request open (the language link's prefetch)", async ({ page }) => {
+  await page.goto(`/no-such-page-idle-${id}`);
+  // The router's own requests (Sec-Fetch-Dest: empty) are answered by the page, not by the
+  // rewrite: its 404 answer to a prefetch was never read to its end, so the page never was idle.
+  await page.waitForLoadState("networkidle", { timeout: 10_000 });
+});

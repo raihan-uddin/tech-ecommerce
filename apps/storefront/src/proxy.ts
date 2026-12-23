@@ -107,6 +107,13 @@ async function banglaOff(request: NextRequest): Promise<NextResponse | null> {
  */
 async function notFoundRoute(request: NextRequest): Promise<NextResponse | null> {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
+  // Documents only. The App Router's own requests (a navigation, or the prefetch of the language
+  // link on a 404) go to the page as before: the router drops an answer that is not 200 without
+  // reading it, which leaves the connection open. Next hides its router headers and `_rsc` from
+  // the proxy, so the browser's own Sec-Fetch-Dest tells them apart ("empty" for a fetch); a
+  // client that sends none (a crawler, curl) asks for a document.
+  const dest = request.headers.get("sec-fetch-dest");
+  if (dest && dest !== "document") return null;
   const missing = missingRoute(
     request.nextUrl.pathname,
     routing.locales,
