@@ -388,5 +388,161 @@ medusaIntegrationTestRunner({
         expect((await login(email, RIGHT, "10.2.2")).status).toBe(200);
       });
     });
+
+    describe("sign-in log and the reset link (#288)", () => {
+      const UA = { "user-agent": "TestBrowser/1.0" };
+      const me = (headers: object) => api.get("/admin/users/me", { headers, ...ok });
+      const bearerOf = (res: Answer) => ({ authorization: `Bearer ${String(res.data.token)}` });
+      const nextSecond = () => new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
+
+      it("every sign-in is logged with the address and browser; never a password, never an unknown address", async () => {
+        const user = await staffLogin("log1@shop.test");
+        expect((await login("log1@shop.test", RIGHT, NET_A, UA)).status).toBe(200);
+        expect((await login("log1@shop.test", WRONG, NET_A, UA)).status).toBe(401);
+        expect((await login("nobody-log@shop.test", WRONG, NET_A, UA)).status).toBe(401);
+
+        const [ok1, ...moreOk] = await audits("auth.login");
+        expect(moreOk).toHaveLength(0);
+        expect(ok1).toMatchObject({
+          entity_type: "user",
+          entity_id: user.id,
+          actor_user_id: null,
+          user_agent: "TestBrowser/1.0",
+        });
+        expect(ok1!.ip).toMatch(/^198\.51\.100\.\d+$/);
+        const failed = await audits("auth.login_failed");
+        expect(failed).toHaveLength(2);
+        expect(failed[0]).toMatchObject({
+          entity_id: user.id,
+          user_agent: "TestBrowser/1.0",
+          after: { reason: "wrong_password" },
+        });
+        expect(failed[0]!.after as object).not.toHaveProperty("email_hash");
+        expect(failed[1]).toMatchObject({
+          entity_id: null,
+          after: { reason: "wrong_password", email_hash: accountKey("nobody-log@shop.test") },
+        });
+
+        // Locked: the refusal is logged as such, also for the right password.
+        for (let i = 0; i < 4; i++) await login("log1@shop.test", WRONG);
+        expect((await login("log1@shop.test", RIGHT)).status).toBe(401);
+        const all = await audits("auth.login_failed");
+        expect(all.at(-1)).toMatchObject({ entity_id: user.id, after: { reason: "locked" } });
+        expect(await audits("auth.login")).toHaveLength(1);
+
+        const text = JSON.stringify([ok1, ...all, ...(await audits("auth.lockout"))]);
+        for (const secret of [RIGHT, WRONG, "nobody-log@shop.test", "log1@shop.test"]) {
+          expect(text).not.toContain(secret);
+        }
+      });
+
+      it("the reset link: 15 minutes, stored hashed, works while locked, clears the lock, ends the sessions, single use, dies on switch-off; logged", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const email = "reset2@shop.test";
+        const user = await staffLogin(email);
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const link = async () => {
+          const { result } = await generateResetPasswordTokenWorkflow(container).run({
+            input: { entityId: email, actorType: "user", provider: "emailpass", secret: jwtSecret },
+          });
+          return { authorization: `Bearer ${result}` };
+        };
+        const update = (headers: object, password: string) =>
+          api.post(
+            "/auth/user/emailpass/update",
+            { email, password },
+            { headers: { ...headers, "x-forwarded-for": from("192.0.2") }, ...ok },
+          );
+        const liveLinks = () =>
+          pg()("auth_password_reset_token").where({ entity_id: email }).whereNull("deleted_at");
+
+        const before = bearerOf(await login(email, RIGHT, NET_B));
+        expect((await me(before)).status).toBe(200);
+        // Locked out on one network.
+        for (let i = 0; i < 5; i++) await login(email, WRONG);
+        expect((await login(email, RIGHT)).status).toBe(401);
+
+        // "Forgot password": the same answer for a staff address and for any other; both logged.
+        const ask = (identifier: string) =>
+          api.post(
+            "/auth/user/emailpass/reset-password",
+            { identifier },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          ) as Promise<Answer>;
+        const known = await ask(email);
+        const unknown = await ask("nobody-reset@shop.test");
+        expect(known.status).toBe(201);
+        expect(shape(unknown)).toEqual(shape(known));
+        const requested = await audits("auth.password_reset_requested");
+        expect(requested).toHaveLength(2);
+        expect(requested[0]).toMatchObject({ entity_id: user.id, after: null });
+        expect(requested[1]).toMatchObject({
+          entity_id: null,
+          after: { email_hash: accountKey("nobody-reset@shop.test") },
+        });
+        expect(JSON.stringify(requested)).not.toContain("nobody-reset@shop.test");
+
+        // A newer link replaces the one the request made. 15 minutes; only its hash is stored.
+        const first = await link();
+        const token = first.authorization.slice(7);
+        const claims = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()) as {
+          iat: number;
+          exp: number;
+        };
+        expect(claims.exp - claims.iat).toBe(15 * 60);
+        const stored = await liveLinks();
+        expect(stored).toHaveLength(1);
+        expect(stored[0].token_hash).toMatch(/^[0-9a-f]{64}$/);
+        expect(JSON.stringify(stored)).not.toContain(token);
+        expect(JSON.stringify(stored)).not.toContain(token.split(".")[2]);
+
+        // It works while the sign-in is locked.
+        const next = "next-pw-" + randomUUID();
+        expect((await update(first, next)).status).toBe(200);
+        expect(await lockRows(email)).toEqual([]);
+        expect(await liveLinks()).toHaveLength(0);
+        // Used once.
+        expect((await update(first, "other-pw-" + randomUUID())).status).toBe(401);
+        // Every login from before the reset is over.
+        const ended = await me(before);
+        expect(ended.status).toBe(401);
+        expect(ended.data.message).toMatch(/Sign in again/);
+        // The new password signs in from the network that was locked.
+        await nextSecond();
+        const after = await login(email, next);
+        expect(after.status).toBe(200);
+        expect((await me(bearerOf(after))).status).toBe(200);
+        expect((await login(email, RIGHT, NET_B)).status).toBe(401);
+
+        const completed = await audits("auth.password_reset_completed");
+        expect(completed).toHaveLength(1);
+        expect(completed[0]).toMatchObject({
+          entity_type: "user",
+          entity_id: user.id,
+          after: { sessions_ended: true },
+        });
+        const text = JSON.stringify([...requested, ...completed]);
+        for (const secret of [next, RIGHT, token, email]) expect(text).not.toContain(secret);
+
+        // A link not yet used dies when the account is switched off, also after switching on.
+        const pending = await link();
+        expect(await liveLinks()).toHaveLength(1);
+        for (const to of ["disable", "enable"]) {
+          const res = await api.post(
+            `/admin/users/${user.id}/${to}`,
+            {},
+            { headers: owner.headers, ...ok },
+          );
+          expect(res.status).toBe(200);
+        }
+        expect(await liveLinks()).toHaveLength(0);
+        expect((await update(pending, "late-pw-" + randomUUID())).status).toBe(401);
+        await nextSecond();
+        expect((await login(email, next, "10.3.3")).status).toBe(200);
+        expect(await audits("auth.password_reset_completed")).toHaveLength(1);
+      });
+    });
   },
 });
