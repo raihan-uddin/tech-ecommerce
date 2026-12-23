@@ -46,7 +46,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
-# Screenshot baselines (issue 364): never in git (public repo). CI keeps them in the Actions cache.
+# Screenshot baselines (issue 364): never in git (public repo). CI keeps them as artifacts (visual-baselines-<client>).
 e2e/tests/visual-baselines/
 tools/local-demo/.logs/
 .next-old-*/
