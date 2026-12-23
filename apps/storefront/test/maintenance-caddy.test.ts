@@ -125,6 +125,41 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
     it("passes a request with the cookie on to the storefront (502 here: none is running)", async () => {
       expect((await send("GET", "/", { cookie: `maint_bypass=${SECRET}` })).status).toBe(502);
     });
+
+    // The access log masks the raw path after /_staff/ while the matcher compares the decoded
+    // one, so a link is only accepted when its prefix is spelled literally (issue 1582).
+    it("refuses a link whose /_staff/ prefix is percent-encoded", async () => {
+      for (const path of [
+        `/%5Fstaff/${SECRET}`,
+        `/%5fstaff/${SECRET}`,
+        `/_%73taff/${SECRET}`,
+        `/_staff%2F${SECRET}`,
+      ]) {
+        const res = await send("GET", path);
+        expect([path, res.status]).toEqual([path, 503]);
+        expect(res.headers["set-cookie"]).toBeUndefined();
+      }
+    });
+
+    it("never writes the secret to the log for a link it accepts", async () => {
+      for (const path of [
+        `/_staff/${SECRET}`,
+        `/_staff/${SECRET}?x=1`,
+        `/_staff/%74${SECRET.slice(1)}`,
+      ])
+        expect([path, (await send("GET", path)).status]).toEqual([path, 302]);
+      await new Promise((r) => setTimeout(r, 500));
+      const logs = spawnSync("docker", ["logs", name], { encoding: "utf8" });
+      // Only the accepted requests (302): a refused spelling above is logged as it was sent.
+      const accepted = (logs.stdout + logs.stderr)
+        .split("\n")
+        .filter((l) => l.includes('"status":302'));
+      expect(accepted.length).toBeGreaterThanOrEqual(3);
+      for (const line of accepted) {
+        expect(line).toContain('"uri":"/_staff/…"');
+        expect(line).not.toContain(SECRET.slice(1));
+      }
+    });
   });
 });
 
