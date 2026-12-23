@@ -42,8 +42,8 @@ medusaIntegrationTestRunner({
             .retrieveOrder(id, { select: ["metadata"] })
         ).metadata as Record<string, unknown>;
 
-      it("notes, COD calls and a core-route pickup save run in parallel and all survive", async () => {
-        const sales = await staffUser(getContainer(), "sales_showroom");
+      it("notes, COD calls, tracking and a core-route pickup save run in parallel and all survive", async () => {
+        const sales = await staffUser(getContainer(), "order_manager");
         const o = await order();
         const N = 4;
         const responses = await Promise.all([
@@ -59,8 +59,9 @@ medusaIntegrationTestRunner({
           post(`/admin/orders/${o.id}`, sales.headers, {
             metadata: { pickup_ready: { at: "2026-12-22T10:00:00Z", by: sales.user.id } },
           }),
+          post(`/admin/orders/${o.id}/tracking`, sales.headers, { packed: true }),
         ]);
-        expect(responses.map((r) => r.status)).toEqual(Array(2 * N + 1).fill(200));
+        expect(responses.map((r) => r.status)).toEqual(Array(2 * N + 2).fill(200));
 
         const meta = await metadataOf(o.id);
         const notes = (meta.staff_notes as { text: string }[]).map((n) => n.text).sort();
@@ -68,6 +69,7 @@ medusaIntegrationTestRunner({
         expect(notes).toEqual(Array.from({ length: N }, (_, i) => `note ${i}`));
         expect(calls).toEqual(Array.from({ length: N }, (_, i) => `call ${i}`));
         expect(meta.pickup_ready).toEqual({ at: "2026-12-22T10:00:00Z", by: sales.user.id });
+        expect((meta.tracking as { packed_at?: string }).packed_at).toEqual(expect.any(String));
         expect(meta.locale).toBe("en");
       });
 
