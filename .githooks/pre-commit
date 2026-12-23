@@ -8,3 +8,4 @@ files=$(git diff --cached --name-only --diff-filter=ACM)
 [ -z "$files" ] && exit 0
 root=$(git rev-parse --show-toplevel)
 cd "$root" && echo "$files" | tr '\n' '\0' | xargs -0 bash tools/guardrails/check-files.sh || { echo "Commit blocked by guardrails."; exit 1; }
+bash tools/guardrails/check-client-names.sh --cached || { echo "Commit blocked by guardrails."; exit 1; }

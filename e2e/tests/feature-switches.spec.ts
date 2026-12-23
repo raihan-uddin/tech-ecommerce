@@ -103,6 +103,105 @@ test.describe("Notify me switch (#1430)", () => {
   });
 });
 
+/** Business & legal → Stock → Product requests (#323, #1431), on the mock; null = the default (on). */
+async function setProductRequests(request: APIRequestContext, on: boolean | null) {
+  await request.post(
+    `${MOCK}/__mock/demand`,
+    on === null ? {} : { data: { product_requests: on } },
+  );
+  await revalidateSettings(request);
+}
+
+test.describe("Request product switch (#1431)", () => {
+  test.afterAll(async ({ request }) => {
+    await setProductRequests(request, null);
+  });
+
+  const NO_RESULTS = "/search?q=zzqx-unknown";
+  // Every opener of the form is a button with "Request" in its name ("অনুরোধ" on /bn), or the
+  // product page's "Bulk price" box (desktop).
+  const REQUEST = /request|অনুরোধ|bulk price|বাল্ক দাম/i;
+  const NOTIFY = { "": "Notify me when available", "/bn": "স্টকে এলে জানান" } as const;
+  for (const prefix of ["", "/bn"] as const) {
+    test(`${prefix || "/en"}: off hides the product page, bulk price and search openers; on brings them back`, async ({
+      page,
+      request,
+    }) => {
+      const openers = page.getByRole("button", { name: REQUEST });
+      const pages = [`${prefix}${OOS}`, `${prefix}${IN_STOCK}`, `${prefix}${NO_RESULTS}`];
+
+      await setProductRequests(request, false);
+      for (const path of pages) {
+        await page.goto(path);
+        await expect(page.locator("main h1, main h2").first(), path).toBeVisible();
+        await expect(openers, path).toHaveCount(0);
+      }
+      // Notify me is its own switch: the out-of-stock panel keeps it.
+      await page.goto(`${prefix}${OOS}`);
+      await expect(
+        page.locator("main").getByRole("button", { name: NOTIFY[prefix] }).first(),
+      ).toBeVisible();
+
+      await setProductRequests(request, true);
+      for (const path of pages) {
+        await page.goto(path);
+        await expect(openers.first(), path).toBeVisible();
+      }
+    });
+  }
+
+  test("off: the account's quotations page has no Request New Quote; on again it is back", async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    await newCustomer(request, phone);
+    await setProductRequests(request, false);
+    await signIn(page, phone, "/account/quotations");
+    const main = page.locator("main");
+    await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(main.getByRole("button", { name: REQUEST })).toHaveCount(0);
+
+    await setProductRequests(request, true);
+    await page.goto("/account/quotations");
+    await expect(main.getByRole("button", { name: "Request New Quote" })).toBeVisible();
+  });
+
+  test("off: a form opened before the switch is refused, and so is the store route; on again both accept", async ({
+    page,
+    request,
+  }) => {
+    const send = (name: string) =>
+      request.post(`${MOCK}/store/demand/requests`, {
+        data: { product_text: "PoE switch", quantity: 1, name, phone: newPhone(), locale: "en" },
+      });
+    const fill = async () => {
+      await page.goto(NO_RESULTS);
+      await page.getByRole("button", { name: "Request this product" }).click();
+      const dialog = page.getByRole("dialog", { name: "Request this product" });
+      await dialog.getByRole("textbox", { name: /Your name/ }).fill("Karim Ahmed");
+      await dialog.getByRole("textbox", { name: /Mobile number/ }).fill("01700000000");
+      return dialog;
+    };
+
+    await setProductRequests(request, true);
+    const stale = await fill();
+    await setProductRequests(request, false);
+    await stale.getByRole("button", { name: "Send request" }).click();
+    await expect(
+      stale.getByText("Could not send right now. Please try again or call us."),
+    ).toBeVisible();
+    await expect(stale.getByText("Request received")).toHaveCount(0);
+    expect((await send("Karim Ahmed")).status()).toBe(400);
+
+    await setProductRequests(request, true);
+    expect((await send("Karim Ahmed")).status()).toBe(201);
+    const open = await fill();
+    await open.getByRole("button", { name: "Send request" }).click();
+    await expect(open.getByText("Request received")).toBeVisible();
+  });
+});
+
 // Theme & layout switches (issues 1426, 1427). Only the flags are published: everything else
 // reads as the build-time look, and `null` goes back to nothing published (both on).
 test.describe("Wishlist and compare switches (#1426, #1427)", () => {

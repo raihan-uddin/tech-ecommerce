@@ -96,6 +96,71 @@ test("nothing published, or the defaults published: the built look, its palette 
   await expect(page.getByRole("switch")).toHaveCount(0);
 });
 
+// Issue 855: what holds for the default and one other palette holds for every palette the client
+// has. Each one published in turn: every page inlines that palette and no other, no stylesheet has
+// palette colours, and the browser bar, the manifest and the share image use its colours.
+test("every palette: the page carries only that palette, and the brand images follow it", async ({
+  request,
+  page,
+}) => {
+  const built = JSON.parse(
+    readFileSync(new URL("../../packages/tokens/dist/tokens.json", import.meta.url), "utf8"),
+  ) as { themes: { id: string; colors: { light: Record<string, string> } }[] };
+  const light = (id: string) => built.themes.find((t) => t.id === id)!.colors.light;
+  const sheets = new Set<string>();
+  for (const palette of palettes()) {
+    await publish(request, preset({ palette }));
+    for (const path of [
+      "/",
+      "/cctv-camera/ip-camera",
+      "/hikvision-ipc2102-4mp",
+      "/cart",
+      "/account/login",
+      "/bn",
+    ]) {
+      const body = await html(request, path);
+      expect(body, `${palette} ${path}`).toContain(`data-theme="${palette}"`);
+      expectOnlyPalette(body, palette);
+      for (const href of body.match(/\/_next\/static\/[\w/.-]+?\.css/g) ?? []) sheets.add(href);
+    }
+    const home = await html(request);
+    // Its dark mode comes with it (and no other palette's: expectOnlyPalette).
+    expect(home, `${palette} dark`).toContain(`[data-theme="${palette}"][data-appearance="dark"]`);
+    const brand = light(palette)["brand-primary"]!;
+    expect(home).toMatch(new RegExp(`<meta name="theme-color"[^>]*content="${brand}"`, "i"));
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect([palette, manifest.theme_color, manifest.background_color]).toEqual([
+      palette,
+      brand,
+      light(palette)["surface-page"],
+    ]);
+    // The share image (issue 357) is drawn on the palette's brand-primary-dark. It is cached on
+    // the theme tag, so the first request after a publish may still get the old one.
+    const og = new URL(/<meta property="og:image" content="([^"]+)"/.exec(home)![1]!).pathname;
+    await page.goto("/");
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async (url) => {
+            const image = await createImageBitmap(await (await fetch(url)).blob());
+            const canvas = new OffscreenCanvas(1, 1);
+            const context = canvas.getContext("2d")!;
+            context.drawImage(image, -4, -4);
+            const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+            return `#${[r, g, b].map((v) => v!.toString(16).padStart(2, "0")).join("")}`;
+          }, og),
+        { message: `${palette} share image` },
+      )
+      .toBe(light(palette)["brand-primary-dark"]!.toLowerCase());
+  }
+  expect(sheets.size).toBeGreaterThan(0);
+  for (const href of sheets) {
+    const css = await (await request.get(href)).text();
+    expect([href, /\[data-theme=|--tn-brand-primary:/.test(css)]).toEqual([href, false]);
+  }
+  await publish(request, preset());
+});
+
 test("another palette: there on first paint, and it is the only one the page downloads", async ({
   request,
   page,
@@ -677,6 +742,45 @@ test("home layout presets: a page loads no code of the presets it does not show"
   }
 });
 
+// Epic 353: the home page downloads the browser code of the hero it shows and of no other. Hero
+// A's slider (its tabs and carousel) is a chunk of its own, hero C's Quick quote is imported only
+// with hero C, and hero B is server components around the header's own search form, so nothing of
+// it is in any script. The package builder is on for all three: hero C then shows the Quick
+// quote, and A and B are checked while the shop could show it.
+const HERO_CLIENT_CODE = {
+  "data-carousel-pause": ["a"], // HeroSlider
+  '"hero-quote-title"': ["c"], // HeroQuoteWidget
+} as const;
+const HERO_SERVER_ONLY = '"hero-search"'; // HeroB's name for its search field
+const HERO_SHOWN = { b: "hero-search-desktop", c: 'data-testid="hero-quote"' } as const;
+
+test("hero versions: a page loads the browser code of its own hero only", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  for (const hero of ["a", "b", "c"] as const) {
+    await publish(request, preset({ hero, flags: { ...preset().flags, package_builder: true } }));
+    // The page shows this hero (a theme change can need one more render).
+    await expect
+      .poll(async () => {
+        const page = await html(request);
+        return Object.entries(HERO_SHOWN)
+          .filter(([, mark]) => page.includes(mark))
+          .map(([version]) => version)
+          .join();
+      }, hero)
+      .toBe(hero === "a" ? "" : hero);
+    const scripts = (await loadedScripts(browser, baseURL)).join("\n");
+    expect(scripts.length, hero).toBeGreaterThan(0);
+    expect(scripts.includes(HERO_SERVER_ONLY), `${hero}: ${HERO_SERVER_ONLY}`).toBe(false);
+    for (const [marker, versions] of Object.entries(HERO_CLIENT_CODE)) {
+      const own = (versions as readonly string[]).includes(hero);
+      expect(scripts.includes(marker), `${hero}: ${marker}`).toBe(own);
+    }
+  }
+});
+
 test("sale bar: a cached page drops the bar when its deal ends, with no new publish", async ({
   request,
 }) => {
@@ -752,6 +856,28 @@ test("login styles A and B: the panel moves first, the form works the same", asy
   await page.goto("/account/login");
   await expect(page.getByTestId("auth-panel")).toBeHidden();
   await expect(page.locator("main form").first()).toBeVisible();
+});
+
+// Epic 353: the three login styles are one server component (AuthShell), so the sign-in page
+// downloads the same scripts whichever style is published, and none of them holds the frame.
+test("login styles: A, B and C load the same scripts, and none is a style's own", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  const seen: string[][] = [];
+  for (const style of ["a", "b", "c"] as const) {
+    await publish(request, preset({ login: style }));
+    await expect
+      .poll(async () => html(request, "/account/login"), style)
+      .toContain(`data-login-style="${style}"`);
+    const scripts = await loadedScripts(browser, baseURL, "/account/login");
+    expect(scripts.length, style).toBeGreaterThan(0);
+    expect(scripts.join("\n").includes("data-login-style"), style).toBe(false);
+    seen.push([...new Set(scripts)].sort());
+  }
+  expect(seen[1], "B against A").toEqual(seen[0]);
+  expect(seen[2], "C against A").toEqual(seen[0]);
 });
 
 test("heading font: only the chosen font is downloaded, headings use it, Bangla keeps Hind Siliguri", async ({
