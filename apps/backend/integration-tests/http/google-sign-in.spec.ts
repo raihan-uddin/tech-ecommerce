@@ -178,6 +178,11 @@ medusaIntegrationTestRunner({
         const update = (phone: unknown) =>
           api.post("/store/customers/me", { phone }, { headers, ...ok });
 
+        // No number yet: an empty field is saved as no phone, never "" (issue 1614).
+        const empty = await update("");
+        expect(empty.status).toBe(200);
+        expect(empty.data.customer.phone).toBeNull();
+
         const added = await update("+880 1712-345678");
         expect(added.status).toBe(200);
         expect(added.data.customer.phone).toBe("01712345678");

@@ -7,6 +7,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { indexNowContent } from "../indexnow.ts";
 import { previewLinkEndpoint, previewUrl } from "../preview-link.ts";
 import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
 
@@ -55,7 +56,7 @@ export const Pages: CollectionConfig = {
   hooks: {
     beforeValidate: [knownPage],
     beforeOperation: [draftsOnlyWithoutPublish],
-    afterChange: [revalidatePages],
+    afterChange: [revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
   fields: [
