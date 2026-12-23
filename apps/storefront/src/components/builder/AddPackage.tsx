@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { addPackageToCart } from "../../lib/actions/builder.ts";
 import type { PackageState } from "../../lib/actions/cart.ts";
+import { trackBuilderAddToCart } from "../analytics/builder-events.ts";
 import { CartDrawer } from "../cart/CartDrawer.tsx";
 
 /**
@@ -18,12 +19,15 @@ export function AddPackage({
   label,
   block = true,
   className,
+  totals,
 }: {
   source: Parameters<typeof addPackageToCart>[0];
   disabled?: boolean;
   label?: string;
   block?: boolean;
   className?: string;
+  /** The package priced on screen: when set, a successful add sends builder_add_to_cart. */
+  totals?: { value: number; lines: number };
 }) {
   const t = useTranslations("builder");
   const [pending, start] = useTransition();
@@ -34,7 +38,14 @@ export function AddPackage({
         block={block}
         disabled={disabled}
         loading={pending}
-        onClick={() => start(async () => setState(await addPackageToCart(source)))}
+        onClick={() =>
+          start(async () => {
+            const next = await addPackageToCart(source);
+            setState(next);
+            if (next.status === "added" && totals)
+              trackBuilderAddToCart(totals.value, totals.lines);
+          })
+        }
         className={className}
       >
         {label ?? t("addPackage")}

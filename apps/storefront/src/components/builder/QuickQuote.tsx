@@ -20,6 +20,7 @@ import {
   type Budget,
   type Spot,
 } from "../../lib/builder/state.ts";
+import { trackBuilderStart, trackQuickQuoteComplete } from "../analytics/builder-events.ts";
 import { AddPackage } from "./AddPackage.tsx";
 import { LeadRequest } from "./LeadRequest.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
@@ -63,6 +64,7 @@ export function QuickQuote({
   const [failed, setFailed] = useState(initial === null);
   const [busy, setBusy] = useState(false);
   const first = useRef(true);
+  const completed = useRef(false);
   const counts = spotCounts(spots, extra);
   const tooMany = counts.total > MAX_CAMERAS;
   const request = {
@@ -79,6 +81,7 @@ export function QuickQuote({
       : {}),
   };
   const requestKey = JSON.stringify(request);
+  const seen = useRef(`${requestKey}|${budget}`);
 
   useEffect(() => {
     // The default answers were priced on the server.
@@ -98,6 +101,11 @@ export function QuickQuote({
       if ("result" in got) {
         setResult(got.result);
         setFailed(false);
+        // A complete quote after the shopper changed something: once per page view.
+        if (got.result.status === "ok" && !completed.current) {
+          completed.current = true;
+          trackQuickQuoteComplete(got.result.totals.total, got.result.lines.length);
+        }
       } else setFailed(true);
     }, DEBOUNCE_MS);
     return () => {
@@ -105,6 +113,14 @@ export function QuickQuote({
       window.clearTimeout(timer);
     };
   }, [requestKey, counts.total, tooMany]);
+
+  // The first change the shopper makes (the answers or the budget) starts a Quick quote.
+  useEffect(() => {
+    const now = `${requestKey}|${budget}`;
+    if (seen.current === now) return;
+    seen.current = now;
+    trackBuilderStart("quick_quote");
+  }, [requestKey, budget]);
 
   const toggle = (spot: Spot) =>
     setSpots((s) => (s.includes(spot) ? s.filter((x) => x !== spot) : [...s, spot]));
@@ -378,6 +394,7 @@ export function QuickQuote({
                 kind: "quick",
                 req: request,
               }}
+              totals={{ value: result.totals.total, lines: result.lines.length }}
               disabled={busy || result.status !== "ok"}
             />
             <a
