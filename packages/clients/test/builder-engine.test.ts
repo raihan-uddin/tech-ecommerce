@@ -250,6 +250,22 @@ describe("IP only", () => {
     expect(check(r, "poe_budget")!.level).toBe("ok");
   });
 
+  // The import writes a camera that takes PoE or 12 V as "12v/poe"; the store holds a list.
+  it.each([["12v/poe"], [["12v", "poe"]]])(
+    "cabled IP cameras with power %j are on PoE like any other, with no 12 V adapter",
+    (power) => {
+      const dual = CATALOGUE.map((p) =>
+        p.attributes.signal === "ip" && p.attributes.resolution_mp
+          ? { ...p, attributes: { ...p.attributes, power: power as never } }
+          : p,
+      );
+      const r = evaluate({ answers: home(6, 0, { system: "ip" }) }, dual, ctx());
+      expect(ids(r, "poe_switch")).toEqual(["var_poe8×1"]);
+      expect(check(r, "poe_budget")!.level).toBe("ok");
+      expect(line(r, "power_adapter")).toHaveLength(0);
+    },
+  );
+
   it("removing a required PoE switch (None) on a recorder without PoE ports is a blocking check with the fix (#591)", () => {
     const r = evaluate(
       {
