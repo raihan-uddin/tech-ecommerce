@@ -45,6 +45,7 @@ async function post<T>(
   path: string,
   body: object,
   headers: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<T | null> {
   try {
     return await medusa().client.fetch<T>(path, {
@@ -52,6 +53,7 @@ async function post<T>(
       body,
       headers,
       cache: "no-store",
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
@@ -62,8 +64,11 @@ async function post<T>(
   }
 }
 
-const evaluateWith = (req: EvaluateRequest, headers: Record<string, string>) =>
-  post<BuildResult>("/store/builder/cctv/evaluate", req, headers);
+const evaluateWith = (
+  req: EvaluateRequest,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+) => post<BuildResult>("/store/builder/cctv/evaluate", req, headers, signal);
 
 /** The choosable products of one step, for one shopper (their IP). null = the builder is off. */
 export async function options(
@@ -115,7 +120,9 @@ export const evaluate = async (req: EvaluateRequest) => evaluateWith(req, await 
  * The installation amount of each cart package priced by bands, by package id (issue 592): the
  * package's own state priced again, the request the PDF quote sends. Asked only for `band`
  * packages (one request each); a package the engine cannot answer for now has no entry, and the
- * cart then shows no installation figure. Never part of what the customer pays.
+ * cart then shows no installation figure. Never part of what the customer pays. Not asked while
+ * the builder is off (the route answers 404), and given 2 s: the cart and checkout never wait
+ * longer for a line that is information only.
  */
 export async function packageInstallations(
   entries: readonly CartEntry[],
@@ -124,13 +131,16 @@ export async function packageInstallations(
     e.kind === "package" && e.install === "band" && e.edit ? [e] : [],
   );
   const out: Record<string, number> = {};
+  if (!groups.length || !(await builderOn())) return out;
+  const headers = await shopperHeaders();
   await Promise.all(
     groups.map(async (g) => {
       const { answers, picks } = decodeState(g.edit);
-      const result = await evaluate({
-        answers,
-        ...(Object.keys(picks).length ? { picks } : {}),
-      }).catch(() => null);
+      const result = await evaluateWith(
+        { answers, ...(Object.keys(picks).length ? { picks } : {}) },
+        headers,
+        AbortSignal.timeout(2000),
+      ).catch(() => null);
       const amount = bandInstallation(g, result);
       if (amount !== null) out[g.id] = amount;
     }),
