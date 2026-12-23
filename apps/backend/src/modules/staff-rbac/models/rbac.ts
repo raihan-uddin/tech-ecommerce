@@ -34,5 +34,8 @@ export const StaffSecurity = model.define("staff_security", {
   id: model.id({ prefix: "ssec" }).primaryKey(),
   user_id: model.text().unique(),
   disabled: model.boolean().default(false), // offboarding; Developer accounts start disabled
+  // Sessions and tokens issued before this time are refused (#290). Set when the account is
+  // switched off; never cleared, so switching it back on does not revive an old session.
+  sessions_revoked_at: model.dateTime().nullable(),
   // failed_logins / locked_until (login lockout) are added with that feature (post-launch).
 });

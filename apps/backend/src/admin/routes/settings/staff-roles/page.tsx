@@ -359,8 +359,8 @@ function StaffTableRow(props: {
           bn: `${displayName(row)}-এর অ্যাকাউন্ট বন্ধ করবেন?`,
         }),
         description: t({
-          en: "They are signed out at once and cannot use the admin until switched on again.",
-          bn: "সাথে সাথে লগআউট হয়ে যাবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না।",
+          en: "They are signed out everywhere at once and cannot use the admin until switched on again. Invites they sent that are still pending are cancelled, and their two-factor setup is removed (they set it up again if switched back on).",
+          bn: "সাথে সাথে সব জায়গা থেকে লগআউট হয়ে যাবেন এবং আবার চালু না করা পর্যন্ত অ্যাডমিন ব্যবহার করতে পারবেন না। তাঁর পাঠানো যেসব আমন্ত্রণ এখনো গ্রহণ করা হয়নি সেগুলো বাতিল হবে, এবং তাঁর টু-ফ্যাক্টর সেটআপ মুছে যাবে (আবার চালু করলে নতুন করে সেটআপ করতে হবে)।",
         }),
         confirmText: t({ en: "Switch off", bn: "বন্ধ করুন" }),
         cancelText: t({ en: "Cancel", bn: "বাতিল" }),
