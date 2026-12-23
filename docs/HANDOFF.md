@@ -102,7 +102,8 @@ Settings → Notifications edits the `notifications` shop setting (no migration,
 **Wiki (owner, 18 Dec):** github.com/<repo>/wiki, **public**. 45 pages: staff guide (12), admin screens (23), developer guide (9), Home + sidebar. Drafted by 3 helper agents, reviewed and scanned for secrets by the lead. Wiki repo: `tech-ecommerce.wiki.git`. **Update it when features change.**
 
 **Open:**
-- Grok 3 staff-access PRs (none yet; #290 first, security review each).
+- Grok 3 staff-access PRs: #290 in PR 1610 (security review each); the others not started.
+- **Staff session revoke rule (#290, PR 1610):** switching an account off sets `staff_security.sessions_revoked_at` to the start of the next second (never cleared). `/admin/*` answers 401 to a bearer token whose `iat` is before it, and to a cookie session made before it (`staff_signed_in_at`, ms); 403 "switched off" while the account is off. `/auth/*` drops such credentials, and every credential of a switched-off account, so nothing can be refreshed or made into a session. It also cancels pending invites that person sent and deletes their MFA factors and recovery codes (audited). Assigning the Developer role only ends sessions. **Not revoked:** a password-reset link issued before the switch-off (the account answers 403 while off). Payload access: #292.
 - Photos for 587 products.
 - Recheck Search Console counts in about 2 weeks (#1412).
 

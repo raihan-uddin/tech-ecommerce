@@ -28,6 +28,15 @@ function sameText(a: unknown, b: Record<string, string>): boolean {
   return Object.keys({ ...x, ...b }).every((k) => x[k] === b[k]);
 }
 
+/**
+ * The revoke time for sessions ended at `now`: the start of the next second. A token's issue time
+ * is in whole seconds, so this refuses every token issued in the second of the revoke as well
+ * (security review of PR 1610, B1). A sign-in in the rest of that second is refused once.
+ */
+export function sessionsRevokedStamp(now = Date.now()): Date {
+  return new Date((Math.floor(now / 1000) + 1) * 1000);
+}
+
 class StaffRbacModuleService extends MedusaService({
   Role,
   RolePermission,
@@ -147,7 +156,10 @@ class StaffRbacModuleService extends MedusaService({
     @MedusaContext() sharedContext: Context = {},
   ): Promise<boolean> {
     const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
-    const change = { disabled, ...(disabled ? { sessions_revoked_at: new Date() } : {}) };
+    const change = {
+      disabled,
+      ...(disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
+    };
     if (current) {
       await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
     } else {

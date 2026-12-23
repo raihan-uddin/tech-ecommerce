@@ -73,6 +73,8 @@ const assignRoleStep = createStep(
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
       // Developer / our support accounts start switched off; the Owner enables them when
       // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
+      // This ends the account's sessions (sessions_revoked_at) but is not the offboarding
+      // action of #290: invites they sent and their two-factor setup are left as they are.
       const current = await rbac.getAccess(user_id);
       const wasDisabled =
         role === DEVELOPER_ROLE && current.role !== DEVELOPER_ROLE

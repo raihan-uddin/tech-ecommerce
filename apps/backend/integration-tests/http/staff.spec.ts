@@ -7,6 +7,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { sessionsRevokedStamp } from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(180 * 1000);
@@ -521,6 +522,11 @@ medusaIntegrationTestRunner({
           JSON.parse(Buffer.from(headers.authorization!.split(".")[1]!, "base64url").toString())
             .iat as number;
 
+        const nextSecond = () => new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
+        const refresh = (headers: Headers) =>
+          api.post("/auth/token/refresh", {}, { headers, ...ok });
+        const toSession = (headers: Headers) => api.post("/auth/session", {}, { headers, ...ok });
+
         it("a session or token issued before the switch-off is refused, also after switching on again", async () => {
           const owner = await staffUser(getContainer(), "owner");
           const user = await joined(owner, "leaver@shop.test");
@@ -529,13 +535,18 @@ medusaIntegrationTestRunner({
           expect((await me(bearer)).status).toBe(200);
           expect((await me(cookie)).status).toBe(200);
 
-          // A token's issue time is in whole seconds: let the switch-off fall in a later one.
-          await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
           expect((await switchAccount(user.id, "disable", owner.headers)).status).toBe(200);
           for (const headers of [bearer, cookie]) {
             const off = await me(headers);
             expect(off.status).toBe(403);
             expect(off.data.message).toMatch(/switched off/);
+          }
+          // While the account is off nothing can be minted, not even from a new sign-in.
+          for (const headers of [bearer, await login("leaver@shop.test")]) {
+            const refreshed = await refresh(headers);
+            expect(refreshed.status).toBe(401);
+            expect(refreshed.data.token).toBeUndefined();
+            expect((await toSession(headers)).status).toBe(401);
           }
 
           expect((await switchAccount(user.id, "enable", owner.headers)).status).toBe(200);
@@ -544,57 +555,58 @@ medusaIntegrationTestRunner({
             expect(ended.status).toBe(401);
             expect(ended.data.message).toMatch(/Sign in again/);
             // Nor can it be traded for a new token or a new session.
-            const refresh = await api.post("/auth/token/refresh", {}, { headers, ...ok });
-            expect(refresh.status).toBe(401);
-            expect(refresh.data.token).toBeUndefined();
+            const refreshed = await refresh(headers);
+            expect(refreshed.status).toBe(401);
+            expect(refreshed.data.token).toBeUndefined();
           }
-          expect((await api.post("/auth/session", {}, { headers: bearer, ...ok })).status).toBe(
-            401,
-          );
+          expect((await toSession(bearer)).status).toBe(401);
           expect((await me(cookie)).status).toBe(401);
 
-          // Signing in again works, with the old cookie still in the browser.
+          // Signing in again works once the second of the switch-off is over, with the old
+          // cookie still in the browser.
+          await nextSecond();
           const again = await login("leaver@shop.test");
           expect((await me(again)).status).toBe(200);
-          const session = await api.post(
-            "/auth/session",
-            {},
-            { headers: { ...again, ...cookie }, ...ok },
-          );
+          const session = await toSession({ ...again, ...cookie });
           expect(session.status).toBe(200);
           const set = session.headers["set-cookie"];
           const fresh = set ? { cookie: String(set).split(";")[0]! } : cookie;
           expect((await me(fresh)).status).toBe(200);
         });
 
-        it("a sign-in in the same second as the revoke, after it, works; a session from before it does not", async () => {
+        it("a token issued in the second of the revoke is refused everywhere (review of PR 1610, B1)", async () => {
           const owner = await staffUser(getContainer(), "owner");
           const user = await joined(owner, "same-second@shop.test");
+          // The switch-off stamps the start of the next second.
+          const before = Date.now();
           await rbac.setUserDisabled(user.id, true);
           await rbac.setUserDisabled(user.id, false);
           const [security] = await rbac.listStaffSecurities({ user_id: user.id });
+          const stamp = security!.sessions_revoked_at!.getTime();
+          expect(stamp % 1000).toBe(0);
+          expect(stamp).toBeGreaterThan(before);
+          expect(stamp - before).toBeLessThanOrEqual(2000);
+
+          // A sign-in after that second works.
+          await new Promise((r) => setTimeout(r, Math.max(0, stamp - Date.now()) + 20));
           const bearer = await login("same-second@shop.test");
           const cookie = await cookieOf(bearer);
-
-          // The revoke at the very start of the second the token was issued in.
-          const second = iatOf(bearer) * 1000;
-          await rbac.updateStaffSecurities({
-            id: security!.id,
-            sessions_revoked_at: new Date(second),
-          });
           expect((await me(bearer)).status).toBe(200);
           expect((await me(cookie)).status).toBe(200);
 
-          // A revoke after the session was made, however soon: the session's own time decides.
-          await new Promise((r) => setTimeout(r, 5));
-          await rbac.updateStaffSecurities({ id: security!.id, sessions_revoked_at: new Date() });
-          expect((await me(cookie)).status).toBe(401);
-          // A token from an earlier second is refused too.
+          // Now a revoke in the very second this token was issued in, stamped as a switch-off does.
           await rbac.updateStaffSecurities({
             id: security!.id,
-            sessions_revoked_at: new Date(second + 1000),
+            sessions_revoked_at: sessionsRevokedStamp(iatOf(bearer) * 1000),
           });
           expect((await me(bearer)).status).toBe(401);
+          expect((await me(cookie)).status).toBe(401);
+          for (const headers of [bearer, cookie]) {
+            const refreshed = await refresh(headers);
+            expect(refreshed.status).toBe(401);
+            expect(refreshed.data.token).toBeUndefined();
+          }
+          expect((await toSession(bearer)).status).toBe(401);
         });
 
         it("the invites they sent and their two-factor setup go too; audited without secrets; staff.manage only", async () => {
@@ -650,6 +662,18 @@ medusaIntegrationTestRunner({
           expect(await users.listInvites({ id: [waiting] })).toHaveLength(1);
           expect(await mfaRows()).toEqual({ factors: 1, codes: 1 });
 
+          // The audit entry cannot be written: the switch-off is undone, invites and two-factor too.
+          const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const down = jest
+            .spyOn(audit, "createAuditEntries")
+            .mockRejectedValueOnce(new Error("audit down"));
+          const failed = await switchAccount(leaver.user.id, "disable", owner.headers);
+          down.mockRestore();
+          expect(failed.status).toBeGreaterThanOrEqual(400);
+          expect((await rbac.getAccess(leaver.user.id)).disabled).toBe(false);
+          expect(await users.listInvites({ id: [waiting] })).toHaveLength(1);
+          expect(await mfaRows()).toEqual({ factors: 1, codes: 1 });
+
           const off = await switchAccount(leaver.user.id, "disable", owner.headers);
           expect(off.status).toBe(200);
           expect(off.data).toEqual({ user_id: leaver.user.id, disabled: true });
@@ -667,7 +691,6 @@ medusaIntegrationTestRunner({
           });
           expect(await mfaRows()).toEqual({ factors: 0, codes: 0 });
 
-          const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
           const entries = await audit.listAuditEntries({
             action: ["user.disable", "staff.invite.revoke", "user.mfa_reset"],
           });

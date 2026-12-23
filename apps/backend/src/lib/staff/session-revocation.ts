@@ -13,7 +13,11 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
  * - Cookie session: the same check on the token it was made from, and the sign-in time written
  *   into the session when it was made (`staff_signed_in_at`, ms), against the revoke time.
  *
- * Both are strict (`<`), so a sign-in in the same second as the revoke, after it, works.
+ * Both are strict (`<`). The revoke time is stamped as the start of the next second
+ * (`sessionsRevokedStamp`), so a token issued in the second of the switch-off is refused too.
+ *
+ * While the account is switched off, /auth/* drops its credentials whatever their age: nothing
+ * can be refreshed or turned into a session then (the admin API answers 403 anyway).
  */
 
 type Ctx = { actor_id?: string; actor_type?: string; iat?: unknown };
@@ -36,17 +40,21 @@ export function issuedBeforeRevoke(
   return typeof signedInAt !== "number" || signedInAt < at;
 }
 
-async function revoked(req: MedusaRequest, ctx: Ctx, session?: StaffSession) {
+/** For /auth/*: the account is switched off, or the login predates its revoke time. */
+async function unusable(req: MedusaRequest, ctx: Ctx, session?: StaffSession) {
   if (ctx.actor_type !== "user" || !ctx.actor_id) return false;
   const [security] = await req.scope
     .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
-    .listStaffSecurities({ user_id: ctx.actor_id }, { select: ["sessions_revoked_at"] });
-  return issuedBeforeRevoke(security?.sessions_revoked_at, ctx, session);
+    .listStaffSecurities(
+      { user_id: ctx.actor_id },
+      { select: ["disabled", "sessions_revoked_at"] },
+    );
+  return !!security?.disabled || issuedBeforeRevoke(security?.sessions_revoked_at, ctx, session);
 }
 
 /**
- * /auth/*: a revoked staff session or token is dropped before Medusa reads it, so it cannot be
- * traded for a new one (POST /auth/token/refresh, POST /auth/session) and the routes that need a
+ * /auth/*: a revoked staff session or token, or any of a switched-off account, is dropped before
+ * Medusa reads it, so it cannot be traded for a new one (POST /auth/token/refresh, POST /auth/session) and the routes that need a
  * login answer 401. Dropped, not refused, so the sign-in form still works with the old cookie.
  * Also writes the sign-in time into a staff session when it is made (POST /auth/session).
  */
@@ -56,7 +64,7 @@ export async function staffSessionRevocation(
   next: MedusaNextFunction,
 ) {
   const session = (req as unknown as { session?: StaffSession }).session;
-  if (session?.auth_context && (await revoked(req, session.auth_context, session))) {
+  if (session?.auth_context && (await unusable(req, session.auth_context, session))) {
     delete session.auth_context;
     delete session.staff_signed_in_at;
   }
@@ -70,7 +78,7 @@ export async function staffSessionRevocation(
       http.jwtPublicKey,
       http.jwtVerifyOptions ?? http.jwtOptions,
     ) as Ctx | null;
-    if (ctx && (await revoked(req, ctx))) {
+    if (ctx && (await unusable(req, ctx))) {
       delete req.headers.authorization;
     } else if (ctx && session && req.method === "POST" && isSessionPath(req)) {
       session.staff_signed_in_at = Date.now();

@@ -1,3 +1,4 @@
+import { sessionsRevokedStamp } from "../../../modules/staff-rbac/service";
 import { issuedBeforeRevoke } from "../session-revocation";
 
 describe("staff session revocation (issue 290)", () => {
@@ -16,6 +17,22 @@ describe("staff session revocation (issue 290)", () => {
     expect(issuedBeforeRevoke(revokedAt, user(second + 1))).toBe(false);
     expect(issuedBeforeRevoke(revokedAt, user(undefined))).toBe(true);
     expect(issuedBeforeRevoke(revokedAt, user(String(second + 1)))).toBe(true);
+  });
+
+  it("a switch-off is stamped at the start of the next second: a token of its own second is refused", () => {
+    const now = revokedAt.getTime(); // 09:00:00.500
+    const stamp = sessionsRevokedStamp(now);
+    expect(stamp.toISOString()).toBe("2026-12-24T09:00:01.000Z");
+    expect(sessionsRevokedStamp(stamp.getTime()).toISOString()).toBe("2026-12-24T09:00:02.000Z");
+    expect(issuedBeforeRevoke(stamp, user(second))).toBe(true); // issued in the revoke second
+    expect(issuedBeforeRevoke(stamp, user(second + 1))).toBe(false);
+    // A session made in the rest of that second is refused as well.
+    expect(issuedBeforeRevoke(stamp, user(second + 1), { staff_signed_in_at: now + 499 })).toBe(
+      true,
+    );
+    expect(issuedBeforeRevoke(stamp, user(second + 1), { staff_signed_in_at: now + 500 })).toBe(
+      false,
+    );
   });
 
   it("cookie session: its own sign-in time in ms decides within the same second", () => {
