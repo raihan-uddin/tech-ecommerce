@@ -96,7 +96,12 @@ const answerQuestionStep = createStep(
       ...(answer !== undefined && answer !== current.answer
         ? { answer, answered_at: answer ? new Date() : null }
         : {}),
-      ...(answered_by !== undefined ? { answered_by } : {}),
+      // A new answer text without a name goes out as the shop: the earlier name was for other text.
+      ...(answered_by !== undefined
+        ? { answered_by }
+        : answer !== undefined && answer !== current.answer
+          ? { answered_by: null }
+          : {}),
       ...(show_in_faq !== undefined ? { show_in_faq } : {}),
     };
     const after = { ...before, ...change };
@@ -196,15 +201,29 @@ export const deleteQuestionWorkflow = deleteWorkflow("question");
 
 type BlockInput = { customer_id: string; actor: AuditActor };
 
+/** Postgres unique violation (23505), raw or as Medusa's error mapper rewrites it. */
+const isUniqueViolation = (err: unknown) => {
+  const e = err as { code?: string; type?: string; message?: string } | null;
+  return (
+    e?.code === "23505" ||
+    (e?.type === MedusaError.Types.INVALID_DATA && /already exists\.$/.test(e.message ?? ""))
+  );
+};
+
 const blockStep = createStep(
   "block-review-author",
   async ({ customer_id }: BlockInput, { container }) => {
     const service = container.resolve<ReviewsModuleService>(REVIEWS_MODULE);
+    const already = new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This customer is already blocked.",
+    );
     const [existing] = await service.listReviewBlocks({ customer_id }, { take: 1 });
-    if (existing) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This customer is already blocked.");
-    }
-    const block = await service.createReviewBlocks({ customer_id });
+    if (existing) throw already;
+    // Two staff blocking at the same moment: the second write hits the unique index.
+    const block = await service.createReviewBlocks({ customer_id }).catch((e) => {
+      throw isUniqueViolation(e) ? already : e;
+    });
     return new StepResponse(block, block.id);
   },
   async (id, { container }) => {

@@ -32,6 +32,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     filters.$or = [
       { question: { $ilike: like } },
       { answer: { $ilike: like } },
+      { answered_by: { $ilike: like } }, // the answers shown under a staff name (issue 327)
       { product_id: await productIdsMatching(req.scope, q) }, // [] matches nothing
     ];
   }

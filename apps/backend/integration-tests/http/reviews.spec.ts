@@ -606,6 +606,8 @@ medusaIntegrationTestRunner({
         const failed = await api.post(url, { ids: [late!.id] }, yes);
         jest.restoreAllMocks();
         expect(failed.data).toMatchObject({ approved: 0, results: [{ id: late!.id, ok: false }] });
+        // An error that is not one of our own refusals reaches the screen as a fixed text.
+        expect(failed.data.results[0].message).toBe("Not approved");
         expect((await reviews.retrieveProductReview(late!.id)).status).toBe("pending");
       });
 
@@ -882,6 +884,20 @@ medusaIntegrationTestRunner({
           actor_role: "sales_showroom",
           after: { customer_id: review!.customer_id },
         });
+
+        // Two staff block the same customer at the same moment: one block, the other is told
+        // "already blocked" (never a 500).
+        const both = await Promise.all([
+          api.post(blocksUrl, { review_id: review!.id }, yes),
+          api.post(blocksUrl, { question_id: question!.id }, yes),
+        ]);
+        expect(both.map((r) => r.status).sort()).toEqual([201, 400]);
+        expect(both.find((r) => r.status === 400)!.data.message).toBe(
+          "This customer is already blocked.",
+        );
+        expect(await reviews.listReviewBlocks({ customer_id: review!.customer_id })).toHaveLength(
+          1,
+        );
       });
 
       it("admin + store (issue 327): Answer as, Show in product FAQ and the unanswered count", async () => {
@@ -965,7 +981,8 @@ medusaIntegrationTestRunner({
 
         await container
           .resolve("user")
-          .updateUsers({ id: sales.user.id, first_name: "Tania", last_name: "Rahman" });
+          // Cleaned as public text is: the control character and the extra spaces go.
+          .updateUsers({ id: sales.user.id, first_name: "\u0007Tania ", last_name: " Rahman" });
         const answered = await post({
           status: "published",
           answer: "Yes, over ONVIF.",
@@ -1008,6 +1025,46 @@ medusaIntegrationTestRunner({
           before: { show_in_faq: false },
           after: { show_in_faq: true, answered_by: "Tania Rahman" },
         });
+
+        // A name goes on with the answer its owner sends, never onto an answer as it stands:
+        // "staff" alone is refused, for the answerer and for a colleague alike.
+        const ownerYes = { headers: owner.headers, ...ok };
+        await container
+          .resolve("user")
+          .updateUsers({ id: owner.user.id, first_name: "Karim", last_name: "Owner" });
+        for (const who of [yes, ownerYes]) {
+          const alone = await api.post(
+            `/admin/questions/${question!.id}`,
+            { answer_as: "staff" },
+            who,
+          );
+          expect(alone.status).toBe(400);
+        }
+        expect((await faq()).questions[0].answered_by).toBe("Tania Rahman");
+        // A colleague who changes the text without a name: it goes out as the shop, not as Tania.
+        const edited = await api.post(
+          `/admin/questions/${question!.id}`,
+          { answer: "Yes, over ONVIF (checked)." },
+          ownerYes,
+        );
+        expect(edited.data.question).toMatchObject({
+          answer: "Yes, over ONVIF (checked).",
+          answered_by: null,
+        });
+        // With the text they send, their own name.
+        const signed = await api.post(
+          `/admin/questions/${question!.id}`,
+          { answer: "Yes, over ONVIF.", answer_as: "staff" },
+          ownerYes,
+        );
+        expect(signed.data.question.answered_by).toBe("Karim Owner");
+        expect((await faq()).questions[0]).toMatchObject({
+          answer: "Yes, over ONVIF.",
+          answered_by: "Karim Owner",
+        });
+        // Staff find the answers shown under a name (to take it off when someone leaves).
+        const byName = (await api.get("/admin/questions?q=karim%20owner", yes)).data;
+        expect(byName.questions.map((q: { id: string }) => q.id)).toEqual([question!.id]);
 
         // Answered as the shop: no name in the store answer.
         expect((await post({ answer_as: "shop" })).status).toBe(200);

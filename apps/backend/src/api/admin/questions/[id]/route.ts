@@ -26,7 +26,13 @@ export const AnswerQuestionBody = z
   .strict()
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
     message: "Send status, answer, answer_as and/or show_in_faq",
+  })
+  // A name goes on an answer only with the text its owner sends: nobody signs a colleague's answer.
+  .refine((b) => b.answer_as !== "staff" || typeof b.answer === "string", {
+    message: "answer_as staff: send the answer with it",
   });
+
+const STAFF_NAME_MAX = 80;
 
 /**
  * The signed-in staff member's display name, from their profile: first and last name, never the
@@ -39,17 +45,17 @@ async function staffDisplayName(req: MedusaRequest) {
         .resolve(Modules.USER)
         .listUsers({ id }, { select: ["first_name", "last_name"], take: 1 })
     : [];
-  const name = [user?.first_name, user?.last_name]
-    .map((part) => part?.trim())
-    .filter(Boolean)
-    .join(" ");
-  if (!name) {
+  // Cleaned as any public text is (no control characters), since the product page prints it.
+  const name = plainText(1, STAFF_NAME_MAX).safeParse(
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ").replace(/\s+/g, " "),
+  );
+  if (!name.success) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      "Add your name in your profile first: the product page shows it with the answer.",
+      "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.",
     );
   }
-  return name.slice(0, 80);
+  return name.data;
 }
 
 /**
@@ -57,6 +63,8 @@ async function staffDisplayName(req: MedusaRequest) {
  * and publish it, or reject it. Publishing needs an answer (400 without one). `hidden` (issue 326)
  * takes it off the page and keeps it; `published` shows it again. `answer_as` (issue 327) sets the
  * name shown with the answer: `shop`, or `staff` for the signed-in staff member's display name.
+ * `staff` is taken only together with `answer` (400 alone), and a new answer text sent without
+ * `answer_as` goes out under the shop's name: a name is never left on text its owner did not send.
  * `show_in_faq` puts a published question in the product FAQ block and its FAQ schema (400 for any
  * other status; a question that leaves the page leaves the FAQ). The customer's text
  * is never changed. Audited (`question.answer`); the product page is refreshed.

@@ -140,6 +140,8 @@ function Row(props: {
   select?: { checked: boolean; disabled: boolean; toggle: (on: boolean) => void };
   /** Controls of one kind of row, between the text box and the buttons. */
   extra?: React.ReactNode;
+  /** Something besides the text waits to be saved with it: "Save text" is offered. */
+  dirty?: boolean;
   saving: boolean;
 }) {
   const { lang, t } = useLang();
@@ -222,7 +224,7 @@ function Row(props: {
           <Button
             size="small"
             variant="secondary"
-            disabled={props.saving || !changed || (accept.needsText && !text)}
+            disabled={props.saving || (!changed && !props.dirty) || (accept.needsText && !text)}
             onClick={() => props.save({ [field]: text || null })}
           >
             {t({ en: "Save text", bn: "লেখা সেভ করুন" })}
@@ -497,9 +499,12 @@ function QuestionRow(props: {
   const { question: r } = props;
   const [answerAs, setAnswerAs] = useState(r.answered_by ? "staff" : "shop");
   const published = r.status === "published";
+  // "My name" chosen on an answer that is saved under the shop's name: it waits for Save text.
+  const nameWaits = !!r.answer && !r.answered_by && answerAs === "staff";
   return (
     <Row
       row={r}
+      dirty={nameWaits}
       text={r.question}
       staffText={r.answer}
       staffLabel={{ en: "Answer shown on the product page", bn: "পণ্যের পেজে দেখানো উত্তর" }}
@@ -525,8 +530,9 @@ function QuestionRow(props: {
               disabled={props.saving}
               onValueChange={(v) => {
                 setAnswerAs(v);
-                // An answer that is already saved changes its name at once.
-                if (r.answer) props.save({ answer_as: v });
+                // Back to the shop's name: saved at once. Your own name goes on with the answer
+                // you save, never onto an answer as it stands.
+                if (r.answer && r.answered_by && v === "shop") props.save({ answer_as: v });
               }}
             >
               <Select.Trigger id={`answer-as-${r.id}`} className="w-44">
@@ -537,7 +543,14 @@ function QuestionRow(props: {
                 <Select.Item value="staff">{t({ en: "My name", bn: "আমার নাম" })}</Select.Item>
               </Select.Content>
             </Select>
-            {r.answer && r.answered_by ? (
+            {nameWaits ? (
+              <Text size="small" className="text-ui-fg-subtle">
+                {t({
+                  en: "Check the answer, then press Save text: your name is shown with it.",
+                  bn: "উত্তরটি দেখে “লেখা সেভ করুন” চাপুন: আপনার নাম এর সাথে দেখাবে।",
+                })}
+              </Text>
+            ) : r.answer && r.answered_by ? (
               <Text size="small" className="text-ui-fg-subtle">
                 {t({ en: `Shown as ${r.answered_by}`, bn: `${r.answered_by} নামে দেখাচ্ছে` })}
               </Text>
