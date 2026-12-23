@@ -62,4 +62,19 @@ describe('"Edit in builder" state (#594)', () => {
       quantity: 3,
     });
   });
+
+  // A quick-quote package stores the engine's resolved answers, where "not asked" is null; the
+  // builder's request bodies take such an answer absent, never null (issue 1612).
+  it("leaves out the answers that were not asked, so the state is a valid request", () => {
+    const resolved = { ...answers, resolution_mp: null, recorder_channels: null };
+    const state = decode(editState(resolved, result(), "pkg_1"));
+    expect(state.answers).toEqual(answers);
+    expect(EvaluateBody.safeParse({ answers: state.answers, picks: state.picks }).success).toBe(
+      true,
+    );
+    // An answer that was given is kept.
+    expect(
+      decode(editState({ ...resolved, recorder_channels: 8 }, result(), "pkg_1")).answers,
+    ).toEqual({ ...answers, recorder_channels: 8 });
+  });
 });
