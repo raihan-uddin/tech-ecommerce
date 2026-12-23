@@ -64,7 +64,11 @@ medusaIntegrationTestRunner({
         jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
           if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
           const body = JSON.parse(String(init!.body));
-          sent.push({ to: body.to[0].email, subject: body.subject, text: body.textContent });
+          // Registration's confirm-your-email link (issue 1588, email-confirmation.spec.ts) is
+          // not one of the emails counted here.
+          if (!body.tags?.includes("customer-email-confirm")) {
+            sent.push({ to: body.to[0].email, subject: body.subject, text: body.textContent });
+          }
           return new Response(JSON.stringify({ messageId: `<m${sent.length}@test>` }), {
             status: 201,
             headers: { "content-type": "application/json" },
