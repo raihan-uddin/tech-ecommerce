@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import Redis from "ioredis";
 import { decryptJson, encryptJson } from "../secrets/encryption";
-import { GatewayError, gatewayJson, sameAmount } from "./gateways";
+import { GatewayError, GatewayNoAnswer, gatewayJson, sameAmount } from "./gateways";
 
 /**
  * bKash tokenised checkout without agreement, API v2 (https://developer.bka.sh/docs):
@@ -238,8 +238,12 @@ export type BkashRefund = {
   /** bKash's "product tag": our reference for the payment. */
   sku: string;
   reason: string;
-  /** bKash's ids of the refunds we already know of for this payment. */
+  /** bKash's ids of the refunds we already hold for this payment. */
   known: string[];
+  /** When this refund was first asked for (ms); earlier on a retry. */
+  started: number;
+  /** An earlier request for this refund got no answer: ask bKash before sending anything. */
+  retry: boolean;
 };
 
 /** bKash allows anything but < > & in free text, up to 255 characters. */
@@ -251,14 +255,42 @@ const completedAt = (value: unknown) => Date.parse(String(value).slice(0, 19) + 
 const CLOCK_SLACK_MS = 5 * 60_000;
 
 /**
- * Sends a refund; returns bKash's id for it. When bKash does not answer, Refund Status is asked
- * (bKash's own advice): a refund of this amount, completed since this request started, that we
- * do not know yet is this one. Otherwise it throws, and nothing is recorded: trying again is
- * then safe.
+ * The refund bKash holds for this request, if it went through: of this amount, completed since
+ * the request was first sent, and not one we already hold. Throws `GatewayNoAnswer` when bKash
+ * cannot say (no answer, or an error instead of the list): the outcome stays unknown.
+ */
+async function findRefund(cfg: BkashConfig, r: BkashRefund) {
+  let completed: Awaited<ReturnType<typeof refundStatus>>;
+  try {
+    completed = await refundStatus(cfg, r.payment_id, r.trx_id);
+  } catch (err) {
+    if (!(err instanceof GatewayError)) throw err;
+    throw new GatewayNoAnswer(`bKash could not say whether the refund was sent (${err.message})`);
+  }
+  return completed.find(
+    (x) =>
+      !r.known.includes(x.refund_trx_id) &&
+      sameAmount(x.amount, r.amount) &&
+      completedAt(x.completed) >= r.started - CLOCK_SLACK_MS,
+  );
+}
+
+/**
+ * Sends a refund; returns bKash's id for it.
+ *
+ * - On a retry, Refund Status is asked first: if the earlier request went through, that refund
+ *   is returned and nothing is sent.
+ * - bKash says no: `GatewayError`, nothing was sent.
+ * - bKash does not answer: Refund Status is asked (bKash's own advice). If it shows the refund,
+ *   that is the one. If not, or if it cannot say, `GatewayNoAnswer`: bKash may still send it,
+ *   so the caller must not treat it as "not sent".
  */
 export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
-  const started = Date.now();
-  let res: Record<string, unknown> | undefined;
+  if (r.retry) {
+    const earlier = await findRefund(cfg, r);
+    if (earlier) return { refund_trx_id: earlier.refund_trx_id };
+  }
+  let res: Record<string, unknown>;
   try {
     res = await call(cfg, "/refund/payment/transaction", {
       paymentId: r.payment_id,
@@ -268,29 +300,22 @@ export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
       reason: freeText(r.reason),
     });
   } catch (err) {
-    if (!(err instanceof GatewayError)) throw err;
+    if (!(err instanceof GatewayNoAnswer)) throw err;
+    const sent = await findRefund(cfg, r);
+    if (sent) return { refund_trx_id: sent.refund_trx_id };
+    throw new GatewayNoAnswer("bKash did not answer and does not show the refund yet");
   }
-  if (res) {
-    if (
-      res.refundTransactionStatus === "Completed" &&
-      res.originalTrxId === r.trx_id &&
-      typeof res.refundTrxId === "string" &&
-      sameAmount(res.refundAmount, r.amount)
-    ) {
-      return { refund_trx_id: res.refundTrxId };
-    }
-    throw new GatewayError(
-      `bKash refused the refund (code ${String(res.externalCode).slice(0, 10)})`,
-    );
+  if (
+    res.refundTransactionStatus === "Completed" &&
+    res.originalTrxId === r.trx_id &&
+    typeof res.refundTrxId === "string" &&
+    sameAmount(res.refundAmount, r.amount)
+  ) {
+    return { refund_trx_id: res.refundTrxId };
   }
-  const sent = (await refundStatus(cfg, r.payment_id, r.trx_id)).find(
-    (x) =>
-      !r.known.includes(x.refund_trx_id) &&
-      sameAmount(x.amount, r.amount) &&
-      completedAt(x.completed) >= started - CLOCK_SLACK_MS,
+  throw new GatewayError(
+    `bKash refused the refund (code ${String(res.externalCode).slice(0, 10)})`,
   );
-  if (!sent) throw new GatewayError("bKash did not answer and reports no such refund");
-  return { refund_trx_id: sent.refund_trx_id };
 }
 
 /** The completed refunds bKash holds for one payment. Throws GatewayError if it cannot say. */

@@ -1,6 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -65,6 +65,17 @@ medusaIntegrationTestRunner({
         expect(done.type).toBe("order");
         const [payment] = await orderPayments(container, done.order!.id);
         return { cart, orderId: done.order!.id, payment };
+      };
+      /** The audit actions written for a payment's refunds, oldest first. */
+      const audited = async (payment: { payment_session_id: string }) => {
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          raw: (sql: string, bindings: unknown[]) => Promise<{ rows: { action: string }[] }>;
+        };
+        const { rows } = await pg.raw(
+          `select action from audit_entry where entity_type = 'payment' and entity_id = ? order by chain_seq`,
+          [payment.payment_session_id],
+        );
+        return rows.map((r) => r.action);
       };
       const refund = (paymentId: string, amount: number) =>
         api.post(
@@ -275,17 +286,110 @@ medusaIntegrationTestRunner({
           expect(after.data.refunds[0].refund_trx_id).toBe(bk.only().refunds[0]!.refundTrxId);
         });
 
-        it("no answer and nothing sent: not recorded; trying again sends it once", async () => {
+        it("no answer and nothing sent: unknown, not recorded; the same refund again asks bKash first and sends it once", async () => {
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           bk.state.failNext.set("/refund/payment/transaction", "drop");
-          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          const first = await refund(payment.id, 500);
+          expect(first.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(first.data)).toContain(
+            "it is not known whether the refund of 500.00 BDT was sent",
+          );
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
           expect(bk.only().refunds).toHaveLength(0);
 
+          const statusCalls = bk.sent("/refund/payment/status").length;
           expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(bk.sent("/refund/payment/status").length).toBe(statusCalls + 1);
           expect(bk.only().refunds).toHaveLength(1);
           expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(1);
+        });
+
+        it("answer lost and Refund Status down: outcome unknown, other refunds blocked, the retry adopts bKash's refund and never pays twice", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          bk.state.failNext.set("/refund/payment/transaction", "lost");
+          bk.state.failNext.set("/refund/payment/status", "drop");
+          const first = await refund(payment.id, 500);
+          expect(first.status).toBeGreaterThanOrEqual(400);
+          // Staff are told the truth in both languages: unknown, check the panel, not "try again".
+          const told = JSON.stringify(first.data);
+          expect(told).toContain("it is not known whether the refund of 500.00 BDT was sent");
+          expect(told).toContain("Check the merchant panel first");
+          expect(told).toContain("আগে মার্চেন্ট প্যানেল দেখুন");
+          expect(told).not.toContain("was not sent");
+          expect(logged()).toContain("REFUND OUTCOME UNKNOWN");
+          // bKash did send it; admin does not show it yet.
+          expect(bk.only().refunds).toHaveLength(1);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+
+          // Any other refund of this payment is refused without asking bKash for money.
+          const other = await refund(payment.id, 300);
+          expect(other.status).toBeGreaterThanOrEqual(400);
+          expect(JSON.stringify(other.data)).toContain("An earlier refund of 500.00 BDT");
+          // The same refund while Refund Status is still down: still unknown, still nothing sent.
+          bk.state.failNext.set("/refund/payment/status", "drop");
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
+
+          // Refund Status answers: the refund bKash sent is recorded, and no second one goes out.
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
+          expect(bk.only().refunds).toHaveLength(1);
+          const [after] = await orderPayments(container, orderId);
+          expect(after.refunds).toHaveLength(1);
+          expect(after.data.refunds).toEqual([
+            expect.objectContaining({ refund_trx_id: bk.only().refunds[0]!.refundTrxId }),
+          ]);
+          // Settled: other refunds go through again.
+          expect((await refund(payment.id, 300)).status).toBe(200);
+          expect(bk.only().refunds).toHaveLength(2);
+
+          expect(await audited(payment)).toEqual(
+            expect.arrayContaining([
+              "payment.refund_unknown",
+              "payment.refund_blocked",
+              "payment.refund_unknown",
+            ]),
+          );
+        });
+
+        it("two refunds of one payment at the same moment: one after the other, each with its own bKash refund", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const both = await Promise.all([refund(payment.id, 300), refund(payment.id, 300)]);
+          expect(both.map((r) => r.status)).toEqual([200, 200]);
+          expect(bk.only().refunds).toHaveLength(2);
+          const [after] = await orderPayments(container, orderId);
+          expect(after.refunds).toHaveLength(2);
+          const ids = after.refunds
+            .map(
+              (r: { metadata: { gateway: { refund_trx_id: string } } }) =>
+                r.metadata.gateway.refund_trx_id,
+            )
+            .sort();
+          expect(ids).toEqual(
+            bk
+              .only()
+              .refunds.map((r) => r.refundTrxId)
+              .sort(),
+          );
+          expect(new Set(ids).size).toBe(2);
+        });
+
+        it("refused, and refunds nobody on staff asked for, are in the audit log", async () => {
+          await switchOn({ refund_api: "on" });
+          const { payment } = await paidOrder();
+          // A refund staff asked for and bKash sent is in the log as the request itself (#294).
+          expect((await refund(payment.id, 20)).status).toBe(200);
+          bk.state.maxRefundable = "100.00";
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          // What Medusa does when a paid cart cannot become an order: a refund with no staff
+          // request behind it.
+          await container
+            .resolve(Modules.PAYMENT)
+            .refundPayment({ payment_id: payment.id, amount: 50 });
+          expect(await audited(payment)).toEqual(["payment.refund_failed", "payment.refund_auto"]);
         });
       });
     });

@@ -63,9 +63,20 @@ bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks
 - [ ] Backend log has no `[payments] bkash` error line, and none of the four keys appears anywhere in the log.
 - [ ] **Refund by hand (default):** refund part of a test order in admin. The log says `REFUND NEEDED BY HAND`; send it from the merchant panel.
 - [ ] **Refund through bKash:** set "Send refunds through bKash" to On. Refund part of a test order, then the rest: both reach the test wallet, and the payment's data lists bKash's refund ids. A third refund is refused in admin.
+- [ ] **Unverified, confirm before switching refunds on:** ask bKash (or try in sandbox) what Refund Status answers for a payment that has no refund yet. The shop expects an empty list; if bKash answers with an error instead, an "outcome unknown" refund can only be finished by hand. Also refund the same amount twice within 10 minutes: bKash should refuse the second (its duplicate window), and admin must say so.
 - [ ] bKash's own acceptance test (it asks for a payment and a refund in sandbox before giving live keys) is passed.
 
-**Refunds through bKash**, once On: a refund in admin is sent by bKash's Refund API at once (full or partial, up to 10 per payment, within 60 days, never above what bKash calls the maximum refundable amount; the money comes out of the merchant wallet's collection balance). If bKash refuses or does not answer, the refund is **not recorded** and admin shows why; the log line is `REFUND NOT SENT`. The same applies when a paid cart could not become an order: the money goes back by itself. With the switch Off everything is as before: recorded only, sent from the merchant panel.
+**Refunds through bKash**, once On: a refund in admin is sent by bKash's Refund API at once (full or partial, up to 10 per payment, within 60 days, never above what bKash calls the maximum refundable amount; the money comes out of the merchant wallet's collection balance). Refunds of one payment are sent one at a time. The same applies when a paid cart could not become an order: the money goes back by itself, and the audit log has a `payment.refund_auto` entry. With the switch Off everything is as before: recorded only, sent from the merchant panel.
+
+What admin says when it does not go through, and what to do:
+
+| Admin says | Log line | What it means | What to do |
+|---|---|---|---|
+| "The refund was not sent and is not recorded: bKash refused the refund (code …)" | `REFUND NOT SENT` | bKash answered no. Nothing was sent | Fix the cause (the code is in bKash's refund error table) and refund again |
+| "…it is not known whether the refund of X BDT was sent…" | `REFUND OUTCOME UNKNOWN` | bKash did not answer, and could not say afterwards either. **The money may have gone** | **Look in the merchant panel first.** Then refund exactly X again in admin: the shop asks bKash what happened before sending anything. If bKash already sent it, admin records that refund and sends nothing; if not, it sends it once |
+| "An earlier refund of X BDT on this payment has an unknown outcome…" | (audit `payment.refund_blocked`) | No other refund of this payment is sent until the unknown one is settled | Refund exactly X first, as above |
+
+Each of these is in the audit log (`payment.refund_failed`, `payment.refund_unknown`, `payment.refund_blocked`). If an unknown refund cannot be settled (bKash's Refund Status keeps failing), switch "Send refunds through bKash" Off and finish it by hand from the merchant panel.
 
 **Needs the real keys:** every line above. Nothing here has run against bKash's own sandbox.
 

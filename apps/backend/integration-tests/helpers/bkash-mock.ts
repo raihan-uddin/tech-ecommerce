@@ -13,7 +13,7 @@ export const BKASH_KEYS = {
 };
 const ID_TOKEN = fake("id-token");
 /** The wallet number bKash's answers carry; our code must never keep it. */
-export const PAYER_WALLET = "01770618575";
+export const PAYER_WALLET = "017" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
 
 type Payment = {
   amount: string;

@@ -9,6 +9,7 @@ import {
 import type { GatewayConfig } from "../../lib/payments/gateway-config";
 import {
   GatewayPaymentProvider,
+  type RefundAttempt,
   type SessionData,
   type StartInput,
   type Verdict,
@@ -51,19 +52,20 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
   protected async refund(
     cfg: GatewayConfig,
     data: SessionData,
-    refund: { amount: string },
+    attempt: RefundAttempt,
   ): Promise<SessionData> {
     if (typeof data.payment_id !== "string" || typeof data.trx_id !== "string") {
       throw new GatewayError("this payment has no bKash transaction id");
     }
-    const earlier = Array.isArray(data.refunds) ? (data.refunds as SessionData[]) : [];
     return refundPayment(bkashConfig(cfg), {
       payment_id: data.payment_id,
       trx_id: data.trx_id,
-      amount: refund.amount,
+      amount: attempt.amount,
       sku: String(data.ref),
       reason: "Order refund",
-      known: earlier.map((r) => String(r.refund_trx_id)),
+      known: attempt.known.map((r) => String(r.refund_trx_id)),
+      started: attempt.started,
+      retry: attempt.retry,
     });
   }
 
