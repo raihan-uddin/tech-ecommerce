@@ -194,6 +194,14 @@ export default defineConfig({
             id: "brevo",
             options: { channels: ["email"] },
           },
+          // The bell in the admin (`feed` channel, issue 1628): core's import and export workflows
+          // end with a notice there. Medusa registers this provider only while the module is not
+          // configured by hand; it stores the notice and sends nothing, so it needs no key.
+          {
+            resolve: "@medusajs/medusa/notification-local",
+            id: "local",
+            options: { channels: ["feed"] },
+          },
         ],
       },
     },
