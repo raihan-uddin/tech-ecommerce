@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules, QueryContext } from "@medusajs/framework/utils";
 import { isRedirectedToSuccessor } from "../discontinued";
 import { quantityRule, saleUnit, type SaleUnit } from "../sale-unit";
+import { withExpectedDates } from "../expected-restock";
 import { getStockState, type StockState } from "../stock-state";
 
 /**
@@ -38,6 +39,8 @@ export type SearchDocument = {
   in_stock: boolean;
   /** 0 in stock, 1 low, 2 out: sorts out of stock last. */
   stock_rank: number;
+  /** `YYYY-MM-DD`, only when out of stock and a restock is expected (issue 319): "Expected ~date". */
+  expected_date?: string;
   /**
    * What a shopper can act on, after stock: 0 = a photo and a price, +1 without a photo, +1
    * without a price (call for price or unpriced). Breaks ties in relevance (search).
@@ -294,9 +297,12 @@ export async function buildSearchDocuments(
   const published = (products as ProductRow[]).filter(
     (p) => p.status === "published" && !isRedirectedToSuccessor(p.metadata),
   );
-  const stock = await getStockState(
+  const stock = await withExpectedDates(
     container,
-    published.map((p) => p.id),
+    await getStockState(
+      container,
+      published.map((p) => p.id),
+    ),
   );
 
   const docs = published.map((p): SearchDocument => {
@@ -339,6 +345,7 @@ export async function buildSearchDocuments(
       stock_state: s,
       in_stock: s !== "out",
       stock_rank: STOCK_RANK[s],
+      ...(stock[p.id]!.expected_date ? { expected_date: stock[p.id]!.expected_date } : {}),
       quality_rank:
         (needsPhoto(meta) || !p.thumbnail ? 1 : 0) + (callForPrice || price === null ? 1 : 0),
       seo_noindex: meta.seo_noindex === true || meta.seo_noindex === "true",

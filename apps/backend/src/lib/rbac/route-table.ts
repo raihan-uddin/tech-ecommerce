@@ -502,6 +502,8 @@ export const ROUTE_TABLE: Rule[] = [
   // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
   // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
   { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
+  // Builder insights (issue 569): counts only, for whoever reads the rules.
+  { methods: ["GET"], path: "/admin/builder/insights", need: BUILDER_READ },
   {
     methods: ["GET"],
     path: "/admin/builder/variants",
@@ -802,6 +804,16 @@ export const ROUTE_TABLE: Rule[] = [
     methods: ["POST"],
     path: "/admin/stock-count/apply",
     need: stockAt(key("stock.edit"), countedLocations),
+  },
+  // Expected restock records (issue 319). Receiving adds stock at the location in the body.
+  { methods: ["GET"], path: "/admin/expected-restocks", need: key("stock.view") },
+  { methods: ["POST"], path: "/admin/expected-restocks", need: key("stock.edit") },
+  { methods: ["POST"], path: "/admin/expected-restocks/:id", need: key("stock.edit") },
+  { methods: ["POST"], path: "/admin/expected-restocks/:id/cancel", need: key("stock.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/expected-restocks/:id/receive",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
