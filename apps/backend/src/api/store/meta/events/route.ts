@@ -53,7 +53,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           fields: ["display_id", "email", "created_at", "shipping_address.phone"],
           filters: { id: body.data.order_id },
         });
-        const order = (data as OrderRow[])[0];
+        const order = (data as unknown as OrderRow[])[0];
         const placed = order ? Math.floor(new Date(order.created_at).getTime() / 1000) : 0;
         ctx =
           order &&
