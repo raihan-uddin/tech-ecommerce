@@ -555,7 +555,7 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
       {
         place: "জায়গা অনুযায়ী কিনুন",
         need: "প্রয়োজন অনুযায়ী কিনুন",
-        brands: "শীর্ষ ব্র্যান্ড",
+        brands: "সেরা ব্র্যান্ড",
         showroom: "আমাদের শোরুমে আসুন",
         faq: "সাধারণ জিজ্ঞাসা",
         whatsapp: "হোয়াটসঅ্যাপে যোগাযোগ করুন",
@@ -568,7 +568,8 @@ test("home static sections (issue 883): guided shopping, top brands, showroom, a
   ] as const) {
     await page.goto(prefix || "/");
 
-    // Shop by place is not in this client's config (no place landing pages yet): no row.
+    // Shop by place: with the package builder off (the default) and no place tiles in the
+    // client's config, no row (issue 848; the builder-on tiles are in package-builder.spec.ts).
     // Shop by need: one tile per `home.shopByNeed` entry of client.json (the mock has every
     // category the clients name there); a client without the list has no row.
     const need = page.getByRole("region", { name: labels.need });

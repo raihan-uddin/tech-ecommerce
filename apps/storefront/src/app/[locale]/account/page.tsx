@@ -1,6 +1,7 @@
 import { ButtonLink, cx, EmptyState } from "@technova/ui";
 import { IconPackage, IconTruck } from "@technova/ui/icons";
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import {
@@ -10,21 +11,28 @@ import {
   customerName,
   waitingAlertCount,
 } from "../../../components/account/AccountShell.tsx";
+import { AlertsPanel } from "../../../components/account/AlertsPanel.tsx";
+import { FocusedStatus } from "../../../components/account/FocusedStatus.tsx";
 import { CartThumb } from "../../../components/cart/CartThumb.tsx";
-import { listOrders, requireCustomer } from "../../../lib/account.ts";
+import { listAlerts, listOrders, requireCustomer } from "../../../lib/account.ts";
+import { withQuery } from "../../../lib/auth.ts";
 import { href } from "../../../lib/catalog/categories.ts";
 import { hasContentPage } from "../../../lib/content.ts";
+import { getStorefrontSettings } from "../../../lib/data/settings.ts";
+import { demandFlags } from "../../../lib/demand.ts";
 import { greetingPeriod } from "../../../lib/greeting.ts";
 import { isActive, PROGRESS_STEPS, progressOf } from "../../../lib/orders.ts";
+import type { OwnAlert } from "../../../lib/own-demand.ts";
 import { routes } from "../../../lib/routes.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
 
 // Account dashboard /account (#220; F-25 252:49777, M10 30:15192, TT-05 259:35151): greeting,
-// stat cards, the newest order still on its way, quick actions; on phones the profile card, the
-// stats and the account menu. Figma's reward points and wishlist cards come with those features
-// (C-D14); warranty, builder, referral and alerts stay out. Without a session: the login page.
+// stat cards, the newest order still on its way, the stock and price alerts (issue 789: while the
+// shop takes Notify me sign-ups), quick actions; on phones the profile card, the stats and the
+// account menu. Figma's reward points and wishlist cards come with those features (C-D14);
+// warranty, builder and referral stay out. Without a session: the login page.
 
 type Props = PageProps<"/[locale]/account">;
 
@@ -39,15 +47,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("accountTitle"), robots: { index: false, follow: false } };
 }
 
-export default async function AccountPage({ params }: Props) {
+export default async function AccountPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.account);
-  const [t, orders, alertCount] = await Promise.all([
+  const query = await searchParams;
+  const here = withQuery(routes.account, query);
+  const customer = await requireCustomer(locale, here);
+  const removed = query.removed !== undefined;
+  const [t, orders, alerts] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listOrders(locale, routes.account),
-    waitingAlertCount(locale),
+    listOrders(locale, here),
+    dashboardAlerts(locale, here),
   ]);
+  // One read for the panel and the menu badge.
+  const alertCount = await waitingAlertCount(locale, alerts ?? undefined);
   const name = customerName(customer);
   const active = orders.filter((o) => isActive(o.status));
   const current = active[0];
@@ -85,6 +98,7 @@ export default async function AccountPage({ params }: Props) {
       customer={customer}
       active="dashboard"
       orders={orders}
+      {...(alerts ? { alerts } : {})}
       lead={
         <header className="flex flex-col gap-1 max-md:sr-only">
           <h1 className="text-h2 text-fg-primary lg:text-h1">{t(greeting, { name: given })}</h1>
@@ -182,6 +196,15 @@ export default async function AccountPage({ params }: Props) {
         />
       )}
 
+      {removed ? (
+        <FocusedStatus
+          className={cx("self-start rounded-xs text-body font-medium text-fg-primary", focus)}
+        >
+          {t("alertRemoved")}
+        </FocusedStatus>
+      ) : null}
+      {alerts?.length ? <AlertsPanel locale={locale} alerts={alerts} /> : null}
+
       <section
         aria-labelledby="quick-actions"
         className={cx(card, "flex flex-col gap-3 max-md:hidden")}
@@ -208,4 +231,19 @@ export default async function AccountPage({ params }: Props) {
       </section>
     </AccountShell>
   );
+}
+
+/**
+ * The customer's alerts for the dashboard's panel (issue 789): none while the shop has Notify me
+ * off, and none when the read fails (the dashboard still renders, without the panel).
+ */
+async function dashboardAlerts(locale: Locale, here: string): Promise<OwnAlert[] | null> {
+  if (!demandFlags((await getStorefrontSettings())?.demand).notify) return null;
+  try {
+    return await listAlerts(locale, here);
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error("account dashboard: alerts failed", err);
+    return null;
+  }
 }

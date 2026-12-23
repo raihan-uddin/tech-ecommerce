@@ -13,6 +13,7 @@ import { readFreeDelivery } from "../../../../lib/free-delivery";
 import { paymentMarks } from "../../../../lib/payments/gateway-config";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import type IntegrationsModuleService from "../../../../modules/integrations/service";
+import { outOfStockListing } from "../../../../lib/stock-state";
 
 type Option = {
   type?: { code?: string } | null;
@@ -64,6 +65,10 @@ type Option = {
  * and the card gateway's name (or null). Not stored: worked out from the gateways the payment
  * step offers (`paymentMarks`), so a gateway switched off in admin is gone from both.
  */
+/*
+ * `listing.out_of_stock` (issue 817): where category and brand pages put sold-out products,
+ * `last` | `natural` | `hide` (Settings → Business & legal → Stock).
+ */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "shipping_option",
@@ -102,6 +107,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       },
       analytics: { ga4_measurement_id: ga4?.settings?.measurement_id ?? null },
       demand: await demandSettings(req.scope),
+      listing: { out_of_stock: await outOfStockListing(req.scope) },
       theme: await settings.getSetting("theme"),
       seo_templates: await settings.getSetting("seo_templates"),
       home_banners: publicHomeBanners(await settings.getSetting("home_banners"), Date.now()),

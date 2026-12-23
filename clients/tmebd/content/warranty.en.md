@@ -15,7 +15,7 @@ seo_description: "How {{business.tradingName}} handles a problem with a product 
 - Products carry the manufacturer's warranty. Bring the invoice to make a claim.
 - There is no online return form.
 
-## Returns
+## Returns {#refund}
 
 **We do not give refunds.** If there is a problem with a product you bought from us, we look at it case by case, **by phone or at our showroom**. There is no online return form.
 

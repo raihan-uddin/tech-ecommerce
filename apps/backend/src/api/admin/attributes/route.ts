@@ -11,6 +11,7 @@ const FIELDS = [
   "unit",
   "better",
   "options",
+  "spec_group",
   "is_filter",
   "is_builder_attr",
 ] as const;

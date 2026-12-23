@@ -1,5 +1,5 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
-import { Badge, Container, Table, Tabs, Text } from "@medusajs/ui";
+import { Badge, Container, Table, Text } from "@medusajs/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -9,6 +9,7 @@ import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
 import { SpecImportCard } from "../../components/spec-import-card";
+import { FilterTabs } from "../../components/filter-tabs";
 
 const PAGE = 50;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
@@ -123,169 +124,174 @@ const ProductsOverviewPage = () => {
           bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: বিবরণ নেই, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
         }}
       />
-      <Tabs
+      <FilterTabs
         value={tab}
         onValueChange={(next) => {
-          setTab(next as Tab);
+          setTab(next);
           setAlso(also.filter((a) => a !== next));
           setOffset(0);
         }}
-      >
-        <Tabs.List className="flex-wrap px-6 pt-3" lang={lang}>
-          {tabs.map(({ tab: value, label }) => (
-            <Tabs.Trigger key={value} value={value}>
+        tabs={tabs.map(({ tab: value, label }) => ({
+          value,
+          label: (
+            <>
               {t(label)} ({q.data?.counts[value] ?? "…"})
-            </Tabs.Trigger>
-          ))}
-        </Tabs.List>
-      </Tabs>
-      <div className="max-w-sm px-6 py-3">
-        <SearchInput
-          placeholder={t({ en: "Search name, handle or SKU", bn: "নাম, হ্যান্ডেল বা SKU খুঁজুন" })}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOffset(0);
-          }}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
-        <Text size="small" className="text-ui-fg-subtle">
-          {t({ en: "Also only show:", bn: "এর সাথে শুধু দেখান:" })}
-        </Text>
-        {tabs
-          .filter((x) => x.tab !== "all" && x.tab !== tab)
-          .map(({ tab: value, label }) => {
-            const on = also.includes(value);
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setAlso(on ? also.filter((a) => a !== value) : [...also, value]);
-                  setOffset(0);
-                }}
-              >
-                <Badge size="2xsmall" color={on ? "blue" : "grey"}>
-                  {t(label)}
-                </Badge>
-              </button>
-            );
-          })}
-      </div>
-      {q.isError && (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-error" role="alert">
-            {t({
-              en: "The list could not be loaded. Reload the page.",
-              bn: "তালিকা লোড করা যায়নি। পেজটি আবার লোড করুন।",
-            })}
-          </Text>
+            </>
+          ),
+        }))}
+        lang={lang}
+      >
+        <div className="max-w-sm px-6 py-3">
+          <SearchInput
+            placeholder={t({ en: "Search name, handle or SKU", bn: "নাম, হ্যান্ডেল বা SKU খুঁজুন" })}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setOffset(0);
+            }}
+          />
         </div>
-      )}
-      {rows.length > 0 && (
-        <Table>
-          <Table.Header>
-            <Table.Row>
-              <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
-              <Table.HeaderCell>SKU</Table.HeaderCell>
-              {showStock && <Table.HeaderCell>{t({ en: "Stock", bn: "স্টক" })}</Table.HeaderCell>}
-              <Table.HeaderCell>{t({ en: "To do", bn: "যা বাকি" })}</Table.HeaderCell>
-              <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
-            </Table.Row>
-          </Table.Header>
-          <Table.Body>
-            {rows.map((r) => (
-              <Table.Row key={r.id}>
-                <Table.Cell className="max-w-80 whitespace-normal">
-                  <Link to={`/products/${r.id}`} className={LINK}>
-                    {r.title}
-                  </Link>
-                </Table.Cell>
-                <Table.Cell>{r.skus.join(", ") || "–"}</Table.Cell>
-                {showStock && (
-                  <Table.Cell>
-                    {r.stock_state && (
-                      <Badge size="2xsmall" color={STOCK[r.stock_state].color}>
-                        {t(STOCK[r.stock_state].label)}
-                        {r.low_stock_qty !== undefined ? ` (${r.low_stock_qty})` : ""}
-                      </Badge>
-                    )}
+        <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({ en: "Also only show:", bn: "এর সাথে শুধু দেখান:" })}
+          </Text>
+          {tabs
+            .filter((x) => x.tab !== "all" && x.tab !== tab)
+            .map(({ tab: value, label }) => {
+              const on = also.includes(value);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setAlso(on ? also.filter((a) => a !== value) : [...also, value]);
+                    setOffset(0);
+                  }}
+                >
+                  <Badge size="2xsmall" color={on ? "blue" : "grey"}>
+                    {t(label)}
+                  </Badge>
+                </button>
+              );
+            })}
+        </div>
+        {q.isError && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t({
+                en: "The list could not be loaded. Reload the page.",
+                bn: "তালিকা লোড করা যায়নি। পেজটি আবার লোড করুন।",
+              })}
+            </Text>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+                <Table.HeaderCell>SKU</Table.HeaderCell>
+                {showStock && <Table.HeaderCell>{t({ en: "Stock", bn: "স্টক" })}</Table.HeaderCell>}
+                <Table.HeaderCell>{t({ en: "To do", bn: "যা বাকি" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {rows.map((r) => (
+                <Table.Row key={r.id}>
+                  <Table.Cell className="max-w-80 whitespace-normal">
+                    <Link to={`/products/${r.id}`} className={LINK}>
+                      {r.title}
+                    </Link>
                   </Table.Cell>
-                )}
-                <Table.Cell>
-                  <div className="flex flex-wrap gap-1">
-                    {TODO.filter(({ flag }) => r[flag]).map(({ flag, label }) => (
-                      <Badge key={flag} size="2xsmall" color="orange">
-                        {t(label)}
-                      </Badge>
-                    ))}
-                  </div>
-                  {r.check && (
-                    <div className="mt-1 flex flex-col gap-y-1">
-                      <div className="flex flex-wrap gap-1">
-                        {r.check.reasons.map((code) => (
-                          <Badge key={code} size="2xsmall" color="red">
-                            {t(reasonLabel(code))}
-                          </Badge>
-                        ))}
-                      </div>
-                      {r.check.note && (
-                        <Text size="small" className="max-w-80 whitespace-normal text-ui-fg-subtle">
-                          {r.check.note}
-                        </Text>
+                  <Table.Cell>{r.skus.join(", ") || "–"}</Table.Cell>
+                  {showStock && (
+                    <Table.Cell>
+                      {r.stock_state && (
+                        <Badge size="2xsmall" color={STOCK[r.stock_state].color}>
+                          {t(STOCK[r.stock_state].label)}
+                          {r.low_stock_qty !== undefined ? ` (${r.low_stock_qty})` : ""}
+                        </Badge>
                       )}
-                    </div>
+                    </Table.Cell>
                   )}
-                  {r.twins && (
-                    <div className="mt-1 flex flex-col gap-y-0.5">
-                      <Text size="small" className="text-ui-fg-subtle">
-                        {t({ en: "Same as:", bn: "একই পণ্য:" })}
-                      </Text>
-                      {r.twins.map((w) => (
-                        <Link key={w.id} to={`/products/${w.id}`} className={LINK}>
-                          {w.title}
-                        </Link>
+                  <Table.Cell>
+                    <div className="flex flex-wrap gap-1">
+                      {TODO.filter(({ flag }) => r[flag]).map(({ flag, label }) => (
+                        <Badge key={flag} size="2xsmall" color="orange">
+                          {t(label)}
+                        </Badge>
                       ))}
                     </div>
-                  )}
-                </Table.Cell>
-                <Table.Cell>
-                  <Badge size="2xsmall" color={r.status === "published" ? "green" : "grey"}>
-                    {r.status === "published"
-                      ? t({ en: "Active", bn: "চালু" })
-                      : r.status === "draft"
-                        ? t({ en: "Draft", bn: "খসড়া" })
-                        : r.status}
-                  </Badge>
-                </Table.Cell>
-              </Table.Row>
-            ))}
-          </Table.Body>
-        </Table>
-      )}
-      {q.data && rows.length === 0 && (
-        <div className="px-6 py-4">
-          <Help en="No products match." bn="কোনো পণ্য মেলেনি।" />
-        </div>
-      )}
-      {count > PAGE && (
-        <Table.Pagination
-          count={count}
-          pageSize={PAGE}
-          pageIndex={offset / PAGE}
-          pageCount={Math.ceil(count / PAGE)}
-          canPreviousPage={offset > 0}
-          canNextPage={offset + PAGE < count}
-          previousPage={() => setOffset(offset - PAGE)}
-          nextPage={() => setOffset(offset + PAGE)}
-        />
-      )}
-      {/* Spec values in bulk (issue 1080): the same permission as the product's spec editor. */}
-      {(can("catalogue.edit_content") || can("catalogue.edit")) && (
-        <SpecImportCard onDone={() => void q.refetch()} />
-      )}
+                    {r.check && (
+                      <div className="mt-1 flex flex-col gap-y-1">
+                        <div className="flex flex-wrap gap-1">
+                          {r.check.reasons.map((code) => (
+                            <Badge key={code} size="2xsmall" color="red">
+                              {t(reasonLabel(code))}
+                            </Badge>
+                          ))}
+                        </div>
+                        {r.check.note && (
+                          <Text
+                            size="small"
+                            className="max-w-80 whitespace-normal text-ui-fg-subtle"
+                          >
+                            {r.check.note}
+                          </Text>
+                        )}
+                      </div>
+                    )}
+                    {r.twins && (
+                      <div className="mt-1 flex flex-col gap-y-0.5">
+                        <Text size="small" className="text-ui-fg-subtle">
+                          {t({ en: "Same as:", bn: "একই পণ্য:" })}
+                        </Text>
+                        {r.twins.map((w) => (
+                          <Link key={w.id} to={`/products/${w.id}`} className={LINK}>
+                            {w.title}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>
+                    <Badge size="2xsmall" color={r.status === "published" ? "green" : "grey"}>
+                      {r.status === "published"
+                        ? t({ en: "Active", bn: "চালু" })
+                        : r.status === "draft"
+                          ? t({ en: "Draft", bn: "খসড়া" })
+                          : r.status}
+                    </Badge>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        )}
+        {q.data && rows.length === 0 && (
+          <div className="px-6 py-4">
+            <Help en="No products match." bn="কোনো পণ্য মেলেনি।" />
+          </div>
+        )}
+        {count > PAGE && (
+          <Table.Pagination
+            count={count}
+            pageSize={PAGE}
+            pageIndex={offset / PAGE}
+            pageCount={Math.ceil(count / PAGE)}
+            canPreviousPage={offset > 0}
+            canNextPage={offset + PAGE < count}
+            previousPage={() => setOffset(offset - PAGE)}
+            nextPage={() => setOffset(offset + PAGE)}
+          />
+        )}
+        {/* Spec values in bulk (issue 1080): the same permission as the product's spec editor. */}
+        {(can("catalogue.edit_content") || can("catalogue.edit")) && (
+          <SpecImportCard onDone={() => void q.refetch()} />
+        )}
+      </FilterTabs>
     </Container>
   );
 };

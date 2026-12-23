@@ -366,6 +366,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
+  // Delivery milestones (issue 789): packed and out for delivery are fulfilment steps.
+  { methods: ["POST"], path: "/admin/orders/:id/tracking", need: key("orders.fulfil") },
   // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand.
   {
     methods: ["POST"],
@@ -487,6 +489,7 @@ export const ROUTE_TABLE: Rule[] = [
     },
   },
   { methods: ["POST"], path: "/admin/products/:id/discontinued", need: key("catalogue.edit") },
+  { methods: ["POST"], path: "/admin/products/:id/stock-threshold", need: key("stock.edit") },
   // Staff-only data checks on products (never on the Store API). Setting the product to draft
   // changes what the shop sells, so that needs `catalogue.edit`.
   { methods: ["GET"], path: "/admin/product-checks", need: key("catalogue.view") },

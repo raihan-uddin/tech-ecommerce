@@ -196,6 +196,53 @@ medusaIntegrationTestRunner({
         expect(res.data.attributes.map((a: { key: string }) => a.key)).toContain("nvr_bays");
       });
 
+      it("a PoE switch also lists its uplink attributes, checked like the import (issue 1518)", async () => {
+        const created = await service.createAttributes(
+          (["poe_ports", "uplink_ports", "uplink_speed_mbps"] as const).map((key) => ({
+            key,
+            label: { en: key, bn: "" },
+            type: "number" as const,
+            is_filter: false,
+            is_builder_attr: true,
+          })),
+        );
+        const id = Object.fromEntries(created.map((a) => [a.key, a.id]));
+        const keys = async () =>
+          (
+            (await api.get(path(), { headers: writer.headers, ...ok })).data.attributes as {
+              key: string;
+            }[]
+          ).map((a) => a.key);
+        // Not a PoE switch (no poe_ports): not listed.
+        expect(await keys()).not.toContain("uplink_ports");
+        expect((await set([{ attribute_id: id.poe_ports, value: 16 }])).status).toBe(200);
+        expect(await keys()).toEqual(expect.arrayContaining(["uplink_ports", "uplink_speed_mbps"]));
+        for (const [key, value] of [
+          ["uplink_speed_mbps", 1200],
+          ["uplink_speed_mbps", "1200"],
+          ["uplink_ports", 1.5],
+        ] as const) {
+          const res = await set([
+            { attribute_id: id.poe_ports, value: 16 },
+            { attribute_id: id[key], value },
+          ]);
+          expect([key, value, res.status]).toEqual([key, value, 400]);
+          expect(res.data.message).toContain(key);
+        }
+        const good = await set([
+          { attribute_id: id.poe_ports, value: 16 },
+          { attribute_id: id.uplink_ports, value: 2 },
+          { attribute_id: id.uplink_speed_mbps, value: 1000 },
+        ]);
+        expect(good.status).toBe(200);
+        expect(good.data.values).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ attribute_id: id.uplink_ports, value_number: 2 }),
+            expect.objectContaining({ attribute_id: id.uplink_speed_mbps, value_number: 1000 }),
+          ]),
+        );
+      });
+
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
         await set([{ attribute_id: ids.lens, value: "2.8mm" }]);
         const bad = [
@@ -522,6 +569,106 @@ medusaIntegrationTestRunner({
         });
         expect(entries).toHaveLength(2);
         expect(entries.map((e) => e.actor_user_id)).toEqual([manager.user.id, manager.user.id]);
+      });
+
+      it("issue 1500: a spec group is saved and cleared; a changed label or rank moves the whole group; audited", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "manager");
+        const edit = (body: object, id: string, headers = manager.headers) =>
+          api.post(`/admin/attributes/${id}`, body, { headers, ...ok });
+        const image = { key: "image", label: { en: "Image", bn: "ছবি" }, rank: 10 };
+
+        expect((await edit({ spec_group: image }, ids.lens!, writer.headers)).status).toBe(403);
+        const saved = await edit({ spec_group: image }, ids.resolution_mp!);
+        expect(saved.status).toBe(200);
+        expect(saved.data.attribute.spec_group).toEqual(image);
+        expect((await edit({ spec_group: image }, ids.lens!)).status).toBe(200);
+        const listed = await api.get("/admin/attributes", { headers: manager.headers, ...ok });
+        const groupOf = (key: string, list = listed) =>
+          list.data.attributes.find((a: { key: string }) => a.key === key).spec_group;
+        expect(groupOf("resolution_mp")).toEqual(image);
+        expect(groupOf("audio")).toBeNull();
+
+        // A new label and rank on one attribute of the group changes the whole group.
+        const renamed = { key: "image", label: { en: "Picture" }, rank: 5 };
+        expect((await edit({ spec_group: renamed }, ids.lens!)).status).toBe(200);
+        const after = await api.get("/admin/attributes", { headers: manager.headers, ...ok });
+        expect(groupOf("lens", after)).toEqual(renamed);
+        expect(groupOf("resolution_mp", after)).toEqual(renamed);
+        // Only the group changes on the other attribute.
+        expect(
+          after.data.attributes.find((x: { key: string }) => x.key === "resolution_mp"),
+        ).toMatchObject({ label: { en: "Resolution", bn: "রেজোলিউশন" }, unit: "MP" });
+
+        // The same group again, keys in another order: nothing is written or audited.
+        const again = await edit(
+          { spec_group: { rank: 5, label: { en: "Picture" }, key: "image" } },
+          ids.lens!,
+        );
+        expect(again.status).toBe(200);
+
+        // A failed audit write undoes the change on this attribute and on the rest of its group.
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const spy = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("db down"));
+        const failed = await edit(
+          { spec_group: { key: "image", label: { en: "Photo", bn: "ফটো" }, rank: 7 } },
+          ids.lens!,
+        );
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        expect((await service.retrieveAttribute(ids.lens!)).spec_group).toEqual(renamed);
+        expect((await service.retrieveAttribute(ids.resolution_mp!)).spec_group).toEqual(renamed);
+
+        // null clears this attribute's group only.
+        const cleared = await edit({ spec_group: null }, ids.lens!);
+        expect(cleared.status).toBe(200);
+        expect(cleared.data.attribute.spec_group).toBeNull();
+        expect((await service.retrieveAttribute(ids.resolution_mp!)).spec_group).toEqual(renamed);
+
+        // Validation: slug key (≤ 40), plain-text labels (≤ 60), integer rank 0-999.
+        for (const bad of [
+          { ...image, key: "Image" },
+          { ...image, key: "image group" },
+          { ...image, key: "a".repeat(41) },
+          { ...image, key: "" },
+          { ...image, label: { en: "" } },
+          { ...image, label: { en: "x".repeat(61) } },
+          { ...image, label: { en: "<b>Image</b>" } },
+          { ...image, label: { en: "Image", bn: "ছবি\u0007" } },
+          { ...image, label: { en: "Image", fr: "Image" } },
+          { ...image, rank: -1 },
+          { ...image, rank: 1000 },
+          { ...image, rank: 1.5 },
+          { ...image, rank: "10" },
+          { key: "image", label: { en: "Image" } },
+          { ...image, extra: true },
+        ]) {
+          expect((await edit({ spec_group: bad }, ids.audio!)).status).toBe(400);
+        }
+        expect((await service.retrieveAttribute(ids.audio!)).spec_group).toBeNull();
+
+        // One audit entry per attribute changed; the group key is logged as `group`.
+        const lens = await audit.listAuditEntries(
+          { entity_id: ids.lens!, action: "attribute.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(lens.map((e) => e.after)).toEqual([
+          { attribute: "lens", spec_group: { group: "image", label: image.label, rank: 10 } },
+          { attribute: "lens", spec_group: { group: "image", label: { en: "Picture" }, rank: 5 } },
+          { attribute: "lens", spec_group: null },
+        ]);
+        const res = await audit.listAuditEntries(
+          { entity_id: ids.resolution_mp!, action: "attribute.update" },
+          { order: { created_at: "ASC" } },
+        );
+        expect(res).toHaveLength(2);
+        expect(res[1]).toMatchObject({
+          actor_user_id: manager.user.id,
+          before: { attribute: "resolution_mp", spec_group: { group: "image", rank: 10 } },
+          after: { attribute: "resolution_mp", spec_group: { group: "image", rank: 5 } },
+        });
       });
     });
   },

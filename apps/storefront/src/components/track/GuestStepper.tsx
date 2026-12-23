@@ -14,8 +14,7 @@ const focus =
 /**
  * Horizontal stepper for the guest lookup (252:51414). Circles are 28 px (size-7).
  * The steps are the ones the backend records (placed, then shipped or ready, then
- * delivered or collected). The six named stages on the frame need statuses the
- * API does not store, so they are not drawn here.
+ * delivered or collected), plus packed and out for delivery once staff set them (issue 789).
  */
 export function GuestStepper({
   steps,
@@ -23,12 +22,15 @@ export function GuestStepper({
   status,
   pickup,
   locale,
+  eta,
 }: {
   steps: TimelineStep[];
   shipments: Shipment[];
   status: OrderStatus;
   pickup: boolean;
   locale: Locale;
+  /** The estimated delivery day, already formatted (etaDate); none on older orders (issue 789). */
+  eta?: string | null;
 }) {
   const t = useTranslations("account");
   const last = steps.length - 1;
@@ -120,6 +122,11 @@ export function GuestStepper({
           );
         })}
       </ol>
+      {eta ? (
+        <p data-testid="eta" className="text-body font-semibold text-fg-primary">
+          {t("eta", { date: eta })}
+        </p>
+      ) : null}
     </div>
   );
 }

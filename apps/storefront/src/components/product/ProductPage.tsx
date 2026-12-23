@@ -18,6 +18,7 @@ import { NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { permanentRedirect } from "next/navigation";
+import { Fragment } from "react";
 import { WhatsAppFloat } from "../home/WhatsAppFloat.tsx";
 import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
@@ -37,6 +38,7 @@ import {
   seoName,
   similarInStock,
   similarReason,
+  specHeader,
   successorRedirectPath,
   toProductDetail,
   withVariant,
@@ -61,6 +63,7 @@ import { getQuantityPrices } from "../../lib/data/quantity-prices.ts";
 import { getQuestions, getReviews } from "../../lib/data/reviews.ts";
 import { getBusinessSettings, getStorefrontSettings } from "../../lib/data/settings.ts";
 import { demandFlags } from "../../lib/demand.ts";
+import { getWaitingCount } from "../../lib/data/waiting.ts";
 import { canPickZone, deliveryFees, zoneFee, type DeliveryZone } from "../../lib/delivery-zone.ts";
 import { hasShowroomInfo } from "../../lib/home-sections.ts";
 import { usableCanonical } from "../../lib/catalog/canonical-guard.ts";
@@ -239,6 +242,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     priceHistory,
     reviews,
     questions,
+    waiting,
   ] = await Promise.all([
     getTranslations({ locale, namespace: "pdp" }),
     getTranslations({ locale, namespace: "product" }),
@@ -259,6 +263,8 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     // Approved reviews and answered questions (issue 903).
     getReviews(found.product.id, found.product.handle),
     getQuestions(found.product.id, found.product.handle),
+    // "N people are waiting for this" (issue 817), only on a sold-out product.
+    getWaitingCount(found.product.id, found.product.handle, p.stock === "out_of_stock"),
   ]);
   const history = priceHistory.find((h) => h.variant_id === p.variantId)?.points ?? [];
   // Price alert (issue 905): for a variant that can be bought now, while the shop sends alert
@@ -512,19 +518,38 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         <table className="w-full border-separate border-spacing-0 text-body-sm md:text-body">
           <caption className="sr-only">{t("specification")}</caption>
           <tbody lang="en">
-            {p.specs.map((row, i) => (
-              <tr key={i} className="*:border-b *:border-line-default max-md:last:*:border-b-0">
-                <th
-                  scope="row"
-                  className="w-31 py-2.75 pr-2.5 pl-3.5 text-left align-top font-normal text-fg-secondary md:w-64 md:pr-0 md:pl-4"
-                >
-                  {row.label}
-                </th>
-                <td className="py-2.75 pr-3.5 font-medium text-fg-primary md:pr-4">
-                  {row.value ?? (row.bool ? t("yes") : t("no"))}
-                </td>
-              </tr>
-            ))}
+            {p.specs.map((row, i) => {
+              // 198:3486: a header row where a spec table group starts, and "Other" before the
+              // ungrouped rows (issue 1500); desktop only, phones (TM-03 198:11023) keep the list.
+              const header = specHeader(p.specs, i, t("specOther"));
+              return (
+                <Fragment key={i}>
+                  {header ? (
+                    <tr className="max-md:hidden">
+                      <th
+                        colSpan={2}
+                        scope="colgroup"
+                        lang={locale}
+                        className="rounded-sm bg-brand-primary-soft px-4 py-2.5 text-left font-semibold text-brand-primary-text"
+                      >
+                        {header}
+                      </th>
+                    </tr>
+                  ) : null}
+                  <tr className="*:border-b *:border-line-default max-md:last:*:border-b-0">
+                    <th
+                      scope="row"
+                      className="w-31 py-2.75 pr-2.5 pl-3.5 text-left align-top font-normal text-fg-secondary md:w-64 md:pr-0 md:pl-4"
+                    >
+                      {row.label}
+                    </th>
+                    <td className="py-2.75 pr-3.5 font-medium text-fg-primary md:pr-4">
+                      {row.value ?? (row.bool ? t("yes") : t("no"))}
+                    </td>
+                  </tr>
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       ) : (
@@ -924,6 +949,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 variantId={p.variantId}
                 notify={demand.notify}
                 request={demand.request}
+                waiting={waiting}
                 sticky={sticky}
                 status={stockLabel}
                 {...(p.price !== null ? { price: formatPrice(p.price), priceUnit } : {})}

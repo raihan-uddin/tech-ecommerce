@@ -5,6 +5,7 @@ import {
   Button,
   type ButtonProps,
   Checkbox,
+  formatNumber,
   Input,
   Modal,
   PhoneInput,
@@ -396,11 +397,17 @@ export function OutOfStockPanel({
   status,
   price,
   priceUnit,
+  waiting = null,
   children,
 }: {
   variantId: string;
   product: RequestProductProps["product"];
   notify?: boolean;
+  /**
+   * "N people are waiting for this" (issue 817): the shop's public count, or null when it does not
+   * show one (switched off, or fewer people than its minimum). Shown with Notify me only.
+   */
+  waiting?: number | null;
   request?: boolean;
   /** Photo and name for the desktop sticky bar. */
   sticky: StickyProduct;
@@ -472,6 +479,11 @@ export function OutOfStockPanel({
             </p>
             {outText ? (
               <p className="text-body text-fg-secondary md:max-lg:hidden">{outText}</p>
+            ) : null}
+            {notify && waiting ? (
+              <p data-testid="waiting-count" className="text-body font-semibold text-fg-primary">
+                {t("waiting", { count: waiting, n: formatNumber(waiting) })}
+              </p>
             ) : null}
           </div>
         </div>

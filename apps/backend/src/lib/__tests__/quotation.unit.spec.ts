@@ -102,6 +102,15 @@ describe("price changes on Accept", () => {
     );
   });
 
+  it("a lower price (a quantity tier, issue 1510) goes ahead without a confirmation", () => {
+    const changes = lineChanges([line()], [line({ unit_price: 1400, total: 5600 })]);
+    expect(changes).toHaveLength(1);
+    expect(acceptAllowed({ quotedTotal: 5800, total: 5600, changes })).toBe(true);
+    // A lower total with fewer units is not only a price: it is confirmed.
+    const fewer = lineChanges([line()], [line({ quantity: 3, total: 4350 })]);
+    expect(acceptAllowed({ quotedTotal: 5800, total: 4350, changes: fewer })).toBe(false);
+  });
+
   it("a part swapped for another is a removed line and an added line", () => {
     const changes = lineChanges(
       [line(), line({ role: "recorder", variant_id: "v_xvr4", title: "XVR 4", quantity: 1 })],
@@ -111,8 +120,9 @@ describe("price changes on Accept", () => {
       ["v_xvr4", 1, null],
       ["v_xvr8", null, 1],
     ]);
-    // Same total but different parts: still needs a confirmation.
+    // Same or lower total but different parts: still needs a confirmation.
     expect(acceptAllowed({ quotedTotal: 7000, total: 7000, changes })).toBe(false);
+    expect(acceptAllowed({ quotedTotal: 7000, total: 6500, changes })).toBe(false);
     expect(acceptAllowed({ quotedTotal: 7000, total: 7000, changes, acceptTotal: 7000 })).toBe(
       true,
     );

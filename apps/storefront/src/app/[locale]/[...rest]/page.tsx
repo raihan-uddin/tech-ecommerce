@@ -477,6 +477,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
         ? [landing.attribute.key]
         : [],
     ),
+    priceList: true,
     ...(landing?.brand ? { brand: landing.brand.handle } : {}),
     ...(landing?.attribute
       ? { attribute: { key: landing.attribute.key, value: landing.attribute.value } }

@@ -6,6 +6,7 @@ import {
   parsePasswordChange,
   parseRegister,
   parseReset,
+  NEXT_MAX,
   safeNext,
   strongPassword,
   withQuery,
@@ -174,18 +175,77 @@ describe("waitMinutes", () => {
 });
 
 describe("safeNext", () => {
-  it("same-site paths only", () => {
+  it("keeps same-site paths including query strings and hashes", () => {
     expect(safeNext("/checkout")).toBe("/checkout");
     expect(safeNext("/bn/cart?x=1")).toBe("/bn/cart?x=1");
+    expect(safeNext("/account/orders?tab=shipped&page=2")).toBe(
+      "/account/orders?tab=shipped&page=2",
+    );
+    expect(safeNext("/account/profile?add=phone&next=%2Fcheckout")).toBe(
+      "/account/profile?add=phone&next=%2Fcheckout",
+    );
+    expect(safeNext("/account/packages?done=renamed#top")).toBe(
+      "/account/packages?done=renamed#top",
+    );
+  });
+
+  it("rejects protocol-relative, backslash, external and encoded redirect variants", () => {
     for (const bad of [
+      "//evil",
       "//evil.com",
+      "///evil.com",
       "https://evil.com",
+      "http://evil.com/account",
+      "/\\evil",
       "/\\evil.com",
+      "/foo\\bar",
+      "/%2fevil",
+      "/%2Fevil.com",
+      "/%2f/evil.com",
+      "/%2F%2Fevil.com",
+      "/%5cevil",
+      "/%5Cevil.com",
+      "/%252fevil",
+      "/%255cevil",
+      "%2f%2fevil.com",
+      "/%09/evil.com",
+      "/account?x=%0d%0aSet-Cookie:a=b",
+      "/%ZZ",
+      "/\t/evil",
       "javascript:alert(1)",
       "",
       null,
+      undefined,
     ]) {
       expect(safeNext(bad), String(bad)).toBe("/");
+    }
+    expect(safeNext("//evil", "/bn")).toBe("/bn");
+  });
+
+  it("falls back when next is longer than 1024 characters (lead review of PR 1527)", () => {
+    const at = (n: number) => `/account/orders?x=${"a".repeat(n - "/account/orders?x=".length)}`;
+    expect(NEXT_MAX).toBe(1024);
+    expect(safeNext(at(1024))).toBe(at(1024));
+    expect(safeNext(at(1025))).toBe("/");
+    expect(safeNext(`/${"a".repeat(100_000)}`, "/bn")).toBe("/bn");
+  });
+
+  it("checks the raw query for encoded control characters; a stray % still works", () => {
+    expect(safeNext("/x?a=%")).toBe("/x?a=%");
+    expect(safeNext("/x?a=100%&b=%zz")).toBe("/x?a=100%&b=%zz");
+    expect(safeNext("/x?a=%e0%a6%95")).toBe("/x?a=%e0%a6%95");
+    expect(safeNext("/x?a=%20b")).toBe("/x?a=%20b");
+    for (const bad of [
+      "/x?a=%00",
+      "/x?a=%0A",
+      "/x?a=%0d%0aSet-Cookie:a=b",
+      "/x?a=%1f",
+      "/x?a=%1F",
+      "/x?a=%7f",
+      "/x?a=%7F",
+      "/x#%0a",
+    ]) {
+      expect(safeNext(bad), bad).toBe("/");
     }
   });
 });

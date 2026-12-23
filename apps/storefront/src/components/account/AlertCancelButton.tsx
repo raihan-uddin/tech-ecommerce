@@ -21,6 +21,7 @@ export function AlertCancelButton({
   confirmPrompt,
   yesLabel,
   noLabel,
+  returnTo,
 }: {
   id: string;
   kind: "stock" | "price";
@@ -29,6 +30,8 @@ export function AlertCancelButton({
   confirmPrompt: string;
   yesLabel: string;
   noLabel: string;
+  /** Cancelled from the dashboard's panel (issue 789): back to the dashboard, not the alerts page. */
+  returnTo?: "dashboard";
 }) {
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -85,6 +88,7 @@ export function AlertCancelButton({
           <input type="hidden" name="locale" value={locale} />
           <input type="hidden" name="id" value={id} />
           <input type="hidden" name="kind" value={kind} />
+          {returnTo ? <input type="hidden" name="return" value={returnTo} /> : null}
           <button
             type="submit"
             className={cx(

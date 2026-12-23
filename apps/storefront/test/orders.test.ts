@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  etaDate,
   formatDateTime,
   formatOrderDate,
   buyAgainLines,
@@ -180,6 +181,76 @@ describe("timeline", () => {
     expect(trackingStatus({ status: "placed" })).toBe("processing");
     expect(trackingStatus({ status: "canceled" })).toBe("cancelled");
     expect(trackingStatus({ status: "ready_for_pickup" })).toBe("ready_for_pickup");
+  });
+});
+
+describe("delivery milestones (issue 789)", () => {
+  const PACKED = "2026-12-02T04:00:00.000Z";
+  const OUT = "2026-12-03T03:00:00.000Z";
+
+  it("an order without milestones gets exactly the steps it always had", () => {
+    for (const t of [
+      tracking({}),
+      tracking({ packed_at: null, out_for_delivery_at: null, eta: null }),
+      tracking({ shipments: [shipment({ shipped_at: OUT })], status: "shipped" }),
+    ]) {
+      expect(timeline(t, PLACED, null).map((s) => s.key)).toEqual([
+        "placed",
+        "shipped",
+        "delivered",
+      ]);
+      expect(etaDate(t, "en")).toBeNull();
+    }
+  });
+
+  it("packed and out for delivery appear once set, in order, with their times", () => {
+    expect(timeline(tracking({ status: "packed", packed_at: PACKED }), PLACED, null)).toEqual([
+      { key: "placed", at: PLACED, done: true },
+      { key: "packed", at: PACKED, done: true },
+      { key: "shipped", at: null, done: false },
+      { key: "delivered", at: null, done: false },
+    ]);
+    const out = tracking({
+      status: "out_for_delivery",
+      packed_at: PACKED,
+      out_for_delivery_at: OUT,
+      shipments: [shipment({ shipped_at: "2026-12-02T09:00:00.000Z" })],
+    });
+    expect(timeline(out, PLACED, null).map((s) => [s.key, s.done])).toEqual([
+      ["placed", true],
+      ["packed", true],
+      ["shipped", true],
+      ["out_for_delivery", true],
+      ["delivered", false],
+    ]);
+    // A pickup keeps its own steps.
+    expect(
+      timeline(tracking({ fulfilment: "pickup", packed_at: PACKED }), PLACED, null).map(
+        (s) => s.key,
+      ),
+    ).toEqual(["placed", "ready", "collected"]);
+  });
+
+  it("status: packed is still processing, out for delivery is shipped", () => {
+    expect(trackingStatus({ status: "packed" })).toBe("processing");
+    expect(trackingStatus({ status: "out_for_delivery" })).toBe("shipped");
+  });
+
+  it("the ETA in the page language with Latin digits; none once delivered, cancelled or a pickup", () => {
+    const t = tracking({ status: "packed", eta: "2026-12-24" });
+    expect(etaDate(t, "en")).toBe("December 24, 2026");
+    const bn = etaDate(t, "bn")!;
+    expect(bn).toContain("24");
+    expect(bn).toContain("ডিসেম্বর");
+    expect(bn).not.toMatch(/[০-৯]/);
+    for (const over of [
+      { status: "delivered" as const },
+      { status: "canceled" as const },
+      { fulfilment: "pickup" as const },
+      { eta: "24/12/2026" },
+    ]) {
+      expect(etaDate({ ...t, ...over }, "en")).toBeNull();
+    }
   });
 });
 

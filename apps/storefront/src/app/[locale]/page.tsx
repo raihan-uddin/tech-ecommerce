@@ -49,6 +49,7 @@ import {
   slideLinkExists,
   type HeroPick,
 } from "../../lib/catalog/hero.ts";
+import { bannerValues, fillBannerText } from "../../lib/banner-copy.ts";
 import { toCampaigns } from "../../lib/catalog/campaigns.ts";
 import { asContentDoc, showsPage } from "../../lib/cms/page-source.ts";
 import {
@@ -85,12 +86,15 @@ import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
 import { seoTemplates } from "../../lib/seo-templates.ts";
 import { builderPaths } from "../../lib/builder/page.ts";
-import { placeTileTarget, surveyOffered } from "../../lib/builder/packages.ts";
-import { readyPackagesPriced, sharedQuickPackage } from "../../lib/builder/server.ts";
+import { placeBuilderHref } from "../../lib/builder/packages.ts";
+import { sharedQuickPackage } from "../../lib/builder/server.ts";
+import { PLACE_RANGE, PLACES } from "../../lib/builder/state.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
 import { effectiveHomeBanners } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 import { siteAlternates } from "../../lib/bangla-site.ts";
+import { listedProducts } from "../../lib/catalog/listing.ts";
+import { getOutOfStockMode } from "../../lib/data/settings.ts";
 
 // Home (T-01 198:4, M01 27:14731 / TM-01): hero, category tiles, trust strip, tabbed product
 // rows, promo banners. Further sections (brands, showroom, FAQ) follow with Payload content.
@@ -277,12 +281,16 @@ async function load(home: HomeBanners) {
   try {
     // Every product's categories (the sitemaps' cached read): which sub-categories fill the tabs
     // and which brands have published products for Top Brands.
-    const [categories, products, all, brands] = await Promise.all([
+    const [categories, products, catalogue, brands, mode] = await Promise.all([
       listCategories(),
       featuredCandidates(),
       catalogProducts(),
       loadBrandsSafe(),
+      getOutOfStockMode(),
     ]);
+    // With `hide` (issue 817) the category picks and Top Brands link to listings that have
+    // something to show. The carousels themselves keep sold-out products.
+    const all = listedProducts(catalogue, mode);
     const counts = categoryProductCounts(
       categories,
       all.map((p) => (p.categories ?? []).map((c) => c.id)),
@@ -346,6 +354,12 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const node = (handle: string) => nodes.find((c) => c.handle === handle);
   const l10n = (v: { en: string; bn?: string | undefined }) => pickL10n(v, locale) ?? v.en;
   const opt = (v?: { en: string; bn?: string | undefined }) => (v ? l10n(v) : undefined);
+  // Banner copy may name the delivery fees (issue 1544): filled from the same settings checkout
+  // reads; a sentence that cannot be filled is left out, a banner without its title, tab or
+  // button text is not shown.
+  const values = bannerValues(storefront?.delivery);
+  const copy = (v?: { en: string; bn?: string | undefined }) =>
+    v ? fillBannerText(l10n(v), values) : undefined;
   /** A banner's button target: its own `link` (admin, issue 1081) when that page exists, else its category. */
   const categoryPaths = new Set(nodes.map((c) => c.path));
   const categoryHandles = new Set(nodes.map((c) => c.handle));
@@ -369,30 +383,33 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   // left out); without them, one slide for the whole shop and the next two top-level categories.
   const presetSlides = homeLists.heroSlides.flatMap((s): HeroSlide[] => {
     const c = node(s.category);
-    if (!c) return [];
+    const [tab, title, cta] = [copy(s.tab), copy(s.title), copy(s.cta)];
+    if (!c || !tab || !title || !cta) return [];
     const pick = data?.hero.get(s.category);
+    const secondaryLabel = s.secondary ? copy(s.secondary.label) : undefined;
     return [
       {
-        tab: l10n(s.tab),
-        eyebrow: opt(s.eyebrow),
-        title: l10n(s.title),
-        subtitle: opt(s.subtitle),
+        tab,
+        eyebrow: copy(s.eyebrow),
+        title,
+        subtitle: copy(s.subtitle),
         from: pick?.from,
-        priceNote: opt(s.priceNote),
+        priceNote: copy(s.priceNote),
         photo: pick?.photo,
         // The shop's banner photo (client.json, issue 848), shown instead of the product photo.
         // Artwork (issue: banners with the words drawn in): the Bangla files on /bn when the
         // shop has them, each falling back to its English one.
         ...localisedImages(s, locale),
         artwork: s.artwork,
-        cta: { label: l10n(s.cta), href: ctaHref(s, c.path) },
+        cta: { label: cta, href: ctaHref(s, c.path) },
         // Only to a page this client has (an info page without text has no route).
         secondary:
           s.secondary &&
+          secondaryLabel &&
           slideLinkExists(s.secondary.path, contentPaths, (slug) =>
             hasContentPage(slug as ContentSlug, locale),
           )
-            ? { label: l10n(s.secondary.label), href: href(s.secondary.path, locale) }
+            ? { label: secondaryLabel, href: href(s.secondary.path, locale) }
             : undefined,
       },
     ];
@@ -412,16 +429,17 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       ];
   const presetBanners = homeLists.heroBanners.flatMap((b): HeroBanner[] => {
     const c = node(b.category);
-    return c
+    const [title, cta] = [copy(b.title), copy(b.cta)];
+    return c && title && cta
       ? [
           {
-            eyebrow: opt(b.eyebrow),
-            title: l10n(b.title),
+            eyebrow: copy(b.eyebrow),
+            title,
             photo: data?.hero.get(b.category)?.photo,
             image: localisedImages(b, locale).image,
             artwork: b.artwork,
             art: <CategoryIcon name={c.icon} />,
-            cta: { label: l10n(b.cta), href: ctaHref(b, c.path) },
+            cta: { label: cta, href: ctaHref(b, c.path) },
           },
         ]
       : [];
@@ -485,12 +503,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   const promos: PromoBanner[] = homeLists.promoBanners.flatMap((b) => {
     // A banner whose category this catalogue does not have is left out (no dead link).
     const node = tree.flatMap((c) => [c, ...c.children]).find((c) => c.handle === b.category);
-    return node
+    const [title, cta] = [copy(b.title), copy(b.cta)];
+    return node && title && cta
       ? [
           {
-            eyebrow: b.eyebrow ? pickL10n(b.eyebrow, locale) : undefined,
-            title: pickL10n(b.title, locale) ?? b.title.en,
-            cta: { label: pickL10n(b.cta, locale) ?? b.cta.en, href: ctaHref(b, node.path) },
+            eyebrow: copy(b.eyebrow),
+            title,
+            cta: { label: cta, href: ctaHref(b, node.path) },
             tone: b.tone,
             photo: data?.hero.get(b.category)?.photo,
             // A photo uploaded in admin (issue 1081) fills the circle instead.
@@ -500,31 +519,40 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
         ]
       : [];
   });
-  // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need): only tiles whose category
-  // exists in this catalogue render (never a dead link).
-  // A tile that names a ready-made package opens it on the builder hub while the builder is on.
+  // Guided shopping rows (198:178 Shop by place, 198:194 Shop by need).
+  // Shop by place (issue 848): while the package builder is on, one tile per place of the builder
+  // (its own list and labels), each opening the CCTV builder with that place answered. A client's
+  // `home.shopByPlace` entry naming the place (`package`) may set its title, line and icon. With
+  // the builder off, the configured category tiles as before (only categories that exist).
   const builderOn = (await currentTheme()).flags.package_builder;
-  // A "factory" tile opens the survey card only while the hub shows it (surveys not off). The
-  // ready-made prices are shared and cached, so this asks the builder at most once a minute.
-  const factoryShown =
-    builderOn && site.shopByPlace.some((p) => p.package === "factory")
-      ? surveyOffered(await readyPackagesPriced().catch(() => [])) !== null
-      : false;
-  const placeTiles = site.shopByPlace.flatMap((p) => {
-    const c = node(p.category);
-    const target = placeTileTarget(p, c?.path ?? null, builderOn, factoryShown);
-    return target
-      ? [
-          {
-            id: `${p.category}-${p.title.en}`,
-            title: l10n(p.title),
-            subtitle: opt(p.subtitle),
-            href: href(target, locale),
-            icon: <CategoryIcon name={p.icon ?? c?.icon} />,
-          },
-        ]
-      : [];
-  });
+  const tBuilder = builderOn ? await getTranslations({ locale, namespace: "builder" }) : null;
+  const placeTiles = tBuilder
+    ? PLACES.map((place) => {
+        const own = site.shopByPlace.find((p) => p.package === place);
+        return {
+          id: `place-${place}`,
+          title: own ? l10n(own.title) : tBuilder(`place_${place}`),
+          subtitle: own?.subtitle
+            ? l10n(own.subtitle)
+            : tBuilder("placeRange", { range: PLACE_RANGE[place] }),
+          href: placeBuilderHref(place, locale),
+          icon: <CategoryIcon name={own?.icon ?? "camera"} />,
+        };
+      })
+    : site.shopByPlace.flatMap((p) => {
+        const c = node(p.category);
+        return c
+          ? [
+              {
+                id: `${p.category}-${p.title.en}`,
+                title: l10n(p.title),
+                subtitle: opt(p.subtitle),
+                href: href(c.path, locale),
+                icon: <CategoryIcon name={p.icon ?? c.icon} />,
+              },
+            ]
+          : [];
+      });
   const needTiles = homeLists.shopByNeed.flatMap((n) => {
     const c = node(n.category);
     return c

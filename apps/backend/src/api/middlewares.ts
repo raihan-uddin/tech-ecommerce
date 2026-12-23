@@ -4,6 +4,7 @@ import {
   validateAndTransformBody,
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
+import { StockThresholdBody } from "./admin/products/[id]/stock-threshold/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
@@ -44,6 +45,7 @@ import { SetQuantityPricesBody } from "./admin/variants/[id]/quantity-prices/rou
 import { SetSaleUnitBody } from "./admin/variants/[id]/sale-unit/route";
 import { UpdateConnectorBody } from "./admin/integrations/[slug]/route";
 import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
+import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
@@ -62,6 +64,7 @@ import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -109,6 +112,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
+import { PRODUCT_IN_STOCK_MIN } from "../lib/stock-state";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -123,8 +127,9 @@ import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
 export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
   brand: ["id", "name", "handle", "logo_url"],
   attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
-  // better: a number attribute's "X vs Y" winner rule (issue 194).
-  "attribute_values.attribute": ["key", "label", "unit", "type", "options", "better"],
+  // better: a number attribute's "X vs Y" winner rule (issue 194); spec_group: its spec table
+  // group (issue 1500).
+  "attribute_values.attribute": ["key", "label", "unit", "type", "options", "better", "spec_group"],
   "variants.price_info": ["call_for_price", "card_amount"],
 };
 
@@ -147,21 +152,28 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
 }
 
 /**
- * Staff notes (#755) are append only: they are written by POST /admin/orders/:id/notes alone, so
- * the core order route may not replace or forge them through `metadata.staff_notes`.
+ * Server-owned order metadata: staff notes (#755) are append only, written by
+ * POST /admin/orders/:id/notes alone; the delivery milestones (issue 789) by
+ * POST /admin/orders/:id/tracking alone (lock, rules, audit). The core order route may not replace
+ * or forge either through `metadata`.
  */
+const SERVER_ORDER_METADATA: Record<string, string> = {
+  staff_notes: "Staff notes can only be added with POST /admin/orders/:id/notes.",
+  tracking: "Delivery milestones can only be set with POST /admin/orders/:id/tracking.",
+};
+
 export function refuseStaffNotesWrite(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
   const meta = (req.body as { metadata?: unknown } | undefined)?.metadata;
-  if (meta && typeof meta === "object" && Object.hasOwn(meta, "staff_notes")) {
-    res.status(400).json({
-      type: "invalid_data",
-      message: "Staff notes can only be added with POST /admin/orders/:id/notes.",
-    });
-    return;
+  if (meta && typeof meta === "object") {
+    const key = Object.keys(SERVER_ORDER_METADATA).find((k) => Object.hasOwn(meta, k));
+    if (key) {
+      res.status(400).json({ type: "invalid_data", message: SERVER_ORDER_METADATA[key] });
+      return;
+    }
   }
   next();
 }
@@ -488,7 +500,9 @@ export function staffOwnsNoindex(
 /**
  * Keeps core product writes from bypassing `POST /admin/products/:id/discontinued` (its checks and
  * audit; issue 179 review L2): `successor_id` / `redirect_to_successor` are stripped from the
- * core route's metadata. Medusa merges product metadata, so the stored values stay as they are;
+ * core route's metadata, and so is `in_stock_min`, which only `POST
+ * /admin/products/:id/stock-threshold` sets (issue 817). Medusa merges product metadata, so the
+ * stored values stay as they are;
  * the admin's "Edit metadata" screen sends the whole object, and refusing it would block every
  * metadata edit of a product with a successor (review L2'). Turning `manufacturer_discontinued`
  * off there still switches the redirect off.
@@ -499,7 +513,7 @@ export function guardSuccessorMetadata(
   next: MedusaNextFunction,
 ) {
   for (const b of [req.body, req.validatedBody]) {
-    stripSuccessorKeys((b as { metadata?: unknown } | undefined)?.metadata);
+    stripSuccessorKeys(b as { metadata?: unknown } | undefined);
   }
   next();
 }
@@ -518,20 +532,27 @@ export function guardSuccessorMetadataBatch(
     for (const list of [body?.create, body?.update]) {
       if (!Array.isArray(list)) continue;
       for (const item of list) {
-        stripSuccessorKeys((item as { metadata?: unknown } | null | undefined)?.metadata);
+        stripSuccessorKeys(item as { metadata?: unknown } | null | undefined);
       }
     }
   }
   next();
 }
 
-function stripSuccessorKeys(meta: unknown) {
+function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined) {
+  const meta = holder?.metadata;
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
   const rec = meta as Record<string, unknown>;
+  const had = Object.keys(rec).length;
   for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
+  // The product's own low-stock level is set through its audited route only (issue 817).
+  delete rec[PRODUCT_IN_STOCK_MIN];
   if (rec.manufacturer_discontinued === false) {
     rec.redirect_to_successor = false;
   }
+  // Medusa merges product metadata only when the update has a key: an empty object replaces it
+  // and would wipe everything stored. Nothing left to write means no metadata change at all.
+  if (had && !Object.keys(rec).length) delete holder!.metadata;
 }
 
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
@@ -934,6 +955,11 @@ export default defineMiddlewares({
       matcher: "/admin/demand/alerts/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAlertBody)],
+    },
+    {
+      matcher: "/admin/products/:id/stock-threshold",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StockThresholdBody)],
     },
     // Stock count upload (#318): the sheet travels as CSV text, larger than the default 100 kB.
     {
@@ -1548,7 +1574,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(StaffNoteBody)],
     },
+    {
+      matcher: "/admin/orders/:id/tracking",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(OrderTrackingBody)],
+    },
     { matcher: "/admin/orders/:id", methods: ["POST"], middlewares: [refuseStaffNotesWrite] },
+    // A delivery fee changed on the shipping-option screen shows on the storefront at once
+    // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
+    {
+      matcher: "/admin/shipping-options",
+      methods: ["POST"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
+    {
+      matcher: "/admin/shipping-options/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],

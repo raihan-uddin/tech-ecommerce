@@ -8,6 +8,7 @@ import { bannerImageProblem } from "../../../../lib/home-banners";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
+import { applyListingOrder } from "../../../../lib/search/sync";
 import { refreshStockStates } from "../../../../lib/stock-refresh";
 import { SHOP_SETTINGS_MODULE } from "../../../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../../../modules/shop-settings/service";
@@ -145,7 +146,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
           input: { key, value: check.value, actor },
         });
   if (!result) return; // 409 sent: another theme publish held the lock (issue 1420).
-  if (STOREFRONT_KEYS.has(key)) {
+  // A new listing order (issue 817): the search ranking follows first, then listings and settings
+  // are revalidated together, so the edge never caches a page built on the old ranking.
+  const listingChanged =
+    key === "stock" &&
+    (result.previous?.out_of_stock_listing ?? "last") !==
+      (result.value.out_of_stock_listing ?? "last");
+  if (STOREFRONT_KEYS.has(key) && !listingChanged) {
     // The theme has its own tag, served stale while it refreshes (issue 1454); everything else on
     // `settings` (delivery, payments, business details) expires at once.
     void revalidateStorefront(
@@ -156,6 +163,20 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   // A new low-stock threshold changes product states: search index and product pages follow.
   if (key === "stock" && result.previous?.in_stock_min !== result.value.in_stock_min) {
     void refreshStockStates(req.scope);
+  }
+  if (listingChanged) {
+    void applyListingOrder(req.scope)
+      .catch((err: Error) =>
+        req.scope
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          .warn(`[stock] search ranking after a listing-order change failed: ${err.message}`),
+      )
+      .then(() =>
+        revalidateStorefront(
+          ["listing", "settings"],
+          req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+        ),
+      );
   }
   res.json({ key, value: result.value });
 }

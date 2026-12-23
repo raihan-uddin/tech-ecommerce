@@ -5,7 +5,13 @@ import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { lookupOrder, type LookupState } from "../../lib/actions/track.ts";
-import { parseLookup, timeline, trackingStatus, type LookupErrors } from "../../lib/orders.ts";
+import {
+  etaDate,
+  parseLookup,
+  timeline,
+  trackingStatus,
+  type LookupErrors,
+} from "../../lib/orders.ts";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
 import { Turnstile } from "../Turnstile.tsx";
@@ -141,6 +147,7 @@ export function TrackOrderForm() {
               status={status}
               pickup={order.fulfilment === "pickup"}
               locale={locale}
+              eta={etaDate(order, locale)}
             />
           </section>
         ) : null}

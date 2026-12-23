@@ -7,7 +7,10 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { WishlistActions } from "../../../../components/wishlist/WishlistActions.tsx";
-import { listWishlist, requireCustomer, type WishlistItem } from "../../../../lib/account.ts";
+import { GuestWishlist } from "../../../../components/wishlist/GuestWishlist.tsx";
+import { currentCustomer, listWishlist, type WishlistItem } from "../../../../lib/account.ts";
+import { GUEST_PARAM, parseGuestParam } from "../../../../lib/wishlist.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../../lib/catalog/products.ts";
 import { getProductsByIds } from "../../../../lib/data/products.ts";
@@ -36,16 +39,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("wishlist"), robots: { index: false, follow: false } };
 }
 
-export default async function WishlistPage({ params }: Props) {
+export default async function WishlistPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   // The shop switched the wishlist off (Theme & layout, issue 1427): closed; saved items are kept.
   if (!(await themeFlags()).wishlist) notFound();
-  const customer = await requireCustomer(locale, routes.accountWishlist);
+  const query = await searchParams;
+  const customer = await currentCustomer();
+  // Nobody signed in (issue 1555): the list kept in this browser, with a prompt to sign in.
+  if (!customer) {
+    return <GuestWishlist locale={locale} variantIds={parseGuestParam(query[GUEST_PARAM])} />;
+  }
+  const here = withQuery(routes.accountWishlist, query);
   const [t, tProduct, items, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),
-    listWishlist(locale, routes.accountWishlist),
+    listWishlist(locale, here),
     getStorefrontSettings(),
   ]);
   // One card per product (the newest saved variant of it), newest first.

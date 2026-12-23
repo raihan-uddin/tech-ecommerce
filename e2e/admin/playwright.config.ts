@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Medusa admin suite (issue 853): runs against a BUILT backend (`medusa start` from .medusa/server)
 // on a seeded throwaway database, never a shared or production one. See e2e/admin/README.md.
-const baseURL = process.env.E2E_ADMIN_URL ?? "http://localhost:9000";
+import { ADMIN_URL as baseURL } from "./api.ts";
 
 export default defineConfig({
   testDir: "./tests",
@@ -22,6 +22,8 @@ export default defineConfig({
     // No trace: it would hold the staff password and session cookies (failure artifacts of a
     // public repository).
     { name: "sign-in", testMatch: /sign-in\.setup\.ts$/, use: { trace: "off" } },
-    { name: "admin", dependencies: ["sign-in"] },
+    { name: "admin", dependencies: ["sign-in"], testIgnore: /changes\// },
+    // Cases that change the shop (theme, stock, orders) run after the read-only ones.
+    { name: "changes", dependencies: ["admin"], testMatch: /changes\/.*\.spec\.ts$/ },
   ],
 });

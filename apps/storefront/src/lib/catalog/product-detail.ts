@@ -48,6 +48,12 @@ export interface ProductDetailRecord extends ProductRecord {
           type?: string | null;
           /** enum / enum_multi: the allowed values with their labels (#712 store allowlist). */
           options?: { value: string; label?: { en?: string; bn?: string } | null }[] | null;
+          /** Spec table group (issue 1500): header rows on the desktop product page. */
+          spec_group?: {
+            key: string;
+            label?: { en?: string; bn?: string } | null;
+            rank: number;
+          } | null;
         } | null;
       }[]
     | null;
@@ -76,6 +82,8 @@ export interface SpecRow {
   /** A number attribute's value and its rule ("X vs Y" winner, issue 194). */
   number?: number;
   better?: "higher" | "lower";
+  /** The spec table group (issue 1500): label in the page locale. No group = no header row. */
+  group?: { key: string; label: string; rank: number };
 }
 
 export interface ProductDetail {
@@ -201,8 +209,14 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
   return (p.attribute_values ?? []).flatMap((v): SpecRow[] => {
     const a = v.attribute;
     if (!a) return [];
+    const g = a.spec_group;
+    const group = g?.key
+      ? { group: { key: g.key, label: localLabel(g.label, locale) || g.key, rank: g.rank } }
+      : {};
     const label = (locale === "bn" && a.label?.bn) || specLabel(a.label?.en || a.key, locale);
-    if (typeof v.value_bool === "boolean") return [{ label, value: null, bool: v.value_bool }];
+    if (typeof v.value_bool === "boolean") {
+      return [{ label, value: null, bool: v.value_bool, ...group }];
+    }
     const isEnum = a.type === "enum" || a.type === "enum_multi" || Boolean(a.options);
     // enum values print with their option label ("hd_analog" -> "HD analog"); a value without one
     // prints in display case, never as the raw key (issue 763).
@@ -215,7 +229,7 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
         ? String(Number(v.value_number))
         : str(v.value_text) && named(str(v.value_text)!);
     if (!raw) return [];
-    const row: SpecRow = { label, value: a.unit ? `${raw} ${a.unit}` : raw };
+    const row: SpecRow = { label, value: a.unit ? `${raw} ${a.unit}` : raw, ...group };
     // A number with a rule can win its row on an "X vs Y" page (issue 194).
     const n = Number(v.value_number);
     if (
@@ -234,12 +248,52 @@ function attributeRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
 }
 
 /**
- * Spec table rows: typed attributes first (label in `locale`), then the display-only `key_specs`
- * whose label is not already listed. Product values stay English (HANDOFF §2); labels are UI, so
- * on /bn they are Bangla wherever the attribute or the glossary has the term.
+ * Spec table groups (issue 1500): grouped rows first, by group rank (ties: the group seen first),
+ * each group's rows in their own order; then the ungrouped rows. A group's label and rank come
+ * from the first row of that group, so two attributes that disagree still make one group.
+ * No group at all = the rows as they came.
+ */
+export function groupedRows(rows: SpecRow[]): SpecRow[] {
+  const groups = new Map<string, NonNullable<SpecRow["group"]>>();
+  for (const r of rows) {
+    if (r.group && !groups.has(r.group.key)) {
+      const rank = Number.isFinite(r.group.rank) ? r.group.rank : Number.MAX_SAFE_INTEGER;
+      groups.set(r.group.key, { ...r.group, rank });
+    }
+  }
+  if (!groups.size) return rows;
+  const seen = [...groups.keys()];
+  const grouped = rows
+    .filter((r) => r.group)
+    .map((r) => ({ ...r, group: groups.get(r.group!.key)! }))
+    .sort(
+      (x, y) =>
+        x.group.rank - y.group.rank || seen.indexOf(x.group.key) - seen.indexOf(y.group.key),
+    );
+  return [...grouped, ...rows.filter((r) => !r.group)];
+}
+
+/**
+ * The header row before spec row `i` (issue 1500), or null for none: a group's label where that
+ * group starts, and `other` before the first ungrouped row once the product has any group, so
+ * ungrouped attributes and key specs do not read as part of the last group. A product with no
+ * group has no headers at all.
+ */
+export function specHeader(rows: readonly SpecRow[], i: number, other: string): string | null {
+  if (!rows.some((r) => r.group)) return null;
+  const key = rows[i]?.group?.key ?? null;
+  if (i > 0 && (rows[i - 1]!.group?.key ?? null) === key) return null;
+  return rows[i]?.group?.label ?? other;
+}
+
+/**
+ * Spec table rows: typed attributes first (label in `locale`; in their spec table groups, issue
+ * 1500), then the display-only `key_specs` whose label is not already listed (never grouped).
+ * Product values stay English (HANDOFF §2); labels are UI, so on /bn they are Bangla wherever
+ * the attribute or the glossary has the term.
  */
 export function specRows(p: ProductDetailRecord, locale: Locale): SpecRow[] {
-  const rows = attributeRows(p, locale);
+  const rows = groupedRows(attributeRows(p, locale));
   const seen = new Set(
     (p.attribute_values ?? []).flatMap((v) =>
       [v.attribute?.label?.en, v.attribute?.key].filter(Boolean).map((s) => s!.toLowerCase()),

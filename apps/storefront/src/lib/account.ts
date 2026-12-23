@@ -144,6 +144,8 @@ export interface WishlistItem {
   added_amount: number | null;
   /** The price-drop switch is on: the customer's waiting price alert for it. */
   price_alert: { target_amount: number } | null;
+  /** A guest's item, kept in the browser (issue 1555): no price alert to switch. */
+  guest?: true;
 }
 
 /** The customer's wishlist, newest first; published products only. */

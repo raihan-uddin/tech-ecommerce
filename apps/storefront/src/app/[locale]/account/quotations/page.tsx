@@ -11,6 +11,7 @@ import {
 } from "../../../../components/account/QuotationsTable.tsx";
 import { RequestProductButton } from "../../../../components/stock/Demand.tsx";
 import { listQuotations, listRequests, requireCustomer } from "../../../../lib/account.ts";
+import { withQuery } from "../../../../lib/auth.ts";
 import { builderOn } from "../../../../lib/builder/server.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
@@ -77,17 +78,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function QuotationsPage({ params, searchParams }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
-  const customer = await requireCustomer(locale, routes.accountQuotations);
   const query = await searchParams;
+  const here = withQuery(routes.accountQuotations, query);
+  const customer = await requireCustomer(locale, here);
   // Quotations are always listed (staff quotes do not need the builder); while the builder is
   // off, a builder quotation keeps its PDF but not Accept (lead decision, PR 1514 review).
   const [t, requests, storefront, messages, builder, quotes] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
-    listRequests(locale, routes.accountQuotations),
+    listRequests(locale, here),
     getStorefrontSettings(),
     getMessages({ locale }),
     builderOn(),
-    listQuotations(locale, routes.accountQuotations),
+    listQuotations(locale, here),
   ]);
   const quoteList = quotes.status === "ok" ? quotes.data : [];
   const showQuotes = quotes.status === "unavailable" || quoteList.length > 0;
