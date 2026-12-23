@@ -6,6 +6,9 @@
  * file must answer as an image the shop serves (webp, avif, jpeg, png) of at most MAX_BYTES.
  */
 
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { Modules } from "@medusajs/framework/utils";
+
 export const MAX_BYTES = 2 * 1024 * 1024;
 /** HEAD requests sent at once when a setting is saved. */
 export const CHECKS_AT_ONCE = 6;
@@ -46,6 +49,37 @@ export async function bannerImageProblem(
   fetchFn: typeof fetch = fetch,
 ): Promise<string | null> {
   return imageUrlsProblem(bannerImageUrls(value), mediaUrl, fetchFn);
+}
+
+/**
+ * A hero slide's linked product (issue 330) must be a published product, so a typo is refused
+ * with the field it is in instead of hiding the slide. `published` = the published products
+ * among the linked handles. An out-of-stock product is accepted: its slide returns with the stock.
+ */
+export function slideProductProblem(
+  value: { heroSlides?: { product?: string }[] },
+  published: ReadonlySet<string>,
+): string | null {
+  const i = (value.heroSlides ?? []).findIndex((s) => s.product && !published.has(s.product));
+  return i < 0
+    ? null
+    : `heroSlides.${i}.product: no published product has the handle "${value.heroSlides![i]!.product}"`;
+}
+
+/** The linked products of the hero slides, looked up and checked (`slideProductProblem`). */
+export async function bannerProductProblem(
+  container: MedusaContainer,
+  value: { heroSlides?: { product?: string }[] },
+): Promise<string | null> {
+  const handles = [...new Set((value.heroSlides ?? []).flatMap((s) => s.product ?? []))];
+  if (!handles.length) return null;
+  const products = await container
+    .resolve(Modules.PRODUCT)
+    .listProducts(
+      { handle: handles, status: "published" },
+      { select: ["handle"], take: handles.length },
+    );
+  return slideProductProblem(value, new Set(products.map((p) => p.handle)));
 }
 
 /**

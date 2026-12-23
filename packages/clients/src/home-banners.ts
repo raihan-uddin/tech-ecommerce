@@ -127,6 +127,11 @@ export const heroSlideSchema = window(
       artwork: z.boolean().optional(),
       imageBn: bannerImage.optional(),
       imageMobileBn: bannerImage.optional(),
+      /**
+       * A linked product, by handle (issue 330): the slide shows only while that product is
+       * published and in stock. Without it the slide does not depend on stock.
+       */
+      product: handle.optional(),
       ...schedule,
     })
     .refine(...ARTWORK_NEEDS_IMAGE)
@@ -201,15 +206,29 @@ type ClientHome = {
   promoBanners: readonly object[];
 };
 
+/** The products the setting's hero slides are linked to (issue 330), each handle once. */
+export function linkedSlideProducts(setting: unknown): string[] {
+  const parsed = setting == null ? null : homeBannersSchema.safeParse(setting);
+  const slides = parsed?.success ? (parsed.data.heroSlides ?? []) : [];
+  return [...new Set(slides.flatMap((s) => (s.product ? [s.product] : [])))];
+}
+
 /**
  * The banners the home page shows at `now`: per list, the setting's active entries (in their
  * order, at most SHOWN) when the setting holds that list, else client.json's. An invalid setting
  * is ignored as a whole (`valid: false`), so a bad value never breaks the home page.
+ *
+ * `productShown` (issue 330): whether a linked product is published and in stock now. A hero
+ * slide whose product is not is left out before the cut to SHOWN, so the next stored slide takes
+ * its place. When none is left the list is empty, not client.json's: the home page then shows its
+ * own slide for the whole shop, as when staff switch every slide off. Without `productShown`
+ * (stock could not be read) no slide is left out.
  */
 export function effectiveHomeBanners<H extends ClientHome>(
   setting: unknown,
   home: H,
   now: number,
+  productShown?: (handle: string) => boolean,
 ): {
   heroSlides: (H["heroSlides"][number] | HeroSlideSetting)[];
   heroBanners: (H["heroBanners"][number] | HeroBannerSetting)[];
@@ -219,9 +238,13 @@ export function effectiveHomeBanners<H extends ClientHome>(
   const parsed = setting == null ? null : homeBannersSchema.safeParse(setting);
   const value = parsed?.success ? parsed.data : {};
   const pick = <K extends keyof typeof SHOWN>(key: K) => {
-    const list = value[key];
+    const list = value[key] as (Scheduled & { product?: string })[] | undefined;
     return list
-      ? (list as Scheduled[]).filter((b) => isActive(b, now)).slice(0, SHOWN[key])
+      ? list
+          .filter(
+            (b) => isActive(b, now) && (!b.product || !productShown || productShown(b.product)),
+          )
+          .slice(0, SHOWN[key])
       : home[key];
   };
   return {

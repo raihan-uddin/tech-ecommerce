@@ -677,6 +677,33 @@ medusaIntegrationTestRunner({
         const defaults = await api.get("/admin/home-banners/defaults", opts(writer.headers));
         expect(defaults.status).toBe(200);
         expect(Array.isArray(defaults.data.heroSlides)).toBe(true);
+
+        // A slide's linked product (issue 330) must be a published product; it is then public,
+        // for the storefront's stock rule.
+        const linked = (product: string) => ({
+          heroSlides: [{ ...value.heroSlides[0]!, startsAt: undefined, product }],
+        });
+        const typo = await postSetting("home_banners", linked("no-such-camera"), seo.headers);
+        expect(typo.status).toBe(400);
+        expect(JSON.stringify(typo.data)).toContain("heroSlides.0.product");
+        await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Hero camera",
+                handle: "hero-camera",
+                status: ProductStatus.PUBLISHED,
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
+              },
+            ],
+          },
+        });
+        expect((await postSetting("home_banners", linked("hero-camera"), seo.headers)).status).toBe(
+          200,
+        );
+        const after = await api.get("/store/settings/storefront", { headers: store });
+        expect(after.data.storefront.home_banners.heroSlides[0].product).toBe("hero-camera");
       });
 
       it("campaign_pages (issue 244): Content & SEO saves, handles and photos checked, audited, drafts not public", async () => {

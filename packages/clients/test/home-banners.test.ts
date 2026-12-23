@@ -3,6 +3,7 @@ import {
   effectiveHomeBanners,
   homeBannersSchema,
   isActive,
+  linkedSlideProducts,
   SHOWN,
   STORED_MAX,
 } from "../src/home-banners.ts";
@@ -143,6 +144,77 @@ describe("home banners setting (issue 1081)", () => {
     expect(home.heroSlides).toHaveLength(SHOWN.heroSlides);
     expect(home.heroBanners).toBe(clientHome.heroBanners);
     expect(home.promoBanners).toBe(clientHome.promoBanners);
+  });
+
+  describe("a slide linked to a product (issue 330)", () => {
+    const setting = {
+      heroSlides: [
+        slide("a", { product: "cam-sold-out" }),
+        slide("b"),
+        slide("c", { product: "cam-in-stock" }),
+        slide("d", { product: "cam-unpublished" }),
+        slide("e"),
+        slide("f"),
+        slide("off", { product: "cam-other", enabled: false }),
+      ],
+    };
+    const shown = (h: string) => h === "cam-in-stock";
+
+    it("accepts a product handle on a hero slide only", () => {
+      const ok = (v: unknown) => homeBannersSchema.safeParse(v).success;
+      expect(ok(setting)).toBe(true);
+      expect(ok({ heroSlides: [slide("a", { product: "Not A Handle" })] })).toBe(false);
+      expect(ok({ heroBanners: [banner("a", { product: "cam" })] })).toBe(false);
+    });
+
+    it("names each linked product once, switched-off slides included", () => {
+      expect(linkedSlideProducts(setting)).toEqual([
+        "cam-sold-out",
+        "cam-in-stock",
+        "cam-unpublished",
+        "cam-other",
+      ]);
+      expect(linkedSlideProducts(null)).toEqual([]);
+      expect(linkedSlideProducts({ heroSlides: [{ category: "BAD" }] })).toEqual([]);
+    });
+
+    it("drops the slide while its product is out of stock or unpublished; the next one moves up", () => {
+      const home = effectiveHomeBanners(setting, clientHome, NOW, shown);
+      // In the stored order, cut to SHOWN after the stock rule: the first slide is "b".
+      expect(home.heroSlides.map((s) => s.category)).toEqual(["b", "c", "e", "f"]);
+    });
+
+    it("applies the schedule and the stock rule together", () => {
+      const both = {
+        heroSlides: [
+          slide("later", { product: "cam-in-stock", startsAt: "2027-01-01T00:00:00Z" }),
+          slide("ended", { product: "cam-in-stock", endsAt: "2026-12-01T00:00:00Z" }),
+          slide("now", {
+            product: "cam-in-stock",
+            startsAt: "2026-12-01T00:00:00Z",
+            endsAt: "2026-12-31T00:00:00Z",
+          }),
+        ],
+      };
+      const cats = (f?: (h: string) => boolean) =>
+        effectiveHomeBanners(both, clientHome, NOW, f).heroSlides.map((s) => s.category);
+      expect(cats(shown)).toEqual(["now"]);
+      expect(cats(() => false)).toEqual([]);
+    });
+
+    it("leaves an empty list when every slide drops out: the page shows its shop slide, never client.json's", () => {
+      const all = { heroSlides: [slide("a", { product: "x" }), slide("b", { product: "y" })] };
+      const home = effectiveHomeBanners(all, clientHome, NOW, () => false);
+      expect(home.heroSlides).toEqual([]);
+      expect(home.valid).toBe(true);
+      // The other lists do not depend on stock.
+      expect(home.heroBanners).toBe(clientHome.heroBanners);
+    });
+
+    it("keeps every slide when stock could not be read", () => {
+      const home = effectiveHomeBanners(setting, clientHome, NOW);
+      expect(home.heroSlides.map((s) => s.category)).toEqual(["a", "b", "c", "d"]);
+    });
   });
 
   it("falls back to client.json for a missing or invalid setting", () => {
