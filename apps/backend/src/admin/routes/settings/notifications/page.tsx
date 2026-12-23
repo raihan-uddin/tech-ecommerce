@@ -44,7 +44,6 @@ import { apiGet, apiPost, errorText } from "../../../lib/sdk";
 
 // Settings → Notifications (issue 368). One shop setting, events × email / SMS / push.
 // SMS and push have no provider: the switch and the template are kept, and nothing is delivered.
-// Order delivered is edited here and is not sent yet.
 
 const SAME = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

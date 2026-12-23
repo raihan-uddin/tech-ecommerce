@@ -14,7 +14,9 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 export const NOTIFICATION_EVENTS = [
   "order_placed",
   "order_shipped",
+  "order_out_for_delivery",
   "order_delivered",
+  "order_delivery_failed",
   "order_cancelled",
   "order_ready_for_pickup",
   "back_in_stock",
@@ -25,11 +27,13 @@ export const NOTIFICATION_EVENTS = [
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
-/** Events a sender already emits. `order_delivered` is stored only: nothing sends it yet. */
+/** Events a sender already emits. An event without one is stored only and shown as "Not sent yet". */
 export const EVENT_HAS_SENDER: Record<NotificationEvent, boolean> = {
   order_placed: true,
   order_shipped: true,
-  order_delivered: false,
+  order_out_for_delivery: true,
+  order_delivered: true,
+  order_delivery_failed: true,
   order_cancelled: true,
   order_ready_for_pickup: true,
   back_in_stock: true,
@@ -42,7 +46,9 @@ export const EVENT_HAS_SENDER: Record<NotificationEvent, boolean> = {
 export const EVENT_LABELS: Record<NotificationEvent, { en: string; bn: string }> = {
   order_placed: { en: "Order placed", bn: "অর্ডার গ্রহণ" },
   order_shipped: { en: "Order shipped", bn: "অর্ডার কুরিয়ারে" },
+  order_out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারির জন্য বের হয়েছে" },
   order_delivered: { en: "Order delivered", bn: "অর্ডার ডেলিভারি" },
+  order_delivery_failed: { en: "Delivery attempt failed", bn: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে" },
   order_cancelled: { en: "Order cancelled", bn: "অর্ডার বাতিল" },
   order_ready_for_pickup: { en: "Ready for pickup", bn: "পিকআপের জন্য প্রস্তুত" },
   back_in_stock: { en: "Back in stock", bn: "আবার স্টকে" },
@@ -65,7 +71,9 @@ const SHIPPED = [...ORDER, "tracking_url", "courier", "tracking_number"] as cons
 export const EVENT_VARIABLES = {
   order_placed: ORDER,
   order_shipped: SHIPPED,
+  order_out_for_delivery: SHIPPED,
   order_delivered: ORDER,
+  order_delivery_failed: SHIPPED,
   order_cancelled: ORDER,
   order_ready_for_pickup: ORDER,
   back_in_stock: ["customer_name", "product_name", "product_url", "price", "store_name"],
@@ -358,6 +366,16 @@ export function smsSegments(text: string): SmsSegments {
 
 type Sample = Record<string, TextPair>;
 
+const SHIPPED_SAMPLE: Sample = {
+  customer_name: { en: "Karim Ahmed", bn: "করিম আহমেদ" },
+  order_no: { en: "1042", bn: "1042" },
+  total: { en: "৳12,500", bn: "৳12,500" },
+  store_name: { en: "The Shop", bn: "দোকান" },
+  tracking_url: { en: "https://example.com/track/1042", bn: "https://example.com/track/1042" },
+  courier: { en: "Pathao", bn: "Pathao" },
+  tracking_number: { en: "PA123456", bn: "PA123456" },
+};
+
 /** Sample values for the admin preview. Latin digits and ৳ on both languages. No real customer. */
 export const SAMPLE_VARS: Record<NotificationEvent, Sample> = {
   order_placed: {
@@ -366,21 +384,15 @@ export const SAMPLE_VARS: Record<NotificationEvent, Sample> = {
     total: { en: "৳12,500", bn: "৳12,500" },
     store_name: { en: "The Shop", bn: "দোকান" },
   },
-  order_shipped: {
-    customer_name: { en: "Karim Ahmed", bn: "করিম আহমেদ" },
-    order_no: { en: "1042", bn: "1042" },
-    total: { en: "৳12,500", bn: "৳12,500" },
-    store_name: { en: "The Shop", bn: "দোকান" },
-    tracking_url: { en: "https://example.com/track/1042", bn: "https://example.com/track/1042" },
-    courier: { en: "Pathao", bn: "Pathao" },
-    tracking_number: { en: "PA123456", bn: "PA123456" },
-  },
+  order_shipped: SHIPPED_SAMPLE,
+  order_out_for_delivery: SHIPPED_SAMPLE,
   order_delivered: {
     customer_name: { en: "Karim Ahmed", bn: "করিম আহমেদ" },
     order_no: { en: "1042", bn: "1042" },
     total: { en: "৳12,500", bn: "৳12,500" },
     store_name: { en: "The Shop", bn: "দোকান" },
   },
+  order_delivery_failed: SHIPPED_SAMPLE,
   order_cancelled: {
     customer_name: { en: "Karim Ahmed", bn: "করিম আহমেদ" },
     order_no: { en: "1042", bn: "1042" },

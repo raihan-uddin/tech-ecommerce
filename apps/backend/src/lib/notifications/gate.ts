@@ -34,6 +34,9 @@ type BuiltinEmail = import("@technova/clients/notifications", {
 const TEMPLATE_EVENTS = {
   "order-placed": "order_placed",
   "order-shipped": "order_shipped",
+  "order-out-for-delivery": "order_out_for_delivery",
+  "order-delivered": "order_delivered",
+  "order-delivery-failed": "order_delivery_failed",
   "order-canceled": "order_cancelled",
   "order-ready-for-pickup": "order_ready_for_pickup",
   "back-in-stock": "back_in_stock",
