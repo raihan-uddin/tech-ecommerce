@@ -279,6 +279,7 @@ for (const { prefix, name } of LOCALES) {
       ]);
       const price = await look(page, '[data-testid="package-row"] [class*="price"]', [
         "font-size",
+        "line-height",
         "font-weight",
       ]);
       near(at("packages"), "card padding", wide ? 20 : 16, px(card?.cs["padding-top"]));
@@ -290,6 +291,8 @@ for (const { prefix, name } of LOCALES) {
       if (desktop) near(at("packages"), "tile", 80, tile?.w);
       else info(at("packages"), "tile", tile?.w);
       if (desktop) near(at("packages"), "price size", 24, px(price?.cs["font-size"]));
+      // F-30 252:52406 reads Hind Siliguri Bold 24/32 (the h2 token); it was 26 before.
+      if (desktop) nearEn(at("packages"), "price line height", 32, px(price?.cs["line-height"]));
       else info(at("packages"), "price size", price?.cs["font-size"]);
       expect(price?.cs["font-weight"]).toBe("700");
 
