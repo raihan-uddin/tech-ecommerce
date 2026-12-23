@@ -14,7 +14,7 @@ order page.
 | Courier   | Book | Status       | Callback | Cancel | Price | Areas | Test connection | Test server |
 | --------- | ---- | ------------ | -------- | ------ | ----- | ----- | --------------- | ----------- |
 | Steadfast | yes  | every 15 min | no       | no     | no    | no    | yes             | none        |
-| Pathao    | yes  | every 15 min | no       | no     | no    | no    | no              | sandbox     |
+| Pathao | yes | every 15 min | yes | no | yes | yes | yes | sandbox |
 
 "Book" is one parcel from the order page, or up to 50 packed parcels at once through
 `POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
@@ -77,6 +77,19 @@ on the first parcel of an order. A courier not listed here is booked by hand.
   Pathao store ID; parcel weight is optional (0.5 kg when empty).
 - **Test server:** Mode `Sandbox`, with the sandbox client ID, secret and login shown on Pathao's
   Developer API page. Test parcels are never collected.
+- **Test connection** asks Pathao for a new token and the store list: it proves the keys, the
+  login and that the store ID belongs to the account.
+- **Callback (optional):** on Pathao's Developer API page open _Webhook Integration_. Enter the
+  callback address `https://api.<domain>/hooks/couriers/pathao`, type a secret of your own (16
+  characters or more, never used elsewhere) and tick every order event. Pathao shows a header
+  name and value its test expects in the answer. In the admin fill _Webhook secret_ (the same
+  secret), _Webhook answer header name_ and _value_ (as Pathao shows them), save, then press
+  Pathao's test button: every check should be green. Without these fields the callback address
+  answers "not found" and status is still asked every 15 minutes.
+- **Price and areas (admin API):** `GET /admin/couriers/pathao/areas` (cities), `?city_id=…`
+  (zones), `?zone_id=…` (areas); `GET /admin/couriers/pathao/quote?recipient_city=…&recipient_zone=…`
+  (optional `item_weight` in kg and `cod_amount` in taka).
+- **Not in Pathao's document:** cancelling a parcel (do it in the Pathao panel).
 
 ## Couriers without an API connector
 
