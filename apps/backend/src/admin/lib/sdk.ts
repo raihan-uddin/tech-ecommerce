@@ -9,8 +9,9 @@ export const sdk = new Medusa({ baseUrl: "/", auth: { type: "session" } });
 
 type Query = Record<string, string | number | boolean | undefined>;
 
-export function apiGet<T>(path: string, query?: Query): Promise<T> {
-  return sdk.client.fetch<T>(path, { method: "GET", query: clean(query) });
+/** `signal` (from a query function) stops a request nobody waits for any more. */
+export function apiGet<T>(path: string, query?: Query, signal?: AbortSignal): Promise<T> {
+  return sdk.client.fetch<T>(path, { method: "GET", query: clean(query), signal });
 }
 
 export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
