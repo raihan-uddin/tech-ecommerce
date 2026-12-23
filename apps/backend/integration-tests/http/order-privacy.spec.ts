@@ -282,7 +282,7 @@ medusaIntegrationTestRunner({
         const path = `/admin/orders/${o.id}/fulfillments/${fulfillment.id}/shipments`;
         const body = (courier: unknown) => ({
           items: [{ id: item!.id, quantity: 1 }],
-          labels: [{ tracking_number: "ST-1", tracking_url: "https://x.test/ST-1", label_url: "" }],
+          labels: [{ tracking_number: "ST-1001", tracking_url: "https://x.test/ST-1001", label_url: "" }],
           additional_data: { courier },
         });
         expect((await call("post", path, warehouse.headers, body("x".repeat(61)))).status).toBe(
