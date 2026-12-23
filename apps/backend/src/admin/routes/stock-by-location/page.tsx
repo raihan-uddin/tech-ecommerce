@@ -1,0 +1,284 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk";
+import { Badge, Button, Container, Input, Label, Switch, Table, Text, toast } from "@medusajs/ui";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { useLang, type Text as Pair } from "../../lib/i18n";
+import { usePermissions } from "../../lib/permissions";
+import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import {
+  quantityText,
+  type LocationQty,
+  type StockByLocation,
+  type StockRow,
+} from "../../lib/stock-by-location";
+
+const PAGE = 50;
+// 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
+const LINK = "text-ui-fg-interactive-hover hover:underline";
+
+const STATUS: Record<StockRow["status"], { color: "green" | "orange" | "red"; label: Pair }> = {
+  in: { color: "green", label: { en: "OK", bn: "ঠিক আছে" } },
+  low: { color: "orange", label: { en: "Low", bn: "কম" } },
+  out: { color: "red", label: { en: "Out", bn: "নেই" } },
+};
+
+/**
+ * One quantity of the matrix. With `onSave` (a role that may change stock, and a row with one
+ * inventory item) the number is a button that opens a box; the server checks the role and the
+ * location again, and writes the change to the activity log.
+ */
+function LevelCell({
+  level,
+  label,
+  onSave,
+}: {
+  level: LocationQty | undefined;
+  label: string;
+  onSave?: (quantity: number) => Promise<unknown>;
+}) {
+  const { t } = useLang();
+  const [text, setText] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  if (!level) return <span className="text-ui-fg-muted">–</span>;
+  const reserved = level.reserved > 0 && (
+    <Text size="xsmall" className="text-ui-fg-subtle">
+      {level.reserved} {t({ en: "reserved", bn: "সংরক্ষিত" })}
+    </Text>
+  );
+  if (text === undefined) {
+    return (
+      <div>
+        {onSave ? (
+          <button
+            type="button"
+            className={LINK}
+            aria-label={`${label}: ${level.stocked}. ${t({ en: "Change", bn: "বদলান" })}`}
+            onClick={() => setText(String(level.stocked))}
+          >
+            {level.stocked}
+          </button>
+        ) : (
+          level.stocked
+        )}
+        {reserved}
+      </div>
+    );
+  }
+  const quantity = quantityText(text);
+  return (
+    <form
+      className="flex items-center gap-x-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (quantity === null || !onSave) return;
+        setSaving(true);
+        void onSave(quantity)
+          .then(() => setText(undefined))
+          .catch(() => undefined) // the page shows the server's reason
+          .finally(() => setSaving(false));
+      }}
+    >
+      <Input
+        size="small"
+        inputMode="numeric"
+        className="w-20"
+        aria-label={label}
+        aria-invalid={quantity === null}
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setText(undefined)}
+      />
+      <Button size="small" type="submit" disabled={quantity === null} isLoading={saving}>
+        {t({ en: "Save", bn: "সেভ" })}
+      </Button>
+      <Button size="small" type="button" variant="transparent" onClick={() => setText(undefined)}>
+        {t({ en: "Cancel", bn: "বাতিল" })}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Stock by location (issue 315): a card per stock location and one row per product (variant)
+ * with its quantity at each location. Needs `stock.view`; staff limited to a location see that
+ * location only (the server decides). With `stock.edit` a quantity can be changed in place,
+ * through Medusa's own stock route (role, location and activity log are checked there).
+ */
+const StockByLocationPage = () => {
+  const { t, lang } = useLang();
+  const { can, isLoading } = usePermissions();
+  const qc = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [low, setLow] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const allowed = can("stock.view");
+  const q = useQuery({
+    queryKey: ["stock-by-location", search, low, offset],
+    queryFn: () =>
+      apiGet<StockByLocation>("/admin/stock-by-location", {
+        q: search,
+        low: low || undefined,
+        limit: PAGE,
+        offset,
+      }),
+    enabled: allowed,
+    placeholderData: keepPreviousData,
+  });
+  const save = useMutation({
+    mutationFn: (v: { item: string; location: string; quantity: number }) =>
+      apiPost(`/admin/inventory-items/${v.item}/location-levels/${v.location}`, {
+        stocked_quantity: v.quantity,
+      }),
+    onSuccess: () => {
+      toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
+      return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+
+  if (!isLoading && !allowed) return <NoAccess />;
+  const locations = q.data?.locations ?? [];
+  const rows = q.data?.rows ?? [];
+  const count = q.data?.count ?? 0;
+  const canEdit = can("stock.edit");
+
+  return (
+    <Container className="divide-y p-0">
+      <PageHeader
+        title={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}
+        help={{
+          en: "How many of each product are at each showroom or warehouse. Turn on “Low stock only” to see what is running out.",
+          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। যা ফুরিয়ে আসছে তা দেখতে “শুধু কম স্টক” চালু করুন।",
+        }}
+      />
+      {locations.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 px-6 py-4 md:grid-cols-3" lang={lang}>
+          {locations.map((l) => (
+            <div key={l.id} className="border-ui-border-base rounded-lg border p-4">
+              <Text size="small" weight="plus">
+                {l.name}
+              </Text>
+              <Text size="small" className="text-ui-fg-subtle">
+                {l.skus_in_stock} {t({ en: "products in stock", bn: "টি পণ্য স্টকে আছে" })}
+              </Text>
+            </div>
+          ))}
+        </div>
+      )}
+      <div>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-3">
+          <div className="w-full max-w-sm">
+            <SearchInput
+              placeholder={t({ en: "Search product name or SKU", bn: "পণ্যের নাম বা SKU খুঁজুন" })}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setOffset(0);
+              }}
+            />
+          </div>
+          <div className="flex items-center gap-x-2">
+            <Switch
+              id="stock-low-only"
+              checked={low}
+              onCheckedChange={(on) => {
+                setLow(on);
+                setOffset(0);
+              }}
+            />
+            <Label htmlFor="stock-low-only" size="small" lang={lang}>
+              {t({ en: "Low stock only", bn: "শুধু কম স্টক" })}
+            </Label>
+          </div>
+        </div>
+        {q.isError && (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t({
+                en: "The list could not be loaded. Reload the page.",
+                bn: "তালিকা লোড করা যায়নি। পেজটি আবার লোড করুন।",
+              })}
+            </Text>
+          </div>
+        )}
+        {rows.length > 0 && (
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
+                <Table.HeaderCell>SKU</Table.HeaderCell>
+                {locations.map((l) => (
+                  <Table.HeaderCell key={l.id}>{l.name}</Table.HeaderCell>
+                ))}
+                <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {rows.map((r) => (
+                <Table.Row key={r.variant_id}>
+                  <Table.Cell className="max-w-80 whitespace-normal">
+                    <Link to={`/products/${r.product_id}`} className={LINK}>
+                      {r.product_title}
+                    </Link>
+                    {r.variant_title && (
+                      <Text size="small" className="text-ui-fg-subtle">
+                        {r.variant_title}
+                      </Text>
+                    )}
+                  </Table.Cell>
+                  <Table.Cell>{r.sku || "–"}</Table.Cell>
+                  {locations.map((l) => {
+                    const item = r.inventory_item_id;
+                    return (
+                      <Table.Cell key={l.id}>
+                        <LevelCell
+                          level={r.levels[l.id]}
+                          label={`${r.sku || r.product_title}, ${l.name}`}
+                          {...(canEdit && item
+                            ? {
+                                onSave: (quantity: number) =>
+                                  save.mutateAsync({ item, location: l.id, quantity }),
+                              }
+                            : {})}
+                        />
+                      </Table.Cell>
+                    );
+                  })}
+                  <Table.Cell>
+                    <Badge size="2xsmall" color={STATUS[r.status].color}>
+                      {t(STATUS[r.status].label)}
+                    </Badge>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+        )}
+        {q.data && rows.length === 0 && (
+          <div className="px-6 py-4">
+            <Help en="No products match." bn="কোনো পণ্য মেলেনি।" />
+          </div>
+        )}
+        {count > PAGE && (
+          <Table.Pagination
+            count={count}
+            pageSize={PAGE}
+            pageIndex={offset / PAGE}
+            pageCount={Math.ceil(count / PAGE)}
+            canPreviousPage={offset > 0}
+            canNextPage={offset + PAGE < count}
+            previousPage={() => setOffset(offset - PAGE)}
+            nextPage={() => setOffset(offset + PAGE)}
+          />
+        )}
+      </div>
+    </Container>
+  );
+};
+
+export const config = defineRouteConfig({ label: "Stock by location", nested: "/inventory" });
+
+export default StockByLocationPage;
