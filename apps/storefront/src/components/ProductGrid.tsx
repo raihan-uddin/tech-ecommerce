@@ -1,7 +1,7 @@
 import { Badge, ButtonLink, cx, formatPrice, ProductCard, type CompareAtProps } from "@technova/ui";
 import { IconPhone } from "@technova/ui/icons";
-import { NextIntlClientProvider, type AbstractIntlMessages, type Locale } from "next-intl";
-import { getMessages, getTranslations } from "next-intl/server";
+import type { Locale } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import Image from "next/image";
 import { href } from "../lib/catalog/categories.ts";
 import type { CardProduct } from "../lib/catalog/products.ts";
@@ -374,11 +374,8 @@ export async function ProductGrid({
    * results, T-04 198:4970): rows from lg up only.
    */
   view?: "grid" | "list" | "list-desktop";
-  /**
-   * Listings (issue 177): a Quick view button on each card for desktop pointers. Pass the "cart"
-   * messages the page already has (the cart drawer that opens after an add reads them).
-   */
-  quickView?: { cart: AbstractIntlMessages };
+  /** Listings (issue 177): a Quick view button on each card for desktop pointers. */
+  quickView?: boolean;
   /** The wishlist page (issue 196): the saved item per product id (price drop badge, heart). */
   wishlist?: ReadonlyMap<string, WishlistItem>;
   /** GA4 list (issue 552): view_item_list when shown, select_item when a card is opened. */
@@ -442,10 +439,6 @@ export async function ProductGrid({
       ))}
     </ul>
   );
-  // The cards' Add to Cart opens the cart drawer, which reads the "cart" messages.
-  const messages = quickView ?? {
-    cart: (await getMessages({ locale })).cart as AbstractIntlMessages,
-  };
   const tracker = gaList ? (
     <ListTracker
       list={gaList}
@@ -455,10 +448,13 @@ export async function ProductGrid({
       )}
     />
   ) : null;
+  // No messages here: the cards take their labels as props, and the cart drawer an add opens is
+  // the layout's, with its own. Sending the "cart" texts with every grid cost each page with
+  // product cards 4 KB of HTML (7 KB in Bangla) nothing read (issue 1098).
   return (
-    <NextIntlClientProvider messages={messages}>
+    <>
       {grid}
       {tracker}
-    </NextIntlClientProvider>
+    </>
   );
 }

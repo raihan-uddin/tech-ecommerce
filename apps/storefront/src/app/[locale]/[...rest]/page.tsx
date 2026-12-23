@@ -7,7 +7,7 @@ import { ListingBusy, ListingLoadMore } from "../../../components/category/LoadM
 import { ReadMore } from "../../../components/category/ReadMore.tsx";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { ListingControls } from "../../../components/category/ListingControls.tsx";
@@ -379,12 +379,11 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
     ),
   );
   setRequestLocale(locale);
-  const [t, tFilters, tCommon, tProduct, messages] = await Promise.all([
+  const [t, tFilters, tCommon, tProduct] = await Promise.all([
     getTranslations({ locale, namespace: "category" }),
     getTranslations({ locale, namespace: "filters" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "product" }),
-    getMessages({ locale }),
   ]);
   const origin = siteUrl();
   // Paging and sorting stay on this page (a landing page keeps its clean URL).
@@ -773,7 +772,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
                   priorityCount={2}
                   columns={3}
                   view={state.view}
-                  quickView={{ cart: messages.cart }}
+                  quickView
                   gaList={{ id: "category", name: node.name }}
                 />
               </ListingLoadMore>
