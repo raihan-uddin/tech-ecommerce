@@ -143,6 +143,8 @@ export default defineConfig({
     { resolve: "./src/modules/pricing-extras" },
     // Notify me and product requests (data-model.md §2.6)
     { resolve: "./src/modules/demand" },
+    // Expected restock records behind the "Expected ~date" stock state (issue 319)
+    { resolve: "./src/modules/expected-restock" },
     // Product reviews and questions (issue 903)
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
