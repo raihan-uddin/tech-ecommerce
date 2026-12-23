@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { staffAccess } from "../../../lib/rbac/guard";
+import { listPoints, withReorderPoints } from "../../../lib/reorder-points";
 import { loadStockByLocation, queryStock } from "../../../lib/stock-by-location";
 
 const StockQuery = z.object({
@@ -23,7 +24,18 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, z.prettifyError(parsed.error));
   }
   const { q, low, limit, offset } = parsed.data;
-  const { locations, rows: all } = await loadStockByLocation(req.scope, staffAccess(req));
+  const [{ locations, rows: stock }, points] = await Promise.all([
+    loadStockByLocation(req.scope, staffAccess(req)),
+    listPoints(req.scope),
+  ]);
+  // Reorder points (issue 316): each row also carries `reorder_at` (over all locations) and
+  // `reorder_at_by_location`. A row with a point is low when its stock is at or below the point;
+  // a row without one keeps the shop's low-stock level (lib/reorder-points.ts).
+  const all = withReorderPoints(
+    stock,
+    points,
+    locations.map((l) => l.id),
+  );
   const { rows, count } = queryStock(all, { q, low: low === "true", limit, offset });
   res.json({ locations, rows, count, offset, limit });
 }
