@@ -217,6 +217,100 @@ async function countedLocations(ctx: CheckContext): Promise<Named> {
 }
 
 /**
+ * The top-level `location_id` of a body (issue 1548). Absent or null is unknown when `required`:
+ * Medusa then picks a location itself (an order fulfilment falls back to its shipping option's).
+ */
+function bodyLocation(body: unknown, required: boolean): Named {
+  const id = (body as { location_id?: unknown } | null)?.location_id;
+  if (id === undefined || id === null) return { ids: [], unknown: required };
+  return typeof id === "string" && id ? { ids: [id], unknown: false } : { ids: [], unknown: true };
+}
+
+/** Both sets of locations; unknown when either is. */
+const both = (a: Named, b: Named): Named => ({
+  ids: [...a.ids, ...b.ids],
+  unknown: a.unknown || b.unknown,
+});
+
+/**
+ * A record's own `location_id`, read from the database (issue 1548). A record that does not
+ * exist is unknown (fails closed), and so is one with no location when `required`.
+ */
+function located(
+  list: (ctx: CheckContext, id: string) => Promise<{ location_id?: string | null }[]>,
+  param: string,
+  required: boolean,
+) {
+  return async (ctx: CheckContext): Promise<Named> => {
+    const [found] = await list(ctx, ctx.params[param] ?? "");
+    if (!found) return { ids: [], unknown: true };
+    if (!found.location_id) return { ids: [], unknown: required };
+    return { ids: [found.location_id], unknown: false };
+  };
+}
+
+const reservation = (ctx: CheckContext, id: string) =>
+  ctx.scope
+    .resolve(Modules.INVENTORY)
+    .listReservationItems({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+const fulfilment = (ctx: CheckContext, id: string) =>
+  ctx.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+const orderReturn = (ctx: CheckContext, id: string) =>
+  ctx.scope
+    .resolve(Modules.ORDER)
+    .listReturns({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+
+/**
+ * Where confirming a change to an order can move stock (issue 1548): Medusa reserves new items at
+ * any location of the order's sales channel and releases the order's current reservations. An
+ * order (or claim / exchange) that does not exist, or has no sales channel, is unknown.
+ */
+async function orderStockLocations(ctx: CheckContext, orderId: string): Promise<Named> {
+  const query = ctx.scope.resolve(ContainerRegistrationKeys.QUERY);
+  const { data: orders } = await query.graph({
+    entity: "order",
+    fields: ["id", "sales_channel_id", "items.id"],
+    filters: { id: orderId },
+  });
+  const order = orders[0] as { sales_channel_id?: string | null; items?: { id: string }[] };
+  if (!order?.sales_channel_id) return { ids: [], unknown: true };
+  const { data: channels } = await query.graph({
+    entity: "sales_channel",
+    fields: ["id", "stock_locations.id"],
+    filters: { id: order.sales_channel_id },
+  });
+  const channel = channels[0] as { stock_locations?: ({ id: string } | null)[] } | undefined;
+  if (!channel) return { ids: [], unknown: true };
+  const items = (order.items ?? []).map((i) => i.id);
+  const reservations = items.length
+    ? await ctx.scope
+        .resolve(Modules.INVENTORY)
+        .listReservationItems({ line_item_id: items }, { select: ["location_id"] })
+    : [];
+  return {
+    ids: [
+      ...(channel.stock_locations ?? []).flatMap((l) => (l ? [l.id] : [])),
+      ...reservations.map((r) => r.location_id),
+    ],
+    unknown: false,
+  };
+}
+
+/** The order a claim or exchange belongs to, then its stock locations. */
+const changeStockLocations =
+  (list: "listOrderClaims" | "listOrderExchanges") =>
+  async (ctx: CheckContext): Promise<Named> => {
+    const orders = ctx.scope.resolve(Modules.ORDER);
+    const [found] = await orders[list](
+      { id: [ctx.params.id ?? ""] },
+      { select: ["id", "order_id"], take: 1 },
+    );
+    return found ? orderStockLocations(ctx, found.order_id) : { ids: [], unknown: true };
+  };
+
+/**
  * Product fields that count as content (text, media) for `catalogue.edit_content`, so a Writer or
  * Content & SEO editor can save them through the core product route. Any other field (handle =
  * the URL, status, categories, variants, prices, sales channels, brand …) needs `catalogue.edit`.
@@ -308,10 +402,14 @@ export function fileNeed(idOrName: string): { all: string[] } {
  * Business details: settings.view, or content.publish (Content & SEO edit the highlights).
  * Theme & Layout has its own keys (issue 353).
  */
+/** Builder rules (issue 566): the store settings readers, and whoever may change the rules. */
+const BUILDER_READ: Need = any("settings.view", "builder.edit");
+
 const settingsRead: Need = {
   check: ({ params }) => {
     const k = params.key?.toLowerCase();
     if (k === "theme") return key("theme.view");
+    if (k === "builder") return BUILDER_READ;
     // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
     if (k === "seo" || k === "robots") return any("settings.view", "content.view");
     // Title and description templates (SEO Center, issue 514), home banners, Shop by need tiles
@@ -339,6 +437,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // The Package Builder rules have their own key (issue 566).
+    if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
     if (k === "theme") return all("theme.edit", "theme.publish");
     // Verification tags and robots.txt are live on the shop at once: saving = publishing.
@@ -397,14 +497,22 @@ export const ROUTE_TABLE: Rule[] = [
   // checkout changes only when the `payments` setting is saved with it.
   { methods: ["POST"], path: "/admin/settings/payments/logo", need: key("settings.edit") },
   { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
-  // Builder rules (issue 566): the setting `builder` itself follows `:key` (settings.view /
-  // settings.edit). The accessory pickers list catalogue products, so they need both.
-  { methods: ["GET"], path: "/admin/builder/status", need: key("settings.view") },
+  // Builder rules (issue 566): read with settings.view or builder.edit, saved with builder.edit
+  // (the setting `builder` itself goes through `:key`: settingsRead / settingsWrite). The
+  // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
+  // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
+  { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
   {
     methods: ["GET"],
     path: "/admin/builder/variants",
-    need: all("settings.view", "catalogue.view"),
+    need: {
+      anyOf: [
+        ["settings.view", "catalogue.view"],
+        ["builder.edit", "catalogue.view"],
+      ],
+    },
   },
+  { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
@@ -468,11 +576,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
   // Delivery milestones (issue 789): packed and out for delivery are fulfilment steps.
   { methods: ["POST"], path: "/admin/orders/:id/tracking", need: key("orders.fulfil") },
-  // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand.
+  // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand, and
+  // the fulfilment's own location for location-scoped staff (issue 1548).
   {
     methods: ["POST"],
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
-    need: key("orders.fulfil"),
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
@@ -819,19 +928,66 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("stock.edit"), itemLocations),
   },
   ...resource("/admin/inventory-items", key("stock.view"), key("stock.edit")),
+  // A reservation holds stock at one location: the new one and the one it has (issue 1548).
+  {
+    methods: ["POST"],
+    path: "/admin/reservations",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/reservations/:id",
+    need: stockAt(key("stock.edit"), async (ctx) =>
+      both(bodyLocation(ctx.body, false), await located(reservation, "id", true)(ctx)),
+    ),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/reservations/:id",
+    need: stockAt(key("stock.edit"), located(reservation, "id", true)),
+  },
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---
   // An order export holds every customer's email and addresses (security re-test G2).
   { methods: ["POST"], path: "/admin/orders/export", need: all("orders.view", "customers.export") },
-  { methods: ["POST"], path: "/admin/orders/:id/fulfillments/*", need: key("orders.fulfil") },
+  // Fulfilments at a location: location-scoped staff fulfil from, and act on fulfilments of,
+  // their own location only (issue 1548). Without a location_id Medusa picks one: refused.
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments",
+    need: stockAt(key("orders.fulfil"), ({ body }) => bodyLocation(body, true)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/*",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   { methods: ["POST"], path: "/admin/orders/:id/credit-lines", need: key("refunds.create") },
   { methods: ["POST"], path: "/admin/orders/:id/cancel", need: orderCancel },
   ...resource("/admin/orders", key("orders.view"), key("orders.edit")),
   ...resource("/admin/order-changes", key("orders.view"), key("orders.edit")),
+  // Confirming an edit reserves and releases the order's stock (issue 1548).
+  {
+    methods: ["POST"],
+    path: "/admin/order-edits/:id/confirm",
+    need: stockAt(orderWrite("orders.edit"), (ctx) =>
+      orderStockLocations(ctx, ctx.params.id ?? ""),
+    ),
+  },
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
+  {
+    methods: ["POST"],
+    path: "/admin/fulfillments",
+    need: stockAt(key("orders.fulfil"), ({ body }) => bodyLocation(body, true)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/fulfillments/:id/*",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "id", true)),
+  },
   ...resource("/admin/fulfillments", key("orders.view"), key("orders.fulfil")),
   { methods: READ, path: "/admin/fulfillment-providers/*", need: key("orders.view") },
   { methods: READ, path: "/admin/shipping-options/*", need: key("orders.view") },
@@ -846,6 +1002,48 @@ export const ROUTE_TABLE: Rule[] = [
   },
   ...resource("/admin/payment-collections", key("orders.view"), key("orders.edit")),
   // Returns, claims and exchanges move money back: post-launch, Owner only until then.
+  // Receiving a return puts stock back at the return's location; a return, claim or exchange
+  // names that location in its body (issue 1548).
+  ...[
+    "receive",
+    "receive/*",
+    "receive-items",
+    "receive-items/*",
+    "dismiss-items",
+    "dismiss-items/*",
+  ].map((sub): Rule => ({
+    methods: WRITE,
+    path: `/admin/returns/:id/${sub}`,
+    need: stockAt(key("refunds.create"), located(orderReturn, "id", true)),
+  })),
+  {
+    methods: ["POST"],
+    path: "/admin/returns",
+    need: stockAt(key("refunds.create"), ({ body }) => bodyLocation(body, false)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/returns/:id",
+    need: stockAt(key("refunds.create"), async (ctx) =>
+      both(bodyLocation(ctx.body, false), await located(orderReturn, "id", false)(ctx)),
+    ),
+  },
+  ...(["claims", "exchanges"] as const).flatMap((kind): Rule[] => [
+    {
+      methods: ["POST"],
+      path: `/admin/${kind}/:id/inbound/items`,
+      need: stockAt(key("refunds.create"), ({ body }) => bodyLocation(body, false)),
+    },
+    // Confirming reserves the new items, as an order edit does.
+    {
+      methods: ["POST"],
+      path: `/admin/${kind}/:id/request`,
+      need: stockAt(
+        key("refunds.create"),
+        changeStockLocations(kind === "claims" ? "listOrderClaims" : "listOrderExchanges"),
+      ),
+    },
+  ]),
   ...resource("/admin/returns", key("orders.view"), key("refunds.create")),
   ...resource("/admin/claims", key("orders.view"), key("refunds.create")),
   ...resource("/admin/exchanges", key("orders.view"), key("refunds.create")),

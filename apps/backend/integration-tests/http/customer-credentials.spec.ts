@@ -28,6 +28,8 @@ const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 const realFetch = global.fetch;
 let sent: { to: string; subject: string; text: string; tags?: string[] }[] = [];
+// Brevo answers 500 while true (an email outage).
+let brevoDown = false;
 
 async function configureEmail(container: MedusaContainer) {
   const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
@@ -56,11 +58,18 @@ medusaIntegrationTestRunner({
       beforeEach(async () => {
         resetRateLimits();
         sent = [];
+        brevoDown = false;
         const seeded = await seedStore(getContainer(), client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
         regionId = seeded.regionId;
         jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
           if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+          if (brevoDown) {
+            return new Response(JSON.stringify({ message: "down" }), {
+              status: 500,
+              headers: { "content-type": "application/json" },
+            });
+          }
           const body = JSON.parse(String(init!.body));
           sent.push({
             to: body.to[0].email,
@@ -428,6 +437,40 @@ medusaIntegrationTestRunner({
             "emchg_purge_4",
             "emchg_purge_5",
           ]);
+        });
+
+        it("a free and a taken address answer alike, also during an email outage, and both are audited (review of PR 1578)", async () => {
+          await configureEmail(getContainer());
+          await signUp("01722227777", "taken@example.test");
+          const c = await signUp("01722228888", "mover@example.test");
+          const token = (await login("01722228888")).data.token as string;
+          const ask = (new_email: string) =>
+            api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+          const answer = (r: { status: number; data: unknown }) => [r.status, r.data];
+
+          const free = await ask("free@example.test");
+          const taken = await ask("taken@example.test");
+          expect(answer(taken)).toEqual(answer(free));
+          expect(free.status).toBe(200);
+
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const rows = await audit.listAuditEntries({
+            action: "customer.email_change_requested",
+            entity_id: c.id,
+          });
+          expect(rows).toHaveLength(2);
+
+          resetRateLimits();
+          brevoDown = true;
+          const freeDown = await ask("free2@example.test");
+          const takenDown = await ask("taken@example.test");
+          expect(freeDown.status).toBe(503);
+          expect(freeDown.data.code).toBe("email_unavailable");
+          expect(answer(takenDown)).toEqual(answer(freeDown));
         });
 
         it("an expired link, an older link after a new request, and a malformed token are refused", async () => {

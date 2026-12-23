@@ -35,6 +35,7 @@ import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts"
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
 import { accountsLive, routes } from "../../../lib/routes.ts";
+import { builderOn } from "../../../lib/builder/server.ts";
 import { themeFlags } from "../../../lib/theme-preview.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
@@ -69,6 +70,8 @@ export default async function CartPage({ params, searchParams }: Props) {
   ]);
   // Theme & Layout switch (issue 1427): off means no wishlist action and no link (issue 1547).
   const wishlistOn = (await themeFlags()).wishlist && accountsLive;
+  // The package PDF link needs the builder on (issue 1564); the route answers 404 when it is off.
+  const pdfOn = await builderOn();
   const vat = vatNote(storefront?.tax);
   const cart = raw ? toCartView(raw) : null;
 
@@ -119,7 +122,11 @@ export default async function CartPage({ params, searchParams }: Props) {
           </div>
         ) : null}
         {showRecentRow(recent.length) && tProduct ? (
-          <RecentlyViewed title={t("recentlyViewed")} clearLabel={t("clearHistory")}>
+          <RecentlyViewed
+            title={t("recentlyViewed")}
+            clearLabel={t("clearHistory")}
+            seeAll={{ href: href(routes.recentlyViewed, locale), label: t("seeAllRecent") }}
+          >
             <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />
           </RecentlyViewed>
         ) : null}
@@ -245,6 +252,23 @@ export default async function CartPage({ params, searchParams }: Props) {
                             {i.variantTitle ? (
                               <span className="text-caption text-fg-muted">{i.variantTitle}</span>
                             ) : null}
+                            {/* T-06 198:6760: from tablets up "Move to wishlist" sits above
+                                "Remove"; on phones (no Remove here) it stays last. */}
+                            {wishlistOn && i.variantId ? (
+                              <MoveToWishlist
+                                lineId={i.id}
+                                variantId={i.variantId}
+                                labels={{
+                                  text: t("moveToWishlist"),
+                                  accessible: t("moveToWishlistOf", { title: i.title }),
+                                  moved: t("movedToWishlist"),
+                                  full: t("wishlistFull"),
+                                  kept: t("movedToWishlistKept"),
+                                  error: t("wishlistError"),
+                                }}
+                                className="max-md:order-last"
+                              />
+                            ) : null}
                             <div className="hidden pt-0.5 md:flex">
                               <CartLineRemove
                                 lineId={i.id}
@@ -267,20 +291,6 @@ export default async function CartPage({ params, searchParams }: Props) {
                             <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
                               {formatPrice(i.unitPrice)}
                             </span>
-                            {wishlistOn && i.variantId ? (
-                              <MoveToWishlist
-                                lineId={i.id}
-                                variantId={i.variantId}
-                                labels={{
-                                  text: t("moveToWishlist"),
-                                  accessible: t("moveToWishlistOf", { title: i.title }),
-                                  moved: t("movedToWishlist"),
-                                  full: t("wishlistFull"),
-                                  kept: t("movedToWishlistKept"),
-                                  error: t("wishlistError"),
-                                }}
-                              />
-                            ) : null}
                           </div>
                         </div>
                         <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
@@ -379,6 +389,15 @@ export default async function CartPage({ params, searchParams }: Props) {
                       n: String(g.count),
                     })}
                     installationPhone={tBuilder("installationPhone")}
+                    quotePdf={
+                      pdfOn && g.edit
+                        ? {
+                            href: `/api/builder/quote?locale=${locale}&p=${g.edit}`,
+                            label: t("packageQuotePdf"),
+                            ariaLabel: t("packageQuotePdfFor", { label }),
+                          }
+                        : undefined
+                    }
                   />
                 );
               })}

@@ -567,7 +567,7 @@ export function packageForCart(source: unknown) {
   const answers = s.request.answers;
   const result = build(answers, s.request.picks ?? {}) as unknown as {
     status: string;
-    lines: { role: string; variant_id: string; quantity: number }[];
+    lines: { role: string; variant_id: string; quantity: number; mount?: string }[];
     installation: { mode: string; amount: number | null };
     checks: unknown[];
   };
@@ -586,7 +586,10 @@ export function packageForCart(source: unknown) {
       JSON.stringify({
         answers,
         picks: {
-          cameras: result.lines.filter((l) => l.role === "camera").map(pick),
+          // Like the backend's reopenPicks: each camera keeps its mount, so the state prices the same.
+          cameras: result.lines
+            .filter((l) => l.role === "camera")
+            .map((l) => ({ ...pick(l), ...(l.mount ? { mount: l.mount } : {}) })),
           recorder: pick(picks("recorder")),
           disk: pick(picks("disk")),
         },
