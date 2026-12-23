@@ -109,6 +109,41 @@ medusaIntegrationTestRunner({
         const note = await post(`/admin/orders/${o.id}/notes`, sales.headers, { text: "after" });
         expect(note.status).toBe(200);
       });
+
+      it("the core route cannot clear or overwrite notes, the COD log or tracking (issue 1563)", async () => {
+        const staff = await staffUser(getContainer(), "order_manager");
+        const o = await order();
+        for (const [path, body] of [
+          [`/admin/orders/${o.id}/notes`, { text: "keep me" }],
+          [`/admin/orders/${o.id}/cod-call`, { outcome: "confirmed" }],
+          [`/admin/orders/${o.id}/tracking`, { packed: true }],
+        ] as const) {
+          expect((await post(path, staff.headers, body)).status).toBe(200);
+        }
+        const kept = await metadataOf(o.id);
+
+        for (const metadata of [null, {}, [], "x", { cod_call: [] }, { tracking: {} }]) {
+          const res = await post(`/admin/orders/${o.id}`, staff.headers, { metadata });
+          expect([metadata, res.status]).toEqual([metadata, 400]);
+        }
+        expect(await metadataOf(o.id)).toEqual(kept);
+
+        // A real key change still goes through and keeps the server-owned keys.
+        const pickup = await post(`/admin/orders/${o.id}`, staff.headers, {
+          metadata: { pickup_ready: null },
+        });
+        expect(pickup.status).toBe(200);
+        const after = await metadataOf(o.id);
+        expect(after.staff_notes).toEqual(kept.staff_notes);
+        expect(after.cod_call).toEqual(kept.cod_call);
+        expect(after.tracking).toEqual(kept.tracking);
+        // An update without metadata is not affected.
+        const email = await post(`/admin/orders/${o.id}`, staff.headers, {
+          email: "other@example.test",
+        });
+        expect(email.status).toBe(200);
+        expect((await metadataOf(o.id)).cod_call).toEqual(kept.cod_call);
+      });
     });
   },
 });
