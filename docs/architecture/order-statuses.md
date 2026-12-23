@@ -26,8 +26,9 @@ Notes:
   delivered before that, and then shows Packed, Shipped or Delivered: the furthest step wins.
   Whether the cash is in is a payment question; read `payment_status` for it.
 - **Partial states** (partly fulfilled, shipped, delivered, captured) count as their step.
-- A return is open until it is received or cancelled. Launch has no refunds and returns are
-  handled case by case through the showroom (HANDOFF, 4 Dec), so Returns is rarely used at launch.
+- A return is open until it is received or cancelled. Launch has no refund button flow; a faulty
+  product is replaced after a showroom check and a refund is given only when it cannot be replaced
+  (owner policy, 18 Dec), so Returns is rarely used at launch.
 - Store pickup orders are never shipped: staff mark them delivered when collected (#796).
 
 ## Who uses it

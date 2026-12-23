@@ -30,12 +30,12 @@ Bangla pages use the same English slug under `/bn` (`/bn/delivery`), per `docs/l
 
 - **Payment:** cash on delivery, or pay at the showroom on pickup (cash; other methods on request). We call to confirm every order. The FAQ and How to buy name no fixed count of methods: they say the methods you can use are shown at checkout, so switching an online gateway on or off in admin never leaves them wrong.
 - **Delivery:** the charges come from admin settings (launch values ৳60 inside Dhaka, ৳120 outside); store pickup is free. No delivery time is promised: staff say it on the confirmation call.
-- **Returns:** no refunds at launch. A problem with a product is handled case by case by phone or at the showroom.
+- **Returns (owner, 18 Dec 2026, issue 1560):** an online order that arrives with a manufacturing fault is replaced if reported within 24 hours of delivery, with an unboxing video from receiving the parcel to opening it; no change-of-mind returns; a refund only when a faulty product cannot be replaced. The warranty page's `Refunds` section carries the `{#refund}` anchor that the checkout's Refund link uses.
 - **Warranty:** the manufacturer's warranty, claimed through the showroom with the invoice.
 - **VAT:** not charged; nothing is added to the prices shown.
 - **Privacy:** data is kept in the shop's own installation; emails go through Brevo; Google Analytics only after consent, changeable with the footer's "Cookie settings" link.
 - **Order status** on `/track-order` uses the names the account pages show: Processing, Ready for pickup, Shipped, Delivered, Cancelled.
-- No legal number is typed into a page, and no delivery time, return window or retention period is promised: add them only when the client gives them.
+- No legal number is typed into a page, and no delivery time, return window or retention period is promised: add them only when the client gives them. Exception: the owner's 18 Dec 2026 return rules (report within 24 hours of delivery, refund within 3 to 10 working days) are in the Returns and warranty, Terms and FAQ pages.
 
 ## Rules for the page text
 

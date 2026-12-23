@@ -81,10 +81,27 @@ describe("admin route table (#284)", () => {
   const UUID = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
   const ULID = "01JFQ8Z5K3M7N9P2R4T6V8X0YZ";
 
-  it("contact ticket files need demand.view and customers.view, not the export key", () => {
+  it("contact ticket files need demand.view and customers.view, not the export key", async () => {
     const key = `private/contact-ticket-${UUID}-${ULID}.png`;
     expect(fileNeed(key)).toEqual({ all: ["demand.view", "customers.view"] });
-    expect(fileNeed(encodeURIComponent(key))).toEqual({ all: ["demand.view", "customers.view"] });
+    // Through the route, the id is decoded once (paramsOf), as the router hands it to Medusa.
+    const uploadNeed = (id: string) =>
+      resolveNeed(findRule("GET", `/admin/uploads/${id}`)!.need, {
+        body: {},
+        params: paramsOf("/admin/uploads/:id", `/admin/uploads/${id}`),
+        scope: {} as MedusaContainer,
+      });
+    expect(await uploadNeed(encodeURIComponent(key))).toEqual({
+      all: ["demand.view", "customers.view"],
+    });
+    // Encoded twice (issue 1561): decoded once it is the literal key "private%2fcontact-ticket-…",
+    // which is what Medusa fetches. The file module sends only keys starting "private/" to the
+    // private bucket, so that key is a (non-existent) public file: classified as one, not as the
+    // contact-form attachment a second decode would have made of it.
+    const twice = encodeURIComponent(encodeURIComponent(key));
+    expect(twice).toContain("%252F");
+    expect(await uploadNeed(twice)).toEqual({ all: ["catalogue.view"] });
+    expect(fileNeed(encodeURIComponent(key))).toEqual({ all: ["catalogue.view"] });
     expect(fileNeed(`private-1766300000000-contact-ticket-${UUID}.pdf`)).toEqual({
       all: ["demand.view", "customers.view"],
     });

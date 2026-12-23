@@ -5,7 +5,9 @@ import { Modules } from "@medusajs/framework/utils";
 
 /**
  * One lock per order for every writer of `order.metadata` (issue 1539): staff notes, COD calls,
- * delivery milestones and the core order route (pickup ready, the admin's metadata editor).
+ * delivery milestones and the core order route (pickup ready, the admin's metadata editor; that
+ * route never writes the server-owned keys, which guardServerOrderMetadata in api/middlewares.ts
+ * drops from its body, issue 1563).
  * Medusa merges metadata in the app (read, merge, write the whole object), so two writers that
  * overlap can each write back the other's stale keys; under one shared lock they run one at a
  * time, and each re-reads the metadata inside it and writes only its own key.
@@ -60,7 +62,7 @@ export async function restoreOrderMetadataKey(
 }
 
 /**
- * POST /admin/orders/:id (core route) with `metadata`: holds the order's metadata lock until the
+ * POST /admin/orders/:id (core route) with a `metadata` key: holds the order's metadata lock until the
  * core handler has responded, so its read-merge-write cannot overlap a note, COD call or
  * tracking save on the same order.
  */
@@ -69,8 +71,8 @@ export async function holdOrderMetadataLock(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const meta = (req.body as { metadata?: unknown } | undefined)?.metadata;
-  if (meta === undefined || meta === null) return next();
+  const body = req.body as Record<string, unknown> | undefined;
+  if (!body || typeof body !== "object" || !Object.hasOwn(body, "metadata")) return next();
   const locking = req.scope.resolve(Modules.LOCKING);
   const key = orderMetadataLockKey(req.params.id!);
   const ownerId = `order-route:${randomUUID()}`;
@@ -84,6 +86,8 @@ export async function holdOrderMetadataLock(
       await new Promise((r) => setTimeout(r, 100));
     }
   }
+  // Released only once the handler has responded (`end`); a client that disconnects early does
+  // not free the lock while the handler may still be writing: the expiry covers that case.
   let held = true;
   const release = () => {
     if (!held) return;
@@ -96,6 +100,5 @@ export async function holdOrderMetadataLock(
     release();
     return out;
   }) as typeof res.end;
-  res.on("close", release);
   next();
 }
