@@ -245,6 +245,49 @@ medusaIntegrationTestRunner({
         await expectChain("CAM-2", 2);
       });
 
+      it("an id that is no inventory item takes no lock; too many names are refused", async () => {
+        // Keys of other locks, and a made-up item id: all held here, so a request that tried to
+        // take one would wait 3 s and answer 409.
+        const locking = getContainer().resolve(Modules.LOCKING);
+        const keys = ["staff-rbac:owners", "order-metadata:order_01", "iitem_01MADEUP"];
+        for (const key of keys) await locking.acquire(key, { ownerId: "test", expire: 60 });
+        const started = Date.now();
+        const res = await Promise.all([
+          ...keys.map((key) =>
+            api.delete(`/admin/inventory-items/${key}`, {
+              headers: owner.headers,
+              validateStatus: () => true,
+            }),
+          ),
+          post("/inventory-items/iitem_01MADEUP/location-levels/" + location, {
+            stocked_quantity: 5,
+          }),
+          post("/inventory-items/location-levels/batch", {
+            update: keys.map((key) => ({
+              inventory_item_id: key,
+              location_id: location,
+              stocked_quantity: 5,
+            })),
+          }),
+        ]);
+        for (const r of res) expect(r.status).not.toBe(409);
+        expect(Date.now() - started).toBeLessThan(2500);
+        // The keys are still held by their owner: nothing took or released them.
+        for (const key of keys) {
+          expect(await locking.release(key, { ownerId: "test" })).toBe(true);
+        }
+
+        const tooMany = await post("/inventory-items/location-levels/batch", {
+          update: Array.from({ length: 501 }, (_, i) => ({
+            inventory_item_id: `iitem_${String(i).padStart(26, "0")}`,
+            location_id: location,
+            stocked_quantity: 1,
+          })),
+        });
+        expect(tooMany.status).toBe(400);
+        expect(tooMany.data.message).toMatch(/at most 500 products/);
+      });
+
       it("a product that stays locked: 409 that says to try again, nothing written", async () => {
         const receive = await delivery("CAM-1", 5);
         const apply = await counted([

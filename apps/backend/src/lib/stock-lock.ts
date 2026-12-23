@@ -25,16 +25,20 @@ export class StockBusyError extends Error {
   }
 }
 
-// Shorter than the 5 s Medusa's own steps wait, so a staff stock write gives way (409, try
-// again) before a checkout or a fulfilment waiting for the same product fails.
-const WAIT_SECONDS = 3;
+// The time spent waiting for taken keys, all keys together. Shorter than the 5 s Medusa's own
+// steps wait, so a staff stock write gives way (409, try again) before a checkout or a fulfilment
+// waiting for the same product fails. The providers wait at least 1 s for a key, so the last key
+// can add up to that. Taking a free key (one round trip, under FREE_MS) does not count: a stock
+// count of thousands of products must not run out of time on its own.
+const WAIT_MS = 3000;
+const FREE_MS = 50;
 
 /**
  * Runs `job` alone on these inventory items: read the stock levels inside it, then write. Run a
  * whole workflow in it, so its compensation is covered too. Keys are taken one at a time in
  * sorted order (the locking providers take a list of keys in the order given, or all at once,
  * and keep what they got while they wait), so two writes that share items cannot deadlock.
- * Throws StockBusyError (409) when an item stays locked for WAIT_SECONDS.
+ * Throws StockBusyError (409) when the items cannot all be taken after waiting WAIT_MS in all.
  */
 export async function withStockLock<T>(
   container: MedusaContainer,
@@ -43,9 +47,19 @@ export async function withStockLock<T>(
 ): Promise<T> {
   const locking = container.resolve(Modules.LOCKING);
   const keys = [...new Set(inventoryItemIds)].sort();
+  let waited = 0;
   let started = false;
   const run = keys.reduceRight<() => Promise<T>>(
-    (inner, key) => () => locking.execute(key, inner, { timeout: WAIT_SECONDS }),
+    (inner, key) => () => {
+      if (waited >= WAIT_MS) throw new StockBusyError();
+      const asked = Date.now();
+      const taken = () => {
+        const took = Date.now() - asked;
+        if (took > FREE_MS) waited += took;
+        return inner();
+      };
+      return locking.execute(key, taken, { timeout: Math.ceil((WAIT_MS - waited) / 1000) });
+    },
     () => {
       started = true;
       return job();

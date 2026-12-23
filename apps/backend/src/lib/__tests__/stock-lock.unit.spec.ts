@@ -10,7 +10,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function fakeLocking(waitMs = 300) {
   const held = new Set<string>();
   const taken: string[] = [];
-  const execute = async <T>(key: string, job: () => Promise<T>): Promise<T> => {
+  const timeouts: number[] = [];
+  const execute = async <T>(
+    key: string,
+    job: () => Promise<T>,
+    args?: { timeout?: number },
+  ): Promise<T> => {
+    timeouts.push(args?.timeout ?? -1);
     const deadline = Date.now() + waitMs;
     for (;;) {
       await sleep(2);
@@ -26,7 +32,7 @@ function fakeLocking(waitMs = 300) {
     }
   };
   const container = { resolve: () => ({ execute }) } as unknown as MedusaContainer;
-  return { container, held, taken };
+  return { container, held, taken, timeouts };
 }
 
 describe("withStockLock (issue 1622)", () => {
@@ -78,6 +84,15 @@ describe("withStockLock (issue 1622)", () => {
       }),
     ).rejects.toBe(boom);
     expect(held.size).toBe(0);
+  });
+
+  it("the wait is for all items together: time spent on one is taken off the next", async () => {
+    const { container, held, timeouts } = fakeLocking(5000);
+    held.add("iitem_a");
+    setTimeout(() => held.delete("iitem_a"), 1200);
+    await withStockLock(container, ["iitem_a", "iitem_b", "iitem_c"], async () => true);
+    // 3 s to begin with; about 1.2 s went on the first item; taking a free item costs nothing.
+    expect(timeouts).toEqual([3, 2, 2]);
   });
 
   it("no items: the job runs without a lock", async () => {
