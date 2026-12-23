@@ -1,6 +1,7 @@
 import { COURIER_PROVIDERS, COURIER_WEBHOOKS, declaredValue } from "../booking";
 import { CourierError, retry, type Parcel } from "../provider";
 import { REDX_BASE, redxStatus } from "../redx";
+import { hideCallbackQuery } from "../webhook";
 import { fakeCouriers, REDX_TRACKING, REDX_VALUES, REDX_WEBHOOK_VALUES } from "./fixtures";
 
 // RedX (#474) against a fake that answers in the shapes of RedX's developer page
@@ -249,6 +250,18 @@ describe("RedX (OpenAPI v1.0.0-beta)", () => {
       // RedX's API token is not the callback token.
       expect(hook.authentic(req(REDX_VALUES.api_token), values)).toBe(false);
       expect(hook.authentic(req(""), REDX_VALUES)).toBe(false);
+    });
+
+    it("the token in the address never reaches the request log", () => {
+      const req = {
+        originalUrl: `/hooks/couriers/redx?token=${REDX_WEBHOOK_VALUES.webhook_token}`,
+        url: `/hooks/couriers/redx?token=${REDX_WEBHOOK_VALUES.webhook_token}`,
+      };
+      const next = jest.fn();
+      hideCallbackQuery(req, null, next);
+      expect(req.originalUrl).toBe("/hooks/couriers/redx"); // what the log line prints
+      expect(req.url).toContain("?token="); // what the route reads
+      expect(next).toHaveBeenCalledTimes(1);
     });
 
     it("names the parcel by tracking number and our invoice number", () => {

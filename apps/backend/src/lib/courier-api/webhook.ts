@@ -89,3 +89,13 @@ export async function receiveCourierWebhook(
     },
   };
 }
+
+/**
+ * Keeps a callback's query out of the request log. RedX's document puts the callback's
+ * credential in the address (`?token=…`), and Medusa's request log writes `originalUrl` when the
+ * answer is sent. `req.url` and `req.query` are untouched, so the route still reads the token.
+ */
+export function hideCallbackQuery(req: { originalUrl: string }, _res: unknown, next: () => void) {
+  req.originalUrl = req.originalUrl.split("?")[0]!;
+  next();
+}

@@ -107,8 +107,9 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 - **Callback (optional):** make up a token of 24 or more letters and digits (never used
   elsewhere) and save it as _Webhook token_. On RedX's developer page, under Webhook, save the
   callback address `https://api.<domain>/hooks/couriers/redx?token=<that token>` and enable it.
-  RedX's own document puts the credential in the address; the server's access log leaves the
-  query out, and the callback can only make the store ask RedX about the parcel.
+  RedX's own document puts the credential in the address; neither the web server's nor the
+  shop's request log writes the query, and the callback can only make the store ask RedX about
+  the parcel.
 - **Cancel:** "Cancel with RedX" on the order page tells RedX to cancel the parcel; RedX may
   refuse once it is on its way, and the reason is shown.
 - **Sent to RedX for each parcel:** name, mobile, address, the amount to collect, the parcel's

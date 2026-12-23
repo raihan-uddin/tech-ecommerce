@@ -52,6 +52,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
@@ -1779,6 +1780,7 @@ export default defineMiddlewares({
       methods: ["POST"],
       bodyParser: { sizeLimit: "16kb" },
       middlewares: [
+        hideCallbackQuery,
         rateLimit({ name: "courier-hook", windowSec: 900, perIp: 20, countStatuses: [401, 404] }),
       ],
     },
