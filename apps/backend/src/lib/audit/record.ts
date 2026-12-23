@@ -1,5 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
 import type AuditLogModuleService from "../../modules/audit-log/service";
@@ -151,6 +151,37 @@ export async function recordAudit(container: MedusaContainer, input: AuditInput)
   return container
     .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
     .createAuditEntries(entryOf(input, await actorEmail(container, input.actor.user_id)));
+}
+
+/**
+ * Writes one entry inside the caller's database transaction (`trx` from the PG connection), so the
+ * entry and the change it records commit or roll back together (issue 789). For actors with no
+ * staff user (customers, the system): no email lookup. The chain trigger fills chain_seq and hash.
+ */
+export async function recordAuditInTransaction(
+  trx: { raw(sql: string, bindings: unknown[]): Promise<unknown> },
+  input: AuditInput,
+) {
+  const e = entryOf(input, null);
+  await trx.raw(
+    `insert into audit_entry (id, actor_user_id, actor_email, actor_role, ip, user_agent, action,
+       entity_type, entity_id, before, after, source)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)`,
+    [
+      generateEntityId(undefined, "audit"),
+      e.actor_user_id,
+      e.actor_email,
+      e.actor_role,
+      e.ip,
+      e.user_agent,
+      e.action,
+      e.entity_type,
+      e.entity_id,
+      e.before === null ? null : JSON.stringify(e.before),
+      e.after === null ? null : JSON.stringify(e.after),
+      e.source,
+    ],
+  );
 }
 
 /** Many entries by one actor in one write (a stock count batch, #318). Throws on failure. */

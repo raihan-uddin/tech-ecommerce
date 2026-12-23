@@ -46,6 +46,8 @@ The wishlist (per-item price alerts included) is in open PRs #1191 and #1208 and
 
 **Saved builder packages and quotations (#607).** `saved_package` (customer id, the package's name, the builder's answers and parts, the price when saved) and `quotation` (number, the package's name and lines, totals, status, dates; the PDF is in the private bucket and `pdf_file_id` is never returned). Only the customer's own routes read them (`/store/customers/me/packages`, `/store/customers/me/quotations`). Kept while the account exists, until the customer deletes a package. Export lists both, without the file id; erase deletes both tables' rows and the PDFs.
 
+**Email changes (issue 789).** `email_change_token`: the customer id, the old and the new email address, the language, when it was asked for, expires (30 minutes) and was used, and the SHA-256 of the link's token (never the token). A new request replaces the pending one. Export lists them without the hash; erase deletes them. Password and email changes are logged in the activity log as field names only (`customer.password_changed`, `customer.email_change_requested`, `customer.email_changed`), with no IP address or browser.
+
 ## 6. Email and other messages we send
 
 | Data                                                                                        | Where                                               | Kept for           | Notes                                                 |
