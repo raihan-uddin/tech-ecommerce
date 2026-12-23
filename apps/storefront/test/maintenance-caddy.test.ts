@@ -35,7 +35,9 @@ function send(method: string, path: string, headers: Record<string, string> = {}
         { host: "127.0.0.1", port, method, path, headers: { host: "shop.test", ...headers } },
         (res) => {
           res.resume();
-          res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+          // "close", not "end": an answer cut short by the upstream never ends.
+          res.on("error", reject);
+          res.on("close", () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
         },
       );
       req.on("error", reject);
@@ -44,7 +46,7 @@ function send(method: string, path: string, headers: Record<string, string> = {}
   );
 }
 
-function start(env: string[]) {
+function start(env: string[], dockerArgs: string[] = []) {
   port = 0;
   return freePort().then(async (p) => {
     port = p;
@@ -59,6 +61,7 @@ function start(env: string[]) {
       "-e",
       "DOMAIN=shop.test",
       ...env.flatMap((e) => ["-e", e]),
+      ...dockerArgs,
       "-v",
       `${join(root, "infra/caddy/Caddyfile")}:/etc/caddy/Caddyfile:ro`,
       "-v",
@@ -78,6 +81,12 @@ function start(env: string[]) {
 }
 
 const stop = () => spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+
+async function logLines() {
+  await new Promise((r) => setTimeout(r, 500));
+  const logs = spawnSync("docker", ["logs", name], { encoding: "utf8" });
+  return (logs.stdout + logs.stderr).split("\n");
+}
 
 describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
   describe("without a bypass secret", () => {
@@ -148,12 +157,8 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
         `/_staff/%74${SECRET.slice(1)}`,
       ])
         expect([path, (await send("GET", path)).status]).toEqual([path, 302]);
-      await new Promise((r) => setTimeout(r, 500));
-      const logs = spawnSync("docker", ["logs", name], { encoding: "utf8" });
       // Only the accepted requests (302): a refused spelling above is logged as it was sent.
-      const accepted = (logs.stdout + logs.stderr)
-        .split("\n")
-        .filter((l) => l.includes('"status":302'));
+      const accepted = (await logLines()).filter((l) => l.includes('"status":302'));
       expect(accepted.length).toBeGreaterThanOrEqual(3);
       for (const line of accepted) {
         expect(line).toContain('"uri":"/_staff/…"');
@@ -161,9 +166,80 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
       }
     });
   });
+
+  // Issue 1613. A bypass link opened when the page is off (after the window, secret not yet
+  // cleared) is passed on to the storefront like any path; when the storefront fails, Caddy
+  // writes lines outside the access log, which carry the request too.
+  describe("with the page off and a storefront that fails", () => {
+    // "storefront" resolves to the container itself: nothing listens on :3000 (502) until the
+    // test starts a one-shot upstream there that cuts its answer short.
+    beforeAll(
+      () =>
+        start(
+          ["MAINTENANCE=off", `MAINTENANCE_BYPASS=${SECRET}`],
+          ["--add-host", "storefront:127.0.0.1"],
+        ),
+      60_000,
+    );
+    afterAll(stop);
+
+    it("masks the link, its Referer and a query string on the error and proxy lines", async () => {
+      const referer = `https://shop.test/_staff/${SECRET}`;
+      const cookie = `maint_bypass=${SECRET}`;
+      expect((await send("GET", `/_staff/${SECRET}?x=1`, { referer, cookie })).status).toBe(502);
+      expect((await send("GET", "/account/reset?token=reset-token-1", { referer })).status).toBe(
+        502,
+      );
+      execFileSync("docker", [
+        "exec",
+        "-d",
+        name,
+        "sh",
+        "-c",
+        "printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 100\\r\\n\\r\\npartial' | nc -l -p 3000",
+      ]);
+      await new Promise((r) => setTimeout(r, 500));
+      await send("GET", `/_staff/${SECRET}`, { referer }).catch(() => undefined);
+
+      const lines = await logLines();
+      const from = (logger: string) => lines.filter((l) => l.includes(`"logger":"${logger}`));
+      const errors = from("http.log.error");
+      const proxy = from("http.handlers.reverse_proxy");
+      // One error line per 502 (the start-up probe of / is the third), one proxy warning.
+      expect(errors.filter((l) => l.includes('"uri":"/_staff/…"'))).toHaveLength(1);
+      expect(errors.filter((l) => l.includes('"uri":"/account/reset?…"'))).toHaveLength(1);
+      expect(errors.length).toBeGreaterThanOrEqual(2);
+      expect(proxy).toHaveLength(1);
+      expect(proxy[0]).toContain('"uri":"/_staff/…"');
+      // Still useful for debugging: what failed, on which host, how long it took.
+      for (const line of errors) {
+        expect(line).toContain('"host":"shop.test"');
+        expect(line).toContain('"status":502');
+        expect(line).toMatch(/"msg":"dial tcp[^"]+","/);
+        expect(line).toMatch(/"duration":[\d.e-]+/);
+      }
+      // No line of any logger has the secret or the token.
+      for (const line of lines) {
+        expect(line).not.toContain(SECRET.slice(1));
+        expect(line).not.toContain("reset-token-1");
+      }
+    });
+  });
 });
 
 describe("maintenance bypass in the repo files", () => {
+  // The access log (shop block) and the default logger (global options: error and proxy lines)
+  // must mask the same way; the bypass matcher refuses what the mask would miss (issue 1582).
+  it("masks the uri the same way on the access log and on every other line", () => {
+    const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
+    const masks = caddyfile.match(/^\s*request>uri regexp .*$/gm)?.map((l) => l.trim());
+    expect(masks).toEqual(Array(2).fill("request>uri regexp (\\?|^/_staff/).*$ ${1}…"));
+    const global = /^\{\n[\s\S]*?\n\}\n/.exec(caddyfile.replace(/^(#.*\n)+/, ""))?.[0] ?? "";
+    expect(global).toMatch(/\tlog \{\n\t\tformat filter \{\n\t\t\trequest>uri regexp /);
+    expect(global).toContain("request>headers>Referer delete");
+    expect(caddyfile).toContain('{http.request.orig_uri}.startsWith("/_staff/")');
+  });
+
   it("never commits a secret: the env example leaves it empty", () => {
     const env = readFileSync(join(root, "infra/production.env.example"), "utf8");
     expect(/^MAINTENANCE_BYPASS=$/m.test(env)).toBe(true);

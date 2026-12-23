@@ -1,8 +1,11 @@
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import {
+  forgetStockByLocation,
+  loadStockByLocation,
+  mayEditAt,
   queryStock,
   stockRow,
-  visibleLocations,
   type StockRow,
   type StockVariant,
 } from "../stock-by-location";
@@ -92,6 +95,51 @@ describe("stock by location rows (issue 315)", () => {
     expect(stockRow(variant(), ["C"], 4).levels).toEqual({});
   });
 
+  it("one item, one unit per sale (1 or not set): editable in place", () => {
+    const one = (required_quantity?: number | null) =>
+      stockRow(
+        variant({
+          inventory_items: [
+            {
+              inventory_item_id: "iitem_1",
+              required_quantity,
+              inventory: { location_levels: [level("A", 10)] },
+            },
+          ],
+        }),
+        ["A"],
+        4,
+      );
+    for (const per of [1, null, undefined]) {
+      expect(one(per)).toMatchObject({
+        inventory_item_id: "iitem_1",
+        levels: { A: { stocked: 10 } },
+      });
+    }
+  });
+
+  it("a bundle of several units of one item shows whole bundles and is not editable in place (issue 1615)", () => {
+    const row = stockRow(
+      variant({
+        inventory_items: [
+          {
+            inventory_item_id: "iitem_1",
+            required_quantity: 4,
+            inventory: { location_levels: [level("A", 10, 2)] },
+          },
+        ],
+      }),
+      ["A"],
+      4,
+    );
+    // 10 on the shelf = 2 bundles; saving "2" would have written 2 units, not 8.
+    expect(row).toMatchObject({
+      inventory_item_id: null,
+      levels: { A: { stocked: 2, reserved: 0 } },
+      available: 2,
+    });
+  });
+
   it("a kit has as many units as its scarcest part, and is not editable in place", () => {
     const row = stockRow(
       variant({
@@ -166,8 +214,7 @@ describe("stock by location: search, low-stock filter and pages", () => {
   });
 });
 
-describe("stock by location: location scope (issue 752)", () => {
-  const all = [{ id: "A" }, { id: "B" }];
+describe("stock by location: who may edit where (issues 752, 1615)", () => {
   const staff = (over: Partial<StaffAccess>): StaffAccess => ({
     role: "warehouse_stock",
     permissions: ["stock.view", "stock.edit"],
@@ -175,16 +222,101 @@ describe("stock by location: location scope (issue 752)", () => {
     ...over,
   });
 
-  it("staff limited to a location see that location only", () => {
-    expect(visibleLocations(staff({ location_id: "B" }), all)).toEqual([{ id: "B" }]);
-    expect(visibleLocations(staff({ location_id: "gone" }), all)).toEqual([]);
+  it("staff limited to a location may edit there only", () => {
+    const limited = staff({ location_id: "B" });
+    expect([mayEditAt(limited, "A"), mayEditAt(limited, "B")]).toEqual([false, true]);
+    expect(mayEditAt(staff({ location_id: "gone" }), "A")).toBe(false);
   });
 
-  it("unscoped staff, staff managers and the Owner see every location", () => {
-    expect(visibleLocations(staff({ location_id: null }), all)).toEqual(all);
+  it("unscoped staff, staff managers and the Owner may edit everywhere", () => {
+    expect(mayEditAt(staff({ location_id: null }), "A")).toBe(true);
     expect(
-      visibleLocations(staff({ location_id: "B", permissions: ["staff.manage"] }), all),
-    ).toEqual(all);
-    expect(visibleLocations(staff({ role: "owner", location_id: "B" }), all)).toEqual(all);
+      mayEditAt(staff({ location_id: "B", permissions: ["stock.edit", "staff.manage"] }), "A"),
+    ).toBe(true);
+    expect(mayEditAt(staff({ role: "owner", permissions: [], location_id: "B" }), "A")).toBe(true);
+  });
+
+  it("without stock.edit nothing is editable", () => {
+    expect(mayEditAt(staff({ permissions: ["stock.view"], location_id: "B" }), "B")).toBe(false);
+    expect(mayEditAt(staff({ permissions: ["stock.view"] }), "A")).toBe(false);
+  });
+});
+
+describe("stock by location: every location for everyone, rows kept between requests (issue 1615)", () => {
+  const places = [
+    { id: "A", name: "Showroom" },
+    { id: "B", name: "Warehouse" },
+  ];
+  /** A container with these locations whose fingerprint query answers `stamp()`. */
+  const containerWith = (stamp: () => string | Error, locations = places) =>
+    ({
+      resolve: (key: string) => {
+        if (key === ContainerRegistrationKeys.PG_CONNECTION) {
+          return {
+            raw: async () => {
+              const s = stamp();
+              if (s instanceof Error) throw s;
+              return { rows: [{ stamp: s }] };
+            },
+          };
+        }
+        if (key === Modules.STOCK_LOCATION) return { listStockLocations: async () => locations };
+        throw new Error(`unexpected ${key}`);
+      },
+    }) as never;
+  const rows = (ids: string[]) => [stockRow(variant(), ids, 4)];
+  const limited: StaffAccess = {
+    role: "warehouse_stock",
+    permissions: ["stock.view", "stock.edit"],
+    disabled: false,
+    location_id: "B",
+  };
+  const owner: StaffAccess = { role: "owner", permissions: [], disabled: false };
+
+  beforeEach(() => forgetStockByLocation());
+
+  it("limited staff see every location and its quantities; only their own is editable", async () => {
+    const read = jest.fn(async (_c: unknown, ids: string[]) => rows(ids));
+    const container = containerWith(() => "a");
+    const mine = await loadStockByLocation(container, limited, read);
+    expect(mine.locations).toEqual([
+      { id: "A", name: "Showroom", skus_in_stock: 1, editable: false },
+      { id: "B", name: "Warehouse", skus_in_stock: 1, editable: true },
+    ]);
+    expect(mine.rows[0]).toMatchObject({
+      levels: { A: { stocked: 10, reserved: 2 }, B: { stocked: 3, reserved: 0 } },
+      available: 11,
+      status: "in",
+    });
+    // The same rows for the Owner, who may edit everywhere: read once.
+    const all = await loadStockByLocation(container, owner, read);
+    expect(all.locations.map((l) => l.editable)).toEqual([true, true]);
+    expect(all.rows).toBe(mine.rows);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads again when the fingerprint or the locations change, and always without a fingerprint", async () => {
+    let stamp: string | Error = "a";
+    let locations = places;
+    const read = jest.fn(async (_c: unknown, ids: string[]) => rows(ids));
+    const get = () =>
+      loadStockByLocation(
+        containerWith(() => stamp, locations),
+        owner,
+        read,
+      );
+    await get();
+    await get();
+    expect(read).toHaveBeenCalledTimes(1);
+    stamp = "b"; // a stock level, a product, a link or the shop's low-stock level changed
+    await get();
+    expect(read).toHaveBeenCalledTimes(2);
+    locations = [places[0]!];
+    expect((await get()).rows[0]!.levels).toEqual({ A: { stocked: 10, reserved: 2 } });
+    expect(read).toHaveBeenCalledTimes(3);
+    stamp = new Error("no fingerprint");
+    await get();
+    await get();
+    expect(read).toHaveBeenCalledTimes(5);
   });
 });
