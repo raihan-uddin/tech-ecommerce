@@ -64,7 +64,7 @@ import { listCategories } from "../../lib/data/categories.ts";
 import { listBrands } from "../../lib/data/facets.ts";
 import { getFlashDeal } from "../../lib/data/flash-deal.ts";
 import { catalogProducts } from "../../lib/data/catalog-memory.ts";
-import { listFeaturedProducts, listProducts } from "../../lib/data/products.ts";
+import { getBuyableHandles, listFeaturedProducts, listProducts } from "../../lib/data/products.ts";
 import {
   addressLine,
   getBusinessSettings,
@@ -90,7 +90,7 @@ import { placeBuilderHref } from "../../lib/builder/packages.ts";
 import { sharedQuickPackage } from "../../lib/builder/server.ts";
 import { PLACE_RANGE, PLACES } from "../../lib/builder/state.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
-import { effectiveHomeBanners } from "@technova/clients/home-banners";
+import { effectiveHomeBanners, linkedSlideProducts } from "@technova/clients/home-banners";
 import { organizationJsonLd, websiteJsonLd } from "../../lib/structured-data.ts";
 import { siteAlternates } from "../../lib/bangla-site.ts";
 import { listedProducts } from "../../lib/catalog/listing.ts";
@@ -261,8 +261,13 @@ async function loadContentPlaceholders(locale: Locale) {
  * The banners on the home page now: those saved in admin → Home banners (issue 1081) where the
  * setting holds that list and they are switched on and in their dates, else client.json `home`.
  * Also the Shop by need tiles (admin → Shop by need, issue 1271, else client.json).
+ *
+ * A slide linked to a product (issue 330) is left out while that product is out of stock or not
+ * published; the next saved slide takes its place, and with none left the page shows its own
+ * slide for the whole shop. `buyable` = the linked products a shopper can buy now, or null when
+ * that could not be read (every slide stays).
  */
-function homeBanners(setting: unknown, needSetting: unknown) {
+function homeBanners(setting: unknown, needSetting: unknown, buyable: Set<string> | null) {
   const home = effectiveHomeBanners(
     setting,
     {
@@ -271,6 +276,7 @@ function homeBanners(setting: unknown, needSetting: unknown) {
       promoBanners: site.promoBanners,
     },
     Date.now(),
+    buyable ? (handle) => buyable.has(handle) : undefined,
   );
   if (!home.valid) console.error("home_banners setting is invalid: client.json banners used");
   return { ...home, shopByNeed: shopByNeedTiles(needSetting, site.shopByNeed) };
@@ -329,7 +335,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   setRequestLocale(locale);
   // The banners decide which categories' photos and prices to load, so `load` follows them.
   const storefrontRead = getStorefrontSettings().catch(uncached);
-  const home = storefrontRead.then((s) => homeBanners(s?.home_banners, s?.shop_by_need));
+  // The linked products' stock is one cached read (tag `listing`: dropped on every stock change),
+  // made only when a slide has a product, so the page stays static.
+  const home = storefrontRead.then(async (s) => {
+    const linked = linkedSlideProducts(s?.home_banners);
+    const buyable = linked.length ? await getBuyableHandles(linked).catch(uncached) : null;
+    return homeBanners(s?.home_banners, s?.shop_by_need, buyable);
+  });
   const [t, tProduct, tFooter, tDays, data, settings, storefront, homeLists, placeholders, deal] =
     await Promise.all([
       getTranslations({ locale, namespace: "home" }),

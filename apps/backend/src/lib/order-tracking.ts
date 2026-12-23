@@ -131,16 +131,24 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
  * Guest lookup input (#710), from a raw body: the order number as a positive integer ("#12",
  * " 012" and Bangla digits are accepted) and the phone as "01XXXXXXXXX". null = cannot match.
  * The rate limit keys and the route both use this, so two spellings share one counter.
+ * `trackingNumber` (issue 505) is the courier's number as given, trimmed; it is only used when
+ * there is no order number.
  */
-export function lookupInput(body: unknown): { displayId: number | null; phone: string | null } {
+export function lookupInput(body: unknown): {
+  displayId: number | null;
+  trackingNumber: string | null;
+  phone: string | null;
+} {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const raw =
     typeof b.display_id === "number" || typeof b.display_id === "string"
       ? toLatinDigits(String(b.display_id)).trim().replace(/^#/, "")
       : "";
   const n = /^\d{1,9}$/.test(raw) ? Number(raw) : 0;
+  const tracking = typeof b.tracking_number === "string" ? b.tracking_number.trim() : "";
   return {
     displayId: n > 0 ? n : null,
+    trackingNumber: n > 0 || !tracking || tracking.length > 64 ? null : tracking,
     phone: typeof b.phone === "string" ? normalizeBdMobile(b.phone.slice(0, 40)) : null,
   };
 }

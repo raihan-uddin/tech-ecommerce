@@ -42,6 +42,9 @@ describe("manual courier (#624)", () => {
       tracking_url: "https://track.example.test/pathao?id=PA123",
       shipped_at: "2026-12-10T06:00:00.000Z",
       delivered_at: null,
+      // Booked by hand: the courier reports nothing (issue 505).
+      courier_status: null,
+      courier_status_at: null,
     });
     // Before backend's hook stores the courier: no name, link only if staff entered one.
     expect(

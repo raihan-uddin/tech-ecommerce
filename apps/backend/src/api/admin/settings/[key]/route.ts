@@ -4,7 +4,7 @@ import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
 import { builderVariantProblem } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
-import { bannerImageProblem } from "../../../../lib/home-banners";
+import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
@@ -58,7 +58,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * (400 with readable errors), saved and audited in one workflow. `tax` is Owner only and keeps
  * Medusa's VAT rate in sync; `business` highlights may also be changed by Content & SEO.
  * `theme` (issue 353) needs `theme.edit` + `theme.publish` and is live on the shop at once.
- * `home_banners` (issue 1081): uploaded photos must be on the media host, images, ≤ 2 MB.
+ * `home_banners` (issue 1081): uploaded photos must be on the media host, images, ≤ 2 MB; a
+ * slide's linked product (issue 330) must be a published product.
  * `payments` (issue 1115): method logos likewise.
  * `shop_by_need` (issue 1271): every tile's category must exist.
  * `builder` (issue 566): the Builder rules; every accessory must be an existing product variant.
@@ -93,7 +94,9 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     }
   }
   if (key === "home_banners") {
-    const problem = await bannerImageProblem(check.value, process.env.S3_FILE_URL);
+    const problem =
+      (await bannerProductProblem(req.scope, check.value)) ??
+      (await bannerImageProblem(check.value, process.env.S3_FILE_URL));
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });
       return;
