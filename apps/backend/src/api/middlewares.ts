@@ -178,6 +178,13 @@ export function guardServerOrderMetadata(
       });
       return;
     }
+    // Ordering assumption: Medusa's body validator for this core route runs BEFORE this guard, so
+    // `validatedBody` (what the handler writes) is already set and is stripped here too. The raw
+    // check above cannot see every empty case: a body of `{"__proto__": …}` has an own key in
+    // `req.body`, but the validator's parse yields `{}`; the loop below then drops that empty
+    // `metadata` from `validatedBody`. If the validator ever ran after this guard, an empty
+    // `metadata` could reach the handler and wipe the order's metadata (unit test in
+    // api/__tests__/guard-server-order-metadata.unit.spec.ts).
     for (const target of [body, req.validatedBody as Record<string, unknown> | undefined]) {
       const m = target?.metadata as Record<string, unknown> | null | undefined;
       if (!m || typeof m !== "object") continue;
