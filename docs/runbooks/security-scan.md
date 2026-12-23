@@ -23,6 +23,10 @@ Fixed on 4 Dec 2026 instead of allow-listed: `mysql2` (GHSA-3f6p-5ww8-9rcr) in `
 
 Moderate advisories do not fail CI. Look at them with `pnpm audit --prod` when upgrading.
 
+**Checked on 24 Dec 2026 (issue 17):** a throwaway branch that added `lodash@4.17.20` (two high advisories) failed the job `lint · typecheck · test · build (every client)` at the step *Dependency audit*, and every later step was skipped (pull request 1644, closed unmerged, branch deleted). On `main` the same command passes with 3 moderate advisories.
+
+Weekly update pull requests come from Dependabot (`.github/dependabot.yml`): grouped minor and patch updates for npm, GitHub Actions, the release images' base image and the Compose service images, on Monday mornings. Medusa and Next.js majors are not proposed; plan them.
+
 ## 2. ZAP baseline scan of staging
 A passive scan: it crawls the site and reports missing headers, cookie flags, information leaks and similar. It sends no attacks, so it is safe on staging. **Never point any scanner at production without the owner's approval, and never use ZAP's active or full scan on production.**
 
