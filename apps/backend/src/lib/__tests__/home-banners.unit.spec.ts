@@ -5,6 +5,7 @@ import {
   isActiveBanner,
   MAX_BYTES,
   publicHomeBanners,
+  slideProductProblem,
 } from "../home-banners";
 
 const MEDIA = "https://media.shop.example";
@@ -168,5 +169,27 @@ describe("photo checks run in parallel groups (issue 1081)", () => {
     expect(await bannerImageProblem({ heroSlides: slides }, MEDIA, fetchFn as never)).toBeNull();
     expect(fetchFn).toHaveBeenCalledTimes(8);
     expect(peak).toBeLessThanOrEqual(CHECKS_AT_ONCE);
+  });
+});
+
+describe("a hero slide's linked product (issue 330)", () => {
+  const value = { heroSlides: [{}, { product: "cam-1" }, { product: "cam-typo" }] };
+
+  it("names the first slide whose product is not a published product", () => {
+    expect(slideProductProblem(value, new Set(["cam-1"]))).toBe(
+      'heroSlides.2.product: no published product has the handle "cam-typo"',
+    );
+  });
+
+  it("accepts published products and slides without one", () => {
+    expect(slideProductProblem(value, new Set(["cam-1", "cam-typo"]))).toBeNull();
+    expect(slideProductProblem({}, new Set())).toBeNull();
+  });
+
+  it("keeps the linked product on the public value, for the storefront's stock rule", () => {
+    const slide = { category: "ip-camera", product: "cam-1" };
+    expect(publicHomeBanners({ heroSlides: [slide] }, Date.now())).toEqual({
+      heroSlides: [slide],
+    });
   });
 });

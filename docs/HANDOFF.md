@@ -2,6 +2,13 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-330. Home hero: a slide can follow a product's stock (issue 330, 24 Dec 2026)
+
+- **Not Payload.** The hero slides are still the `home_banners` setting (Admin → Home banners, #1230); #329's Payload collection is not built. Status (Shown switch), schedule, EN/বাংলা and "a save shows within a minute" were already there. #330 adds only the stock rule on that store.
+- **Linked product:** a hero slide may name one product by handle (`product`, optional; the save refuses a handle that is not a published product). The slide is left out while that product is out of stock, unpublished or redirected to a successor; the next saved slide moves up (the rule runs before the cut to four). With none left the home page shows its own "whole shop" slide, as when every slide is switched off: never an empty hero, never client.json's slides.
+- **Cache:** the home page stays static (ISR). The linked products' stock is one cached Store API read tagged `listing`, made only when a slide has a product; every stock change already revalidates `listing` and purges `/` at the edge (#737), a save revalidates `settings`. If stock cannot be read, every slide stays and that render is not cached.
+- **Left out on purpose: audience** (`new_visitors`, `returning`, `viewed_category`), area restriction, A/B test of the first slide. Nothing in the project defines those signals, and they need an owner decision (cookies and consent; one cached home page per bucket). The hero layout key is Theme & layout's `hero` (#138), unchanged.
+
 ## 0-dec23-566. Builder rules screen (B15): tabs, Test a build, builder.edit (issue 566, 23 Dec 2026)
 
 - Admin → Builder rules now has **CCTV** and **Installation prices** tabs (storage table with GB/day, fixed recorder rules shown as "Always on", cable and PoE, accessories; bands as ranges, extras, a live **preview** of three sample packages priced by the engine with the unsaved values, the "Example values" note, site survey), a **Guards** panel (margin guard from Settings → Business & legal → Pricing; the rest are engine rules, shown not toggled) and **Test a build** (drawer: answers → `POST /admin/builder/cctv/run`, the real engine on today's catalogue with the screen's rules; saves nothing).
