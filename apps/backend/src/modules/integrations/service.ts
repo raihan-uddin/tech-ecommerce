@@ -161,9 +161,10 @@ class IntegrationsModuleService extends MedusaService({
 
   /**
    * Stores an inbound event once. `created` is false when the same event (same source, same
-   * hash) is already stored: then only its `deliveries` count goes up. The unique index decides
-   * (`on conflict do nothing`), so two arriving at once store one row; any other database error
-   * is thrown. `payload` must already be cut down to the fields the source allows.
+   * hash) is already stored: then only its `deliveries` count goes up. One statement, so two
+   * arriving at once store one row and nothing can delete the row between the insert and the
+   * count; any database error is thrown. `payload` must already be cut down to the fields the
+   * source allows.
    */
   @InjectManager()
   async storeInboundEvent(
@@ -175,12 +176,13 @@ class IntegrationsModuleService extends MedusaService({
     },
     @MedusaContext() sharedContext: Context<EntityManager> = {},
   ): Promise<{ id: string; created: boolean }> {
-    const manager = sharedContext.manager!;
-    const [row] = await manager.execute<{ id: string }[]>(
+    // xmax is 0 only on a row this statement inserted (an updated row carries the updater's id).
+    const [row] = await sharedContext.manager!.execute<{ id: string; created: boolean }[]>(
       `insert into "webhook_event" ("id", "source", "event_hash", "reference", "payload")
        values (?, ?, ?, ?, ?::jsonb)
-       on conflict ("source", "event_hash") where deleted_at is null do nothing
-       returning "id"`,
+       on conflict ("source", "event_hash") where deleted_at is null
+       do update set "deliveries" = "webhook_event"."deliveries" + 1, "updated_at" = now()
+       returning "id", (xmax = 0) as "created"`,
       [
         generateEntityId(undefined, "whev"),
         event.source,
@@ -189,15 +191,7 @@ class IntegrationsModuleService extends MedusaService({
         JSON.stringify(event.payload),
       ],
     );
-    if (row) return { id: row.id, created: true };
-    const [known] = await manager.execute<{ id: string }[]>(
-      `update "webhook_event" set "deliveries" = "deliveries" + 1, "updated_at" = now()
-       where "source" = ? and "event_hash" = ? and deleted_at is null
-       returning "id"`,
-      [event.source, event.eventHash],
-    );
-    if (!known) throw new Error("inbound event neither stored nor found");
-    return { id: known.id, created: false };
+    return { id: row!.id, created: row!.created };
   }
 
   /** Deletes inbound events not touched since `before`; the number deleted. */

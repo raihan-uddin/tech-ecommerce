@@ -404,8 +404,8 @@
       "checks": [
         {
           "name": "webhook_event_outcome_check",
-          "expression": "outcome is null or outcome in ('updated', 'unchanged', 'unknown_parcel', 'failed')",
-          "definition": "check ((outcome is null or outcome in ('updated', 'unchanged', 'unknown_parcel', 'failed')))"
+          "expression": "outcome is null or outcome in ('updated', 'unchanged', 'unmatched', 'ignored', 'failed')",
+          "definition": "check ((outcome is null or outcome in ('updated', 'unchanged', 'unmatched', 'ignored', 'failed')))"
         }
       ],
       "foreignKeys": {},
