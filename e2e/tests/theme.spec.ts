@@ -96,6 +96,71 @@ test("nothing published, or the defaults published: the built look, its palette 
   await expect(page.getByRole("switch")).toHaveCount(0);
 });
 
+// Issue 855: what holds for the default and one other palette holds for every palette the client
+// has. Each one published in turn: every page inlines that palette and no other, no stylesheet has
+// palette colours, and the browser bar, the manifest and the share image use its colours.
+test("every palette: the page carries only that palette, and the brand images follow it", async ({
+  request,
+  page,
+}) => {
+  const built = JSON.parse(
+    readFileSync(new URL("../../packages/tokens/dist/tokens.json", import.meta.url), "utf8"),
+  ) as { themes: { id: string; colors: { light: Record<string, string> } }[] };
+  const light = (id: string) => built.themes.find((t) => t.id === id)!.colors.light;
+  const sheets = new Set<string>();
+  for (const palette of palettes()) {
+    await publish(request, preset({ palette }));
+    for (const path of [
+      "/",
+      "/cctv-camera/ip-camera",
+      "/hikvision-ipc2102-4mp",
+      "/cart",
+      "/account/login",
+      "/bn",
+    ]) {
+      const body = await html(request, path);
+      expect(body, `${palette} ${path}`).toContain(`data-theme="${palette}"`);
+      expectOnlyPalette(body, palette);
+      for (const href of body.match(/\/_next\/static\/[\w/.-]+?\.css/g) ?? []) sheets.add(href);
+    }
+    const home = await html(request);
+    // Its dark mode comes with it (and no other palette's: expectOnlyPalette).
+    expect(home, `${palette} dark`).toContain(`[data-theme="${palette}"][data-appearance="dark"]`);
+    const brand = light(palette)["brand-primary"]!;
+    expect(home).toMatch(new RegExp(`<meta name="theme-color"[^>]*content="${brand}"`, "i"));
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect([palette, manifest.theme_color, manifest.background_color]).toEqual([
+      palette,
+      brand,
+      light(palette)["surface-page"],
+    ]);
+    // The share image (issue 357) is drawn on the palette's brand-primary-dark. It is cached on
+    // the theme tag, so the first request after a publish may still get the old one.
+    const og = new URL(/<meta property="og:image" content="([^"]+)"/.exec(home)![1]!).pathname;
+    await page.goto("/");
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async (url) => {
+            const image = await createImageBitmap(await (await fetch(url)).blob());
+            const canvas = new OffscreenCanvas(1, 1);
+            const context = canvas.getContext("2d")!;
+            context.drawImage(image, -4, -4);
+            const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+            return `#${[r, g, b].map((v) => v!.toString(16).padStart(2, "0")).join("")}`;
+          }, og),
+        { message: `${palette} share image` },
+      )
+      .toBe(light(palette)["brand-primary-dark"]!.toLowerCase());
+  }
+  expect(sheets.size).toBeGreaterThan(0);
+  for (const href of sheets) {
+    const css = await (await request.get(href)).text();
+    expect([href, /\[data-theme=|--tn-brand-primary:/.test(css)]).toEqual([href, false]);
+  }
+  await publish(request, preset());
+});
+
 test("another palette: there on first paint, and it is the only one the page downloads", async ({
   request,
   page,
