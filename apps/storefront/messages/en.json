@@ -1418,7 +1418,8 @@
       "quotation_expired": "This quotation has expired. Ask for a new quote from your saved package.",
       "quotation_cancelled": "This quotation was cancelled.",
       "quotation_accepted": "This quotation has already been accepted.",
-      "lines_unavailable": "Some products in this quotation are not available now. Ask us for a new quote."
+      "lines_unavailable": "Some products in this quotation are not available now. Ask us for a new quote.",
+      "share_limit": "You have made many share links just now. Please try again in a few minutes."
     },
     "loadFailed": "We couldn't load this list. Please try again in a moment.",
     "quotationsList": "Your quotations",
@@ -1498,7 +1499,9 @@
     "googleLastLogin": "Google is the only way to sign in to this account, so it can't be disconnected. Call or visit us to set up sign-in with your mobile number first.",
     "googleConnectCancelled": "Connecting Google was cancelled.",
     "googleConnectFailed": "Connecting Google didn't work. Please try again.",
-    "eta": "Estimated delivery: {date}"
+    "eta": "Estimated delivery: {date}",
+    "packageShare": "Share",
+    "packageShareFor": "Share {name} as a read-only link"
   },
   "specLabels": {
     "signal": "Signal",
@@ -1982,5 +1985,21 @@
     "youtube": "YouTube",
     "socialX": "X",
     "authorMeta": "Guides by {name} at {store}."
+  },
+  "sharedPackage": {
+    "eyebrow": "Shared CCTV package",
+    "sharedOn": "Shared on {date} · prices below are today's prices",
+    "priceChanged": "{count, plural, one {{n} price changed} other {{n} prices changed}} since it was shared: {changes}.",
+    "allGood": "Everything is still compatible and in stock.",
+    "outOfStock": "{title} is out of stock now.",
+    "swapTo": "We suggest {title} ({price}) instead: the package below already uses it.",
+    "noSwap": "There is no in-stock match. Open it in the builder or ask us.",
+    "needsChange": "This package needs a change before it can be ordered. Open it in the builder to see what to change.",
+    "lines": "Parts in this package",
+    "installationBand": "Installation & setup",
+    "addAll": "Add all to cart",
+    "openInBuilder": "Open & change in builder",
+    "askWhatsapp": "Ask on WhatsApp",
+    "whatsappText": "About this shared CCTV package:"
   }
 }

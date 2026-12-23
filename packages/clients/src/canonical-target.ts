@@ -15,6 +15,7 @@ export const OWN_ROUTES = [
   "account",
   "apple-icon",
   "author",
+  "b",
   "brand",
   "brands",
   "campaign",

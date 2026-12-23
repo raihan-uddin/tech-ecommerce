@@ -8,6 +8,7 @@ import { usableCart } from "../cart-session.ts";
 import { serverEnv } from "../env.ts";
 import { routes } from "../routes.ts";
 import type { SavedPackage } from "../builder/account-view.ts";
+import { SHARE_CODE, sharedPath } from "../builder/shared.ts";
 import { addBuilderPackage } from "./cart.ts";
 
 // Saved packages and quotations in the account (issue 925; backend: issues 225 and 607). Forms
@@ -149,6 +150,31 @@ export async function addSavedPackage(form: FormData): Promise<void> {
     });
   }
   redirect(localePath(routes.cart, locale));
+}
+
+/**
+ * F-30 "Share" (issue 600): a read-only link to the saved package as it is priced now; the
+ * customer lands on it (`/b/{code}`) and copies it from there. The link carries no customer data.
+ */
+export async function sharePackage(form: FormData): Promise<void> {
+  const locale = localeOf(form);
+  const id = idOf(form);
+  if (!id) back(locale, routes.accountPackages, { error: "gone" });
+  const read = await call(packagePath(id), "GET");
+  if (read.status !== 200) failed(locale, routes.accountPackages, read);
+  const pkg = read.body.package as SavedPackage | undefined;
+  if (!pkg?.request) back(locale, routes.accountPackages, { error: "unavailable" });
+  const answer = await call("/store/builder/cctv/share", "POST", {
+    request: { answers: pkg.request.answers, picks: pkg.request.picks },
+  });
+  const code = answer.body.code;
+  if (answer.status === 201 && typeof code === "string" && SHARE_CODE.test(code)) {
+    redirect(localePath(sharedPath(code), locale));
+  }
+  // 409: blocked or incomplete; 429: too many new links from this connection.
+  if (answer.status === 409) back(locale, routes.accountPackages, { error: "not_ready" });
+  if (answer.status === 429) back(locale, routes.accountPackages, { error: "share_limit" });
+  failed(locale, routes.accountPackages, answer);
 }
 
 /**

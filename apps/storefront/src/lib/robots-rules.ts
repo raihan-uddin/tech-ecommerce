@@ -38,6 +38,8 @@ export function robotsRules(opts: {
       // The ad-hoc compare tool (its own picks); curated /compare/a-vs-b pages stay crawlable.
       `${prefix}/compare$`,
       `${prefix}/compare?`,
+      // Shared builder packages (issue 600). With the slash: "/b" alone would block /brands.
+      `${prefix}/b/`,
     ]),
     ...CRAWL_BLOCKED_PARAMS.map(paramPattern),
   ];
