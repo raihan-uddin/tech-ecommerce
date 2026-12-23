@@ -1002,6 +1002,10 @@ export const ROUTE_TABLE: Rule[] = [
     need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
   { methods: ["POST"], path: "/admin/orders/:id/credit-lines", need: key("refunds.create") },
+  // Not limited by location (issue 1590, decision b): cancelling an order, claim or exchange only
+  // releases reservations and converting a draft order only creates them, at a location Medusa
+  // picks; stocked quantity never changes. Confirming an order edit, claim or exchange is limited
+  // (issue 1548, fails closed).
   { methods: ["POST"], path: "/admin/orders/:id/cancel", need: orderCancel },
   ...resource("/admin/orders", key("orders.view"), key("orders.edit")),
   ...resource("/admin/order-changes", key("orders.view"), key("orders.edit")),
@@ -1014,6 +1018,7 @@ export const ROUTE_TABLE: Rule[] = [
     ),
   },
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
+  // convert-to-order included: no location limit (issue 1590, decision b; see the order cancel).
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
   {
     methods: ["POST"],
@@ -1071,7 +1076,8 @@ export const ROUTE_TABLE: Rule[] = [
       path: `/admin/${kind}/:id/inbound/items`,
       need: stockAt(key("refunds.create"), ({ body }) => bodyLocation(body, false)),
     },
-    // Confirming reserves the new items, as an order edit does.
+    // Confirming reserves the new items, as an order edit does. Cancelling (`/cancel`, below) has
+    // no location limit (issue 1590, decision b).
     {
       methods: ["POST"],
       path: `/admin/${kind}/:id/request`,
