@@ -7,6 +7,7 @@ import {
   productContent,
   productDownloads,
   reviewedDate,
+  showsEnglishText,
   specPdfUrl,
   withPageText,
 } from "../src/lib/catalog/product-content.ts";
@@ -330,6 +331,35 @@ describe("Bangla name and description, warranty terms (issue 303)", () => {
         descriptionLang: "en",
       });
     }
+  });
+
+  it("the 'some details are in English' notice stays while any product text is English", () => {
+    // Name and description in Bangla and nothing else written: all Bangla, no notice.
+    const translated = page(bangla, "bn");
+    expect(translated).toMatchObject({ specs: [], features: [] });
+    expect(showsEnglishText(translated)).toBe(false);
+    // The name or the description still English.
+    expect(showsEnglishText(page({ title_bn: bangla.title_bn }, "bn"))).toBe(true);
+    expect(showsEnglishText(page({ description_bn: bangla.description_bn }, "bn"))).toBe(true);
+    expect(showsEnglishText(page({}, "bn"))).toBe(true);
+    // Translated, but a list that has no Bangla version is written.
+    const english: Record<string, unknown>[] = [
+      { features: ["Night vision"] },
+      { key_specs: { Lens: "2.8 mm" } },
+      { pros: ["Sharp at night"] },
+      { cons: ["No audio"] },
+      { in_box: ["Camera"] },
+    ];
+    for (const metadata of english) {
+      expect([metadata, showsEnglishText(page({ ...bangla, ...metadata }, "bn"))]).toEqual([
+        metadata,
+        true,
+      ]);
+    }
+    // Typed specifications count like the key specs.
+    expect(
+      showsEnglishText({ ...translated, specs: [{ label: "Lens", value: "2.8 mm" }] as never }),
+    ).toBe(true);
   });
 
   it("structured data carries the page's own language: Bangla name and description on /bn", () => {

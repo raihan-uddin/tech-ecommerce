@@ -191,6 +191,26 @@ export function withPageText<P extends Pick<ProductDetail, "title" | "descriptio
   };
 }
 
+/**
+ * Whether a product page in another language still shows English product text, so the page says
+ * "some details are in English" (issue 303): the name or the description, or any specification,
+ * feature, pro, con or "in the box" line. Those lists have no Bangla version, so one that is
+ * written is English.
+ */
+export function showsEnglishText(
+  p: Pick<ProductDetail, "specs" | "features" | "content"> & {
+    titleLang: "en" | "bn";
+    descriptionLang: "en" | "bn";
+  },
+): boolean {
+  const { pros, cons, inBox } = p.content;
+  return (
+    p.titleLang === "en" ||
+    p.descriptionLang === "en" ||
+    [p.specs, p.features, pros, cons, inBox].some((lines) => lines.length > 0)
+  );
+}
+
 /** An uploaded file is shown only from the shop's own media host (its domains or a subdomain). */
 const own = (address: string) => ownMediaHost(address, site.domains);
 

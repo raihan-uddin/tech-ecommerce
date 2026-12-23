@@ -203,8 +203,8 @@ test("/bn: the Bangla name and description, in the heading, the tab and the stru
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveText(NAME_BN);
   await expect(h1).toHaveAttribute("lang", "bn");
-  // Translated: the "shown in English for now" notice is gone.
-  await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toHaveCount(0);
+  // The specifications and features are still English, so the notice stays.
+  await expect(page.getByText("এই পণ্যের কিছু তথ্য আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     "content",
     new RegExp(NAME_BN),
@@ -271,5 +271,5 @@ test("/bn without Bangla text: the English name and description with the notice,
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toHaveText("Hikvision IPC2117-4MP IP Camera");
   await expect(h1).toHaveAttribute("lang", "en");
-  await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
+  await expect(page.getByText("এই পণ্যের কিছু তথ্য আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
 });

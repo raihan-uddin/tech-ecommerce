@@ -29,6 +29,7 @@ import {
   hasOurTake,
   helpContact,
   reviewedDate,
+  showsEnglishText,
   withPageText,
 } from "../../lib/catalog/product-content.ts";
 import { enoughHistory } from "../../lib/catalog/price-history.ts";
@@ -1198,7 +1199,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
-      {locale !== "en" && (p.titleLang === "en" || p.descriptionLang === "en") ? (
+      {locale !== "en" && showsEnglishText(p) ? (
         <Alert variant="info">{t("englishNotice")}</Alert>
       ) : null}
 
