@@ -302,6 +302,28 @@ export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
 });
 
+/**
+ * Staff sign-in rules (issue 288). Every field has a default, so `{}` (or no saved value) means
+ * the defaults. Lockout: wrong passwords for one account from one network, and from all networks
+ * together, inside `lock_minutes`; the lock lasts `lock_minutes`. Sessions: idle and absolute
+ * limits (the absolute limit cannot pass the 10-hour session cookie). Passwords: minimum length
+ * and how many earlier passwords cannot be used again.
+ */
+export const staffLoginSettingsSchema = z
+  .strictObject({
+    lock_network_failures: z.number().int().min(3).max(20).default(5),
+    lock_account_failures: z.number().int().min(10).max(500).default(50),
+    lock_minutes: z.number().int().min(5).max(1440).default(15),
+    idle_minutes: z.number().int().min(5).max(600).default(30),
+    absolute_hours: z.number().int().min(1).max(10).default(10),
+    password_min_length: z.number().int().min(12).max(64).default(12),
+    password_history: z.number().int().min(0).max(10).default(5),
+  })
+  .refine((v) => v.lock_account_failures > v.lock_network_failures, {
+    path: ["lock_account_failures"],
+    message: "must be more than lock_network_failures",
+  });
+
 /** The Builder rules accessory slots (#1341: 7 with rack and monitor), from the defaults. */
 export const BUILDER_ACCESSORY_KEYS: readonly string[] = Object.keys(
   DEFAULT_BUILDER_SETTINGS.accessories,
@@ -646,6 +668,8 @@ export const SETTINGS_SCHEMAS = {
   shop_by_need: shopByNeedSchema,
   /** Notification templates per event and channel (issue 368). {} = built-in emails, SMS and push off. */
   notifications: notificationsSettingsSchema,
+  /** Staff sign-in rules (issue 288). {} = the defaults. */
+  staff_login: staffLoginSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -744,6 +768,7 @@ export function defaultSettings(client: Client): ShopSettings {
     }),
     shop_by_need: {},
     notifications: { templates: {} },
+    staff_login: staffLoginSettingsSchema.parse({}),
   };
 }
 
