@@ -79,7 +79,19 @@ _Not written yet: this section comes with the Nagad pull request._
 
 ## Notifications from the gateway
 
-_Not written yet: this section comes with the payment notifications pull request._
+Only SSLCOMMERZ sends the server a notification (its IPN). bKash and Nagad do not in these integrations: their payments are confirmed when the shopper comes back.
+
+What the server does with a notification, in this order:
+
+1. **Rate limit** (60 per address and 5 per transaction in 15 minutes).
+2. **Signature.** No valid signature for our store: dropped, one warning in the log, nothing kept, the gateway is not asked.
+3. **Kept once.** A signed notification is stored in the table `payment_event` as sent, without the card or wallet number and the signature. The same notification again does not make a second row: `deliveries` counts up and `updated_at` is the last time. Rows are deleted after 90 days.
+4. **Already paid, or not ours: stop.** If the payment is already confirmed (the shopper came back first, or this is a repeat), nothing more happens: the gateway is not asked again and the order is not touched. If the shop has no payment with that reference any more, the log says `for a payment the shop no longer has`: look it up in the merchant panel, it may be money without an order.
+5. **Otherwise ask the gateway.** The notification's own status and amount are never used. The server asks the gateway about that transaction and accepts it only for the exact amount, as on the shopper's return. If the gateway cannot be reached, nothing changes; the same notification arriving again, or the shopper coming back, is tried again.
+
+**To see what a gateway sent** for a payment (by us, read-only, on the server): `select created_at, updated_at, deliveries, payload from payment_event where reference = '<reference>';` The reference is the payment's `ref` in admin (the gateway's transaction id on its side).
+
+**Checklist** (part of the SSLCOMMERZ sandbox test): after the "close the browser" payment there is one row for that reference; if SSLCOMMERZ's panel can send an IPN again, do it: the row's `deliveries` goes up while the order and its one payment stay as they are.
 
 ## After switching on
 

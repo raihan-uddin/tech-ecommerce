@@ -10,6 +10,7 @@ import {
 } from "../../lib/payments/gateway-provider";
 import { GatewayError, storefrontUrl, text, webhookUrl } from "../../lib/payments/gateways";
 import { gatewayConfig } from "../../lib/payments/gateway-config";
+import { keepGatewayEvent, sessionStatus } from "../../lib/payments/gateway-events";
 import {
   checkPayment,
   createSession,
@@ -23,6 +24,11 @@ const sslConfig = (cfg: GatewayConfig): SslConfig => ({
   store_id: cfg.values.store_id!,
   store_password: cfg.values.store_password!,
 });
+
+/** Never kept from an IPN: the (masked) card or wallet number and the signature. */
+const IPN_NOT_KEPT = ["card_no", "verify_sign"];
+/** Session states in which a payment notification has nothing left to do. */
+const SETTLED = new Set(["authorized", "captured"]);
 
 /**
  * SSLCOMMERZ hosted checkout (#506), registered as `pp_sslcommerz_default`. The transaction id
@@ -85,7 +91,10 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
    * IPN is dropped unless it carries SSLCOMMERZ's signature for our store, and even then the
    * body is used for one thing only: which session to look at. Medusa then completes that
    * session's cart, which calls `authorizePayment`, which asks SSLCOMMERZ. A forged or replayed
-   * IPN therefore cannot mark anything paid, and one for an unknown session is dropped.
+   * IPN therefore cannot mark anything paid.
+   *
+   * A signed IPN is kept (once, however often it is sent; issue 438). One for a session that is
+   * already paid, or that we do not have, ends there: nothing is asked and nothing changes.
    */
   async getWebhookActionAndData(
     payload: ProviderWebhookPayload["payload"],
@@ -103,6 +112,26 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       );
       return { action: PaymentActions.NOT_SUPPORTED };
     }
+    try {
+      await keepGatewayEvent(this.slug, ref, fields, IPN_NOT_KEPT);
+    } catch (err) {
+      // Keeping the notification is a record only: a payment never waits for it.
+      this.logger.error(
+        `[payments] sslcommerz: a payment notification could not be kept, reference ${ref}: ` +
+          (err as Error).message,
+      );
+    }
+    const session = await sessionStatus(ref);
+    if (!session) {
+      // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (they started
+      // another one): if money was taken, only staff can match it.
+      this.logger.warn(
+        `[payments] sslcommerz: a signed payment notification for a payment the shop no longer ` +
+          `has, reference ${ref}: check the merchant panel`,
+      );
+      return { action: PaymentActions.NOT_SUPPORTED };
+    }
+    if (SETTLED.has(session)) return { action: PaymentActions.NOT_SUPPORTED };
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
   }
 }

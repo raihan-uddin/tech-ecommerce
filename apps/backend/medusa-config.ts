@@ -135,6 +135,8 @@ export default defineConfig({
     { resolve: "./src/modules/product-check" },
     // The 404 log with redirect suggestions (issue 517)
     { resolve: "./src/modules/not-found-log" },
+    // Payment gateway notifications, kept once each (issue 438)
+    { resolve: "./src/modules/payment-events" },
     // Indexable filter landing pages, kept in admin (technical-seo-spec §5)
     { resolve: "./src/modules/filter-page" },
     // "X vs Y" comparison pages (issue 194)

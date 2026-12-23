@@ -1,6 +1,10 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import {
+  PAYMENT_EVENT_RETENTION_DAYS,
+  prunePaymentEvents,
+} from "../../src/lib/payments/gateway-events";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
@@ -97,6 +101,18 @@ medusaIntegrationTestRunner({
         return undefined;
       };
       const queries = () => ssl.sent("merchantTransIDvalidationAPI.php").length;
+      /** The notifications kept for a reference. */
+      const events = async (ref: string) => {
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          raw: (sql: string, bindings: unknown[]) => Promise<{ rows: any[] }>;
+        };
+        const { rows } = await pg.raw(
+          `select provider, reference, deliveries, payload from payment_event where reference = ?`,
+          [ref],
+        );
+        return rows;
+      };
 
       it("is off until switched on with every key: hidden, and no payment can start", async () => {
         await seedStore(container, client!);
@@ -210,6 +226,66 @@ medusaIntegrationTestRunner({
           expect(payments[0].captures).toHaveLength(1);
         });
 
+        it("a signed IPN is kept once; for a paid session it asks nothing; old ones are pruned", async () => {
+          await switchOn();
+          // The usual order of things: the shopper comes back first, the IPN arrives after.
+          const { ref, orderId } = await paidOrder();
+          const before = queries();
+          const body = ssl.ipn(ref, "VALID");
+          for (let i = 0; i < 3; i++) expect((await postIpn(body)).status).toBe(200);
+          for (let i = 0; i < 40 && (await events(ref))[0]?.deliveries !== 3; i++) await sleep(500);
+
+          const kept = await events(ref);
+          expect(kept).toHaveLength(1);
+          expect(kept[0]).toMatchObject({ provider: "sslcommerz", reference: ref, deliveries: 3 });
+          expect(kept[0].payload).toMatchObject({
+            tran_id: ref,
+            status: "VALID",
+            val_id: `val-${ref}`,
+          });
+          expect(Object.keys(kept[0].payload)).not.toContain("card_no");
+          expect(Object.keys(kept[0].payload)).not.toContain("verify_sign");
+          expect(JSON.stringify(kept)).not.toContain(CARD_NO);
+          expect(JSON.stringify(kept)).not.toContain(SSL_KEYS.store_password);
+          // Already paid: SSLCOMMERZ is not asked again, and the order has its one capture.
+          expect(queries()).toBe(before);
+          const payments = await orderPayments(container, orderId);
+          expect(payments).toHaveLength(1);
+          expect(payments[0].captures).toHaveLength(1);
+
+          expect(await prunePaymentEvents(container)).toBe(0);
+          const later = new Date(Date.now() + (PAYMENT_EVENT_RETENTION_DAYS + 1) * 86_400_000);
+          expect(await prunePaymentEvents(container, later)).toBe(1);
+          expect(await events(ref)).toHaveLength(0);
+        });
+
+        it("the same IPN again still places the order when the first try could not reach SSLCOMMERZ", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          const body = ssl.ipn(ref, "VALID");
+          ssl.state.down = true;
+          expect((await postIpn(body)).status).toBe(200);
+          await sleep(9_000);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          ssl.state.down = false;
+          // SSLCOMMERZ sends it again: a replay of an unsettled payment is not thrown away.
+          expect((await postIpn(body)).status).toBe(200);
+          expect(await orderFromIpn(cart.cartId)).toBeTruthy();
+          expect(await events(ref)).toMatchObject([{ deliveries: 2 }]);
+        });
+
+        it("a signed IPN for a payment the shop no longer has is kept and staff are told", async () => {
+          await switchOn();
+          const ref = "0".repeat(26);
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          for (let i = 0; i < 40 && !(await events(ref)).length; i++) await sleep(500);
+          expect(await events(ref)).toHaveLength(1);
+          await sleep(1_000);
+          expect(queries()).toBe(0);
+          expect(logged()).toContain(`for a payment the shop no longer has, reference ${ref}`);
+        });
+
         it("a tampered or wrongly signed IPN is dropped before the gateway is asked", async () => {
           await switchOn();
           const { cart, ref } = await startedCart();
@@ -227,6 +303,7 @@ medusaIntegrationTestRunner({
           await sleep(9_000);
           expect(await orderOf(cart.cartId)).toBeUndefined();
           expect(queries()).toBe(before);
+          expect(await events(ref)).toHaveLength(0);
           expect(logged()).toContain("without a valid signature was dropped");
           expect((await cart.session()).status).toBe("pending");
         });
