@@ -5,7 +5,9 @@ import { Modules } from "@medusajs/framework/utils";
 
 /**
  * One lock per order for every writer of `order.metadata` (issue 1539): staff notes, COD calls,
- * delivery milestones and the core order route (pickup ready, the admin's metadata editor).
+ * delivery milestones and the core order route (pickup ready, the admin's metadata editor; that
+ * route never writes the server-owned keys, which guardServerOrderMetadata in api/middlewares.ts
+ * drops from its body, issue 1563).
  * Medusa merges metadata in the app (read, merge, write the whole object), so two writers that
  * overlap can each write back the other's stale keys; under one shared lock they run one at a
  * time, and each re-reads the metadata inside it and writes only its own key.

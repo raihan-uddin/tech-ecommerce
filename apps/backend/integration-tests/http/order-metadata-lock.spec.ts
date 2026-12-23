@@ -92,13 +92,9 @@ medusaIntegrationTestRunner({
         expect(await metadataOf(o.id)).toEqual({ locale: "en", staff_notes: ["n"] });
       });
 
-      it("the core route still refuses staff_notes and frees the lock after an error", async () => {
+      it("the core route frees the lock after an error", async () => {
         const sales = await staffUser(getContainer(), "sales_showroom");
         const o = await order();
-        const refused = await post(`/admin/orders/${o.id}`, sales.headers, {
-          metadata: { staff_notes: [] },
-        });
-        expect(refused.status).toBe(400);
         // A core-route save that fails on the same order must release the lock it took; a leaked
         // lock would make the next note wait out the 10 s timeout and fail.
         const bad = await post(`/admin/orders/${o.id}`, sales.headers, {
@@ -122,11 +118,25 @@ medusaIntegrationTestRunner({
         }
         const kept = await metadataOf(o.id);
 
-        for (const metadata of [null, {}, [], "x", { cod_call: [] }, { tracking: {} }]) {
+        // Clearing (Medusa writes null or {} as the whole object) is refused.
+        for (const metadata of [null, {}, [], "x"]) {
           const res = await post(`/admin/orders/${o.id}`, staff.headers, { metadata });
           expect([metadata, res.status]).toEqual([metadata, 400]);
         }
+        // Server-owned keys are dropped: the save goes through and the stored values stay.
+        for (const metadata of [{ cod_call: [] }, { tracking: {} }, { staff_notes: [] }]) {
+          const res = await post(`/admin/orders/${o.id}`, staff.headers, { metadata });
+          expect([metadata, res.status]).toEqual([metadata, 200]);
+        }
         expect(await metadataOf(o.id)).toEqual(kept);
+
+        // Medusa's "Edit metadata" drawer sends the whole object back, server keys included (here
+        // a stale copy without the latest call): only the custom key is written.
+        const drawer = await post(`/admin/orders/${o.id}`, staff.headers, {
+          metadata: { staff_notes: kept.staff_notes, cod_call: [], custom_key: "x" },
+        });
+        expect(drawer.status).toBe(200);
+        expect(await metadataOf(o.id)).toEqual({ ...kept, custom_key: "x" });
 
         // A real key change still goes through and keeps the server-owned keys.
         const pickup = await post(`/admin/orders/${o.id}`, staff.headers, {
