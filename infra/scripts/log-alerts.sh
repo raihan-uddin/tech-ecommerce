@@ -7,8 +7,8 @@
 #
 # Reads medusa-server and medusa-worker logs since the previous run (state in
 # <env-dir>/log-alerts.since). Mail goes out over SMTP with curl, so any free SMTP account works
-# (e.g. the transactional email provider's free tier). The SMTP password reaches curl through a
-# mode-600 config file, never the command line. Free tools only; nothing to install.
+# (e.g. the transactional email provider's free tier; send_alert_mail in lib.sh). Free tools only;
+# nothing to install.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -46,8 +46,6 @@ rbac=$(wc -l < "$WORK/rbac" | tr -d ' ')
 if [ "$audit" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
   subject="[$COMPOSE_PROJECT_NAME] $audit audit alert(s), $rbac RBAC denies ($SINCE → $NOW)"
   {
-    printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n' \
-      "$ALERT_EMAIL_FROM" "$ALERT_EMAIL_TO" "$subject"
     echo "Installation: $COMPOSE_PROJECT_NAME   Window: $SINCE → $NOW (UTC)"
     echo
     echo "== [audit] ALERT lines ($audit) =="
@@ -57,17 +55,8 @@ if [ "$audit" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
     head -50 "$WORK/rbac"
     echo
     echo "Full logs: docker logs on the host, or the audit log in the admin."
-  } > "$WORK/mail.txt"
-  cat > "$WORK/curl.conf" <<EOF
-url = "$ALERT_SMTP_URL"
-user = "$ALERT_SMTP_USER:$ALERT_SMTP_PASSWORD"
-EOF
-  # Each recipient is one --mail-rcpt (comma-separated list in ALERT_EMAIL_TO).
-  rcpts=()
-  IFS=',' read -ra to <<< "$ALERT_EMAIL_TO"
-  for r in "${to[@]}"; do rcpts+=(--mail-rcpt "$r"); done
-  curl -fsS --ssl-reqd -K "$WORK/curl.conf" --mail-from "$ALERT_EMAIL_FROM" "${rcpts[@]}" \
-    --upload-file "$WORK/mail.txt"
+  } > "$WORK/body.txt"
+  send_alert_mail "$subject" "$WORK/body.txt" "$WORK"
   echo "$(date -u +%FT%TZ) alert sent: $subject"
 fi
 
