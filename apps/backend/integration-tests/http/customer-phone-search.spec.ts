@@ -77,6 +77,23 @@ medusaIntegrationTestRunner({
           { headers: owner.headers, ...ok },
         );
         expect(foreign.data.customer.phone).toBe("+44 20 7946 0000");
+        // Cleared, or only spaces: no phone, never "" (issue 1614).
+        for (const phone of ["   ", ""]) {
+          const cleared = await api.post(
+            `/admin/customers/${babul.id}`,
+            { phone },
+            { headers: owner.headers, ...ok },
+          );
+          expect(cleared.status).toBe(200);
+          expect(cleared.data.customer.phone).toBeNull();
+        }
+        const blank = await api.post(
+          "/admin/customers",
+          { email: "chameli@example.test", phone: "  " },
+          { headers: owner.headers, ...ok },
+        );
+        expect(blank.status).toBe(200);
+        expect(blank.data.customer.phone).toBeNull();
       });
 
       it("search finds the customer by local, 880 or +880 form, with or without separators", async () => {

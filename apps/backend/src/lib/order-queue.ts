@@ -25,6 +25,8 @@ export const PAYMENTS = ["cod", "showroom", "other"] as const;
 export const DELIVERIES = ["inside_dhaka", "outside_dhaka", "pickup", "other"] as const;
 /** `none` = a COD order nobody has phoned yet. */
 export const COD_CALLS = ["none", ...COD_OUTCOMES] as const;
+/** Courier filter value for an order to deliver that has no courier yet. */
+export const NO_COURIER = "none";
 export const TABS = ["all", ...STORE_STATUSES] as const;
 export type Tab = (typeof TABS)[number];
 
@@ -55,6 +57,8 @@ export type QueueFilters = {
   cod_call?: (typeof COD_CALLS)[number];
   delivery?: (typeof DELIVERIES)[number];
   district?: string;
+  /** A courier (code or name, as `courierName` reads it), or NO_COURIER. */
+  courier?: string;
 };
 
 export const QUEUE_ORDER_FIELDS = [
@@ -191,6 +195,12 @@ export function matchesFilters(row: QueueRow, f: QueueFilters): boolean {
   if (f.cod_call) {
     if (row.payment !== "cod") return false;
     if ((row.cod_call ?? "none") !== f.cod_call) return false;
+  }
+  if (f.courier) {
+    // A pickup order never gets a courier, so it is not "none yet" either.
+    if (row.delivery === "pickup") return false;
+    const want = f.courier === NO_COURIER ? null : courierName(f.courier);
+    if (row.courier !== want) return false;
   }
   return true;
 }
