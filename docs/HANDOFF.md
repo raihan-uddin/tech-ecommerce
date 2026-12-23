@@ -2,6 +2,14 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-326. Review moderation: bulk approve, Hide, Delete, block list (issue 326, 24 Dec 2026)
+
+- **Statuses:** reviews and questions have a fourth status, `hidden` (off the page, kept, "Show again" restores it). **Delete** is a soft delete and final: no screen or route brings the item back. A store route never returns a hidden, deleted or pending item, and a customer's own hidden review reads as `rejected`.
+- **Permissions (existing keys only):** Hide and bulk approve need `reviews.moderate`; Delete also needs `content.publish`; the block list (see, block, unblock) also needs `customers.view`. So Sales / Showroom hides and blocks but cannot delete; Content & SEO deletes but cannot block.
+- **Block list:** table `review_block` (one row per blocked customer; unblocking deletes the row, the audit log keeps the history). A blocked customer's new review or question gets a plain `400` "We could not accept this." for both forms, shown by the storefront as its general "could not send" text: nothing says "blocked". Their earlier items stay for staff.
+- **Migration** `Migration20261223201805` (reviews module, additive): `db:migrate` runs in the deploy as usual. Personal-data export lists the block and staff-deleted items; erase removes both completely.
+- **Not built from the issue's details:** spam flag, review photos (#190), auto-publish and "notify staff on ≤2★" settings, a Reported tab. Figma check of A11 (145:1163) is pending (#1609).
+
 ## 0-dec24-330. Home hero: a slide can follow a product's stock (issue 330, 24 Dec 2026)
 
 - **Not Payload.** The hero slides are still the `home_banners` setting (Admin → Home banners, #1230); #329's Payload collection is not built. Status (Shown switch), schedule, EN/বাংলা and "a save shows within a minute" were already there. #330 adds only the stock rule on that store.
