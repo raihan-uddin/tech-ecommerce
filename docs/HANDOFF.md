@@ -2,6 +2,14 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-25. Subscriber retries, failed-job reports and the disk alert (issues 25 and 31, 24 Dec 2026)
+
+- **Retries:** on Redis an event whose subscriber throws is tried 5 times (5, 10, 20, 40 s apart), failed subscribers only. Every subscriber must be safe to run twice (`apps/backend/README.md`, "Retries and failed background work"). Scheduled jobs are not retried by Medusa: they run at their next time.
+- **Reports:** after the last attempt `src/modules/event-bus-redis` (Medusa's Redis event bus with a report on top; `medusa-config.ts` registers it instead of the stock one) logs `[jobs] ALERT …` at error level: error tracker plus the `log-alerts.sh` email. A failed scheduled job is Medusa's own error line; the email lists job names only.
+- **Redis:** finished events are removed at once, failed ones kept 7 days, 500 at most; the same limit for failed workflow-queue jobs.
+- **Disk:** `infra/scripts/disk-alert.sh` (cron, every 15 minutes) emails once when a filesystem is over `ALERT_DISK_PERCENT` (80) and once when it is back under; it also keeps the cron logs to 7 days.
+- **Deploy:** no migration. On a server installed before this, `git pull` in the repo clone and add the `disk-alert.sh` cron line by hand (`docs/runbooks/monitoring.md`); only `--first-install` writes the crontab. **Not done yet:** the disk-fill test on a server (issue 31 stays open for it).
+
 ## 0-dec24-569. Builder insights: our own anonymous counter and the panel (issue 569, 24 Dec 2026)
 
 - **Owner decision (23 Dec):** builds started and step drop-off are counted by the shop itself, not read from the GA4 Data API. Table `builder_metric` (module `builder-metrics`): one count per Bangladesh day, builder and event, from a fixed list (`cctv`: `start`, `step_2` … `step_7`, `quote_pdf`; `quick_quote`: `start`, `complete`; the list is in `apps/backend/src/lib/builder/insights.ts` and `apps/storefront/src/lib/builder/metrics.ts`, keep them the same). No visitor id, IP, cookie or browser storage, so it does **not** wait for analytics consent (privacy data map, section 8).
