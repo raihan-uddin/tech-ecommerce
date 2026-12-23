@@ -25,8 +25,10 @@ const TransferBody = z
  * (`stock.edit`, issue 317): moves units of a product from one stock location to another, both
  * levels or neither. Refused (400) when more is asked than can be sold at the source (stocked
  * minus reserved), for the same location twice, and for a kit or untracked product. Staff
- * limited to a location may transfer out of their own location only (to any location).
- * Audited as `stock.transfer` with both levels before and after.
+ * limited to a location may transfer out of their own location only, to any location (only the
+ * source is checked: lead's decision of 24 Dec 2026 on the issue). Runs under the shared stock
+ * lock (issue 1622): 409 "try again" while another stock write of the product is running.
+ * Audited as `stock.transfer` with both locations and both levels before and after.
  * → { transfer: { variant_id, inventory_item_id, sku, quantity, from: {location_id,
  * stocked_quantity}, to: {location_id, stocked_quantity}, note } }
  */
