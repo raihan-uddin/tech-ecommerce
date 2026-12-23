@@ -65,7 +65,7 @@ import { listCategory } from "../../../lib/search.ts";
 import { seoOverrides, socialMetadata } from "../../../lib/seo-metadata.ts";
 import { seoTemplates } from "../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, itemListJsonLd } from "../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../lib/bangla-site.ts";
 
 // Category listing: /{category} and /{category}/{sub} (technical-seo-spec §2; T-02 198:1875,
@@ -559,6 +559,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       </nav>
     ) : null;
 
+  const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main
       id="main"
@@ -572,17 +573,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
           origin,
         ),
       )}
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "ItemList",
-        numberOfItems: listing.total,
-        itemListElement: listing.items.map((p, i) => ({
-          "@type": "ListItem",
-          position: listing.from + i,
-          url: localeUrl(p.path, locale, origin),
-          name: p.title,
-        })),
-      })}
+      {itemList ? jsonLd(itemList) : null}
 
       <Breadcrumb
         // Phones (TM-02): no breadcrumb; the header's back and menu do that job there.

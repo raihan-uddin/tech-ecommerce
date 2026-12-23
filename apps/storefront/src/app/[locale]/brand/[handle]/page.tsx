@@ -47,7 +47,7 @@ import type { SitemapProduct } from "../../../../lib/sitemap.ts";
 import { seoOverrides, socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, itemListJsonLd } from "../../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // Brand hub /brand/{handle} (T-08 198:8135, M27 137:1662, T47 171:4732). Dark hero with the
@@ -232,20 +232,11 @@ export default async function BrandPage({ params, searchParams }: Props) {
     { name: brand.name, path },
   ];
 
+  const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
       {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "ItemList",
-        numberOfItems: listing.total,
-        itemListElement: listing.items.map((p, i) => ({
-          "@type": "ListItem",
-          position: listing.from + i,
-          url: localeUrl(p.path, locale, origin),
-          name: p.title,
-        })),
-      })}
+      {itemList ? jsonLd(itemList) : null}
 
       <Breadcrumb
         label={tCategory("breadcrumb")}
