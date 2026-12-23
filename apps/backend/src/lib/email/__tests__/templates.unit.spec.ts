@@ -143,6 +143,11 @@ describe("order email templates (#487)", () => {
     // Cash on delivery: the payment reminder; then the parcel and the shop's hotline (settings).
     expect(out.text).toContain("Please keep your phone on so the delivery person can reach you.");
     expect(out.text).toContain("Pay cash when it is delivered.");
+    const paid = renderEmail("order-out-for-delivery", {
+      ...base,
+      order: { ...base.order, payment: "other" },
+    });
+    expect(paid.text).not.toContain("Pay cash");
     expect(out.text).toContain("Tracking number: PA123");
     expect(out.html).toContain('href="https://merchant.pathao.com/tracking?consignment_id=PA123"');
     expect(out.text).toContain("Hotline: 01900000000");

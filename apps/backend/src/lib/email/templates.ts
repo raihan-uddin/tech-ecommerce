@@ -411,7 +411,7 @@ export function renderEmail(
         t.outSubject(o.display_id),
         [
           { h: t.outHeading },
-          { p: [t.outBody, paySentence(t, o)].filter(Boolean).join(" ") },
+          { p: o.payment === "cod" ? `${t.outBody} ${t.payCod}` : t.outBody },
           ...parcel(t, data),
           ...contact(t, data.store, false),
         ],
