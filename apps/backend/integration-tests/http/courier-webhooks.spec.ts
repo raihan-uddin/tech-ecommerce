@@ -99,7 +99,10 @@ medusaIntegrationTestRunner({
           );
         if (destination) {
           // A courier that asks for the destination books nothing without all of it.
-          for (const body of [{}, { destination: { ...destination, zip: " " } }]) {
+          const partial = Object.fromEntries(
+            Object.entries(destination).filter(([k]) => k !== "zip"),
+          );
+          for (const body of [{}, { destination: partial }]) {
             const refused = await book(body);
             expect(refused.status).toBe(400);
             expect(refused.data.message).toMatch(/needs the parcel's .*zip/);
