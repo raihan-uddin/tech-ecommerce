@@ -58,6 +58,50 @@ describe("banner photo size (issue 329)", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
+  describe("with a path in S3_FILE_URL (review of #1675)", () => {
+    const bucket = { ...hosts, mediaUrl: "https://media.shop.example/shop-media" };
+
+    it("asks a file under that path", async () => {
+      const fetchFn = head(200, 350_000);
+      expect(
+        await bannerImageBytes(
+          "https://media.shop.example/shop-media/banners/a.webp",
+          bucket,
+          fetchFn,
+        ),
+      ).toBe(350_000);
+      expect(String(fetchFn.mock.calls[0]![0])).toBe(
+        "https://media.shop.example/shop-media/banners/a.webp",
+      );
+      // A trailing slash in the setting means the same folder.
+      expect(
+        await bannerImageBytes(
+          "https://media.shop.example/shop-media/banners/a.webp",
+          { ...hosts, mediaUrl: "https://media.shop.example/shop-media/" },
+          fetchFn,
+        ),
+      ).toBe(350_000);
+    });
+
+    for (const [what, image] of [
+      ["another path on the media host", "https://media.shop.example/other/a.webp"],
+      ["a path that only starts like it", "https://media.shop.example/shop-media-private/a.webp"],
+      ["a path that climbs out of it", "https://media.shop.example/shop-media/../other/a.webp"],
+      ["the folder itself", "https://media.shop.example/shop-media/"],
+      ["a query string", "https://media.shop.example/shop-media/a.webp?x=1"],
+      ["an empty query string", "https://media.shop.example/shop-media/a.webp?"],
+      ["a fragment", "https://media.shop.example/shop-media/a.webp#x"],
+      ["a user name", "https://user@media.shop.example/shop-media/a.webp"],
+      ["a user name and password", "https://user:pw@media.shop.example/shop-media/a.webp"],
+    ] as const) {
+      it(`never asks ${what}`, async () => {
+        const fetchFn = head(200, 350_000);
+        expect(await bannerImageBytes(image, bucket, fetchFn)).toBeNull();
+        expect(fetchFn).not.toHaveBeenCalled();
+      });
+    }
+  });
+
   it("is unknown when the file does not answer with a size", async () => {
     const image = "https://media.shop.example/banners/a.webp";
     expect(await bannerImageBytes(image, hosts, head(404, 350_000))).toBeNull();
