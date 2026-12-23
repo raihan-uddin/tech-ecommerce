@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { createProduct, firstLocation, setStock, staffApi, stockAt } from "../../api.ts";
+import { createProduct, firstLocation, ok, setStock, staffApi, stockAt } from "../../api.ts";
 import { openScreen, staffState } from "../../staff.ts";
 
 // Stock by location (issue 315), as the Warehouse / Stock role (limited to the first stock
 // location): the matrix shows the level, "Low stock only" keeps a low product, and a quantity
-// changed in place is saved.
+// changed in place is saved. Issue 1615: other locations are shown read-only, the search waits
+// for a pause in the typing, and a save the server refuses shows its reason and changes nothing.
 
 test.use({ storageState: staffState("warehouse_stock") });
 
@@ -31,4 +32,64 @@ test("finds a product, filters to low stock and changes a quantity in place", as
   await expect.poll(() => stockAt(owner, item, location.id)).toBe(9);
   // 9 is not low: the row leaves the filtered list.
   await expect(row).toHaveCount(0);
+});
+
+test("sees another location read-only; a refused save shows the server's reason and keeps the number", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const stamp = Date.now();
+  const sku = `E2E-SBL-RO-${stamp}`;
+  await createProduct(owner, { sku, manageInventory: true });
+  const own = await firstLocation(owner);
+  const { stock_location: other } = await ok<{ stock_location: { id: string; name: string } }>(
+    await owner.post("/admin/stock-locations", { data: { name: `E2E second branch ${stamp}` } }),
+  );
+  const item = await setStock(owner, sku, own.id, 2);
+  await setStock(owner, sku, other.id, 7);
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/stock-by-location");
+  await expect(page.getByRole("columnheader", { name: other.name })).toBeVisible();
+
+  // Typed key by key, the search is asked for once, after the typing stops.
+  const searches: string[] = [];
+  page.on("request", (r) => {
+    const q = new URL(r.url()).searchParams.get("q");
+    if (r.url().includes("/admin/stock-by-location") && q) searches.push(q);
+  });
+  const asked = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === sku);
+  await page.getByPlaceholder("Search product name or SKU").pressSequentially(sku, { delay: 20 });
+  await asked;
+  const row = page.getByRole("row").filter({ hasText: sku });
+  await expect(row).toHaveCount(1);
+  expect([...new Set(searches)]).toEqual([sku]);
+
+  // The other branch's 7 is there to read (2 + 7 is not low), with nothing to click.
+  await expect(row.getByRole("cell", { name: "7", exact: true })).toBeVisible();
+  await expect(row.getByText("OK", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(1);
+  const change = row.getByRole("button", { name: `${sku}, ${own.name}: 2. Change` });
+  await expect(change).toBeVisible();
+
+  // The server's refusals are covered by the backend's integration test; here its answer is
+  // played back to see what the screen does with it.
+  const refusals = [
+    { status: 403, type: "not_allowed", message: "Your role does not allow this." },
+    { status: 400, type: "invalid_data", message: "E2E: this quantity was refused." },
+  ];
+  for (const refusal of refusals) {
+    await page.route(`**/admin/inventory-items/${item}/location-levels/${own.id}`, (route) =>
+      route.fulfill({ status: refusal.status, json: refusal }),
+    );
+    await change.click();
+    await row.getByRole("textbox", { name: `${sku}, ${own.name}` }).fill("9");
+    await row.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(refusal.message).first()).toBeVisible();
+    await row.getByRole("button", { name: "Cancel" }).click();
+    await expect(change).toBeVisible();
+    await page.unrouteAll();
+  }
+  await expect(page.getByText("Stock updated")).toHaveCount(0);
+  expect(await stockAt(owner, item, own.id)).toBe(2);
 });

@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
-import { safeOgImage, SEO_DESCRIPTION_MAX, SEO_TITLE_MAX } from "@technova/clients/content-rules";
+import {
+  fitsChars,
+  safeOgImage,
+  SEO_DESCRIPTION_MAX,
+  SEO_TITLE_MAX,
+} from "@technova/clients/content-rules";
 
 // Shared Open Graph + Twitter card metadata and per-entity Medusa metadata overrides
 // (technical-seo-spec §3, issue 852 / #262). One source of truth: Twitter tags always mirror OG.
@@ -15,7 +20,7 @@ const str = (v: unknown): string | undefined =>
 /** Override text longer than `max` is ignored, not cut: a broken title is worse than the default. */
 const capped = (v: unknown, max: number): string | undefined => {
   const s = str(v);
-  return s && s.length <= max ? s : undefined;
+  return s && fitsChars(s, max) ? s : undefined;
 };
 
 export interface SeoOverrides {
