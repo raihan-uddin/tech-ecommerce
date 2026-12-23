@@ -37,9 +37,15 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 2. The first deploy creates that user (`deploy.log`: `first admin user`). The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
 3. **Delete both `BOOTSTRAP_*` lines from the env file** after that deploy. They are only read on a first install.
 4. The owner's email must be allowed through Access before they can reach the login page (`ADMIN_ACCESS=on`): it is the one address typed into the Access group by hand ([cloudflare-access.md](cloudflare-access.md) "One-time setup").
-5. The owner opens `https://admin.<domain>/app`, passes Access (code by email), signs in with the one-time password, and **changes it at once**: use *Forgot password* on the sign-in page to set a new one, so the one-time password never stays valid.
-6. The owner enrols two-factor sign-in (an authenticator app) in their profile and stores the recovery codes in the vault. This is required before `ADMIN_ACCESS=off`; do it in both modes. **Menu name unverified.**
-7. If the CMS is on: the owner opens `https://admin.<domain>/cms` and registers with the address in `PAYLOAD_OWNER_EMAIL` **before** any writer is let through Access ([deploy.md](deploy.md)).
+5. The owner opens `https://admin.<domain>/app`, passes Access (code by email) and signs in with the one-time password.
+6. **The one-time password stays valid until the next three steps are done, so do them in the same sitting.** The admin has no "change password" screen (checked in Medusa admin 2.23.1): the only way to set a new password is the emailed *Forgot password* link, and a new installation sends no email until the email connector is saved.
+   1. Settings → Business & legal → Integrations → transactional email: enter the provider key and sender, switch it to **live** and save. The reset email of the next step is its first test.
+   2. Sign out. On the sign-in page choose *Forgot password* and enter the owner's address. The link arrives by email, works once and lasts 15 minutes. Set a new long password that only the owner knows; store it in the owner's password manager.
+   3. Check that the one-time password no longer signs in, then delete it from the vault entry.
+
+   If no reset email arrives, the one-time password is still the only password: do not leave the installation like that. Fix the connector first ([order-emails.md](order-emails.md)); the backend log says why nothing was sent (no connector saved, or `STOREFRONT_URL` missing from the env file, which the link's address is built from).
+7. The owner enrols two-factor sign-in (an authenticator app) in their profile and stores the recovery codes in the vault. This is required before `ADMIN_ACCESS=off`; do it in both modes. **Menu name unverified.**
+8. If the CMS is on: the owner opens `https://admin.<domain>/cms` and registers with the address in `PAYLOAD_OWNER_EMAIL` **before** any writer is let through Access ([deploy.md](deploy.md)).
 
 ## First login: every other staff member
 

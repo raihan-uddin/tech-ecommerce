@@ -1,6 +1,6 @@
 # Access matrix: who can do what, per system
 
-Issue 126. One matrix per client installation. **This file is the role-level template and the record of what is set on GitHub.** A copy with people's names, key fingerprints and dates belongs in the client's private register (`docs/templates/account-register.md`), never in git: this repository is public.
+Issue 126. One matrix per client installation. **This file is the role-level template and the record of what is set on GitHub.** Because the repository is public, it does not spell out where a rule is weaker than it should be: those findings go in the private register, and this file only says that they exist. A copy with people's names, key fingerprints and dates belongs in the client's private register (`docs/templates/account-register.md`), never in git: this repository is public.
 
 **Last checked:** GitHub side 24 Dec 2026, from the GitHub API. Every other system: **to confirm with the owner** (nobody working from this repository can see those settings).
 
@@ -23,9 +23,9 @@ Issue 126. One matrix per client installation. **This file is the role-level tem
 |---|---|---|---|---|---|---|---|
 | **GitHub** | Read code, issues, pull requests, CI logs | yes | yes | yes | yes (public) | yes (public) | Checked: the repository is public |
 | GitHub | Push branches, open pull requests | yes | yes | yes (collaborator) | – | – | Checked: see "GitHub" below |
-| GitHub | Merge to `main` | yes | yes (delegated) | – | – | – | **Not enforced**: any collaborator with write access can merge once checks pass |
+| GitHub | Merge to `main` | yes | yes (delegated) | – | – | – | Compared; the result is in the private register |
 | GitHub | Change settings, secrets, rules, collaborators | yes | – | – | – | – | Checked: one admin |
-| GitHub | Push a version tag (builds and publishes release images) | yes | yes | – | – | – | **Not enforced**: no tag rule |
+| GitHub | Push a version tag (builds and publishes release images) | yes | yes | – | – | – | Compared; the result is in the private register |
 | GitHub packages (GHCR) | Pull release images | yes | yes | – | – | – | To confirm (packages are meant to be private; the host uses a `read:packages` token) |
 | **Server SSH** | Sign in as the deploy user (root-equivalent: deploy, restore, read the env file) | yes | yes, one key per person | – | by request | – | To confirm: list `authorized_keys` per host |
 | Server SSH | Root login, password login | – | – | – | – | – | To confirm (`bootstrap-server.sh` turns both off) |
@@ -59,7 +59,7 @@ Read with `gh api` (commands at the end). Roles only, no names.
 
 | Role in GitHub | How many | Who (by role) |
 |---|---|---|
-| Admin (repository owner, a personal account) | 1 | Owner. The lead works through this same account |
+| Admin (repository owner, a personal account) | 1 | Owner |
 | Write (collaborator) | 0 | – |
 | Pending invitations | 0 | – |
 | Deploy keys | 0 | – (the repository is public, so a host can clone it without one) |
@@ -73,12 +73,12 @@ Read with `gh api` (commands at the end). Roles only, no names.
 | Rule | Value |
 |---|---|
 | Changes only through a pull request | Yes |
-| Approving reviews required | **0** |
-| Code-owner review required | No |
+| Approving reviews required | See the private register |
+| Code-owner review required | See the private register |
 | Required checks | `guardrails` · `lint · typecheck · test · build (every client)` · `backend integration tests` · `e2e (storefront + mock API)` |
 | Branch must be up to date before merging | No |
 | Force push to `main`, delete `main` | Blocked |
-| Bypass | Nobody in the ruleset. The older branch protection does not apply to admins, but the ruleset does |
+| Who may bypass the rules | See the private register |
 | Merge methods allowed | Merge commit, squash, rebase (WORKFLOW asks for merge commits) |
 | Branch deleted after merge | Yes |
 
@@ -94,13 +94,13 @@ Read with `gh api` (commands at the end). Roles only, no names.
 | Secret scanning and push protection | On |
 | Dependabot alerts | On |
 | Dependabot security updates | Off |
-| Tag rules | None |
+| Tag rules | See the private register |
 
 ## What does not match issue 126 yet
 
-1. **Production deploy approval is not a GitHub setting.** No workflow deploys and no environment exists. A deploy is a person with SSH access running `deploy.sh` on the host after the owner says yes. So today "who can deploy" equals "who has a key on the host", and the approval is a rule, not a lock. Either accept that and write it down as the decision, or add a deploy workflow with a `production` environment and the owner as required reviewer. The box "a developer without approval rights cannot trigger a production deploy (test)" needs one of the two, and then a test with a second account.
-2. **A collaborator could merge.** With 0 required reviews, anyone with write access can merge their own pull request once the four checks pass. Today there is no collaborator, so it is the owner's account only. Before the first developer is added: require 1 approving review in the ruleset, or keep developers on forks (they need no write access to open a pull request on a public repository).
-3. **A collaborator could publish a release.** Pushing a `vX.Y.Z` tag starts `release.yml`, which builds and publishes images. It does not deploy. Add a tag ruleset (only the owner creates `v*` tags) before adding a collaborator.
+1. **Production deploy approval.** How the owner's approval of a production deploy is enforced is not settled, so the box "a developer without approval rights cannot trigger a production deploy (test)" cannot be ticked yet. The findings and the options are in the private register; the owner decides.
+2. **Review rules on `main`.** Compared with what a team of more than one needs; the findings are in the private register. Settle them **before the first collaborator is added**.
+3. **Who may publish a release (version tags).** Same: findings in the private register, to settle before the first collaborator is added.
 4. **"Backup files cannot be read with the server's token"** is the design (`infra/README.md` §2: Object Write only) but has not been tested from here. Test, on the owner's machine with the server's token: listing or downloading an object in the backup bucket must be refused.
 5. **Deploy key:** `infra/README.md` §1 says the host clones with a read-only deploy key; GitHub has none. Harmless while the repository is public; needed again if it ever becomes private.
 
