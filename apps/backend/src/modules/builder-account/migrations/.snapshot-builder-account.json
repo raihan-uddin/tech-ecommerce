@@ -324,6 +324,22 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "share_code": {
+          "name": "share_code",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -427,6 +443,15 @@
           "primary": false,
           "unique": false,
           "expression": "CREATE INDEX IF NOT EXISTS \"IDX_quotation_saved_package_id\" ON \"quotation\" (\"saved_package_id\") WHERE deleted_at IS NULL"
+        },
+        {
+          "keyName": "IDX_quotation_share_code",
+          "columnNames": [],
+          "composite": false,
+          "constraint": false,
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX IF NOT EXISTS \"IDX_quotation_share_code\" ON \"quotation\" (\"share_code\") WHERE deleted_at IS NULL"
         },
         {
           "keyName": "quotation_pkey",

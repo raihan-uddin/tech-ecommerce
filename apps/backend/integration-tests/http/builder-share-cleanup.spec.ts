@@ -5,6 +5,7 @@ import {
   SHARED_PACKAGE_RETENTION_MONTHS,
 } from "../../src/jobs/prune-shared-packages";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { BACKFILL_QUOTATION_SHARE_CODE_SQL } from "../../src/modules/builder-account/backfill-share-code";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -17,7 +18,8 @@ jest.setTimeout(300 * 1000);
 
 // Cleanup of shared package links (issue 1589): `last_viewed_at` is written at most once a day
 // when a link is opened or shared again, and the nightly job deletes links not used for
-// SHARED_PACKAGE_RETENTION_MONTHS, except those a quotation or a saved package still points at.
+// SHARED_PACKAGE_RETENTION_MONTHS, except those a quotation (`quotation.share_code`) or a saved
+// package still points at.
 jest.mock("../../src/lib/client", () => {
   const actual = jest.requireActual("../../src/lib/client");
   const [first] = jest.requireActual("../helpers/clients").loadAllClients();
@@ -222,6 +224,37 @@ medusaIntegrationTestRunner({
         expect(`${quoted.status} ${JSON.stringify(quoted.data).slice(0, 200)}`).toMatch(/^201 /);
         const [quoteLink] = await svc().listSharedPackages({});
         expect(quoteLink).toBeTruthy();
+        // The quotation keeps the code its PDF's QR opens: a real reference, not a guess.
+        const codeOf = async (number: string) =>
+          (await pg().raw(`select share_code from quotation where number = ?`, [number])).rows[0]!
+            .share_code;
+        const number = quoted.data.quotation.number as string;
+        expect(await codeOf(number)).toBe(quoteLink!.code);
+
+        // The migration's data step gives quotations made before the column their code, by the
+        // lines and total they share with the link; a staff quotation has no link; twice is once.
+        const [stored] = await svc().listQuotations({ number });
+        await svc().createQuotations({
+          number: "Q-2026-99999",
+          customer_id: stored!.customer_id,
+          title: "Staff quote",
+          source: "staff",
+          lines: stored!.lines,
+          subtotal: stored!.subtotal,
+          total: stored!.total,
+          quoted_at: new Date(),
+          expires_at: new Date(),
+        });
+        await pg().raw(`update quotation set share_code = null`);
+        await pg().raw(BACKFILL_QUOTATION_SHARE_CODE_SQL);
+        await pg().raw(BACKFILL_QUOTATION_SHARE_CODE_SQL);
+        expect(await codeOf(number)).toBe(quoteLink!.code);
+        expect(await codeOf("Q-2026-99999")).toBeNull();
+
+        // The reference does not depend on what the quotation holds.
+        await pg().raw(`update quotation set lines = '[]'::jsonb, total = 1 where number = ?`, [
+          number,
+        ]);
 
         // The saved package is deleted: the quotation alone still keeps the link.
         const gone = await api.delete(`${PACKAGES}/${saved.data.package.id}`, me);
