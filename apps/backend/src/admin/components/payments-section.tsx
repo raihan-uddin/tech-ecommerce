@@ -160,13 +160,14 @@ export function PaymentsSection({
     const v = paymentsValue(q.data.value);
     setValue(v);
     setLimits(
-      Object.fromEntries(
-        v.methods.flatMap((m) => [
+      Object.fromEntries([
+        ["pickup_hold_hours", v.pickup_hold_hours ? String(v.pickup_hold_hours) : ""],
+        ...v.methods.flatMap((m) => [
           [`${m.code}.min_order`, m.min_order === null ? "" : String(m.min_order)],
           [`${m.code}.max_order`, m.max_order === null ? "" : String(m.max_order)],
           [`${m.code}.fee_percent`, m.fee_percent ? String(m.fee_percent) : ""],
         ]),
-      ),
+      ]),
     );
   }, [q.data]);
 
@@ -177,6 +178,7 @@ export function PaymentsSection({
       max_order: limitValue(limits[`${m.code}.max_order`] ?? ""),
       fee_percent: hasFee(m.code) ? feeValue(limits[`${m.code}.fee_percent`] ?? "") : 0,
     })),
+    pickup_hold_hours: limitValue(limits.pickup_hold_hours ?? ""),
   };
   const changed = !!q.data && JSON.stringify(toSave) !== JSON.stringify(saved);
   useEffect(() => onUnsaved(changed), [changed, onUnsaved]);
@@ -311,6 +313,43 @@ export function PaymentsSection({
                       )}
                     </div>
                   ))}
+                  {m.code === "showroom" && (
+                    <div className="flex flex-col gap-y-1">
+                      <Label htmlFor="pay-pickup-hold">
+                        {t({
+                          en: "Hold an unpaid pickup order for (hours)",
+                          bn: "পেমেন্ট না হওয়া পিকআপ অর্ডার যত ঘণ্টা রাখা হবে",
+                        })}
+                      </Label>
+                      <Input
+                        id="pay-pickup-hold"
+                        type="number"
+                        min={1}
+                        max={720}
+                        step={1}
+                        placeholder={t({ en: "No limit", bn: "সীমা নেই" })}
+                        value={limits.pickup_hold_hours ?? ""}
+                        disabled={!canEdit}
+                        aria-invalid={!!errors.pickup_hold_hours}
+                        aria-describedby="pay-pickup-hold-help"
+                        onChange={(e) =>
+                          setLimits((x) => ({ ...x, pickup_hold_hours: e.target.value }))
+                        }
+                      />
+                      {errors.pickup_hold_hours ? (
+                        <Text size="xsmall" className="text-ui-fg-error">
+                          {t(errors.pickup_hold_hours)}
+                        </Text>
+                      ) : (
+                        <Text id="pay-pickup-hold-help" size="xsmall" className="text-ui-fg-subtle">
+                          {t({
+                            en: "1 to 720, counted from when the order was placed. After that an unpaid, unpacked pickup order is cancelled, its stock is released and the customer is told. Empty: never cancelled automatically.",
+                            bn: "1 থেকে 720, অর্ডার করার সময় থেকে গোনা হয়। এরপর পেমেন্ট না হওয়া ও প্যাক না হওয়া পিকআপ অর্ডার বাতিল হয়, স্টক ছেড়ে দেওয়া হয় এবং গ্রাহককে জানানো হয়। খালি রাখলে: নিজে থেকে কখনো বাতিল হয় না।",
+                          })}
+                        </Text>
+                      )}
+                    </div>
+                  )}
                   {hasFee(m.code) && (
                     <div className="flex flex-col gap-y-1">
                       <Label htmlFor={`pay-${m.code}-fee_percent`}>
