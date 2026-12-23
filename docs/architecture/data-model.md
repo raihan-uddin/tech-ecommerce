@@ -332,6 +332,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `media.edit` (upload, edit, delete media library files; issue 808) | ✔ | ✔ | | | | | ✔ | ✔ | | |
 | `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
+| `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
