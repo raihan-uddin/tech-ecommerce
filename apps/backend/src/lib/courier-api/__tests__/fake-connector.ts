@@ -22,6 +22,8 @@ export function installFakeCourier() {
     status: "packed" as CourierStatus,
     /** Set to make the next call of that kind fail with the courier's wording. */
     refuse: {} as Partial<Record<"book" | "cancel" | "check", string>>,
+    /** While set, a status check waits for it (a slow courier). */
+    hold: null as Promise<void> | null,
   };
   const calls: string[] = [];
   let booked = 0;
@@ -55,6 +57,9 @@ export function installFakeCourier() {
       },
       async track(id) {
         calls.push(`track ${id}`);
+        const status = state.status; // what the courier said when it was asked
+        await state.hold;
+        if (state.hold !== null) return { status, raw_status: status };
         return { status: state.status, raw_status: state.status };
       },
       async check() {
@@ -77,6 +82,7 @@ export function installFakeCourier() {
   };
   COURIER_WEBHOOKS[FAKE_COURIER] = {
     secretField: "webhook_secret",
+    keep: ["consignment", "reference", "status"],
     authentic: (req, v) => sameSecret(req.headers["x-test-secret"], v.webhook_secret),
     parcel: (body) =>
       typeof body.consignment === "string" && typeof body.reference === "string"

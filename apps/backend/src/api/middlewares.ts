@@ -52,6 +52,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
@@ -1773,15 +1774,13 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CourierBulkBody)],
     },
-    // Courier status callbacks: only requests without the courier's secret are counted, so a
-    // courier's own traffic is never held back and guessing the secret is.
+    // Courier status callbacks: requests without the courier's secret are counted tightly, and
+    // every call is capped per courier and address (CALLBACK_RATE_LIMITS).
     {
       matcher: "/hooks/couriers/:courier",
       methods: ["POST"],
       bodyParser: { sizeLimit: "16kb" },
-      middlewares: [
-        rateLimit({ name: "courier-hook", windowSec: 900, perIp: 20, countStatuses: [401, 404] }),
-      ],
+      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },
