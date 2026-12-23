@@ -801,6 +801,16 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/stock-count/apply",
     need: stockAt(key("stock.edit"), countedLocations),
   },
+  // Expected restock records (issue 319). Receiving adds stock at the location in the body.
+  { methods: ["GET"], path: "/admin/expected-restocks", need: key("stock.view") },
+  { methods: ["POST"], path: "/admin/expected-restocks", need: key("stock.edit") },
+  { methods: ["POST"], path: "/admin/expected-restocks/:id", need: key("stock.edit") },
+  { methods: ["POST"], path: "/admin/expected-restocks/:id/cancel", need: key("stock.edit") },
+  {
+    methods: ["POST"],
+    path: "/admin/expected-restocks/:id/receive",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
