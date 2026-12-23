@@ -39,6 +39,7 @@ PR #1473 (`feat/851-contact-tickets`). Policy template #250 is still open, so #8
 - One optional file, 5 MB, PNG / JPEG / WebP / PDF, private bucket. Staff download needs `demand.view` and `customers.view`; the backend streams it as a download (`no-store`, no referrer) and audits `demand.ticket.file_download`. A post with a file is limited to 5 per IP per hour (Turnstile must be on in production).
 - Admin → Demand → Tickets: list, status, staff note (`demand.edit`, audited). Without `customers.view` the personal fields are left out.
 - Erased 24 months after closing by the daily job `erase-old-contact-tickets` (constant `CONTACT_TICKET_RETENTION_MONTHS`; owner may change it), or earlier by an erase matched by that email or phone. The private file is deleted either way. The inbox copy is still deleted by hand (`docs/privacy-data-map.md`).
+- Builder leads (issue 1585): closed leads are erased by the same job and period; `POST /store/builder/leads` allows 5 per mobile per day on top of 3 per hour; an erase matches a customer phone saved as +880… to rows stored as 01….
 - Help search filters the FAQ in the browser. A topic card for a feature that is off (package builder, EMI, notify me, request this product) is hidden. About uses the same Organization JSON-LD as the home page.
 
 ## 0-dec19. Notification templates (#368)

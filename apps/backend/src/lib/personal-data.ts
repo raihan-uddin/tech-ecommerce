@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { normalizeBdMobile } from "./bd-mobile";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
 // request ("delete my data"), security review M2. Staff side, Owner only, every run audited
@@ -59,7 +60,15 @@ const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is
  */
 const LEAD_MATCH = `(cast(:phone as text) is not null and phone = :phone)`;
 
-const named = (who: Who) => ({ id: who.id, email: who.email ?? "", phone: who.phone });
+/**
+ * The values the matches above bind. Alerts, requests, tickets and leads store a mobile as
+ * "01XXXXXXXXX", so a customer saved in another form (+880…, an old import) is matched in that form.
+ */
+export const named = (who: Who) => ({
+  id: who.id,
+  email: who.email ?? "",
+  phone: who.phone ? (normalizeBdMobile(who.phone) ?? who.phone) : who.phone,
+});
 
 /** Everything this installation holds about the customer, as one JSON document. */
 export async function exportPersonalData(container: MedusaContainer, customerId: string) {

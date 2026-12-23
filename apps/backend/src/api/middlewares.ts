@@ -657,7 +657,8 @@ const quoteEmailLimit = rateLimit({
 
 /**
  * Builder leads (issue 610): a per-IP cap before validation (junk counts too), then a tighter cap
- * on valid requests per IP and per mobile. Limits allow a shared mobile (CGNAT) IP.
+ * on valid requests per IP and per mobile. Limits allow a shared mobile (CGNAT) IP. A mobile also
+ * has a daily cap (issue 1585), so a stranger's number cannot bring many staff calls.
  */
 const leadIpGuard = rateLimit({ name: "builder-lead-any", windowSec: 3600, perIp: 30 });
 const leadLimit = rateLimit({
@@ -665,6 +666,14 @@ const leadLimit = rateLimit({
   windowSec: 3600,
   perIp: 10,
   perIdentifier: 3,
+  identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
+});
+/** Per IP: no tighter than the hourly cap over a day. */
+const leadDayLimit = rateLimit({
+  name: "builder-lead-day",
+  windowSec: 86400,
+  perIp: 240,
+  perIdentifier: 5,
   identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
 });
 
@@ -746,6 +755,7 @@ export default defineMiddlewares({
         turnstile,
         validateAndTransformBody(StoreBuilderLead),
         leadLimit,
+        leadDayLimit,
       ],
     },
     // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
