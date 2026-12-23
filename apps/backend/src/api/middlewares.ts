@@ -103,6 +103,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -122,8 +123,7 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
-import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
-import { PRODUCT_IN_STOCK_MIN } from "../lib/stock-state";
+import { stripSuccessorKeys } from "../lib/discontinued";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -572,22 +572,6 @@ export function guardSuccessorMetadataBatch(
   next();
 }
 
-function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined) {
-  const meta = holder?.metadata;
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
-  const rec = meta as Record<string, unknown>;
-  const had = Object.keys(rec).length;
-  for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
-  // The product's own low-stock level is set through its audited route only (issue 817).
-  delete rec[PRODUCT_IN_STOCK_MIN];
-  if (rec.manufacturer_discontinued === false) {
-    rec.redirect_to_successor = false;
-  }
-  // Medusa merges product metadata only when the update has a key: an empty object replaces it
-  // and would wipe everything stored. Nothing left to write means no metadata change at all.
-  if (had && !Object.keys(rec).length) delete holder!.metadata;
-}
-
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
 export function hideLoaderMetadata(
   _req: MedusaRequest,
@@ -631,6 +615,8 @@ const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
 /** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
 const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
+/** The anonymous counter's ping (issue 569): a page view sends at most ten. */
+const metricsLimit = rateLimit({ name: "builder-metrics", windowSec: 60, perIp: 60 });
 /** A shared link is a stored row (issue 600): at most 20 new links per IP in 10 minutes. */
 const shareLimit = rateLimit({ name: "builder-share", windowSec: 600, perIp: 20 });
 /** A quotation saved to the account (#607): a PDF render and a stored file, so per account too. */
@@ -745,6 +731,9 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
     },
+    // The insights counter (issue 569): the route checks the body and the switch itself, so every
+    // call gets the same empty answer.
+    { matcher: "/store/builder/metrics", methods: ["POST"], middlewares: [metricsLimit] },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -766,6 +755,8 @@ export default defineMiddlewares({
       middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
+    // A staff session or token from before the account's sessions were ended (issue 290).
+    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
@@ -1069,8 +1060,9 @@ export default defineMiddlewares({
           perIdentifier: 5,
           countStatuses: [400, 404],
           identifiers: (req) => {
-            const { displayId } = lookupInput(req.body);
-            return [displayId ? String(displayId) : null];
+            // Issue 505: a courier tracking number is counted the same way ("t:" keeps it apart).
+            const { displayId, trackingNumber } = lookupInput(req.body);
+            return [displayId ? String(displayId) : trackingNumber && `t:${trackingNumber}`];
           },
         }),
         rateLimit({

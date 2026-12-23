@@ -11,6 +11,7 @@ export type StaffAccess = {
   role: string | null; // role key; null = no role yet (denied everything)
   permissions: string[];
   disabled: boolean;
+  sessions_revoked_at?: Date | null; // sessions and tokens issued before it are refused (#290)
   location_id?: string | null; // showroom / warehouse scope for location-scoped roles (#752)
 };
 
@@ -25,6 +26,15 @@ export type DefaultRoleInput = {
 function sameText(a: unknown, b: Record<string, string>): boolean {
   const x = (a ?? {}) as Record<string, unknown>;
   return Object.keys({ ...x, ...b }).every((k) => x[k] === b[k]);
+}
+
+/**
+ * The revoke time for sessions ended at `now`: the start of the next second. A token's issue time
+ * is in whole seconds, so this refuses every token issued in the second of the revoke as well
+ * (security review of PR 1610, B1). A sign-in in the rest of that second is refused once.
+ */
+export function sessionsRevokedStamp(now = Date.now()): Date {
+  return new Date((Math.floor(now / 1000) + 1) * 1000);
 }
 
 class StaffRbacModuleService extends MedusaService({
@@ -43,6 +53,7 @@ class StaffRbacModuleService extends MedusaService({
       role: userRole?.role.key ?? null,
       permissions: userRole?.role.permissions.map((p) => p.permission_key) ?? [],
       disabled: security?.disabled ?? false,
+      sessions_revoked_at: security?.sessions_revoked_at ?? null,
       location_id: userRole?.location_id ?? null,
     };
   }
@@ -134,7 +145,10 @@ class StaffRbacModuleService extends MedusaService({
     return current?.role.key ?? null;
   }
 
-  /** Disables or enables a staff account. Returns the previous value. */
+  /**
+   * Disables or enables a staff account. Returns the previous value. Disabling also ends every
+   * session and token the account has (#290): they stay refused after it is enabled again.
+   */
   @InjectTransactionManager()
   async setUserDisabled(
     userId: string,
@@ -142,10 +156,14 @@ class StaffRbacModuleService extends MedusaService({
     @MedusaContext() sharedContext: Context = {},
   ): Promise<boolean> {
     const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    const change = {
+      disabled,
+      ...(disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
+    };
     if (current) {
-      await this.updateStaffSecurities({ id: current.id, disabled }, sharedContext);
+      await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);
     } else {
-      await this.createStaffSecurities({ user_id: userId, disabled }, sharedContext);
+      await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
     }
     return current?.disabled ?? false;
   }

@@ -106,6 +106,26 @@ medusaIntegrationTestRunner({
           shipments: [{ courier: "Pathao", tracking_number: "PA123" }],
         });
 
+        // Issue 505: the courier's tracking number + phone finds the same order. A parcel booked
+        // by hand has no courier status.
+        const byNumber = await lookup({ tracking_number: " PA123 ", phone: PHONE });
+        expect(byNumber.status).toBe(200);
+        expect(byNumber.data).toEqual(shipped.data);
+        expect(shipped.data.order.shipments[0]).toMatchObject({
+          courier_status: null,
+          courier_status_at: null,
+        });
+        for (const body of [
+          { tracking_number: "PA123", phone: "01711111111" },
+          { tracking_number: "PA124", phone: PHONE },
+          { tracking_number: "pa123", phone: PHONE },
+          { phone: PHONE },
+        ]) {
+          const miss = await lookup(body);
+          expect(miss.status).toBe(404);
+          expect(miss.data).toEqual(NOT_FOUND);
+        }
+
         // Nothing that identifies the shopper; once it cannot be cancelled, no order id either.
         const text = JSON.stringify(shipped.data);
         for (const secret of [order.id, PHONE, "Shopper", "Road 1", "Test camera", "email"]) {
@@ -160,6 +180,20 @@ medusaIntegrationTestRunner({
         expect(blocked.headers["retry-after"]).toBe("900");
         // Another order number is not blocked.
         expect((await lookup({ display_id: id + 1, phone: PHONE })).status).toBe(404);
+      });
+
+      it("429 after 5 failed tries for one tracking number, from any IP (issue 505)", async () => {
+        const { lookup } = await setup();
+        for (let i = 0; i < 5; i++) {
+          expect(
+            (await lookup({ tracking_number: "PA999", phone: `0171000000${i}` }, `198.51.100.${i}`))
+              .status,
+          ).toBe(404);
+        }
+        const blocked = await lookup({ tracking_number: "PA999", phone: PHONE }, "198.51.100.50");
+        expect(blocked.status).toBe(429);
+        // Order number 999 has its own counter.
+        expect((await lookup({ display_id: 999, phone: PHONE })).status).toBe(404);
       });
 
       it("429 after 30 failed tries from one IP", async () => {

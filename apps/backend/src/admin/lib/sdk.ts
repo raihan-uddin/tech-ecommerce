@@ -47,6 +47,7 @@ const KNOWN_BN: Record<string, string> = {
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
   "This staff account is switched off. Ask the Owner.": "এই স্টাফ অ্যাকাউন্টটি বন্ধ আছে। মালিককে বলুন।",
+  "Your session has ended. Sign in again.": "আপনার সেশন শেষ হয়ে গেছে। আবার লগইন করুন।",
   "This account has no role yet. Ask the Owner to assign one.":
     "এই অ্যাকাউন্টে এখনো রোল দেওয়া হয়নি। মালিককে একটি রোল দিতে বলুন।",
   "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
@@ -55,6 +56,8 @@ const KNOWN_BN: Record<string, string> = {
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
+  "Choose a start and end date (YYYY-MM-DD), at most a year apart.":
+    "শুরু ও শেষের তারিখ বেছে নিন, দুটির মধ্যে সর্বোচ্চ এক বছর।",
   "Only a notified or failed alert can be re-armed":
     "শুধু জানানো হয়েছে বা ইমেইল যায়নি এমন অ্যালার্ট আবার চালু করা যায়।",
   "This customer is already waiting for this product":

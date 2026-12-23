@@ -13,16 +13,21 @@ export async function staffUser(container: MedusaContainer, role?: string) {
   if (role) {
     await container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).setUserRole(user.id, role);
   }
+  return { user, headers: staffHeaders(container, user.id) };
+}
+
+/** Bearer headers for a user, issued now (a new sign-in). */
+export function staffHeaders(container: MedusaContainer, userId: string) {
   const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig
     .http as { jwtSecret: string };
   const token = generateJwtToken(
     {
-      actor_id: user.id,
+      actor_id: userId,
       actor_type: "user",
       auth_identity_id: "",
-      app_metadata: { user_id: user.id },
+      app_metadata: { user_id: userId },
     },
     { secret: jwtSecret, expiresIn: "1h" },
   );
-  return { user, headers: { authorization: `Bearer ${token}` } };
+  return { authorization: `Bearer ${token}` };
 }

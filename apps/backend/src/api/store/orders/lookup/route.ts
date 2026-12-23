@@ -12,7 +12,8 @@ import {
 
 /** Loose on purpose: a value that cannot match gets the same 404 as a wrong one. */
 export const OrderLookupBody = z.object({
-  display_id: z.union([z.string().max(20), z.number()]),
+  display_id: z.union([z.string().max(20), z.number()]).optional(),
+  tracking_number: z.string().max(80).optional(),
   phone: z.string().max(40),
 });
 
@@ -26,8 +27,10 @@ type Row = TrackingOrderRow & {
 };
 
 /**
- * POST /store/orders/lookup {display_id, phone} (#710): a guest's order status and courier
- * tracking, by order number + the phone given at checkout. Rate-limited in middlewares.ts.
+ * POST /store/orders/lookup {display_id | tracking_number, phone} (#710, issue 505): a guest's
+ * order status and courier tracking, by order number, or the courier's tracking number of one
+ * of its parcels, + the phone given at checkout. Rate-limited in middlewares.ts. The answer is
+ * documented in docs/architecture/tracking-feed.md.
  *
  * - One answer for every failure (unknown number, wrong phone, unusable input, an order older
  *   than LOOKUP_MAX_AGE_DAYS, a draft order): 404, so the route does not tell which order
@@ -37,15 +40,27 @@ type Row = TrackingOrderRow & {
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
-  const { displayId, phone } = lookupInput(req.validatedBody);
+  const { displayId, trackingNumber, phone } = lookupInput(req.validatedBody);
+  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
   let order: Row | undefined;
-  if (displayId && phone) {
-    const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+  let orderIds: string[] = [];
+  if (trackingNumber && phone) {
+    const { data } = await query.graph({
+      entity: "fulfillment",
+      fields: ["id", "order.id"],
+      filters: { labels: { tracking_number: trackingNumber }, canceled_at: null },
+    });
+    orderIds = (data as unknown as { order?: { id: string } | null }[])
+      .map((f) => f.order?.id)
+      .filter((id): id is string => !!id);
+  }
+  if (phone && (displayId || orderIds.length)) {
+    const { data } = await query.graph({
       entity: "order",
       fields: [...TRACKING_FIELDS, "created_at", "updated_at", "shipping_address.phone"],
-      // The generated filter type takes display_id as text; the column is an integer.
       filters: {
-        display_id: displayId as unknown as string,
+        // The generated filter type takes display_id as text; the column is an integer.
+        ...(displayId ? { display_id: displayId as unknown as string } : { id: orderIds }),
         is_draft_order: false,
         created_at: { $gte: new Date(Date.now() - LOOKUP_MAX_AGE_DAYS * 86_400_000) },
       },
