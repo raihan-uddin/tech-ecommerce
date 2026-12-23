@@ -1,8 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 import { CONNECTORS } from "../../../modules/integrations/catalog";
 import { COURIER_PROVIDERS, COURIER_WEBHOOKS } from "../booking";
-import { CourierError, type CourierStatus } from "../provider";
-import { sameSecret } from "../webhook";
+import { CourierError, sameSecret, type CourierStatus } from "../provider";
 
 /**
  * A made-up courier with every optional call, for the tests of the shared courier code (callback,

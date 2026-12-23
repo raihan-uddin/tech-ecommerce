@@ -1,17 +1,9 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
 import type IntegrationsModuleService from "../../modules/integrations/service";
 import { activeProvider, bookedParcel, COURIER_WEBHOOKS, refreshStatus } from "./booking";
-
-/** Two secrets compared without telling how many characters matched. */
-export function sameSecret(given: unknown, saved: string | undefined): boolean {
-  if (typeof given !== "string" || !saved) return false;
-  const a = createHash("sha256").update(given).digest();
-  const b = createHash("sha256").update(saved).digest();
-  return timingSafeEqual(a, b);
-}
 
 /** Keys in a fixed order, so the same callback always gives the same hash. */
 function stable(value: unknown): string {

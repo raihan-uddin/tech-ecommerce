@@ -6,7 +6,8 @@ import { COURIERS, trackingTemplates } from "../../../lib/couriers";
  * GET /admin/couriers (`orders.view`, #624): the fixed courier list for the shipment form,
  * whether each has a tracking URL template (else staff paste the tracking URL themselves), and
  * `api`: true when the courier can be booked from the order page (its connector is switched on),
- * and then `actions`: what else its API can do from here ("check", "cancel", "quote", "areas").
+ * and only then `actions`: what else its API can do from here ("check", "cancel", "quote",
+ * "areas"). A courier that is off answers exactly as before.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const [templates, active] = await Promise.all([
@@ -18,7 +19,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       ...c,
       tracking_url_template: templates[c.code] ?? null,
       api: Object.hasOwn(active, c.code),
-      actions: active[c.code] ?? [],
+      ...(active[c.code] && { actions: active[c.code] }),
     })),
   });
 }

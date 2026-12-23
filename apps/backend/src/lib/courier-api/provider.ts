@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 /**
  * Courier API providers (#465): one interface for every courier that books parcels by API.
  * A parcel is a Medusa fulfilment, so one order can have several parcels with different couriers.
@@ -192,4 +194,12 @@ export function courierReasons(body: Record<string, unknown>): string {
       ? body.message
       : "";
   return text.slice(0, 300);
+}
+
+/** Two secrets compared without telling how many characters matched. */
+export function sameSecret(given: unknown, saved: string | undefined): boolean {
+  if (typeof given !== "string" || !saved) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(saved).digest();
+  return timingSafeEqual(a, b);
 }
