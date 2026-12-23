@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  clearHeroSignals,
   CONSENT_ACCEPTED,
   CONSENT_REJECTED,
   CONSENT_EVENT,
@@ -21,7 +22,6 @@ import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
-import { clearHeroSignals } from "../../lib/hero-signals.ts";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 

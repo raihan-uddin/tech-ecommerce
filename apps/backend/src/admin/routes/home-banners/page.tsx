@@ -1,6 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { PhotoSolid } from "@medusajs/icons";
 import { Badge, Button, Container, Input, Label, Select, Switch, Text, toast } from "@medusajs/ui";
+import { HERO_SEGMENTS } from "@technova/clients/hero-rules";
 import {
   homeBannersSchema,
   PROMO_TONES,
@@ -23,6 +24,7 @@ import { apiGet, apiPost, errorText, sdk } from "../../lib/sdk";
 type L10n = { en: string; bn?: string };
 type Item = Record<string, unknown> & { category: string; title: L10n; cta: L10n };
 type ListKey = "heroSlides" | "heroBanners" | "promoBanners";
+type Audience = { segment?: (typeof HERO_SEGMENTS)[number]; category?: string };
 type Defaults = Record<ListKey, Item[]> & { site_url: string | null };
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
@@ -80,6 +82,25 @@ const TEXTS: Record<ListKey, [string, Pair, boolean][]> = {
   ],
 };
 
+/** Who a hero slide is for (issue 139). */
+const SEGMENT_LABEL: Record<(typeof HERO_SEGMENTS)[number], Pair> = {
+  everyone: { en: "Everyone", bn: "সবাই" },
+  new: { en: "New visitors", bn: "নতুন ভিজিটর" },
+  returning: { en: "Returning visitors", bn: "ফিরে আসা ভিজিটর" },
+};
+/** The B version's texts: [field, label]. Empty = as the slide itself. */
+const ALTERNATIVE_TEXTS: [string, Pair][] = [
+  ["title", { en: "Title", bn: "শিরোনাম" }],
+  ["subtitle", { en: "Subtitle", bn: "সাবটাইটেল" }],
+  ["cta", { en: "Button", bn: "বাটন" }],
+];
+const ALTERNATIVE_PHOTOS: [string, string, Pair][] = [
+  ["image", "image", { en: "Photo", bn: "ছবি" }],
+  ["imageMobile", "image-mobile", { en: "Phone photo", bn: "ফোনের ছবি" }],
+  ["imageBn", "image-bn", { en: "Bangla photo", bn: "বাংলা ছবি" }],
+  ["imageMobileBn", "image-mobile-bn", { en: "Bangla phone photo", bn: "বাংলা ফোনের ছবি" }],
+];
+
 const TONE_LABEL: Record<(typeof PROMO_TONES)[number], Pair> = {
   orange: { en: "Orange", bn: "কমলা" },
   teal: { en: "Teal", bn: "টিল" },
@@ -99,6 +120,20 @@ function clean(item: Item): Item {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(item)) {
     if (v === undefined || v === "") continue;
+    if (k === "audience") {
+      // "Everyone" is no rule; a viewed category belongs to returning visitors only.
+      const a = v as Audience;
+      if (a.segment === "new") out[k] = { segment: a.segment };
+      if (a.segment === "returning")
+        out[k] = a.category ? { segment: a.segment, category: a.category } : { segment: a.segment };
+      continue;
+    }
+    if (k === "alternative") {
+      // The B version: an empty one is no A/B test.
+      const alt = clean(v as Item);
+      if (Object.keys(alt).length) out[k] = alt;
+      continue;
+    }
     if (v && typeof v === "object" && "en" in v) {
       const t = v as L10n;
       if (!t.en.trim() && !t.bn?.trim()) continue;
@@ -208,6 +243,11 @@ function ItemCard({
   const set = (k: string, v: unknown) => onChange({ ...item, [k]: v });
   const text = (k: string) => (item[k] as L10n | undefined) ?? { en: "" };
   const on = item.enabled !== false;
+  const audience = (item.audience as Audience | undefined) ?? {};
+  const segment = audience.segment ?? "everyone";
+  const alternative = item.alternative as Item | undefined;
+  const altText = (k: string) => (alternative?.[k] as L10n | undefined) ?? { en: "" };
+  const setAlt = (k: string, v: unknown) => set("alternative", { ...alternative, [k]: v });
   return (
     <fieldset className="border-ui-border-base flex flex-col gap-y-3 rounded-lg border p-4">
       <legend className="flex flex-wrap items-center gap-2 px-1">
@@ -267,8 +307,8 @@ function ItemCard({
             />
             <Text id={`${id}-product-hint`} size="xsmall" className="text-ui-fg-subtle">
               {t({
-                en: "The slide hides while this product is out of stock or unpublished.",
-                bn: "এই পণ্য স্টকে না থাকলে বা প্রকাশিত না হলে স্লাইডটি দেখানো হয় না।",
+                en: "The slide hides while this product is out of stock or unpublished. If the product is later deleted or unpublished, the banners cannot be saved until this link is cleared.",
+                bn: "এই পণ্য স্টকে না থাকলে বা প্রকাশিত না হলে স্লাইডটি দেখানো হয় না। পণ্যটি পরে মুছে ফেলা বা অপ্রকাশিত করা হলে এই লিংক না সরানো পর্যন্ত ব্যানার সেভ করা যাবে না।",
               })}
             </Text>
           </div>
@@ -306,6 +346,139 @@ function ItemCard({
           )),
         )}
       </div>
+      {list === "heroSlides" && (
+        <div className="flex flex-col gap-y-1">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex min-w-48 flex-col gap-y-1">
+              <Label size="small">{t({ en: "Who sees it", bn: "কারা দেখবে" })}</Label>
+              <Select
+                size="small"
+                disabled={!canEdit}
+                value={segment}
+                onValueChange={(v) => set("audience", { ...audience, segment: v })}
+              >
+                <Select.Trigger aria-label={t({ en: "Who sees it", bn: "কারা দেখবে" })}>
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  {HERO_SEGMENTS.map((seg) => (
+                    <Select.Item key={seg} value={seg}>
+                      {t(SEGMENT_LABEL[seg])}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select>
+            </div>
+            {segment === "returning" && (
+              <div className="flex min-w-48 flex-col gap-y-1">
+                <Label htmlFor={`${id}-audience-category`} size="small">
+                  {t({
+                    en: "Only those who viewed this category (handle, optional)",
+                    bn: "শুধু যারা এই ক্যাটাগরি দেখেছে (হ্যান্ডেল, ঐচ্ছিক)",
+                  })}
+                </Label>
+                <Input
+                  id={`${id}-audience-category`}
+                  size="small"
+                  list={`${id}-categories`}
+                  disabled={!canEdit}
+                  value={audience.category ?? ""}
+                  onChange={(e) =>
+                    set("audience", { ...audience, category: e.target.value.trim() || undefined })
+                  }
+                />
+              </div>
+            )}
+          </div>
+          <Help
+            en="New = a visitor's first day on the shop; returning = from the next day. The shop knows this only for visitors who accepted cookies: everyone else sees the slides for everyone. Keep at least one slide for everyone. A slide for an audience shows in its place in this order."
+            bn="নতুন = শপে ভিজিটরের প্রথম দিন; ফিরে আসা = পরের দিন থেকে। যারা কুকি গ্রহণ করেছে শুধু তাদের ক্ষেত্রেই শপ এটি জানে: বাকিরা সবার জন্য রাখা স্লাইডগুলো দেখে। অন্তত একটি স্লাইড সবার জন্য রাখুন। নির্দিষ্ট ভিজিটরের স্লাইড এই ক্রমে তার নিজের জায়গায় দেখায়।"
+          />
+        </div>
+      )}
+      {list === "heroSlides" && (index === 0 || alternative) && (
+        <fieldset className="border-ui-border-base flex flex-col gap-y-3 rounded-lg border p-3">
+          <legend className="px-1">
+            <Text weight="plus" size="small">
+              {t({ en: "A/B test: version B (optional)", bn: "A/B টেস্ট: সংস্করণ B (ঐচ্ছিক)" })}
+            </Text>
+          </legend>
+          <Help
+            en={
+              index === 0
+                ? "Only for the first slide. Half of the visitors who accepted cookies see version B instead of this slide, and keep the version they got; everyone else sees the slide as it is. Fill in only what should differ. Compare the two in Google Analytics: events view_promotion and select_promotion, hero_variant a or b."
+                : "Only the first slide can have a version B: move this slide to the top or remove version B to save."
+            }
+            bn={
+              index === 0
+                ? "শুধু প্রথম স্লাইডের জন্য। যারা কুকি গ্রহণ করেছে তাদের অর্ধেক এই স্লাইডের বদলে সংস্করণ B দেখে এবং যেটি পেয়েছে সেটিই দেখতে থাকে; বাকিরা স্লাইডটি যেমন আছে তেমনই দেখে। শুধু যা আলাদা হবে তা-ই লিখুন। Google Analytics-এ দুটির তুলনা করুন: ইভেন্ট view_promotion ও select_promotion, hero_variant a বা b।"
+                : "শুধু প্রথম স্লাইডের সংস্করণ B থাকতে পারে: সেভ করতে এই স্লাইডটি সবার উপরে নিন অথবা সংস্করণ B সরান।"
+            }
+          />
+          <div className="grid gap-3 md:grid-cols-2">
+            {ALTERNATIVE_TEXTS.flatMap(([field, label]) =>
+              (["en", "bn"] as const).map((lang) => (
+                <div key={`${field}-${lang}`} className="flex flex-col gap-y-1">
+                  <Label htmlFor={`${id}-b-${field}-${lang}`} size="small">
+                    {t({ en: "Version B", bn: "সংস্করণ B" })} · {t(label)} ·{" "}
+                    {lang === "en" ? "English" : "বাংলা"}
+                  </Label>
+                  <Input
+                    id={`${id}-b-${field}-${lang}`}
+                    size="small"
+                    lang={lang}
+                    maxLength={120}
+                    disabled={!canEdit}
+                    value={altText(field)[lang] ?? ""}
+                    onChange={(e) => setAlt(field, { ...altText(field), [lang]: e.target.value })}
+                  />
+                </div>
+              )),
+            )}
+            <div className="flex flex-col gap-y-1">
+              <Label htmlFor={`${id}-b-link`} size="small">
+                {t({ en: "Version B", bn: "সংস্করণ B" })} ·{" "}
+                {t({ en: "Button goes to (optional)", bn: "বাটনের ঠিকানা (ঐচ্ছিক)" })}
+              </Label>
+              <Input
+                id={`${id}-b-link`}
+                size="small"
+                placeholder="/deals"
+                disabled={!canEdit}
+                value={(alternative?.link as string | undefined) ?? ""}
+                onChange={(e) => setAlt("link", e.target.value.trim() || undefined)}
+              />
+            </div>
+          </div>
+          {/* A photo only where the slide has one: version B takes the same place on the page. */}
+          {!!item.image && (
+            <div className="grid gap-3 md:grid-cols-2">
+              {ALTERNATIVE_PHOTOS.map(([field, slug, label]) => (
+                <ImageField
+                  key={field}
+                  id={`${id}-b-${slug}`}
+                  label={{ en: `Version B · ${label.en}`, bn: `সংস্করণ B · ${label.bn}` }}
+                  value={alternative?.[field]}
+                  siteUrl={siteUrl}
+                  disabled={!canEdit}
+                  onChange={(url) => setAlt(field, url)}
+                />
+              ))}
+            </div>
+          )}
+          {canEdit && alternative && (
+            <Button
+              size="small"
+              variant="secondary"
+              type="button"
+              className="self-start"
+              onClick={() => set("alternative", undefined)}
+            >
+              {t({ en: "Remove version B", bn: "সংস্করণ B সরান" })}
+            </Button>
+          )}
+        </fieldset>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         <ImageField
           id={`${id}-image`}

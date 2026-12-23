@@ -1,13 +1,12 @@
 import {
   dhakaDay,
   EVERYONE,
-  HERO_SIGNALS_KEY,
   heroVisitor,
   parseHeroSignals,
   withVisit,
   type HeroVisitor,
 } from "@technova/clients/hero-rules";
-import { readConsent } from "./consent.ts";
+import { HERO_SIGNALS_KEY, readConsent } from "./consent.ts";
 
 // The visitor's hero signals (issue 139) in this browser: `tn_hero` in localStorage, so nothing is
 // sent to the server and cached pages stay the same for everyone (ADR 0006). Written only for a
@@ -56,13 +55,5 @@ export function readHeroVisitor(
     return heroVisitor(signals, today, bucket ?? "a");
   } catch {
     return EVERYONE;
-  }
-}
-
-export function clearHeroSignals(store: Store | undefined): void {
-  try {
-    store?.removeItem(HERO_SIGNALS_KEY);
-  } catch {
-    // Storage blocked: there is nothing to remove.
   }
 }

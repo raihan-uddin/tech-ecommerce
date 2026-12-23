@@ -1,7 +1,6 @@
-import { HERO_SIGNALS_KEY } from "@technova/clients/hero-rules";
 import { describe, expect, it } from "vitest";
-import { CONSENT_KEY } from "../src/lib/consent.ts";
-import { clearHeroSignals, readHeroVisitor, recordHeroVisit } from "../src/lib/hero-signals.ts";
+import { clearHeroSignals, CONSENT_KEY, HERO_SIGNALS_KEY } from "../src/lib/consent.ts";
+import { readHeroVisitor, recordHeroVisit } from "../src/lib/hero-signals.ts";
 
 // The hero rules' signals in the browser (issue 139): nothing without consent.
 
@@ -21,7 +20,7 @@ const signals = (s: ReturnType<typeof store>) =>
 
 describe("hero signals and consent", () => {
   it("without a choice, or after Reject, nothing is stored and the visitor is everyone", () => {
-    for (const init of [{}, { [CONSENT_KEY]: "denied" }]) {
+    for (const init of [{}, { [CONSENT_KEY]: "denied" }] as Record<string, string>[]) {
       const s = store(init);
       recordHeroVisit(s, DAY1, "nvr");
       expect(readHeroVisitor(s, DAY1, true)).toEqual({

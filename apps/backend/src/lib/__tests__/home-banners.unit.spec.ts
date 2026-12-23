@@ -43,6 +43,22 @@ describe("home banner photos (issue 1081)", () => {
     ).toEqual(["heroSlides.0.imageBn", "heroSlides.0.imageMobileBn", "heroBanners.0.imageBn"]);
   });
 
+  it("checks the photos of the first slide's B version too (issue 139)", () => {
+    expect(
+      bannerImageUrls({
+        heroSlides: [
+          {
+            image: "/brand/banners/a.webp",
+            alternative: {
+              image: `${MEDIA}/banners/b.webp`,
+              imageMobile: "/brand/banners/b-m.webp",
+            },
+          },
+        ],
+      }),
+    ).toEqual([{ where: "heroSlides.0.alternative.image", url: `${MEDIA}/banners/b.webp` }]);
+  });
+
   it("needs nothing for the client's own /brand/banners files", async () => {
     const fetchFn = head(200, "image/webp", 1000);
     expect(
@@ -175,15 +191,27 @@ describe("photo checks run in parallel groups (issue 1081)", () => {
 describe("a hero slide's linked product (issue 330)", () => {
   const value = { heroSlides: [{}, { product: "cam-1" }, { product: "cam-typo" }] };
 
-  it("names the first slide whose product is not a published product", () => {
+  it("names the first slide whose product is not one the shop sells", () => {
     expect(slideProductProblem(value, new Set(["cam-1"]))).toBe(
-      'heroSlides.2.product: no published product has the handle "cam-typo"',
+      'heroSlides.2.product: no published product in the shop\'s sales channel has the handle "cam-typo"',
     );
   });
 
   it("accepts published products and slides without one", () => {
     expect(slideProductProblem(value, new Set(["cam-1", "cam-typo"]))).toBeNull();
     expect(slideProductProblem({}, new Set())).toBeNull();
+  });
+
+  it("keeps a slide's audience and B version on the public value, for the browser's rules", () => {
+    const slide = {
+      category: "ip-camera",
+      audience: { segment: "returning", category: "nvr" },
+      alternative: { link: "/deals" },
+    };
+    const later = { category: "nvr", audience: { segment: "new" }, enabled: false };
+    expect(publicHomeBanners({ heroSlides: [slide, later] }, Date.now())).toEqual({
+      heroSlides: [slide],
+    });
   });
 
   it("keeps the linked product on the public value, for the storefront's stock rule", () => {

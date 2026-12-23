@@ -68,7 +68,6 @@ export function selectHeroSlides<T extends HeroRule>(
 
 // The visitor's signals, kept in the browser only.
 
-export const HERO_SIGNALS_KEY = "tn_hero";
 /** How many viewed categories are remembered (the newest). */
 export const VIEWED_MAX = 10;
 
