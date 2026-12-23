@@ -2,6 +2,12 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-returns. Returns, exchanges and phone orders with Medusa's own flows (issues 346, 348, 24 Dec 2026)
+
+- **Return reasons are seeded** (`RETURN_REASONS` in `apps/backend/src/lib/seed-store.ts`, both clients): dead on arrival, wrong item, damaged in delivery, not as described; the Bangla label is `metadata.label_bn` (Medusa's reason has one label). "Changed mind" is not seeded: neither client takes change-of-mind returns (§0-dec18-afternoon); staff can add it under Settings → Return reasons. A reason staff renamed or deleted is not created again.
+- **Proven by integration specs, on the admin API the native screens call** (`returns-exchange.spec.ts`, `draft-order.spec.ts`), not yet clicked through on staging: return with a reason → receive → the unit goes back at the return's chosen location, not where it shipped from → refund recorded on a COD payment (no gateway call); exchange; phone order from a draft order (items and delivery in a draft edit, address, convert) with stock reserved only once it is an order. All of it needs `refunds.create` (Owner only) or `orders.create`, and is audited with field names only.
+- **What staff must know (Medusa 2.23.1):** an exchange reserves the replacement only when it has an **outbound delivery method**; without one nothing is reserved. A converted draft order already has one unpaid payment collection for its total: mark that one paid (`payments.mark_paid`), do not add a second (the order then reads "partially captured"). The draft-order route does not require a phone number. The store route `createAndCompleteReturnOrderWorkflow` needs a return shipping option, and none is seeded.
+
 ## 0-dec24-330. Home hero: a slide can follow a product's stock (issue 330, 24 Dec 2026)
 
 - **Not Payload.** The hero slides are still the `home_banners` setting (Admin → Home banners, #1230); #329's Payload collection is not built. Status (Shown switch), schedule, EN/বাংলা and "a save shows within a minute" were already there. #330 adds only the stock rule on that store.
