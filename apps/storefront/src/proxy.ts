@@ -15,12 +15,16 @@ import {
   contentRoutePath,
   hasPageQuery,
   isInternalPath,
+  missingRoute,
+  NOT_FOUND_SEGMENT,
+  QUERY_SEGMENT,
 } from "./lib/query-route.ts";
 import { getGonePaths, getRedirectRules, isGone, redirectLocation } from "./lib/redirects.ts";
 import { site } from "./lib/site.ts";
 import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
-import { getTopCategoryHandles } from "./lib/top-categories.ts";
+import { categoryHandles, getTopCategoryHandles } from "./lib/top-categories.ts";
+import { productExists } from "./lib/product-exists.ts";
 import { productHandles } from "./lib/product-handles.ts";
 import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
@@ -95,6 +99,30 @@ async function banglaOff(request: NextRequest): Promise<NextResponse | null> {
   return response;
 }
 
+/**
+ * The shop's 404 page with status 404, for a page path the catch-all route has nothing at (issue
+ * 1482, lib/query-route.ts `missingRoute`): complete server-rendered HTML in the path's locale.
+ * Any other 404 is decided by its page (notFound()), which Next answers with its error shell.
+ * After `getTopCategoryHandles()`, which loads the category list this reads.
+ */
+async function notFoundRoute(request: NextRequest): Promise<NextResponse | null> {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const missing = missingRoute(
+    request.nextUrl.pathname,
+    routing.locales,
+    routing.defaultLocale,
+    categoryHandles(),
+    productHandles(),
+  );
+  if (!missing) return null;
+  if (missing.lookup !== null && (await productExists(missing.lookup)) !== false) return null;
+  const url = request.nextUrl.clone();
+  url.pathname = `/${missing.locale}/${QUERY_SEGMENT}/${NOT_FOUND_SEGMENT}`;
+  const headers = new Headers(request.headers);
+  headers.set("X-NEXT-INTL-LOCALE", missing.locale);
+  return NextResponse.rewrite(url, { request: { headers }, status: 404 });
+}
+
 /** Next's own header for a per-request page. */
 const NO_STORE = "private, no-cache, no-store, max-age=0, must-revalidate";
 
@@ -129,12 +157,13 @@ async function catalogueRoute(
       );
   const path = catalogue ?? content;
   if (!path) {
+    const response = (await notFoundRoute(request)) ?? intlResponse;
     // next.config.ts lets the edge keep catalogue documents for 60 s (`edgeCacheRules`); a query
     // the page reads is never shared. This header wins over next.config's.
     if (hasPageQuery(searchParams)) {
-      intlResponse.headers.set("Cache-Control", NO_STORE);
+      response.headers.set("Cache-Control", NO_STORE);
     }
-    return intlResponse;
+    return response;
   }
   const url = request.nextUrl.clone();
   url.pathname = path;
