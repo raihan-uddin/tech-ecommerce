@@ -291,7 +291,8 @@ export default async function PriceListPage({ params, searchParams }: Props) {
       {jsonLd(priceListItemList(listing.items, listing.from, listing.total, locale, origin))}
 
       <Breadcrumb
-        className="max-md:hidden"
+        // Phones: one line of the parent pages, as the category page (issue 1640).
+        compact="md"
         label={tCategory("breadcrumb")}
         items={crumbs.map((c, i) =>
           i === crumbs.length - 1
