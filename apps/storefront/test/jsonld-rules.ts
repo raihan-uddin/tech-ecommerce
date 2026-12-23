@@ -87,14 +87,28 @@ const checks: Record<string, (d: Obj, out: string[]) => void> = {
     });
   },
   ItemList(d, out) {
-    const items = list(d.itemListElement);
+    const items = list(d.itemListElement) as Obj[];
+    if (!items.length) out.push("ItemList has no items");
     if (typeof d.numberOfItems === "number" && d.numberOfItems < items.length)
       out.push("ItemList.numberOfItems smaller than the list");
-    items.forEach((it, i) => {
-      const li = it as Obj;
+    // Positions are ranks in the whole list: page 1 starts at 1, a later page where the one
+    // before ended, and they run on without a gap.
+    const first = items[0]?.position;
+    const seen = new Set<unknown>();
+    items.forEach((li, i) => {
       if (li["@type"] !== "ListItem") out.push(`item[${i}] is not a ListItem`);
       if (typeof li.position !== "number") out.push(`item[${i}].position missing`);
-      if (!isUrl(li.url)) out.push(`item[${i}].url must be absolute`);
+      else if (!Number.isInteger(first) || (first as number) < 1)
+        out.push(`item[${i}].position must count from 1`);
+      else if (li.position !== (first as number) + i)
+        out.push(`item[${i}].position must be ${(first as number) + i}`);
+      if (!isStr(li.name) && !(isObj(li.item) && isStr(li.item.name)))
+        out.push(`item[${i}].name missing`);
+      // A summary entry has `url` and `name`; an entry with a full `item` carries them there.
+      const url = li.url ?? (isObj(li.item) ? li.item.url : undefined);
+      if (!isUrl(url)) out.push(`item[${i}].url must be absolute`);
+      else if (seen.has(url)) out.push(`item[${i}].url repeats an earlier item`);
+      seen.add(url);
     });
   },
   // Google FAQPage: mainEntity of Questions, each with a name and an acceptedAnswer with text;

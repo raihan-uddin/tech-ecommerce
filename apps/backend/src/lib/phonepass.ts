@@ -231,10 +231,14 @@ export async function customerPhoneGuard(
       return;
     }
   }
+  const validated = req.validatedBody as { phone?: string | null } | undefined;
   if (phone) {
     body.phone = phone;
-    const validated = req.validatedBody as { phone?: string } | undefined;
     if (validated) validated.phone = phone;
+  } else if (body.phone === "") {
+    // An empty field is no phone: "" would match erased rows (issue 1614).
+    body.phone = null;
+    if (validated) validated.phone = null;
   }
   req.body = body;
   next();

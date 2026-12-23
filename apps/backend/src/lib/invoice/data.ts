@@ -16,8 +16,8 @@ export type InvoiceData = {
     address: string | null;
     hotline: string | null;
     email: string | null;
-    /** `trade_licence` is always listed (null prints a dash); the other ids only when set. */
-    legal: { id: LegalId; value: string | null }[];
+    /** Only the ids that are filled in: an empty one is left off the document, not dashed. */
+    legal: { id: LegalId; value: string }[];
   };
   /** The order's display number: invoice no. and order no. are the same number. */
   number: number;
@@ -142,9 +142,10 @@ export function sellerOf(b: BusinessSetting | null, locale: Locale): InvoiceData
     address: contact.address,
     hotline: contact.hotline,
     email: text(b?.emails?.support) ?? text(b?.emails?.info),
-    legal: LEGAL_IDS.map((id) => ({ id, value: text(b?.legal?.[id]) })).filter(
-      (l) => l.id === "trade_licence" || l.value,
-    ),
+    legal: LEGAL_IDS.flatMap((id) => {
+      const value = text(b?.legal?.[id]);
+      return value ? [{ id, value }] : [];
+    }),
   };
 }
 

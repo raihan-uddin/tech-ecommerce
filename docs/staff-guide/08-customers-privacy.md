@@ -8,6 +8,14 @@ Where: **Customers**. Search by name, phone or email. A customer page shows thei
 - **Forgotten password:** the customer uses *Forgot password* on the shop and gets an email link. If the customer has **no email** on file, check who they are at the showroom (ask something only they know, or ask to see ID), add an email to their account, and then they use *Forgot password*.
 - Roles that cannot export customers see at most 50 rows a page. That is on purpose.
 
+### Customer summary
+
+On a customer page, the card **Customer summary** (below the Medusa sections) shows the customer at a glance: number of orders, total spent, paid so far, average order, last order date, cancelled orders, returns, open quotations, open installation requests, active alerts, reviews and wishlist items.
+
+- Money counts placed orders only. Cancelled orders and drafts are left out.
+- Many cancelled orders or returns is a reason to phone before sending a cash-on-delivery parcel.
+- You see only what your role may open: order figures need *View orders*; quotations, requests and alerts need the *Notify me alerts and product requests* permission.
+
 ## Privacy requests
 
 A customer may ask for a copy of what the shop holds about them, or ask you to delete it. Your privacy page promises this, so answer every request. Only the **Owner** can do it. Full steps and what is kept: `docs/runbooks/personal-data-requests.md`.
