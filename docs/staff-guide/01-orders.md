@@ -29,11 +29,17 @@ A cash on delivery (COD) order stays "New" until you record the cash. It can be 
 
 ## Cancel
 
-Open the order and cancel it. You can cancel only while nothing is packed or paid. Stock goes back and the customer gets an email. For orders already shipped, talk to the owner: returns and refunds are decided case by case at the showroom at launch.
+Open the order and cancel it. You can cancel only while nothing is packed or paid. Stock goes back and the customer gets an email. For orders already shipped, talk to the owner: returns follow the policy in "Refunds and returns" below.
 
 ## Refunds and returns
 
-At launch there is **no automatic refund**. The shop's policy is decided case by case. Record what you agreed in the order's notes. If the shop turns on online payments later, `docs/runbooks/online-payments.md` explains refunds (done by hand at the payment company).
+There is **no automatic refund** and no change-of-mind return. The policy (owner, 18 Dec 2026), as on the Returns and warranty page:
+
+- A product ordered online that arrives with a manufacturing fault is **replaced**, if the customer tells us **within 24 hours of delivery** and sends an **unboxing video** (one take, from receiving the parcel to the product out of the box). The product is checked at the showroom first.
+- A **refund** is given only when a faulty product cannot be replaced, within 3 to 10 working days. A fee charged by the payment service for the refund is deducted.
+- A product that works but is no longer wanted, or does not suit the customer's setup, is not taken back.
+
+Record what you agreed in the order's notes. If the shop turns on online payments later, `docs/runbooks/online-payments.md` explains refunds (done by hand at the payment company).
 
 ## Online payment orders
 
