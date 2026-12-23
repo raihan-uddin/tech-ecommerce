@@ -93,3 +93,41 @@ export async function markRefund(id: string, gateway: GatewayRefund) {
     [JSON.stringify(gateway), id],
   );
 }
+
+/**
+ * Middleware for `POST /admin/payments/:id/refund`: one refund request of a payment at a time,
+ * from the first check to the last write. Medusa's refund flow also changes the order after the
+ * provider has sent the money; two requests at the same moment made the second fail there, with
+ * its refund already sent. The lock is held until the response is finished.
+ */
+export function oneRefundAtATime(
+  req: { originalUrl: string },
+  res: { once: (event: "close", fn: () => void) => unknown },
+  next: (err?: unknown) => void,
+) {
+  const paymentId = /\/payments\/([^/?]+)\/refund/.exec(req.originalUrl)?.[1] ?? "";
+  let locked = false;
+  pg()
+    .transaction(async (trx) => {
+      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(
+        `select pg_advisory_xact_lock(hashtext('technova.refund_request'), hashtext(?))`,
+        [paymentId],
+      );
+      locked = true;
+      await new Promise<void>((done) => {
+        res.once("close", done);
+        next();
+      });
+    })
+    .catch((err) => {
+      if (locked) return; // the response is already on its way
+      void err;
+      next(
+        new MedusaError(
+          MedusaError.Types.CONFLICT,
+          "Another refund of this payment is still being sent. Nothing was sent; try again shortly.",
+        ),
+      );
+    });
+}

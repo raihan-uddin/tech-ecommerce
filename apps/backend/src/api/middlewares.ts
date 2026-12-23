@@ -112,6 +112,7 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
+import { oneRefundAtATime } from "../lib/payments/gateway-refunds";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { networkKey, rateLimit } from "../lib/rate-limit";
@@ -775,7 +776,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create")],
+      middlewares: [requireKeys("refunds.create"), oneRefundAtATime],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
