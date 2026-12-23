@@ -1,11 +1,18 @@
 "use client";
 
-import { Alert, Button, Input, PhoneInput, useKeptForm } from "@technova/ui";
+import { Alert, Button, ButtonLink, Input, PhoneInput, useKeptForm } from "@technova/ui";
 import { useTranslations } from "next-intl";
-import { useActionState } from "react";
-import { updateProfile, type ProfileState } from "../../lib/actions/account.ts";
-import { sendPasswordLink, type ForgotState } from "../../lib/actions/auth.ts";
-import { Turnstile } from "../Turnstile.tsx";
+import { useActionState, useEffect, useState } from "react";
+import {
+  changePassword,
+  confirmEmailChange,
+  requestEmailChange,
+  updateProfile,
+  type EmailChangeState,
+  type EmailConfirmState,
+  type PasswordChangeState,
+  type ProfileState,
+} from "../../lib/actions/account.ts";
 
 /**
  * Profile details (F-36 252:55413, #223): the name can be changed; the mobile number (the login)
@@ -115,44 +122,76 @@ export function ProfileForm({
 }
 
 /**
- * Password row (F-36 252:55413): the label and the emailed-link explanation on the left, Change
- * on the right. Change still emails the single-use link. There is no last-changed date on the
- * store customer, so the row does not invent one.
+ * Change password form on Profile & Security (issue 789): requires the current password, checks
+ * the password rule (10–128 chars with a digit), revokes other sessions and rotates the cookie.
  */
-export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email: string }) {
+export function ChangePasswordForm({ locale }: { locale: "en" | "bn" }) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
-  const tBot = useTranslations("turnstile");
-  const [state, action, pending] = useActionState<ForgotState, FormData>(sendPasswordLink, {
-    status: "idle",
-  });
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<PasswordChangeState>(
+    changePassword,
+    { status: "idle" },
+  );
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form
+      data-testid="password-change-form"
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
+      noValidate
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="locale" value={locale} />
-      <div>
-        <div data-testid="password-row" className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-            <p className="text-body text-fg-secondary">{t("passwordText", { email })}</p>
-          </div>
-          <Button
-            type="submit"
-            variant="secondary"
-            loading={pending}
-            disabled={pending}
-            // Figma's visible label is just "Change"; the name says what it changes (and keeps
-            // the visible word, WCAG 2.5.3).
-            aria-label={t("changePasswordLabel")}
-            className="shrink-0"
-          >
-            {t("changePassword")}
-          </Button>
-        </div>
-        <Turnstile reset={state} />
+      <div className="flex flex-col gap-1">
+        <h3 className="text-body font-semibold text-fg-primary">{t("changePasswordLabel")}</h3>
+        <p className="text-body-sm text-fg-secondary">{t("passwordChangeHelp")}</p>
       </div>
-      {state.status === "sent" ? (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Input
+          label={t("currentPassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={
+            errors.current_password
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+        <Input
+          label={tAuth("newPassword")}
+          name="new_password"
+          type="password"
+          autoComplete="new-password"
+          required
+          helper={tAuth("passwordHelp")}
+          error={
+            errors.new_password === "weak"
+              ? tAuth("passwordWeak")
+              : errors.new_password
+                ? tAuth("required")
+                : undefined
+          }
+        />
+        <Input
+          label={tAuth("confirm")}
+          name="confirm"
+          type="password"
+          autoComplete="new-password"
+          required
+          error={errors.confirm === "mismatch" ? tAuth("mismatch") : undefined}
+        />
+      </div>
+      {state.status === "done" ? (
         <Alert variant="success" live>
-          {t("passwordSent", { email })}
+          {t("passwordChanged")}
+        </Alert>
+      ) : state.status === "noPassword" ? (
+        <Alert variant="info" live>
+          {t("passwordGoogle")}
         </Alert>
       ) : state.status === "rate" ? (
         <Alert variant="warning" live>
@@ -160,13 +199,175 @@ export function PasswordLinkForm({ locale, email }: { locale: "en" | "bn"; email
         </Alert>
       ) : state.status === "error" ? (
         <Alert variant="error" live>
-          {tAuth("error")}
-        </Alert>
-      ) : state.status === "bot" ? (
-        <Alert variant="error" live>
-          {tBot("failed")}
+          {t("saveError")}
         </Alert>
       ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("changePasswordLabel")}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Change email form on Profile & Security (issue 789): verifies the current password, emails a
+ * single-use confirmation link to the new address and a notice to the old address.
+ */
+export function ChangeEmailForm({ locale, email }: { locale: "en" | "bn"; email: string }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<EmailChangeState>(
+    requestEmailChange,
+    { status: "idle" },
+  );
+  return (
+    <form
+      data-testid="email-change-form"
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
+      noValidate
+      className="flex flex-col gap-4 border-t border-line-default pt-4"
+    >
+      <input type="hidden" name="locale" value={locale} />
+      <div className="flex flex-col gap-1">
+        <h3 className="text-body font-semibold text-fg-primary">{t("changeEmailLabel")}</h3>
+        <p className="text-body-sm text-fg-secondary">
+          {email ? t("emailChangeHelp", { email }) : t("emailAddHelp")}
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Input
+          label={t("newEmail")}
+          name="new_email"
+          type="email"
+          autoComplete="email"
+          required
+          maxLength={254}
+          error={
+            errors.new_email === "invalid"
+              ? tAuth("emailInvalid")
+              : errors.new_email
+                ? tAuth("required")
+                : state.status === "same"
+                  ? t("emailSame")
+                  : state.status === "taken"
+                    ? t("emailTaken")
+                    : undefined
+          }
+        />
+        <Input
+          label={t("currentPassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          error={
+            errors.current_password
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+      </div>
+      {state.status === "sent" ? (
+        <Alert variant="success" live>
+          {t("emailConfirmSent", { email: state.email })}
+        </Alert>
+      ) : state.status === "noPassword" ? (
+        <Alert variant="info" live>
+          {t("emailGoogle")}
+        </Alert>
+      ) : state.status === "unavailable" ? (
+        <Alert variant="warning" live>
+          {t("emailUnavailable")}
+        </Alert>
+      ) : state.status === "rate" ? (
+        <Alert variant="warning" live>
+          {tAuth("rate", { minutes: state.minutes })}
+        </Alert>
+      ) : state.status === "error" ? (
+        <Alert variant="error" live>
+          {t("saveError")}
+        </Alert>
+      ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("sendConfirmLink")}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Confirmation step on /account/confirm-email (issue 789). The emailed link carries the token in
+ * the fragment (`#token=…`), which no server, log or referrer sees; it is read here, taken out of
+ * the address bar, and sent only when the customer presses the button (a POST), so link scanners
+ * and prefetching cannot use it up.
+ */
+export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const [token, setToken] = useState<string | null>(null);
+  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmailChange, {
+    status: "idle",
+  });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const found = new URLSearchParams(url.hash.slice(1)).get("token") ?? "";
+    setToken(found);
+    if (url.hash) window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  }, []);
+
+  if (state.status === "done") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Alert variant="success" live>
+          {t("emailConfirmed")}
+        </Alert>
+        <ButtonLink href={profileHref} className="self-start">
+          {t("backToProfile")}
+        </ButtonLink>
+      </div>
+    );
+  }
+
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <input type="hidden" name="token" value={token ?? ""} />
+      <p className="text-body text-fg-secondary">{t("emailConfirmIntro")}</p>
+      {state.status === "expired" || token === "" ? (
+        <Alert variant="error" live>
+          {t("emailConfirmExpired")}
+        </Alert>
+      ) : state.status === "taken" ? (
+        <Alert variant="error" live>
+          {t("emailTaken")}
+        </Alert>
+      ) : state.status === "rate" ? (
+        <Alert variant="warning" live>
+          {tAuth("rate", { minutes: state.minutes })}
+        </Alert>
+      ) : state.status === "error" ? (
+        <Alert variant="error" live>
+          {t("saveError")}
+        </Alert>
+      ) : null}
+      <Button type="submit" loading={pending} disabled={pending || !token} className="self-start">
+        {t("confirmEmailButton")}
+      </Button>
     </form>
   );
 }

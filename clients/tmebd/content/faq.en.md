@@ -58,13 +58,13 @@ Check the parcel in front of the delivery person. If the box is damaged or somet
 
 ## Returns and warranty
 
-### Do you give refunds?
+### Can I return a product or get a refund?
 
-No, we do not give refunds. If there is a problem with a product you bought from us, we look at it case by case, **by phone or at our showroom**. There is no online return form. See [Returns and warranty](/warranty).
+If a product ordered online arrives with a manufacturing fault, call us **within 24 hours of delivery** with your **unboxing video** (one take, from receiving the parcel to the product out of the box) and we replace it after checking it at the showroom. We do not take back a product that is no longer wanted or does not suit your setup. Refunds are given only when we cannot replace a faulty product. Read more under [Returns and warranty](/warranty).
 
-### I received a wrong or damaged product. What do I do?
+### The wrong item arrived, or it is damaged. What should I do?
 
-Call us as soon as possible after delivery, the same day if you can, with your order number. Please keep the product, its box, all accessories and the invoice until the matter is settled.
+Call us quickly, on the delivery day if you can, and have your order number ready. Keep the product, its box, the accessories and the invoice until we have sorted it out.
 
 ### Do the products have a warranty?
 
