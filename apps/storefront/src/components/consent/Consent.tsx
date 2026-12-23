@@ -21,6 +21,7 @@ import { aiReferralSource } from "../../lib/ai-referral.ts";
 import { flushTracked } from "../analytics/track.ts";
 import { TrackAuth } from "../analytics/TrackAuth.tsx";
 import { WebVitals } from "../analytics/WebVitals.tsx";
+import { clearHeroSignals } from "../../lib/hero-signals.ts";
 import { clearRecentCookie } from "../../lib/recently-viewed.ts";
 import { siteBrowser as site } from "../../lib/site-browser.ts";
 
@@ -153,6 +154,8 @@ export function Consent({
     // GoogleAnalytics turns the choice into a consent update (Reject: cookieless again).
     if (next === "denied") {
       document.cookie = clearRecentCookie(window.location.protocol === "https:");
+      // The hero rules' signals (issue 139) go with it.
+      clearHeroSignals(storage());
     }
     setReopened(false);
     window.dispatchEvent(new Event(CONSENT_EVENT));

@@ -287,6 +287,14 @@ export function linkedSlideProducts(setting: unknown): string[] {
   return [...new Set(slides.flatMap((s) => (s.product ? [s.product] : [])))];
 }
 
+/** Whether a hero slide of the setting has an audience or an alternative (issue 139). */
+export function heroRulesInUse(setting: unknown): boolean {
+  const parsed = setting == null ? null : homeBannersSchema.safeParse(setting);
+  return parsed?.success
+    ? usesHeroRules((parsed.data.heroSlides ?? []).flatMap(slideVersions))
+    : false;
+}
+
 /**
  * The banners the home page shows at `now`: per list, the setting's active entries (in their
  * order, at most SHOWN) when the setting holds that list, else client.json's. An invalid setting

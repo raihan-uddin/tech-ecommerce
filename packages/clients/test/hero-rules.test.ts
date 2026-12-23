@@ -3,6 +3,7 @@ import {
   dhakaDay,
   EVERYONE,
   heroRuleFits,
+  heroSlidePlaces,
   heroVisitor,
   parseHeroSignals,
   selectHeroSlides,
@@ -11,7 +12,7 @@ import {
   withVisit,
   type HeroVisitor,
 } from "../src/hero-rules.ts";
-import { effectiveHomeBanners, homeBannersSchema } from "../src/home-banners.ts";
+import { effectiveHomeBanners, heroRulesInUse, homeBannersSchema } from "../src/home-banners.ts";
 
 // Dynamic hero rules (issue 139): audience, schedule, stock and A/B, alone and together.
 
@@ -104,7 +105,46 @@ describe("selectHeroSlides", () => {
   });
 });
 
+describe("heroSlidePlaces", () => {
+  it("a slide can be first until a slide for everyone stands before it", () => {
+    const places = heroSlidePlaces([
+      { audience: { segment: "new" } },
+      { audience: { segment: "returning", category: "nvr" } },
+      {},
+      { audience: { segment: "new" } },
+      {},
+    ]);
+    expect(places).toEqual([
+      { first: true, later: false },
+      { first: true, later: true },
+      { first: true, later: true },
+      { first: false, later: true },
+      { first: false, later: true },
+    ]);
+  });
+
+  it("the two versions of the first slide are both first, never after each other", () => {
+    expect(heroSlidePlaces([{ bucket: "a" }, { bucket: "b" }, {}])).toEqual([
+      { first: true, later: false },
+      { first: true, later: false },
+      { first: false, later: true },
+    ]);
+  });
+});
+
 describe("the home_banners setting with rules", () => {
+  it("heroRulesInUse: an audience or an alternative, in a valid setting", () => {
+    expect(heroRulesInUse(null)).toBe(false);
+    expect(heroRulesInUse({ heroSlides: [slide("one")] })).toBe(false);
+    expect(heroRulesInUse({ heroSlides: [slide("one", { audience: { segment: "new" } })] })).toBe(
+      true,
+    );
+    expect(
+      heroRulesInUse({ heroSlides: [slide("one", { alternative: { link: "/deals" } })] }),
+    ).toBe(true);
+    expect(heroRulesInUse({ heroSlides: "broken" })).toBe(false);
+  });
+
   it("old saved settings still validate, and get no candidates", () => {
     const setting = { heroSlides: [slide("one"), slide("two", { product: "cam-1" })] };
     expect(homeBannersSchema.safeParse(setting).success).toBe(true);
@@ -208,7 +248,12 @@ describe("the home_banners setting with rules", () => {
     expect(pick(NEW)).toEqual(["first:a", "for-new", "two", "three"]);
     expect(pick({ ...NEW, bucket: "b" })).toEqual(["first:b", "for-new", "two", "three"]);
     expect(pick(BACK)).toEqual(["first:a", "two", "three"]);
-    expect(pick({ ...viewed("nvr"), bucket: "b" })).toEqual(["first:b", "nvr-fans", "two", "three"]);
+    expect(pick({ ...viewed("nvr"), bucket: "b" })).toEqual([
+      "first:b",
+      "nvr-fans",
+      "two",
+      "three",
+    ]);
     const b = selectHeroSlides(out.heroCandidates, { ...NEW, bucket: "b" })[0]!;
     expect(b.title.en).toBe("First, said differently");
     expect(b.link).toBe("/deals");

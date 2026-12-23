@@ -142,3 +142,18 @@ export function heroVisitor(
     bucket,
   };
 }
+
+/**
+ * Where each slide can stand for some visitor, in the saved order: `first` when no earlier slide
+ * is always shown with it, `later` when an earlier slide can be shown with it. The page sends a
+ * slide only in the forms it can take (the first slide is the page's h1).
+ */
+export function heroSlidePlaces(rules: readonly HeroRule[]): { first: boolean; later: boolean }[] {
+  const restricted = (r: HeroRule) => !!r.audience && r.audience.segment !== "everyone";
+  /** The two versions of an A/B pair are never shown together. */
+  const together = (a: HeroRule, b: HeroRule) => !(a.bucket && b.bucket && a.bucket !== b.bucket);
+  return rules.map((rule, i) => {
+    const before = rules.slice(0, i).filter((r) => together(r, rule));
+    return { first: !before.some((r) => !restricted(r)), later: before.length > 0 };
+  });
+}
