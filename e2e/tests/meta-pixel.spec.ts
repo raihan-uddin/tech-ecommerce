@@ -139,6 +139,8 @@ test("accept: the pixel starts, this page's view is sent, and an add to cart goe
   await expect.poll(() => relayed(request)).toHaveLength(1);
   const [event] = await relayed(request);
   expect(event).toMatchObject({
+    // The backend refuses a call that does not say so.
+    consent: "granted",
     event_name: "AddToCart",
     event_id: id,
     value: 3200,
@@ -146,6 +148,7 @@ test("accept: the pixel starts, this page's view is sent, and an add to cart goe
   });
   expect(String(event!.event_source_url)).toMatch(new RegExp(`${PRODUCT}$`));
   expect(Object.keys(event!).sort()).toEqual([
+    "consent",
     "contents",
     "event_id",
     "event_name",
@@ -215,9 +218,17 @@ test("purchase: once per order, under the order number's id, with the order foun
     .poll(async () => (await relayed(request)).filter((e) => e.event_name === "Purchase"))
     .toHaveLength(1);
   const event = (await relayed(request)).find((e) => e.event_name === "Purchase")!;
-  // The amounts and the order come from the server's own reading of the order cookie; the
-  // storefront passes no email or phone on (the backend reads them from the order and hashes).
-  expect(event).toMatchObject({ event_id: id, value: 3200, contents: [{ quantity: 1 }] });
+  // Only the order's id goes on, from the server's own reading of the order cookie: the backend
+  // reads the value, the products, the email and the phone from that order itself.
+  expect(Object.keys(event).sort()).toEqual([
+    "consent",
+    "event_id",
+    "event_name",
+    "event_source_url",
+    "order_id",
+    "user_agent",
+  ]);
+  expect(event).toMatchObject({ consent: "granted", event_id: id });
   expect(String(event.order_id)).toMatch(/^[\w-]+$/);
   expect(String(event.event_source_url)).toMatch(/\/order-confirmed$/);
   expect(JSON.stringify(event)).not.toMatch(/Rahim|01712345678|example\.test/);

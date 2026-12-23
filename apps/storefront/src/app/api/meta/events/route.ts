@@ -1,6 +1,4 @@
-import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { cookies } from "next/headers";
-import { purchaseParams } from "../../../../lib/analytics.ts";
 import { clientIp } from "../../../../lib/backend-headers.ts";
 import { getStorefrontSettings } from "../../../../lib/data/settings.ts";
 import { serverEnv } from "../../../../lib/env.ts";
@@ -9,7 +7,6 @@ import {
   FB_COOKIE,
   parseRelayBody,
   purchaseEventId,
-  type MetaContent,
   type RelayBody,
 } from "../../../../lib/meta-pixel.ts";
 import { getPlacedOrder } from "../../../../lib/order.ts";
@@ -27,23 +24,15 @@ function sameOrigin(request: Request, host: string | null): boolean {
 }
 
 /**
- * A purchase is taken from the order itself, found through the httpOnly order cookie, never from
- * the browser's numbers: the same value and items as the confirmation page's GA4 event. Null
- * when there is no such order or the event id is not that order's.
+ * A purchase is the order found through the httpOnly order cookie, never one the browser names:
+ * its id, or null when there is no such order or the event id is not that order's. The backend
+ * reads the value and the products from that order itself.
  */
-async function purchaseOf(
-  body: RelayBody,
-): Promise<{ order_id: string; value: number; contents: MetaContent[] } | null> {
+async function purchaseOrderId(body: RelayBody): Promise<string | null> {
   const placed = await getPlacedOrder();
   if (!placed) return null;
-  const { items, fee } = withoutPaymentFee(placed.order.items);
-  const purchase = purchaseParams(placed.order, { items, fee });
-  if (body.id !== purchaseEventId(purchase.transaction_id)) return null;
-  return {
-    order_id: placed.order.id,
-    value: purchase.value,
-    contents: purchase.items.map((i) => ({ id: i.item_id, quantity: i.quantity ?? 1 })),
-  };
+  const number = placed.order.display_id ? String(placed.order.display_id) : placed.order.id;
+  return body.id === purchaseEventId(number) ? placed.order.id : null;
 }
 
 /**
@@ -55,7 +44,7 @@ async function purchaseOf(
  *
  * Nothing is sent off a production domain, from another site's page, or while the shop has no
  * Conversions API token. Passed on: the event, the page address without its query, the
- * visitor's IP address and browser name, and the pixel's own cookies. Best effort: always 204.
+ * visitor's IP address and the browser's user-agent string, and the pixel's own cookies. Best effort: always 204.
  */
 export async function POST(request: Request) {
   try {
@@ -73,8 +62,8 @@ export async function POST(request: Request) {
     ) {
       const body = parseRelayBody(await request.json());
       if (body && (await getStorefrontSettings())?.analytics?.meta_server_events) {
-        const purchase = body.name === "Purchase" ? await purchaseOf(body) : null;
-        if (body.name !== "Purchase" || purchase) {
+        const orderId = body.name === "Purchase" ? await purchaseOrderId(body) : null;
+        if (body.name !== "Purchase" || orderId) {
           const jar = await cookies();
           const fb = (name: string) => {
             const v = jar.get(name)?.value;
@@ -90,16 +79,21 @@ export async function POST(request: Request) {
               ...(ip ? { "x-forwarded-for": ip } : {}),
             },
             body: JSON.stringify({
+              // The backend refuses a call that does not say the visitor consented.
+              consent: body.consent,
               event_name: body.name,
               event_id: body.id,
               event_source_url: `${siteUrl()}${body.path}`,
               user_agent: userAgent,
               ...(fbp ? { fbp } : {}),
               ...(fbc ? { fbc } : {}),
-              ...(purchase ?? {
-                ...(body.value !== undefined ? { value: body.value } : {}),
-                ...(body.contents ? { contents: body.contents } : {}),
-              }),
+              // A purchase's value and products are read from the order by the backend.
+              ...(orderId
+                ? { order_id: orderId }
+                : {
+                    ...(body.value !== undefined ? { value: body.value } : {}),
+                    ...(body.contents ? { contents: body.contents } : {}),
+                  }),
             }),
             cache: "no-store",
             signal: AbortSignal.timeout(8000),
