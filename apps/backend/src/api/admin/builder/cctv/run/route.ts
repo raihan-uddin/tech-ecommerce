@@ -9,7 +9,7 @@ import { builderVariantProblem } from "../../../../../lib/builder-settings";
 import { validateSetting } from "../../../../../lib/settings/schemas";
 
 /**
- * POST /admin/builder/cctv/test (`settings.view` or `builder.edit`, issue 566): runs the real
+ * POST /admin/builder/cctv/run (`settings.view` or `builder.edit`, issue 566): runs the real
  * engine on today's catalogue, as the storefront's builder does, with the Builder rules on the
  * screen (checked like a save; nothing is saved). Body `BuilderTestBody` → `{ results:
  * BuildResult[] }`. Works while the customer builder is off, so staff can set it up first.

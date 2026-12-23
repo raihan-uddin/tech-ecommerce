@@ -606,7 +606,7 @@ describe("Builder rules (issue 566)", () => {
     });
     for (const [m, p] of [
       ["GET", "/admin/builder/status"],
-      ["POST", "/admin/builder/cctv/test"],
+      ["POST", "/admin/builder/cctv/run"],
     ] as const) {
       expect(await need(m, p)).toEqual({ any: ["settings.view", "builder.edit"] });
       expect(await can("manager", m, p)).toBe(true);

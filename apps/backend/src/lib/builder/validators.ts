@@ -92,7 +92,7 @@ export const QuickQuoteBody = z
   );
 
 /**
- * Admin "Test a build" and the installation preview (`POST /admin/builder/cctv/test`, issue 566):
+ * Admin "Test a build" and the installation preview (`POST /admin/builder/cctv/run`, issue 566):
  * the screen's Builder rules (checked with the setting's own schema in the route) and either one
  * build (`evaluate`) or up to four Quick quotes (`quick`, the preview's sample packages).
  */

@@ -15,7 +15,7 @@ import { Help } from "./notices";
 
 /**
  * "Test a build" on Builder rules (issue 566, B15): the customer's answers → the real engine on
- * today's catalogue with the rules on the screen (saved or not), as `POST /admin/builder/cctv/test`
+ * today's catalogue with the rules on the screen (saved or not), as `POST /admin/builder/cctv/run`
  * answers. Shows what the shop's builder would show: lines, installation, totals, checks, swaps.
  */
 
@@ -34,7 +34,7 @@ type TestBody =
 
 /** Runs the engine on the server with these (unsaved) rules. */
 export const runTest = (body: TestBody) =>
-  apiPost<{ results: BuildResult[] }>("/admin/builder/cctv/test", body);
+  apiPost<{ results: BuildResult[] }>("/admin/builder/cctv/run", body);
 
 const LEVEL_COLOR: Record<CheckLevel, "green" | "orange" | "red"> = {
   ok: "green",
