@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ReorderAt, ReorderBadge } from "../../components/reorder-points";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -150,8 +151,8 @@ const StockByLocationPage = () => {
       <PageHeader
         title={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}
         help={{
-          en: "How many of each product are at each showroom or warehouse. Turn on “Low stock only” to see what is running out.",
-          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। যা ফুরিয়ে আসছে তা দেখতে “শুধু কম স্টক” চালু করুন।",
+          en: "How many of each product are at each showroom or warehouse. Turn on “Low stock only” to see what is running out: a product is low at or below its reorder point, or below the shop’s low-stock level when it has none.",
+          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। যা ফুরিয়ে আসছে তা দেখতে “শুধু কম স্টক” চালু করুন: স্টক রিঅর্ডার সীমায় বা তার নিচে নামলে পণ্যটি কম ধরা হয়; সীমা না থাকলে দোকানের স্টক সীমিতের সীমা ব্যবহার হয়।",
         }}
       />
       {locations.length > 0 && (
@@ -193,6 +194,7 @@ const StockByLocationPage = () => {
               {t({ en: "Low stock only", bn: "শুধু কম স্টক" })}
             </Label>
           </div>
+          <ReorderBadge />
         </div>
         {q.isError && (
           <div className="px-6 py-4">
@@ -213,6 +215,7 @@ const StockByLocationPage = () => {
                 {locations.map((l) => (
                   <Table.HeaderCell key={l.id}>{l.name}</Table.HeaderCell>
                 ))}
+                <Table.HeaderCell>{t({ en: "Reorder at", bn: "রিঅর্ডার সীমা" })}</Table.HeaderCell>
                 <Table.HeaderCell>{t({ en: "Status", bn: "স্ট্যাটাস" })}</Table.HeaderCell>
               </Table.Row>
             </Table.Header>
@@ -247,6 +250,9 @@ const StockByLocationPage = () => {
                       </Table.Cell>
                     );
                   })}
+                  <Table.Cell>
+                    <ReorderAt row={r} locations={locations} />
+                  </Table.Cell>
                   <Table.Cell>
                     <Badge size="2xsmall" color={STATUS[r.status].color}>
                       {t(STATUS[r.status].label)}

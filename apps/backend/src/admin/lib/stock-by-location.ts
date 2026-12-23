@@ -12,6 +12,10 @@ export type StockRow = {
   levels: Record<string, LocationQty>;
   available: number;
   status: "in" | "low" | "out";
+  /** Reorder point over all locations (issue 316); null when none is set. */
+  reorder_at: number | null;
+  /** Reorder points of single locations, by location id. */
+  reorder_at_by_location: Record<string, number>;
 };
 export type StockByLocation = {
   locations: { id: string; name: string; skus_in_stock: number }[];
