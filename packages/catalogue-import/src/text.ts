@@ -53,6 +53,8 @@ const ACRONYMS: Record<string, string> = {
   WIZCOLOR: "WizColor",
   ACUSENSE: "AcuSense",
 };
+/** True for a word written the way the normaliser keeps it: "ONU", "PoE"; not "POE" or "Onu". */
+export const isAcronym = (word: string) => ACRONYMS[word.toUpperCase()] === word;
 /** Units after a number, in their usual case: 300MBPS → 300Mbps, 75HZ → 75Hz. */
 const UNITS: Record<string, string> = {
   MBPS: "Mbps",
