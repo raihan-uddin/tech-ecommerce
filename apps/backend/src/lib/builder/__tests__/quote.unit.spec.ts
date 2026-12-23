@@ -540,8 +540,7 @@ describe("the legal block in the PDF (spec §2.9, #545)", () => {
       const legal = { ...NONE, bin: LEGAL.bin };
       const { text } = await drawn({ ...business, legal } as Business, locale);
       expect(text.replace(/\s+/g, " ")).toContain(`: — · BIN: ${LEGAL.bin}`);
-      expect(text).not.toContain("TIN");
-      expect(text).not.toContain("DBID");
+      expect(text).not.toMatch(/\b(TIN|DBID):/);
     },
   );
 

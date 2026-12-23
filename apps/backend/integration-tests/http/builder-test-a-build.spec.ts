@@ -16,7 +16,8 @@ jest.setTimeout(180 * 1000);
 // same thing on the saved Builder rules, answer the same package. Rules on the screen that are
 // not saved yet change the admin's answer only (issue 1593: a draft never becomes the shop's
 // catalogue). The builder is switched on for this backend, as in builder-routes.spec.ts (and in
-// the theme, as staff do), and installation is priced by bands whichever preset the client has.
+// the theme, as staff do). The client's preset prices installation by phone and the saved rules
+// by bands, so a test can tell the two apart.
 jest.mock("../../src/lib/client", () => {
   const actual = jest.requireActual("../../src/lib/client");
   const [first] = jest.requireActual("../helpers/clients").loadAllClients();
@@ -27,7 +28,7 @@ jest.mock("../../src/lib/client", () => {
       return {
         ...c,
         features: { ...c.features, packageBuilder: true, installation: true },
-        builder: { ...c.builder, installationPricing: "bands" },
+        builder: { ...c.builder, installationPricing: "phone" },
       };
     },
   };
@@ -69,7 +70,7 @@ medusaIntegrationTestRunner({
         staff = (await staffUser(container, "owner")).headers;
         variant = await seedBuilderCatalogue(container);
         settings = container.resolve(SHOP_SETTINGS_MODULE);
-        // Installation priced by bands, whichever preset the first client seeds.
+        // Installation priced by bands in the saved rules (the preset says phone).
         const [row] = await settings.listShopSettings({ key: "builder" });
         const value = row!.value as { installation: Record<string, unknown> };
         await settings.updateShopSettings({
@@ -97,6 +98,40 @@ medusaIntegrationTestRunner({
         return res.data.results[0] as Result;
       };
       const saved = async () => (await settings.getSetting("builder")) as Record<string, never>;
+      /**
+       * The rules the Builder rules screen holds after loading, which "Test a build" always sends
+       * (admin/routes/builder-rules/page.tsx): the saved value, with the client's preset where it
+       * has no installation pricing of its own.
+       */
+      const onScreen = async () => {
+        const get = { headers: staff, ...ok };
+        const stored = (await api.get("/admin/settings/builder", get)).data.value as {
+          installation: { pricing?: string };
+        };
+        const preset = (await api.get("/admin/builder/status", get)).data.installation_pricing;
+        expect(["bands", "phone"]).toContain(preset);
+        return {
+          ...stored,
+          installation: {
+            ...stored.installation,
+            pricing: stored.installation.pricing ?? preset,
+          },
+        };
+      };
+      /** One Quick quote: the installation preview's sample packages, and the hub's. */
+      const quick = async (sample: object, draft?: object) => {
+        const shop = await api.post("/store/builder/cctv/quick-quote", sample, {
+          headers: store,
+          ...ok,
+        });
+        const admin = await api.post(
+          "/admin/builder/cctv/run",
+          { quick: [sample], ...(draft ? { settings: draft } : {}) },
+          { headers: staff, ...ok },
+        );
+        expect([shop.status, admin.status]).toEqual([200, 200]);
+        return { shop: shop.data as Result, admin: admin.data.results[0] as Result };
+      };
 
       const two = { place: "home", cameras: { indoor: 2, outdoor: 0 }, target_days: 5 };
       const requests = (): [string, string, object][] => [
@@ -139,6 +174,50 @@ medusaIntegrationTestRunner({
           expect(admin.installation).toEqual(shop.installation);
           // And everything else the screen shows (storage, swaps, actions, survey…).
           expect(comparable(admin)).toEqual(comparable(shop));
+          // What the screen really sends: its loaded rules with every request.
+          const screen = await onAdmin(request, await onScreen());
+          expect([name, comparable(screen)]).toEqual([name, comparable(shop)]);
+        }
+        expect((await onStore({ answers: two })).installation.mode).toBe("band");
+      });
+
+      it("saved rules without an installation pricing: both follow the client's preset", async () => {
+        const [row] = await settings.listShopSettings({ key: "builder" });
+        const installation = {
+          ...(row!.value as { installation: Record<string, unknown> }).installation,
+        };
+        delete installation.pricing;
+        // A new row: an update merges JSON, so it cannot take a key away.
+        await settings.deleteShopSettings(row!.id);
+        await settings.createShopSettings({
+          key: "builder",
+          value: { ...(row!.value as object), installation },
+        });
+        expect((await saved()).installation).not.toHaveProperty("pricing");
+        for (const [name, , request] of requests()) {
+          const shop = await onStore(request);
+          expect([name, comparable(await onAdmin(request))]).toEqual([name, comparable(shop)]);
+          expect([name, comparable(await onAdmin(request, await onScreen()))]).toEqual([
+            name,
+            comparable(shop),
+          ]);
+        }
+        // Bands are the default; the preset (phone) is what both used.
+        expect((await onStore({ answers: two })).installation).toMatchObject({
+          mode: "phone",
+          amount: null,
+        });
+      });
+
+      it("Quick quote (the installation preview): the admin's answer is the storefront's", async () => {
+        for (const sample of [
+          { place: "home", indoor: 2, outdoor: 0 },
+          { place: "shop", indoor: 6, outdoor: 2 },
+        ]) {
+          const saved = await quick(sample);
+          expect(comparable(saved.admin)).toEqual(comparable(saved.shop));
+          const screen = await quick(sample, await onScreen());
+          expect(comparable(screen.admin)).toEqual(comparable(screen.shop));
         }
       });
 
