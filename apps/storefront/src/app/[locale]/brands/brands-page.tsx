@@ -107,6 +107,7 @@ export default async function BrandsPage({ params, searchParams }: Props) {
   const itemList = itemListJsonLd(
     shown.map((b) => ({ path: brandPath(b.handle), title: b.name })),
     1,
+    shown.length,
     locale,
     origin,
   );

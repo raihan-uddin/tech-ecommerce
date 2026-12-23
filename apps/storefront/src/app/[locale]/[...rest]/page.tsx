@@ -560,7 +560,7 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       </nav>
     ) : null;
 
-  const itemList = itemListJsonLd(listing.items, listing.from, locale, origin);
+  const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main
       id="main"

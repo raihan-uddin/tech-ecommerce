@@ -281,7 +281,7 @@ export default async function PriceListPage({ params, searchParams }: Props) {
   const desk = "lg:px-5 lg:py-3.5";
   const th = "lg:px-5 lg:py-3 text-start text-caption font-semibold text-fg-secondary";
 
-  const itemList = itemListJsonLd(listing.items, listing.from, locale, origin);
+  const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main
       id="main"

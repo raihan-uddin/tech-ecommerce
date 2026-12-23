@@ -233,7 +233,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
     { name: brand.name, path },
   ];
 
-  const itemList = itemListJsonLd(listing.items, listing.from, locale, origin);
+  const itemList = itemListJsonLd(listing.items, listing.from, listing.total, locale, origin);
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
       {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}

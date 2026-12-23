@@ -55,25 +55,38 @@ test("JSON-LD on one page per type meets the required fields", async ({ page }) 
   expect(types["product call for price"]).toEqual(["BreadcrumbList"]);
 });
 
-// Listing pages (issues 146, 164): each lists `first`, the rank of its first row, and where the
-// rows it shows are. 20 rows a page, so a second page starts at 21.
+// Listing pages (issues 146, 164): each lists `first`, the rank of its first row, where the rows
+// it shows are and, for the paged ones, the length of the whole list (the mock has 30 of each).
+// 20 rows a page, so a second page starts at 21.
 const GRID = '[data-testid="product-grid"] a[data-card-link]';
 const TABLE = '[data-testid="price-list-table"] tbody a';
 const LISTINGS = [
   { name: "category", path: "/cctv-camera", first: 1, rows: GRID },
-  { name: "sub-category", path: "/cctv-camera/ip-camera", first: 1, rows: GRID },
-  { name: "sub-category page 2", path: "/cctv-camera/ip-camera?page=2", first: 21, rows: GRID },
+  { name: "sub-category", path: "/cctv-camera/ip-camera", first: 1, rows: GRID, total: 30 },
+  {
+    name: "sub-category page 2",
+    path: "/cctv-camera/ip-camera?page=2",
+    first: 21,
+    rows: GRID,
+    total: 30,
+  },
   { name: "all brands", path: "/brands", first: 1, rows: "[data-brand-group] a" },
   { name: "brand hub", path: "/brand/dahua", first: 1, rows: GRID },
-  { name: "price list", path: "/price-list/cctv-camera", first: 1, rows: TABLE },
-  { name: "price list page 2", path: "/price-list/cctv-camera?page=2", first: 21, rows: TABLE },
+  { name: "price list", path: "/price-list/cctv-camera", first: 1, rows: TABLE, total: 30 },
+  {
+    name: "price list page 2",
+    path: "/price-list/cctv-camera?page=2",
+    first: 21,
+    rows: TABLE,
+    total: 30,
+  },
 ];
 type ListItem = { position: number; name: string; item?: string; url?: string };
 const pathOf = (url: string) => new URL(url).pathname.replace(/\/$/, "");
 
 for (const prefix of ["", "/bn"]) {
   test(`listing JSON-LD says what the page shows${prefix ? " (bn)" : ""}`, async ({ page }) => {
-    for (const { name, path, first, rows } of LISTINGS) {
+    for (const { name, path, first, rows, total } of LISTINGS) {
       expect((await page.goto(prefix + path))?.status(), name).toBe(200);
       const { ld, canonical } = await head(page);
       expect(
@@ -119,13 +132,20 @@ for (const prefix of ["", "/bn"]) {
         name,
       ).toEqual(shown);
       expect(list[0]!.position, name).toBe(first);
-      expect(ld[1].numberOfItems, name).toBe(list.length);
+      // The count is the whole list's (schema.org), so never less than the last rank shown.
+      if (total) expect(ld[1].numberOfItems, name).toBe(total);
+      else expect(ld[1].numberOfItems, name).toBeGreaterThanOrEqual(list.at(-1)!.position);
     }
   });
 }
 
 test("a listing with no rows has no ItemList, only its breadcrumb", async ({ page }) => {
-  for (const path of ["/cctv-camera/ip-camera?brand=no-such-brand", "/brands?q=no-such-brand"]) {
+  for (const path of [
+    "/cctv-camera/ip-camera?brand=no-such-brand",
+    "/brands?q=no-such-brand",
+    "/bn/cctv-camera/ip-camera?brand=no-such-brand",
+    "/bn/brands?q=no-such-brand",
+  ]) {
     expect((await page.goto(path))?.status(), path).toBe(200);
     const { ld } = await head(page);
     expect(
