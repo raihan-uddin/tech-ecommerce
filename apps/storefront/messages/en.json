@@ -270,6 +270,7 @@
     "inStock": "In stock",
     "lowStock": "Only {count} left — order soon",
     "outOfStock": "Out of stock",
+    "expectedAround": "Expected around {date}",
     "callForPrice": "Call for price",
     "previousPrice": "Previous price",
     "perMetre": "per metre",
