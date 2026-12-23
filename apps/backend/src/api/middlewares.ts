@@ -68,6 +68,7 @@ import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
+import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -763,7 +764,8 @@ export default defineMiddlewares({
     // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).
     {
       matcher: "/admin/*",
-      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
+      // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
+      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
