@@ -41,7 +41,9 @@ export const Posts: CollectionConfig = {
     update: contentWrite,
     delete: contentPublish,
   },
-  versions: { drafts: { autosave: { interval: 2000 } }, maxPerDoc: 50 },
+  // "Schedule publish" (issue 580): a queued job publishes or unpublishes at the chosen time, as
+  // the person who scheduled it (so it needs content.publish then and when it runs).
+  versions: { drafts: { autosave: { interval: 2000 }, schedulePublish: true }, maxPerDoc: 50 },
   hooks: {
     beforeOperation: [draftsOnlyWithoutPublish],
     beforeChange: [

@@ -99,11 +99,24 @@ export default buildConfig({
     },
     // Not Gravatar: it would send a hash of every staff email to a third party (and CSP blocks it).
     avatar: "default",
+    // Scheduled publish (issue 580): the time an editor picks is Bangladesh time.
+    timezones: {
+      defaultTimezone: "Asia/Dhaka",
+      supportedTimezones: [{ label: "Dhaka (GMT+6)", value: "Asia/Dhaka" }],
+    },
   },
   // GraphQL is not used (ADR 0003): its routes are not mounted.
   graphQL: { disable: true },
   collections: [Pages, Posts, Authors, Media, Users],
   globals: [Menus],
+  // Scheduled publish (issue 580) is a queued job. There is no worker process: the CMS container
+  // (a server that is always running) checks the queue once a minute, from start-up
+  // (instrumentation-node.ts). The shop container never runs jobs, and the REST run endpoint
+  // (/cms/api/payload-jobs/run) is closed to everyone.
+  jobs: {
+    access: { run: () => false },
+    autoRun: env.PAYLOAD_ADMIN === "on" ? [{ cron: "* * * * *", queue: "default" }] : [],
+  },
   // A new installation gets one draft per info page, from this client's Markdown (issue 530).
   // A slug that is already there is not written again. A failure here must not take the admin down.
   onInit: async (payload) => {

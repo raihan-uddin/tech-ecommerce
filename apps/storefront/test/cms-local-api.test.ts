@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Payload } from "payload";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // Local smoke test of the CMS against a real, throwaway Postgres (issue 1303). Skipped unless
 // PAYLOAD_SMOKE_DATABASE_URL points at an EMPTY database (it runs the migrations and creates
@@ -694,5 +694,103 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     const after = await loadPageSnapshot(payload);
     expect(after.status).toEqual({ privacy: "unpublished" });
     expect(after.pages).toEqual([]);
+  });
+
+  it("publishes a scheduled article and page at their time, not before, and never for a writer (issue 580)", async () => {
+    const { loadPageSnapshot } = await import("../src/lib/cms/page-snapshot.ts");
+    const editor = await user(`content_seo-${run}@example.test`);
+    const writer = await user(`writer-${run}@example.test`);
+    const author = (await payload.find({ collection: "authors", limit: 1 })).docs[0]!;
+    const quiet = { context: { disableRevalidate: true } };
+    const draft = (slug: string) =>
+      payload.create({
+        collection: "posts",
+        locale: "en",
+        draft: true,
+        data: {
+          title: slug,
+          slug,
+          type: "how-to",
+          author: author.id,
+          contentUpdatedAt: "2026-12-24T00:00:00.000Z",
+        },
+        ...quiet,
+      });
+    const post = await draft(`scheduled-${run}`);
+    const writers = await draft(`scheduled-by-writer-${run}`);
+    const privacy = (
+      await payload.find({
+        collection: "pages",
+        where: { slug: { equals: "privacy" } },
+        draft: true,
+        limit: 1,
+      })
+    ).docs[0]!;
+
+    // Queued the way the admin's "Schedule publish" does: the document, and who scheduled it.
+    const at = new Date(Date.now() + 60 * 60_000);
+    const schedule = (relationTo: "posts" | "pages", id: number, by: { id: number }) =>
+      payload.jobs.queue({
+        task: "schedulePublish",
+        input: {
+          type: "publish",
+          doc: { relationTo, value: String(id) },
+          user: { relationTo: "users", value: by.id },
+        } as never,
+        waitUntil: at,
+      });
+    await schedule("posts", post.id, editor);
+    await schedule("pages", privacy.id, editor);
+    await schedule("posts", writers.id, writer);
+
+    const live = async (slug: string) =>
+      (
+        await payload.find({
+          collection: "posts",
+          where: { slug: { equals: slug } },
+          overrideAccess: false,
+        })
+      ).totalDocs;
+
+    // The shop is told about the publish with the usual signed ping.
+    process.env.STOREFRONT_INTERNAL_URL = "http://shop.invalid";
+    process.env.REVALIDATE_SECRET = randomBytes(32).toString("hex");
+    const pings: string[] = [];
+    vi.stubGlobal("fetch", (_url: URL, init: { body: string }) => {
+      pings.push(init.body);
+      return Promise.resolve(new Response("{}"));
+    });
+    try {
+      // One minute before the time: nothing happens.
+      vi.useFakeTimers({ toFake: ["Date"], now: at.getTime() - 60_000 });
+      await payload.jobs.run({ silent: true });
+      expect(await live(post.slug!)).toBe(0);
+      expect((await loadPageSnapshot(payload)).status.privacy).toBe("unpublished");
+      expect(pings).toEqual([]);
+
+      vi.setSystemTime(at.getTime() + 1000);
+      await payload.jobs.run({ silent: true });
+      expect(await live(post.slug!)).toBe(1);
+      expect((await loadPageSnapshot(payload)).status.privacy).toBe("published");
+      // A writer cannot publish, so a job in a writer's name publishes nothing.
+      expect(await live(writers.slug!)).toBe(0);
+      await vi.waitFor(() => {
+        expect(pings.some((body) => body.includes(`/guides/${post.slug}`))).toBe(true);
+        expect(pings.some((body) => body.includes('"/privacy"'))).toBe(true);
+      });
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      delete process.env.STOREFRONT_INTERNAL_URL;
+      delete process.env.REVALIDATE_SECRET;
+    }
+  }, 30_000);
+
+  it("runs queued jobs only from the CMS container's own timer (issue 580)", async () => {
+    // The REST endpoint /cms/api/payload-jobs/run is closed, even to the owner.
+    const owner = await user(`owner-${run}@example.test`);
+    expect(await payload.config.jobs.access?.run?.({ req: { user: owner } as never })).toBe(false);
+    // This process is not the CMS container (PAYLOAD_ADMIN is not "on"): no timer.
+    expect(payload.config.jobs.autoRun).toEqual([]);
   });
 });
