@@ -718,10 +718,11 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       });
     const post = await draft(`scheduled-${run}`);
     const writers = await draft(`scheduled-by-writer-${run}`);
-    const privacy = (
+    // A seeded page no other test touches (the job runs with the clock ahead).
+    const refund = (
       await payload.find({
         collection: "pages",
-        where: { slug: { equals: "privacy" } },
+        where: { slug: { equals: "refund" } },
         draft: true,
         limit: 1,
       })
@@ -740,7 +741,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         waitUntil: at,
       });
     await schedule("posts", post.id, editor);
-    await schedule("pages", privacy.id, editor);
+    await schedule("pages", refund.id, editor);
     await schedule("posts", writers.id, writer);
 
     const live = async (slug: string) =>
@@ -765,18 +766,18 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       vi.useFakeTimers({ toFake: ["Date"], now: at.getTime() - 60_000 });
       await payload.jobs.run({ silent: true });
       expect(await live(post.slug!)).toBe(0);
-      expect((await loadPageSnapshot(payload)).status.privacy).toBe("unpublished");
+      expect((await loadPageSnapshot(payload)).status.refund).not.toBe("published");
       expect(pings).toEqual([]);
 
       vi.setSystemTime(at.getTime() + 1000);
       await payload.jobs.run({ silent: true });
       expect(await live(post.slug!)).toBe(1);
-      expect((await loadPageSnapshot(payload)).status.privacy).toBe("published");
+      expect((await loadPageSnapshot(payload)).status.refund).toBe("published");
       // A writer cannot publish, so a job in a writer's name publishes nothing.
       expect(await live(writers.slug!)).toBe(0);
       await vi.waitFor(() => {
         expect(pings.some((body) => body.includes(`/guides/${post.slug}`))).toBe(true);
-        expect(pings.some((body) => body.includes('"/privacy"'))).toBe(true);
+        expect(pings.some((body) => body.includes('"/refund"'))).toBe(true);
       });
     } finally {
       vi.useRealTimers();
@@ -793,6 +794,95 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     // This process is not the CMS container (PAYLOAD_ADMIN is not "on"): no timer.
     expect(payload.config.jobs.autoRun).toEqual([]);
   });
+
+  it("refuses an image without alt text; Bangla alt is optional once English is there (issue 583)", async () => {
+    const editor = await user(`content_seo-${run}@example.test`);
+    const data = await sharp({
+      create: { width: 64, height: 48, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .png()
+      .toBuffer();
+    const upload = (locale: "en" | "bn", alt: string | undefined) =>
+      payload.create({
+        collection: "media",
+        locale,
+        data: alt === undefined ? {} : { alt },
+        file: { data, mimetype: "image/png", name: `alt-${locale}-${run}.png`, size: data.length },
+        user: editor,
+        overrideAccess: false,
+      });
+    await expect(upload("en", undefined)).rejects.toThrow(/Alt/);
+    await expect(upload("en", "  ")).rejects.toThrow(/Alt/);
+    await expect(upload("bn", undefined)).rejects.toThrow(/Alt/);
+
+    const doc = await upload("en", "A dome camera");
+    const save = (locale: "en" | "bn", alt: string) =>
+      payload.update({
+        collection: "media",
+        id: doc.id,
+        locale,
+        data: { alt },
+        user: editor,
+        overrideAccess: false,
+      });
+    await expect(save("en", "")).rejects.toThrow(/Alt/);
+    // Bangla left empty: the shop shows the English alt on /bn.
+    expect((await save("bn", "")).alt ?? "").toBe("");
+    expect((await save("bn", "ডোম ক্যামেরা")).alt).toBe("ডোম ক্যামেরা");
+    const all = await payload.findByID({ collection: "media", id: doc.id, locale: "all" });
+    expect(all.alt).toEqual({ en: "A dome camera", bn: "ডোম ক্যামেরা" });
+    await payload.delete({ collection: "media", id: doc.id });
+  });
+
+  it("sends a published page to IndexNow once, in each written language (issue 586)", async () => {
+    const domain = (JSON.parse(process.env.TN_SITE ?? "{}") as { domains: string[] }).domains[0]!;
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () => new Response(null, { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("INDEXNOW_KEY", "indexnow-test-key");
+    vi.stubEnv("SITE_URL", `https://${domain}`);
+    try {
+      const editor = await user(`content_seo-${run}@example.test`);
+      const as = { user: editor, overrideAccess: false };
+      const privacy = (
+        await payload.find({
+          collection: "pages",
+          where: { slug: { equals: "privacy" } },
+          draft: true,
+          limit: 1,
+        })
+      ).docs[0]!;
+      const save = (locale: "en" | "bn", data: Record<string, unknown>, draft = false) =>
+        payload.update({ collection: "pages", id: privacy.id, locale, data, draft, ...as });
+      const urls = () =>
+        fetchMock.mock.calls.map(
+          ([, init]) => (JSON.parse(String(init.body)) as { urlList: string[] }).urlList,
+        );
+
+      // A draft save in either language tells nobody.
+      await save("bn", { title: "" }, true);
+      await save("en", { title: "Privacy policy" }, true);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await save("en", { _status: "published" });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(urls()[0]).toEqual([`https://${domain}/privacy`]);
+
+      // The save still answers in the language it was made in.
+      const bn = await save("bn", { title: "গোপনীয়তা নীতি", _status: "published" });
+      expect(bn.title).toBe("গোপনীয়তা নীতি");
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(urls()[1]).toEqual([`https://${domain}/privacy`, `https://${domain}/bn/privacy`]);
+
+      await save("en", { _status: "draft" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
 
   /** A rich-text body of one paragraph. */
   const words = (text: string) =>
