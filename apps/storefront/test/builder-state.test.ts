@@ -119,6 +119,56 @@ describe("package builder state", () => {
   });
 });
 
+describe("a cart package's stored edit state (issue 1612)", () => {
+  // What the backend stores for a Quick quote package: the engine's resolved answers. Carts made
+  // before issue 1612 hold "not asked" as null; newer ones leave those answers out.
+  const resolved = {
+    place: "home",
+    cameras: { indoor: 2, outdoor: 0 },
+    system: "analog",
+    recording: "continuous",
+    target_days: 30,
+    analog_cable: "cat6",
+    cable_m_per_camera: 25,
+    installation: { choice: "install" },
+    has_recorder: false,
+    colour_at_night: false,
+    audio: false,
+    priorities: ["budget"],
+    addons: [],
+  };
+  const stored = (answers: object) => ({
+    answers,
+    picks: { cameras: [{ variant_id: "variant_1", quantity: 2 }] },
+    step: 7,
+    replace: "pkg_0123456789abcdef",
+  });
+
+  it("opens the same build with the nulls left out as with the nulls an older cart holds", () => {
+    const now = parseState(stored(resolved));
+    const before = parseState(
+      stored({ ...resolved, resolution_mp: null, recorder_channels: null }),
+    );
+    expect(now).toEqual(before);
+    expect(now).toEqual({
+      answers: {
+        place: "home",
+        cameras: { indoor: 2, outdoor: 0 },
+        system: "analog",
+        recording: "continuous",
+        target_days: 30,
+        analog_cable: "cat6",
+        cable_m_per_camera: 25,
+        installation: { choice: "install" },
+        priorities: ["budget"],
+      },
+      picks: { cameras: [{ variant_id: "variant_1", quantity: 2 }] },
+      step: 7,
+      replace: "pkg_0123456789abcdef",
+    });
+  });
+});
+
 describe("builderUrls (sitemap)", () => {
   it("lists the hub in both locales only while the builder is on", () => {
     expect(builderUrls("https://shop.test", ["en", "bn"], false)).toEqual([]);

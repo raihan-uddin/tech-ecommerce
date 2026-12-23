@@ -346,6 +346,10 @@ services:
     # 22 Dec, two of four connections down for ~2.5 h) and cloudflared never falls back (issue 1582).
     # Before deploying, check the host can reach the edge on that port (outbound TCP 7844 to
     # region1.v2.argotunnel.com): with the protocol pinned there is no fallback to QUIC either.
+    # Log level stays at the default (info): over HTTP/2 no request path is written. Over QUIC a
+    # failed request is logged with its full address ("Request failed ... dest="), and debug logs
+    # every request with path and headers: either would put a maintenance bypass link
+    # (/_staff/<secret>) in this log (issue 1613).
     command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?}
