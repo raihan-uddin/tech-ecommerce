@@ -985,8 +985,9 @@ export default defineMiddlewares({
           perIdentifier: 5,
           countStatuses: [400, 404],
           identifiers: (req) => {
-            const { displayId } = lookupInput(req.body);
-            return [displayId ? String(displayId) : null];
+            // Issue 505: a courier tracking number is counted the same way ("t:" keeps it apart).
+            const { displayId, trackingNumber } = lookupInput(req.body);
+            return [displayId ? String(displayId) : trackingNumber && `t:${trackingNumber}`];
           },
         }),
         rateLimit({

@@ -11,6 +11,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import {
   dhakaToday,
   isCalendarDay,
+  lookupInput,
   milestonesOf,
   trackingView,
   type TrackingOrderRow,
@@ -105,5 +106,69 @@ describe("trackingView status (issue 789 order)", () => {
       await status(order({ pickup: true, metadata: { pickup_ready: { at: T } } } as never)),
     ).toBe("ready_for_pickup");
     expect(await status(order({ ...milestones({ eta: "2026-12-24" }) }))).toBe("placed");
+  });
+});
+
+describe("courier status on a shipment (issue 505)", () => {
+  const shipment = async (metadata: Record<string, unknown> | null) =>
+    (await trackingView(container, order({ fulfillments: [{ ...shipped, metadata }] })))
+      .shipments[0]!;
+
+  it("a parcel booked by hand has none", async () => {
+    expect(await shipment(null)).toMatchObject({ courier_status: null, courier_status_at: null });
+    expect(await shipment({ courier: "pathao" })).toMatchObject({ courier_status: null });
+  });
+
+  it("a parcel booked by API shows the status and its time, nothing else of the booking", async () => {
+    const view = await shipment({
+      courier: "pathao",
+      courier_booking: {
+        courier: "pathao",
+        consignment_id: "CONSIGN-1",
+        tracking_number: "PA1",
+        status: "at_hub",
+        raw_status: "Reached sorting hub",
+        booked_at: T,
+        status_at: T,
+      },
+    });
+    expect(view).toEqual({
+      courier: "Pathao",
+      tracking_number: null,
+      tracking_url: null,
+      shipped_at: T,
+      delivered_at: null,
+      courier_status: "at_hub",
+      courier_status_at: T,
+    });
+  });
+
+  it("an unknown status or a malformed booking reads as none", async () => {
+    for (const courier_booking of [{ status: "lost", status_at: T }, "x", null, []]) {
+      expect(await shipment({ courier_booking })).toMatchObject({
+        courier_status: null,
+        courier_status_at: null,
+      });
+    }
+    expect(
+      await shipment({ courier_booking: { status: "delivered", status_at: "soon" } }),
+    ).toMatchObject({ courier_status: "delivered", courier_status_at: null });
+  });
+});
+
+describe("lookupInput tracking number (issue 505)", () => {
+  it("trimmed, used only without an order number, 64 characters at most", () => {
+    expect(lookupInput({ tracking_number: " PA123 ", phone: "01700000000" })).toEqual({
+      displayId: null,
+      trackingNumber: "PA123",
+      phone: "01700000000",
+    });
+    expect(lookupInput({ display_id: "#12", tracking_number: "PA123" }).trackingNumber).toBeNull();
+    expect(lookupInput({ display_id: "abc", tracking_number: "PA123" }).trackingNumber).toBe(
+      "PA123",
+    );
+    for (const tracking_number of ["", "   ", "x".repeat(65), 123, null]) {
+      expect(lookupInput({ tracking_number }).trackingNumber).toBeNull();
+    }
   });
 });
