@@ -65,6 +65,11 @@ describe("hero banner photos", () => {
     expect(imgs[0]).toContain('alt=""');
     expect(imgs[1]).toContain('loading="lazy"');
     expect(imgs[1]).not.toContain("fetchPriority");
+    // Preloaded from the head (issue 1098): the phone crop below md, the wide photo from md.
+    const preloads = [...html.matchAll(/<link rel="preload" as="image"[^>]*>/g)].map((m) => m[0]);
+    expect(preloads).toHaveLength(2);
+    expect(preloads[0]).toMatch(/hero-hard-disks-mobile\.webp[^>]*media="\(max-width: 767px\)"/);
+    expect(preloads[1]).toMatch(/hero-hard-disks\.webp[^>]*media="\(min-width: 768px\)"/);
   });
 
   it("side banners: the image behind the text, or the product photo as before", () => {
@@ -124,8 +129,16 @@ describe("artwork banners", () => {
     expect(imgs[0]).toContain('loading="eager"');
     expect(imgs[1]).toContain('loading="lazy"');
     expect(imgs[1]).not.toContain("fetchPriority");
+    // The first slide's files are preloaded from the head (issue 1098): one per breakpoint, so
+    // a browser fetches only the file its <picture> shows; the second slide is not preloaded.
+    const preloads = [...html.matchAll(/<link rel="preload" as="image"[^>]*>/g)].map((m) => m[0]);
+    expect(preloads).toHaveLength(2);
+    expect(preloads[0]).toMatch(
+      /fetchPriority="high" imageSrcSet="[^"]*hero-cctv-m\.webp[^"]*" imageSizes="100vw" media="\(max-width: 767px\)"/,
+    );
+    expect(preloads[1]).toMatch(/imageSrcSet="[^"]*hero-cctv\.webp[^"]*"[^>]*media="\(min-width: 768px\)"/);
     // The first slide keeps the page's h1, the others h2.
-    expect(html).toMatch(/^<h1><a /);
+    expect(html.replace(/^(<link [^>]*>)+/, "")).toMatch(/^<h1><a /);
     expect(html).toContain("<h2><a ");
   });
 
