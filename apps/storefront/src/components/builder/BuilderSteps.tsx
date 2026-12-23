@@ -206,6 +206,50 @@ const PLACE_SUB: Partial<
   factory: "placeSub_factory",
 };
 
+/** A step 1 answer as a card with a line of explanation (P-02a): a title, then what it means. */
+function ChoiceCard({
+  on,
+  title,
+  text,
+  onClick,
+}: {
+  on: boolean;
+  title: string;
+  text: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cx(
+        "flex min-h-11 flex-col gap-0.5 rounded-card border p-4 text-start",
+        on
+          ? "border-brand-primary bg-brand-primary-soft text-fg-primary"
+          : "border-line-default bg-surface-card text-fg-primary hover:border-brand-primary",
+        focus,
+      )}
+    >
+      <span className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className={cx(
+            "inline-flex size-5 shrink-0 items-center justify-center rounded-full border-2",
+            on ? "border-brand-primary" : "border-line-strong",
+          )}
+        >
+          {on ? <span className="size-2.5 rounded-full bg-brand-primary" /> : null}
+        </span>
+        <span className={cx("text-body font-semibold", on && "text-brand-primary-text")}>
+          {title}
+        </span>
+      </span>
+      <span className="text-body-sm text-fg-secondary ps-8">{text}</span>
+    </button>
+  );
+}
+
 /**
  * Step 1 (P-02a 240:10707, Bangla 258:32859; issue 1335): place cards with subtitles,
  * "What do you already have?" (new system or own recorder with channel count), and
@@ -266,25 +310,20 @@ export function PlaceStep({
 
       <fieldset className="flex min-w-0 flex-col gap-3" data-testid="already-have">
         <legend className="mb-1 text-h3 text-fg-primary">{t("alreadyHaveQuestion")}</legend>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={!own}
+        <p className="text-body-sm text-fg-secondary">{t("alreadyHaveHint")}</p>
+        <div className="flex flex-col gap-3">
+          <ChoiceCard
+            on={!own}
+            title={t("alreadyHaveNone")}
+            text={t("alreadyHaveNoneText")}
             onClick={() => setAnswers({ has_recorder: undefined, recorder_channels: undefined })}
-            className={chip(!own)}
-          >
-            {!own ? <IconCheck size={16} /> : null}
-            {t("alreadyHaveNone")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={own}
+          />
+          <ChoiceCard
+            on={own}
+            title={t("alreadyHaveRecorder")}
+            text={t("alreadyHaveRecorderText")}
             onClick={() => setAnswers({ has_recorder: true })}
-            className={chip(own)}
-          >
-            {own ? <IconCheck size={16} /> : null}
-            {t("alreadyHaveRecorder")}
-          </button>
+          />
         </div>
         {own ? (
           <fieldset className="flex min-w-0 flex-col gap-2" data-testid="own-channels">
@@ -315,25 +354,19 @@ export function PlaceStep({
       {showSiteLocation ? (
         <fieldset className="flex min-w-0 flex-col gap-2" data-testid="site-location">
           <legend className="mb-1 text-h3 text-fg-primary">{t("siteLocationQuestion")}</legend>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-pressed={!outsideDhaka}
+          <div className="grid gap-3 md:grid-cols-2">
+            <ChoiceCard
+              on={!outsideDhaka}
+              title={t("siteInsideDhaka")}
+              text={t("siteInsideText")}
               onClick={() => setOutsideDhaka(false)}
-              className={chip(!outsideDhaka)}
-            >
-              {!outsideDhaka ? <IconCheck size={16} /> : null}
-              {t("siteInsideDhaka")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={outsideDhaka}
+            />
+            <ChoiceCard
+              on={outsideDhaka}
+              title={t("siteOutsideDhaka")}
+              text={t("siteOutsideText")}
               onClick={() => setOutsideDhaka(true)}
-              className={chip(outsideDhaka)}
-            >
-              {outsideDhaka ? <IconCheck size={16} /> : null}
-              {t("siteOutsideDhaka")}
-            </button>
+            />
           </div>
         </fieldset>
       ) : null}
