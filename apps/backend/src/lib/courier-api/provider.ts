@@ -49,10 +49,50 @@ export type Tracking = {
   raw_status: string;
 };
 
+/** What the courier charges for a parcel, in whole taka. */
+export type Quote = { delivery_fee: number; cod_fee: number };
+
+/** A place the courier delivers to, in the courier's own numbering. */
+export type Area = { id: string; name: string };
+
+/**
+ * One courier. `book` and `track` are what every courier has; the rest is there only when the
+ * courier's API document has it, so callers ask `"cancel" in provider` before offering it.
+ * `quote` and `areas` take the courier's own query names (see each provider).
+ */
 export interface CourierProvider {
   book(parcel: Parcel): Promise<Booking>;
   track(consignmentId: string): Promise<Tracking>;
+  /** Proves the saved keys work without booking anything; throws a CourierError when not. */
+  check?(): Promise<void>;
+  /** Cancels a booked parcel on the courier's side; throws when the courier refuses. */
+  cancel?(consignmentId: string, reason: string): Promise<void>;
+  quote?(params: Record<string, string>): Promise<Quote>;
+  areas?(params: Record<string, string>): Promise<Area[]>;
 }
+
+/** The optional calls, by the name the admin API uses. */
+export const COURIER_ACTIONS = ["check", "cancel", "quote", "areas"] as const;
+export type CourierAction = (typeof COURIER_ACTIONS)[number];
+
+/**
+ * A courier's status callback. The store never takes a status from the callback itself: an
+ * accepted callback only makes the store ask the courier's API about that parcel now, so a
+ * leaked callback secret cannot change an order.
+ */
+export type CourierWebhook = {
+  /** The connector field that holds the callback secret; the callback is off while it is empty. */
+  secretField: string;
+  /** Does the request carry the secret the way this courier's document says? */
+  authentic(
+    req: { headers: Record<string, unknown>; query: Record<string, unknown> },
+    values: Record<string, string>,
+  ): boolean;
+  /** The parcel a callback is about; null when it is about something else (a test call, a store). */
+  parcel(body: Record<string, unknown>): { consignment_id: string; reference: string } | null;
+  /** The answer the courier expects (default: 200, no headers). */
+  answer?(values: Record<string, string>): { status: number; headers?: Record<string, string> };
+};
 
 /** Decrypted connector values → provider. Server only. */
 export type ProviderFactory = (values: Record<string, string>) => CourierProvider;
@@ -102,7 +142,7 @@ export type CourierResponse = { status: number; body: Record<string, unknown> };
 export async function courierFetch(
   courier: string,
   url: string,
-  init: { method: "GET" | "POST"; headers: Record<string, string>; body?: unknown },
+  init: { method: "GET" | "POST" | "PATCH"; headers: Record<string, string>; body?: unknown },
   { retries = false } = {},
 ): Promise<CourierResponse> {
   const attempts = retries ? retry.delaysMs.length + 1 : 1;

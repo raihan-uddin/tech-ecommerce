@@ -2,6 +2,7 @@ import { MedusaService } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef } from "./catalog";
+import { CourierWebhookEvent } from "./models/courier-webhook-event";
 import { IntegrationConnector } from "./models/integration-connector";
 
 export type Values = Record<string, string>;
@@ -110,7 +111,10 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
  * Integrations connector store (#432). Writes go through the `update-integration-connector`
  * workflow (audited, fail-closed). `getConfig` is for server code only.
  */
-class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) {
+class IntegrationsModuleService extends MedusaService({
+  IntegrationConnector,
+  CourierWebhookEvent,
+}) {
   async getRow(slug: string): Promise<ConnectorRow | null> {
     const [row] = await this.listIntegrationConnectors({ slug });
     return (row as ConnectorRow | undefined) ?? null;
@@ -134,6 +138,37 @@ class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) 
   async view(slug: string) {
     const def = connectorDef(slug);
     return def ? publicView(slug, def, await this.getRow(slug)) : null;
+  }
+
+  /** The result of "Test connection" on a saved connector. The message never holds a key. */
+  async saveTest(slug: string, ok: boolean, message: string | null) {
+    const row = await this.getRow(slug);
+    if (!row) return;
+    await this.updateIntegrationConnectors({
+      id: row.id,
+      last_test_at: new Date(),
+      last_test_ok: ok,
+      last_test_message: message?.slice(0, 300) ?? null,
+    });
+  }
+
+  /**
+   * Stores a courier callback once: the id of the new row, or null when the same callback (same
+   * courier, same body) is already stored. The unique index decides, so two at once store one.
+   */
+  async storeCourierEvent(courier: string, eventHash: string, payload: Record<string, unknown>) {
+    const [known] = await this.listCourierWebhookEvents({ event_hash: eventHash }, { take: 1 });
+    if (known) return null;
+    try {
+      const row = await this.createCourierWebhookEvents({
+        courier,
+        event_hash: eventHash,
+        payload,
+      });
+      return row.id;
+    } catch {
+      return null;
+    }
   }
 }
 

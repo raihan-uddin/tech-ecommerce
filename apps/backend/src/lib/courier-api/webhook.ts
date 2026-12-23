@@ -1,0 +1,99 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import type IntegrationsModuleService from "../../modules/integrations/service";
+import { activeProvider, bookedParcel, COURIER_WEBHOOKS, refreshStatus } from "./booking";
+
+/** Two secrets compared without telling how many characters matched. */
+export function sameSecret(given: unknown, saved: string | undefined): boolean {
+  if (typeof given !== "string" || !saved) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(saved).digest();
+  return timingSafeEqual(a, b);
+}
+
+/** Keys in a fixed order, so the same callback always gives the same hash. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+export type WebhookAnswer = {
+  status: number;
+  headers?: Record<string, string>;
+  /** Work left for after the answer is sent (the courier waits only a few seconds). */
+  after?: () => Promise<void>;
+};
+
+/**
+ * A courier's status callback (POST /hooks/couriers/:courier).
+ *
+ * - 404 unless the courier is switched on and its callback secret is saved: until then the
+ *   route looks as if it did not exist.
+ * - 401 unless the request carries that secret the way the courier's document says.
+ * - The callback is stored as sent, once: the same one again is answered and ignored.
+ * - The status is not taken from the callback. `after` asks the courier's API about the parcel
+ *   (the same call as the status job), so a callback can only ever make the store look sooner.
+ *   If that fails, the status job gets it within 15 minutes.
+ */
+export async function receiveCourierWebhook(
+  container: MedusaContainer,
+  courier: string,
+  req: { headers: Record<string, unknown>; query: Record<string, unknown>; body: unknown },
+): Promise<WebhookAnswer> {
+  const hook = Object.hasOwn(COURIER_WEBHOOKS, courier) ? COURIER_WEBHOOKS[courier]! : null;
+  const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+  const provider = hook && (await activeProvider(container, courier));
+  const values = provider && (await service.getConfig(courier))?.values;
+  if (!hook || !provider || !values?.[hook.secretField]) return { status: 404 };
+
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  if (!hook.authentic(req, values)) {
+    logger.warn(`[courier] callback refused (wrong or missing secret): courier=${courier}`);
+    return { status: 401 };
+  }
+  const answer = hook.answer?.(values) ?? { status: 200 };
+  const body =
+    req.body && typeof req.body === "object" && !Array.isArray(req.body)
+      ? (req.body as Record<string, unknown>)
+      : {};
+  const parcel = hook.parcel(body);
+  if (!parcel) return answer;
+
+  const hash = createHash("sha256")
+    .update(`${courier}\n${stable(body)}`)
+    .digest("hex");
+  const eventId = await service.storeCourierEvent(courier, hash, body);
+  if (!eventId) return answer; // the same callback again
+
+  return {
+    ...answer,
+    after: async () => {
+      let outcome = "failed";
+      try {
+        const fulfillmentId = await bookedParcel(container, courier, parcel);
+        outcome = !fulfillmentId
+          ? "unknown_parcel"
+          : (await refreshStatus(container, fulfillmentId, provider))
+            ? "updated"
+            : "unchanged";
+      } catch (err) {
+        logger.warn(
+          `[courier] callback not applied (the status job will ask): courier=${courier} ` +
+            `error=${(err as Error).message}`,
+        );
+      }
+      await service
+        .updateCourierWebhookEvents({ id: eventId, outcome })
+        .catch((err: Error) => logger.warn(`[courier] callback outcome not saved: ${err.message}`));
+    },
+  };
+}
