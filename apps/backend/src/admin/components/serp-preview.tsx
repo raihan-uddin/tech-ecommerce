@@ -1,5 +1,6 @@
 import { Text } from "@medusajs/ui";
-import { SEO_SHOWN, serpCut } from "../lib/content";
+import { SEO_LENGTHS, serpCut, serpUrl } from "../lib/content";
+import { LengthCounter } from "./content-fields";
 import { useLang } from "../lib/i18n";
 
 /**
@@ -11,16 +12,18 @@ export function SerpPreview({
   title,
   description,
   path,
+  siteUrl,
   lang,
 }: {
   title: string;
   description: string;
   /** The page's path on the shop, e.g. "/dahua-ipc" (or "/bn/dahua-ipc"). */
   path: string;
+  /** The shop's public address; without one the link line is the path alone. */
+  siteUrl?: string | null;
   lang: "en" | "bn";
 }) {
   const { t } = useLang();
-  const over = (n: number, max: number) => (n > max ? "text-ui-fg-error" : "text-ui-fg-subtle");
   return (
     <div
       data-testid={`serp-preview-${lang}`}
@@ -32,21 +35,25 @@ export function SerpPreview({
         {lang === "bn" ? "বাংলা" : "English"}
       </Text>
       <Text size="xsmall" className="truncate text-ui-fg-subtle">
-        {path}
+        {serpUrl(siteUrl, path)}
       </Text>
       <Text weight="plus" className="text-ui-fg-interactive">
-        {serpCut(title, SEO_SHOWN.title)}
+        {serpCut(title, SEO_LENGTHS.title.shown)}
       </Text>
       <Text size="small" className="text-ui-fg-subtle">
-        {serpCut(description, SEO_SHOWN.description)}
+        {serpCut(description, SEO_LENGTHS.description.shown)}
       </Text>
       <Text size="xsmall" className="mt-1 flex gap-x-3">
-        <span className={over(title.length, SEO_SHOWN.title)}>
-          {t({ en: "Title", bn: "টাইটেল" })} {title.length}/{SEO_SHOWN.title}
-        </span>
-        <span className={over(description.length, SEO_SHOWN.description)}>
-          {t({ en: "Description", bn: "বিবরণ" })} {description.length}/{SEO_SHOWN.description}
-        </span>
+        <LengthCounter
+          value={title}
+          {...SEO_LENGTHS.title}
+          label={t({ en: "Title", bn: "টাইটেল" })}
+        />
+        <LengthCounter
+          value={description}
+          {...SEO_LENGTHS.description}
+          label={t({ en: "Description", bn: "বিবরণ" })}
+        />
       </Text>
     </div>
   );
