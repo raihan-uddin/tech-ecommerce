@@ -55,10 +55,13 @@ class DemandModuleService extends MedusaService({
    * statement, oldest first (issue 857). Rows are locked in queue order, so a second run (another
    * worker) waits for the first, then finds them no longer `active`: each alert is claimed once,
    * a product's queue is never split between two runs, and two runs cannot deadlock.
+   * Alerts of `heldCustomerIds` are left waiting (accounts whose email is not confirmed, issue
+   * 1588).
    */
   @InjectManager()
   async claimStockAlerts(
     variantIds: string[],
+    heldCustomerIds: string[] = [],
     @MedusaContext() sharedContext: Context<EntityManager> = {},
   ): Promise<{ id: string; variant_id: string; product_id: string; email: string }[]> {
     if (!variantIds.length) return [];
@@ -69,11 +72,12 @@ class DemandModuleService extends MedusaService({
         where id in (
           select id from stock_alert
           where deleted_at is null and status = 'active' and variant_id in (${variantIds.map(() => "?").join(", ")})
+            ${heldCustomerIds.length ? `and (customer_id is null or customer_id not in (${heldCustomerIds.map(() => "?").join(", ")}))` : ""}
           order by created_at, id
           for update
         )
         returning id, variant_id, product_id, email, created_at`,
-      variantIds,
+      [...variantIds, ...heldCustomerIds],
     );
     // RETURNING has no order: sign-up order, id as the tie-break.
     return rows

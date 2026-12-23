@@ -102,6 +102,7 @@ import {
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
@@ -1629,6 +1630,27 @@ export default defineMiddlewares({
         }),
         ...wrongPasswordLimit,
         validateAndTransformBody(ChangeEmailBody),
+      ],
+    },
+    // The confirmed flag of the account's email (issue 1588): read it, or ask for the link.
+    {
+      matcher: "/store/customers/me/email-confirmation",
+      methods: ["GET"],
+      middlewares: [customerOnly],
+    },
+    {
+      matcher: "/store/customers/me/email-confirmation",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-confirmation",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        validateAndTransformBody(RequestEmailConfirmationBody),
       ],
     },
     {

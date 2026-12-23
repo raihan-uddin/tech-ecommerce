@@ -10,6 +10,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
+import { unconfirmedCustomers } from "../../lib/email-confirmation";
 import { revalidateWaitingCount } from "../../lib/waiting-count";
 import { DEMAND_MODULE } from "../../modules/demand";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
@@ -73,14 +74,22 @@ const markStep = createStep(
     if (!(await demandSettings(container)).notify_me) return new StepResponse(none, [] as string[]);
     const alerts = await demand.listStockAlerts(
       { variant_id: variant_ids, status: "active" },
-      { select: ["variant_id"] },
+      { select: ["variant_id", "customer_id"] },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const stock = await availableQuantities(container, [
       ...new Set(alerts.map((a) => a.variant_id)),
     ]);
     const stocked = [...stock].filter(([, n]) => n > 0).map(([id]) => id);
-    const waiting = alerts.filter((a) => stocked.includes(a.variant_id)).length;
+    // An account whose email is not confirmed gets no alert email yet (issue 1588): its alerts
+    // stay `active` and go out with a later run, once the customer has confirmed.
+    const held = await unconfirmedCustomers(
+      container,
+      alerts.map((a) => a.customer_id),
+    );
+    const waiting = alerts.filter(
+      (a) => stocked.includes(a.variant_id) && !(a.customer_id && held.includes(a.customer_id)),
+    ).length;
     if (!waiting) return new StepResponse(none, [] as string[]);
     const email = await container
       .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
@@ -94,7 +103,7 @@ const markStep = createStep(
       return new StepResponse(none, [] as string[]);
     }
     // One atomic claim (issue 857): with several workers, each alert is claimed by one run only.
-    const claimed = await demand.claimStockAlerts(stocked);
+    const claimed = await demand.claimStockAlerts(stocked, held);
     const ids = claimed.map((a) => a.id);
     // They no longer wait: the product pages' waiting count follows (issue 817).
     await revalidateWaitingCount(container, [...new Set(claimed.map((a) => a.product_id))]);

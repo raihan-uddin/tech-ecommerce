@@ -22,6 +22,7 @@ import type { AuditActor, AuditInput } from "./audit/record";
 import { recordAuditInTransaction } from "./audit/record";
 import { linkLocale } from "./bangla-site";
 import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
+import { markEmailConfirmed } from "./email-confirmation";
 import { storeInfo } from "./email/order-emails";
 import {
   renderEmailChangeConfirm,
@@ -501,6 +502,8 @@ export async function confirmCustomerEmailChange(
         row.new_email,
         row.customer_id,
       ]);
+      // The link was opened in the new address's inbox: that address is confirmed (issue 1588).
+      await markEmailConfirmed(trx, row.customer_id, row.new_email, "email_change");
       const ids = await signOutEverywhere(trx, row.customer_id, at);
       await audit(trx, row.customer_id, "customer.email_changed");
       return {

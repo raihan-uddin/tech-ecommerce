@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { demandSettings } from "../../lib/demand-settings";
+import { unconfirmedCustomers } from "../../lib/email-confirmation";
 import { currentPrices } from "../../lib/price-history";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
@@ -120,13 +121,23 @@ const markStep = createStep(
     const alerts = await demand.listPriceAlerts(
       { variant_id: variant_ids, status: "active" },
       {
-        select: ["id", "variant_id", "product_id", "email", "target_amount"],
+        select: ["id", "variant_id", "product_id", "email", "target_amount", "customer_id"],
         order: { created_at: "ASC" },
       },
     );
     if (!alerts.length) return new StepResponse(none, [] as string[]);
     const prices = await currentPrices(container, [...new Set(alerts.map((a) => a.product_id))]);
-    const reached = alerts.filter((a) => (prices.get(a.variant_id) ?? Infinity) <= a.target_amount);
+    // An account whose email is not confirmed gets no alert email yet (issue 1588): its alerts
+    // stay `active` and go out with a later run, once the customer has confirmed.
+    const held = await unconfirmedCustomers(
+      container,
+      alerts.map((a) => a.customer_id),
+    );
+    const reached = alerts.filter(
+      (a) =>
+        (prices.get(a.variant_id) ?? Infinity) <= a.target_amount &&
+        !(a.customer_id && held.includes(a.customer_id)),
+    );
     const ids = reached.map((a) => a.id);
     if (!ids.length) return new StepResponse(none, [] as string[]);
     const seen = new Set<string>();
