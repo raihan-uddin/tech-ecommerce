@@ -55,6 +55,106 @@ test("JSON-LD on one page per type meets the required fields", async ({ page }) 
   expect(types["product call for price"]).toEqual(["BreadcrumbList"]);
 });
 
+// Listing pages (issues 146, 164): each lists `first`, the rank of its first row, where the rows
+// it shows are and, for the paged ones, the length of the whole list (the mock has 30 of each).
+// 20 rows a page, so a second page starts at 21.
+const GRID = '[data-testid="product-grid"] a[data-card-link]';
+const TABLE = '[data-testid="price-list-table"] tbody a';
+const LISTINGS = [
+  { name: "category", path: "/cctv-camera", first: 1, rows: GRID },
+  { name: "sub-category", path: "/cctv-camera/ip-camera", first: 1, rows: GRID, total: 30 },
+  {
+    name: "sub-category page 2",
+    path: "/cctv-camera/ip-camera?page=2",
+    first: 21,
+    rows: GRID,
+    total: 30,
+  },
+  { name: "all brands", path: "/brands", first: 1, rows: "[data-brand-group] a" },
+  { name: "brand hub", path: "/brand/dahua", first: 1, rows: GRID },
+  { name: "price list", path: "/price-list/cctv-camera", first: 1, rows: TABLE, total: 30 },
+  {
+    name: "price list page 2",
+    path: "/price-list/cctv-camera?page=2",
+    first: 21,
+    rows: TABLE,
+    total: 30,
+  },
+];
+type ListItem = { position: number; name: string; item?: string; url?: string };
+const pathOf = (url: string) => new URL(url).pathname.replace(/\/$/, "");
+
+for (const prefix of ["", "/bn"]) {
+  test(`listing JSON-LD says what the page shows${prefix ? " (bn)" : ""}`, async ({ page }) => {
+    for (const { name, path, first, rows, total } of LISTINGS) {
+      expect((await page.goto(prefix + path))?.status(), name).toBe(200);
+      const { ld, canonical } = await head(page);
+      expect(
+        ld.map((d) => d["@type"]),
+        name,
+      ).toEqual(["BreadcrumbList", "ItemList"]);
+      for (const d of ld) expect(jsonLdProblems(d), `${name} ${d["@type"]}`).toEqual([]);
+      const [crumbs, list] = ld.map((d) => d.itemListElement as ListItem[]) as [
+        ListItem[],
+        ListItem[],
+      ];
+
+      // The trail in the page (phones hide it on some pages, so read the DOM, not what shows).
+      const trail = await page
+        .locator("main nav:has(> ol)")
+        .first()
+        .locator("li")
+        .evaluateAll((els) =>
+          els.map((li) => ({
+            name: li.textContent.trim(),
+            href: li.querySelector("a")?.getAttribute("href") ?? null,
+          })),
+        );
+      expect(
+        crumbs.map((c) => c.name),
+        name,
+      ).toEqual(trail.map((c) => c.name));
+      // Each linked crumb goes where its `item` says; the last one is this page.
+      trail.forEach((c, i) => {
+        const item = pathOf(crumbs[i]!.item!);
+        expect(item === prefix || item.startsWith(`${prefix}/`), `${name} crumb ${i}`).toBe(true);
+        if (prefix === "") expect(item.startsWith("/bn"), `${name} crumb ${i}`).toBe(false);
+        if (c.href !== null) expect(item, `${name} crumb ${i}`).toBe(c.href.replace(/\/$/, ""));
+      });
+      expect(pathOf(crumbs.at(-1)!.item!), name).toBe(pathOf(canonical ?? ""));
+
+      // The list: the rows on this page, in their order, ranked in the whole list.
+      const shown = await page
+        .locator(rows)
+        .evaluateAll((els) => [...new Set(els.map((a) => a.getAttribute("href")))]);
+      expect(
+        list.map((li) => pathOf(li.url!)),
+        name,
+      ).toEqual(shown);
+      expect(list[0]!.position, name).toBe(first);
+      // The count is the whole list's (schema.org), so never less than the last rank shown.
+      if (total) expect(ld[1].numberOfItems, name).toBe(total);
+      else expect(ld[1].numberOfItems, name).toBeGreaterThanOrEqual(list.at(-1)!.position);
+    }
+  });
+}
+
+test("a listing with no rows has no ItemList, only its breadcrumb", async ({ page }) => {
+  for (const path of [
+    "/cctv-camera/ip-camera?brand=no-such-brand",
+    "/brands?q=no-such-brand",
+    "/bn/cctv-camera/ip-camera?brand=no-such-brand",
+    "/bn/brands?q=no-such-brand",
+  ]) {
+    expect((await page.goto(path))?.status(), path).toBe(200);
+    const { ld } = await head(page);
+    expect(
+      ld.map((d) => d["@type"]),
+      path,
+    ).toEqual(["BreadcrumbList"]);
+  }
+});
+
 test("head tags: unique titles, self canonical, og:title, a description", async ({ page }) => {
   const titles = new Map<string, string>();
   for (const [name, path] of Object.entries(PAGES)) {
