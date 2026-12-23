@@ -815,6 +815,17 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/expected-restocks/:id/receive",
     need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
   },
+  // Stock transfer (issue 317): the location stock leaves is the one that must be their own.
+  {
+    methods: ["POST"],
+    path: "/admin/stock-transfers",
+    need: stockAt(key("stock.edit"), ({ body }) => {
+      const from = (body as { from_location_id?: unknown } | null)?.from_location_id;
+      return typeof from === "string" && from
+        ? { ids: [from], unknown: false }
+        : { ids: [], unknown: true };
+    }),
+  },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
