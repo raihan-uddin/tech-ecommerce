@@ -2,8 +2,10 @@
 // the store seed, against a throwaway database only (its name must end in _e2e):
 //   E2E_ADMIN_PASSWORD=<generated> pnpm exec medusa exec ../../e2e/admin/seed-staff.cjs
 // Each user is <role key>@staff.e2e.invalid. Location-scoped roles get the first stock location.
-// Safe to re-run: users that exist are left alone (their role is set again). Also seeds ten
-// waiting reviews for the Reviews screen.
+// Safe to re-run: users that exist are left alone (their role is set again).
+// Also three spec attributes (`e2e_filter_a|b|c`) for the category filters spec: the store seed
+// has none, and attribute definitions otherwise come only from a catalogue import.
+// Also ten waiting reviews for the Reviews screen.
 // Plain CommonJS with no imports: `medusa exec` requires this from outside the backend package,
 // so modules are resolved from the container by their registration keys.
 
@@ -11,6 +13,13 @@
 const LOCATION_SCOPED = new Set(["sales_showroom", "warehouse_stock"]);
 const STAFF_DOMAIN = "@staff.e2e.invalid";
 const staffEmail = (role) => `${role}${STAFF_DOMAIN}`;
+
+const FILTER_ATTRIBUTES = ["a", "b", "c"].map((n) => ({
+  key: `e2e_filter_${n}`,
+  label: { en: `E2E filter ${n.toUpperCase()}`, bn: `E2E ফিল্টার ${n.toUpperCase()}` },
+  type: "text",
+  is_filter: true,
+}));
 
 /** @param {{ container: { resolve(key: string): any } }} args */
 async function seedStaff({ container }) {
@@ -56,6 +65,12 @@ async function seedStaff({ container }) {
     await rbac.setUserRole(user.id, key, scoped);
     console.log(`staff: ${email} → ${key}${scoped ? ` @ ${scoped}` : ""}`);
   }
+
+  const attributes = container.resolve("attribute");
+  const have = await attributes.listAttributes({ key: FILTER_ATTRIBUTES.map((a) => a.key) });
+  const missing = FILTER_ATTRIBUTES.filter((a) => !have.some((h) => h.key === a.key));
+  if (missing.length) await attributes.createAttributes(missing);
+  console.log(`attributes: ${FILTER_ATTRIBUTES.map((a) => a.key).join(", ")}`);
   await seedReviews(container);
 }
 

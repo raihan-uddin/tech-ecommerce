@@ -5,12 +5,21 @@ import {
   createWorkflow,
   StepResponse,
   transform,
+  when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { deleteInvitesWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  recordAudits,
+  recordAuditStep,
+  type AuditActor,
+  type AuditInput,
+} from "../../lib/audit/record";
 import { locationScopeProblem } from "../../lib/rbac/location-scope";
 import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
 import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
+import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
+import type StaffInviteModuleService from "../../modules/staff-invite/service";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
@@ -64,6 +73,8 @@ const assignRoleStep = createStep(
       if (role !== OWNER_ROLE) await assertNotLastActiveOwner(container, user_id);
       // Developer / our support accounts start switched off; the Owner enables them when
       // needed. Switch off first, so no failure can leave an active Developer (#659 P1).
+      // This ends the account's sessions (sessions_revoked_at) but is not the offboarding
+      // action of #290: invites they sent and their two-factor setup are left as they are.
       const current = await rbac.getAccess(user_id);
       const wasDisabled =
         role === DEVELOPER_ROLE && current.role !== DEVELOPER_ROLE
@@ -162,18 +173,125 @@ const setDisabledStep = createStep(
   },
 );
 
+/** The invites the leaver sent that nobody has accepted yet (#290). None when switching on. */
+const sentInvitesStep = createStep(
+  "find-sent-staff-invites",
+  async ({ user_id, disabled }: DisableInput, { container }) => {
+    if (!disabled) return new StepResponse([]);
+    const rows = await container
+      .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
+      .listStaffInviteRoles({ invited_by: user_id, accepted_user_id: null }, { take: null });
+    if (!rows.length) return new StepResponse([]);
+    // Deleted invites are not listed; accepted ones are left alone.
+    const invites = await container
+      .resolve(Modules.USER)
+      .listInvites(
+        { id: rows.map((r) => r.invite_id) },
+        { select: ["id", "accepted"], take: null },
+      );
+    const ids = new Set(invites.filter((i) => !i.accepted).map((i) => i.id));
+    return new StepResponse(
+      rows
+        .filter((r) => ids.has(r.invite_id))
+        .map((r) => ({ id: r.invite_id, email: r.email, role: r.role_key })),
+    );
+  },
+);
+
+type Pg = {
+  raw(sql: string, bindings: unknown[]): Promise<{ rows: { id: string }[] }>;
+  transaction<T>(run: (trx: Pg) => Promise<T>): Promise<T>;
+};
+const MFA_TABLES = ["auth_mfa_factor", "auth_mfa_recovery_code"] as const;
+
+/**
+ * Removes the leaver's two-factor setup (#290): Medusa's MFA factors and recovery codes of every
+ * login of that user. The Auth Module has no delete for them, so the rows are soft-deleted here,
+ * as the module itself would. They enrol again after the account is switched back on.
+ */
+const clearMfaStep = createStep(
+  "clear-staff-mfa",
+  async ({ user_id, disabled }: DisableInput, { container }) => {
+    const removed: Record<string, string[]> = {};
+    if (!disabled) return new StepResponse({ factors: 0 }, removed);
+    const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+    await pg.transaction(async (trx) => {
+      for (const table of MFA_TABLES) {
+        const { rows } = await trx.raw(
+          `update ${table} set deleted_at = now()
+            where deleted_at is null and auth_identity_id in (
+              select id from auth_identity
+               where app_metadata->>'user_id' = ? and deleted_at is null)
+            returning id`,
+          [user_id],
+        );
+        removed[table] = rows.map((r) => r.id);
+      }
+    });
+    return new StepResponse({ factors: removed.auth_mfa_factor!.length }, removed);
+  },
+  async (removed, { container }) => {
+    const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+    for (const table of MFA_TABLES) {
+      const ids = removed?.[table] ?? [];
+      if (ids.length) {
+        await pg.raw(`update ${table} set deleted_at = null where id = any(?)`, [ids]);
+      }
+    }
+  },
+);
+
+/** Last step: all entries in one write; if it fails, the steps before it are compensated. */
+const recordAuditsStep = createStep(
+  "record-staff-offboarding-audits",
+  async (input: { actor: AuditActor; entries: Omit<AuditInput, "actor">[] }, { container }) => {
+    await recordAudits(container, input.actor, input.entries);
+  },
+);
+
 export const setStaffDisabledWorkflow = createWorkflow(
   "set-staff-disabled",
   (input: DisableInput) => {
     const result = setDisabledStep(input);
-    recordAuditStep(
-      transform({ input, result }, ({ input, result }) => ({
+    // Offboarding (#290): the invites they sent and their two-factor setup go too.
+    const invites = sentInvitesStep(input);
+    when({ invites }, ({ invites }) => invites.length > 0).then(() => {
+      deleteInvitesWorkflow.runAsStep({
+        input: transform({ invites }, ({ invites }) => ({ ids: invites.map((i) => i.id) })),
+      });
+    });
+    const mfa = clearMfaStep(input);
+    recordAuditsStep(
+      transform({ input, result, invites, mfa }, ({ input, result, invites, mfa }) => ({
         actor: input.actor,
-        action: result.disabled ? "user.disable" : "user.enable",
-        entity_type: "user",
-        entity_id: result.user_id,
-        before: { disabled: result.previous },
-        after: { disabled: result.disabled },
+        entries: [
+          {
+            action: result.disabled ? "user.disable" : "user.enable",
+            entity_type: "user",
+            entity_id: result.user_id,
+            before: { disabled: result.previous },
+            after: { disabled: result.disabled },
+          },
+          // Never the invite's token, an MFA secret or a recovery code: ids and a count only.
+          ...invites.map((invite) => ({
+            action: "staff.invite.revoke",
+            entity_type: "invite",
+            entity_id: invite.id,
+            before: { email: invite.email, role: invite.role },
+            after: { reason: "inviter_disabled", invited_by: result.user_id },
+          })),
+          ...(mfa.factors > 0
+            ? [
+                {
+                  action: "user.mfa_reset",
+                  entity_type: "user",
+                  entity_id: result.user_id,
+                  before: { factors: mfa.factors },
+                  after: { factors: 0, reason: "disabled" },
+                },
+              ]
+            : []),
+        ],
       })),
     );
     return new WorkflowResponse(result);

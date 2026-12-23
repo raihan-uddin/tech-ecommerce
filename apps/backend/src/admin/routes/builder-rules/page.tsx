@@ -28,6 +28,7 @@ import {
   sortedResolutions,
   type SiteSurvey,
 } from "@technova/clients/builder-settings";
+import { BuilderInsights } from "../../components/builder-insights";
 import {
   installationText,
   PLACE_LABELS,
@@ -1096,6 +1097,9 @@ const BuilderRulesPage = () => {
             ))}
           </ul>
         </Section>
+      </Container>
+      <Container className="p-0">
+        <BuilderInsights />
       </Container>
       <TestBuildDrawer
         open={testing}

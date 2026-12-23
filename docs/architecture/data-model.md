@@ -284,6 +284,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | failed_logins | int | |
 | | locked_until | timestamptz, null | |
 | | disabled | bool | offboarding (#290) |
+| | sessions_revoked_at | timestamptz, null | set on disable; a session or token issued before it gets 401, also after re-enable (#290) |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |

@@ -105,6 +105,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -616,6 +617,8 @@ const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
 /** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
 const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
+/** The anonymous counter's ping (issue 569): a page view sends at most ten. */
+const metricsLimit = rateLimit({ name: "builder-metrics", windowSec: 60, perIp: 60 });
 /** A shared link is a stored row (issue 600): at most 20 new links per IP in 10 minutes. */
 const shareLimit = rateLimit({ name: "builder-share", windowSec: 600, perIp: 20 });
 /** A quotation saved to the account (#607): a PDF render and a stored file, so per account too. */
@@ -730,6 +733,9 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
     },
+    // The insights counter (issue 569): the route checks the body and the switch itself, so every
+    // call gets the same empty answer.
+    { matcher: "/store/builder/metrics", methods: ["POST"], middlewares: [metricsLimit] },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -751,6 +757,8 @@ export default defineMiddlewares({
       middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
+    // A staff session or token from before the account's sessions were ended (issue 290).
+    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
