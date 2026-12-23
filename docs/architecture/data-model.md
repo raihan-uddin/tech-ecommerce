@@ -281,7 +281,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | stock_location_id | text | for `stock.edit_own_location` |
 | `staff_security` | user_id | text | linked 1–1 to `user` |
 | | disabled | bool | offboarding (#290) |
-| | sessions_revoked_at | timestamptz, null | set on disable; a session or token issued before it gets 401, also after re-enable (#290) |
+| | sessions_revoked_at | timestamptz, null | set on disable and again on re-enable (#1636); a session or token issued before it gets 401 (#290) |
 | `staff_login_lock` (#288) | account_key | text | keyed hash of the lower-cased sign-in email, never the email; rows exist for addresses with no account too |
 | | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
 | | failures | int | wrong passwords in the running window |
@@ -289,6 +289,11 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | locked_until | timestamptz, null | set when `failures` reaches the threshold; rows are pruned a day after they end |
 | `staff_password_history` (#288) | account_key | text | as above |
 | | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept |
+| `staff_session` (#288) | id | text | one row per staff sign-in; the `sid` claim of its tokens and cookie session |
+| | user_id | text | |
+| | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
+| | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
+| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute` or `signed_out`; rows are pruned two days after the sign-in |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
