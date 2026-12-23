@@ -437,6 +437,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
+    if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
     if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
@@ -560,6 +562,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Clears a staff sign-in lock (issue 288).
+  { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },

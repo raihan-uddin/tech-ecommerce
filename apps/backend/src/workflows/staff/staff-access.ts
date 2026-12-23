@@ -16,6 +16,13 @@ import {
   type AuditInput,
 } from "../../lib/audit/record";
 import { locationScopeProblem } from "../../lib/rbac/location-scope";
+import {
+  accountKey,
+  pgOf,
+  removeLocks,
+  restoreLocks,
+  type LockRow,
+} from "../../lib/staff/login-lockout";
 import { DEVELOPER_ROLE, OWNER_ROLE } from "../../lib/rbac/matrix";
 import { assertNotLastActiveOwner, withOwnerLock } from "../../lib/rbac/owners";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
@@ -292,6 +299,54 @@ export const setStaffDisabledWorkflow = createWorkflow(
               ]
             : []),
         ],
+      })),
+    );
+    return new WorkflowResponse(result);
+  },
+);
+
+type UnlockInput = { user_id: string; actor: AuditActor };
+
+/** Removes every failed sign-in count and lock of the account (issue 288). */
+const unlockStep = createStep(
+  "unlock-staff-login",
+  async ({ user_id }: UnlockInput, { container }) => {
+    const user = await container.resolve(Modules.USER).retrieveUser(user_id, { select: ["email"] });
+    const account = accountKey(user.email);
+    const rows = await removeLocks(pgOf(container), account);
+    const ends = rows.flatMap((r) => (r.locked_until ? [new Date(r.locked_until).getTime()] : []));
+    return new StepResponse(
+      {
+        user_id,
+        locked_until: ends.length ? new Date(Math.max(...ends)).toISOString() : null,
+        networks: rows.filter((r) => r.network !== "*" && r.locked_until).length,
+        everywhere: rows.some((r) => r.network === "*" && r.locked_until),
+      },
+      { account, rows },
+    );
+  },
+  async (undo: { account: string; rows: LockRow[] } | undefined, { container }) => {
+    if (undo) await restoreLocks(pgOf(container), undo.account, undo.rows);
+  },
+);
+
+/** Owner unlock of a staff sign-in, audited as `user.unlock`; undone if it cannot be recorded. */
+export const unlockStaffLoginWorkflow = createWorkflow(
+  "unlock-staff-login",
+  (input: UnlockInput) => {
+    const result = unlockStep(input);
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: "user.unlock",
+        entity_type: "user",
+        entity_id: result.user_id,
+        before: {
+          locked_until: result.locked_until,
+          networks: result.networks,
+          everywhere: result.everywhere,
+        },
+        after: { locked_until: null },
       })),
     );
     return new WorkflowResponse(result);

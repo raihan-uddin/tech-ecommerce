@@ -1,0 +1,392 @@
+import { randomUUID } from "node:crypto";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { generateResetPasswordTokenWorkflow } from "@medusajs/medusa/core-flows";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { accountKey, equaliser } from "../../src/lib/staff/login-lockout";
+import { staffClock } from "../../src/lib/staff/login-settings";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(300 * 1000);
+
+const ok = { validateStatus: () => true };
+// Built at run time: throwaway logins for the throwaway test database, never real secrets.
+const RIGHT = "right-pw-" + randomUUID();
+const WRONG = "wrong-pw-" + randomUUID();
+const MINUTE = 60_000;
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    type Answer = { status: number; data: Record<string, unknown>; headers: object };
+    let n = 0;
+    /** A new address inside one network (/24) for every request: per-IP limits never fire. */
+    const from = (network: string) => `${network}.${(n++ % 250) + 1}`;
+    const NET_A = "198.51.100";
+    const NET_B = "203.0.113";
+
+    const login = (email: string, password: string, network = NET_A, headers: object = {}) =>
+      api.post(
+        "/auth/user/emailpass",
+        { email, password },
+        { headers: { "x-forwarded-for": from(network), ...headers }, ...ok },
+      ) as Promise<Answer>;
+
+    /** A staff member with a real emailpass login (as an accepted invite leaves it). */
+    async function staffLogin(email: string, role = "support_readonly", password = RIGHT) {
+      const container = getContainer();
+      const reg = await api.post(
+        "/auth/user/emailpass/register",
+        { email, password },
+        { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+      );
+      expect(reg.status).toBe(200);
+      const claims = JSON.parse(
+        Buffer.from(String(reg.data.token).split(".")[1]!, "base64url").toString(),
+      ) as { auth_identity_id: string };
+      const user = await container.resolve(Modules.USER).createUsers({ email });
+      await container
+        .resolve(Modules.AUTH)
+        .updateAuthIdentities({ id: claims.auth_identity_id, app_metadata: { user_id: user.id } });
+      await container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE).setUserRole(user.id, role);
+      return user;
+    }
+
+    const pg = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+    const lockRows = (email: string) =>
+      pg()("staff_login_lock")
+        .where({ account_key: accountKey(email) })
+        .select("network", "failures", "locked_until")
+        .orderBy("network");
+    const audits = (action: string) =>
+      getContainer()
+        .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+        .listAuditEntries({ action }, { order: { created_at: "ASC" } });
+    /** What a client can tell answers apart by: status, body and which headers are set. */
+    const shape = (r: Answer) => ({
+      status: r.status,
+      data: r.data,
+      headers: Object.keys(r.headers).sort(),
+    });
+
+    let realNow: () => number;
+    beforeEach(async () => {
+      resetRateLimits();
+      await seedRoles(getContainer());
+      realNow = staffClock.now;
+    });
+    afterEach(() => {
+      staffClock.now = realNow;
+      jest.restoreAllMocks();
+    });
+    /** Moves the sign-in rules' clock forward. */
+    const later = (ms: number) => {
+      const at = staffClock.now() + ms;
+      staffClock.now = () => at;
+    };
+
+    describe("staff sign-in lockout (#288)", () => {
+      it("after 5 wrong passwords from a network the right one is refused there, like a wrong one", async () => {
+        const user = await staffLogin("lock1@shop.test");
+        const wrong: Answer[] = [];
+        for (let i = 0; i < 5; i++) wrong.push(await login("lock1@shop.test", WRONG));
+        expect(wrong.map((r) => r.status)).toEqual([401, 401, 401, 401, 401]);
+
+        // Locked: the right password gets the answer of a wrong one and of an unknown address.
+        const locked = await login("lock1@shop.test", RIGHT);
+        const unknown = await login("nobody@shop.test", WRONG);
+        expect(locked.status).toBe(401);
+        expect(shape(locked)).toEqual(shape(wrong[0]!));
+        expect(shape(unknown)).toEqual(shape(wrong[0]!));
+        expect(JSON.stringify(locked.data)).not.toMatch(/lock/i);
+
+        // Only that network: the staff member signs in from elsewhere.
+        const elsewhere = await login("lock1@shop.test", RIGHT, NET_B);
+        expect(elsewhere.status).toBe(200);
+        expect(typeof elsewhere.data.token).toBe("string");
+
+        const entries = await audits("auth.lockout");
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          entity_type: "user",
+          entity_id: user.id,
+          actor_user_id: null,
+          after: { locked: "network", minutes: 15 },
+        });
+        expect(entries[0]!.ip).toMatch(/^198\.51\.100\./);
+        const stored = JSON.stringify(entries[0]);
+        for (const secret of [WRONG, RIGHT, "lock1@shop.test"])
+          expect(stored).not.toContain(secret);
+
+        // Roles & staff shows it to whoever manages staff.
+        const owner = await staffUser(getContainer(), "owner");
+        const list = await api.get("/admin/staff", { headers: owner.headers, ...ok });
+        const row = list.data.staff.find((s: { id: string }) => s.id === user.id);
+        expect(row.locked).toMatchObject({ everywhere: false });
+        expect(Date.parse(row.locked.locked_until)).toBeGreaterThan(Date.now());
+        expect(
+          list.data.staff.find((s: { id: string }) => s.id === owner.user.id).locked,
+        ).toBeNull();
+      });
+
+      it("case, spaces and client-sent address headers do not start a new count", async () => {
+        await staffLogin("lock2@shop.test");
+        // Only the address the proxy sets (X-Forwarded-For) is the client's; these are not.
+        const spoof = (i: number) => ({
+          "x-real-ip": `10.9.${i}.1`,
+          "cf-connecting-ip": `10.8.${i}.1`,
+          forwarded: `for=10.7.${i}.1`,
+          "x-client-ip": `10.6.${i}.1`,
+        });
+        const typed = [
+          " lock2@shop.test ",
+          "LOCK2@SHOP.TEST",
+          "Lock2@Shop.Test",
+          "lock2@shop.test",
+        ];
+        for (let i = 0; i < 5; i++) {
+          const res = await login(typed[i % typed.length]!, WRONG, NET_A, spoof(i));
+          expect(res.status).toBe(401);
+        }
+        expect((await lockRows("lock2@shop.test")).map((r) => r.failures)).toEqual([5, 5]);
+        expect((await login("lock2@shop.test", RIGHT, NET_A, spoof(9))).status).toBe(401);
+      });
+
+      it("an address with no account is counted and costs the same password work (no timing)", async () => {
+        await staffLogin("known@shop.test");
+        const burn = jest.spyOn(equaliser, "burnPasswordCheck");
+
+        // Core checks no password for an unknown address: the equaliser does that work.
+        expect((await login("ghost@shop.test", WRONG)).status).toBe(401);
+        expect(burn).toHaveBeenCalledTimes(1);
+        expect(burn).toHaveBeenCalledWith(WRONG);
+        // A real account's password is checked by core itself: nothing added.
+        expect((await login("known@shop.test", WRONG)).status).toBe(401);
+        expect(burn).toHaveBeenCalledTimes(1);
+
+        // Both leave the same rows, so no lookup tells them apart either.
+        const strip = (rows: { network: string; failures: number }[]) =>
+          rows.map((r) => ({ network: r.network, failures: r.failures }));
+        expect(strip(await lockRows("ghost@shop.test"))).toEqual(
+          strip(await lockRows("known@shop.test")),
+        );
+
+        for (let i = 0; i < 4; i++) await login("ghost@shop.test", WRONG);
+        const rows = await lockRows("ghost@shop.test");
+        expect(rows.map((r) => r.failures)).toEqual([5, 5]);
+        expect(rows.find((r) => r.network !== "*")!.locked_until).not.toBeNull();
+        expect(rows.find((r) => r.network === "*")!.locked_until).toBeNull();
+        expect((await login("ghost@shop.test", WRONG)).status).toBe(401);
+        const [entry] = await audits("auth.lockout");
+        expect(entry).toMatchObject({
+          entity_id: null,
+          after: { locked: "network", email_hash: accountKey("ghost@shop.test") },
+        });
+        expect(JSON.stringify(entry)).not.toContain("ghost@shop.test");
+      });
+
+      it("a lock ends after 15 minutes; attempts while locked do not extend it; a sign-in clears the count", async () => {
+        await staffLogin("lock3@shop.test");
+        for (let i = 0; i < 5; i++) await login("lock3@shop.test", WRONG);
+        const before = await lockRows("lock3@shop.test");
+
+        later(10 * MINUTE);
+        expect((await login("lock3@shop.test", RIGHT)).status).toBe(401);
+        expect((await login("lock3@shop.test", WRONG)).status).toBe(401);
+        expect(await lockRows("lock3@shop.test")).toEqual(before);
+
+        later(5 * MINUTE + 1000);
+        expect((await login("lock3@shop.test", RIGHT)).status).toBe(200);
+        expect(await lockRows("lock3@shop.test")).toEqual([]);
+
+        // Four wrong, one right, four wrong: never five in a row, never locked.
+        for (let i = 0; i < 4; i++) await login("lock3@shop.test", WRONG);
+        expect((await login("lock3@shop.test", RIGHT)).status).toBe(200);
+        for (let i = 0; i < 4; i++) await login("lock3@shop.test", WRONG);
+        expect((await login("lock3@shop.test", RIGHT)).status).toBe(200);
+
+        // Wrong passwords more than 15 minutes apart are not added up.
+        for (let i = 0; i < 4; i++) await login("lock3@shop.test", WRONG);
+        later(16 * MINUTE);
+        for (let i = 0; i < 4; i++) await login("lock3@shop.test", WRONG);
+        expect((await login("lock3@shop.test", RIGHT)).status).toBe(200);
+      });
+
+      it("the thresholds are an Owner-only setting; many networks lock the account everywhere; unlock", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const manager = await staffUser(container, "manager");
+        const support = await staffUser(container, "support_readonly");
+        const value = { lock_network_failures: 3, lock_account_failures: 10 };
+        const save = (headers: object) =>
+          api.post("/admin/settings/staff_login", { value }, { headers, ...ok });
+        expect((await save(manager.headers)).status).toBe(403);
+        const saved = await save(owner.headers);
+        expect(saved.status).toBe(200);
+        expect(saved.data.value).toMatchObject({ ...value, lock_minutes: 15, idle_minutes: 30 });
+
+        const user = await staffLogin("lock4@shop.test");
+        // Three networks, three wrong passwords each (each network is locked at its third)...
+        for (const net of ["10.1.1", "10.1.2", "10.1.3"]) {
+          for (let i = 0; i < 3; i++) await login("lock4@shop.test", WRONG, net);
+          expect((await login("lock4@shop.test", RIGHT, net)).status).toBe(401);
+        }
+        // ...a fourth network is still fine until the tenth failure overall.
+        expect((await login("lock4@shop.test", WRONG, "10.1.4")).status).toBe(401);
+        const everywhere = await login("lock4@shop.test", RIGHT, "10.1.5");
+        expect(everywhere.status).toBe(401);
+        expect(everywhere.data).toEqual({
+          type: "unauthorized",
+          message: "Invalid email or password",
+        });
+        expect(
+          (await audits("auth.lockout")).map((e) => (e.after as { locked: string }).locked),
+        ).toEqual(["network", "network", "network", "account"]);
+        const staff = async () =>
+          (await api.get("/admin/staff", { headers: owner.headers, ...ok })).data.staff.find(
+            (s: { id: string }) => s.id === user.id,
+          );
+        expect((await staff()).locked).toMatchObject({ everywhere: true });
+
+        // Unlock needs staff.manage; a refused unlock changes nothing.
+        const unlock = (id: string, headers: object) =>
+          api.post(`/admin/users/${id}/unlock`, {}, { headers, ...ok });
+        expect((await unlock(user.id, support.headers)).status).toBe(403);
+        expect((await login("lock4@shop.test", RIGHT, "10.1.5")).status).toBe(401);
+        expect((await unlock("user_missing", owner.headers)).status).toBe(404);
+
+        const done = await unlock(user.id, owner.headers);
+        expect(done.status).toBe(200);
+        expect(await lockRows("lock4@shop.test")).toEqual([]);
+        expect((await staff()).locked).toBeNull();
+        // Also on a network that was locked on its own.
+        expect((await login("lock4@shop.test", RIGHT, "10.1.1")).status).toBe(200);
+        const [entry] = await audits("user.unlock");
+        expect(entry).toMatchObject({
+          entity_id: user.id,
+          actor_user_id: owner.user.id,
+          before: { everywhere: true, networks: 3 },
+          after: { locked_until: null },
+        });
+        expect(JSON.stringify(entry)).not.toContain(accountKey("lock4@shop.test"));
+      });
+
+      it("customer sign-ins are not counted here", async () => {
+        for (let i = 0; i < 6; i++) {
+          const res = await api.post(
+            "/auth/customer/phonepass",
+            { identifier: "01711000000", password: WRONG },
+            { headers: { "x-forwarded-for": from(NET_A) }, ...ok },
+          );
+          expect(res.status).not.toBe(200);
+        }
+        expect(await pg()("staff_login_lock").select("id")).toEqual([]);
+      });
+    });
+
+    describe("staff password rules (#288)", () => {
+      const register = (email: string, password: unknown) =>
+        api.post(
+          "/auth/user/emailpass/register",
+          { email, password },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+      const history = (email: string) =>
+        pg()("staff_password_history")
+          .where({ account_key: accountKey(email) })
+          .select("password_hash");
+
+      it("a new login needs 12 characters and a password that is not a common one", async () => {
+        const short = await register("new1@shop.test", "elevenchars");
+        expect(short.status).toBe(400);
+        expect(short.data).toEqual({
+          type: "invalid_data",
+          message: "Use at least 12 characters.",
+        });
+        for (const common of ["password1234", "PassWord1234", "qwertyuiop123"]) {
+          const res = await register("new1@shop.test", common);
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(/too common/);
+        }
+        expect((await register("new1@shop.test", "x".repeat(129))).status).toBe(400);
+        // Nothing was created by the refused attempts.
+        const identities = await getContainer()
+          .resolve(Modules.AUTH)
+          .listProviderIdentities({ entity_id: "new1@shop.test" });
+        expect(identities).toEqual([]);
+
+        const fine = "a fine long passphrase";
+        expect((await register("new1@shop.test", fine)).status).toBe(200);
+        const rows = await history("new1@shop.test");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.password_hash).toMatch(/^scrypt\$/);
+        expect(rows[0]!.password_hash).not.toContain(fine);
+      });
+
+      it("the reset link: weak or used passwords are refused without using the link up", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const saved = await api.post(
+          "/admin/settings/staff_login",
+          { value: { password_history: 2 } },
+          { headers: owner.headers, ...ok },
+        );
+        expect(saved.status).toBe(200);
+        const email = "reset1@shop.test";
+        await staffLogin(email);
+        const { jwtSecret } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE)
+          .projectConfig.http as { jwtSecret: string };
+        const link = async () => {
+          const { result } = await generateResetPasswordTokenWorkflow(container).run({
+            input: { entityId: email, actorType: "user", provider: "emailpass", secret: jwtSecret },
+          });
+          return { authorization: `Bearer ${result}` };
+        };
+        const update = (headers: object, password: string) =>
+          api.post(
+            "/auth/user/emailpass/update",
+            { email, password },
+            { headers: { ...headers, "x-forwarded-for": from("192.0.2") }, ...ok },
+          );
+
+        const first = await link();
+        const weak = await update(first, "too-short");
+        expect(weak.status).toBe(400);
+        expect(weak.data.message).toBe("Use at least 12 characters.");
+        expect((await update(first, "Password12345")).status).toBe(400);
+        const current = await update(first, RIGHT);
+        expect(current.status).toBe(400);
+        expect(current.data.message).toMatch(/used this password before/);
+        // The link was not used up by the refusals.
+        const second = "second-pw-" + randomUUID();
+        expect((await update(first, second)).status).toBe(200);
+        expect((await login(email, second)).status).toBe(200);
+        expect((await login(email, RIGHT, NET_B)).status).toBe(401);
+        // Used once: the same link sets nothing again.
+        expect((await update(first, "third-pw-" + randomUUID())).status).toBe(401);
+
+        // The last two passwords cannot come back (history = 2: RIGHT, second).
+        for (const old of [RIGHT, second]) {
+          const res = await update(await link(), old);
+          expect(res.status).toBe(400);
+          expect(res.data.message).toMatch(/used this password before/);
+        }
+        const third = "third-pw-" + randomUUID();
+        expect((await update(await link(), third)).status).toBe(200);
+        // Two are kept: RIGHT has dropped out and may be used again.
+        const rows = await history(email);
+        expect(rows).toHaveLength(2);
+        for (const pw of [RIGHT, second, third]) {
+          expect(JSON.stringify(rows)).not.toContain(pw);
+        }
+        expect((await update(await link(), RIGHT)).status).toBe(200);
+        expect((await login(email, RIGHT, "10.2.2")).status).toBe(200);
+      });
+    });
+  },
+});
