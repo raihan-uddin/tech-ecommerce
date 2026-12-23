@@ -6,6 +6,8 @@
  * - `redirect_to_successor`: boolean (only valid when discontinued && successor_id is set)
  */
 
+import { PRODUCT_IN_STOCK_MIN } from "./stock-state";
+
 export interface DiscontinuedInput {
   manufacturer_discontinued: boolean;
   successor_id: string | null;
@@ -23,6 +25,26 @@ export interface SuccessorCandidate {
 
 /** Metadata keys that must only be written through `POST /admin/products/:id/discontinued`. */
 export const SUCCESSOR_METADATA_KEYS = ["successor_id", "redirect_to_successor"] as const;
+
+/**
+ * Takes the keys that only audited routes may write out of a product write's metadata, in
+ * place: the core product routes, the batch route and Medusa's CSV import (issue 1316).
+ */
+export function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined) {
+  const meta = holder?.metadata;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
+  const rec = meta as Record<string, unknown>;
+  const had = Object.keys(rec).length;
+  for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
+  // The product's own low-stock level is set through its audited route only (issue 817).
+  delete rec[PRODUCT_IN_STOCK_MIN];
+  if (rec.manufacturer_discontinued === false) {
+    rec.redirect_to_successor = false;
+  }
+  // Medusa merges product metadata only when the update has a key: an empty object replaces it
+  // and would wipe everything stored. Nothing left to write means no metadata change at all.
+  if (had && !Object.keys(rec).length) delete holder!.metadata;
+}
 
 /** Whether a product's metadata marks it as permanently redirected to a successor (issue 179). */
 export function isRedirectedToSuccessor(
