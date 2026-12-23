@@ -322,6 +322,28 @@ medusaIntegrationTestRunner({
       ]);
     });
 
+    it("switching an account off ends its session records; other people's stay", async () => {
+      const owner = await staffUser(getContainer(), "owner");
+      const user = await staffLogin("s6@shop.test");
+      const first = claimsOf(await signIn("s6@shop.test")).sid!;
+      const second = claimsOf(await signIn("s6@shop.test")).sid!;
+      const res = await api.post(
+        `/admin/users/${user.id}/disable`,
+        {},
+        { headers: owner.headers, ...ok },
+      );
+      expect(res.status).toBe(200);
+      for (const sid of [first, second]) {
+        const row = (await sessionOf(sid))!;
+        expect(row.end_reason).toBe("revoked");
+        expect(row.ended_at).not.toBeNull();
+      }
+      const open = await pg()("staff_session").whereNull("ended_at").select("user_id");
+      expect(open.map((r: { user_id: string }) => r.user_id)).toEqual([owner.user.id]);
+      expect((await me(owner.headers as Headers)).status).toBe(200);
+      expect(await expiries()).toHaveLength(0);
+    });
+
     it("customers are not touched: no session record, no session id in their login", async () => {
       const customer = minted({ actor_type: "customer", actor_id: "cus_test" });
       const res = await toSession(customer);

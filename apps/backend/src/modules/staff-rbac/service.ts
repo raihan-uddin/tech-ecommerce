@@ -178,6 +178,7 @@ class StaffRbacModuleService extends MedusaService({
     } else {
       await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
     }
+    if (change.sessions_revoked_at) await this.endStaffSessions(userId, sharedContext);
     return current?.disabled ?? false;
   }
 
@@ -191,6 +192,26 @@ class StaffRbacModuleService extends MedusaService({
     } else {
       await this.createStaffSecurities({ user_id: userId, ...change }, sharedContext);
     }
+    await this.endStaffSessions(userId, sharedContext);
+  }
+
+  /**
+   * Ends the user's open `staff_session` rows (issue 288) when their sessions are revoked: the
+   * revoke stamp already refuses them; this closes the records too (reason `revoked`).
+   */
+  @InjectTransactionManager()
+  async endStaffSessions(userId: string, @MedusaContext() sharedContext: Context = {}) {
+    const open = await this.listStaffSessions(
+      { user_id: userId, ended_at: null },
+      { select: ["id"] },
+      sharedContext,
+    );
+    if (!open.length) return;
+    const ended_at = new Date();
+    await this.updateStaffSessions(
+      open.map((s) => ({ id: s.id, ended_at, end_reason: "revoked" })),
+      sharedContext,
+    );
   }
 }
 

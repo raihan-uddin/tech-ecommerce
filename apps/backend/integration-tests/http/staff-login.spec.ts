@@ -132,6 +132,41 @@ medusaIntegrationTestRunner({
         expect(
           list.data.staff.find((s: { id: string }) => s.id === owner.user.id).locked,
         ).toBeNull();
+        // A Manager reads the list (staff.invite_limited) but cannot unlock: not told who is locked.
+        const manager = await staffUser(getContainer(), "manager");
+        const limited = await api.get("/admin/staff", { headers: manager.headers, ...ok });
+        expect(limited.status).toBe(200);
+        expect(limited.data.staff.find((s: { id: string }) => s.id === user.id).locked).toBeNull();
+      });
+
+      it("a burst of parallel sign-ins cannot outrun the lock: the right password in it is refused too", async () => {
+        await staffLogin("burst@shop.test");
+        // 30 wrong passwords and then the right one, all in flight together.
+        const answers = await Promise.all([
+          ...Array.from({ length: 30 }, () => login("burst@shop.test", WRONG)),
+          login("burst@shop.test", RIGHT),
+        ]);
+        expect(answers.map((a) => a.status)).toEqual(Array(31).fill(401));
+        expect(new Set(answers.map((a) => JSON.stringify(a.data))).size).toBe(1);
+        // Five were counted (and checked); the rest were refused unchecked and given back.
+        const rows = await lockRows("burst@shop.test");
+        expect(rows.map((r) => r.failures)).toEqual([5, 5]);
+        expect(rows.find((r) => r.network !== "*")!.locked_until).not.toBeNull();
+        expect(await audits("auth.lockout")).toHaveLength(1);
+        // Locked now, for the right password too; another network is not.
+        expect((await login("burst@shop.test", RIGHT)).status).toBe(401);
+        expect((await login("burst@shop.test", RIGHT, NET_B)).status).toBe(200);
+
+        // The same against the all-networks count: 60 networks at once, 50 are counted.
+        await staffLogin("spread@shop.test");
+        const spread = await Promise.all([
+          ...Array.from({ length: 60 }, (_, i) => login("spread@shop.test", WRONG, `10.9.${i}`)),
+          login("spread@shop.test", RIGHT, "10.8.1"),
+        ]);
+        expect(spread.map((a) => a.status)).toEqual(Array(61).fill(401));
+        const all = (await lockRows("spread@shop.test")).find((r) => r.network === "*")!;
+        expect(all.failures).toBe(50);
+        expect(all.locked_until).not.toBeNull();
       });
 
       it("case, spaces and client-sent address headers do not start a new count", async () => {
