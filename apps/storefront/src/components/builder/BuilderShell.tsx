@@ -31,6 +31,7 @@ import {
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { builderLink, whatsappShareHref } from "../../lib/builder/share.ts";
 import { AddPackage } from "./AddPackage.tsx";
+import { EmailQuote } from "./EmailQuote.tsx";
 import { SavePackage } from "./SavePackage.tsx";
 import {
   AccessoriesStep,
@@ -87,6 +88,7 @@ export function BuilderShell({
   call,
   whatsapp,
   pageUrl,
+  signedIn = false,
 }: {
   initialState: BuilderState;
   /** The package for `initialState`, priced on the server (null: the API was down). */
@@ -101,6 +103,8 @@ export function BuilderShell({
   whatsapp: string | null;
   /** This builder page's absolute URL, without a query (the WhatsApp share's link). */
   pageUrl: string;
+  /** A customer session cookie is set: "Email me this quote" instead of its sign-in link. */
+  signedIn?: boolean;
 }) {
   const locale = useLocale();
   const t = useTranslations("builder");
@@ -308,6 +312,10 @@ export function BuilderShell({
           >
             {t("whatsapp")}
           </a>
+        ) : null}
+        {step === "review" && result.status === "ok" ? (
+          // Email the PDF quotation to the account's own address (issue 603).
+          <EmailQuote state={state} signedIn={signedIn} />
         ) : null}
       </PackageSummary>
     ) : (

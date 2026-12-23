@@ -1927,7 +1927,15 @@
     "savePackageLimit": "You already have 50 saved packages, the most you can keep. Delete one to save this one.",
     "savePackageLimitLink": "Open Saved Packages",
     "savePackageNameError": "Give the package a name of up to 80 characters.",
-    "savePackageError": "We couldn't save the package. Please try again."
+    "savePackageError": "We couldn't save the package. Please try again.",
+    "emailQuote": "Email me this quote",
+    "emailQuoteSignIn": "Sign in to email this quote to yourself",
+    "emailQuoteSent": "Sent to {to}. Check your inbox.",
+    "emailQuoteNoEmail": "Your account has no email address yet. Add one in your account details.",
+    "emailQuoteNoEmailLink": "Open account details",
+    "emailQuoteLimit": "You've emailed 5 quotes this hour. Please try again later.",
+    "emailQuoteNotReady": "This package can't be quoted as it is. Fix the checks above first.",
+    "emailQuoteError": "We couldn't send the email. Please try again."
   },
   "guides": {
     "metaTitle": "Blog & buying guides",

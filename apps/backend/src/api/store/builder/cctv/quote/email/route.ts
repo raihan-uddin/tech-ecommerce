@@ -37,13 +37,11 @@ export async function POST(req: AuthenticatedMedusaRequest<QuoteBody>, res: Medu
     .getConfig("email");
   if (!email) {
     logger.warn("builder quote email: the email connector is not configured; nothing sent");
-    res
-      .status(503)
-      .json({
-        type: "unexpected_state",
-        code: "email_unavailable",
-        message: "Email is not available.",
-      });
+    res.status(503).json({
+      type: "unexpected_state",
+      code: "email_unavailable",
+      message: "Email is not available.",
+    });
     return;
   }
 

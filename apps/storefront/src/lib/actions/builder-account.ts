@@ -240,3 +240,39 @@ export async function saveBuilderPackage(_prev: SaveState, form: FormData): Prom
   if (answer.status === 400 && answer.body.type === "not_allowed") return { status: "limit" };
   return { status: "error" };
 }
+
+export type EmailQuoteState =
+  | { status: "idle" | "no_email" | "limit" | "not_ready" | "error" }
+  | { status: "sent"; to: string; at: number };
+
+/**
+ * "Email me this quote" (Review step, issue 603; owner, 23 Dec 2026): the backend prices the
+ * package from its `?p=` state, draws the PDF quote and emails it to the signed-in customer's own
+ * account email (the form carries no address). Signed out: to sign-in and back to the same
+ * builder link, like Save. The answer names the address masked ("r…@g…").
+ */
+export async function emailBuilderQuote(
+  _prev: EmailQuoteState,
+  form: FormData,
+): Promise<EmailQuoteState> {
+  const locale = localeOf(form);
+  const state = decodeState(String(form.get("p") ?? ""));
+  if (state === DEFAULT_STATE) return { status: "error" };
+  const next = `${localePath(`${routes.builder}/cctv`, locale)}?p=${encodeState(state)}`;
+  const toSignIn = (): never =>
+    redirect(`${localePath(routes.login, locale)}?next=${encodeURIComponent(next)}`);
+  if (!(await backendClientHeaders()).authorization) toSignIn();
+  const answer = await call("/store/builder/cctv/quote/email", "POST", {
+    request: { answers: state.answers, picks: state.picks },
+    locale,
+  });
+  if (answer.status === 200 && typeof answer.body.sent_to === "string") {
+    return { status: "sent", to: answer.body.sent_to, at: Date.now() };
+  }
+  if (answer.status === 401) toSignIn();
+  if (answer.status === 409) {
+    return { status: answer.body.code === "no_email" ? "no_email" : "not_ready" };
+  }
+  if (answer.status === 429) return { status: "limit" };
+  return { status: "error" };
+}
