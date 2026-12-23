@@ -8,7 +8,8 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
 
 - `seed-staff.cjs`: one user per role in `packages/permissions/default-matrix.json`, named
   `<role>@staff.e2e.invalid`, password from `E2E_ADMIN_PASSWORD`. Location-scoped roles get the
-  first stock location.
+  first stock location. It also adds three spec attributes (`e2e_filter_a|b|c`) for the category
+  filters spec.
 - `tests/sign-in.setup.ts`: the Owner signs in through the login form; the other roles sign in
   through the API. Each role signs in once (staff sign-in allows 10 a minute per IP).
 - `tests/roles.spec.ts`: per role, what it may open comes from the backend's RBAC
@@ -18,6 +19,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   until it has one).
 - `tests/a11y.spec.ts`: axe (WCAG 2 A/AA + best practice, contrast off) on every extension screen
   as the Owner; serious and critical violations fail.
+- `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
+  result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
+  widget, the Store API facets, the audit entry and a role that may not save (issue 310).
 
 CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated credentials.
 
