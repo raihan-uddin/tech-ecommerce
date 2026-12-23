@@ -6,6 +6,9 @@ import {
   PATHAO_CONSIGNMENT,
   PATHAO_VALUES,
   PATHAO_WEBHOOK_VALUES,
+  REDX_TRACKING,
+  REDX_VALUES,
+  REDX_WEBHOOK_VALUES,
 } from "../../src/lib/courier-api/__tests__/fixtures";
 import { clearPathaoTokens } from "../../src/lib/courier-api/pathao";
 import { retry } from "../../src/lib/courier-api/provider";
@@ -73,7 +76,7 @@ medusaIntegrationTestRunner({
             fulfillments: {
               id: string;
               delivered_at: string | null;
-              metadata: { courier_booking?: { status: string; raw_status: string } } | null;
+              metadata: { courier_booking?: Record<string, string> } | null;
             }[];
           };
         };
@@ -91,7 +94,13 @@ medusaIntegrationTestRunner({
           opts(manager.headers),
         );
         expect(booked.status).toBe(200);
-        return { container, order, parcel: async () => (await read()).fulfillments[0]! };
+        return {
+          container,
+          order,
+          manager,
+          base: `/admin/orders/${order.id}/fulfillments/${id}/courier-booking`,
+          parcel: async () => (await read()).fulfillments[0]!,
+        };
       }
 
       /** Waits for the work the callbacks do after their answers. */
@@ -160,6 +169,83 @@ medusaIntegrationTestRunner({
         await handled(container, 2);
         expect((await o.parcel()).delivered_at).toBeTruthy();
         expect(JSON.stringify(await handled(container, 2))).not.toContain(secret);
+      });
+
+      it("RedX: booked from the order page, the token in the callback address lets it in, cancelled from the order page", async () => {
+        const container = getContainer();
+        const hook = (body: object, token?: string) =>
+          api.post(`/hooks/couriers/redx${token ? `?token=${token}` : ""}`, body, opts({}));
+        const token = REDX_WEBHOOK_VALUES.webhook_token;
+
+        await configure(container, "redx", REDX_VALUES);
+        expect((await hook({}, token)).status).toBe(404); // no callback token saved yet
+        await configure(container, "redx", REDX_WEBHOOK_VALUES);
+
+        const o = await bookedOrder("redx");
+        const created = courier.calls.find(
+          (c) => c.method === "POST" && c.url.endsWith("/parcel"),
+        )!;
+        expect(created.body).toMatchObject({
+          merchant_invoice_id: String(o.order.display_id),
+          customer_phone: "01700000000",
+          value: 5000, // the parcel's items at the order's prices
+          pickup_store_id: 7,
+        });
+        expect(
+          Number((created.body as { cash_collection_amount: string }).cash_collection_amount),
+        ).toBeGreaterThan(0);
+        expect((await o.parcel()).metadata?.courier_booking).toMatchObject({
+          courier: "redx",
+          consignment_id: REDX_TRACKING,
+          status: "packed",
+        });
+        const list = await api.get("/admin/couriers", opts(o.manager.headers));
+        expect(list.data.couriers.find((c: { code: string }) => c.code === "redx")).toMatchObject({
+          api: true,
+          actions: ["check", "cancel", "quote", "areas"],
+        });
+
+        // The document's callback. It says "delivered"; RedX's API says it is with the rider.
+        const event = {
+          tracking_number: REDX_TRACKING,
+          timestamp: "2026-12-24T09:11:40.000Z",
+          status: "delivered",
+          message_en: "Parcel is delivered",
+          message_bn: "পার্সেল ডেলিভারি হয়েছে",
+          invoice_number: String(o.order.display_id),
+          delivery_type: "regular",
+        };
+        expect((await hook(event)).status).toBe(401);
+        expect((await hook(event, "test-wrong-value")).status).toBe(401);
+        expect((await hook(event, REDX_VALUES.api_token)).status).toBe(401);
+        courier.state.redxStatus = "delivery-in-progress";
+        expect((await hook(event, token)).status).toBe(200);
+        expect((await hook(event, token)).status).toBe(200); // sent twice
+        const rows = await handled(container, 1);
+        expect(rows[0]).toMatchObject({ courier: "redx", payload: event, outcome: "updated" });
+        expect(JSON.stringify(rows)).not.toContain(token);
+        expect(courier.calls.filter((c) => c.url.includes("/parcel/info/"))).toHaveLength(1);
+        expect((await o.parcel()).metadata?.courier_booking).toMatchObject({
+          status: "out_for_delivery",
+          raw_status: "delivery-in-progress",
+        });
+        expect((await o.parcel()).delivered_at).toBeNull();
+
+        // Cancel from the order page: RedX's update call, then the parcel is final.
+        const cancelled = await api.post(
+          `${o.base}/cancel`,
+          { reason: "Customer changed mind" },
+          opts(o.manager.headers),
+        );
+        expect(cancelled.status).toBe(200);
+        expect(courier.calls.at(-1)).toMatchObject({
+          method: "PATCH",
+          body: {
+            entity_id: REDX_TRACKING,
+            update_details: { new_value: "cancelled", reason: "Customer changed mind" },
+          },
+        });
+        expect((await o.parcel()).metadata?.courier_booking).toMatchObject({ status: "cancelled" });
       });
     });
   },

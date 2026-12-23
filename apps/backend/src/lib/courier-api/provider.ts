@@ -35,6 +35,8 @@ export type Parcel = {
   cod_amount: number;
   item_quantity: number;
   item_description: string;
+  /** What the parcel's items are worth, in whole taka, for couriers that insure by value. */
+  declared_value?: number;
 };
 
 export type Booking = {

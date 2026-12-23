@@ -15,6 +15,7 @@ order page.
 | --------- | ---- | ------------ | -------- | ------ | ----- | ----- | --------------- | ----------- |
 | Steadfast | yes  | every 15 min | no       | no     | no    | no    | yes             | none        |
 | Pathao | yes | every 15 min | yes | no | yes | yes | yes | sandbox |
+| RedX | yes | every 15 min | yes | yes | yes | yes | yes | sandbox |
 
 "Book" is one parcel from the order page, or up to 50 packed parcels at once through
 `POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
@@ -90,6 +91,33 @@ on the first parcel of an order. A courier not listed here is booked by hand.
   (zones), `?zone_id=…` (areas); `GET /admin/couriers/pathao/quote?recipient_city=…&recipient_zone=…`
   (optional `item_weight` in kg and `cod_amount` in taka).
 - **Not in Pathao's document:** cancelling a parcel (do it in the Pathao panel).
+
+## RedX
+
+- **Document:** <https://redx.com.bd/developer-api/> (OpenAPI v1.0.0-beta; read 24 Dec 2026).
+- **Get from RedX's developer page:** the API token of the environment you use (the sandbox
+  and production each have their own address and token). Optional: the ID of the pickup store
+  parcels are collected from (Pickup stores).
+- **Enter:** Mode, API token; Pickup store ID and Parcel weight in grams are optional (RedX's
+  default pickup store and 500 g when empty).
+- **Test server:** Mode `Sandbox` with the sandbox token. Nothing there is real.
+- **Test connection** reads the account's pickup stores: it proves the token and, when one is
+  saved, the pickup store ID. A token that has expired shows as "wrong or expired": copy a new
+  one from RedX's page.
+- **Callback (optional):** make up a token of 24 or more letters and digits (never used
+  elsewhere) and save it as _Webhook token_. On RedX's developer page, under Webhook, save the
+  callback address `https://api.<domain>/hooks/couriers/redx?token=<that token>` and enable it.
+  RedX's own document puts the credential in the address; the server's access log leaves the
+  query out, and the callback can only make the store ask RedX about the parcel.
+- **Cancel:** "Cancel with RedX" on the order page tells RedX to cancel the parcel; RedX may
+  refuse once it is on its way, and the reason is shown.
+- **Sent to RedX for each parcel:** name, mobile, address, the amount to collect, the parcel's
+  worth at the order's prices (what RedX compensates), the weight above and the item names.
+- **Price and areas (admin API):** `GET /admin/couriers/redx/areas` (all), `?post_code=…` or
+  `?district_name=…`; `GET /admin/couriers/redx/quote?delivery_area_id=…&pickup_area_id=…`
+  (optional `cash_collection_amount` in taka and `weight` in grams).
+- **Not in RedX's document:** what its error answers look like. A refused parcel shows RedX's
+  own words when it gives some, else the HTTP status.
 
 ## Couriers without an API connector
 

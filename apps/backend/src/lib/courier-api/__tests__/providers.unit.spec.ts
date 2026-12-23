@@ -8,6 +8,7 @@ import {
   PATHAO_TOKEN,
   PATHAO_VALUES,
   PATHAO_WEBHOOK_VALUES,
+  REDX_VALUES,
   STEADFAST_CONSIGNMENT,
   STEADFAST_TRACKING,
   STEADFAST_VALUES,
@@ -28,6 +29,7 @@ const PARCEL: Parcel = {
 const VALUES: Record<string, Record<string, string>> = {
   pathao: PATHAO_VALUES,
   steadfast: STEADFAST_VALUES,
+  redx: REDX_VALUES,
 };
 const delays = retry.delaysMs;
 
@@ -44,7 +46,8 @@ afterEach(() => {
 
 describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (code) => {
   const provider = () => COURIER_PROVIDERS[code]!(VALUES[code]!);
-  const orderCalls = () => courier.calls.filter((c) => /\/orders$|\/create_order$/.test(c.url));
+  const orderCalls = () =>
+    courier.calls.filter((c) => /\/orders$|\/create_order$|\/parcel$/.test(c.url));
 
   it("books a parcel and returns the courier's ids", async () => {
     const booking = await provider().book(PARCEL);
@@ -65,6 +68,7 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
   it("a status the store does not know maps to null, never to a guess", async () => {
     courier.state.pathaoStatus = "Something_New";
     courier.state.steadfastStatus = "something_new";
+    courier.state.redxStatus = "something_new";
     expect(await provider().track("C1")).toEqual({
       status: null,
       raw_status: expect.stringMatching(/something_new/i),
@@ -118,12 +122,14 @@ describe.each(Object.keys(COURIER_PROVIDERS))("courier provider contract: %s", (
     const long = "x".repeat(300);
     courier.state.pathaoStatus = long;
     courier.state.steadfastStatus = long;
+    courier.state.redxStatus = long;
     expect((await provider().track("C1")).raw_status).toHaveLength(MAX_RAW_STATUS);
     courier.state.next = [
       courier.json(200, {
         status: 200,
         data: { consignment_id: long, order_status: "Pending" },
         consignment: { consignment_id: long, tracking_code: long, status: "in_review" },
+        tracking_id: long,
       }),
     ];
     await expect(provider().book(PARCEL)).rejects.toBeInstanceOf(CourierError);

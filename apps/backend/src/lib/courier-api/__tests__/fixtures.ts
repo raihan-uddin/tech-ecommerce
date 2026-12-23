@@ -1,8 +1,9 @@
 import { PATHAO_BASE } from "../pathao";
+import { REDX_BASE } from "../redx";
 import { STEADFAST_BASE } from "../steadfast";
 
 /**
- * A fake Pathao and Steadfast for tests: answers in the shapes of the couriers' own API documents
+ * A fake Pathao, Steadfast and RedX for tests: answers in the shapes of the couriers' own API documents
  * (see pathao.ts and steadfast.ts for the links). No real call is ever made; every value is test
  * data built here, never a real key.
  */
@@ -26,6 +27,13 @@ export const PATHAO_WEBHOOK_VALUES = {
   webhook_header_name: "X-Test-Webhook-Answer",
   webhook_header_value: fake("answer", "0004"),
 };
+export const REDX_VALUES = {
+  mode: "sandbox",
+  api_token: fake("redx", "token", "value", "0005"),
+  pickup_store_id: "7",
+};
+export const REDX_WEBHOOK_VALUES = { webhook_token: fake("redx", "callback", "value", "0006") };
+export const REDX_TRACKING = "20A312THJDJ8";
 export const PATHAO_TOKEN = fake("access", "value");
 export const PATHAO_CONSIGNMENT = "DT010126TESTAB";
 export const STEADFAST_CONSIGNMENT = 1424107;
@@ -43,13 +51,14 @@ export function fakeCouriers(passthrough?: typeof fetch) {
   const calls: Call[] = [];
   const state = {
     pathaoStatus: "Pending",
+    redxStatus: "pickup-pending",
     steadfastStatus: "in_review",
     /** Answers for the next requests, used before the normal ones (errors, outages). */
     next: [] as (Response | Error)[],
   };
   const spy = jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
-    if (!url.startsWith(PATHAO_BASE.sandbox) && !url.startsWith(STEADFAST_BASE)) {
+    if (![PATHAO_BASE.sandbox, STEADFAST_BASE, REDX_BASE.sandbox].some((b) => url.startsWith(b))) {
       if (passthrough) return passthrough(input, init);
       throw new Error(`unexpected request to ${url}`);
     }
@@ -64,6 +73,52 @@ export function fakeCouriers(passthrough?: typeof fetch) {
     if (forced instanceof Error) throw forced;
     if (forced) return forced;
 
+    if (url.startsWith(REDX_BASE.sandbox)) {
+      const path = url.slice(REDX_BASE.sandbox.length);
+      const method = init?.method ?? "GET";
+      if (method === "POST" && path === "/parcel") return json(201, { tracking_id: REDX_TRACKING });
+      if (method === "PATCH" && path === "/parcels") {
+        return json(200, { success: true, message: "Request Accepted" });
+      }
+      if (path.startsWith("/parcel/info/")) {
+        return json(200, {
+          parcel: {
+            tracking_id: REDX_TRACKING,
+            customer_address: "Test Address",
+            delivery_area: "Mirpur DOHS",
+            delivery_area_id: 12,
+            charge: 60,
+            customer_name: "Test Customer",
+            customer_phone: "01700000000",
+            cash_collection_amount: 5060,
+            parcel_weight: 500,
+            merchant_invoice_id: "1042",
+            status: state.redxStatus,
+            delivery_type: "regular",
+            value: "5000",
+          },
+        });
+      }
+      if (path.startsWith("/areas")) {
+        return json(200, {
+          areas: [
+            { id: 13, name: "Kochukhet", post_code: 1206, division_name: "Dhaka", zone_id: 1 },
+            { id: 20, name: "Ibrahimpur", post_code: 1206, division_name: "Dhaka", zone_id: 1 },
+          ],
+        });
+      }
+      if (path === "/pickup/stores") {
+        return json(200, {
+          pickup_stores: [
+            { id: 7, name: "Test Pickup Store", address: "Test Address", area_id: 1 },
+          ],
+        });
+      }
+      if (path.startsWith("/charge/charge_calculator")) {
+        return json(200, { deliveryCharge: 60, codCharge: 0 });
+      }
+      return json(404, { message: "Not found" });
+    }
     if (url.endsWith("/aladdin/api/v1/issue-token")) {
       return json(200, {
         token_type: "Bearer",

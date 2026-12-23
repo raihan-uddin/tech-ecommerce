@@ -22,17 +22,20 @@ import {
   type Parcel,
   type ProviderFactory,
 } from "./provider";
+import { redxProvider, redxWebhook } from "./redx";
 import { steadfastProvider } from "./steadfast";
 
 /** Couriers with an API provider, by courier code (= integrations connector slug). */
 export const COURIER_PROVIDERS: Record<string, ProviderFactory> = {
   pathao: pathaoProvider,
   steadfast: steadfastProvider,
+  redx: redxProvider,
 };
 
 /** Status callbacks, for the couriers whose API document has one (POST /hooks/couriers/:code). */
 export const COURIER_WEBHOOKS: Record<string, CourierWebhook> = {
   pathao: pathaoWebhook,
+  redx: redxWebhook,
 };
 
 /**
@@ -95,6 +98,7 @@ type OrderRow = {
   display_id: number;
   shipping_address?: Record<string, string | null> | null;
   fulfillments?: FulfilmentRow[];
+  items?: { id: string; unit_price: unknown }[];
   payment_collections?: {
     payments?: {
       amount: unknown;
@@ -121,6 +125,8 @@ const ORDER_FIELDS = [
   "payment_collections.payments.provider_id",
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
+  "items.id",
+  "items.unit_price",
 ];
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
@@ -222,7 +228,7 @@ export async function bookFulfilment(
         `An earlier booking got no clear answer. Check the courier portal for reference ${pending.reference} before booking again.`,
       );
     }
-    const parcel = parcelFor(order, f);
+    const parcel = { ...parcelFor(order, f), declared_value: declaredValue(order, f) };
     if (pending) {
       await recordAudit(container, {
         actor: input.actor,
@@ -515,4 +521,18 @@ export async function bookMany(
     }
   }
   return results;
+}
+
+/** What a parcel's items are worth at the order's prices, in whole taka. */
+export function declaredValue(
+  order: { items?: { id: string; unit_price: unknown }[] },
+  f: { items?: { line_item_id?: string | null; quantity: number }[] },
+): number {
+  const price = new Map((order.items ?? []).map((i) => [i.id, Number(i.unit_price) || 0]));
+  return Math.round(
+    (f.items ?? []).reduce(
+      (sum, i) => sum + (price.get(i.line_item_id ?? "") ?? 0) * Number(i.quantity),
+      0,
+    ),
+  );
 }
