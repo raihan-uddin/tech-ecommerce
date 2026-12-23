@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { axeViolations, axeSource, freshen } from "./helpers.ts";
+import { addFromProductPage, axeViolations, axeSource, freshen } from "./helpers.ts";
 
 // CCTV Package Builder, customer flow (issues 575, 578, 582) against the mock's builder routes
 // (e2e/mock/builder.ts). The builder is off for both clients: every page is a 404 and nothing
@@ -228,6 +228,93 @@ test.describe("on", () => {
       });
       if (await remove.count()) await remove.click();
     }
+  });
+
+  test("cart PDF quote (issue 1564): one link per package, the PDF total is the cart group total, EN and বাংলা, 1440 and 390, keyboard", async ({
+    page,
+    request,
+  }) => {
+    const taka = (t: string) => Number(t.replace(/[^0-9]/g, ""));
+    // Installation priced by phone (owner, 16 Dec, issue 1328): no amount, so the PDF total is the
+    // parts total, like the cart group's. (A band amount is in the PDF only; see the PR.)
+    await request.post(`${MOCK}/__mock/builder-install-mode`, { data: { mode: "phone" } });
+    await page.goto("/package-builder/quick-quote");
+    await page
+      .getByTestId("package-summary")
+      .getByRole("button", { name: "Add package to cart" })
+      .click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    try {
+      const checks: [string, number, number, string][] = [
+        ["", 1440, 900, "Download PDF quote of this cart"],
+        ["/bn", 1440, 900, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+        ["", 390, 844, "Download PDF quote of this cart"],
+        ["/bn", 390, 844, "এই কার্টের PDF কোটেশন ডাউনলোড করুন"],
+      ];
+      for (const [prefix, width, height, name] of checks) {
+        await page.setViewportSize({ width, height });
+        await page.goto(`${prefix}/cart`);
+        const group = page.getByTestId("cart-package");
+        const groupTotal = taka((await group.locator("footer").innerText()).match(/৳[\d,]+/)![0]);
+        const link = page.getByTestId("summary-package-pdf");
+        await expect(link).toHaveCount(1);
+        await expect(link).toHaveText(name);
+        // Keyboard: the link takes focus and shows the focus ring.
+        await link.focus();
+        await expect(link).toBeFocused();
+        expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle !== "none")).toBe(
+          true,
+        );
+        const href = (await link.getAttribute("href"))!;
+        expect(href).toMatch(/^\/api\/builder\/quote\?locale=(en|bn)&p=/);
+        const res = await request.get(href);
+        expect(res.status()).toBe(200);
+        expect(res.headers()["content-type"]).toBe("application/pdf");
+        const pdf = (await res.body()).toString();
+        expect(pdf).toContain(`total=${groupTotal} locale=${prefix ? "bn" : "en"}`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+      }
+      // The file really downloads from the link.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/cart");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByTestId("summary-package-pdf").click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+
+      // The builder off: the package stays in the cart, the link goes.
+      await publish(request, null);
+      await page.goto("/cart");
+      await expect(page.getByTestId("summary-package")).toHaveCount(1);
+      await expect(page.getByTestId("summary-package-pdf")).toHaveCount(0);
+      await page.goto("/bn/cart");
+      await expect(page.getByTestId("summary-package-pdf")).toHaveCount(0);
+    } finally {
+      await request.post(`${MOCK}/__mock/builder-install-mode`);
+      await publish(request, { flags: { package_builder: true } });
+      await revalidate(request, ["builder"]);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/cart");
+      const remove = page.getByTestId("cart-package").getByRole("button", {
+        name: /^Remove package/,
+      });
+      if (await remove.count()) await remove.click();
+    }
+  });
+
+  test("cart PDF quote (issue 1564): no link for a cart without a package", async ({
+    page,
+    isMobile,
+  }) => {
+    const drawer = await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+    await expect(drawer).toBeVisible();
+    await page.goto("/cart");
+    await expect(page.getByTestId("summary-package")).toHaveCount(0);
+    await expect(page.getByTestId("summary-package-pdf")).toHaveCount(0);
+    await expect(page.locator('a[href*="/api/builder/quote"]')).toHaveCount(0);
   });
 
   test("cart package (#203): keyboard, visible focus and AA contrast, EN and বাংলা at 1440, 834 and 390", async ({
