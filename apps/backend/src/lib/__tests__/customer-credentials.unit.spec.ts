@@ -92,14 +92,15 @@ describe("customer-credentials (issue 789)", () => {
     expect(isRevoked(1, null)).toBe(false);
   });
 
-  it("stamps at the next whole second, so a token from the change's own second is refused", () => {
+  it("stamps two whole seconds ahead, so tokens from the change's second and the next are refused", () => {
     const now = Date.parse("2026-12-23T10:00:00.250Z");
     const stamp = revocationStamp(now);
-    expect(stamp).toBe(Date.parse("2026-12-23T10:00:01.000Z"));
+    expect(stamp).toBe(Date.parse("2026-12-23T10:00:02.000Z"));
     expect(isRevoked(Math.floor(now / 1000), stamp)).toBe(true);
+    expect(isRevoked(Math.floor(now / 1000) + 1, stamp)).toBe(true);
     expect(isRevoked(Math.floor(stamp / 1000), stamp)).toBe(false);
-    expect(revocationStamp(Date.parse("2026-12-23T10:00:00.000Z"))).toBe(
-      Date.parse("2026-12-23T10:00:01.000Z"),
+    expect(revocationStamp(Date.parse("2026-12-23T10:00:00.999Z"))).toBe(
+      Date.parse("2026-12-23T10:00:02.000Z"),
     );
   });
 });

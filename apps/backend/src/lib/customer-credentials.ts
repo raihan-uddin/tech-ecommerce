@@ -218,12 +218,13 @@ async function freshToken(scope: MedusaContainer, authIdentityId: string, provid
 }
 
 /**
- * The revocation stamp: the start of the next whole second (security review of PR 1528, H1).
+ * The revocation stamp: the start of the second after next (security review of PR 1528, H1).
  * Tokens carry `iat` in whole seconds and are refused when `iat` is before the stamp, so every
- * token issued up to and including this second is refused, even one minted a moment after the
- * change. The caller's fresh token is minted once the clock has reached the stamp (`untilStamp`).
+ * token issued up to the stamp is refused: one minted a moment after the change, and one minted
+ * in the next second while the change is still committing (why +2 s, not +1 s). The caller's fresh
+ * token is minted once the clock has reached the stamp (`untilStamp`), a wait of 1 to 2 seconds.
  */
-export const revocationStamp = (now = Date.now()) => (Math.floor(now / 1000) + 1) * 1000;
+export const revocationStamp = (now = Date.now()) => (Math.floor(now / 1000) + 2) * 1000;
 
 /** Waits until `at` (ms): a token minted after this has `iat` not before the stamp. */
 const untilStamp = async (at: number) => {
@@ -252,6 +253,10 @@ export async function changeCustomerPassword(
       [JSON.stringify({ password: hash, password_updated_at: at }), login.provider_identity_id],
     );
     const ids = await signOutEverywhere(trx, customerId, at);
+    // A pending email change was asked for with the old password: its link stops working.
+    await trx.raw(`delete from email_change_token where customer_id = ? and consumed_at is null`, [
+      customerId,
+    ]);
     await audit(trx, customerId, "customer.password_changed");
     return ids;
   });

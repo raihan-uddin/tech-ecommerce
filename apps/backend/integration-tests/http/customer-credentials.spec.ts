@@ -367,6 +367,37 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("a password change voids a pending email-change link (review L4)", async () => {
+          await configureEmail(getContainer());
+          await signUp("01722225555", "before@example.test");
+          const token = (await login("01722225555")).data.token as string;
+          const asked = await api.post(
+            "/store/customers/me/email",
+            { current_password: PASSWORD, new_email: "after@example.test" },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(asked.status).toBe(200);
+          const link = tokenIn(sent.find((m) => m.to === "after@example.test")!.text);
+          const changed = await api.post(
+            "/store/customers/me/password",
+            { current_password: PASSWORD, new_password: NEW_PASSWORD },
+            { headers: { ...store, ...bearer(token) }, ...ok },
+          );
+          expect(changed.status).toBe(200);
+          const confirm = await api.post(
+            "/store/customers/email-confirm",
+            { token: link },
+            { headers: store, ...ok },
+          );
+          expect(confirm.status).toBe(400);
+          expect(confirm.data.code).toBe("invalid_token");
+          const me = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(changed.data.token) },
+            ...ok,
+          });
+          expect(me.data.customer.email).toBe("before@example.test");
+        });
+
         it("an expired link, an older link after a new request, and a malformed token are refused", async () => {
           await configureEmail(getContainer());
           const c = await signUp("01722224444", "first@example.test");
