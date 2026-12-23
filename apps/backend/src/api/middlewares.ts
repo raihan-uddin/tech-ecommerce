@@ -65,7 +65,7 @@ import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
-import { lookupInput } from "../lib/order-tracking";
+import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
@@ -213,7 +213,8 @@ export function guardServerOrderMetadata(
 
 /**
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
- * accepts a shipment without labels, so it is refused here with a clear message.
+ * accepts a shipment without labels, so it is refused here with a clear message. At least
+ * TRACKING_NUMBER_MIN characters (issue 1619): the guest lookup matches on this number.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
@@ -225,11 +226,15 @@ export function requireTrackingNumber(
   const ok =
     Array.isArray(labels) &&
     labels.length > 0 &&
-    labels.every((l) => typeof l?.tracking_number === "string" && l.tracking_number.trim());
+    labels.every(
+      (l) =>
+        typeof l?.tracking_number === "string" &&
+        l.tracking_number.trim().length >= TRACKING_NUMBER_MIN,
+    );
   if (!ok) {
     res.status(400).json({
       type: "invalid_data",
-      message: "Enter the courier's tracking number before marking the order shipped.",
+      message: `Enter the courier's tracking number (at least ${TRACKING_NUMBER_MIN} characters) before marking the order shipped.`,
     });
     return;
   }
