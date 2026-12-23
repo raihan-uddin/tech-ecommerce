@@ -402,10 +402,14 @@ export function fileNeed(idOrName: string): { all: string[] } {
  * Business details: settings.view, or content.publish (Content & SEO edit the highlights).
  * Theme & Layout has its own keys (issue 353).
  */
+/** Builder rules (issue 566): the store settings readers, and whoever may change the rules. */
+const BUILDER_READ: Need = any("settings.view", "builder.edit");
+
 const settingsRead: Need = {
   check: ({ params }) => {
     const k = params.key?.toLowerCase();
     if (k === "theme") return key("theme.view");
+    if (k === "builder") return BUILDER_READ;
     // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
     if (k === "seo" || k === "robots") return any("settings.view", "content.view");
     // Title and description templates (SEO Center, issue 514), home banners, Shop by need tiles
@@ -433,6 +437,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // The Package Builder rules have their own key (issue 566).
+    if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
     if (k === "theme") return all("theme.edit", "theme.publish");
     // Verification tags and robots.txt are live on the shop at once: saving = publishing.
@@ -491,14 +497,22 @@ export const ROUTE_TABLE: Rule[] = [
   // checkout changes only when the `payments` setting is saved with it.
   { methods: ["POST"], path: "/admin/settings/payments/logo", need: key("settings.edit") },
   { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
-  // Builder rules (issue 566): the setting `builder` itself follows `:key` (settings.view /
-  // settings.edit). The accessory pickers list catalogue products, so they need both.
-  { methods: ["GET"], path: "/admin/builder/status", need: key("settings.view") },
+  // Builder rules (issue 566): read with settings.view or builder.edit, saved with builder.edit
+  // (the setting `builder` itself goes through `:key`: settingsRead / settingsWrite). The
+  // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
+  // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
+  { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
   {
     methods: ["GET"],
     path: "/admin/builder/variants",
-    need: all("settings.view", "catalogue.view"),
+    need: {
+      anyOf: [
+        ["settings.view", "catalogue.view"],
+        ["builder.edit", "catalogue.view"],
+      ],
+    },
   },
+  { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
