@@ -6,8 +6,10 @@ import { useActionState, useEffect, useState } from "react";
 import {
   changePassword,
   confirmEmailChange,
+  connectGoogleWithPassword,
   requestEmailChange,
   updateProfile,
+  type ConnectGoogleState,
   type EmailChangeState,
   type EmailConfirmState,
   type PasswordChangeState,
@@ -125,7 +127,14 @@ export function ProfileForm({
  * Change password form on Profile & Security (issue 789): requires the current password, checks
  * the password rule (10–128 chars with a digit), revokes other sessions and rotates the cookie.
  */
-export function ChangePasswordForm({ locale }: { locale: "en" | "bn" }) {
+export function ChangePasswordForm({
+  locale,
+  hasGoogle = false,
+}: {
+  locale: "en" | "bn";
+  /** The account also signs in with Google: after a change, suggest checking it (issue 1557). */
+  hasGoogle?: boolean;
+}) {
   const t = useTranslations("account");
   const tAuth = useTranslations("auth");
   const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<PasswordChangeState>(
@@ -188,6 +197,7 @@ export function ChangePasswordForm({ locale }: { locale: "en" | "bn" }) {
       {state.status === "done" ? (
         <Alert variant="success" live>
           {t("passwordChanged")}
+          {hasGoogle ? ` ${t("passwordChangedGoogle")}` : null}
         </Alert>
       ) : state.status === "noPassword" ? (
         <Alert variant="info" live>
@@ -367,6 +377,66 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
       ) : null}
       <Button type="submit" loading={pending} disabled={pending || !token} className="self-start">
         {t("confirmEmailButton")}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * "Connect Google" on Profile & Security (issue 1557): the current password first, so a stolen
+ * session alone cannot add the thief's Google login. On success the action sends the shopper to
+ * Google.
+ */
+export function ConnectGoogleForm({ locale }: { locale: "en" | "bn" }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const [state, action, pending] = useActionState<ConnectGoogleState, FormData>(
+    connectGoogleWithPassword,
+    { status: "idle" },
+  );
+  return (
+    <form
+      action={action}
+      data-testid="connect-google-form"
+      noValidate
+      className="flex flex-col gap-3"
+    >
+      <input type="hidden" name="locale" value={locale} />
+      <p className="text-body-sm text-fg-secondary">{t("connectGoogleHelp")}</p>
+      <div className="flex flex-col gap-3 md:flex-row md:items-start">
+        <Input
+          label={t("connectGooglePassword")}
+          name="current_password"
+          type="password"
+          autoComplete="current-password"
+          required
+          className="md:flex-1"
+          error={
+            state.status === "invalid"
+              ? tAuth("required")
+              : state.status === "wrong"
+                ? t("currentPasswordWrong")
+                : undefined
+          }
+        />
+      </div>
+      {state.status === "rate" ? (
+        <Alert variant="warning" live>
+          {tAuth("rate", { minutes: state.minutes })}
+        </Alert>
+      ) : state.status === "error" ? (
+        <Alert variant="error" live>
+          {t("googleConnectFailed")}
+        </Alert>
+      ) : null}
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={pending}
+        className="self-start"
+      >
+        {t("connectGoogle")}
       </Button>
     </form>
   );

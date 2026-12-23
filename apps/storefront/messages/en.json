@@ -1344,6 +1344,7 @@
     "currentPassword": "Current password",
     "currentPasswordWrong": "Your current password is incorrect.",
     "passwordChanged": "Your password has been changed and other sessions have been signed out.",
+    "passwordChangedGoogle": "This account can also sign in with Google. If you didn't connect Google yourself, disconnect it below.",
     "changeEmailLabel": "Change email",
     "emailChangeHelp": "Current email: {email}. We will send a confirmation link to your new address and a notice to your old one.",
     "emailAddHelp": "Add an email to your account. We will send a confirmation link to verify it.",
@@ -1519,6 +1520,9 @@
     "googleLastLogin": "Google is the only way to sign in to this account, so it can't be disconnected. Call or visit us to set up sign-in with your mobile number first.",
     "googleConnectCancelled": "Connecting Google was cancelled.",
     "googleConnectFailed": "Connecting Google didn't work. Please try again.",
+    "googleReauth": "Enter your password to connect Google.",
+    "connectGooglePassword": "Your password",
+    "connectGoogleHelp": "For your security, enter your password before connecting Google.",
     "eta": "Estimated delivery: {date}"
   },
   "specLabels": {

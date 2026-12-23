@@ -102,3 +102,31 @@ async function revoked(req: MedusaRequest, ctx: Ctx) {
   if (ctx.actor_type !== "customer" || !ctx.auth_identity_id) return false;
   return isRevoked(ctx.iat, await revokedBefore(req.scope, ctx.auth_identity_id));
 }
+
+/**
+ * POST /auth/token/refresh: a customer token issued before the login's latest change is refused
+ * (401), whatever its provider. Core checks this only through the provider's own time, and a
+ * provider that is not set up (Google without its keys) has none (issue 1557).
+ */
+export async function refuseRevokedRefresh(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  if (req.headers.authorization) {
+    const { http } = req.scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+    const ctx = getAuthContextFromJwtToken(
+      req.headers.authorization,
+      http.jwtSecret!,
+      ["bearer"],
+      ["customer"],
+      http.jwtPublicKey,
+      http.jwtVerifyOptions ?? http.jwtOptions,
+    ) as Ctx | null;
+    if (ctx && (await revoked(req, ctx))) {
+      res.status(401).json({ type: "unauthorized", message: "Unauthorized" });
+      return;
+    }
+  }
+  next();
+}

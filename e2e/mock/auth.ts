@@ -321,10 +321,9 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
       if (c.email === nextEmail) {
         return json(res, 400, { type: "not_allowed", code: "same_email", message: "Same email" });
       }
+      // As the backend (issue 1557): a taken address gets the same answer, and no link.
       const existing = byEmail(nextEmail);
-      if (existing && existing.id !== c.id) {
-        return json(res, 409, { type: "not_allowed", code: "email_in_use", message: "Taken" });
-      }
+      if (existing && existing.id !== c.id) return json(res, 200, { ok: true });
       const tok = nextId("ec");
       emailChanges.set(tok, {
         customer: c.id,

@@ -97,10 +97,15 @@ import {
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
-import { rejectRevokedCustomerSession } from "../lib/session-revocation";
-import { attachLoginPhone, loginPhoneOf } from "../lib/customer-credentials";
+import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import {
+  attachLoginPhone,
+  loginPhoneOf,
+  signOutEverywhereAfterReset,
+} from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
+import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { networkKey, rateLimit } from "../lib/rate-limit";
@@ -1395,7 +1400,10 @@ export default defineMiddlewares({
       // cannot be refreshed in a tight loop.
       matcher: "/auth/token/refresh",
       methods: ["POST"],
-      middlewares: [rateLimit({ name: "token-refresh", windowSec: 60, perIp: 30 })],
+      middlewares: [
+        rateLimit({ name: "token-refresh", windowSec: 60, perIp: 30 }),
+        refuseRevokedRefresh,
+      ],
     },
     {
       // Core also logs in on GET, with a JSON body, past every limit above: refuse it.
@@ -1430,6 +1438,24 @@ export default defineMiddlewares({
       ],
     },
     // Profile: connect or disconnect Google, and the ways to sign in (#920). Signed-in only.
+    {
+      // Connect Google, step 1 (issue 1557): the current password. A wrong one counts on the
+      // account's sign-in failure counter, as on the password and email change.
+      matcher: "/store/customers/me/google/connect-grant",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit({
+          name: "google-connect-grant",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 10,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        ...wrongPasswordLimit,
+        validateAndTransformBody(ConnectGrantBody),
+      ],
+    },
     {
       matcher: "/store/customers/me/google/connect",
       methods: ["POST"],
@@ -1558,6 +1584,8 @@ export default defineMiddlewares({
         rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
         validateAndTransformBody(UpdateBody),
         tokenFromBody,
+        // A reset also signs out the customer's other logins, e.g. Google (issue 1557).
+        signOutEverywhereAfterReset,
       ],
     },
     // One account per mobile number; a phonepass customer's phone is their login.

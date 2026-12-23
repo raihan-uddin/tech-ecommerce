@@ -23,7 +23,11 @@ import { recordAuditInTransaction } from "./audit/record";
 import { linkLocale } from "./bangla-site";
 import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
 import { storeInfo } from "./email/order-emails";
-import { renderEmailChangeConfirm, renderEmailChangeNotice } from "./email/templates";
+import {
+  renderEmailChangeConfirm,
+  renderEmailChangeNotice,
+  renderEmailInUseNotice,
+} from "./email/templates";
 import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
 
 /**
@@ -185,6 +189,19 @@ async function verifyCurrentPassword(scope: MedusaContainer, phone: string, pass
   }
 }
 
+/**
+ * Re-authentication for a sensitive change (issue 1557): the customer's current password, or 409
+ * `no_password` / 401 `wrong_password`.
+ */
+export async function checkCurrentPassword(
+  scope: MedusaContainer,
+  customerId: string,
+  password: string,
+) {
+  const login = await passwordLogin(scope, customerId);
+  await verifyCurrentPassword(scope, login.entity_id, password);
+}
+
 /** Stamps every login of the customer: tokens issued before `at` stop working. */
 async function signOutEverywhere(trx: Trx, customerId: string, at: string) {
   const logins = await loginsOf(trx, customerId);
@@ -197,6 +214,42 @@ async function signOutEverywhere(trx: Trx, customerId: string, at: string) {
     [JSON.stringify({ [SESSIONS_REVOKED_AT]: at }), logins.map((l) => l.provider_identity_id)],
   );
   return [...new Set(logins.map((l) => l.auth_identity_id))];
+}
+
+/**
+ * Signs the customer out on every device and every login (phone and Google), e.g. after a
+ * forgot-password reset (issue 1557). Nobody gets a fresh token: the reset page sends the
+ * customer to sign in again.
+ */
+export async function signOutCustomerEverywhere(scope: MedusaContainer, customerId: string) {
+  const at = new Date(revocationStamp()).toISOString();
+  const ids = await pgOf(scope).transaction((trx) => signOutEverywhere(trx, customerId, at));
+  forgetRevocation(ids);
+  return ids;
+}
+
+/**
+ * Middleware on core's POST /auth/customer/phonepass/update (forgot-password reset; issue 1557).
+ * Core stamps only the phone login, so a session under the customer's Google login survived a
+ * reset. When the reset succeeds, every login of the customer is signed out too. Core's
+ * `validateToken` puts the customer on `req.auth_context`, read once the answer is sent.
+ */
+export function signOutEverywhereAfterReset(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  res.on("finish", () => {
+    if (res.statusCode !== 200) return;
+    const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
+    if (!customerId) return;
+    signOutCustomerEverywhere(req.scope, customerId).catch((err: Error) =>
+      req.scope
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`phonepass reset: sign-out everywhere failed: ${err.message}`),
+    );
+  });
+  next();
 }
 
 /** A fresh customer token for the caller's own login, issued after the sign-out stamp. */
@@ -287,10 +340,6 @@ export async function requestCustomerEmailChange(
       "Enter a different email address from your current one.",
     );
   }
-  if (await emailTaken(pgOf(scope), newEmail, customerId)) {
-    throw new CustomerCredentialsError("email_in_use", 409, EMAIL_UNUSABLE);
-  }
-
   const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
   if (!process.env.STOREFRONT_URL && process.env.NODE_ENV === "production") {
     logger.error("customer email-change: STOREFRONT_URL is not set; no link sent");
@@ -305,6 +354,34 @@ export async function requestCustomerEmailChange(
   }
 
   const locale = body.locale === "bn" ? "bn" : "en";
+  // A taken address gets the same answer as a sent link (issue 1557), so the answer does not
+  // tell whether the address has an account; that inbox is told someone tried, and no link is
+  // made.
+  if (await emailTaken(pgOf(scope), newEmail, customerId)) {
+    const store = await storeInfo(scope, locale);
+    try {
+      await sendBrevoEmail(emailConfig.values as unknown as BrevoConfig, {
+        to: [{ email: newEmail }],
+        ...renderEmailInUseNotice(locale, { store }),
+        tags: ["customer-email-change-in-use"],
+      });
+    } catch (err) {
+      logger.warn(`customer email-change in-use notice failed: ${(err as Error).message}`);
+    }
+    // The account's own address hears of the request as it always does.
+    if (oldEmail) {
+      try {
+        await sendBrevoEmail(emailConfig.values as unknown as BrevoConfig, {
+          to: [{ email: oldEmail }],
+          ...renderEmailChangeNotice(locale, { store, stage: "requested" }),
+          tags: ["customer-email-change-notice"],
+        });
+      } catch (err) {
+        logger.warn(`customer email-change notice failed: ${(err as Error).message}`);
+      }
+    }
+    return { ok: true };
+  }
   const token = randomBytes(32).toString("base64url");
   await pgOf(scope).transaction(async (trx) => {
     // Only the latest link works.
