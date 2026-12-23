@@ -21,6 +21,7 @@ Issue #103. For the owner, the manager and the showroom staff. It tells you how 
 | 8 | [Customers and privacy requests](08-customers-privacy.md) (গ্রাহক ও গোপনীয়তা) | When a customer asks |
 | 9 | [Settings and staff roles](09-settings-roles.md) (সেটিংস ও রোল) | Owner and manager |
 | 10 | [What not to do](10-dont.md) (যা করবেন না) | Read once, read again after a month |
+| 11 | [The admin menu: what each entry is for and who sees it](11-menu-by-role.md) (মেনু ও রোল) | When you pick a role for someone, or a page is missing from their menu |
 
 ## Training
 
