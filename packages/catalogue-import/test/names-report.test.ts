@@ -18,9 +18,31 @@ describe("names report (issue 765)", () => {
 
   it("flags names the rules cannot fix, for the owner override list", () => {
     expect(row("WGP", "WGP").unresolved).toContain("no type word");
-    expect(row("DBC ONU", "DBC ONU").unresolved).toContain("still all caps");
+    expect(row("DAHUA EYEBALL CAMERA", "DAHUA EYEBALL CAMERA").unresolved).toContain(
+      "still all caps",
+    );
+    // One shouted word next to an acronym is still flagged.
+    expect(row("OUTDOOR IP CAMERA", "OUTDOOR IP CAMERA").unresolved).toContain("still all caps");
     expect(row("UNV Dome Camera", "UNV Dome Camera").unresolved).toContain("not stable");
     expect(row("Uniview Dome Camera", "Uniview Dome Camera").unresolved).toBe("");
+  });
+
+  // Issue 765 (lead decision, 24 Dec 2026): these three were reported as "still all caps", but
+  // every capital word is the brand as the brands file writes it (DBC) or an acronym the
+  // normaliser itself keeps in capitals (EPON, ONU, LED, TV). They are correct as written, so
+  // the report no longer sends them to the owner; title-casing them would make them wrong.
+  it("a name made only of the brand and acronyms is not all caps", () => {
+    const dbc = { name: "DBC", aliases: [] };
+    const report = (name: string, brand: typeof dbc | null) =>
+      nameReport([{ handle: "h", current: name, brand, loaderName: name }])[0]!.unresolved;
+    expect(report("DBC ONU", dbc)).not.toContain("still all caps");
+    expect(report("DBC EPON ONU", dbc)).not.toContain("still all caps");
+    expect(report("22-inch LED TV", null)).not.toContain("still all caps");
+    // Only the product's own brand counts: the same capitals without it are still shouted.
+    expect(report("ACME ONU", { name: "ACME", aliases: [] })).not.toContain("still all caps");
+    expect(report("ACME ONU", null)).toContain("still all caps");
+    // The brand does not excuse the shouted words after it.
+    expect(report("DBC FIBRE ROUTER", dbc)).toContain("still all caps");
   });
 
   it("the normaliser is idempotent on the issue examples", () => {
