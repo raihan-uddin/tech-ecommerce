@@ -587,6 +587,19 @@ const accountQuoteLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
 });
 
+/**
+ * "Email me this quote" (issue 603): a PDF render and an email, so at most 5 sent emails per
+ * customer an hour (20 per IP). Only a sent email counts: a refusal or a busy renderer does not.
+ */
+const quoteEmailLimit = rateLimit({
+  name: "builder-quote-email",
+  windowSec: 3600,
+  perIp: 20,
+  perIdentifier: 5,
+  identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+  countStatuses: [200],
+});
+
 export default defineMiddlewares({
   routes: [
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
@@ -614,6 +627,19 @@ export default defineMiddlewares({
         builderLimit,
         quoteLimit,
         validateAndTransformBody(QuoteBody),
+      ],
+    },
+    // Signed in only: sent to the customer's own account email (owner, 23 Dec).
+    {
+      matcher: "/store/builder/cctv/quote/email",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(QuoteBody),
+        builderBurst,
+        builderLimit,
+        quoteEmailLimit,
       ],
     },
     {
