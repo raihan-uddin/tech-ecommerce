@@ -17,7 +17,7 @@ export class Migration20261224130000 extends Migration {
       `CREATE INDEX IF NOT EXISTS "IDX_reorder_point_deleted_at" ON "reorder_point" ("deleted_at") WHERE deleted_at IS NULL;`,
     );
     this.addSql(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_reorder_point_variant_id_location_id_unique" ON "reorder_point" ("variant_id", "location_id") WHERE deleted_at IS NULL AND location_id IS NOT NULL;`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_reorder_point_variant_id_location_id_unique" ON "reorder_point" ("variant_id", "location_id") WHERE deleted_at IS NULL;`,
     );
     this.addSql(
       `CREATE UNIQUE INDEX IF NOT EXISTS "IDX_reorder_point_variant_id_unique" ON "reorder_point" ("variant_id") WHERE deleted_at IS NULL AND location_id IS NULL;`,

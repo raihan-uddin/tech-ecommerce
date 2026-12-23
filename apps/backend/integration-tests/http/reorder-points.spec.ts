@@ -311,6 +311,54 @@ medusaIntegrationTestRunner({
         expect((await matrix("?low=true")).map((r) => r.sku)).toEqual(["ROP-B"]);
       });
 
+      it("the points of a deleted variant, product or stock location are removed", async () => {
+        await set("ROP-A", null, 5);
+        await set("ROP-A", other, 2);
+        await set("ROP-B", other, 3);
+        await set("ROP-C", own, 1);
+        const left = async () =>
+          (await list()).reorder_points
+            .map(
+              (p) =>
+                `${skuOf(p.variant_id)}@${p.location_id === other ? "other" : (p.location_id ?? "all")}`,
+            )
+            .sort();
+        const skuOf = (id: string) => Object.entries(variants).find(([, v]) => v === id)![0];
+        const gone = async (expected: string[]) => {
+          for (let i = 0; i < 50; i++) {
+            if (JSON.stringify(await left()) === JSON.stringify(expected)) return;
+            await new Promise((r) => setTimeout(r, 100));
+          }
+          expect(await left()).toEqual(expected);
+        };
+
+        // A stock location: its points go, the others stay.
+        const del = (path: string) => api.delete(path, { headers: owner, ...ok });
+        expect((await del(`/admin/stock-locations/${other}`)).status).toBe(200);
+        await gone(["ROP-A@all", `ROP-C@${own}`]);
+
+        // A variant.
+        const cId = (
+          await getContainer()
+            .resolve(Modules.PRODUCT)
+            .listProductVariants({ id: variants["ROP-C"]! }, { select: ["product_id"] })
+        )[0]!.product_id;
+        expect((await del(`/admin/products/${cId}/variants/${variants["ROP-C"]}`)).status).toBe(
+          200,
+        );
+        await gone(["ROP-A@all"]);
+
+        // A whole product.
+        expect((await del(`/admin/products/${productId}`)).status).toBe(200);
+        await gone([]);
+        // Soft-deleted, and the pair can be used again (the unique indexes skip deleted rows).
+        const all = await getContainer()
+          .resolve<ReorderPointModuleService>(REORDER_POINT_MODULE)
+          .listReorderPoints({}, { withDeleted: true });
+        expect(all).toHaveLength(4);
+        expect(all.every((r) => r.deleted_at)).toBe(true);
+      });
+
       it("the daily job stores the list of reached points; a second run stores the same list", async () => {
         const report = async (headers = owner) =>
           (await api.get("/admin/reorder-points/report", { headers, ...ok })).data as {

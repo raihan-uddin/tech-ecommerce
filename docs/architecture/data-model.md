@@ -161,6 +161,11 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | expected_date | date | |
 | | supplier_name, reference | text | |
 | | status | enum `open` \| `received` \| `cancelled` | replaced by purchase orders in P4 (#417) |
+| `reorder_point` (#316, own module `reorder_point`) | variant_id | text | no foreign key (another module's table); rows of a deleted variant, product or stock location are soft-deleted by the subscriber `reorder-point-cleanup` |
+| | location_id | text, null | null = over all locations |
+| | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
+
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the Stock by location status of rows that have a point and the daily reorder list, and never the stock state below.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
