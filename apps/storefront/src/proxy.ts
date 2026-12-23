@@ -22,6 +22,7 @@ import { cmsActionIds } from "./payload/action-ids.ts";
 import { cmsContainerPath } from "./payload/enabled.ts";
 import { getTopCategoryHandles } from "./lib/top-categories.ts";
 import { productHandles } from "./lib/product-handles.ts";
+import { CMS_PREVIEW_COOKIE, isCmsPreviewPath } from "./lib/cms/preview-core.ts";
 import { knownGuides, knownStores } from "./lib/known-slugs.ts";
 import {
   BYPASS_COOKIE,
@@ -182,14 +183,20 @@ export default async function proxy(request: NextRequest) {
   }
   // An admin's theme preview (issue 358): whatever this browser gets is its own, never shared
   // by a cache, never indexed. These win over next.config's edge `s-maxage` rules.
-  if (hasPreviewCookie(request.cookies)) {
+  // The same for a staff member's CMS draft preview (issue 580), and for its routes and page
+  // whoever asks (a visitor gets a 404 there, which must not be kept or indexed either).
+  const cmsPreview = isCmsPreviewPath(request.nextUrl.pathname);
+  if (hasPreviewCookie(request.cookies) || request.cookies.has(CMS_PREVIEW_COOKIE) || cmsPreview) {
     for (const [name, value] of Object.entries(PREVIEW_HEADERS)) response.headers.set(name, value);
     // Draft mode left over without its token (the token expired): end it, so this browser gets
     // cached pages again from the next request.
     // Not on the preview routes themselves: they set or clear it.
     if (
+      request.cookies.has(BYPASS_COOKIE) &&
       !request.cookies.has(PREVIEW_COOKIE) &&
-      !request.nextUrl.pathname.startsWith("/api/theme-preview")
+      !request.cookies.has(CMS_PREVIEW_COOKIE) &&
+      !request.nextUrl.pathname.startsWith("/api/theme-preview") &&
+      !request.nextUrl.pathname.startsWith("/api/cms-preview")
     ) {
       response.cookies.set({
         name: BYPASS_COOKIE,

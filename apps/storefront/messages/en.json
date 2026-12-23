@@ -13,7 +13,9 @@
     "vatExcluded": "Prices exclude {rate}% VAT",
     "previewBar": "Preview of an unpublished theme. Only you can see it.",
     "previewBarEmpty": "Theme preview: the link has expired or no draft is saved, so this is the live look.",
-    "previewExit": "Exit preview"
+    "previewExit": "Exit preview",
+    "cmsPreviewBar": "Preview of unpublished content. Only you can see it.",
+    "cmsPreviewEmpty": "This language has no text to show yet. Add a title and text in the CMS, then open the preview again."
   },
   "home": {
     "heroEyebrow": "Genuine · official warranty",
