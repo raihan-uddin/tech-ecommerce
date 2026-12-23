@@ -159,26 +159,36 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
 
 /**
  * Server-owned order metadata: staff notes (#755) are append only, written by
- * POST /admin/orders/:id/notes alone; the delivery milestones (issue 789) by
- * POST /admin/orders/:id/tracking alone (lock, rules, audit). The core order route may not replace
- * or forge either through `metadata`.
+ * POST /admin/orders/:id/notes alone; the COD call log (issue 343) by POST /admin/orders/:id/cod-call;
+ * the delivery milestones (issue 789) by POST /admin/orders/:id/tracking alone (lock, rules,
+ * audit). The core order route may not replace, forge or clear them through `metadata`
+ * (issue 1563): the keys are dropped from its body (Medusa's "Edit metadata" drawer sends them back
+ * unchanged on every save, so refusing would block it), and a null, empty or non-object
+ * `metadata`, which Medusa would write as the whole object, is refused.
  */
-const SERVER_ORDER_METADATA: Record<string, string> = {
-  staff_notes: "Staff notes can only be added with POST /admin/orders/:id/notes.",
-  tracking: "Delivery milestones can only be set with POST /admin/orders/:id/tracking.",
-};
+const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking"];
 
-export function refuseStaffNotesWrite(
+export function guardServerOrderMetadata(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const meta = (req.body as { metadata?: unknown } | undefined)?.metadata;
-  if (meta && typeof meta === "object") {
-    const key = Object.keys(SERVER_ORDER_METADATA).find((k) => Object.hasOwn(meta, k));
-    if (key) {
-      res.status(400).json({ type: "invalid_data", message: SERVER_ORDER_METADATA[key] });
+  const body = req.body as Record<string, unknown> | undefined;
+  if (body && typeof body === "object" && Object.hasOwn(body, "metadata")) {
+    const meta = body.metadata;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !Object.keys(meta).length) {
+      res.status(400).json({
+        type: "invalid_data",
+        message: "Send only the metadata keys to change; order metadata cannot be cleared.",
+      });
       return;
+    }
+    for (const target of [body, req.validatedBody as Record<string, unknown> | undefined]) {
+      const m = target?.metadata as Record<string, unknown> | null | undefined;
+      if (!m || typeof m !== "object") continue;
+      for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
+      // Nothing left to change: the rest of the update goes through without touching metadata.
+      if (!Object.keys(m).length) delete target!.metadata;
     }
   }
   next();
@@ -1611,7 +1621,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id",
       methods: ["POST"],
-      middlewares: [refuseStaffNotesWrite, holdOrderMetadataLock],
+      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
     },
     // A delivery fee changed on the shipping-option screen shows on the storefront at once
     // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
