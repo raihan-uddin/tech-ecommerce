@@ -42,3 +42,22 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 - `deploy.sh` first checks the release's Compose file (`docker compose config`) and stops before touching anything if it is not valid. It also refuses a `DATABASE_URL` without `?sslmode=disable` (the migration would fail with "Knex: Timeout acquiring a connection").
 - The steps of a first install, the smoke test and the catalogue load were run on 12 Dec 2026 in the full stack on a laptop (arm64, `infra/README.md` §8), not yet on a host.
 - Releases tagged before the fix for #814 carry a Compose file that Docker Compose refuses (`mapping key "STOREFRONT_URL" already defined`). Deploy a tag cut after that fix. CI now checks the file on every pull request.
+
+## AVIF photos (issue 22)
+
+Off by default: the image optimiser answers WebP. A switch per installation turns AVIF on for browsers that accept it (WebP for the rest). It is **fixed when the storefront image is built**, not read from the env file, because the image carries the Next.js config it was built with.
+
+**When to turn it on.** AVIF photos are about a third smaller than WebP (Arvex hero banner at 1920 px: 29.6 KB against 44.0 KB). The cost is on the server, the first time each size of each photo is asked for: an encode takes 0.2 to 1 s against 0.03 to 0.2 s for WebP, and up to about 120 MB of memory against 26 MB; four can run at once (about 440 MB). The optimiser's cache is empty after every deploy, so these come in a burst. Leave it off on a host with 2 shared cores or no free memory. Measurements: `docs/qa/lighthouse-2026-12-24.md`.
+
+**Turn it on (or off):**
+
+1. GitHub → Settings → Secrets and variables → Actions → Variables: set `IMAGE_AVIF_CLIENTS` to the client ids that should have it, separated by spaces (for example the id of one client folder). Empty or missing = off for everyone.
+2. Tag a release and deploy it as usual. Only the storefront image of the listed clients changes.
+
+**After the deploy, check:**
+
+- `curl -s -o /dev/null -D - -H 'Accept: image/avif,image/webp' 'https://<domain>/_next/image?url=<a photo URL from the page>&w=640&q=75'` shows `content-type: image/avif` (and `image/webp` with `-H 'Accept: image/webp'`). Use a GET, not `curl -I`.
+- The same request a second time shows `cf-cache-status: HIT`.
+- For the first hour: `docker stats` for the storefront container stays well under its memory limit (`STOREFRONT_MEM_LIMIT`, 1,536 MB by default) and the host is not swapping; the shop's pages still answer quickly while photos load for the first time. If not, clear the variable, release and deploy again: browsers and the edge fall back to WebP by themselves.
+
+Locally and in CI (`next start`), the same switch is the environment variable `IMAGE_AVIF=on` at start.

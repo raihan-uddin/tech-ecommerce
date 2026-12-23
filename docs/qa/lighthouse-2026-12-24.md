@@ -92,7 +92,7 @@ Nothing here had a small, clear fix, so nothing was changed for it in this branc
 
 ## Images: AVIF (issue 22)
 
-Measured for this branch, which turns AVIF on in the image optimiser.
+Measured for the optimiser's AVIF switch (`IMAGE_AVIF=on`, off by default; ADR 0006 §5). The Lighthouse runs above were made with AVIF on; only Arvex's home pages have optimised photos on the mock stack (its hero banners), so the TMEBD tables are the same in both modes.
 
 - **Size:** the Arvex hero banners through the optimiser, AVIF against WebP at the same width: 9.5 against 14.3 KB (640 px), 18.0 against 26.3 KB (1080 px), 29.6 against 44.0 KB (1920 px). About a third smaller.
 - **Encode time, first request only:** 0.2 to 0.8 s for AVIF against 0.03 to 0.18 s for WebP on those banners. Later requests come from the optimiser's disk cache and the edge.
@@ -105,4 +105,4 @@ Measured for this branch, which turns AVIF on in the image optimiser.
 | WebP 2048 px | 0.23 s, 26 MB | 0.73 s, 110 MB |
 | AVIF 2048 px | 0.99 s, 118 MB | 2.8 s, 440 MB |
 
-Node runs at most four encodes at once, so the worst case is about 440 MB for a few seconds on top of the storefront's normal memory, inside its 1,536 MB container limit. Times are from a busy machine; expect them to be longer on a 2-core server.
+Node runs at most four encodes at once, so the worst case is about 440 MB for a few seconds on top of the storefront's normal memory, inside its 1,536 MB container limit. Times are from a busy machine; expect them to be longer on a 2-core server. The optimiser's disk cache is empty after every deploy, so the encodes come in a burst then. That is why the switch is off by default and stays off on a small host.

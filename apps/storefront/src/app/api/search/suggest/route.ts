@@ -29,12 +29,13 @@ const BRANDS = 4;
 const POPULAR = 6;
 // The same answer for everyone: nothing here reads a cookie, a header or a session, so the only
 // thing that varies is the query string (`q`, `locale`). Issue 1275.
-// Fresh for a minute, the same bound as a catalogue page (the answer shows prices). For an hour
-// after that the edge answers at once with the copy it has and fetches a new one behind it, so
-// a prefix somebody typed in the last hour does not wait for the origin (issue 162). No
+// Fresh for a minute, the same bound as a catalogue page (the answer shows prices). For ten
+// minutes after that the edge answers at once with the copy it has and fetches a new one behind
+// it, so a prefix somebody typed in the last ten minutes does not wait for the origin (issue
+// 162): a price in a suggestion is at most eleven minutes old, once. No
 // `s-maxage`: Cloudflare never serves stale when it is present, which made the old
 // `stale-while-revalidate` a no-op at the edge.
-const HEADERS = { "Cache-Control": "public, max-age=60, stale-while-revalidate=3600" };
+const HEADERS = { "Cache-Control": "public, max-age=60, stale-while-revalidate=600" };
 
 /** How long a computed answer is reused in this process, and how many are kept. */
 const MEMO_MS = 10_000;

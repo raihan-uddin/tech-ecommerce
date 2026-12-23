@@ -57,12 +57,10 @@ describe("GET /api/search/suggest headers", () => {
     expect(res.headers.get("server-timing")).toMatch(/^total;dur=\d+\.\d$/);
   });
 
-  it("Cache-Control: a minute fresh, an hour stale-while-revalidate, no s-maxage", async () => {
+  it("Cache-Control: a minute fresh, ten minutes stale-while-revalidate, no s-maxage", async () => {
     const res = await call("q=cache-one&locale=en");
     // Cloudflare does not serve stale while revalidating when s-maxage is present.
-    expect(res.headers.get("cache-control")).toBe(
-      "public, max-age=60, stale-while-revalidate=3600",
-    );
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60, stale-while-revalidate=600");
   });
 
   it("the same response for every visitor: cookies change nothing, none is set, no Vary", async () => {

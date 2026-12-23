@@ -1,20 +1,23 @@
 import { expect, test } from "@playwright/test";
 
-// Issue 22: the image optimiser answers AVIF to a browser that asks for it and WebP to one that
-// does not, from a fixed list of widths. The source is the generated apple-touch icon: a PNG
+// Issue 22: the image optimiser answers from a fixed list of widths, in WebP; an installation
+// started with IMAGE_AVIF=on also answers AVIF to a browser that asks for it. Run with the same
+// IMAGE_AVIF as the storefront under test. The source is the generated apple-touch icon: a PNG
 // every client has (the mock's product photos are SVGs, which are never optimised).
 test.skip(!process.env.E2E_BASE_URL, "needs E2E_BASE_URL");
 
+const AVIF_ON = process.env.IMAGE_AVIF === "on";
+
 const image = (width: number) => `/_next/image?url=%2Fen%2Fapple-icon&w=${width}&q=75`;
 
-test("image optimiser: AVIF when accepted, WebP otherwise, one copy per Accept", async ({
+test(`image optimiser: ${AVIF_ON ? "AVIF when accepted" : "WebP even when AVIF is accepted (switch off)"}, WebP otherwise, one copy per Accept`, async ({
   request,
 }) => {
   const avif = await request.get(image(128), {
     headers: { accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8" },
   });
   expect(avif.status()).toBe(200);
-  expect(avif.headers()["content-type"]).toBe("image/avif");
+  expect(avif.headers()["content-type"]).toBe(AVIF_ON ? "image/avif" : "image/webp");
   // The edge and the browser must keep the formats apart.
   expect(avif.headers()["vary"]).toMatch(/accept/i);
 

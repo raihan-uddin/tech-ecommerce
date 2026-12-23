@@ -53,10 +53,12 @@ const nextConfig: NextConfig = {
       { protocol: "https" as const, hostname: d },
       { protocol: "https" as const, hostname: `**.${d}` },
     ]),
-    // AVIF for browsers that ask for it, WebP for the rest (issue 22). The first match with the
-    // request's `Accept` wins, and the edge keeps one copy per `Accept` value. AVIF is smaller
-    // but slower to encode: each size is encoded once, then kept on disk and at the edge.
-    formats: ["image/avif", "image/webp"],
+    // WebP, and with IMAGE_AVIF=on also AVIF for browsers that ask for it (issue 22). A switch
+    // per installation, off by default: AVIF is about a third smaller but takes four to five
+    // times the CPU and memory to encode, too much for a small server (ADR 0006 §5). Read when
+    // the config is: at `next build` for the Docker image (standalone), at `next start` otherwise.
+    // The first match with the request's `Accept` wins; the edge keeps one copy per `Accept`.
+    formats: process.env.IMAGE_AVIF === "on" ? ["image/avif", "image/webp"] : ["image/webp"],
     // The optimiser answers only these widths (and quality 75, the default list); anything else
     // is a 400. Next's lists without 3840: no photo or banner is that wide, and it is the most
     // expensive encode. `minimumCacheTTL` stays at the default on purpose: a media photo is

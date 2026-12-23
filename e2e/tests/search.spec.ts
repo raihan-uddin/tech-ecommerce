@@ -11,7 +11,7 @@ test("search suggest: edge-cacheable headers, no cookie, one answer per normalis
 }) => {
   const a = await request.get("/api/search/suggest?q=dahua&locale=en");
   expect(a.status()).toBe(200);
-  expect(a.headers()["cache-control"]).toBe("public, max-age=60, stale-while-revalidate=3600");
+  expect(a.headers()["cache-control"]).toBe("public, max-age=60, stale-while-revalidate=600");
   // Issue 162: how long the origin took, and the search part of it.
   expect(a.headers()["server-timing"]).toMatch(/^total;dur=[\d.]+(, (search;dur=[\d.]+|memo))?$/);
   expect(a.headers()["set-cookie"]).toBeUndefined();
