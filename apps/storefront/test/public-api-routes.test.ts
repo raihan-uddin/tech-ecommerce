@@ -17,6 +17,8 @@ const PUBLIC = [
   "/api/account/quotations/[id]/pdf",
   "/api/wishlist",
   "/api/builder/quote",
+  // The builder's anonymous insights counter (issue 569).
+  "/api/builder/metrics",
   // An admin's theme preview link and the preview bar's Exit (issue 358).
   "/api/theme-preview",
   "/api/theme-preview/exit",

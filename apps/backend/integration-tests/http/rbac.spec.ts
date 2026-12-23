@@ -9,7 +9,7 @@ import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { PRICING_EXTRAS_MODULE } from "../../src/modules/pricing-extras";
 import type PricingExtrasModuleService from "../../src/modules/pricing-extras/service";
-import { staffUser } from "../helpers/staff";
+import { staffHeaders, staffUser } from "../helpers/staff";
 import { KEYS_WITHOUT_BACKEND_ROUTE } from "../../src/lib/rbac/__tests__/keys-without-route";
 
 jest.setTimeout(180 * 1000);
@@ -347,11 +347,15 @@ medusaIntegrationTestRunner({
         expect(
           (await call("post", `/admin/users/${dev.user.id}/enable`, owner.headers)).status,
         ).toBe(200);
-        expect((await call("get", "/admin/products", dev.headers)).status).toBe(200);
+        // Switching off ended the earlier sessions (#290): the Developer signs in again, after
+        // the second of the switch-off.
+        await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
+        const signedIn = staffHeaders(container, dev.user.id);
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(200);
         expect(
           (await call("post", `/admin/users/${dev.user.id}/disable`, owner.headers)).status,
         ).toBe(200);
-        expect((await call("get", "/admin/products", dev.headers)).status).toBe(403);
+        expect((await call("get", "/admin/products", signedIn)).status).toBe(403);
 
         // The last Owner keeps the role; nobody switches off their own account.
         expect((await assign(owner.headers, owner.user.id, "manager")).status).toBe(400);
