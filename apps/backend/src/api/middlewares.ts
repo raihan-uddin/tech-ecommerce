@@ -786,6 +786,12 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [invoiceLimit("admin-invoice")],
     },
+    // Parcel labels (issue 495) hold the same details: the same bound, counted on its own.
+    {
+      matcher: "/admin/parcel-labels",
+      methods: ["GET"],
+      middlewares: [invoiceLimit("admin-parcel-labels")],
+    },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
     // same way the store does ("01XXXXXXXXX", #333).
