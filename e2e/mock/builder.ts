@@ -11,12 +11,15 @@
 //   (prod_14) unless the pick is `null`. Options (GET …/options/:step): the 8-port recorder is
 //   disabled for more than 8 cameras, prod_32 (out of stock) is always listed disabled.
 // - Installation `self` gives no installation line; outside Dhaka is quoted separately.
+// - POST …/quote/email (issue 603): signed in only (401), to the account's own email (409
+//   no_email without one), answered with the masked address; GET /__mock/quote-emails lists them.
 // - POST /store/builder/leads (issue 610): "Book site survey" / "Talk to an engineer". Unknown
 //   keys are a 400 and a name starting with "fail" a 503, like the demand forms; otherwise 201
 //   with a request number. GET /__mock/builder-leads lists what was sent (newest first).
 // Off (404) unless the published theme has `flags.package_builder: true`, like the backend.
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { customerFor } from "./auth.ts";
 import { products } from "./fixtures.ts";
 
 // Every text has its Bangla, as the engine sends (package-builder-bangla.spec.ts checks /bn).
@@ -37,6 +40,8 @@ let installModeNow: "band" | "phone" = "band";
  * overrides are the store mock's own (`/__mock/stock`), passed in by the router.
  */
 const priceNow = new Map<number, number>();
+/** Quotes "emailed" by POST /store/builder/cctv/quote/email (issue 603). */
+const quoteEmails: { to: string; locale: string; total: number }[] = [];
 /** Builder leads as the storefront sent them (issue 610), newest first. */
 const leads: Record<string, unknown>[] = [];
 const LEAD_KEYS = [
@@ -757,6 +762,10 @@ export function handleBuilder(
     });
     return true;
   }
+  if (url.pathname === "/__mock/quote-emails" && req.method === "GET") {
+    json(res, 200, { emails: quoteEmails });
+    return true;
+  }
   if (url.pathname === "/__mock/builder-leads" && req.method === "GET") {
     json(res, 200, { leads });
     return true;
@@ -870,6 +879,21 @@ export function handleBuilder(
         "content-disposition": 'inline; filename="MOCK-Q-0000.pdf"',
       });
       return res.end(`%PDF-1.4\n% total=${r.totals.total} locale=${String(body.locale)}\n%%EOF\n`);
+    }
+    if (url.pathname === "/store/builder/cctv/quote/email") {
+      // Like the backend: the session customer's own email, never an address from the body.
+      const customer = customerFor(req);
+      if (!customer) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
+      if (!customer.email) return json(res, 409, { type: "not_allowed", code: "no_email" });
+      const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
+      const r = build(request.answers ?? {}, request.picks ?? {}) as unknown as {
+        status: string;
+        totals: { total: number };
+      };
+      if (r.status !== "ok") return json(res, 409, { code: "package_not_ready" });
+      quoteEmails.push({ to: customer.email, locale: String(body.locale), total: r.totals.total });
+      const [local = "", domain = ""] = customer.email.split("@");
+      return json(res, 200, { sent_to: `${local.slice(0, 1)}…@${domain.slice(0, 1)}…` });
     }
     if (url.pathname === "/store/builder/cctv/quick-quote") {
       // The exact split wins over the old count + mount form.

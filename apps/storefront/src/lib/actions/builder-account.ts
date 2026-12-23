@@ -17,6 +17,8 @@ import { addBuilderPackage } from "./cart.ts";
 
 /** Each call gives up after this long ("try again" on the page). */
 const TIMEOUT_MS = 8000;
+/** "Email me this quote": a PDF render and a Brevo call (up to 15 s) behind one request. */
+const EMAIL_QUOTE_TIMEOUT_MS = 25_000;
 const MAX_NAME = 80;
 
 type Locale = "en" | "bn";
@@ -44,6 +46,7 @@ async function call(
   path: string,
   method: "GET" | "POST" | "DELETE",
   body?: object,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<Answer> {
   const env = serverEnv();
   try {
@@ -58,7 +61,7 @@ async function call(
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return {
       status: res.status,
@@ -264,5 +267,45 @@ export async function saveBuilderPackage(_prev: SaveState, form: FormData): Prom
   if (answer.status === 201) return { status: "saved", name, at: Date.now() };
   if (answer.status === 401) toSignIn();
   if (answer.status === 400 && answer.body.type === "not_allowed") return { status: "limit" };
+  return { status: "error" };
+}
+
+export type EmailQuoteState =
+  | { status: "idle" | "no_email" | "limit" | "not_ready" | "error" }
+  | { status: "sent"; to: string; at: number };
+
+/**
+ * "Email me this quote" (Review step, issue 603; owner, 23 Dec 2026): the backend prices the
+ * package from its `?p=` state, draws the PDF quote and emails it to the signed-in customer's own
+ * account email (the form carries no address). Signed out: to sign-in and back to the same
+ * builder link, like Save. The answer names the address masked ("r…@g…").
+ */
+export async function emailBuilderQuote(
+  _prev: EmailQuoteState,
+  form: FormData,
+): Promise<EmailQuoteState> {
+  const locale = localeOf(form);
+  const state = decodeState(String(form.get("p") ?? ""));
+  if (state === DEFAULT_STATE) return { status: "error" };
+  const next = `${localePath(`${routes.builder}/cctv`, locale)}?p=${encodeState(state)}`;
+  const toSignIn = (): never =>
+    redirect(`${localePath(routes.login, locale)}?next=${encodeURIComponent(next)}`);
+  if (!(await backendClientHeaders()).authorization) toSignIn();
+  // Longer than the PDF render plus Brevo's 15 s; a retry of the same package within 10 minutes
+  // is not emailed twice by the backend (security review, PR 1575).
+  const answer = await call(
+    "/store/builder/cctv/quote/email",
+    "POST",
+    { request: { answers: state.answers, picks: state.picks }, locale },
+    EMAIL_QUOTE_TIMEOUT_MS,
+  );
+  if (answer.status === 200 && typeof answer.body.sent_to === "string") {
+    return { status: "sent", to: answer.body.sent_to, at: Date.now() };
+  }
+  if (answer.status === 401) toSignIn();
+  if (answer.status === 409) {
+    return { status: answer.body.code === "no_email" ? "no_email" : "not_ready" };
+  }
+  if (answer.status === 429) return { status: "limit" };
   return { status: "error" };
 }

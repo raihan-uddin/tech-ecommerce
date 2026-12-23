@@ -136,6 +136,13 @@ const T = {
     dropTarget: "Your alert price",
     dropWhy:
       "You asked us to email you when the price of this product dropped. We won't send another email for this alert. The price can change again.",
+    quoteSubject: (n: string) => `Your quotation ${n}`,
+    quoteHeading: "Your package quotation",
+    quoteBody: "Here is the quotation you asked for. The PDF is attached to this email.",
+    quoteNumber: "Quotation number",
+    quotePackage: "Package",
+    quoteOpen: "Open the package",
+    quoteNote: "Prices and stock are confirmed when you place the order.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -214,6 +221,13 @@ const T = {
     dropTarget: "আপনার অ্যালার্টের দাম",
     dropWhy:
       "এই পণ্যের দাম কমলে ইমেইলে জানাতে আপনি অনুরোধ করেছিলেন। এই অ্যালার্টের জন্য আমরা আর কোনো ইমেইল পাঠাব না। দাম আবার বদলাতে পারে।",
+    quoteSubject: (n: string) => `আপনার কোটেশন ${n}`,
+    quoteHeading: "আপনার প্যাকেজের কোটেশন",
+    quoteBody: "আপনার চাওয়া কোটেশনটি পাঠালাম। PDF ফাইলটি এই ইমেইলের সাথে সংযুক্ত আছে।",
+    quoteNumber: "কোটেশন নম্বর",
+    quotePackage: "প্যাকেজ",
+    quoteOpen: "প্যাকেজটি খুলুন",
+    quoteNote: "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -597,6 +611,55 @@ export function renderPriceDrop(
       },
       { link: { label: t.viewProduct, href: url } },
       { p: t.dropWhy },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/**
+ * "Email me this quote" from the package builder (issue 603), with the PDF attached by the caller.
+ * Sent straight to the signed-in customer's own address; not queued.
+ */
+export type QuoteEmailData = {
+  locale: Locale;
+  store: OrderEmailData["store"];
+  /** The PDF's own number, package name, totals (a value is whole BDT or a text) and link. */
+  quote: {
+    number: string;
+    label: string;
+    totals: [string, number | string, boolean][];
+    link: string;
+  };
+};
+
+export function renderQuoteEmail(
+  data: QuoteEmailData,
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const locale: Locale = data.locale === "bn" ? "bn" : "en";
+  const t = T[locale];
+  const q = data.quote;
+  const href = safeUrl(q.link);
+  return render(
+    locale,
+    t.quoteSubject(q.number),
+    [
+      { h: t.quoteHeading },
+      { p: t.quoteBody },
+      {
+        rows: [
+          [t.quoteNumber, q.number],
+          [t.quotePackage, q.label],
+        ],
+      },
+      {
+        rows: q.totals.map(([label, value]) => [
+          label,
+          typeof value === "number" ? formatPrice(value) : value,
+        ]),
+      },
+      ...(href ? [{ link: { label: t.quoteOpen, href } }] : []),
+      { p: t.quoteNote },
       ...contact(t, data.store, false),
     ],
     data.store,
