@@ -262,6 +262,8 @@ export const pathaoProvider: ProviderFactory = (v) => {
  */
 export const pathaoWebhook: CourierWebhook = {
   secretField: "webhook_secret",
+  // Ids, the event and its times. Not `reason` (free text) nor anything else Pathao may add.
+  keep: ["consignment_id", "merchant_order_id", "event", "updated_at", "timestamp", "store_id"],
   authentic: (req, v) => sameSecret(req.headers["x-pathao-signature"], v.webhook_secret),
   parcel(body) {
     const consignment_id = courierId(body.consignment_id);

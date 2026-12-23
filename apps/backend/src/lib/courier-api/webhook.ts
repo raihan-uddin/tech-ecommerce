@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { INTEGRATIONS_MODULE } from "../../modules/integrations";
+import type { WebhookOutcome } from "../../modules/integrations/models/webhook-event";
 import type IntegrationsModuleService from "../../modules/integrations/service";
+import type { RateLimit } from "../rate-limit";
 import { activeProvider, bookedParcel, COURIER_WEBHOOKS, refreshStatus } from "./booking";
 
 /** Keys in a fixed order, so the same callback always gives the same hash. */
@@ -18,6 +20,39 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+const KEPT_TEXT_MAX = 200;
+
+/** The allowed fields of a callback's body, plain values only, long text cut. */
+export function keptPayload(
+  body: Record<string, unknown>,
+  keep: readonly string[],
+): Record<string, string | number | boolean> {
+  const kept: Record<string, string | number | boolean> = {};
+  for (const key of keep) {
+    const value = body[key];
+    if (typeof value === "string") kept[key] = value.slice(0, KEPT_TEXT_MAX);
+    else if (typeof value === "number" || typeof value === "boolean") kept[key] = value;
+  }
+  return kept;
+}
+
+/**
+ * The callback route's limits. Wrong or missing secrets (and couriers that are off) are counted
+ * tightly, so guessing is held back and a courier's own traffic never is; every call, whatever
+ * its answer, is also capped per courier and address, far above what a courier sends.
+ */
+export const CALLBACK_RATE_LIMITS: RateLimit[] = [
+  { name: "courier-hook", windowSec: 900, perIp: 20, countStatuses: [401, 404] },
+  {
+    name: "courier-hook-all",
+    windowSec: 60,
+    perIp: 600,
+    perIdentifier: 300,
+    // /hooks/couriers/<courier>: the courier's name is read from the address as it arrived.
+    identifiers: (req) => [`${req.originalUrl.split("?")[0]!.split("/")[3] ?? ""}|${req.ip ?? ""}`],
+  },
+];
+
 export type WebhookAnswer = {
   status: number;
   headers?: Record<string, string>;
@@ -31,7 +66,8 @@ export type WebhookAnswer = {
  * - 404 unless the courier is switched on and its callback secret is saved: until then the
  *   route looks as if it did not exist.
  * - 401 unless the request carries that secret the way the courier's document says.
- * - The callback is stored as sent, once: the same one again is answered and ignored.
+ * - The callback is stored once (the fields its courier allows, see `keep`): the same one again
+ *   is answered, counted in `deliveries` and otherwise ignored.
  * - The status is not taken from the callback. `after` asks the courier's API about the parcel
  *   (the same call as the status job), so a callback can only ever make the store look sooner.
  *   If that fails, the status job gets it within 15 minutes.
@@ -63,13 +99,18 @@ export async function receiveCourierWebhook(
   const hash = createHash("sha256")
     .update(`${courier}\n${stable(body)}`)
     .digest("hex");
-  const eventId = await service.storeCourierEvent(courier, hash, body);
-  if (!eventId) return answer; // the same callback again
+  const event = await service.storeInboundEvent({
+    source: `courier:${courier}`,
+    eventHash: hash,
+    reference: parcel.reference,
+    payload: keptPayload(body, hook.keep),
+  });
+  if (!event.created) return answer; // the same callback again
 
   return {
     ...answer,
     after: async () => {
-      let outcome = "failed";
+      let outcome: WebhookOutcome = "failed";
       try {
         const fulfillmentId = await bookedParcel(container, courier, parcel);
         outcome = !fulfillmentId
@@ -84,7 +125,7 @@ export async function receiveCourierWebhook(
         );
       }
       await service
-        .updateCourierWebhookEvents({ id: eventId, outcome })
+        .updateWebhookEvents({ id: event.id, outcome })
         .catch((err: Error) => logger.warn(`[courier] callback outcome not saved: ${err.message}`));
     },
   };

@@ -38,7 +38,7 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 - **Callbacks** (where a courier has them) only make the store ask sooner. The store never takes
   a status from a callback, so nobody who learns the callback secret can change an order. The
   callback address is `https://api.<domain>/hooks/couriers/<courier>`; it answers "not found"
-  until the courier is on and its callback secret is saved. Callbacks are kept for 90 days.
+  until the courier is on and its callback secret is saved. Of a callback only parcel ids, the status and times are kept (never a name, phone or address), for 90 days.
 - **Switch off:** set Mode to `Off` and save. Parcels already booked are no longer asked about
   until it is switched on again.
 
@@ -107,9 +107,11 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 - **Callback (optional):** make up a token of 24 or more letters and digits (never used
   elsewhere) and save it as _Webhook token_. On RedX's developer page, under Webhook, save the
   callback address `https://api.<domain>/hooks/couriers/redx?token=<that token>` and enable it.
-  RedX's own document puts the credential in the address; neither the web server's nor the
-  shop's request log writes the query, and the callback can only make the store ask RedX about
-  the parcel.
+  RedX's API can only send the credential in the address (its document offers no header or
+  body field for it), so it is masked wherever our servers log: the API host has no access log,
+  Caddy's error lines drop the query, and the shop's request log drops it for this route. It is
+  still visible to Cloudflare, which carries the request. The token is not RedX's API token, and
+  the callback can only make the store ask RedX about the parcel.
 - **Cancel:** "Cancel with RedX" on the order page tells RedX to cancel the parcel; RedX may
   refuse once it is on its way, and the reason is shown.
 - **Sent to RedX for each parcel:** name, mobile, address, the amount to collect, the parcel's

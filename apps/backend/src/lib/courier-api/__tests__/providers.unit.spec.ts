@@ -335,6 +335,15 @@ describe("Pathao (merchant API document)", () => {
 
     it("is let in only by the secret in X-PATHAO-Signature", () => {
       expect(hook.secretField).toBe("webhook_secret");
+      // What is stored of a callback: ids, the event, times. No free text, no customer fields.
+      expect(hook.keep).toEqual([
+        "consignment_id",
+        "merchant_order_id",
+        "event",
+        "updated_at",
+        "timestamp",
+        "store_id",
+      ]);
       expect(hook.authentic(req(PATHAO_WEBHOOK_VALUES.webhook_secret), values)).toBe(true);
       expect(hook.authentic(req(), values)).toBe(false);
       expect(hook.authentic(req(""), values)).toBe(false);

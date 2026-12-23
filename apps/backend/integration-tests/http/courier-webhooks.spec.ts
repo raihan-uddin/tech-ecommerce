@@ -107,7 +107,7 @@ medusaIntegrationTestRunner({
       async function handled(container: MedusaContainer, count: number) {
         const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
         for (let i = 0; i < 100; i++) {
-          const rows = await service.listCourierWebhookEvents({});
+          const rows = await service.listWebhookEvents({});
           if (rows.length === count && rows.every((r) => r.outcome)) return rows;
           await new Promise((r) => setTimeout(r, 50));
         }
@@ -154,7 +154,17 @@ medusaIntegrationTestRunner({
         expect((await hook(event, secret)).status).toBe(202);
         expect((await hook(event, secret)).status).toBe(202); // Pathao's retry
         const rows = await handled(container, 1);
-        expect(rows[0]).toMatchObject({ courier: "pathao", payload: event, outcome: "updated" });
+        // Stored: the ids, the event and its times; not the amount or anything else.
+        const kept = Object.fromEntries(
+          Object.entries(event).filter(([k]) => k !== "collected_amount"),
+        );
+        expect(rows[0]).toMatchObject({
+          source: "courier:pathao",
+          reference: String(o.order.display_id),
+          outcome: "updated",
+          deliveries: 2,
+        });
+        expect(rows[0]!.payload).toEqual(kept);
         expect(courier.calls.filter((c) => c.url.endsWith("/info"))).toHaveLength(1);
         expect((await o.parcel()).metadata?.courier_booking).toMatchObject({
           status: "in_transit",
@@ -222,7 +232,20 @@ medusaIntegrationTestRunner({
         expect((await hook(event, token)).status).toBe(200);
         expect((await hook(event, token)).status).toBe(200); // sent twice
         const rows = await handled(container, 1);
-        expect(rows[0]).toMatchObject({ courier: "redx", payload: event, outcome: "updated" });
+        // Stored: ids, the status and its time; not the message texts.
+        expect(rows[0]).toMatchObject({
+          source: "courier:redx",
+          reference: String(o.order.display_id),
+          outcome: "updated",
+          deliveries: 2,
+        });
+        expect(rows[0]!.payload).toEqual({
+          tracking_number: REDX_TRACKING,
+          invoice_number: String(o.order.display_id),
+          status: "delivered",
+          timestamp: "2026-12-24T09:11:40.000Z",
+          delivery_type: "regular",
+        });
         expect(JSON.stringify(rows)).not.toContain(token);
         expect(courier.calls.filter((c) => c.url.includes("/parcel/info/"))).toHaveLength(1);
         expect((await o.parcel()).metadata?.courier_booking).toMatchObject({

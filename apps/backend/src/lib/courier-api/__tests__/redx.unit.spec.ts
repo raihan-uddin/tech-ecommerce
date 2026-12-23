@@ -212,6 +212,13 @@ describe("RedX (OpenAPI v1.0.0-beta)", () => {
     ]);
     await expect(provider().areas!({ post_code: "12&x=1" })).rejects.toThrow(/as a number/);
     expect(courier.calls).toHaveLength(3);
+    // Whatever is typed stays one query value: never another parameter, a path or a host.
+    await provider().areas!({ district_name: "a&b=c/../x#y@evil.example" });
+    await provider().track("../../pickup/stores?x=1");
+    expect(courier.calls.slice(3).map((c) => c.url)).toEqual([
+      `${REDX_BASE.sandbox}/areas?district_name=a%26b%3Dc%2F..%2Fx%23y%40evil.example`,
+      `${REDX_BASE.sandbox}/parcel/info/..%2F..%2Fpickup%2Fstores%3Fx%3D1`,
+    ]);
   });
 
   it("quote: the charge calculator, with the connector's weight when none is given", async () => {
