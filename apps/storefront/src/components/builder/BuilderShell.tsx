@@ -30,7 +30,12 @@ import {
 } from "../../lib/builder/state.ts";
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { builderLink, whatsappShareHref } from "../../lib/builder/share.ts";
-import { trackBuilderStart, trackBuilderStep, trackQuotePdf } from "../analytics/builder-events.ts";
+import {
+  trackBuilderStart,
+  trackBuilderStep,
+  trackQuotePdf,
+  trackShareLinkCreate,
+} from "../analytics/builder-events.ts";
 import { AddPackage } from "./AddPackage.tsx";
 import { SavePackage } from "./SavePackage.tsx";
 import {
@@ -208,6 +213,7 @@ export function BuilderShell({
   const share = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
+      trackShareLinkCreate();
       toast?.({ variant: "success", tone: "dark", message: t("linkCopied") });
     } catch {
       // No clipboard: the address bar already holds the link.
