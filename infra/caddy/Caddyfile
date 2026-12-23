@@ -83,8 +83,11 @@ http://{$DOMAIN}:8080 {
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
-	# No personal data: client address, request and response headers (cookies, user agent) and the
-	# query string (e.g. a reset token) are dropped before the line is written.
+	# No personal data and no secrets: client address, request and response headers (cookies, user
+	# agent), the query string (e.g. a reset token) and everything after /_staff/ (the maintenance
+	# bypass secret, below) are dropped before the line is written. This covers the access line
+	# only: Caddy's separate error line for a failed upstream (http.log.error, written with or
+	# without this block) is not filtered.
 	log {
 		output stderr
 		format filter {
@@ -92,7 +95,7 @@ http://{$DOMAIN}:8080 {
 			request>remote_port delete
 			request>client_ip delete
 			request>headers delete
-			request>uri regexp \?.*$ ?…
+			request>uri regexp (\?|^/_staff/).*$ ${1}…
 			resp_headers delete
 		}
 	}
