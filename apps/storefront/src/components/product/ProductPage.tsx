@@ -24,6 +24,7 @@ import { localeUrl } from "../../i18n/alternates.ts";
 import { routing } from "../../i18n/routing.ts";
 import { buildCategoryTree, href, type CategoryNode } from "../../lib/catalog/categories.ts";
 import { bundleItems } from "../../lib/catalog/bought-together.ts";
+import { expectedDay, isExpected } from "../../lib/catalog/expected-date.ts";
 import {
   atAGlance,
   hasOurTake,
@@ -78,6 +79,7 @@ import { CardAdd } from "../listing/CardAdd.tsx";
 import { ProductGrid } from "../ProductGrid.tsx";
 import { NoPhoto } from "./NoPhoto.tsx";
 import { NothingSimilar, OutOfStockPanel, RequestProductBox } from "../stock/Demand.tsx";
+import { ExpectedDate } from "../stock/ExpectedDate.tsx";
 import { QuickAdd } from "../stock/QuickAdd.tsx";
 import { AddToCart } from "./AddToCart.tsx";
 import { BoughtTogether } from "./BoughtTogether.tsx";
@@ -950,6 +952,17 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 notify={demand.notify}
                 request={demand.request}
                 waiting={waiting}
+                {...(p.expectedDate && isExpected(p.expectedDate)
+                  ? {
+                      expected: (
+                        <ExpectedDate date={p.expectedDate}>
+                          {tProduct("expectedAround", {
+                            date: expectedDay(p.expectedDate, locale),
+                          })}
+                        </ExpectedDate>
+                      ),
+                    }
+                  : {})}
                 sticky={sticky}
                 status={stockLabel}
                 {...(p.price !== null ? { price: formatPrice(p.price), priceUnit } : {})}
@@ -1408,7 +1421,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 : {})}
             />
           ) : null}
-          {bundleOwn && bundle.length ? (
+          {bundleOwn && bundle.some((i) => !i.outOfStock) ? (
             <NextIntlClientProvider messages={{ cart: messages.cart }}>
               <BoughtTogether
                 own={bundleOwn}
@@ -1420,6 +1433,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                     n < 2 ? t("addToCart") : t("addAllToCart", { n: String(n) }),
                   ),
                   perMetre: tProduct("perMetre"),
+                  outOfStock: tProduct("outOfStock"),
                   added: t("added"),
                   skipped: Array.from({ length: bundle.length + 2 }, (_, n) =>
                     t("bundleSkipped", { count: n, n: String(n) }),

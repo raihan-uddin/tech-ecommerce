@@ -270,6 +270,7 @@
     "inStock": "স্টকে আছে",
     "lowStock": "মাত্র {count}টি বাকি — দ্রুত অর্ডার করুন",
     "outOfStock": "স্টকে নেই",
+    "expectedAround": "আনুমানিক {date} নাগাদ আসবে",
     "callForPrice": "দাম জানতে কল করুন",
     "previousPrice": "আগের দাম",
     "perMetre": "প্রতি মিটার",

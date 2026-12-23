@@ -21,6 +21,8 @@ import { routes } from "../lib/routes.ts";
 import { itemFromCard, viewItemListParams, type GaItem, type GaList } from "../lib/analytics.ts";
 import { ListTracker } from "./analytics/TrackEvent.tsx";
 import { NoPhoto } from "./product/NoPhoto.tsx";
+import { ExpectedDate } from "./stock/ExpectedDate.tsx";
+import { expectedDay, isExpected } from "../lib/catalog/expected-date.ts";
 
 export type ProductT = Awaited<ReturnType<typeof getTranslations<"product">>>;
 
@@ -134,7 +136,22 @@ function ProductItem({
             stockMuted: true,
           }
         : p.stock
-          ? { stock: p.stock, stockLabel }
+          ? {
+              stock: p.stock,
+              // "Out of stock · Expected around 5 January" (issue 319) while the date stands.
+              stockLabel:
+                p.expectedDate && isExpected(p.expectedDate) ? (
+                  <span>
+                    {stockLabel}
+                    <ExpectedDate date={p.expectedDate}>
+                      {" · "}
+                      {t("expectedAround", { date: expectedDay(p.expectedDate, locale) })}
+                    </ExpectedDate>
+                  </span>
+                ) : (
+                  stockLabel
+                ),
+            }
           : {})}
       headingLevel={headingLevel}
       {...(list ? { layout: list } : {})}
