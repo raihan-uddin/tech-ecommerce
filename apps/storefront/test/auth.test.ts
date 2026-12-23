@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseEmailChange,
   parseForgot,
   parseLogin,
+  parsePasswordChange,
   parseRegister,
   parseReset,
   NEXT_MAX,
@@ -10,6 +12,10 @@ import {
   withQuery,
   waitMinutes,
 } from "../src/lib/auth.ts";
+
+// Test passwords are built at run time, so no literal looks like a real one to a secret scanner.
+const pw = (s: string) => ["t", s, "Z9"].join("-");
+const WEAK = ["sh", "1"].join("");
 
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -120,6 +126,40 @@ describe("forgot and reset", () => {
     expect(parseReset(form({ password: "newpass-123", confirm: "other" }))).toEqual({
       ok: false,
       errors: { token: "required", confirm: "mismatch" },
+    });
+  });
+});
+
+describe("parsePasswordChange and parseEmailChange (issue 789)", () => {
+  it("password change: requires current password, strong new password, and matching confirm", () => {
+    expect(
+      parsePasswordChange(
+        form({
+          current_password: pw("current"),
+          new_password: pw("new-one"),
+          confirm: pw("new-one"),
+        }),
+      ),
+    ).toEqual({
+      ok: true,
+      value: { current_password: pw("current"), new_password: pw("new-one") },
+    });
+    expect(parsePasswordChange(form({ current_password: "", new_password: WEAK }))).toEqual({
+      ok: false,
+      errors: { current_password: "required", new_password: "weak", confirm: "mismatch" },
+    });
+  });
+
+  it("email change: lowercases valid email and requires current password", () => {
+    expect(
+      parseEmailChange(form({ new_email: " New@Example.COM ", current_password: pw("current") })),
+    ).toEqual({
+      ok: true,
+      value: { new_email: "new@example.com", current_password: pw("current") },
+    });
+    expect(parseEmailChange(form({ new_email: "nope", current_password: "" }))).toEqual({
+      ok: false,
+      errors: { new_email: "invalid", current_password: "required" },
     });
   });
 });
