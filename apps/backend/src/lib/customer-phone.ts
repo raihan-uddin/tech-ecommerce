@@ -10,7 +10,8 @@ import { normalizeBdMobile } from "./bd-mobile";
  *   form, so local, 880 and +880 forms, with spaces or dashes, all find the customer. Anything
  *   else (names, emails, partial local numbers) is left to Medusa.
  * - `normaliseCustomerPhoneBody` (POST /admin/customers and /:id): a Bangladesh mobile number
- *   typed by staff is saved in the stored form. Other numbers are kept as typed.
+ *   typed by staff is saved in the stored form. Other numbers are kept as typed; an empty or
+ *   whitespace-only one is saved as no phone (null).
  */
 
 /** The search text as stored, or the text unchanged when it is not a phone number. */
@@ -47,7 +48,8 @@ export function normaliseCustomerPhoneBody(
   // Core may already have validated the body; its handler reads `validatedBody`.
   for (const body of [req.body, req.validatedBody] as ({ phone?: unknown } | undefined)[]) {
     if (body && typeof body.phone === "string") {
-      body.phone = normalizeBdMobile(body.phone) ?? body.phone.trim();
+      // Empty or only spaces is no phone: "" would match erased rows (issue 1614).
+      body.phone = (normalizeBdMobile(body.phone) ?? body.phone.trim()) || null;
     }
   }
   next();
