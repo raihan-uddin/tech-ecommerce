@@ -5,7 +5,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 **First: orders are safe.** Sending never blocks checkout. An order without an email is still in the admin. Staff confirm cash-on-delivery orders by phone anyway, so keep doing that while you look.
 
 ## How it works
-- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
+- The **worker** (`medusa-worker`) sends order placed, staff new-order alert, shipped, out for delivery, delivered, failed delivery attempt, ready for pickup and cancelled emails through **Brevo** (free plan: 300 emails a day).
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email. They are not in the env file.
 - A failed email is retried every 10 minutes, at most 6 times, for one day. After that it stays failed. An email that was sent is never sent twice.
 - Password-reset emails go straight to Brevo and are **not** retried: the customer asks for a new link.
