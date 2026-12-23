@@ -7,14 +7,18 @@ export type StockRow = {
   product_title: string;
   variant_title: string | null;
   sku: string | null;
-  /** Set when a level of this row can be edited in place (one inventory item behind it). */
+  /**
+   * Set when a level of this row can be edited in place: one inventory item, one unit of it per
+   * unit sold. null for a kit or a bundle (and for a variant without an item).
+   */
   inventory_item_id: string | null;
   levels: Record<string, LocationQty>;
   available: number;
   status: "in" | "low" | "out";
 };
 export type StockByLocation = {
-  locations: { id: string; name: string; skus_in_stock: number }[];
+  /** `editable`: this staff member may change stock at this location (the server decides). */
+  locations: { id: string; name: string; skus_in_stock: number; editable: boolean }[];
   rows: StockRow[];
   count: number;
 };
