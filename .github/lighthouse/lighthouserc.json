@@ -80,7 +80,7 @@
           }
         },
         {
-          "matchingUrlPattern": "^http://tmebd\\.com:3000/($|cctv-camera|uniview)",
+          "matchingUrlPattern": "^http://tmebd\\.com:3000/(bn/?)?($|cctv-camera|uniview)",
           "assertions": {
             "resource-summary:script:size": [
               "warn",

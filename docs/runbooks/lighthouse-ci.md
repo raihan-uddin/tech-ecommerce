@@ -21,7 +21,7 @@ Home, a category (`/cctv-camera/ip-camera`), a product (`/uniview-ipc2101-3mp`),
 | Total blocking time at most 200 ms (the lab stand-in for INP < 200 ms) | **error** | all nine                                        |
 | SEO score 1.0                                                          | **error** | all but search and the বাংলা product (both `noindex` on purpose: untranslated product copy is not indexed) |
 | JS transferred (gzip) at most 270 KB                                   | **error** | all nine (a ceiling just above today)           |
-| JS transferred at most 170 KB                                          | warn      | home, category, product (the issue's target)    |
+| JS transferred at most 170 KB                                          | warn      | home, category, product, and the বাংলা home and product (the issue's target) |
 | LCP at most 2.5 s                                                      | warn      | all nine                                        |
 | Performance score at least 0.9                                         | warn      | all nine                                        |
 

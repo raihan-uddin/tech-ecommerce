@@ -30,8 +30,11 @@ test(`image optimiser: ${AVIF_ON ? "AVIF when accepted" : "WebP even when AVIF i
 
 test("image optimiser: only the listed widths and quality", async ({ request }) => {
   const headers = { accept: "image/avif" };
-  expect((await request.get(image(2048), { headers })).status()).toBe(200);
-  for (const width of [3840, 100, 5000]) {
+  // 3840 is in every srcset the shop has ever sent: it must keep answering.
+  for (const width of [2048, 3840]) {
+    expect((await request.get(image(width), { headers })).status(), `w=${width}`).toBe(200);
+  }
+  for (const width of [100, 5000]) {
     expect((await request.get(image(width), { headers })).status(), `w=${width}`).toBe(400);
   }
   const quality = await request.get(image(128).replace("q=75", "q=100"), { headers });

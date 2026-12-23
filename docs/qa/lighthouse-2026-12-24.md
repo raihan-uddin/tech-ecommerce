@@ -7,7 +7,7 @@ Issue 102 (quality gate), with the page list of issue 265. **Lab runs on a produ
 - `.github/lighthouse/lighthouserc.json` as it is on this branch: nine URLs, Lighthouse mobile, simulated 4G, three runs each, the table shows the median run. Google's tag is blocked, as in CI.
 - Production build per client (`CLIENT=tmebd`, then `CLIENT=arvex`), `next start` on port 3205, mock Store API on port 9205, no search index. Pages opened under the client's production host name mapped to 127.0.0.1 inside Chrome.
 - **TMEBD on a GitHub runner:** the Lighthouse workflow, started by hand on this branch (run 51434016698). This is the reference: it is the same machine type as the runs on `main`.
-- **TMEBD and Arvex on the development machine:** the same config with the ports changed. The machine was busy with other builds the whole time (load average 13 to 30 on 16 cores), so **blocking time and the score from these two runs are not reliable**; the other columns are.
+- **TMEBD and Arvex on the development machine:** the same config with the ports changed. The machine was busy with other builds the whole time (load average 13 to 30 on 16 cores), so **the timing columns of these two runs (performance score, LCP, FCP, TBT) are not reliable**: home LCP reads 3.52 s here against 3.02 s on the runner for the same build. Accessibility, SEO, best practices, CLS and JS size do not depend on the machine.
 
 Thresholds (issue 102): performance ≥ 90, SEO = 100, accessibility ≥ 95, LCP < 2.5 s, CLS < 0.1, TBT < 200 ms (the lab stand-in for INP).
 
@@ -81,7 +81,7 @@ Nothing here had a small, clear fix, so nothing was changed for it in this branc
 
 | Miss | Where | Cause | Where it is tracked |
 |---|---|---|---|
-| LCP 2.9 to 3.2 s | every English page, both clients | The page's scripts (223 to 259 KB gzipped) are counted as blocking by Lighthouse's simulated throttling: on localhost they have all run before the first frame. Render delay is over half of LCP; the LCP element itself (hero image, first product photo, or the `h1`) is in the HTML and, for images, preloaded. | #1098 |
+| LCP 2.9 to 3.2 s | every English page (TMEBD on the runner; Arvex was measured on the busy machine only, 3.0 to 3.7 s) | The page's scripts (223 to 259 KB gzipped) are counted as blocking by Lighthouse's simulated throttling: on localhost they have all run before the first frame. Render delay is over half of LCP; the LCP element itself (hero image, first product photo, or the `h1`) is in the HTML and, for images, preloaded. | #1098 |
 | LCP 4.2 s, performance 84 | `/bn`, `/bn/{product}` | First paint is 0.5 s later than English (2.1 to 2.3 s against 1.5 to 1.8 s): Bangla needs Hind Siliguri on top of Inter, about 120 KB more font data in five files. The 400 weight is already preloaded; 600 and 700 are found from the CSS. | #1098 |
 | JS over 170 KB | home, category, product | The shop's own bundle; the 270 KB ceiling holds. | #265 (the target is a warning) |
 | SEO 66 and 69 | search; বাংলা product | `noindex` on purpose (search results; untranslated product copy). Not a gate miss. | — |
