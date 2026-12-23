@@ -10,7 +10,7 @@ import { recordAudit, recordAuditWithRetry, type AuditActor } from "../audit/rec
 import { normalizeBdMobile } from "../bd-mobile";
 import { COURIERS } from "../couriers";
 import { COD_PROVIDER } from "../seed-store";
-import { pathaoProvider } from "./pathao";
+import { pathaoProvider, pathaoWebhook } from "./pathao";
 import {
   COURIER_ACTIONS,
   CourierError,
@@ -31,7 +31,9 @@ export const COURIER_PROVIDERS: Record<string, ProviderFactory> = {
 };
 
 /** Status callbacks, for the couriers whose API document has one (POST /hooks/couriers/:code). */
-export const COURIER_WEBHOOKS: Record<string, CourierWebhook> = {};
+export const COURIER_WEBHOOKS: Record<string, CourierWebhook> = {
+  pathao: pathaoWebhook,
+};
 
 /**
  * What we know about a parcel booked by API, on `fulfillment.metadata.courier_booking`. Staff

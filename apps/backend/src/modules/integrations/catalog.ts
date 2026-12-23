@@ -229,6 +229,30 @@ export const CONNECTORS: Record<string, ConnectorDef> = {
           .regex(/^\d{1,2}(\.\d)?$/, "a weight looks like 0.5 or 2")
           .refine((v) => Number(v) >= 0.5 && Number(v) <= 10, "between 0.5 and 10 kg"),
       },
+      // Webhook (optional): Pathao then tells the store at once that a parcel moved. The three
+      // values are typed or shown on Pathao's Developer API page, under Webhook Integration.
+      {
+        key: "webhook_secret",
+        label: "Webhook secret (the one typed on Pathao's Webhook Integration page)",
+        label_bn: "ওয়েবহুক সিক্রেট (Pathao-এর Webhook Integration পেজে যেটি লেখা হয়েছে)",
+        secret: true,
+        schema: z.string().min(16).max(200),
+      },
+      {
+        key: "webhook_header_name",
+        label: "Webhook answer header name (shown by Pathao)",
+        label_bn: "ওয়েবহুকের উত্তরের হেডারের নাম (Pathao দেখায়)",
+        schema: z
+          .string()
+          .regex(/^[A-Za-z0-9-]{1,100}$/, "a header name: letters, digits, hyphens"),
+      },
+      {
+        key: "webhook_header_value",
+        label: "Webhook answer header value (shown by Pathao)",
+        label_bn: "ওয়েবহুকের উত্তরের হেডারের মান (Pathao দেখায়)",
+        secret: true,
+        schema: z.string().regex(/^[\x21-\x7e]{1,200}$/, "a header value without spaces"),
+      },
     ],
   },
   steadfast: {

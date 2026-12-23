@@ -7,6 +7,7 @@ import {
   PATHAO_CONSIGNMENT,
   PATHAO_TOKEN,
   PATHAO_VALUES,
+  PATHAO_WEBHOOK_VALUES,
   STEADFAST_CONSIGNMENT,
   STEADFAST_TRACKING,
   STEADFAST_VALUES,
@@ -224,6 +225,151 @@ describe("Pathao (merchant API document)", () => {
     expect(courier.calls.at(-1)!.url).toBe(
       `${PATHAO_BASE.sandbox}/aladdin/api/v1/orders/${PATHAO_CONSIGNMENT}/info`,
     );
+  });
+
+  it("Test connection: a new token and the store list, nothing booked", async () => {
+    await provider().track(PATHAO_CONSIGNMENT); // a token is cached
+    courier.calls.length = 0;
+    await expect(provider().check!()).resolves.toBeUndefined();
+    expect(
+      courier.calls.map((c) => `${c.method} ${c.url.replace(PATHAO_BASE.sandbox, "")}`),
+    ).toEqual(["POST /aladdin/api/v1/issue-token", "GET /aladdin/api/v1/stores"]);
+    // Keys Pathao accepts, but a store that is not the account's.
+    await expect(
+      COURIER_PROVIDERS.pathao!({ ...PATHAO_VALUES, store_id: "999" }).check!(),
+    ).rejects.toThrow("store ID 999 is not one of this account's stores");
+    // Wrong keys or login: Pathao's documented 400.
+    courier.state.next = [
+      courier.json(400, {
+        message: "The user credentials were incorrect.",
+        type: "error",
+        code: 400,
+      }),
+    ];
+    const wrong = await provider().check!().catch((e: Error) => e);
+    expect((wrong as Error).message).toMatch(/did not accept the saved keys/);
+    for (const hidden of [PATHAO_VALUES.client_secret, PATHAO_VALUES.password]) {
+      expect((wrong as Error).message).not.toContain(hidden);
+    }
+  });
+
+  it("an expired token is replaced once and the call made again", async () => {
+    await provider().check!();
+    courier.calls.length = 0;
+    courier.state.next = [courier.json(401, { message: "Unauthenticated." })];
+    expect(await provider().areas!({})).toEqual([{ id: "1", name: "Dhaka" }]);
+    expect(courier.calls.map((c) => c.url.replace(PATHAO_BASE.sandbox, ""))).toEqual([
+      "/aladdin/api/v1/city-list",
+      "/aladdin/api/v1/issue-token",
+      "/aladdin/api/v1/city-list",
+    ]);
+  });
+
+  it("areas: cities, then the zones of a city, then the areas of a zone", async () => {
+    expect(await provider().areas!({})).toEqual([{ id: "1", name: "Dhaka" }]);
+    expect(await provider().areas!({ city_id: "1" })).toEqual([{ id: "1", name: "Adabor" }]);
+    expect(await provider().areas!({ zone_id: "1" })).toEqual([
+      { id: "1", name: "Adabor Road - 01" },
+    ]);
+    expect(courier.calls.filter((c) => !c.url.endsWith("issue-token")).map((c) => c.url)).toEqual([
+      `${PATHAO_BASE.sandbox}/aladdin/api/v1/city-list`,
+      `${PATHAO_BASE.sandbox}/aladdin/api/v1/cities/1/zone-list`,
+      `${PATHAO_BASE.sandbox}/aladdin/api/v1/zones/1/area-list`,
+    ]);
+    // An id that is not a number never reaches Pathao's URL.
+    await expect(provider().areas!({ city_id: "1/../../orders" })).rejects.toThrow(/as a number/);
+    // An area Pathao does not know: its own wording, a clear refusal.
+    courier.state.next = [
+      courier.json(404, { message: "Zone not found", type: "error", code: 404 }),
+    ];
+    const unknown = await provider().areas!({ zone_id: "99999" }).catch((e: CourierError) => e);
+    expect(unknown).toMatchObject({
+      message: "Pathao gave no list. Zone not found",
+      refused: true,
+    });
+  });
+
+  it("quote: the price plan for a city and zone, and the collection fee for the amount", async () => {
+    expect(
+      await provider().quote!({ recipient_city: "1", recipient_zone: "2", cod_amount: "5000" }),
+    ).toEqual({ delivery_fee: 90, cod_fee: 50 });
+    expect(courier.calls.at(-1)!.body).toEqual({
+      store_id: 4321,
+      item_type: 2,
+      delivery_type: 48,
+      item_weight: 0.5,
+      recipient_city: 1,
+      recipient_zone: 2,
+    });
+    await expect(provider().quote!({ recipient_city: "1" })).rejects.toThrow(/recipient_zone/);
+    courier.state.next = [
+      courier.json(422, {
+        message: "Please fix the given errors",
+        type: "error",
+        code: 422,
+        errors: { recipient_zone: ["The recipient zone field is required."] },
+      }),
+    ];
+    await expect(provider().quote!({ recipient_city: "1", recipient_zone: "2" })).rejects.toThrow(
+      "Pathao gave no price. The recipient zone field is required.",
+    );
+  });
+
+  it("has no cancel: Pathao's document has none", () => {
+    expect(provider().cancel).toBeUndefined();
+  });
+
+  describe("webhook (Webhook Integration)", () => {
+    const hook = COURIER_WEBHOOKS.pathao!;
+    const values = { ...PATHAO_VALUES, ...PATHAO_WEBHOOK_VALUES };
+    const req = (signature?: unknown) => ({
+      headers: signature === undefined ? {} : { "x-pathao-signature": signature },
+      query: {},
+    });
+
+    it("is let in only by the secret in X-PATHAO-Signature", () => {
+      expect(hook.secretField).toBe("webhook_secret");
+      expect(hook.authentic(req(PATHAO_WEBHOOK_VALUES.webhook_secret), values)).toBe(true);
+      expect(hook.authentic(req(), values)).toBe(false);
+      expect(hook.authentic(req(""), values)).toBe(false);
+      expect(hook.authentic(req("test-wrong-value"), values)).toBe(false);
+      expect(hook.authentic(req([PATHAO_WEBHOOK_VALUES.webhook_secret]), values)).toBe(false);
+      // No secret saved: nothing is authentic, not even an empty header.
+      expect(hook.authentic(req(""), PATHAO_VALUES)).toBe(false);
+    });
+
+    it("answers 202 with the header Pathao's panel asks for", () => {
+      expect(hook.answer!(values)).toEqual({
+        status: 202,
+        headers: { "X-Test-Webhook-Answer": PATHAO_WEBHOOK_VALUES.webhook_header_value },
+      });
+      expect(hook.answer!(PATHAO_VALUES)).toEqual({ status: 202, headers: undefined });
+    });
+
+    it("names the parcel of an order event; test and store events name none", () => {
+      // The document's samples.
+      expect(
+        hook.parcel({
+          consignment_id: "DL121224VS8TTJ",
+          merchant_order_id: "1042-2",
+          updated_at: "2024-12-27 23:53:23",
+          timestamp: "2024-12-27T17:53:23+00:00",
+          store_id: 130820,
+          event: "order.delivered",
+          collected_amount: 60,
+        }),
+      ).toEqual({ consignment_id: "DL121224VS8TTJ", reference: "1042-2" });
+      expect(hook.parcel({ event: "webhook_integration" })).toBeNull();
+      expect(
+        hook.parcel({
+          store_id: 1,
+          store_name: "Test Store",
+          is_active: 1,
+          event: "store.created",
+        }),
+      ).toBeNull();
+      expect(hook.parcel({ consignment_id: "DL121224VS8TTJ" })).toBeNull();
+    });
   });
 
   it("maps Pathao's statuses to store statuses", () => {

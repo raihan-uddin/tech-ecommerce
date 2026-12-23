@@ -21,6 +21,11 @@ export const STEADFAST_VALUES = {
   api_key: fake("steadfast", "one", "0001"),
   secret_key: fake("steadfast", "two", "0002"),
 };
+export const PATHAO_WEBHOOK_VALUES = {
+  webhook_secret: fake("pathao", "callback", "0003"),
+  webhook_header_name: "X-Test-Webhook-Answer",
+  webhook_header_value: fake("answer", "0004"),
+};
 export const PATHAO_TOKEN = fake("access", "value");
 export const PATHAO_CONSIGNMENT = "DT010126TESTAB";
 export const STEADFAST_CONSIGNMENT = 1424107;
@@ -65,6 +70,46 @@ export function fakeCouriers(passthrough?: typeof fetch) {
         expires_in: 432000,
         access_token: PATHAO_TOKEN,
         refresh_token: fake("refresh", "value"),
+      });
+    }
+    const list = (message: string, rows: object[]) =>
+      json(200, { message, type: "success", code: 200, data: { data: rows } });
+    if (url.endsWith("/aladdin/api/v1/stores")) {
+      return list("Store list fetched.", [
+        {
+          store_id: 4321,
+          store_name: "Test Store 01",
+          store_address: "Test address",
+          is_active: 1,
+        },
+      ]);
+    }
+    if (url.endsWith("/aladdin/api/v1/city-list")) {
+      return list("City successfully fetched.", [{ city_id: 1, city_name: "Dhaka" }]);
+    }
+    if (url.endsWith("/zone-list")) {
+      return list("Zone list fetched.", [{ zone_id: 1, zone_name: "Adabor" }]);
+    }
+    if (url.endsWith("/area-list")) {
+      return list("Area list fetched.", [
+        { area_id: 1, area_name: "Adabor Road - 01", home_delivery_available: true },
+      ]);
+    }
+    if (url.endsWith("/aladdin/api/v1/merchant/price-plan")) {
+      return json(200, {
+        message: "price",
+        type: "success",
+        code: 200,
+        data: {
+          price: 100,
+          discount: 10,
+          promo_discount: 0,
+          plan_id: 15,
+          cod_enabled: 1,
+          cod_percentage: 0.01,
+          additional_charge: 0,
+          final_price: 90,
+        },
       });
     }
     if (url.endsWith("/aladdin/api/v1/orders")) {

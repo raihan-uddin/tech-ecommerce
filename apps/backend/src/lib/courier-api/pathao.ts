@@ -5,17 +5,22 @@ import {
   courierReasons,
   isRefusal,
   rawStatus,
+  sameSecret,
+  type Area,
   type CourierResponse,
   type CourierStatus,
+  type CourierWebhook,
   type ProviderFactory,
 } from "./provider";
 
 /**
  * Pathao Courier Merchant API (#468), from Pathao's own developer page
- * (https://merchant.pathao.com/courier/developer-api): issue-token, create order, order info.
- * City, zone and area are optional for Bangladesh: Pathao works them out from the address.
- * Status comes from "Get Order Short Info" (the status job asks). Pathao's webhook is not used:
- * its `X-PATHAO-Signature` header carries the shared secret itself, not a signature of the body.
+ * (https://merchant.pathao.com/courier/developer-api): issue-token, create order, order info,
+ * stores, city / zone / area lists and the price plan. City, zone and area are optional for
+ * Bangladesh: Pathao works them out from the address. The document has no cancel call.
+ * Status comes from "Get Order Short Info". Pathao's webhook only makes the store ask sooner
+ * (`pathaoWebhook`): its `X-PATHAO-Signature` header carries the shared secret itself, not a
+ * signature of the body, so nothing in the webhook is taken as true.
  */
 export const PATHAO_BASE = {
   sandbox: "https://courier-api-sandbox.pathao.com",
@@ -121,7 +126,91 @@ export const pathaoProvider: ProviderFactory = (v) => {
     return send();
   }
 
+  /** The rows of one of Pathao's lists (`data.data`), or a CourierError with Pathao's reason. */
+  async function list(path: string): Promise<Record<string, unknown>[]> {
+    const { status, body } = await call("GET", path);
+    const rows = (body.data as { data?: unknown } | undefined)?.data;
+    if (status !== 200 || !Array.isArray(rows)) {
+      throw new CourierError(
+        `Pathao gave no list. ${courierReasons(body) || `(HTTP ${status})`}`,
+        isRefusal(status),
+      );
+    }
+    return rows.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
+  }
+  const places = (rows: Record<string, unknown>[], kind: "city" | "zone" | "area"): Area[] =>
+    rows.flatMap((r) => {
+      const id = courierId(r[`${kind}_id`]);
+      const name = rawStatus(r[`${kind}_name`]);
+      return id && name ? [{ id, name }] : [];
+    });
+  const number = (value: string | undefined, name: string) => {
+    if (!value || !/^\d{1,9}$/.test(value))
+      throw new CourierError(`Give ${name} as a number.`, true);
+    return Number(value);
+  };
+
   return {
+    /** A new token proves the keys and the login; the store list proves the store ID. */
+    async check() {
+      tokens.delete(account);
+      const stores = await list("/aladdin/api/v1/stores");
+      if (!stores.some((s) => String(s.store_id) === v.store_id)) {
+        throw new CourierError(
+          `Pathao accepted the keys, but store ID ${v.store_id} is not one of this account's stores.`,
+          true,
+        );
+      }
+    },
+
+    /**
+     * No query: the cities. `city_id`: its zones. `zone_id`: its areas. The ids are what the
+     * price lookup takes.
+     */
+    async areas(q) {
+      if (q.zone_id) {
+        return places(
+          await list(`/aladdin/api/v1/zones/${number(q.zone_id, "zone_id")}/area-list`),
+          "area",
+        );
+      }
+      if (q.city_id) {
+        return places(
+          await list(`/aladdin/api/v1/cities/${number(q.city_id, "city_id")}/zone-list`),
+          "zone",
+        );
+      }
+      return places(await list("/aladdin/api/v1/city-list"), "city");
+    },
+
+    /**
+     * `recipient_city` and `recipient_zone` (ids from `areas`); `item_weight` in kg (the
+     * connector's weight when left out); `cod_amount` in taka to work out the collection fee.
+     */
+    async quote(q) {
+      const { status, body } = await call("POST", "/aladdin/api/v1/merchant/price-plan", {
+        store_id: Number(v.store_id),
+        item_type: PARCEL,
+        delivery_type: NORMAL_DELIVERY,
+        item_weight: Number(q.item_weight) || Number(v.default_weight_kg) || 0.5,
+        recipient_city: number(q.recipient_city, "recipient_city"),
+        recipient_zone: number(q.recipient_zone, "recipient_zone"),
+      });
+      const data = (body.data ?? {}) as Record<string, unknown>;
+      const fee = Number(data.final_price);
+      if (status !== 200 || !Number.isFinite(fee)) {
+        throw new CourierError(
+          `Pathao gave no price. ${courierReasons(body) || `(HTTP ${status})`}`,
+          isRefusal(status),
+        );
+      }
+      const share = Number(data.cod_enabled) ? Number(data.cod_percentage) || 0 : 0;
+      return {
+        delivery_fee: Math.round(fee),
+        cod_fee: Math.round((Number(q.cod_amount) || 0) * share),
+      };
+    },
+
     async book(p) {
       const { status, body } = await call("POST", "/aladdin/api/v1/orders", {
         store_id: Number(v.store_id),
@@ -162,4 +251,28 @@ export const pathaoProvider: ProviderFactory = (v) => {
       return { status: pathaoStatus(raw), raw_status: raw };
     },
   };
+};
+
+/**
+ * Pathao's webhook (Developer API → Webhook Integration). Pathao sends the secret the merchant
+ * typed in its panel in `X-PATHAO-Signature`, wants a 202, and checks the answer for the header
+ * its panel shows (name and value differ per account, so both are connector fields). Order
+ * events carry `consignment_id` and `merchant_order_id`; the integration test and store events
+ * do not, and are only answered.
+ */
+export const pathaoWebhook: CourierWebhook = {
+  secretField: "webhook_secret",
+  authentic: (req, v) => sameSecret(req.headers["x-pathao-signature"], v.webhook_secret),
+  parcel(body) {
+    const consignment_id = courierId(body.consignment_id);
+    const reference = courierId(body.merchant_order_id);
+    return consignment_id && reference ? { consignment_id, reference } : null;
+  },
+  answer: (v) => ({
+    status: 202,
+    headers:
+      v.webhook_header_name && v.webhook_header_value
+        ? { [v.webhook_header_name]: v.webhook_header_value }
+        : undefined,
+  }),
 };
