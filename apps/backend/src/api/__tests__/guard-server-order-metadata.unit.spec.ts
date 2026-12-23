@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { guardServerOrderMetadata } from "../middlewares";
 
 // Issue 1563: POST /admin/orders/:id may not clear the order's metadata or write its server-owned
-// keys. Medusa's validator runs before the guard, so `validatedBody` is set when it runs.
+// keys, whatever the order of the guard and Medusa's body validator.
 
 function run(body: unknown, validatedBody?: Record<string, unknown>) {
   const req = { body, validatedBody } as unknown as MedusaRequest;
@@ -20,17 +20,26 @@ describe("guardServerOrderMetadata", () => {
     expect(t.next).not.toHaveBeenCalled();
   });
 
-  it("a __proto__-only metadata, which the validator parses to {}, never reaches the handler", () => {
-    // JSON.parse makes "__proto__" an own key of the raw body, so the raw check passes it...
-    const body = JSON.parse('{"metadata":{"__proto__":{"staff_notes":[]}},"email":"a@b.test"}');
-    expect(Object.keys(body.metadata)).toEqual(["__proto__"]);
-    // ...and the validator's output (what the handler writes) is an empty object.
-    const validated: Record<string, unknown> = { metadata: {}, email: "a@b.test" };
+  it("refuses a __proto__-only metadata from the raw body alone (no validatedBody needed)", () => {
+    const t = run(JSON.parse('{"metadata":{"__proto__":{}}}'));
+    expect(t.status).toHaveBeenCalledWith(400);
+    expect(t.next).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when metadata is sent and there is no validatedBody", () => {
+    const t = run({ metadata: { custom_key: "x" } });
+    expect(t.status).toHaveBeenCalledWith(500);
+    expect(t.next).not.toHaveBeenCalled();
+  });
+
+  it("__proto__ next to server-owned keys: metadata is dropped from both bodies", () => {
+    const body = JSON.parse('{"metadata":{"__proto__":{},"cod_call":[]},"email":"a@b.test"}');
+    const validated: Record<string, unknown> = { metadata: { cod_call: [] }, email: "a@b.test" };
     const t = run(body, validated);
     expect(t.next).toHaveBeenCalledTimes(1);
     expect(t.status).not.toHaveBeenCalled();
-    expect(Object.hasOwn(validated, "metadata")).toBe(false);
-    expect(validated.email).toBe("a@b.test");
+    expect(Object.hasOwn(body, "metadata")).toBe(false);
+    expect(validated).toEqual({ email: "a@b.test" });
   });
 
   it("drops server-owned keys from both bodies and keeps the rest", () => {
@@ -54,7 +63,8 @@ describe("guardServerOrderMetadata", () => {
     expect(validated).toEqual({ email: "a@b.test" });
   });
 
-  it("leaves a body without metadata alone", () => {
+  it("leaves a body without metadata alone, with or without validatedBody", () => {
+    expect(run({ email: "a@b.test" }).next).toHaveBeenCalledTimes(1);
     const validated = { email: "a@b.test" };
     const t = run({ email: "a@b.test" }, validated);
     expect(t.next).toHaveBeenCalledTimes(1);
