@@ -1,5 +1,6 @@
 import {
   canRearm,
+  leadPackageLines,
   productHref,
   requestStatusFilter,
   showContacts,
@@ -44,5 +45,25 @@ describe("re-arming a stock alert (issue 857)", () => {
     expect(canRearm("notified")).toBe(true);
     expect(canRearm("failed")).toBe(true);
     for (const s of ["active", "sending", "cancelled"] as const) expect(canRearm(s)).toBe(false);
+  });
+});
+
+describe("builder lead package lines (issue 610)", () => {
+  it("is null without a package (a request from the hub)", () => {
+    expect(leadPackageLines(null)).toBeNull();
+  });
+  it("one line per part, cable and conduit in metres", () => {
+    expect(
+      leadPackageLines({
+        status: "ok",
+        lines: [
+          { role: "camera", title: "Dome 2MP", quantity: 2, total: 3000 },
+          { role: "cable", title: "Cat6 cable", quantity: 100, total: 2300 },
+          { role: "conduit", title: "PVC conduit", quantity: 20, total: 400 },
+        ],
+        installation: { mode: "phone", amount: null },
+        totals: { items: 5700, installation: null, total: 5700 },
+      }),
+    ).toEqual(["2 × Dome 2MP", "Cat6 cable · 100 m", "PVC conduit · 20 m"]);
   });
 });

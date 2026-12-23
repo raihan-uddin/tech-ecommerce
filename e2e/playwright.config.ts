@@ -10,6 +10,7 @@ const FOOTER_SETTINGS = /footer-settings\.spec\.ts$/;
 const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
+const PACKAGE_BUILDER_GA4 = /package-builder-ga4\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
 const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
@@ -24,6 +25,7 @@ const SHOP_SETTINGS = [
   FLASH_DEALS,
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
+  PACKAGE_BUILDER_GA4,
   BUILDER_ACCOUNT,
   ACCOUNT_FIGMA_QA,
   CAMPAIGNS,
@@ -114,13 +116,20 @@ export default defineConfig({
       dependencies: ["package-builder"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Builder GA4 events (issue 569): switches the builder on and off too, so it runs after it.
+    {
+      name: "package-builder-ga4",
+      testMatch: PACKAGE_BUILDER_GA4,
+      dependencies: ["package-builder-bangla"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Campaigns and a flash deal change the offers hub and the sitemap, so they run last.
     // Saved packages and quotations in the account (issue 925): switches the builder on and off
     // like the two projects above, so it runs after them, never beside them.
     {
       name: "builder-account",
       testMatch: BUILDER_ACCOUNT,
-      dependencies: ["package-builder-bangla"],
+      dependencies: ["package-builder-ga4"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Account pages against Figma at three widths (issue 925): also switches the builder on.

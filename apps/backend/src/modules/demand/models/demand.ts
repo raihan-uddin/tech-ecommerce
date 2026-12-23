@@ -131,3 +131,35 @@ export const ContactTicket = model
     { on: ["ticket_number"], unique: true, where: "deleted_at IS NULL" },
     { on: ["status"] },
   ]);
+
+export const LEAD_KINDS = ["site_survey", "engineer"] as const;
+export type LeadKind = (typeof LEAD_KINDS)[number];
+
+/**
+ * One Package Builder call-back (issue 610, spec §7.2): "Book site survey" or "Talk to an
+ * engineer". Same inbox as the other demand rows: only admin routes with `demand.view` return it,
+ * and name, phone, area and the note are hidden without `customers.view`. The request number
+ * (`R-YYYY-NNNNN`) is what the visitor sees; no store route looks a lead up. `package` is the
+ * package as the server priced it when the request was sent (answers, picks, lines, totals; never
+ * a cost), or null when it came from the hub without a package. A guest form with no customer id:
+ * a personal-data request matches it by phone.
+ */
+export const BuilderLead = model
+  .define("builder_lead", {
+    id: model.id({ prefix: "blead" }).primaryKey(),
+    lead_number: model.text(), // R-YYYY-NNNNN, unique among live rows
+    kind: model.enum([...LEAD_KINDS]),
+    name: model.text(),
+    phone: model.text(), // 01XXXXXXXXX
+    area: model.text(),
+    preferred_date: model.text().nullable(), // YYYY-MM-DD, the customer's wish
+    note: model.text().nullable(),
+    package: model.json().nullable(),
+    locale: model.enum([...LOCALES]).default("en"),
+    status: model.enum([...TICKET_STATUSES]).default("open"),
+    staff_note: model.text().nullable(),
+  })
+  .indexes([
+    { on: ["lead_number"], unique: true, where: "deleted_at IS NULL" },
+    { on: ["status"] },
+  ]);

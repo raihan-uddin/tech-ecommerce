@@ -13,7 +13,7 @@ Do this before either action. A wrong erase cannot be undone, and an export sent
 
 ## 2. Export (access request)
 
-**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews, questions, stock alerts, price alerts, product requests and contact tickets (ticket number, topic, message, file name, locale, status, date; not the file and not its storage key). Alerts and requests are found by the account and by its email and phone. A contact ticket has no account, so it is included only when its email or phone matches.
+**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews, questions, stock alerts, price alerts, product requests and contact tickets (ticket number, topic, message, file name, locale, status, date; not the file and not its storage key). Alerts and requests are found by the account and by its email and phone. A contact ticket has no account, so it is included only when its email or phone matches. Builder leads ("Book site survey", "Talk to an engineer", issue 610) have only a mobile, so they are included when the customer's phone matches.
 
 Send the file to the customer by the channel you checked in step 1. Do not keep extra copies.
 
@@ -36,6 +36,7 @@ All of the following happens in one database transaction (all or nothing). Runni
 | Stock alerts, price alerts | Email and phone replaced with `erased@erased.invalid`, waiting alerts cancelled | The rows, so the Demand board still counts how many people asked for a product |
 | Product requests | Name, phone, email, the customer's note and staff call notes removed | Product, quantity, date and status (demand counts) |
 | Contact tickets | Name set to `Erased`; phone, email, order number, message and staff note removed. The private file is deleted after the transaction | Ticket number, topic, status and date. The emailed copy in the shop inbox is a separate copy |
+| Builder leads | Name set to `Erased`; mobile, area, note and staff note removed | Request number, type, preferred date, the package, status and date. The emailed copy in the shop inbox is a separate copy |
 
 ## 4. Not changed by the erase action (and why)
 

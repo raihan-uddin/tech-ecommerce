@@ -93,6 +93,8 @@ const PROBES: Probe[] = [
   },
   { key: "audit.view", method: "get", path: () => "/admin/audit" },
   { key: "audit.export", method: "get", path: () => "/admin/audit/export" },
+  // Builder rules (issue 566): an empty body is refused with 400 after the guard.
+  { key: "builder.edit", method: "post", path: () => "/admin/settings/builder", body: {} },
   { key: "customers.export", method: "post", path: () => "/admin/customers/export", body: {} },
   { key: "demand.view", method: "get", path: () => "/admin/demand/summary" },
   { key: "reviews.moderate", method: "get", path: () => "/admin/reviews" },

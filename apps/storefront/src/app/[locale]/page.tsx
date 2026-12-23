@@ -484,8 +484,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       label: tab.label,
       ...(tab.more ? { more: tab.more } : {}),
       // The first tab is in the page. Its first row can be on the first phone screen (a hero
-      // without a photo): not lazy, as it can be the LCP element (issue 1098). GA4 (issue
-      // 552): only the tab open on arrival is a viewed list.
+      // without a photo): not lazy, as it can be the LCP element (issue 1098). Under a hero
+      // photo or artwork, that photo is the LCP image, so the cards do not compete with it for
+      // the first bytes. GA4 (issue 552): only the tab open on arrival is a viewed list.
       ...(i === 0
         ? {
             panel: (
@@ -493,7 +494,7 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
                 tab={tab}
                 locale={locale}
                 t={tProduct}
-                priorityCount={tab.more ? 0 : 2}
+                priorityCount={tab.more || slides[0]?.image ? 0 : 2}
                 gaList={{ id: `home_${tab.id}`, name: tab.label }}
               />
             ),

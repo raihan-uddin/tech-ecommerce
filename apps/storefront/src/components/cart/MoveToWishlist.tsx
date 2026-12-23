@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptionalToast } from "@technova/ui";
+import { cx, useOptionalToast } from "@technova/ui";
 import { IconHeart } from "@technova/ui/icons";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { removeLine } from "../../lib/actions/cart.ts";
@@ -37,10 +37,12 @@ export function MoveToWishlist({
   lineId,
   variantId,
   labels,
+  className,
 }: {
   lineId: string;
   variantId: string;
   labels: MoveToWishlistLabels;
+  className?: string;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
@@ -69,7 +71,7 @@ export function MoveToWishlist({
   }
 
   return (
-    <form action={action} className="flex flex-col max-md:mb-3">
+    <form action={action} className={cx("flex flex-col max-md:mb-3", className)}>
       <PendingSubmit
         variant="ghost"
         size="md"

@@ -7,6 +7,7 @@ import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { StockThresholdBody } from "./admin/products/[id]/stock-threshold/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
+import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
@@ -70,6 +71,7 @@ import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../li
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
+import { StoreBuilderLead } from "../lib/builder-lead";
 import {
   StoreCreateAlert,
   StoreCreatePriceAlert,
@@ -175,20 +177,32 @@ export function guardServerOrderMetadata(
 ) {
   const body = req.body as Record<string, unknown> | undefined;
   if (body && typeof body === "object" && Object.hasOwn(body, "metadata")) {
+    // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
+    const keys = (m: object) => Object.keys(m).filter((k) => k !== "__proto__");
     const meta = body.metadata;
-    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !Object.keys(meta).length) {
+    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !keys(meta).length) {
       res.status(400).json({
         type: "invalid_data",
         message: "Send only the metadata keys to change; order metadata cannot be cleared.",
       });
       return;
     }
-    for (const target of [body, req.validatedBody as Record<string, unknown> | undefined]) {
-      const m = target?.metadata as Record<string, unknown> | null | undefined;
+    // The handler writes `validatedBody`. Fail closed when it is missing, so this guard does not
+    // depend on running after Medusa's body validator: both bodies are checked and stripped here.
+    const validated = req.validatedBody as Record<string, unknown> | undefined;
+    if (!validated || typeof validated !== "object") {
+      res.status(500).json({
+        type: "unexpected_state",
+        message: "The order update could not be checked; nothing was saved.",
+      });
+      return;
+    }
+    for (const target of [body, validated]) {
+      const m = target.metadata as Record<string, unknown> | null | undefined;
       if (!m || typeof m !== "object") continue;
       for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
       // Nothing left to change: the rest of the update goes through without touching metadata.
-      if (!Object.keys(m).length) delete target!.metadata;
+      if (!keys(m).length) delete target.metadata;
     }
   }
   next();
@@ -623,6 +637,19 @@ const accountQuoteLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
 });
 
+/**
+ * Builder leads (issue 610): a per-IP cap before validation (junk counts too), then a tighter cap
+ * on valid requests per IP and per mobile. Limits allow a shared mobile (CGNAT) IP.
+ */
+const leadIpGuard = rateLimit({ name: "builder-lead-any", windowSec: 3600, perIp: 30 });
+const leadLimit = rateLimit({
+  name: "builder-lead",
+  windowSec: 3600,
+  perIp: 10,
+  perIdentifier: 3,
+  identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
+});
+
 export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
@@ -659,6 +686,18 @@ export default defineMiddlewares({
       matcher: "/store/builder/cctv/options/:step",
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
+    },
+    // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
+    {
+      matcher: "/store/builder/leads",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        leadIpGuard,
+        turnstile,
+        validateAndTransformBody(StoreBuilderLead),
+        leadLimit,
+      ],
     },
     // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -1010,6 +1049,11 @@ export default defineMiddlewares({
       matcher: "/admin/demand/tickets/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateTicketBody)],
+    },
+    {
+      matcher: "/admin/demand/leads/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateLeadBody)],
     },
     {
       matcher: "/admin/reviews/:id",

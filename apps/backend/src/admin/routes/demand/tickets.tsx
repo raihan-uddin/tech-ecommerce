@@ -60,12 +60,21 @@ function Pager(props: { count: number; offset: number; setOffset: (n: number) =>
   );
 }
 
-function NoteBox({ id, note, canEdit }: { id: string; note: string | null; canEdit: boolean }) {
+/** The staff note of one row; `path` is the row's update route (tickets, issue 610 leads). */
+export function NoteBox({
+  path,
+  note,
+  canEdit,
+}: {
+  path: string;
+  note: string | null;
+  canEdit: boolean;
+}) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [value, setValue] = useState(note ?? "");
   const save = useMutation({
-    mutationFn: () => apiPost(`/admin/demand/tickets/${id}`, { note: value }),
+    mutationFn: () => apiPost(path, { note: value }),
     onSuccess: () => {
       toast.success(t({ en: "Note saved", bn: "নোট সেভ হয়েছে" }));
       qc.invalidateQueries({ queryKey: ["demand"] });
@@ -211,7 +220,7 @@ export function TicketsTable({ contacts, canEdit }: { contacts: boolean; canEdit
                 <Table.Cell>
                   <NoteBox
                     key={`${row.id}:${row.staff_note ?? ""}`}
-                    id={row.id}
+                    path={`/admin/demand/tickets/${row.id}`}
                     note={row.staff_note}
                     canEdit={canEdit}
                   />
