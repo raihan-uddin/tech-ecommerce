@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { packageForCart } from "./builder.ts";
 import { customerFor } from "./auth.ts";
-import { products, region, saleUnitOf, storefront, type SaleUnit } from "./fixtures.ts";
+import { products, region, saleUnitOf, settings, storefront, type SaleUnit } from "./fixtures.ts";
 import { paymentFee } from "../../packages/clients/src/payment-fee.ts";
 import { paymentRules, type PaymentMethodRule } from "../../packages/clients/src/settings.ts";
 import { BD_DIVISIONS } from "../../packages/ui/src/data/bd-geo.ts";
@@ -93,6 +93,8 @@ type Order = Json & {
   /** Mock-only: what staff did (manual courier booking). Never sent as is. */
   _shipments: Shipment[];
   _pickup: boolean;
+  /** Mock-only: units per line item already in a return request (issue 230). */
+  _returned?: Record<string, number>;
 };
 
 const carts = new Map<string, Cart>();
@@ -304,6 +306,65 @@ function tracking(o: Order) {
     ...milestones,
     // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
     can_cancel: status === "placed" && o._shipments.length === 0,
+  };
+}
+
+/** The reasons the backend seeds (apps/backend src/lib/seed-store.ts RETURN_REASONS). */
+const RETURN_REASONS = [
+  {
+    id: "rr_doa",
+    value: "dead_on_arrival",
+    label: { en: "Dead on arrival", bn: "হাতে পাওয়ার সময় থেকেই অচল" },
+  },
+  { id: "rr_wrong", value: "wrong_item", label: { en: "Wrong item received", bn: "ভুল পণ্য এসেছে" } },
+  {
+    id: "rr_damaged",
+    value: "damaged_in_delivery",
+    label: { en: "Damaged in delivery", bn: "ডেলিভারিতে ক্ষতিগ্রস্ত" },
+  },
+  {
+    id: "rr_described",
+    value: "not_as_described",
+    label: { en: "Not as described", bn: "বিবরণের সাথে মেলে না" },
+  },
+];
+
+/**
+ * The return-request route's answer (issue 230, apps/backend src/lib/order-return.ts): the
+ * window is Business settings → return_period_days, counted from the last delivery.
+ */
+function returnRequest(o: Order) {
+  const days = settings.support.return_period_days as number | null;
+  const last = o._shipments
+    .map((s) => s.delivered_at)
+    .filter((d): d is string => !!d)
+    .sort()
+    .at(-1);
+  const end = days && last ? new Date(last).getTime() + days * 86_400_000 : null;
+  const taken = o._returned ?? {};
+  const lines = ((o.items ?? []) as (Json & { id: string; quantity: number })[]).map((i) => ({
+    id: i.id,
+    title: String(i.product_title ?? i.title ?? ""),
+    thumbnail: (i.thumbnail as string | null | undefined) ?? null,
+    returnable_quantity: Math.max(0, i.quantity - (taken[i.id] ?? 0)),
+  }));
+  const block = !days
+    ? "not_offered"
+    : o.status === "canceled" || !last
+      ? "not_delivered"
+      : Date.now() > end!
+        ? "window_closed"
+        : lines.every((l) => l.returnable_quantity === 0)
+          ? "nothing_left"
+          : null;
+  return {
+    eligible: block === null,
+    block,
+    window_days: days,
+    deadline: end ? new Date(end).toISOString() : null,
+    requested: Object.values(taken).some((n) => n > 0),
+    items: block ? [] : lines.filter((l) => l.returnable_quantity > 0),
+    reasons: block ? [] : RETURN_REASONS,
   };
 }
 
@@ -698,6 +759,44 @@ export function handleCarts(
       }
       o.status = "canceled";
       json(res, 200, { order: { id: o.id, status: "canceled" } });
+    });
+  }
+
+  // Customer return request (issue 230, apps/backend src/api/store/orders/[id]/return-request):
+  // the order's signed-in customer only, else 404; 409 with the block; 400 for bad items.
+  const returns = /^\/store\/orders\/([^/]+)\/return-request$/.exec(path);
+  if (returns && (method === "GET" || method === "POST")) {
+    const customer = customerFor(req);
+    if (!customer) return (json(res, 401, { type: "unauthorized", message: "Unauthorized" }), true);
+    const o = orders.get(returns[1]!);
+    if (!o || o.customer_id !== customer.id) {
+      return (json(res, 404, { type: "not_found", message: "Order not found" }), true);
+    }
+    if (method === "GET") return (json(res, 200, { return_request: returnRequest(o) }), true);
+    return run((body) => {
+      const view = returnRequest(o);
+      if (view.block) {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "return_not_allowed",
+          reason: view.block,
+        });
+      }
+      const asked = Array.isArray(body.items)
+        ? (body.items as { id: string; quantity: number }[])
+        : [];
+      const left = new Map(view.items.map((i) => [i.id, i.returnable_quantity]));
+      const ok =
+        asked.length > 0 &&
+        asked.every(
+          (i) =>
+            Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= (left.get(i.id) ?? 0),
+        ) &&
+        RETURN_REASONS.some((r) => r.id === body.reason_id);
+      if (!ok) return json(res, 400, { type: "invalid_data", message: "Invalid return request" });
+      o._returned = { ...o._returned };
+      for (const i of asked) o._returned[i.id] = (o._returned[i.id] ?? 0) + i.quantity;
+      json(res, 200, { return: { id: nextId("return"), status: "requested" } });
     });
   }
 

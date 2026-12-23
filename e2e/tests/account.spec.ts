@@ -1,5 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { accountGreeting, axeViolations, holdScripts, typeArea } from "./helpers.ts";
+import {
+  accountGreeting,
+  axeViolations,
+  clientHasContent,
+  holdScripts,
+  typeArea,
+} from "./helpers.ts";
 
 // The account area (#220-#224, #238) on the mock Store API (E2E_MOCK=1): dashboard, my orders
 // (tabs, search, pages), order detail with the shipment timeline, address book, profile and
@@ -1223,5 +1229,137 @@ for (const bn of [false, true]) {
     await page.getByRole("dialog").getByRole("button", { name: words.confirm }).click();
     await expect(main.getByText(words.packed)).toBeVisible();
     await expect(button).toHaveCount(0);
+  });
+}
+
+// Customer return request (issue 230): "Request return" on a delivered order while the shop's
+// return window is open (7 days in the mock's business settings), the form, and what the order
+// page says afterwards. Not before delivery, not after the window. EN and /bn.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: request a return inside the window; not before delivery or after it`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const delivered = await placeOrder(request, token, { variants: ["variant_2", "variant_6"] });
+    const placed = await placeOrder(request, token);
+    const old = await placeOrder(request, token);
+    const theirs = await placeOrder(request, await customer(request, newPhone()));
+    const DAY = 86_400_000;
+    const deliver = (id: string, daysAgo: number) =>
+      staff(request, id, {
+        shipments: [
+          {
+            courier: "pathao",
+            tracking_number: "PA-RETURN",
+            tracking_url: "",
+            shipped_at: new Date(Date.now() - (daysAgo + 1) * DAY).toISOString(),
+            delivered_at: new Date(Date.now() - daysAgo * DAY).toISOString(),
+          },
+        ],
+      });
+    await deliver(delivered.id, 1);
+    await deliver(old.id, 8);
+    await deliver(theirs.id, 1);
+    const prefix = bn ? "/bn" : "";
+    const words = bn
+      ? {
+          button: "রিটার্নের অনুরোধ করুন",
+          until: /পর্যন্ত রিটার্নের অনুরোধ করতে পারবেন/,
+          policy: "রিটার্ন নীতি",
+          title: "রিটার্নের অনুরোধ",
+          reason: "কারণ",
+          wrong: "ভুল পণ্য এসেছে",
+          note: "নোট (ঐচ্ছিক)",
+          submit: "রিটার্নের অনুরোধ পাঠান",
+          invalid: "অন্তত একটি পণ্য ও একটি কারণ বেছে নিন।",
+          sent: /আপনার রিটার্নের অনুরোধ আমরা পেয়েছি/,
+          pending: /এই অর্ডারের জন্য রিটার্নের অনুরোধ করা হয়েছে/,
+          closed: /রিটার্নের সময় শেষ হয়ে গেছে/,
+        }
+      : {
+          button: "Request return",
+          until: /You can request a return for this order until \w+ \d{1,2}, \d{4}/,
+          policy: "Returns policy",
+          title: "Request a return",
+          reason: "Reason",
+          wrong: "Wrong item received",
+          note: "Note (optional)",
+          submit: "Send return request",
+          invalid: "Choose at least one item and a reason.",
+          sent: /We have your return request/,
+          pending: /A return has been requested for this order/,
+          closed: /The return period for this order has ended/,
+        };
+    const orderPath = (id: string) => `${prefix}/account/orders/${id}`;
+    await signIn(page, phone, orderPath(delivered.id), bn);
+    const main = page.locator("main");
+    const block = main.getByTestId("return-request");
+    const button = block.getByRole("link", { name: words.button, exact: true });
+
+    // Delivered yesterday: the button, the last day and the policy link.
+    await expect(block).toContainText(words.until);
+    const policy = block.getByRole("link", { name: words.policy, exact: true });
+    if (clientHasContent("returns", bn ? "bn" : "en") || clientHasContent("returns", "en")) {
+      await expect(policy).toHaveAttribute("href", `${prefix}/returns`);
+    } else {
+      await expect(policy).toHaveCount(0);
+    }
+    expect(await axeViolations(page)).toEqual([]);
+
+    // The form: both lines, nothing ticked. Without an item the request is refused with a message.
+    await button.click();
+    await page.waitForURL((u) => u.pathname === `${orderPath(delivered.id)}/return`);
+    await noindex(page);
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(words.title);
+    const rows = main.getByTestId("return-item");
+    await expect(rows).toHaveCount(2);
+    const reason = main.getByLabel(words.reason, { exact: true });
+    await reason.selectOption({ label: words.wrong });
+    expect(await axeViolations(page)).toEqual([]);
+    await main.getByRole("button", { name: words.submit }).click();
+    await expect(main.getByRole("alert")).toHaveText(words.invalid);
+
+    // One of the two lines, with a reason and a note.
+    await rows.first().getByRole("checkbox").check();
+    await reason.selectOption({ label: words.wrong });
+    await main.getByLabel(words.note).fill("The box held another model");
+    await main.getByRole("button", { name: words.submit }).click();
+    await page.waitForURL(
+      (u) => u.pathname === orderPath(delivered.id) && u.searchParams.get("return") === "requested",
+    );
+    await expect(main.getByText(words.sent)).toBeVisible();
+    // The other line can still be returned.
+    await expect(button).toBeVisible();
+
+    // The second line: one row, already ticked. Then nothing is left to ask for.
+    await button.click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.getByRole("checkbox")).toBeChecked();
+    await reason.selectOption({ label: words.wrong });
+    await main.getByRole("button", { name: words.submit }).click();
+    await page.waitForURL((u) => u.searchParams.get("return") === "requested");
+    await expect(block).toContainText(words.pending);
+    await expect(button).toHaveCount(0);
+    await expect(main).not.toContainText(/[০-৯]/);
+    // The form is gone too: its address goes back to the order.
+    await page.goto(`${orderPath(delivered.id)}/return`);
+    await page.waitForURL((u) => u.pathname === orderPath(delivered.id));
+
+    // Not delivered yet: nothing about returns.
+    await page.goto(orderPath(placed.id));
+    await expect(main.getByRole("heading", { level: 1 })).toContainText(`#${placed.display_id}`);
+    await expect(block).toHaveCount(0);
+
+    // Delivered eight days ago: the window is over; no button, and no form.
+    await page.goto(orderPath(old.id));
+    await expect(block).toContainText(words.closed);
+    await expect(button).toHaveCount(0);
+    await page.goto(`${orderPath(old.id)}/return`);
+    await page.waitForURL((u) => u.pathname === orderPath(old.id));
+
+    // Someone else's delivered order: not found.
+    expect((await page.goto(`${orderPath(theirs.id)}/return`))?.status()).toBe(404);
   });
 }

@@ -1,0 +1,145 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import { describe, expect, it, vi } from "vitest";
+import { ReturnRequestForm } from "../src/components/account/ReturnRequestForm.tsx";
+import { RETURN_NOTE_MAX, returnBody, returnResultOf } from "../src/lib/order-return.ts";
+import en from "../messages/en.json" with { type: "json" };
+import bn from "../messages/bn.json" with { type: "json" };
+
+vi.mock("server-only", () => ({}));
+
+// Customer return request (issue 230): the backend's answers as the storefront reads them, the
+// form's fields as the backend takes them, and the form in both languages. The journey is covered
+// end to end (account.spec.ts).
+
+const res = (status: number, body: unknown = {}, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers });
+
+describe("returnResultOf", () => {
+  it("maps 200, 400, 404, 409 (with its reason), 429 and anything else", async () => {
+    expect(await returnResultOf(res(200, { return: { id: "r", status: "requested" } }))).toEqual({
+      status: "requested",
+    });
+    expect(await returnResultOf(res(400))).toEqual({ status: "invalid" });
+    expect(await returnResultOf(res(404))).toEqual({ status: "notFound" });
+    for (const reason of ["not_offered", "not_delivered", "window_closed", "nothing_left"]) {
+      expect(await returnResultOf(res(409, { code: "return_not_allowed", reason }))).toEqual({
+        status: "refused",
+        reason,
+      });
+    }
+    expect(await returnResultOf(res(409, { reason: "other" }))).toEqual({ status: "error" });
+    expect(await returnResultOf(res(429, {}, { "retry-after": "600" }))).toEqual({
+      status: "rate",
+      minutes: 10,
+    });
+    expect(await returnResultOf(res(500))).toEqual({ status: "error" });
+  });
+});
+
+describe("returnBody", () => {
+  const form = (entries: [string, string][]) => {
+    const f = new FormData();
+    for (const [k, v] of entries) f.append(k, v);
+    return f;
+  };
+
+  it("takes the ticked items with their quantity, the reason and the trimmed note", () => {
+    expect(
+      returnBody(
+        form([
+          ["item", "ordli_1"],
+          ["quantity:ordli_1", "2"],
+          ["item", "ordli_2"],
+          ["quantity:ordli_3", "5"], // not ticked
+          ["reason_id", "rr_1"],
+          ["note", "  dead on arrival "],
+        ]),
+      ),
+    ).toEqual({
+      items: [
+        { id: "ordli_1", quantity: 2 },
+        { id: "ordli_2", quantity: 1 },
+      ],
+      reason_id: "rr_1",
+      note: "dead on arrival",
+    });
+  });
+
+  it("is null without an item or a reason; a bad quantity counts as one; the note is capped", () => {
+    expect(returnBody(form([["reason_id", "rr_1"]]))).toBeNull();
+    expect(returnBody(form([["item", "ordli_1"]]))).toBeNull();
+    expect(
+      returnBody(
+        form([
+          ["item", "ordli_1"],
+          ["reason_id", "rr_1"],
+        ]),
+      ),
+    ).toEqual({ items: [{ id: "ordli_1", quantity: 1 }], reason_id: "rr_1", note: null });
+    const odd = returnBody(
+      form([
+        ["item", "ordli_1"],
+        ["quantity:ordli_1", "-3"],
+        ["item", "../x"],
+        ["reason_id", "rr_1"],
+        ["note", "x".repeat(RETURN_NOTE_MAX + 20)],
+      ]),
+    );
+    expect(odd?.items).toEqual([{ id: "ordli_1", quantity: 1 }]);
+    expect(odd?.note).toHaveLength(RETURN_NOTE_MAX);
+  });
+});
+
+describe("ReturnRequestForm", () => {
+  const render = (locale: "en" | "bn", items = 2) =>
+    renderToStaticMarkup(
+      createElement(NextIntlClientProvider, {
+        locale,
+        messages: { returnRequest: (locale === "bn" ? bn : en).returnRequest },
+        children: createElement(ReturnRequestForm, {
+          locale,
+          items: [
+            { id: "ordli_1", title: "Dome camera", returnable_quantity: 2 },
+            { id: "ordli_2", title: "Recorder", returnable_quantity: 1 },
+          ].slice(0, items),
+          reasons: [
+            { id: "rr_1", label: locale === "bn" ? "ভুল পণ্য এসেছে" : "Wrong item received" },
+          ],
+          backHref: "/account/orders/order_1",
+          request: async () => ({ status: "idle" as const }),
+        }),
+      }),
+    );
+
+  it("has a labelled field for every input, in English and Bangla", () => {
+    const html = render("en");
+    expect(html).toContain("<legend");
+    expect(html).toContain("Items to return");
+    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(html).not.toContain(` checked=""`);
+    // A quantity only where more than one unit can go back, named for its item.
+    expect(html.match(/name="quantity:/g)).toHaveLength(1);
+    expect(html).toContain("Quantity: Dome camera");
+    expect(html).toMatch(/<select[^>]*name="reason_id"[^>]*required/);
+    expect(html).toContain(">Choose a reason<");
+    expect(html).toContain(">Wrong item received<");
+    expect(html).toMatch(/<label for="([^"]+)"[^>]*>Note \(optional\)<\/label>/);
+    expect(html).toContain(">Send return request<");
+    expect(html).toContain(`href="/account/orders/order_1"`);
+
+    const bangla = render("bn");
+    expect(bangla).toContain("যে পণ্য রিটার্ন করবেন");
+    expect(bangla).toContain(">রিটার্নের অনুরোধ পাঠান<");
+    expect(bangla).toContain(`name="locale" value="bn"`);
+  });
+
+  it("ticks the only item of a one-line order", () => {
+    expect(render("en", 1)).toContain(` checked=""`);
+  });
+
+  it("every message has its Bangla twin", () => {
+    expect(Object.keys(bn.returnRequest).sort()).toEqual(Object.keys(en.returnRequest).sort());
+  });
+});
