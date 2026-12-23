@@ -1,7 +1,7 @@
 // Take the draft copy staff approved into the files the importers read (#76, #77).
 //   pnpm --filter @technova/catalogue-import run copy-approve --client <id> [--dry-run] [--replace] [--page-content-only]
 // Reads clients/<id>/import/copy-drafts.csv. Rows with status "approved", an approval date and the
-// approver's initials or role go to copy.csv (description, key specs, features) and to
+// approver's staff role (never a name or initials) go to copy.csv (description, key specs, features) and to
 // page-content.json (best_for, cons, in_box, summary_bn; the file import-page-content takes).
 // A row that fails the draft checks or repeats another shop's text is refused; a product already
 // approved with other text is kept unless --replace. No database, no ERP, no network.
@@ -16,11 +16,14 @@ async function main() {
       "dry-run": { type: "boolean", default: false },
       replace: { type: "boolean", default: false },
       "page-content-only": { type: "boolean", default: false },
+      // Another clients/ folder than the repo's (the tests run on a copy of their fixture).
+      "clients-dir": { type: "string" },
     },
   });
   if (!values.client) throw new Error("Pass --client <id>");
   const { lines, ok } = await approveCopy({
     client: values.client,
+    clientsDir: values["clients-dir"],
     dryRun: values["dry-run"],
     replace: values.replace,
     pageContentOnly: values["page-content-only"],

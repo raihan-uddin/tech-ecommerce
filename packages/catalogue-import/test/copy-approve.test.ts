@@ -1,4 +1,5 @@
 // #76, #77: the approve step takes staff-approved drafts into copy.csv and page-content.json.
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ describe("copy-approve", () => {
       expect(validateContent("product_content", p.content)).toMatchObject({ ok: true });
 
     expect(ok).toBe(false); // two rows were refused
-    expect(lines.join("\n")).toContain("added     ERP 7 (approved 2026-12-26 by MR)");
+    expect(lines.join("\n")).toContain("added     ERP 7 (approved 2026-12-26 by manager)");
     expect(lines.join("\n")).toContain("added     ERP 11 (approved 2026-12-27 by owner)");
     expect(lines.join("\n")).toContain(
       "summary: 2 added, 0 replaced, 0 unchanged, 0 held (need --replace), 2 refused, 1 still draft",
@@ -105,6 +106,26 @@ describe("copy-approve", () => {
     expect(pageProducts()[0]).toMatchObject({ external_id: "7", content: { best_for: ["Shops"] } });
   });
 
+  it("--replace writes an emptied list as [], which the importer takes as clear", async () => {
+    await run();
+    edit("copy-drafts.csv", ",No web management,", ",,");
+    expect((await run()).lines.join("\n")).toMatch(/held +ERP 11/);
+
+    const { lines } = await run({ replace: true });
+    expect(lines.join("\n")).toMatch(
+      /replaced +ERP 11.*\n +page-content.json cons \(emptied: cleared/,
+    );
+    const content = pageProducts()[1]!.content as Record<string, unknown>;
+    expect(content.cons).toEqual([]);
+    expect(validateContent("product_content", content)).toMatchObject({ ok: true });
+    // A list that was never written stays out, so staff text in the admin is not cleared.
+    expect(pageProducts()[0]!.content).not.toHaveProperty("cons");
+
+    const before = text("page-content.json");
+    expect((await run()).lines).toContain("nothing to write");
+    expect(text("page-content.json")).toBe(before);
+  });
+
   it("keeps a row of copy.csv that came from elsewhere, and other text in page-content.json", async () => {
     writeFileSync(
       file("copy.csv"),
@@ -138,15 +159,31 @@ describe("copy-approve", () => {
   });
 
   it.each([
-    ["no approver", ",approved,2026-12-26,MR\n8,", ",approved,2026-12-26,\n8,", "approved_by"],
-    ["a personal name", "2026-12-26,MR\n8,", "2026-12-26,Rahim Uddin\n8,", "never a name"],
-    ["no date", ",approved,2026-12-26,MR\n8,", ",approved,,MR\n8,", "approval date"],
-    ["another status", ",approved,2026-12-26,MR\n8,", ",yes,2026-12-26,MR\n8,", "status must be"],
+    ["no approver", ",approved,2026-12-26,manager\n8,", ",approved,2026-12-26,\n8,", "approved_by"],
+    ["a personal name", "2026-12-26,manager\n8,", "2026-12-26,Rahim Uddin\n8,", "never a name"],
+    ["no date", ",approved,2026-12-26,manager\n8,", ",approved,,manager\n8,", "approval date"],
+    [
+      "another status",
+      ",approved,2026-12-26,manager\n8,",
+      ",yes,2026-12-26,manager\n8,",
+      "status must be",
+    ],
   ])("refuses an approval with %s", async (_what, from, to, reason) => {
     edit("copy-drafts.csv", from, to);
     const { lines } = await run();
     expect(lines.join("\n")).toMatch(new RegExp(`refused +ERP 7\\n.*${reason}`));
     expect(text("copy.csv")).not.toMatch(/^7,/m);
+  });
+
+  it("refuses every row of an ERP id given twice", async () => {
+    edit("copy-drafts.csv", "\n8,Acme,X-8,", "\n7,Acme,X-8,");
+    edit("copy-drafts.csv", ",draft,,\n", ",approved,2026-12-26,owner\n");
+    const out = (await run()).lines.join("\n");
+    expect(
+      out.match(/refused +ERP 7\n +ERP id 7 is given more than once in the drafts/g),
+    ).toHaveLength(2);
+    expect(text("copy.csv")).not.toMatch(/^7,/m);
+    expect(pageProducts().map((p) => p.external_id)).toEqual(["11"]);
   });
 
   it("refuses a description that repeats another shop's text for the same product", async () => {
@@ -188,6 +225,50 @@ describe("copy-approve", () => {
       expect(existsSync(file("copy.csv"))).toBe(false);
       expect(pageProducts().map((p) => p.external_id)).toEqual(["7", "11"]);
       expect(lines.join("\n")).not.toContain("copy.csv");
+    });
+  });
+
+  describe("the command", () => {
+    const cli = fileURLToPath(new URL("../src/copy-approve-cli.ts", import.meta.url));
+    const command = (...args: string[]) =>
+      spawnSync(
+        process.execPath,
+        [cli, "--client", "north", "--clients-dir", join(root, "clients"), ...args],
+        { encoding: "utf8" },
+      );
+
+    it("exits 1 when a row was refused or held, after writing the others", () => {
+      const refused = command();
+      expect(refused.status).toBe(1);
+      expect(refused.stdout).toContain(
+        "2 added, 0 replaced, 0 unchanged, 0 held (need --replace), 2 refused",
+      );
+      expect(text("copy.csv")).toMatch(/^7,/m);
+
+      edit("copy-drafts.csv", "fixed 2.8 mm lens", "fixed 3.6 mm lens");
+      const held = command();
+      expect(held.status).toBe(1);
+      expect(held.stdout).toMatch(/held +ERP 7/);
+    });
+
+    it("exits 0 when every approved row went through, and 1 on an error", () => {
+      // The two failing rows are corrected.
+      edit("copy-drafts.csv", "2 year warranty", "Metal body");
+      edit("copy-drafts.csv", "It has a built-in microphone and PoE.", "Sound is recorded too.");
+      const ok = command();
+      expect(ok.stdout).toContain(
+        "4 added, 0 replaced, 0 unchanged, 0 held (need --replace), 0 refused",
+      );
+      expect(ok.status).toBe(0);
+      expect(command().status).toBe(0);
+
+      const unknown = spawnSync(
+        process.execPath,
+        [cli, "--client", "nowhere", "--clients-dir", join(root, "clients")],
+        { encoding: "utf8" },
+      );
+      expect(unknown.status).toBe(1);
+      expect(unknown.stderr).toContain("not found");
     });
   });
 });

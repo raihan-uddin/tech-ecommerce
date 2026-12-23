@@ -29,9 +29,12 @@ export const DRAFT_COLUMNS = [
 /** The Bangla summary's limit on the product page (`summary_bn`, packages/clients content.ts). */
 export const SUMMARY_BN_MAX = 600;
 
-/** Prices, warranty promises and claims nobody can check have no place in a draft. */
+/**
+ * Prices, price claims (cheap, low-cost, affordable, budget; a "PoE budget" is a spec), warranty
+ * promises and claims nobody can check have no place in a draft.
+ */
 const UNBACKED =
-  /৳|\bTk\.?\b|\bBDT\b|\btaka\b|\bprice[sd]?\b|দাম|warrant|guarantee|ওয়ারেন্টি|গ্যারান্টি|\bbest\b|\bcheapest\b|\bunbeatable\b|\bworld[- ]class\b|\bperfect\b|\bultimate\b|\bamazing\b|\bnumber one\b|সেরা/i;
+  /৳|\bTk\.?\b|\bBDT\b|\btaka\b|\bprice[sd]?\b|দাম|warrant|guarantee|ওয়ারেন্টি|গ্যারান্টি|\bbest\b|\bcheap\w*|\blow[- ]cost\b|\baffordab\w*|(?<!\b(?:PoE|power) )\bbudget\b|\bunbeatable\b|\bworld[- ]class\b|\bperfect\b|\bultimate\b|\bamazing\b|\bnumber one\b|সেরা/i;
 
 const hostOf = (url: string) => {
   try {
@@ -48,9 +51,12 @@ const isDate = (s: string) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
 
-/** Staff role keys (packages/permissions): an approver is given by initials or role, never by name. */
+/**
+ * Staff role keys (packages/permissions). An approver is given by role only: the sheet is in git,
+ * and initials cannot be told from a short name (ALI, RAJU).
+ */
 const ROLES = Object.keys(DEFAULT_ROLES);
-const isApprover = (s: string) => /^[A-Z]{2,4}$/.test(s) || ROLES.includes(s);
+const isApprover = (s: string) => ROLES.includes(s);
 
 /**
  * Everything wrong with one row; an empty list means a `draft` row may go to the reviewer and an
@@ -73,7 +79,7 @@ export function draftRowProblems(
     if (!isDate(approved)) problems.push(`"approved" must be the approval date (YYYY-MM-DD)`);
     if (!isApprover(by))
       problems.push(
-        `"approved_by" must be the approver's initials (2 to 4 capital letters) or staff role (${ROLES.join(", ")}), never a name`,
+        `"approved_by" must be the approver's staff role (${ROLES.join(", ")}), never a name or initials`,
       );
   } else problems.push(`status must be "draft" or "approved"`);
   if (!isDate(row.retrieved_on ?? "")) problems.push("retrieved_on is no date");

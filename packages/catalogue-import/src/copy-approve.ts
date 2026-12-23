@@ -87,17 +87,21 @@ export function planApproval(input: {
     };
     outcomes.push(outcome);
 
+    const at = products.findIndex((p) => String(p.external_id) === erp_id);
+    const oldContent = at >= 0 ? (products[at]!.content ?? {}) : {};
     const content: Record<string, unknown> = {};
     for (const key of LIST_KEYS) {
       const items = parseFeatures(row[key] ?? "");
-      if (items.length) content[key] = items;
+      // The importer only changes the keys it is given, and takes an empty list as "clear". So a
+      // list never written is left out (staff text in the admin stays), and a list written
+      // earlier and emptied since is written as [] so the old text leaves the shop too.
+      if (items.length || key in oldContent) content[key] = items;
     }
     content.summary_bn = (row.summary_bn ?? "").trim();
     // The importer's own validation (the admin cards'): what it would refuse is refused here.
     const checked = validateContent("product_content", content);
     if (!checked.ok) outcome.problems.push(`page content: ${checked.error}`);
 
-    const at = products.findIndex((p) => String(p.external_id) === erp_id);
     const oldCopy = copyById.get(erp_id);
     const copyRow: CopyRow = {
       erp_id,
@@ -117,7 +121,6 @@ export function planApproval(input: {
     }
     if (outcome.problems.length) continue;
 
-    const oldContent = at >= 0 ? (products[at]!.content ?? {}) : {};
     if (input.copyRows)
       for (const field of COPY_KEYS)
         if (oldCopy?.[field] !== copyRow[field])
@@ -173,6 +176,7 @@ const readJson = (file: string) => JSON.parse(readFileSync(file, "utf8")) as unk
  */
 export async function approveCopy(opts: {
   client: string;
+  /** Another `clients/` folder than the repo's (tests). */
   clientsDir?: string;
   dryRun?: boolean;
   replace?: boolean;
@@ -238,8 +242,8 @@ export async function approveCopy(opts: {
     for (const c of o.changes)
       lines.push(
         opts.dryRun
-          ? `    ${c.file} ${c.field}: ${c.before === null ? "" : `${JSON.stringify(c.before)} -> `}${c.after === null ? "(removed)" : JSON.stringify(c.after)}`
-          : `    ${c.file} ${c.field}`,
+          ? `    ${c.file} ${c.field}: ${c.before === null ? "" : `${JSON.stringify(c.before)} -> `}${c.after === "" ? "(emptied: cleared in the shop on the next import-page-content)" : JSON.stringify(c.after)}`
+          : `    ${c.file} ${c.field}${c.after === "" ? " (emptied: cleared in the shop on the next import-page-content)" : ""}`,
       );
   }
   lines.push(
