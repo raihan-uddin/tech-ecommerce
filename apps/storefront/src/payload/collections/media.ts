@@ -1,4 +1,4 @@
-import type { CollectionConfig } from "payload";
+import type { CollectionConfig, TextFieldSingleValidation } from "payload";
 import { anyone, contentPublish, contentWrite } from "../access.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 
@@ -8,6 +8,25 @@ import { revalidateContent, revalidateContentDelete } from "../revalidate-conten
 // and re-encoded (constructorOptions), which drops EXIF/GPS data, and an image over 40 million
 // pixels is refused before it is decoded (a small file can unpack to gigabytes).
 export const MAX_PIXELS = 40_000_000;
+
+const filled = (value: unknown) => typeof value === "string" && value.trim() !== "";
+
+export const altRequired: TextFieldSingleValidation = async (value, { id, req }) => {
+  if (filled(value)) return true;
+  if (req.locale === "bn" && id !== undefined) {
+    const en = await req.payload.findByID({
+      collection: "media",
+      id,
+      locale: "en",
+      depth: 0,
+      select: { alt: true },
+      // The transaction only: Payload would switch a shared `req` to English for the save too.
+      req: { transactionID: req.transactionID },
+    });
+    if (filled(en.alt)) return true;
+  }
+  return "Alt text is required";
+};
 
 export const Media: CollectionConfig = {
   slug: "media",
@@ -29,14 +48,14 @@ export const Media: CollectionConfig = {
   },
   fields: [
     {
-      // Required in English; Bangla is optional (#583).
+      // Every image has alt text (#583). English is required. Bangla is optional once English is
+      // written: a save in Bangla with no alt is refused only while the image has no English alt
+      // (a first upload made in Bangla). The shop shows the page's language, else the other one
+      // (lib/cms/present.ts `picture`), so /bn falls back to the English alt.
       name: "alt",
       type: "text",
       localized: true,
-      validate: (value: unknown, { req }: { req: { locale?: string | null } }) =>
-        req.locale !== "en" || (typeof value === "string" && value.trim() !== "")
-          ? true
-          : "Alt text is required",
+      validate: altRequired,
     },
   ],
 };
