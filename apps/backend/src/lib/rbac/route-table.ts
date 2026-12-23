@@ -658,6 +658,10 @@ export const ROUTE_TABLE: Rule[] = [
   // the list itself hides name, phone, email and the message without customers.view.
   { methods: ["GET"], path: "/admin/demand/tickets", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/tickets/:id", need: key("demand.edit") },
+  // Builder leads (issue 610): the Demand board's keys. The list hides name, phone, area and the
+  // note without customers.view.
+  { methods: ["GET"], path: "/admin/demand/leads", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/leads/:id", need: key("demand.edit") },
   {
     methods: ["GET"],
     path: "/admin/demand/tickets/:id/file",

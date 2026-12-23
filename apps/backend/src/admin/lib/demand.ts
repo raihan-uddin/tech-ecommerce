@@ -53,6 +53,32 @@ export function showContacts(permissions: string[] | undefined): boolean {
   return !!permissions?.includes("customers.view");
 }
 
+/** The package a builder lead carries (issue 610), as the server priced it. */
+export type LeadPackage = {
+  status: "ok" | "blocked" | "incomplete";
+  lines: { role: string; title: string; quantity: number; total: number }[];
+  installation: { mode: string; amount: number | null };
+  totals: { items: number; installation: number | null; total: number };
+};
+
+export const LEAD_KIND: Record<"site_survey" | "engineer", Text> = {
+  site_survey: { en: "Site survey", bn: "সাইট সার্ভে" },
+  engineer: { en: "Talk to an engineer", bn: "ইঞ্জিনিয়ারের সাথে কথা" },
+};
+
+/**
+ * One line per part ("2 × Dahua …"), cables in metres, for the lead's package cell. Null when
+ * the request came without a package (the hub).
+ */
+export function leadPackageLines(pkg: LeadPackage | null | undefined): string[] | null {
+  if (!pkg) return null;
+  return pkg.lines.map((l) =>
+    l.role === "cable" || l.role === "conduit"
+      ? `${l.title} · ${l.quantity} m`
+      : `${l.quantity} × ${l.title}`,
+  );
+}
+
 /** Admin link to the product, or null for a free-text request ("a product we don't list"). */
 export function productHref(productId: string | null | undefined): string | null {
   return productId ? `/products/${productId}` : null;

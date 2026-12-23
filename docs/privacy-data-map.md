@@ -25,7 +25,7 @@ Everything below sits in the installation's own Postgres database (`medusa`; Pay
 
 ## 3. Demand: alerts, requests and contact tickets
 
-Stock alerts, price alerts and product requests hold contact details, are returned only by admin routes with `demand.view`, and never by a store route (`apps/backend/src/modules/demand/models/demand.ts`). A contact ticket is the same, plus one private file.
+Stock alerts, price alerts and product requests hold contact details, are returned only by admin routes with `demand.view`, and never by a store route (`apps/backend/src/modules/demand/models/demand.ts`). A contact ticket is the same, plus one private file. A builder lead (issue 610) is the same, with the package the customer built (parts and prices, never a cost).
 
 | Data                                                                                 | Where             | Kept for                                       | Export / erase                                                                                                     |
 | ------------------------------------------------------------------------------------ | ----------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -33,6 +33,7 @@ Stock alerts, price alerts and product requests hold contact details, are return
 | Price alert: email, target amount, customer id                                       | `price_alert`     | Same                                           | Same                                                                                                               |
 | Product request ("request this product"): name, phone, email, note, staff call notes | `product_request` | No limit                                       | Erase removes name, phone, email, note and staff notes; keeps product, quantity, date, status                      |
 | Contact ticket: name, phone or email, optional topic and order number, message, staff note, one file name and type | `contact_ticket`; the file itself is in the private bucket (`attachment_key` is never returned) | 24 months after the ticket is closed (`CONTACT_TICKET_RETENTION_MONTHS` in `apps/backend/src/jobs/erase-old-contact-tickets.ts`; the owner may change it). A daily job (03:45 Dhaka) erases closed tickets whose last update is older than that, the same way as an erase request. Before that, an erase matched by email or phone clears it. No public lookup by ticket number | Export lists the ticket number, topic, message, file name, locale, status and date. Not the file bytes or the storage key. Erase sets the name to `Erased`, clears phone, email, order number, message and staff note, and deletes the private file. Ticket number and status stay |
+| Builder lead ("Book site survey", "Talk to an engineer"): name, mobile, area, optional preferred date and note, the package, staff note | `builder_lead`; a copy is emailed to the order-alert recipients | Until an erase matched by phone (no automatic prune yet). No public lookup by request number | Export lists the request number, type, name, mobile, area, date, note, package, locale, status and date. Erase sets the name to `Erased` and clears mobile, area, note and staff note. Request number, package and status stay |
 
 Guest sign-ups are matched to a person by email and phone when exporting or erasing, because anyone can type an email (security review L5).
 
@@ -84,7 +85,7 @@ The log holds no customer name, phone, email or address: customer and order chan
 
 Done by the **Owner** only, on the customer's page in admin (Customers, open the customer, card **Personal data**). The server refuses every other role. Each run is audited as `customer.data_export` and `customer.erase`, without personal data in the entry.
 
-- **Export** (`GET /admin/customers/:id/personal-data`): JSON with the customer, logins, addresses, orders, reviews, questions, stock and price alerts, product requests and contact tickets. Tickets have no account, so they are matched by email or phone only.
+- **Export** (`GET /admin/customers/:id/personal-data`): JSON with the customer, logins, addresses, orders, reviews, questions, stock and price alerts, product requests, contact tickets and builder leads. Tickets have no account, so they are matched by email or phone only; builder leads by phone only.
 - **Erase** (`POST /admin/customers/:id/erase`): one database transaction, refused while an order is open, safe to repeat. The ticket's private file is deleted after that transaction. Code: `apps/backend/src/lib/personal-data.ts`; test: `personal-data.spec.ts`.
 - Steps, identity check and the table of what is kept and why: [runbooks/personal-data-requests.md](runbooks/personal-data-requests.md). Staff version: [staff-guide/08-customers-privacy.md](staff-guide/08-customers-privacy.md).
 

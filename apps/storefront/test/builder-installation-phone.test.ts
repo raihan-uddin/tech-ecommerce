@@ -23,6 +23,7 @@ vi.mock("../src/lib/actions/builder.ts", () => ({
   evaluatePackage: async () => null,
   addPackageToCart: async () => null,
 }));
+vi.mock("../src/lib/actions/builder-lead.ts", () => ({ sendLead: async () => null }));
 
 // Installation priced over the phone (issue 1328, owner 16 Dec 2026): the summary says so, shows
 // no installation amount, the total is the parts only, and nothing promises a response time.
@@ -64,11 +65,9 @@ const result = (installation: BuildResult["installation"]): BuildResult =>
     quote: { priced_at: "2026-12-16T00:00:00.000Z", note: { en: "n", bn: "ন" } },
   }) as BuildResult;
 
-type Contact = { call?: { number: string; href: string } | null; whatsapp?: string | null };
-const CONTACT: Contact = {
-  call: { number: "09611-000000", href: "tel:+8809611000000" },
-  whatsapp: "https://wa.me/8801700000000",
-};
+type Contact = { installAsk?: ReturnType<typeof createElement> };
+/** What the pages put next to the installation line (issue 610: the request form's button). */
+const ASK: Contact = { installAsk: createElement("span", { "data-testid": "installation-ask" }) };
 const provide = (locale: "en" | "bn", node: ReturnType<typeof createElement>) =>
   renderToStaticMarkup(
     createElement(NextIntlClientProvider, {
@@ -119,50 +118,45 @@ describe("installation priced over the phone", () => {
     expect(html).toMatch(/data-testid="package-total"[^>]*>[^<]*11,500/);
   });
 
-  it("the hotline and WhatsApp show next to the installation line, from the settings' values (summary, Quick quote, review)", () => {
+  it("Talk to an engineer opens the request form next to the installation line (summary, Quick quote, review; issue 610)", () => {
     const quickQuote = provide(
       "en",
       createElement(QuickQuote, {
         initial: result(PHONE),
         builderHref: "/package-builder/cctv",
         contact: "tel:+8809611000000",
-        ...CONTACT,
       }),
     );
-    for (const html of [
-      render(result(PHONE), "en", CONTACT),
-      quickQuote,
-      review(result(PHONE), "en", CONTACT),
-    ]) {
-      expect(html).toContain('href="tel:+8809611000000"');
-      expect(html).toContain("Call 09611-000000");
-      expect(html).toContain('href="https://wa.me/8801700000000"');
-      expect(html).toContain('rel="noopener"');
-      expect(html).toContain('data-testid="installation-call"');
-    }
-    const bangla = render(result(PHONE), "bn", CONTACT);
-    expect(bangla).toContain("কল করুন 09611-000000");
-    expect(bangla).toContain(bn.builder.installationAsk);
-  });
-
-  it("each one is left out when the shop has none; with neither nothing is drawn", () => {
-    const onlyCall = render(result(PHONE), "en", { call: CONTACT.call });
-    expect(onlyCall).toContain("tel:+8809611000000");
-    expect(onlyCall).not.toContain("wa.me");
-    const onlyWa = render(result(PHONE), "en", { whatsapp: CONTACT.whatsapp });
-    expect(onlyWa).toContain("wa.me");
-    expect(onlyWa).not.toContain("tel:");
-    expect(render(result(PHONE), "en", { call: null, whatsapp: null })).not.toContain(
-      "installation-call",
+    const shell = provide(
+      "en",
+      createElement(BuilderShell, {
+        initialState: { ...DEFAULT_STATE, step: 7 },
+        initialResult: result(PHONE),
+        fromLink: false,
+        contact: "tel:+8809611000000",
+        whatsapp: null,
+        pageUrl: "https://shop.test/package-builder/cctv",
+      }),
     );
-    expect(review(result(PHONE), "en", {})).not.toContain("installation-call");
+    expect(render(result(PHONE), "en", ASK)).toContain('data-testid="installation-ask"');
+    for (const html of [quickQuote, shell]) {
+      expect(html).toContain('data-testid="installation-ask"');
+      expect(html).toContain('aria-haspopup="dialog"');
+      expect(html).toContain("Talk to an engineer");
+      // The interim hotline and WhatsApp buttons of issue 1328 are gone.
+      expect(html).not.toContain("installation-call");
+    }
+    expect(review(result(PHONE), "en", ASK)).toContain('data-testid="installation-ask"');
+    expect(
+      render(result(PHONE), "bn", {
+        installAsk: createElement("span", null, bn.builder.talkEngineer),
+      }),
+    ).toContain(bn.builder.talkEngineer);
   });
 
-  it("by price bands there is no hotline or WhatsApp next to the installation line", () => {
-    for (const html of [render(result(BAND), "en", CONTACT), review(result(BAND), "en", CONTACT)]) {
-      expect(html).not.toContain("installation-call");
-      expect(html).not.toContain("tel:+8809611000000");
-      expect(html).not.toContain("wa.me");
+  it("by price bands nothing is asked next to the installation line", () => {
+    for (const html of [render(result(BAND), "en", ASK), review(result(BAND), "en", ASK)]) {
+      expect(html).not.toContain("installation-ask");
     }
   });
 
@@ -170,12 +164,12 @@ describe("installation priced over the phone", () => {
     const { builderContact } = await import("../src/lib/builder/page.ts");
     business = { hotline: "09611-123456", whatsapp: "01712345678" };
     const filled = await builderContact("en");
-    expect(filled.call).toEqual({ number: "09611-123456", href: expect.stringMatching(/^tel:/) });
+    expect(filled.contact).toMatch(/^tel:/);
     expect(filled.whatsapp).toBe("https://wa.me/8801712345678");
     business = { hotline: "  ", whatsapp: "" };
-    expect(await builderContact("en")).toMatchObject({ call: null, whatsapp: null });
+    expect(await builderContact("en")).toMatchObject({ hotline: null, whatsapp: null });
     business = null;
-    expect(await builderContact("en")).toMatchObject({ call: null, whatsapp: null });
+    expect(await builderContact("en")).toMatchObject({ hotline: null, whatsapp: null });
   });
 
   it("review step: a paid survey is still offered while installation is priced over the phone, with no fee", () => {
@@ -188,9 +182,7 @@ describe("installation priced over the phone", () => {
           initialResult: r,
           fromLink: false,
           contact: "tel:+8809611000000",
-          ...CONTACT,
-          call: CONTACT.call ?? null,
-          whatsapp: CONTACT.whatsapp ?? null,
+          whatsapp: "https://wa.me/8801700000000",
           pageUrl: "https://shop.test/package-builder/cctv",
         }),
       );
@@ -203,7 +195,7 @@ describe("installation priced over the phone", () => {
     expect(phone).toContain('data-testid="survey-button"');
     expect(phone).toContain("Ask for a site survey");
     expect(phone).not.toMatch(/Ask for a site survey \(/);
-    expect(phone).toContain('data-testid="installation-call"');
+    expect(phone).toContain('data-testid="installation-ask"');
     // By bands the fee is shown as before; a free survey stays free.
     expect(shell(paid(BAND))).toMatch(/Ask for a site survey \(.*1,500/);
     expect(shell({ ...paid(PHONE), survey: { mode: "free", fee: null } })).toContain(

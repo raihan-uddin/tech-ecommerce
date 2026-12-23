@@ -7,6 +7,7 @@ import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
 import { StockThresholdBody } from "./admin/products/[id]/stock-threshold/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
+import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
@@ -70,6 +71,7 @@ import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../li
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
+import { StoreBuilderLead } from "../lib/builder-lead";
 import {
   StoreCreateAlert,
   StoreCreatePriceAlert,
@@ -623,6 +625,19 @@ const accountQuoteLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
 });
 
+/**
+ * Builder leads (issue 610): a per-IP cap before validation (junk counts too), then a tighter cap
+ * on valid requests per IP and per mobile. Limits allow a shared mobile (CGNAT) IP.
+ */
+const leadIpGuard = rateLimit({ name: "builder-lead-any", windowSec: 3600, perIp: 30 });
+const leadLimit = rateLimit({
+  name: "builder-lead",
+  windowSec: 3600,
+  perIp: 10,
+  perIdentifier: 3,
+  identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
+});
+
 export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
@@ -659,6 +674,18 @@ export default defineMiddlewares({
       matcher: "/store/builder/cctv/options/:step",
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
+    },
+    // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
+    {
+      matcher: "/store/builder/leads",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        leadIpGuard,
+        turnstile,
+        validateAndTransformBody(StoreBuilderLead),
+        leadLimit,
+      ],
     },
     // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -1010,6 +1037,11 @@ export default defineMiddlewares({
       matcher: "/admin/demand/tickets/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateTicketBody)],
+    },
+    {
+      matcher: "/admin/demand/leads/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateLeadBody)],
     },
     {
       matcher: "/admin/reviews/:id",
