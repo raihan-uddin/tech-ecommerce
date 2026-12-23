@@ -194,11 +194,24 @@ medusaIntegrationTestRunner({
         expect(subjects("ডেলিভারি দেওয়া যায়নি")).toHaveLength(1);
         expect(await rows("order-delivery-failed")).toHaveLength(1);
 
-        // Delivered: the job marks the parcel delivered (an event) and reports the status itself.
+        // Delivered: the job marks the parcel delivered, and that event alone queues the email.
+        // An SMS template is on, so a second queue call would show as a second SMS line.
+        const text = { en: "Order {order_no} delivered", bn: "অর্ডার {order_no} ডেলিভারি হয়েছে" };
+        await o.container
+          .resolve<{ createShopSettings(row: object): Promise<unknown> }>("shop_settings")
+          .createShopSettings({
+            key: "notifications",
+            value: { templates: { order_delivered: { sms: { enabled: true, body: text } } } },
+          });
+        const info = jest.spyOn(o.container.resolve(ContainerRegistrationKeys.LOGGER), "info");
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
         const delivered = await waitFor(() => subjects("ডেলিভারি হয়েছে")[0]);
         expect(delivered!.subject).toBe(`অর্ডার #${n} ডেলিভারি হয়েছে`);
+        await settle();
+        expect(
+          info.mock.calls.filter(([line]) => String(line).includes("sms order_delivered")),
+        ).toHaveLength(1);
         await o.container
           .resolve(Modules.EVENT_BUS)
           .emit({ name: "delivery.created", data: { id: parcel } });

@@ -356,7 +356,8 @@ export async function syncCourierStatuses(container: MedusaContainer): Promise<n
       });
       changed++;
       // The customer's email for this status, once per parcel (issue 508); never fails the job.
-      if (next !== booking.status) {
+      // Delivered is queued by `delivery.created` (the workflow above), not a second time here.
+      if (next !== booking.status && next !== "delivered") {
         await queueParcelStatusEmail(container, f.id, next, "courier-status").catch((err) =>
           logger.warn(`[courier] status email not queued: fulfillment=${f.id} ${err.name}`),
         );
