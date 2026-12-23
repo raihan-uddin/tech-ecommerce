@@ -2,6 +2,13 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec23-566. Builder rules screen (B15): tabs, Test a build, builder.edit (issue 566, 23 Dec 2026)
+
+- Admin → Builder rules now has **CCTV** and **Installation prices** tabs (storage table with GB/day, fixed recorder rules shown as "Always on", cable and PoE, accessories; bands as ranges, extras, a live **preview** of three sample packages priced by the engine with the unsaved values, the "Example values" note, site survey), a **Guards** panel (margin guard from Settings → Business & legal → Pricing; the rest are engine rules, shown not toggled) and **Test a build** (drawer: answers → `POST /admin/builder/cctv/run`, the real engine on today's catalogue with the screen's rules; saves nothing).
+- **New permission `builder.edit`** (Owner and Developer, the holders of `settings.edit`): saving the `builder` setting needs it; reading and Test a build need `settings.view` or `builder.edit`. Default roles get it when the seed runs (`pnpm seed`, idempotent); until then only the Owner can save (the Owner passes every check).
+- A save revalidates the storefront tag `builder` and purges `/` and `/package-builder` (ready-made package prices). Stored quotations keep their lines and totals; saved packages are re-priced live (owner, 15 Dec).
+- Not built: Security/Network/PC tabs (builders do not exist), staff-defined ready-made packages (no data model; the hub's presets are in `apps/storefront/src/lib/builder/packages.ts`), Figma's "fixed price per device" and "always survey" pricing methods and per-builder "Applies to" (CCTV only), Builder insights (#569).
+
 ## 0-dec19-access. Medusa's admin can run without Cloudflare Access (owner decision, 19 Dec 2026)
 
 The owner finds the emailed Access code too annoying and decided to take Access away from the admin, knowing it exposes Medusa's login page to the internet. PR #1474 (with the security review's fixes).
