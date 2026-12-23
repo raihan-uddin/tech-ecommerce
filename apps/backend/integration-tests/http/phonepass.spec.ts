@@ -365,6 +365,62 @@ medusaIntegrationTestRunner({
           expect(refresh.status).toBe(401);
         });
 
+        it("a reset signs out the customer's other logins too, e.g. a Google session (issue 1557)", async () => {
+          await configureEmail(getContainer());
+          const customer = await signUp("01712345679", "googler@example.test");
+          // The customer also signs in with Google, and has a session from it.
+          const container = getContainer();
+          const auth = container.resolve(Modules.AUTH);
+          const google = await auth.createAuthIdentities({
+            app_metadata: { customer_id: customer.id },
+            provider_identities: [{ provider: "google", entity_id: "google-sub-reset" }],
+          });
+          const { http } = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+          const googleSession = generateJwtToken(
+            {
+              actor_id: customer.id,
+              actor_type: "customer",
+              auth_identity_id: google.id,
+              auth_provider: "google",
+              app_metadata: { customer_id: customer.id },
+              user_metadata: {},
+            },
+            { secret: http.jwtSecret, expiresIn: "1h" },
+          );
+          const me = () =>
+            api.get("/store/customers/me", {
+              headers: { ...store, ...bearer(googleSession) },
+              ...ok,
+            });
+          expect((await me()).status).toBe(200);
+
+          await api.post(
+            "/auth/customer/phonepass/reset-password",
+            { identifier: "01712345679" },
+            ok,
+          );
+          const [email] = await waitForEmails(1);
+          const update = await api.post(
+            "/auth/customer/phonepass/update",
+            { token: tokenIn(email!.text), password: ["t", "reset", "Z9"].join("-") },
+            ok,
+          );
+          expect(update.status).toBe(200);
+          // Signed out right after the answer is sent (a few milliseconds).
+          let status = 200;
+          for (const end = Date.now() + 3000; status !== 401 && Date.now() < end;) {
+            status = (await me()).status;
+            if (status !== 401) await new Promise((r) => setTimeout(r, 50));
+          }
+          expect(status).toBe(401);
+          const refresh = await api.post(
+            "/auth/token/refresh",
+            {},
+            { headers: bearer(googleSession), ...ok },
+          );
+          expect(refresh.status).toBe(401);
+        });
+
         it("answers 201 the same for an unknown account and a phone-only account, and sends nothing", async () => {
           await configureEmail(getContainer());
           await signUp("01712345678");

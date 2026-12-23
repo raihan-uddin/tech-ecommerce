@@ -3,8 +3,13 @@ import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
-import { PasswordLinkForm, ProfileForm } from "../../../../components/account/ProfileForms.tsx";
-import { Alert, Button, ButtonLink } from "@technova/ui";
+import {
+  ChangeEmailForm,
+  ChangePasswordForm,
+  ConnectGoogleForm,
+  ProfileForm,
+} from "../../../../components/account/ProfileForms.tsx";
+import { Alert, Button } from "@technova/ui";
 import { loginMethods, requireCustomer } from "../../../../lib/account.ts";
 import { disconnectGoogle } from "../../../../lib/actions/account.ts";
 import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
@@ -58,6 +63,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     last_login: [t("googleLastLogin"), "error"],
     cancelled: [t("googleConnectCancelled"), "info"],
     failed: [t("googleConnectFailed"), "error"],
+    reauth: [t("googleReauth"), "info"],
   };
   const notice = typeof sp.google === "string" ? googleMessages[sp.google] : undefined;
 
@@ -87,45 +93,49 @@ export default async function ProfilePage({ params, searchParams }: Props) {
             {t("security")}
           </h2>
           {noPassword ? (
-            <div className="flex flex-col gap-1">
-              <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-              <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+                <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
+              </div>
+              <div className="flex flex-col gap-1 border-t border-line-default pt-4">
+                <h3 className="text-body font-semibold text-fg-primary">{t("changeEmailLabel")}</h3>
+                <p className="text-body text-fg-secondary">{t("emailGoogle")}</p>
+              </div>
             </div>
-          ) : email ? (
-            <PasswordLinkForm locale={locale} email={email} />
           ) : (
-            <div className="flex flex-col gap-1">
-              <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-              <p className="text-body text-fg-secondary">{t("passwordNoEmail")}</p>
-            </div>
+            <>
+              <ChangePasswordForm locale={locale} hasGoogle={!!logins?.google} />
+              <ChangeEmailForm locale={locale} email={email} />
+            </>
           )}
           {showGoogle ? (
             <div
               data-testid="google-row"
-              className="flex items-center justify-between gap-4 border-t border-line-default pt-4"
+              className="flex flex-col gap-3 border-t border-line-default pt-4"
             >
-              <div className="flex min-w-0 flex-col gap-1">
-                <h3 className="text-body font-semibold text-fg-primary">Google</h3>
-                <p className="text-body text-fg-secondary">
-                  {logins?.google ? t("googleConnected") : t("googleNotConnected")}
-                </p>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <h3 className="text-body font-semibold text-fg-primary">Google</h3>
+                  <p className="text-body text-fg-secondary">
+                    {logins?.google ? t("googleConnected") : t("googleNotConnected")}
+                  </p>
+                </div>
+                {logins?.google ? (
+                  <form action={disconnectGoogle}>
+                    <input type="hidden" name="locale" value={locale} />
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      aria-label={t("disconnectGoogleLabel")}
+                    >
+                      {t("disconnect")}
+                    </Button>
+                  </form>
+                ) : null}
               </div>
-              {logins?.google ? (
-                <form action={disconnectGoogle}>
-                  <input type="hidden" name="locale" value={locale} />
-                  <Button type="submit" variant="secondary" aria-label={t("disconnectGoogleLabel")}>
-                    {t("disconnect")}
-                  </Button>
-                </form>
-              ) : (
-                <ButtonLink
-                  href={`${href(routes.googleSignIn, locale)}?connect=1&next=${encodeURIComponent(href(routes.accountProfile, locale))}`}
-                  variant="secondary"
-                  className="shrink-0"
-                >
-                  {t("connectGoogle")}
-                </ButtonLink>
-              )}
+              {/* Connecting needs the password first (issue 1557). */}
+              {logins?.google ? null : <ConnectGoogleForm locale={locale} />}
             </div>
           ) : null}
           {notice ? (

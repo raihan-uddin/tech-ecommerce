@@ -663,7 +663,11 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
   }
 
   return (
-    <main id="main" className="mx-auto flex max-w-page flex-col gap-section px-gutter py-6">
+    <main
+      id="main"
+      // The Editorial layout (140:3368) spaces its sections further apart on desktop: 64 px.
+      className={`mx-auto flex max-w-page flex-col gap-section px-gutter py-6 ${plan.categoryTiles ? "lg:gap-16" : ""}`}
+    >
       {jsonLd(
         organizationJsonLd({
           name: orgName,
