@@ -9,6 +9,7 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { withStockLock } from "../../lib/stock-lock";
 
 // Stock transfer (issue 317, `stock.edit`): moves units of one product from one stock location
 // to another in one step. Both levels are written by one run of Medusa's inventory workflow
@@ -177,34 +178,18 @@ export const transferStockWorkflow = createWorkflow(
   },
 );
 
-/** Seconds a transfer waits for another stock write of the same product before giving up. */
-const WAIT_SECONDS = 3;
-
 /**
- * Runs the transfer alone on its product: the lock key is the inventory item id, the key Medusa's
- * own stock writes take (reservations at checkout, fulfilments, returns), so the plan step reads
- * both levels inside the lock and nothing else moves them before the write. One item, so one
- * key; the shared helper of issue 1622 (`withStockLock`, sorted keys) can replace the two lines
- * that take the lock without any other change. 409 when the product stays locked.
+ * Runs the transfer alone on its product, under the stock lock every stock write shares (issue
+ * 1622, `withStockLock`): a manual edit, a stock count, a delivery received, a checkout or a
+ * fulfilment of the same product waits, and the plan step reads both levels inside the lock.
+ * One inventory item holds both locations' levels, so one key covers both writes. The key is
+ * read from the database (never from the request). 409 "try again" when the product stays
+ * locked: nothing is written.
  */
 export async function transferStock(container: MedusaContainer, input: TransferStockInput) {
   // Unlocked, only to learn the lock key; everything is read again inside the lock.
   const { item } = await transferable(container, input.variant_id);
-  let started = false;
-  try {
-    return await container.resolve(Modules.LOCKING).execute(
-      item.inventory_item_id,
-      () => {
-        started = true;
-        return transferStockWorkflow(container).run({ input });
-      },
-      { timeout: WAIT_SECONDS },
-    );
-  } catch (err) {
-    if (started) throw err;
-    throw new MedusaError(
-      MedusaError.Types.CONFLICT,
-      "Someone else is changing this stock right now. Try again in a moment.",
-    );
-  }
+  return withStockLock(container, [item.inventory_item_id], () =>
+    transferStockWorkflow(container).run({ input }),
+  );
 }

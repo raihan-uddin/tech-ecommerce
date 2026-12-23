@@ -3,6 +3,7 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
+import { STOCK_BUSY_MESSAGE } from "../../src/lib/stock-lock";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -18,8 +19,9 @@ type Headers = Record<string, string>;
 
 // Stock transfer (issue 317): N units of a product move from one stock location to another,
 // both levels or neither; never more than can be sold at the source (stocked − reserved);
-// `stock.edit`, and for staff limited to a location only out of their own; audited with both
-// levels.
+// `stock.edit`, and for staff limited to a location only out of their own (to any location:
+// lead's decision of 24 Dec 2026 on the issue); audited with both locations and both levels;
+// under the stock lock every stock write shares (issue 1622).
 
 medusaIntegrationTestRunner({
   env: {},
@@ -220,27 +222,95 @@ medusaIntegrationTestRunner({
         expect(await audit()).toHaveLength(0);
       });
 
-      it("needs stock.edit; staff limited to a location transfer out of their own location only", async () => {
+      it("needs stock.edit", async () => {
         expect((await api.post("/admin/stock-transfers", {}, ok)).status).toBe(401);
         expect((await transfer("TRF-A", own, other, 1, viewer)).status).toBe(403);
-        // Into their own location from another one: not theirs to take.
-        expect((await transfer("TRF-A", other, own, 1, scoped)).status).toBe(403);
-        expect((await transfer("TRF-A", other, third, 1, scoped)).status).toBe(403);
-        // No source named: refused before the route's own validation.
-        expect(
-          (
-            await api.post(
-              "/admin/stock-transfers",
-              { variant_id: variants["TRF-A"], to_location_id: other, quantity: 1 },
-              { headers: scoped, ...ok },
-            )
-          ).status,
-        ).toBe(403);
         expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
+        expect(await audit()).toHaveLength(0);
+      });
 
-        expect((await transfer("TRF-A", own, other, 2, scoped)).status).toBe(200);
-        expect(await stock("TRF-A")).toEqual({ [own]: 8, [other]: 7 });
-        expect(await audit()).toHaveLength(1);
+      // Lead's decision of 24 Dec 2026 (issue 317): only the source is location-checked.
+      describe("staff limited to one location", () => {
+        const denied = () =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "stock.location_denied" });
+        const post = (body: Record<string, unknown>) =>
+          api.post(
+            "/admin/stock-transfers",
+            { variant_id: variants["TRF-A"], to_location_id: other, quantity: 1, ...body },
+            { headers: scoped, ...ok },
+          );
+
+        it("from their own location to another: moved, the audit entry names both locations", async () => {
+          const res = await transfer("TRF-A", own, other, 2, scoped);
+          expect(res.status).toBe(200);
+          expect(await stock("TRF-A")).toEqual({ [own]: 8, [other]: 7 });
+          // To a location where the product has no level yet, too.
+          expect((await transfer("TRF-A", own, third, 1, scoped)).status).toBe(200);
+          expect(await stock("TRF-A")).toEqual({ [own]: 7, [other]: 7, [third]: 1 });
+
+          const entries = await audit();
+          expect(entries).toHaveLength(2);
+          const toOther = entries.find(
+            (e) => (e.after as { to_location_id?: string }).to_location_id === other,
+          );
+          expect(toOther).toMatchObject({
+            actor_user_id: expect.any(String),
+            before: { from_stocked: 10, to_stocked: 5 },
+            after: { from_location_id: own, to_location_id: other, from_stocked: 8, to_stocked: 7 },
+          });
+          expect(await denied()).toHaveLength(0);
+        });
+
+        it("from another location: 403, nothing moved, the refusal is in the activity log", async () => {
+          // Into their own location from another one: not theirs to take.
+          const pull = await transfer("TRF-A", other, own, 1, scoped);
+          expect(pull.status).toBe(403);
+          expect(pull.data.message).toBe("Your role can change stock at your own location only.");
+          // Between two locations that are not theirs.
+          expect((await transfer("TRF-A", other, third, 1, scoped)).status).toBe(403);
+          expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
+          expect(await audit()).toHaveLength(0);
+
+          const rows = await denied();
+          expect(rows).toHaveLength(2);
+          for (const row of rows) {
+            expect(row).toMatchObject({
+              entity_type: "stock_location",
+              entity_id: own,
+              actor_user_id: expect.any(String),
+              after: {
+                method: "POST",
+                path: "/admin/stock-transfers",
+                locations: [other],
+                unknown: false,
+              },
+            });
+          }
+        });
+
+        it("a source that cannot be read (missing, a list, not a string): 403", async () => {
+          const unreadable = [
+            {}, // no source named
+            { from_location_id: null },
+            { from_location_id: "" },
+            { from_location_id: [own] },
+            { from_location_id: [own, other] },
+            { from_location_id: { id: own } },
+            { from_location_id: 1 },
+          ];
+          for (const body of unreadable) {
+            expect([body, (await post(body)).status]).toEqual([body, 403]);
+          }
+          expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
+          expect(await audit()).toHaveLength(0);
+          const rows = await denied();
+          expect(rows).toHaveLength(unreadable.length);
+          for (const row of rows) {
+            expect(row.after).toMatchObject({ locations: [], unknown: true });
+          }
+        });
       });
 
       it("a failure after the stock was written puts both levels back (compensation)", async () => {
@@ -295,6 +365,66 @@ medusaIntegrationTestRunner({
         expect(await audit()).toHaveLength(moved);
         // With no 409 both that fit went through.
         if (!statuses.includes(409)) expect(moved).toBe(2);
+      });
+
+      it("a transfer and a manual edit of the same product at once: neither write is lost", async () => {
+        const levels = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listInventoryLevels({ inventory_item_id: items["TRF-A"]! });
+        const edit = (location: string, stocked_quantity: number) =>
+          api.post(
+            `/admin/inventory-items/${items["TRF-A"]}/location-levels/${location}`,
+            { stocked_quantity },
+            { headers: owner, ...ok },
+          );
+        const adjusted = () =>
+          getContainer()
+            .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+            .listAuditEntries({ action: "stock.adjust" });
+        expect(levels).toHaveLength(2);
+
+        // The source is set to 20 while 4 leave it. One after the other, in either order: the
+        // edit then the transfer (16) or the transfer then the edit (20). Without the shared lock
+        // the transfer could write 10 − 4 = 6 over the edit.
+        const atSource = await Promise.all([transfer("TRF-A", own, other, 4), edit(own, 20)]);
+        expect(atSource.map((r) => r.status)).toEqual([200, 200]);
+        const first = await stock("TRF-A");
+        expect([16, 20]).toContain(first[own]);
+        expect(first[other]).toBe(9);
+        const [moved] = await audit();
+        // What the transfer read is what it wrote from: 10 → 6 before the edit, 20 → 16 after it.
+        expect([moved!.before, first[own]]).toEqual(
+          first[own] === 16
+            ? [{ from_stocked: 20, to_stocked: 5 }, 16]
+            : [{ from_stocked: 10, to_stocked: 5 }, 20],
+        );
+        expect(await adjusted()).toHaveLength(1);
+
+        // The same at the destination: it is set to 30 while 3 arrive (33, or 30 if the edit
+        // came second); the source loses its 3 either way.
+        const atTarget = await Promise.all([transfer("TRF-A", own, other, 3), edit(other, 30)]);
+        expect(atTarget.map((r) => r.status)).toEqual([200, 200]);
+        const second = await stock("TRF-A");
+        expect(second[own]).toBe(first[own]! - 3);
+        expect([30, 33]).toContain(second[other]);
+        expect(await audit()).toHaveLength(2);
+        expect(await adjusted()).toHaveLength(2);
+      });
+
+      it("a product that stays locked: 409 that says to try again, nothing written", async () => {
+        // What any other stock write of the product holds (issue 1622): the inventory item id.
+        const locking = getContainer().resolve(Modules.LOCKING);
+        await locking.acquire(items["TRF-A"]!, { ownerId: "test", expire: 60 });
+        const busy = await transfer("TRF-A", own, other, 4);
+        expect(busy.status).toBe(409);
+        expect(busy.data.message).toBe(STOCK_BUSY_MESSAGE);
+        expect(await stock("TRF-A")).toEqual({ [own]: 10, [other]: 5 });
+        expect(await audit()).toHaveLength(0);
+        // Another product is not held up, and the locked one moves once it is free.
+        expect((await transfer("TRF-B", own, other, 1)).status).toBe(200);
+        await locking.release(items["TRF-A"]!, { ownerId: "test" });
+        expect((await transfer("TRF-A", own, other, 4)).status).toBe(200);
+        expect(await stock("TRF-A")).toEqual({ [own]: 6, [other]: 9 });
       });
     });
   },
