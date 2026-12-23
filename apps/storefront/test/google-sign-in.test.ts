@@ -17,7 +17,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-type Call = { method: string; url: string; headers: Record<string, string> };
+type Call = { method: string; url: string; headers: Record<string, string>; body?: unknown };
 let calls: Call[] = [];
 let answers: Record<string, [number, unknown]> = {};
 const STATE = "a".repeat(64);
@@ -43,6 +43,7 @@ beforeEach(() => {
       method: init.method ?? "GET",
       url: path,
       headers: (init.headers ?? {}) as Record<string, string>,
+      body: init.body,
     });
     const [status, body] = answers[path] ?? [404, {}];
     return new Response(JSON.stringify(body), {
@@ -178,8 +179,9 @@ describe("an email already on an account (issue 920: never linked by email)", ()
 });
 
 describe("Connect Google from Profile", () => {
-  const connecting = (next = "/account/profile") =>
-    JSON.stringify({ state: STATE, next, mode: "connect" });
+  const GRANT = "grant-body.grant-sig";
+  const connecting = (next = "/account/profile", grant: string | undefined = GRANT) =>
+    JSON.stringify({ state: STATE, next, mode: "connect", ...(grant ? { grant } : {}) });
 
   it("needs a signed-in customer", async () => {
     expect(await startGoogle("/account/profile", "connect")).toBe(
@@ -188,10 +190,34 @@ describe("Connect Google from Profile", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("start keeps the connect mode", async () => {
+  it("start keeps the connect mode and the password step's grant", async () => {
     incoming.cookies.set("tn_auth", "session-token");
-    expect(await startGoogle("/account/profile", "connect")).toBe(GOOGLE);
-    expect(JSON.parse(setCookies.get("tn_google")!)).toMatchObject({ mode: "connect" });
+    expect(await startGoogle("/account/profile", "connect", GRANT)).toBe(GOOGLE);
+    expect(JSON.parse(setCookies.get("tn_google")!)).toMatchObject({
+      mode: "connect",
+      grant: GRANT,
+    });
+  });
+
+  it("without the password step there is no trip to Google (issue 1557)", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    expect(await startGoogle("/account/profile", "connect")).toBe("/account/profile?google=reauth");
+    expect(calls).toHaveLength(0);
+    // A pending connect without a grant (an older cookie) sends nothing to the backend either.
+    incoming.cookies.set("tn_google", connecting("/account/profile", ""));
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/account/profile?google=reauth",
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("an expired or refused grant asks for the password again", async () => {
+    incoming.cookies.set("tn_auth", "session-token");
+    incoming.cookies.set("tn_google", connecting());
+    answers["/store/customers/me/google/connect"] = [403, { code: "reauth_required" }];
+    expect(await finishGoogle(callback({ code: "c", state: STATE }))).toBe(
+      "/account/profile?google=reauth",
+    );
   });
 
   it("finish: the code goes to the connect route with the customer's session; no new session", async () => {
@@ -201,6 +227,7 @@ describe("Connect Google from Profile", () => {
     const to = await finishGoogle(callback({ code: "c", state: STATE }));
     expect(calls.map((c) => c.url)).toEqual(["/store/customers/me/google/connect"]);
     expect(calls[0]!.headers.authorization).toBe("Bearer session-token");
+    expect(JSON.parse(String(calls[0]!.body))).toMatchObject({ grant: GRANT });
     expect(setCookies.has("tn_auth")).toBe(false);
     expect(to).toBe("/account/profile?google=connected");
   });

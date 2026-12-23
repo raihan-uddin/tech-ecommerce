@@ -293,10 +293,14 @@ export function logUncosted(
   }
 }
 
-/** Everything the engine needs for one request. */
-export async function engineInput(container: MedusaContainer) {
+/**
+ * Everything the engine needs for one request. `draft`: Builder rules not saved yet (admin's
+ * "Test a build", issue 566) in place of the saved ones; the catalogue, prices and stock are the
+ * same as the shop's.
+ */
+export async function engineInput(container: MedusaContainer, draft?: BuilderSettings) {
   const [settings, { installs }, pricing] = await Promise.all([
-    builderSettings(container),
+    draft ?? builderSettings(container),
     builderFlags(),
     container
       .resolve<{ getSetting(key: string): Promise<{ min_margin_pct?: number } | null> }>(

@@ -6,8 +6,8 @@ import { getMessages, getTranslations, setRequestLocale } from "next-intl/server
 import { AddPackage } from "../../../components/builder/AddPackage.tsx";
 import { localePath, localeUrl } from "../../../i18n/alternates.ts";
 import { routing } from "../../../i18n/routing.ts";
-import { builderContact, builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
-import { InstallationCall } from "../../../components/builder/InstallationCall.tsx";
+import { builderPaths, requireBuilder } from "../../../lib/builder/page.ts";
+import { LeadRequest } from "../../../components/builder/LeadRequest.tsx";
 import { READY_PACKAGES, surveyLabelKey, surveyOffered } from "../../../lib/builder/packages.ts";
 import { readyPackagesPriced } from "../../../lib/builder/server.ts";
 import { encodeState } from "../../../lib/builder/state.ts";
@@ -19,7 +19,8 @@ import { siteAlternates } from "../../../lib/bangla-site.ts";
 // Package builder hub /package-builder (issue 575; P-01 224:6774): what the builder does, the CCTV
 // builder (the only one so far: Figma's other three cards wait for their builders), ready-made
 // packages priced live by the engine, the factory / project card, how it works and the
-// installation note. Indexable with an H1 and BreadcrumbList. 404 while the builder is off.
+// installation note. "Talk to an engineer" and the factory card's "Book site survey" open the
+// request form (issue 610). Indexable with an H1 and BreadcrumbList. 404 while the builder is off.
 
 type Props = PageProps<"/[locale]/package-builder">;
 
@@ -61,12 +62,11 @@ export default async function PackageBuilderHub({ params }: Props) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   await requireBuilder();
-  const [t, tCommon, tCategory, messages, contact, priced] = await Promise.all([
+  const [t, tCommon, tCategory, messages, priced] = await Promise.all([
     getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
     getMessages({ locale }),
-    builderContact(locale),
     readyPackagesPriced(),
   ]);
   const note = priced.find((r) => r)?.quote.note;
@@ -80,6 +80,10 @@ export default async function PackageBuilderHub({ params }: Props) {
         ? t(surveyText.key, { fee: formatPrice(surveyText.fee) })
         : t(surveyText.key)
       : null;
+  const bookLabel =
+    surveyText && surveyText.fee !== null
+      ? t("bookSurveyPaid", { fee: formatPrice(surveyText.fee) })
+      : t("bookSurvey");
   const origin = siteUrl();
   const crumbs = [
     { name: tCommon("home"), path: "/" },
@@ -112,9 +116,15 @@ export default async function PackageBuilderHub({ params }: Props) {
           <ButtonLink href={localePath(builderPaths.quick, locale)} variant="secondary">
             {t("quickQuoteCta")}
           </ButtonLink>
-          <ButtonLink href={contact.contact} variant="secondary" icon={<IconPhone size={16} />}>
-            {t("talkEngineer")}
-          </ButtonLink>
+          <NextIntlClientProvider messages={{ builder: messages.builder }}>
+            <LeadRequest
+              kind="engineer"
+              testId="hub-engineer"
+              buttonProps={{ icon: <IconPhone size={16} /> }}
+            >
+              {t("talkEngineer")}
+            </LeadRequest>
+          </NextIntlClientProvider>
         </div>
         <ul className="flex flex-wrap gap-x-6 gap-y-2 text-body">
           <li className="inline-flex items-center gap-2">
@@ -225,15 +235,15 @@ export default async function PackageBuilderHub({ params }: Props) {
               >
                 <h3 className="text-h3 text-fg-primary">{t("factoryTitle")}</h3>
                 <p className="text-body text-fg-secondary">{t("factoryText")}</p>
-                <ButtonLink
-                  href={contact.contact}
-                  variant="secondary"
-                  block
-                  icon={<IconPhone size={16} />}
-                  className="mt-auto"
-                >
-                  {surveyLabel}
-                </ButtonLink>
+                <div className="mt-auto">
+                  <LeadRequest
+                    kind="site_survey"
+                    testId="factory-survey"
+                    buttonProps={{ block: true }}
+                  >
+                    {bookLabel}
+                  </LeadRequest>
+                </div>
               </li>
             ) : null}
           </ul>
@@ -272,12 +282,6 @@ export default async function PackageBuilderHub({ params }: Props) {
                 : "installNoteQuoted",
           )}
         </p>
-        {priced.find((r) => r)?.installation.mode === "phone" ? (
-          // Installation priced over the phone: the customer's way to ask for the call.
-          <NextIntlClientProvider messages={{ builder: messages.builder }}>
-            <InstallationCall call={contact.call} whatsapp={contact.whatsapp} />
-          </NextIntlClientProvider>
-        ) : null}
       </section>
     </main>
   );

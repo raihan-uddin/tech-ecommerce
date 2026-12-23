@@ -91,6 +91,21 @@ export const QuickQuoteBody = z
     "Give indoor/outdoor (1–64 in total), or cameras and mount",
   );
 
+/**
+ * Admin "Test a build" and the installation preview (`POST /admin/builder/cctv/run`, issue 566):
+ * the screen's Builder rules (checked with the setting's own schema in the route) and either one
+ * build (`evaluate`) or up to four Quick quotes (`quick`, the preview's sample packages).
+ */
+export const BuilderTestBody = z
+  .strictObject({
+    settings: z.unknown().optional(),
+    evaluate: EvaluateBody.optional(),
+    quick: z.array(QuickQuoteBody).min(1).max(4).optional(),
+  })
+  .refine((b) => (b.evaluate === undefined) !== (b.quick === undefined), {
+    message: "Send either evaluate or quick",
+  });
+
 export const OPTION_STEPS = ["cameras", "recorder", "disk", "poe_switch"] as const;
 
 /** GET options: `answers` and `picks` as JSON in the query string. */

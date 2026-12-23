@@ -13,6 +13,7 @@ export function SummaryPackageRow({
   text,
   installationPhone,
   showBadge = false,
+  quotePdf,
 }: {
   group: PackageGroup;
   /** Formatted "{label} ({count} items)" in the active locale. */
@@ -21,6 +22,8 @@ export function SummaryPackageRow({
   installationPhone?: string;
   /** Checkout summary shows the 52 px icon tile + quantity badge like ordinary item rows. */
   showBadge?: boolean;
+  /** The package's PDF quotation link (issue 1564); the cart passes it while the builder is on. */
+  quotePdf?: { href: string; label: string; ariaLabel: string };
 }) {
   return (
     <div data-testid="summary-package" className="flex items-center gap-3">
@@ -49,6 +52,17 @@ export function SummaryPackageRow({
           >
             {installationPhone}
           </span>
+        ) : null}
+        {quotePdf ? (
+          <a
+            href={quotePdf.href}
+            download
+            aria-label={quotePdf.ariaLabel}
+            data-testid="summary-package-pdf"
+            className="inline-flex min-h-11 items-center self-start text-caption font-semibold text-brand-primary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            {quotePdf.label}
+          </a>
         ) : null}
       </div>
       <span className="shrink-0 text-body font-semibold tabular-nums text-fg-primary">

@@ -33,7 +33,13 @@ export type GoogleOutcome = "failed" | "cancelled" | "unverified" | "off" | "in_
 /** "sign-in" from the sign-in pages; "connect" from Profile (a signed-in customer adds Google). */
 export type GoogleMode = "sign-in" | "connect";
 export type ConnectOutcome =
-  "connected" | "linked_elsewhere" | "already_connected" | "failed" | "cancelled";
+  | "connected"
+  | "linked_elsewhere"
+  | "already_connected"
+  | "failed"
+  | "cancelled"
+  // The connect was not preceded by the password step (issue 1557).
+  | "reauth";
 
 /** The `state` of Google's sign-in address, only for Google's own host over https. */
 export function googleState(location: unknown): string | null {
@@ -50,14 +56,20 @@ export function googleState(location: unknown): string | null {
 /** The pending sign-in kept between the two steps. */
 export function readPending(
   raw: string | undefined,
-): { state: string; next: string; mode: GoogleMode } | null {
+): { state: string; next: string; mode: GoogleMode; grant?: string } | null {
   try {
-    const v = JSON.parse(raw ?? "") as { state?: unknown; next?: unknown; mode?: unknown };
+    const v = JSON.parse(raw ?? "") as {
+      state?: unknown;
+      next?: unknown;
+      mode?: unknown;
+      grant?: unknown;
+    };
     return typeof v.state === "string" && v.state
       ? {
           state: v.state,
           next: safeNext(v.next),
           mode: v.mode === "connect" ? "connect" : "sign-in",
+          ...(typeof v.grant === "string" && v.grant.length <= 512 ? { grant: v.grant } : {}),
         }
       : null;
   } catch {
@@ -86,11 +98,19 @@ export function afterSignIn(next: string, hasPhone: boolean): string {
   return `${localePath(routes.accountProfile, localeOf(next))}?${q}`;
 }
 
-/** Step 1: Google's sign-in address, or a sign-in page URL saying why not. */
-export async function startGoogle(next: string, mode: GoogleMode = "sign-in"): Promise<string> {
+/**
+ * Step 1: Google's sign-in address, or a sign-in page URL saying why not. Connecting needs the
+ * `grant` from the password step (issue 1557); it rides in the pending cookie to step 2.
+ */
+export async function startGoogle(
+  next: string,
+  mode: GoogleMode = "sign-in",
+  grant?: string,
+): Promise<string> {
   if (!googleSignInOn()) return loginWith("off", next);
   // Connecting needs a signed-in customer: without a session it is a normal sign-in page.
   if (mode === "connect" && !(await cookies()).has(AUTH_COOKIE)) return loginWith("failed", next);
+  if (mode === "connect" && !grant) return profileWith("reauth", next);
   const env = serverEnv();
   let location: unknown;
   try {
@@ -106,7 +126,8 @@ export async function startGoogle(next: string, mode: GoogleMode = "sign-in"): P
   }
   const state = googleState(location);
   if (!state) return mode === "connect" ? profileWith("failed", next) : loginWith("failed", next);
-  (await cookies()).set(PENDING_COOKIE, JSON.stringify({ state, next, mode }), {
+  const pending = { state, next, mode, ...(mode === "connect" ? { grant } : {}) };
+  (await cookies()).set(PENDING_COOKIE, JSON.stringify(pending), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -131,7 +152,7 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
   const code = query.get("code");
   const state = query.get("state");
   if (!pending || !code || !state || state !== pending.state) return loginWith("failed", next);
-  if (connecting) return connectGoogle(code, state, next);
+  if (connecting) return connectGoogle(code, state, next, pending.grant);
 
   try {
     const ip = await ipHeaders();
@@ -170,11 +191,17 @@ export async function finishGoogle(query: URLSearchParams): Promise<string> {
 }
 
 /** Profile's "Connect Google": link the Google login to the signed-in customer (#920). */
-async function connectGoogle(code: string, state: string, next: string): Promise<string> {
+async function connectGoogle(
+  code: string,
+  state: string,
+  next: string,
+  grant: string | undefined,
+): Promise<string> {
+  if (!grant) return profileWith("reauth", next);
   try {
     await post(
       "/store/customers/me/google/connect",
-      { code, state },
+      { code, state, grant },
       await backendClientHeaders(),
       timeout(),
     );
@@ -182,6 +209,7 @@ async function connectGoogle(code: string, state: string, next: string): Promise
   } catch (err) {
     const status = err instanceof BackendError ? err.status : undefined;
     if (status === 401) return loginWith("failed", next);
+    if (status === 403) return profileWith("reauth", next);
     if (status === 409 && err instanceof BackendError) {
       return profileWith(
         err.code === "already_connected" ? "already_connected" : "linked_elsewhere",

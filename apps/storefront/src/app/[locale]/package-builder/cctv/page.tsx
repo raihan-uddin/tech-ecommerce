@@ -85,7 +85,6 @@ export default async function CctvBuilderPage({ params, searchParams }: Props) {
             initialResult={initial}
             fromLink={p !== null}
             contact={contact.contact}
-            call={contact.call}
             whatsapp={contact.whatsapp}
             pageUrl={localeUrl(builderPaths.cctv, locale, siteUrl())}
             signedIn={jar.has(AUTH_COOKIE)}

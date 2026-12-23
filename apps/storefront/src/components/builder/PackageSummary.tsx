@@ -6,7 +6,6 @@ import { IconCheck, IconChevronDown, IconInfo, IconX } from "@technova/ui/icons"
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
 import { byMetre, customerChecks } from "../../lib/builder/state.ts";
-import { InstallationCall, type InstallCall } from "./InstallationCall.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -95,8 +94,7 @@ export function PackageSummary({
   compact,
   collapseLines = false,
   incompleteActions,
-  call,
-  whatsapp,
+  installAsk,
   preview = false,
   children,
 }: {
@@ -113,9 +111,8 @@ export function PackageSummary({
   collapseLines?: boolean;
   /** What an incomplete package offers instead (Request product, Ask an engineer). */
   incompleteActions?: ReactNode;
-  /** The shop's hotline and WhatsApp, shown while installation is priced over the phone. */
-  call?: InstallCall | null;
-  whatsapp?: string | null;
+  /** While installation is priced over the phone: the customer's way to ask (issue 610). */
+  installAsk?: ReactNode;
   /**
    * A sample before the customer has chosen cameras (steps 1-2): a note instead of the checks and
    * the recording estimate, so it does not read as their finished package.
@@ -262,9 +259,7 @@ export function PackageSummary({
             <dt className="text-fg-secondary" data-testid="installation-phone">
               {t("installationPhone")}
             </dt>
-            <dd className="mt-1.5">
-              <InstallationCall call={call} whatsapp={whatsapp} />
-            </dd>
+            {installAsk ? <dd className="mt-1.5">{installAsk}</dd> : null}
           </div>
         ) : installation.mode === "self" ? (
           <div>

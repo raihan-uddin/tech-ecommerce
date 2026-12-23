@@ -13,6 +13,9 @@
 // - Installation `self` gives no installation line; outside Dhaka is quoted separately.
 // - POST …/quote/email (issue 603): signed in only (401), to the account's own email (409
 //   no_email without one), answered with the masked address; GET /__mock/quote-emails lists them.
+// - POST /store/builder/leads (issue 610): "Book site survey" / "Talk to an engineer". Unknown
+//   keys are a 400 and a name starting with "fail" a 503, like the demand forms; otherwise 201
+//   with a request number. GET /__mock/builder-leads lists what was sent (newest first).
 // Off (404) unless the published theme has `flags.package_builder: true`, like the backend.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { customerFor } from "./auth.ts";
@@ -38,6 +41,19 @@ let installModeNow: "band" | "phone" = "band";
 const priceNow = new Map<number, number>();
 /** Quotes "emailed" by POST /store/builder/cctv/quote/email (issue 603). */
 const quoteEmails: { to: string; locale: string; total: number }[] = [];
+/** Builder leads as the storefront sent them (issue 610), newest first. */
+const leads: Record<string, unknown>[] = [];
+const LEAD_KEYS = [
+  "kind",
+  "name",
+  "phone",
+  "area",
+  "preferred_date",
+  "note",
+  "request",
+  "locale",
+  "website",
+];
 let outNow: (productId: string) => boolean = () => false;
 
 function part(i: number) {
@@ -556,7 +572,7 @@ export function packageForCart(source: unknown) {
   const answers = s.request.answers;
   const result = build(answers, s.request.picks ?? {}) as unknown as {
     status: string;
-    lines: { role: string; variant_id: string; quantity: number }[];
+    lines: { role: string; variant_id: string; quantity: number; mount?: string }[];
     installation: { mode: string; amount: number | null };
     checks: unknown[];
   };
@@ -575,7 +591,10 @@ export function packageForCart(source: unknown) {
       JSON.stringify({
         answers,
         picks: {
-          cameras: result.lines.filter((l) => l.role === "camera").map(pick),
+          // Like the backend's reopenPicks: each camera keeps its mount, so the state prices the same.
+          cameras: result.lines
+            .filter((l) => l.role === "camera")
+            .map((l) => ({ ...pick(l), ...(l.mount ? { mount: l.mount } : {}) })),
           recorder: pick(picks("recorder")),
           disk: pick(picks("disk")),
         },
@@ -643,6 +662,10 @@ export function handleBuilder(
     json(res, 200, { emails: quoteEmails });
     return true;
   }
+  if (url.pathname === "/__mock/builder-leads" && req.method === "GET") {
+    json(res, 200, { leads });
+    return true;
+  }
   if (!url.pathname.startsWith("/store/builder/")) return false;
   if (!on) {
     json(res, 404, { type: "not_found", message: "not found" });
@@ -667,6 +690,18 @@ export function handleBuilder(
   req.on("data", (c) => (raw += c));
   req.on("end", () => {
     const body = JSON.parse(raw || "{}") as Record<string, unknown>;
+    if (url.pathname === "/store/builder/leads") {
+      const unknown = Object.keys(body).filter((k) => !LEAD_KEYS.includes(k));
+      if (unknown.length) {
+        return json(res, 400, { type: "invalid_data", message: `unknown keys: ${unknown}` });
+      }
+      if (/^fail/i.test(String(body.name ?? ""))) {
+        return json(res, 503, { type: "unavailable", message: "mock failure" });
+      }
+      leads.unshift(body);
+      const number = `R-2026-${String(leads.length).padStart(5, "0")}`;
+      return json(res, 201, { ok: true, lead_number: number });
+    }
     if (url.pathname === "/store/builder/cctv/evaluate") {
       // Like the backend's validator: no answers is a 400, never a crashed mock.
       if (!body.answers) return json(res, 400, { type: "invalid_data", message: "answers" });

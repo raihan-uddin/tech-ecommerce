@@ -112,6 +112,14 @@ const T = {
     emailNoticeDoneHeading: "Your email address was changed",
     emailNoticeDoneBody:
       "The email address on your account has been updated. If you did not make this change, contact us right away.",
+    emailInUseSubject: "Someone tried to use this email address",
+    emailInUseHeading: "This address is already on an account",
+    emailInUseBody:
+      "Someone asked to move another account to this email address. This address already belongs to an account with us, so nothing was changed. If you did not ask for this, you can ignore this email.",
+    loginAddedSubject: "A new way to sign in was added to your account",
+    loginAddedHeading: "Google sign-in was added",
+    loginAddedBody:
+      "Google sign-in was connected to your account. If you did not do this, change your password and disconnect Google on Profile & Security, or contact us right away.",
     backSubject: (title: string) => `Back in stock: ${title}`,
     backHeading: "It's back in stock",
     backBody: (title: string) => `${title} is available to order again.`,
@@ -189,6 +197,14 @@ const T = {
     emailNoticeDoneHeading: "আপনার ইমেইল ঠিকানা বদলানো হয়েছে",
     emailNoticeDoneBody:
       "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা হালনাগাদ করা হয়েছে। এটি আপনি না করে থাকলে এখনই আমাদের সাথে যোগাযোগ করুন।",
+    emailInUseSubject: "কেউ এই ইমেইল ঠিকানাটি ব্যবহার করার চেষ্টা করেছে",
+    emailInUseHeading: "এই ঠিকানাটি একটি অ্যাকাউন্টে আছে",
+    emailInUseBody:
+      "কেউ অন্য একটি অ্যাকাউন্ট এই ইমেইল ঠিকানায় সরাতে চেয়েছে। ঠিকানাটি আমাদের একটি অ্যাকাউন্টে আগে থেকেই আছে, তাই কিছুই বদলানো হয়নি। এটি আপনি না চেয়ে থাকলে এই ইমেইলটি উপেক্ষা করুন।",
+    loginAddedSubject: "আপনার অ্যাকাউন্টে সাইন ইনের নতুন উপায় যোগ হয়েছে",
+    loginAddedHeading: "Google সাইন-ইন যোগ হয়েছে",
+    loginAddedBody:
+      "আপনার অ্যাকাউন্টে Google সাইন-ইন যুক্ত করা হয়েছে। এটি আপনি না করে থাকলে পাসওয়ার্ড বদলান এবং প্রোফাইল ও নিরাপত্তা থেকে Google বিচ্ছিন্ন করুন, অথবা এখনই আমাদের সাথে যোগাযোগ করুন।",
     backSubject: (title: string) => `স্টকে এসেছে: ${title}`,
     backHeading: "পণ্যটি আবার স্টকে এসেছে",
     backBody: (title: string) => `${title} এখন আবার অর্ডার করা যাবে।`,
@@ -465,6 +481,39 @@ export function renderEmailChangeNotice(
       { p: requested ? t.emailNoticeRequestedBody : t.emailNoticeDoneBody },
       ...contact(t, data.store, false),
     ],
+    data.store,
+  );
+}
+
+/**
+ * To an address someone tried to move their account to while it is already on an account (issue
+ * 1557): the request answers the same as a sent link, so the address owner learns of it instead.
+ */
+export function renderEmailInUseNotice(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.emailInUseSubject,
+    [{ h: t.emailInUseHeading }, { p: t.emailInUseBody }, ...contact(t, data.store, false)],
+    data.store,
+  );
+}
+
+/** To the account's email when Google sign-in is connected to it (issue 1557). */
+export function renderLoginAddedNotice(
+  locale: Locale,
+  data: { store: OrderEmailData["store"] },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.loginAddedSubject,
+    [{ h: t.loginAddedHeading }, { p: t.loginAddedBody }, ...contact(t, data.store, false)],
     data.store,
   );
 }

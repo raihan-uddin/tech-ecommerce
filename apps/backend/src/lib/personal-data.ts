@@ -53,6 +53,11 @@ const PRICE_MATCH = `(customer_id = :id or lower(email) = lower(:email))`;
  * only, never `customer_id`, so another person's ticket is not included.
  */
 const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is not null and phone = :phone))`;
+/**
+ * Builder leads (issue 610) are a guest form with a mobile and no email or customer id: matched by
+ * the customer's phone only.
+ */
+const LEAD_MATCH = `(cast(:phone as text) is not null and phone = :phone)`;
 
 const named = (who: Who) => ({ id: who.id, email: who.email ?? "", phone: who.phone });
 
@@ -129,6 +134,12 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from contact_ticket where ${CONTACT_MATCH} and deleted_at is null order by created_at`,
     who,
   );
+  const builderLeads = await q(
+    `select lead_number, kind, name, phone, area, preferred_date, note, package, locale, status,
+            created_at
+       from builder_lead where ${LEAD_MATCH} and deleted_at is null order by created_at`,
+    who,
+  );
   const wishlist = await q(
     `select variant_id, product_id, added_amount, created_at
        from wishlist_item where customer_id = ? and deleted_at is null order by created_at`,
@@ -165,6 +176,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     price_alerts: priceAlerts,
     product_requests: requests,
     contact_tickets: contactTickets,
+    builder_leads: builderLeads,
     wishlist,
     saved_packages: savedPackages,
     quotations,
@@ -295,6 +307,12 @@ export async function erasePersonalData(
               message = '', staff_note = null, attachment_key = null, attachment_name = null,
               attachment_mime = null, updated_at = now()
         where ${CONTACT_MATCH}`,
+      who,
+    );
+    out.builder_leads = await run(
+      `update builder_lead set name = 'Erased', phone = '', area = '', note = null,
+              staff_note = null, updated_at = now()
+        where ${LEAD_MATCH}`,
       who,
     );
     out.wishlist = await run(`delete from wishlist_item where customer_id = :id`, {

@@ -140,6 +140,30 @@ medusaIntegrationTestRunner({
           attachment_name: "invoice.png",
           attachment_mime: "image/png",
         });
+        // A builder lead (issue 610): a guest form, matched by the phone; another person's stays.
+        await demand.createBuilderLeads([
+          {
+            lead_number: await demand.nextLeadNumber(),
+            kind: "site_survey",
+            name: "Rahim Uddin",
+            phone: PHONE,
+            area: "Mirpur 10",
+            preferred_date: "2027-01-05",
+            note: "Gate code 42",
+            package: {
+              status: "ok",
+              lines: [],
+              totals: { items: 0, installation: null, total: 0 },
+            },
+          },
+          {
+            lead_number: await demand.nextLeadNumber(),
+            kind: "engineer",
+            name: "Someone Else",
+            phone: "01899999999",
+            area: "Uttara",
+          },
+        ]);
         await container.resolve<WishlistModuleService>(WISHLIST_MODULE).createWishlistItems({
           customer_id: customerId,
           variant_id,
@@ -294,6 +318,17 @@ medusaIntegrationTestRunner({
         ]);
         expect(data.contact_tickets[0].ticket_number).toMatch(/^C-\d{4}-\d{5}$/);
         expect(JSON.stringify(data.contact_tickets)).not.toContain("contact-ticket-");
+        expect(data.builder_leads).toEqual([
+          expect.objectContaining({
+            kind: "site_survey",
+            name: "Rahim Uddin",
+            phone: PHONE,
+            area: "Mirpur 10",
+            note: "Gate code 42",
+          }),
+        ]);
+        expect(data.builder_leads[0].lead_number).toMatch(/^R-\d{4}-\d{5}$/);
+        expect(JSON.stringify(data)).not.toContain("Someone Else");
         expect(data.wishlist).toEqual([expect.objectContaining({ added_amount: 1 })]);
         expect(data.saved_packages).toEqual([
           expect.objectContaining({ name: "Rahim's shop kit", total_at_save: 9000 }),
@@ -354,6 +389,7 @@ medusaIntegrationTestRunner({
           price_alerts: 1,
           product_requests: 1,
           contact_tickets: 1,
+          builder_leads: 1,
           wishlist: 1,
           saved_packages: 1,
           quotations: 1,
@@ -431,6 +467,15 @@ medusaIntegrationTestRunner({
         await expect(
           getContainer().resolve(Modules.FILE).retrieveFile(ticketFileId),
         ).rejects.toThrow();
+        const leads = await demand.listBuilderLeads({});
+        expect(leads.find((l) => l.kind === "site_survey")).toMatchObject({
+          name: "Erased",
+          phone: "",
+          area: "",
+          note: null,
+          staff_note: null,
+        });
+        expect(leads.find((l) => l.kind === "engineer")).toMatchObject({ name: "Someone Else" });
         const account = container.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
         expect(await account.listSavedPackages({}, { withDeleted: true })).toEqual([]);
         expect(await account.listQuotations({}, { withDeleted: true })).toEqual([]);

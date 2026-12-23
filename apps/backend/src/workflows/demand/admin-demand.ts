@@ -110,6 +110,50 @@ export const updateContactTicketWorkflow = createWorkflow(
   },
 );
 
+type LeadInput = TicketInput;
+
+const updateLeadStep = createStep(
+  "update-builder-lead",
+  async ({ id, status, staff_note }: LeadInput, { container }) => {
+    const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+    const current = await demand.retrieveBuilderLead(id); // 404 when unknown
+    // Audit records status and the staff note only. Name, phone, area and the note stay out.
+    const before = { status: current.status, staff_note: current.staff_note };
+    const change = {
+      ...(status !== undefined ? { status } : {}),
+      ...(staff_note !== undefined ? { staff_note } : {}),
+    };
+    const updated = await demand.updateBuilderLeads({ id, ...change });
+    const lead = Array.isArray(updated) ? updated[0] : updated;
+    return new StepResponse({ lead, before, after: { ...before, ...change } }, { id, before });
+  },
+  async (undo, { container }) => {
+    if (!undo) return;
+    await container
+      .resolve<DemandModuleService>(DEMAND_MODULE)
+      .updateBuilderLeads({ id: undo.id, ...undo.before });
+  },
+);
+
+/** Staff change a builder lead's status or staff note (issue 610). Audited fail-closed. */
+export const updateBuilderLeadWorkflow = createWorkflow(
+  "update-builder-lead",
+  (input: LeadInput) => {
+    const result = updateLeadStep(input);
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: "demand.lead.update",
+        entity_type: "builder_lead",
+        entity_id: input.id,
+        before: result.before,
+        after: result.after,
+      })),
+    );
+    return new WorkflowResponse(transform({ result }, ({ result }) => result.lead));
+  },
+);
+
 type AlertInput = { id: string; status: AlertStatus; actor: AuditActor };
 
 /** A sent or failed alert can be re-armed: it waits again and gets a fresh email (issue 857). */
