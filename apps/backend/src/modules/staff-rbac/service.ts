@@ -12,6 +12,7 @@ import {
   StaffPasswordHistory,
   StaffSecurity,
   StaffSession,
+  StaffSignInLog,
   UserRole,
 } from "./models/rbac";
 
@@ -53,6 +54,7 @@ class StaffRbacModuleService extends MedusaService({
   StaffLoginLock,
   StaffPasswordHistory,
   StaffSession,
+  StaffSignInLog,
 }) {
   /** The user's role, its permission keys and whether the account is disabled. */
   async getAccess(userId: string): Promise<StaffAccess> {

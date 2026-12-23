@@ -4,8 +4,6 @@ import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { staffClock } from "../../src/lib/staff/login-settings";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
-import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
@@ -101,10 +99,14 @@ medusaIntegrationTestRunner({
             end_reason: string | null;
           }
         | undefined;
+    /** `auth.session_expired` rows of the staff sign-in log, oldest first. */
     const expiries = () =>
-      getContainer()
-        .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-        .listAuditEntries({ action: "auth.session_expired" }, { order: { created_at: "ASC" } });
+      pg()("staff_sign_in_log")
+        .where({ action: "auth.session_expired" })
+        .orderBy("created_at")
+        .select("user_id", "detail", "ip") as Promise<
+        { user_id: string; detail: string; ip: string | null }[]
+      >;
     const expectEnded = async (headers: Headers) => {
       const res = await me(headers);
       expect(res.status).toBe(401);
@@ -203,12 +205,7 @@ medusaIntegrationTestRunner({
       expect((await toSession(fresh)).status).toBe(401);
       const logged = await expiries();
       expect(logged).toHaveLength(1);
-      expect(logged[0]).toMatchObject({
-        entity_type: "user",
-        entity_id: user.id,
-        actor_user_id: user.id,
-        after: { reason: "idle" },
-      });
+      expect(logged[0]).toMatchObject({ user_id: user.id, detail: "idle" });
       const text = JSON.stringify(logged[0]);
       expect(text).not.toContain(sid);
       expect(text).not.toContain(fresh.authorization.slice(7));
@@ -281,7 +278,7 @@ medusaIntegrationTestRunner({
       }
       const logged = await expiries();
       expect(logged).toHaveLength(1);
-      expect(logged[0]).toMatchObject({ entity_id: user.id, after: { reason: "absolute" } });
+      expect(logged[0]).toMatchObject({ user_id: user.id, detail: "absolute" });
     });
 
     it("signing out ends the session for its tokens too; the limits are the Owner's setting", async () => {
@@ -316,10 +313,7 @@ medusaIntegrationTestRunner({
       }
       later(4 * MINUTE);
       await expectEnded(hour);
-      expect((await expiries()).map((e) => (e.after as { reason: string }).reason)).toEqual([
-        "idle",
-        "absolute",
-      ]);
+      expect((await expiries()).map((e) => e.detail)).toEqual(["idle", "absolute"]);
     });
 
     it("switching an account off ends its session records; other people's stay", async () => {

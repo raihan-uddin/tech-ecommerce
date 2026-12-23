@@ -76,3 +76,21 @@ export const StaffSession = model.define("staff_session", {
   ended_at: model.dateTime().nullable(),
   end_reason: model.text().nullable(), // idle | absolute | signed_out | revoked
 });
+
+/**
+ * The staff sign-in log (issue 288): sign-ins, wrong passwords, locks, reset links asked for and
+ * used, sessions that ran out. Not in the activity log: that one is append-only and kept for
+ * ever, and these rows hold the address and browser of anyone who submits the sign-in form, so
+ * they are deleted after 180 days. `user_id` for a staff account, else only `email_hash`.
+ */
+export const StaffSignInLog = model
+  .define("staff_sign_in_log", {
+    id: model.id({ prefix: "ssil" }).primaryKey(),
+    action: model.text(), // auth.login | auth.login_failed | auth.lockout | auth.password_reset_* | auth.session_expired
+    user_id: model.text().nullable(),
+    email_hash: model.text().nullable(),
+    detail: model.text().nullable(), // wrong_password | locked | network | account | idle | absolute | two_factor_pending
+    ip: model.text().nullable(),
+    user_agent: model.text().nullable(),
+  })
+  .indexes([{ on: ["created_at"] }, { on: ["user_id"] }]);

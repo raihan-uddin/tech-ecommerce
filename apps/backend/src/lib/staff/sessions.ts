@@ -5,9 +5,9 @@ import {
   generateEntityId,
   generateJwtToken,
 } from "@medusajs/framework/utils";
-import { recordAuditWithRetry } from "../audit/record";
 import { pgOf, type Pg } from "./login-lockout";
 import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
+import { recordSignIn } from "./sign-in-log";
 
 /**
  * Staff session limits (issue 288): 30 minutes idle, 10 hours from the sign-in (the setting
@@ -24,7 +24,7 @@ import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
  * - A bearer token is itself good for the idle time only, counted from its `iat`: an API client
  *   refreshes it (POST /auth/token/refresh) to go on, which keeps the same session.
  * - The first request that finds a session over a limit ends it and writes `auth.session_expired`
- *   to the activity log, once. Signing out ends it too.
+ *   to the sign-in log, once. Signing out ends it too.
  * - /auth/*: a login that cannot be used is dropped before Medusa reads it, so it cannot be
  *   refreshed or turned into a cookie session.
  * - This is checked next to the revoke stamp of issue 290 (`issuedBeforeRevoke`): either refuses.
@@ -93,22 +93,7 @@ export async function sessionProblem(
         : null;
   if (over) {
     if (await endSession(pg, ctx.sid, over, now)) {
-      await recordAuditWithRetry(req.scope, {
-        actor: {
-          user_id: ctx.actor_id,
-          role: null,
-          ip: req.ip ?? null,
-          user_agent: req.get("user-agent") ?? null,
-        },
-        action: "auth.session_expired",
-        entity_type: "user",
-        entity_id: ctx.actor_id,
-        after: {
-          reason: over,
-          signed_in_at: row.signed_in_at.toISOString(),
-          last_seen_at: row.last_seen_at.toISOString(),
-        },
-      });
+      await recordSignIn(req, "auth.session_expired", { userId: ctx.actor_id, detail: over });
     }
     return over;
   }

@@ -10,6 +10,7 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import pruneStaffLoginLocksJob from "../../src/jobs/prune-staff-login-locks";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -63,6 +64,19 @@ medusaIntegrationTestRunner({
         .where({ account_key: accountKey(email) })
         .select("network", "failures", "locked_until")
         .orderBy("network");
+    type SignIn = {
+      user_id: string | null;
+      email_hash: string | null;
+      detail: string | null;
+      ip: string | null;
+      user_agent: string | null;
+    };
+    /** Rows of the staff sign-in log (its own table, kept 180 days), oldest first. */
+    const signIns = (action: string) =>
+      pg()("staff_sign_in_log")
+        .where({ action })
+        .orderBy("created_at")
+        .select("user_id", "email_hash", "detail", "ip", "user_agent") as Promise<SignIn[]>;
     const audits = (action: string) =>
       getContainer()
         .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
@@ -110,14 +124,9 @@ medusaIntegrationTestRunner({
         expect(elsewhere.status).toBe(200);
         expect(typeof elsewhere.data.token).toBe("string");
 
-        const entries = await audits("auth.lockout");
+        const entries = await signIns("auth.lockout");
         expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({
-          entity_type: "user",
-          entity_id: user.id,
-          actor_user_id: null,
-          after: { locked: "network", minutes: 15 },
-        });
+        expect(entries[0]).toMatchObject({ user_id: user.id, email_hash: null, detail: "network" });
         expect(entries[0]!.ip).toMatch(/^198\.51\.100\./);
         const stored = JSON.stringify(entries[0]);
         for (const secret of [WRONG, RIGHT, "lock1@shop.test"])
@@ -152,7 +161,7 @@ medusaIntegrationTestRunner({
         const rows = await lockRows("burst@shop.test");
         expect(rows.map((r) => r.failures)).toEqual([5, 5]);
         expect(rows.find((r) => r.network !== "*")!.locked_until).not.toBeNull();
-        expect(await audits("auth.lockout")).toHaveLength(1);
+        expect(await signIns("auth.lockout")).toHaveLength(1);
         // Locked now, for the right password too; another network is not.
         expect((await login("burst@shop.test", RIGHT)).status).toBe(401);
         expect((await login("burst@shop.test", RIGHT, NET_B)).status).toBe(200);
@@ -217,10 +226,11 @@ medusaIntegrationTestRunner({
         expect(rows.find((r) => r.network !== "*")!.locked_until).not.toBeNull();
         expect(rows.find((r) => r.network === "*")!.locked_until).toBeNull();
         expect((await login("ghost@shop.test", WRONG)).status).toBe(401);
-        const [entry] = await audits("auth.lockout");
+        const [entry] = await signIns("auth.lockout");
         expect(entry).toMatchObject({
-          entity_id: null,
-          after: { locked: "network", email_hash: accountKey("ghost@shop.test") },
+          user_id: null,
+          email_hash: accountKey("ghost@shop.test"),
+          detail: "network",
         });
         expect(JSON.stringify(entry)).not.toContain("ghost@shop.test");
       });
@@ -279,9 +289,12 @@ medusaIntegrationTestRunner({
           type: "unauthorized",
           message: "Invalid email or password",
         });
-        expect(
-          (await audits("auth.lockout")).map((e) => (e.after as { locked: string }).locked),
-        ).toEqual(["network", "network", "network", "account"]);
+        expect((await signIns("auth.lockout")).map((e) => e.detail)).toEqual([
+          "network",
+          "network",
+          "network",
+          "account",
+        ]);
         const staff = async () =>
           (await api.get("/admin/staff", { headers: owner.headers, ...ok })).data.staff.find(
             (s: { id: string }) => s.id === user.id,
@@ -436,39 +449,69 @@ medusaIntegrationTestRunner({
         expect((await login("log1@shop.test", WRONG, NET_A, UA)).status).toBe(401);
         expect((await login("nobody-log@shop.test", WRONG, NET_A, UA)).status).toBe(401);
 
-        const [ok1, ...moreOk] = await audits("auth.login");
+        const [ok1, ...moreOk] = await signIns("auth.login");
         expect(moreOk).toHaveLength(0);
         expect(ok1).toMatchObject({
-          entity_type: "user",
-          entity_id: user.id,
-          actor_user_id: null,
+          user_id: user.id,
+          email_hash: null,
+          detail: null,
           user_agent: "TestBrowser/1.0",
         });
         expect(ok1!.ip).toMatch(/^198\.51\.100\.\d+$/);
-        const failed = await audits("auth.login_failed");
+        const failed = await signIns("auth.login_failed");
         expect(failed).toHaveLength(2);
         expect(failed[0]).toMatchObject({
-          entity_id: user.id,
+          user_id: user.id,
+          email_hash: null,
           user_agent: "TestBrowser/1.0",
-          after: { reason: "wrong_password" },
+          detail: "wrong_password",
         });
-        expect(failed[0]!.after as object).not.toHaveProperty("email_hash");
         expect(failed[1]).toMatchObject({
-          entity_id: null,
-          after: { reason: "wrong_password", email_hash: accountKey("nobody-log@shop.test") },
+          user_id: null,
+          email_hash: accountKey("nobody-log@shop.test"),
+          detail: "wrong_password",
         });
 
         // Locked: the refusal is logged as such, also for the right password.
         for (let i = 0; i < 4; i++) await login("log1@shop.test", WRONG);
         expect((await login("log1@shop.test", RIGHT)).status).toBe(401);
-        const all = await audits("auth.login_failed");
-        expect(all.at(-1)).toMatchObject({ entity_id: user.id, after: { reason: "locked" } });
-        expect(await audits("auth.login")).toHaveLength(1);
+        const all = await signIns("auth.login_failed");
+        expect(all.at(-1)).toMatchObject({ user_id: user.id, detail: "locked" });
+        expect(await signIns("auth.login")).toHaveLength(1);
 
-        const text = JSON.stringify([ok1, ...all, ...(await audits("auth.lockout"))]);
+        const text = JSON.stringify(await pg()("staff_sign_in_log"));
         for (const secret of [RIGHT, WRONG, "nobody-log@shop.test", "log1@shop.test"]) {
           expect(text).not.toContain(secret);
         }
+        // None of this is in the activity log, which is kept for ever.
+        const kept = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({});
+        expect(kept.filter((e) => e.action.startsWith("auth."))).toEqual([]);
+
+        // Read by audit.view only, newest first; deleted after 180 days.
+        const owner = await staffUser(getContainer(), "owner");
+        const sales = await staffUser(getContainer(), "support_readonly");
+        const read = (headers: object, query = "") =>
+          api.get(`/admin/sign-in-log${query}`, { headers, ...ok });
+        expect((await read(sales.headers)).status).toBe(403);
+        const listed = await read(owner.headers, `?action=auth.login_failed&user_id=${user.id}`);
+        expect(listed.status).toBe(200);
+        expect(listed.data.count).toBe(all.filter((e) => e.user_id === user.id).length);
+        expect(listed.data.entries[0]).toMatchObject({ detail: "locked", user_id: user.id });
+        expect((await read(owner.headers, "?limit=500")).status).toBe(400);
+
+        const day = 24 * 3600_000;
+        const before = (await pg()("staff_sign_in_log").count("id as n").first()) as { n: string };
+        await pg()("staff_sign_in_log").insert([
+          { id: "ssil_old", action: "auth.login", created_at: new Date(Date.now() - 181 * day) },
+          { id: "ssil_recent", action: "auth.login", created_at: new Date(Date.now() - 179 * day) },
+        ]);
+        await pruneStaffLoginLocksJob(getContainer());
+        const left = await pg()("staff_sign_in_log").select("id");
+        expect(left).toHaveLength(Number(before.n) + 1);
+        expect(left.map((r: { id: string }) => r.id)).toContain("ssil_recent");
+        expect(left.map((r: { id: string }) => r.id)).not.toContain("ssil_old");
       });
 
       it("the reset link: 15 minutes, stored hashed, works while locked, clears the lock, ends the sessions, single use, dies on switch-off; logged", async () => {
@@ -510,13 +553,14 @@ medusaIntegrationTestRunner({
         const unknown = await ask("nobody-reset@shop.test");
         expect(known.status).toBe(201);
         expect(shape(unknown)).toEqual(shape(known));
-        const requested = await audits("auth.password_reset_requested");
+        const requested = await signIns("auth.password_reset_requested");
         expect(requested).toHaveLength(2);
-        expect(requested[0]).toMatchObject({ entity_id: user.id, after: null });
+        expect(requested[0]).toMatchObject({ user_id: user.id, email_hash: null });
         expect(requested[1]).toMatchObject({
-          entity_id: null,
-          after: { email_hash: accountKey("nobody-reset@shop.test") },
+          user_id: null,
+          email_hash: accountKey("nobody-reset@shop.test"),
         });
+        expect(requested[1]!.ip).toMatch(/^192\.0\.2\./);
         expect(JSON.stringify(requested)).not.toContain("nobody-reset@shop.test");
 
         // A newer link replaces the one the request made. 15 minutes; only its hash is stored.
@@ -551,13 +595,12 @@ medusaIntegrationTestRunner({
         expect((await me(bearerOf(after))).status).toBe(200);
         expect((await login(email, RIGHT, NET_B)).status).toBe(401);
 
-        const completed = await audits("auth.password_reset_completed");
+        const completed = await signIns("auth.password_reset_completed");
         expect(completed).toHaveLength(1);
-        expect(completed[0]).toMatchObject({
-          entity_type: "user",
-          entity_id: user.id,
-          after: { sessions_ended: true },
-        });
+        expect(completed[0]).toMatchObject({ user_id: user.id, email_hash: null });
+        // Its session records are closed as well.
+        const open = await pg()("staff_session").where({ user_id: user.id }).whereNull("ended_at");
+        expect(open).toHaveLength(1); // the sign-in made after the reset
         const text = JSON.stringify([...requested, ...completed]);
         for (const secret of [next, RIGHT, token, email]) expect(text).not.toContain(secret);
 
@@ -576,7 +619,7 @@ medusaIntegrationTestRunner({
         expect((await update(pending, "late-pw-" + randomUUID())).status).toBe(401);
         await nextSecond();
         expect((await login(email, next, "10.3.3")).status).toBe(200);
-        expect(await audits("auth.password_reset_completed")).toHaveLength(1);
+        expect(await signIns("auth.password_reset_completed")).toHaveLength(1);
       });
     });
   },

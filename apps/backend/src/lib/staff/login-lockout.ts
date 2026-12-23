@@ -3,9 +3,9 @@ import { promisify } from "node:util";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
-import { recordAuditWithRetry } from "../audit/record";
 import { digest, networkKey } from "../rate-limit";
 import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
+import { recordSignIn, type SignInAction } from "./sign-in-log";
 
 /**
  * Staff sign-in lockout (issue 288; owner decision 24 Dec 2026).
@@ -286,7 +286,7 @@ export async function userIdOf(scope: MedusaContainer, email: string) {
 /**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the
  * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the password
- * was right, and a sign-in that works clears the counts. Every sign-in goes to the activity log
+ * was right, and a sign-in that works clears the counts. Every sign-in goes to the sign-in log
  * (`auth.login`, `auth.login_failed`, and `auth.lockout` when a lock is set) with the client
  * address and browser: the user id when the address is a staff account, else only the keyed hash.
  */
@@ -313,54 +313,40 @@ export async function staffLoginLockout(
   // Core answers an unknown address without checking a password: do that work here.
   if (!login) await equaliser.burnPasswordCheck(password);
 
-  const actor = {
-    user_id: null,
-    role: null,
-    ip: req.ip ?? null,
-    user_agent: req.get("user-agent") ?? null,
-  };
-  /** The activity log: who (user id, else the keyed hash of the address), never what was typed. */
-  const log = async (action: string, after: Record<string, unknown>) => {
-    const userId = await userIdOf(scope, email);
-    await recordAuditWithRetry(scope, {
-      actor,
-      action,
-      entity_type: "user",
-      entity_id: userId,
-      after: { ...after, ...(userId ? {} : { email_hash: account }) },
+  /** The sign-in log: who (user id, else the keyed hash of the address), never what was typed. */
+  const log = async (action: SignInAction, detail?: string) =>
+    recordSignIn(req, action, {
+      userId: await userIdOf(scope, email),
+      emailHash: account,
+      detail,
     });
-  };
 
   beforeAnswer(res, async (body) => {
     if (res.statusCode === 200) {
       // Refused on the way in, or locked since by the attempts that ran next to this one.
       if (attempt.refused || (await lockedUntil(pg, account, network, staffClock.now()))) {
         res.status(401);
-        await log("auth.login_failed", { reason: "locked" });
+        await log("auth.login_failed", "locked");
         return REFUSED;
       }
       await clearFailures(pg, account, network);
       const pending = !!(body as { mfa_required?: unknown } | null)?.mfa_required;
-      await log("auth.login", pending ? { two_factor: "pending" } : {});
+      await log("auth.login", pending ? "two_factor_pending" : undefined);
       return body;
     }
     if (attempt.refused) {
-      if (res.statusCode === 401) await log("auth.login_failed", { reason: "locked" });
+      if (res.statusCode === 401) await log("auth.login_failed", "locked");
       return body;
     }
     if (res.statusCode !== 401) {
       await giveBack(pg, attempt.rows);
       return body;
     }
-    await log("auth.login_failed", { reason: "wrong_password" });
+    await log("auth.login_failed", "wrong_password");
     const set = await lockIfReached(pg, attempt.rows, rules.lock_minutes, staffClock.now());
     for (const [where, until] of Object.entries(set)) {
       if (!until) continue;
-      await log("auth.lockout", {
-        locked: where,
-        locked_until: until.toISOString(),
-        minutes: rules.lock_minutes,
-      });
+      await log("auth.lockout", where);
     }
     return body;
   });
