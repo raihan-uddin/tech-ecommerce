@@ -21,7 +21,7 @@ Owner decision, 12 Dec 2026: this shop sells the same catalogue as the client na
 ## Balun unit and generic imports (owner, 22 Dec 2026, #116)
 
 - **Baluns are sold per pair:** price, stock and copy are all per pair. The four balun rows in `copy.csv` (ERP 4, 939, 982, 1633) say so in the name ("… (pair)") and in the text. A new balun gets the same wording. The go-live stock count counts pairs.
-- **Builder (staff step at the re-import):** in Admin → Builder rules set the balun units per analog camera to **1** (one pair per camera). It is a setting stored in the shop's database with a starting value of 2 (two single baluns), and no file in `clients/arvex/` sets it; left at 2, a package adds two pairs per camera.
+- **Builder (staff step at the re-import):** in Admin → Builder rules set "The balun product is sold as" to **A pair (1 per camera)**. It is a setting stored in the shop's database with the starting value "One unit (2 per camera)", and no file in `clients/arvex/` sets it; left at 2, a package adds two pairs per camera.
 - **Generic imports are sold unbranded,** with no brand shown and no own label. Nothing to set: a product whose research brand is "Generic" has no brand in the import, and `copy.csv` names no brand for them.
 
 ## No cost, no stock (owner, 12 Dec 2026)
