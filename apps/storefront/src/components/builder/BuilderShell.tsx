@@ -30,6 +30,7 @@ import {
 } from "../../lib/builder/state.ts";
 import { surveyLabelKey } from "../../lib/builder/packages.ts";
 import { builderLink, whatsappShareHref } from "../../lib/builder/share.ts";
+import { trackBuilderStart, trackBuilderStep, trackQuotePdf } from "../analytics/builder-events.ts";
 import { AddPackage } from "./AddPackage.tsx";
 import { SavePackage } from "./SavePackage.tsx";
 import {
@@ -158,22 +159,30 @@ export function BuilderShell({
   const { answers } = state;
   const cameras = answers.cameras.indoor + answers.cameras.outdoor;
   const step = STEPS[state.step - 1]!;
-  const go = (n: number) => setState((s) => ({ ...s, step: n }));
+  // The shopper's own changes (not the saved package coming back on load) start the builder.
+  const change: typeof setState = (u) => {
+    trackBuilderStart("cctv");
+    setState(u);
+  };
+  const go = (n: number) => {
+    if (n !== state.step) trackBuilderStep(n);
+    change((s) => ({ ...s, step: n }));
+  };
   const setAnswers = (next: Partial<BuilderState["answers"]>) =>
-    setState((s) => {
+    change((s) => {
       // A new place brings its starting camera count (unless the customer changed the count).
       const placed = next.place ? withPlace(s, next.place) : s;
       return { ...placed, answers: { ...placed.answers, ...next } };
     });
   const setPick = <K extends keyof Picks>(role: K, value: Picks[K] | undefined) =>
-    setState((s) => {
+    change((s) => {
       const picks = { ...s.picks };
       if (value === undefined) delete picks[role];
       else picks[role] = value;
       return { ...s, picks };
     });
   const setCount = (where: "indoor" | "outdoor", by: number) =>
-    setState((s) => {
+    change((s) => {
       const value = Math.max(0, s.answers.cameras[where] + by);
       const other = s.answers.cameras[where === "indoor" ? "outdoor" : "indoor"];
       if (value + other > MAX_CAMERAS) return s;
@@ -249,6 +258,7 @@ export function BuilderShell({
   );
   // One source for every "add package" button, so Edit in builder (state.replace) swaps the cart's
   // package instead of adding a second one (issue 1345).
+  const addTotals = result ? { value: result.totals.total, lines: result.lines.length } : undefined;
   const packageSource = {
     kind: "full" as const,
     state: { answers: state.answers, picks: state.picks, replace: state.replace },
@@ -266,7 +276,7 @@ export function BuilderShell({
         busy={busy}
         preview={preview}
         collapseLines={collapseLines}
-        onFix={(fix) => setState((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
+        onFix={(fix) => change((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
         incompleteActions={incomplete}
         call={call}
         whatsapp={whatsapp}
@@ -276,7 +286,11 @@ export function BuilderShell({
             {t("next", { step: t(`step_${STEPS[state.step]!}`) })}
           </Button>
         ) : (
-          <AddPackage source={packageSource} disabled={busy || result.status !== "ok"} />
+          <AddPackage
+            source={packageSource}
+            totals={addTotals}
+            disabled={busy || result.status !== "ok"}
+          />
         )}
         {!preview && result.status === "ok" && !busy ? (
           // The PDF quotation (issue 597): priced again by the server from this state.
@@ -284,6 +298,7 @@ export function BuilderShell({
             id={`${id}-pdf`}
             href={`/api/builder/quote?locale=${locale}&p=${encodeState(state)}`}
             download
+            onClick={() => trackQuotePdf(result.totals.total)}
             className={cx(
               "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
               focus,
@@ -325,7 +340,7 @@ export function BuilderShell({
           <Button
             variant="secondary"
             icon={<IconRefresh size={16} />}
-            onClick={() => setState(DEFAULT_STATE)}
+            onClick={() => change(DEFAULT_STATE)}
           >
             {t("startOver")}
           </Button>
@@ -462,7 +477,7 @@ export function BuilderShell({
                 chosen={shownResult?.answers.system ?? answers.system ?? null}
                 suggested={shownResult?.suggested_system ?? null}
                 choose={(sys: SystemType) =>
-                  setState((s) => ({ ...s, picks: {}, answers: { ...s.answers, system: sys } }))
+                  change((s) => ({ ...s, picks: {}, answers: { ...s.answers, system: sys } }))
                 }
               />
             </div>
@@ -478,6 +493,7 @@ export function BuilderShell({
                     <>
                       <AddPackage
                         source={packageSource}
+                        totals={addTotals}
                         disabled={busy || result.status !== "ok"}
                         label={t("addAll")}
                         // Phones add from the bar below: one button, no double add.
@@ -600,6 +616,7 @@ export function BuilderShell({
           <div className="flex shrink-0 flex-col items-end">
             <AddPackage
               source={packageSource}
+              totals={addTotals}
               disabled={busy || !result || result.status !== "ok"}
               label={t("addAll")}
               block={false}
