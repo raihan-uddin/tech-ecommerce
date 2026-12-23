@@ -19,6 +19,9 @@ jobs:
           cat changed.txt
           [ -s changed.txt ] || exit 0
           tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
+      # Stand-in df, docker and curl: nothing is measured and nothing is sent (issues 31, 25).
+      - name: Server alert scripts (disk-alert.sh, log-alerts.sh)
+        run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh
       - name: No test-only E2E_* switches in production code or config
         run: bash tools/guardrails/check-test-switches.sh
       - name: No client id or brand name in app or package source

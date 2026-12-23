@@ -285,4 +285,12 @@ if [ "$FIRST_INSTALL" = true ]; then
   log "cron installed: nightly backup, log alerts every 5 minutes"
 fi
 
+if [ "$FIRST_INSTALL" = true ]; then
+  # The 15-minute disk watch (#31), which also keeps the cron logs to 7 days. Same rules as above.
+  disk="*/15 * * * * $SCRIPTS/disk-alert.sh $ENV_DIR >> $ENV_DIR/disk-alert.log 2>&1"
+  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/disk-alert.sh $ENV_DIR "; } || true
+    echo "$disk" ) | crontab -
+  log "cron installed: disk watch every 15 minutes"
+fi
+
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"
