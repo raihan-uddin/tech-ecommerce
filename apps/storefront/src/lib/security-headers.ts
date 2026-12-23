@@ -7,6 +7,12 @@ const GA_IMG = "https://www.googletagmanager.com https://*.google-analytics.com"
 // Google's own list for GA4, plus analytics.google.com itself (a wildcard does not cover it).
 const GA_CONNECT =
   "https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com";
+/**
+ * Meta Pixel (issue 558), only after consent and with a pixel id saved in admin: fbevents.js and
+ * its per-pixel config load from connect.facebook.net; events go to www.facebook.com/tr.
+ */
+const META_SCRIPT = "https://connect.facebook.net";
+const META_EVENTS = "https://www.facebook.com";
 /** Vimeo's player (issue 733), in its do-not-track mode, for a product video on Vimeo. */
 const VIMEO = "https://player.vimeo.com";
 /** Cloudflare Turnstile (issue 34): its script and challenge iframe, on pages with a protected form. */
@@ -27,12 +33,12 @@ export function contentSecurityPolicy(domains: readonly string[], dev = false): 
   return [
     "default-src 'self'",
     // React and Turbopack use eval() in development only.
-    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""} ${GA_SCRIPT} ${TURNSTILE} ${CF_INSIGHTS_SCRIPT}`,
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""} ${GA_SCRIPT} ${META_SCRIPT} ${TURNSTILE} ${CF_INSIGHTS_SCRIPT}`,
     // next/image and the UI set style attributes.
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${own} ${GA_IMG}`,
+    `img-src 'self' data: blob: ${own} ${GA_IMG} ${META_EVENTS}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${GA_CONNECT} ${CF_INSIGHTS_CONNECT}`,
+    `connect-src 'self' ${GA_CONNECT} ${META_EVENTS} ${CF_INSIGHTS_CONNECT}`,
     // An uploaded product video (issue 733): an .mp4 from the shop or its media host only.
     `media-src 'self' ${own}`,
     // The product video (issue 907; Vimeo, issue 733): YouTube's privacy mode and Vimeo's player,

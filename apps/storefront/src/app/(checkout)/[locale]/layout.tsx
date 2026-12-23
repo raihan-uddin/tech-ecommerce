@@ -4,6 +4,7 @@ import { hasLocale, NextIntlClientProvider, type Locale } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { FontPreload } from "../../../lib/font-preload.tsx";
+import { MetaPixel } from "../../../components/analytics/MetaPixel.tsx";
 import { Consent, ConsentPrepaint } from "../../../components/consent/Consent.tsx";
 import { appearanceProps, withTheme } from "../../../components/shell/ThemeCss.tsx";
 import { routing } from "../../../i18n/routing.ts";
@@ -13,6 +14,7 @@ import {
   getStorefrontSettings,
   pickL10n,
 } from "../../../lib/data/settings.ts";
+import { consentTextKeys, metaPixelId } from "../../../lib/meta-pixel.ts";
 import { routes } from "../../../lib/routes.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { markVersion, publishedMark } from "../../../lib/theme-icons.ts";
@@ -50,6 +52,10 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
     getBusinessSettings(),
     getStorefrontSettings(),
   ]);
+  // Same banner, GA4 and Meta Pixel gating as the shop layout (#549, issue 558).
+  const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
+  const pixel = metaPixelId(storefront?.analytics);
+  const consentText = consentTextKeys(ga4, pixel);
   const theme = await currentTheme();
 
   return (
@@ -78,17 +84,24 @@ export default async function CheckoutLayout({ children, params }: LayoutProps<"
             <FontPreload locale={locale} />
             <ConsentPrepaint />
             <Consent
-              measurementId={storefront?.analytics?.ga4_measurement_id ?? null}
+              measurementId={ga4}
+              marketing={!!pixel}
               privacyHref={href(routes.privacy, locale)}
               labels={{
                 label: tConsent("label"),
-                text: tConsent("text"),
-                textShort: tConsent("textShort"),
+                text: tConsent(consentText.text),
+                textShort: tConsent(consentText.textShort),
                 privacy: tConsent("privacy"),
                 accept: tConsent("accept"),
                 reject: tConsent("reject"),
               }}
             />
+            {pixel ? (
+              <MetaPixel
+                pixelId={pixel}
+                serverEvents={storefront?.analytics?.meta_server_events === true}
+              />
+            ) : null}
             {children}
           </NextIntlClientProvider>
           <footer className="mt-auto border-t border-line-default bg-surface-card">

@@ -41,6 +41,8 @@ import { siteIcons } from "../../lib/web-manifest.ts";
 import { currentTheme, themePreview } from "../../lib/theme-preview.ts";
 import { PreviewBar } from "../../components/shell/PreviewBar.tsx";
 import { verificationMeta } from "../../lib/verification.ts";
+import { MetaPixel } from "../../components/analytics/MetaPixel.tsx";
+import { consentTextKeys, metaPixelId } from "../../lib/meta-pixel.ts";
 
 /** Every key CartDrawerHost reads, so the layout ships these and not the whole cart namespace. */
 const CART_DRAWER_KEYS = [
@@ -138,6 +140,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const offers = await offersLive(storefront?.campaign_pages);
   // GA4 id from admin Integrations (#549): no id = no banner and no tag.
   const ga4 = storefront?.analytics?.ga4_measurement_id ?? null;
+  // Meta pixel id from admin Integrations (issue 558): the banner then names Meta as well.
+  const pixel = metaPixelId(storefront?.analytics);
+  const consentText = consentTextKeys(ga4, pixel);
   // The published theme, or an admin's draft while previewing it (issue 358).
   const [theme, preview] = await Promise.all([currentTheme(), themePreview()]);
   // Uploaded logos (issue 357) replace the built-in ones slot by slot.
@@ -249,16 +254,23 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
+                marketing={!!pixel}
                 privacyHref={href(routes.privacy, locale)}
                 labels={{
                   label: tConsent("label"),
-                  text: tConsent("text"),
-                  textShort: tConsent("textShort"),
+                  text: tConsent(consentText.text),
+                  textShort: tConsent(consentText.textShort),
                   privacy: tConsent("privacy"),
                   accept: tConsent("accept"),
                   reject: tConsent("reject"),
                 }}
               />
+              {pixel ? (
+                <MetaPixel
+                  pixelId={pixel}
+                  serverEvents={storefront?.analytics?.meta_server_events === true}
+                />
+              ) : null}
               <CartDrawerHost freeOver={storefront?.delivery?.free_over ?? null} />
               {saleBar}
               <Header
@@ -290,7 +302,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 settings={settings}
                 installation={theme.flags.installation}
                 year={new Date().getFullYear()}
-                cookieSettings={ga4 ? tConsent("settings") : undefined}
+                cookieSettings={ga4 || pixel ? tConsent("settings") : undefined}
                 paymentMarks={storefront?.payment_marks}
                 paymentGateway={storefront?.payment_gateway}
                 guides={showGuides}

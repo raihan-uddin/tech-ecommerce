@@ -137,7 +137,13 @@ export interface StorefrontSettings {
     free_over?: number | null;
   };
   /** GA4 measurement id from admin Integrations (#549); null when not set. Public by nature. */
-  analytics?: { ga4_measurement_id?: string | null };
+  analytics?: {
+    ga4_measurement_id?: string | null;
+    /** Meta pixel id from admin Integrations (issue 558); null when not set. Public by nature. */
+    meta_pixel_id?: string | null;
+    /** A Conversions API token is saved (never the token itself): the relay may be called. */
+    meta_server_events?: boolean;
+  };
   /**
    * Where category and brand pages put sold-out products (issue 817); read with
    * `outOfStockMode`. Absent = `last`.

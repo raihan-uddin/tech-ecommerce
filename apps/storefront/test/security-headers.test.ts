@@ -23,11 +23,11 @@ describe("contentSecurityPolicy", () => {
     expect(csp).toBe(
       [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com https://static.cloudflareinsights.com",
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net https://challenges.cloudflare.com https://static.cloudflareinsights.com",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com",
+        "img-src 'self' data: blob: https://shop.test https://*.shop.test https://www.googletagmanager.com https://*.google-analytics.com https://www.facebook.com",
         "font-src 'self' data:",
-        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://cloudflareinsights.com",
+        "connect-src 'self' https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://www.facebook.com https://cloudflareinsights.com",
         "media-src 'self' https://shop.test https://*.shop.test",
         "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://challenges.cloudflare.com",
         "frame-ancestors 'none'",

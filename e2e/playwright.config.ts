@@ -11,6 +11,7 @@ const FLASH_DEALS = /flash-deals\.spec\.ts$/;
 const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const PACKAGE_BUILDER_GA4 = /package-builder-ga4\.spec\.ts$/;
+const META_PIXEL = /meta-pixel\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
 const BUILDER_SHARE = /builder-share\.spec\.ts$/;
 const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
@@ -27,6 +28,7 @@ const SHOP_SETTINGS = [
   PACKAGE_BUILDER,
   PACKAGE_BUILDER_BANGLA,
   PACKAGE_BUILDER_GA4,
+  META_PIXEL,
   BUILDER_ACCOUNT,
   BUILDER_SHARE,
   ACCOUNT_FIGMA_QA,
@@ -125,13 +127,20 @@ export default defineConfig({
       dependencies: ["package-builder-bangla"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // The Meta Pixel (issue 558) changes the cookie banner of the whole shop, so it runs alone.
+    {
+      name: "meta-pixel",
+      testMatch: META_PIXEL,
+      dependencies: ["package-builder-ga4"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Campaigns and a flash deal change the offers hub and the sitemap, so they run last.
     // Saved packages and quotations in the account (issue 925): switches the builder on and off
     // like the two projects above, so it runs after them, never beside them.
     {
       name: "builder-account",
       testMatch: BUILDER_ACCOUNT,
-      dependencies: ["package-builder-ga4"],
+      dependencies: ["meta-pixel"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     // Shared package links /b/{code} (issue 600): switches the builder on and off too.

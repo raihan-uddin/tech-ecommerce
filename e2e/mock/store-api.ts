@@ -73,6 +73,17 @@ let feesNow: { inside_dhaka?: number | null; outside_dhaka?: number | null } = {
 let homeBannersNow: unknown = undefined;
 
 /**
+ * Test hook (meta-pixel.spec.ts, issue 558): the Meta pixel id and whether a Conversions API
+ * token is saved, as `analytics` of the storefront settings. POST /__mock/analytics with
+ * `{ meta_pixel_id?, meta_server_events? }`; an empty body goes back to GA4 only (and forgets the
+ * relayed events). The storefront shows it after its `settings` tag is revalidated.
+ * `metaEvents`: what the storefront's relay sent to POST /store/meta/events, read back with
+ * GET /__mock/meta-events.
+ */
+let analyticsNow: Record<string, unknown> = storefront.analytics;
+let metaEvents: unknown[] = [];
+
+/**
  * Test hook (feature-switches.spec.ts): the shop's demand switches (Business & legal → Stock,
  * #323, #1430). POST /__mock/demand with `{ notify_me?, product_requests? }`; an empty body goes
  * back to both on. The storefront shows it after its `settings` tag is revalidated.
@@ -344,6 +355,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
             ...(freeOverNow === undefined ? {} : { free_over: freeOverNow }),
           },
           ...(homeBannersNow === undefined ? {} : { home_banners: homeBannersNow }),
+          analytics: analyticsNow,
           demand: demandNow,
           listing: listingNow,
           theme: themeNow,
@@ -462,6 +474,29 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     }
     case "/__mock/not-found-reports":
       return json(res, 200, { reports: notFoundReports });
+    // The Meta Conversions API relay (issue 558): the mock keeps what the storefront sent.
+    case "/store/meta/events": {
+      if (req.method !== "POST") break;
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        metaEvents.push(JSON.parse(raw || "{}"));
+        res.writeHead(204).end();
+      });
+      return;
+    }
+    case "/__mock/meta-events":
+      return json(res, 200, { events: metaEvents });
+    case "/__mock/analytics": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        analyticsNow = { ...storefront.analytics, ...(raw ? JSON.parse(raw) : {}) };
+        metaEvents = [];
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/theme": {
       let raw = "";
       req.on("data", (c) => (raw += c));

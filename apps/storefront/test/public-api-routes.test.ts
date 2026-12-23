@@ -26,6 +26,8 @@ const PUBLIC = [
   "/api/mega-menu/[locale]",
   // The compare tray's product names and categories (issue 152).
   "/api/compare",
+  // The Meta Conversions API relay (issue 558): the browser's copy of a pixel event.
+  "/api/meta/events",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):

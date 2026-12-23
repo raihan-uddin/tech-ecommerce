@@ -126,10 +126,13 @@ export interface ConsentLabels {
  */
 export function Consent({
   measurementId,
+  marketing = false,
   privacyHref,
   labels,
 }: {
   measurementId: string | null;
+  /** The shop also runs the Meta Pixel (issue 558): the banner shows without a GA4 id too. */
+  marketing?: boolean;
   privacyHref: string;
   labels: ConsentLabels;
 }) {
@@ -144,7 +147,7 @@ export function Consent({
   }, []);
 
   const pathname = usePathname();
-  if (!measurementId) return null;
+  if (!measurementId && !marketing) return null;
   // No banner and no tag where the URL can hold a secret (reset token).
   if (isTagFreePath(pathname)) return null;
 
