@@ -244,8 +244,8 @@ const ProductContentWidget = ({ data: product }: DetailWidgetProps<AdminProduct>
           onChange={(warranty_text_bn) => set({ warranty_text_bn })}
         />
         <Help
-          en="Shown under Warranty on the product page: who gives the warranty, what it covers and where to claim it. Only staff who may edit the catalogue can change it."
-          bn="পণ্যের পেজে ওয়ারেন্টি অংশে দেখায়: কে ওয়ারেন্টি দেয়, কী কী এর আওতায় এবং কোথায় দাবি করতে হবে। শুধু ক্যাটালগ সম্পাদনার অনুমতি থাকা স্টাফ এটি বদলাতে পারেন।"
+          en="Shown under Warranty on the product page: who gives the warranty, what it covers and where to claim it. This is the wording only: the length is “Warranty (months)” under “Model, warranty and key specs”, and the two must agree. Only staff who may edit the catalogue can change it."
+          bn="পণ্যের পেজে ওয়ারেন্টি অংশে দেখায়: কে ওয়ারেন্টি দেয়, কী কী এর আওতায় এবং কোথায় দাবি করতে হবে। এটি শুধু ওয়ারেন্টির বিবরণ: মেয়াদ দেওয়া হয় “মডেল, ওয়ারেন্টি ও মূল স্পেক” অংশের “ওয়ারেন্টি (মাস)” ঘরে, এবং দুটি মিলতে হবে। শুধু ক্যাটালগ সম্পাদনার অনুমতি থাকা স্টাফ এটি বদলাতে পারেন।"
         />
       </div>
       <div className="flex flex-col gap-y-3 px-6 py-4">
