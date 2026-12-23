@@ -21,6 +21,9 @@ export const POST = async (
   res: MedusaResponse,
 ) => {
   const body = req.validatedBody;
+  // One account per address whatever its case (the email-change path compares the same way), so
+  // a second account cannot use up an address's confirmation links (issue 1588 review).
+  if (typeof body.email === "string") body.email = body.email.trim().toLowerCase();
   if (
     req.auth_context.actor_id ||
     body.email ||

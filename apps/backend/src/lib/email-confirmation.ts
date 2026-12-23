@@ -117,19 +117,24 @@ export async function emailConfirmation(
 export const emailConfirmed = async (scope: MedusaContainer, customerId: string) =>
   (await emailConfirmation(scope, customerId)).confirmed;
 
-/** Of these customers, the ones whose email is confirmed (the alert send gate). */
-export async function confirmedCustomers(
+/**
+ * The alert send gate. A guest's alert (no `customer_id`) is not held. An account's alert may be
+ * sent only to that account's confirmed address; any other waits (it stays `active`), and a later
+ * sweep sends it once the customer has confirmed that address.
+ */
+export async function sendableAlerts<T extends { customer_id?: string | null; email: string }>(
   scope: MedusaContainer,
-  customerIds: string[],
-): Promise<Set<string>> {
-  const ids = [...new Set(customerIds)];
-  if (!ids.length) return new Set();
+  alerts: T[],
+): Promise<T[]> {
+  const ids = [...new Set(alerts.map((a) => a.customer_id).filter((id): id is string => !!id))];
+  if (!ids.length) return alerts;
   const { rows } = await pgOf(scope).raw(
-    `select c.id from customer c
+    `select c.id, lower(c.email) as email from customer c
       where c.id = any(?) and c.deleted_at is null and ${confirmedCustomerSql("c.id")}`,
     [ids],
   );
-  return new Set(rows.map((r) => r.id as string));
+  const confirmed = new Map<string, string>(rows.map((r) => [r.id as string, r.email as string]));
+  return alerts.filter((a) => !a.customer_id || confirmed.get(a.customer_id) === lower(a.email));
 }
 
 const unavailable = () =>
@@ -179,30 +184,30 @@ export async function sendEmailConfirmation(
     throw new EmailConfirmationError("recipient_limit", 429, "Too many requests. Try later.");
   }
 
-  const token = randomBytes(32).toString("base64url");
-  // Only the latest link works.
-  await pgOf(scope).raw(
-    `insert into customer_email_confirmation
-       (id, customer_id, token_hash, token_email, token_expires_at)
-     values (?, ?, ?, ?, now() + make_interval(secs => ?))
-     on conflict (customer_id) where deleted_at is null do update
-        set token_hash = excluded.token_hash, token_email = excluded.token_email,
-            token_expires_at = excluded.token_expires_at, updated_at = now()`,
-    [
-      generateEntityId(undefined, "emconf"),
-      customerId,
-      hashToken(token),
-      address,
-      EMAIL_CONFIRM_TTL_SECONDS,
-    ],
-  );
-
-  const store = await storeInfo(scope, locale);
-  const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
-  // The token goes in the fragment, as for an email change: it never reaches a server log or a
-  // referrer, and the same page posts it (POST /store/customers/email-confirm).
-  const url = `${store.url}${path}/account/confirm-email#token=${token}`;
   try {
+    const token = randomBytes(32).toString("base64url");
+    // Only the latest link works.
+    await pgOf(scope).raw(
+      `insert into customer_email_confirmation
+         (id, customer_id, token_hash, token_email, token_expires_at)
+       values (?, ?, ?, ?, now() + make_interval(secs => ?))
+       on conflict (customer_id) where deleted_at is null do update
+          set token_hash = excluded.token_hash, token_email = excluded.token_email,
+              token_expires_at = excluded.token_expires_at, updated_at = now()`,
+      [
+        generateEntityId(undefined, "emconf"),
+        customerId,
+        hashToken(token),
+        address,
+        EMAIL_CONFIRM_TTL_SECONDS,
+      ],
+    );
+
+    const store = await storeInfo(scope, locale);
+    const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
+    // The token goes in the fragment, as for an email change: it never reaches a server log or a
+    // referrer, and the same page posts it (POST /store/customers/email-confirm).
+    const url = `${store.url}${path}/account/confirm-email#token=${token}`;
     await sendBrevoEmail(emailConfig.values as unknown as BrevoConfig, {
       to: [{ email: address }],
       ...renderEmailAddressConfirm(locale, {
@@ -213,8 +218,9 @@ export async function sendEmailConfirmation(
       tags: ["customer-email-confirm"],
     });
   } catch (err) {
-    // Brevo's error carries no address or key (brevo.ts). Nothing went out: the count is given back.
-    logger.warn(`customer email confirmation: email failed: ${(err as Error).message}`);
+    // Nothing went out: the count is given back. Brevo's error carries no address or key
+    // (brevo.ts).
+    logger.warn(`customer email confirmation: link not sent: ${(err as Error).message}`);
     await unhit(toKey);
     throw unavailable();
   }
@@ -237,19 +243,20 @@ export async function completeEmailConfirmation(
       "This confirmation link is invalid or has expired.",
     );
   await pgOf(scope).transaction(async (trx) => {
-    const { rows } = await trx.raw(
-      `select id, customer_id, token_email from customer_email_confirmation
-        where token_hash = ? and token_expires_at > now() and deleted_at is null
-          for update`,
-      [hashToken(token)],
-    );
-    const row = rows[0] as { id: string; customer_id: string; token_email: string } | undefined;
-    if (!row) throw invalid();
+    // The customer row is locked first, as an email change does (customer-credentials.ts), so the
+    // two cannot deadlock; the token is then read again under its own lock.
+    const pending = `select id, customer_id, token_email from customer_email_confirmation
+        where token_hash = ? and token_expires_at > now() and deleted_at is null`;
+    const { rows: seen } = await trx.raw(pending, [hashToken(token)]);
+    if (!seen.length) throw invalid();
     const { rows: found } = await trx.raw(
       `select email from customer
         where id = ? and has_account = true and deleted_at is null for update`,
-      [row.customer_id],
+      [seen[0]!.customer_id],
     );
+    const { rows } = await trx.raw(`${pending} for update`, [hashToken(token)]);
+    const row = rows[0] as { id: string; customer_id: string; token_email: string } | undefined;
+    if (!row) throw invalid();
     if (!found.length || lower(found[0]!.email) !== row.token_email) throw invalid();
     await trx.raw(
       `update customer_email_confirmation
@@ -268,18 +275,4 @@ export async function completeEmailConfirmation(
     });
   });
   return { ok: true };
-}
-
-/**
- * The alert send gate: of the accounts these alerts belong to (`customer_id`; null for a guest's
- * alert), the ones whose email is not confirmed. Their alerts wait, and are sent by the next
- * sweep after the customer confirms.
- */
-export async function unconfirmedCustomers(
-  scope: MedusaContainer,
-  customerIds: (string | null | undefined)[],
-): Promise<string[]> {
-  const ids = [...new Set(customerIds.filter((id): id is string => !!id))];
-  const confirmed = await confirmedCustomers(scope, ids);
-  return ids.filter((id) => !confirmed.has(id));
 }

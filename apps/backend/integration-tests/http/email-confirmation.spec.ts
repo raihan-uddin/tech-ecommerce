@@ -49,11 +49,13 @@ medusaIntegrationTestRunner({
       let store: Record<string, string>;
       let brevo: ReturnType<typeof mockBrevo>;
       const storefrontUrl = process.env.STOREFRONT_URL;
+      const clientId = process.env.CLIENT;
 
       beforeEach(async () => {
         resetRateLimits();
         brevo = mockBrevo();
         process.env.STOREFRONT_URL = "https://shop.example.test";
+        process.env.CLIENT = client!.id; // a Bangla link asks the client whether /bn is on
         const seeded = await seedStore(getContainer(), client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
         await configureEmail(getContainer());
@@ -63,6 +65,8 @@ medusaIntegrationTestRunner({
         jest.restoreAllMocks();
         if (storefrontUrl === undefined) delete process.env.STOREFRONT_URL;
         else process.env.STOREFRONT_URL = storefrontUrl;
+        if (clientId === undefined) delete process.env.CLIENT;
+        else process.env.CLIENT = clientId;
       });
 
       const pg = () => getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as Pg;

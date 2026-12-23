@@ -29,6 +29,7 @@ select 'emconf_' || md5(c.id), c.id, lower(c.email), now(), s.source
       when exists (
         select 1 from "order" o
          where o.customer_id = c.id and o.deleted_at is null and o.is_draft_order = false
+           and o.canceled_at is null
            and lower(o.email) = lower(c.email)) then 'order'
     end as source
   ) s
