@@ -9,12 +9,14 @@ test.use({ storageState: staffState("owner") });
 
 test("transfers stock of a product from one location to another", async ({ page }) => {
   const owner = await staffApi("owner");
-  const stamp = Date.now();
-  const sku = `E2E-TRF-${stamp}`;
+  const sku = `E2E-TRF-${Date.now()}`;
   await createProduct(owner, { sku, manageInventory: true });
   const here = await firstLocation(owner);
   const { stock_location: there } = await ok<{ stock_location: { id: string; name: string } }>(
-    await owner.post("/admin/stock-locations", { data: { name: `E2E transfer branch ${stamp}` } }),
+    await owner.post("/admin/stock-locations", {
+      // Not named after the SKU: the name is a column header, and the row is found by the SKU.
+      data: { name: `E2E transfer to ${Date.now()}` },
+    }),
   );
   const item = await setStock(owner, sku, here.id, 5);
 
