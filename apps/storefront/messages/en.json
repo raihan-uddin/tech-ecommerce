@@ -809,6 +809,14 @@
     "savedPackageOpen": "Open in builder",
     "savedPackageAll": "All saved packages"
   },
+  "recent": {
+    "title": "Continue where you left off",
+    "subtitle": "Products you viewed recently on this device",
+    "clear": "Clear history",
+    "emptyTitle": "No recently viewed products",
+    "emptyText": "Products you open are listed here, on this device only, once you accept cookies.",
+    "startShopping": "Start Shopping"
+  },
   "auth": {
     "loginTitle": "Sign in",
     "loginHeading": "Sign in to {name}",
