@@ -11,9 +11,10 @@
 // letter with its marks, or a Bangla letter with its vowel signs and joined consonants is one.
 // The admin counters, the save check and the storefront all use `charCount`, so they agree.
 
-const BN_CONSONANT = /^[\u0995-\u09A8\u09AA-\u09B0\u09B2\u09B6-\u09B9\u09DC\u09DD\u09DF\u09F0\u09F1]/;
+const BN_CONSONANT =
+  /^[\u0995-\u09A8\u09AA-\u09B0\u09B2\u09B6-\u09B9\u09DC\u09DD\u09DF\u09F0\u09F1]/;
 /** Ends in a hasanta that joins the next consonant (a nukta or ZWJ may follow it). */
-const BN_JOINS_NEXT = /\u09CD[\u200D\u09BC]*$/;
+const BN_JOINS_NEXT = /\u09CD(?:\u200D|\u09BC)*$/;
 let segmenter: Intl.Segmenter | undefined;
 
 /**
