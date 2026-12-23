@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Product page content cards (issue 904). Needs the mock Store API (E2E_MOCK=1). fixtures.ts:
 // i = 14 (imou-ipc2114-4mp) has every content field, i = 17 (hikvision-ipc2117-4mp) has none.
@@ -170,3 +170,106 @@ for (const l of locales) {
     ).toHaveAttribute("href", /^https:\/\/wa\.me\/8801700000000\?text=/);
   });
 }
+
+// Issue 303: the Bangla name and description show on /bn only, each with the English fallback;
+// the warranty terms show under Warranty; stored HTML is printed as text and never runs.
+// fixtures.ts: i = 26 (uniview-ipc2126-4mp) has them, with a script and an `onerror` image inside.
+const TRANSLATED = "/uniview-ipc2126-4mp";
+const NAME_EN = "Uniview IPC2126-4MP IP Camera";
+const NAME_BN = "ইউনিভিউ IPC2126-4MP আইপি ক্যামেরা";
+
+const productLd = (page: Page) =>
+  page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((els) =>
+      els
+        .map((e) => JSON.parse(e.textContent ?? "{}") as Record<string, string>)
+        .find((x) => x["@type"] === "Product")!,
+    );
+
+/** Nothing the stored HTML asked for happened: no script ran, no element was made of it. */
+async function expectNoInjection(page: Page) {
+  expect(await page.evaluate(() => (window as { __xss?: string }).__xss)).toBeUndefined();
+  await expect(page.locator('img[src="x"], [onerror]')).toHaveCount(0);
+  await expect(
+    page.locator("script", { hasText: "__xss" }).and(page.locator("main script")),
+  ).toHaveCount(0);
+}
+
+test("/bn: the Bangla name and description, in the heading, the tab and the structured data", async ({
+  page,
+}) => {
+  await page.goto(`/bn${TRANSLATED}`);
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText(NAME_BN);
+  await expect(h1).toHaveAttribute("lang", "bn");
+  // Translated: the "shown in English for now" notice is gone.
+  await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toHaveCount(0);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    new RegExp(NAME_BN),
+  );
+  const ld = await productLd(page);
+  expect(ld.name).toBe(NAME_BN);
+  expect(ld.description).toContain("নমুনা বাংলা বিবরণ।");
+  expect(ld.description).toContain("<script>");
+
+  const section = page.locator("#product-specs");
+  await section.getByRole("tab", { name: "বিবরণ" }).click();
+  const description = section.getByRole("tabpanel").locator("p[lang]");
+  await expect(description).toHaveAttribute("lang", "bn");
+  // The stored HTML is there as words, tag by tag.
+  await expect(description).toContainText("নমুনা বাংলা বিবরণ।");
+  await expect(description).toContainText('<script>window.__xss = "description"</script>');
+  await expect(description).toContainText("<img src=x onerror=");
+
+  await section.getByRole("tab", { name: "ওয়ারেন্টি" }).click();
+  const terms = section.getByRole("tabpanel").locator("p[lang]");
+  await expect(terms).toHaveText("নমুনা ওয়ারেন্টির শর্ত।");
+  await expect(terms).toHaveAttribute("lang", "bn");
+  await expect(section.getByRole("tabpanel")).toContainText("12 মাসের ওয়ারেন্টি");
+
+  await expectNoInjection(page);
+  const width = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    width,
+  );
+});
+
+test("the English page keeps the English name and description; warranty terms and the note are text", async ({
+  page,
+}) => {
+  await page.goto(TRANSLATED);
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText(NAME_EN);
+  await expect(h1).toHaveAttribute("lang", "en");
+  const ld = await productLd(page);
+  expect(ld.name).toBe(NAME_EN);
+  expect(ld.description).toContain("sample description");
+  await expect(page.getByRole("main")).not.toContainText("নমুনা বাংলা বিবরণ।");
+
+  // Our take: the shop note with its HTML as words.
+  const take = page.getByRole("main").getByRole("region", { name: "Our take" });
+  await expect(take).toContainText('Sample note. <script>window.__xss = "note"</script>');
+
+  const section = page.locator("#product-specs");
+  await section.getByRole("tab", { name: "Description" }).click();
+  await expect(section.getByRole("tabpanel").locator("p[lang]")).toHaveAttribute("lang", "en");
+  await section.getByRole("tab", { name: "Warranty" }).click();
+  const panel = section.getByRole("tabpanel");
+  await expect(panel).toContainText("12 months warranty");
+  await expect(panel.locator("p[lang]")).toHaveText(
+    `Sample warranty terms in English. <img src=x onerror="window.__xss = 'warranty'">`,
+  );
+  await expectNoInjection(page);
+});
+
+test("/bn without Bangla text: the English name and description with the notice, as before", async ({
+  page,
+}) => {
+  await page.goto(`/bn${NONE}`);
+  const h1 = page.getByRole("heading", { level: 1 });
+  await expect(h1).toHaveText("Hikvision IPC2117-4MP IP Camera");
+  await expect(h1).toHaveAttribute("lang", "en");
+  await expect(page.getByText("এই পণ্যের বিবরণ আপাতত ইংরেজিতে দেখানো হচ্ছে।")).toBeVisible();
+});

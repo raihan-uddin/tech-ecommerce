@@ -29,6 +29,7 @@ import {
   hasOurTake,
   helpContact,
   reviewedDate,
+  withPageText,
 } from "../../lib/catalog/product-content.ts";
 import { enoughHistory } from "../../lib/catalog/price-history.ts";
 import { bulkTable } from "../../lib/catalog/quantity-prices.ts";
@@ -139,7 +140,7 @@ export async function findProduct(segments: string[], locale: Locale, cached = t
   const record = await getProduct(handle, [], { cached });
   if (!record) return null;
   const tree = buildCategoryTree(categories, locale);
-  return { product: toProductDetail(record, locale), tree };
+  return { product: withPageText(toProductDetail(record, locale)), tree };
 }
 
 type Found = NonNullable<Awaited<ReturnType<typeof findProduct>>>;
@@ -718,9 +719,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
             ) : null}
           </div>
 
-          {/* Product text stays English on /bn at launch (HANDOFF §2). */}
+          {/* English, or on /bn the Bangla name when staff wrote one (issue 303). */}
           <h1
-            lang="en"
+            lang={found.product.titleLang}
             className="text-h4 text-fg-primary md:max-lg:col-start-2 md:max-lg:row-start-1 lg:text-h2"
           >
             {p.title}
@@ -1181,7 +1182,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         params={itemsParams([
           itemFromProduct({
             id: p.id,
-            title: p.title,
+            title: p.titleEn,
             brand: p.brand?.name,
             categories: trail.map((c) => c.name),
             price: p.price,
@@ -1197,7 +1198,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
         items={crumbs.map(({ label, href }) => ({ label, href }))}
       />
 
-      {locale !== "en" ? <Alert variant="info">{t("englishNotice")}</Alert> : null}
+      {locale !== "en" && (p.titleLang === "en" || p.descriptionLang === "en") ? (
+        <Alert variant="info">{t("englishNotice")}</Alert>
+      ) : null}
 
       {/* Three layouts. Phone (TM-03 198:10968): blocks stacked on the page background, 14 apart.
           Tablet (TT-03 255:32998): a 340 photo with title, price, stock and buttons beside it
@@ -1229,7 +1232,10 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                   <div className={`${panelCard} p-3.5`}>
                     <h2 className={panelTitle}>{t("description")}</h2>
                     {p.description ? (
-                      <p lang="en" className="whitespace-pre-line text-body-lg text-fg-secondary">
+                      <p
+                        lang={p.descriptionLang}
+                        className="whitespace-pre-line text-body-lg text-fg-secondary"
+                      >
                         {p.description}
                       </p>
                     ) : (
@@ -1268,11 +1274,21 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 panel: (
                   <div className={`${panelCard} p-3.5`}>
                     <h2 className={panelTitle}>{t("warranty")}</h2>
-                    <p className="text-body-lg text-fg-secondary">
-                      {p.warrantyMonths
-                        ? t("warrantyMonths", { months: String(p.warrantyMonths) })
-                        : t("warrantyAsk")}
-                    </p>
+                    <div className="flex flex-col gap-2 text-body-lg text-fg-secondary">
+                      {p.warrantyMonths || !p.content.warrantyText ? (
+                        <p>
+                          {p.warrantyMonths
+                            ? t("warrantyMonths", { months: String(p.warrantyMonths) })
+                            : t("warrantyAsk")}
+                        </p>
+                      ) : null}
+                      {/* The terms in words (issue 303), printed as text. */}
+                      {p.content.warrantyText ? (
+                        <p lang={p.content.warrantyTextLang} className="whitespace-pre-line">
+                          {p.content.warrantyText}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
                 ),
               },
