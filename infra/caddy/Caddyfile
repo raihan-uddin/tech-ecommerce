@@ -6,6 +6,21 @@
 	auto_https off
 	admin 127.0.0.1:2019
 	http_port 8080
+	# Every line that is not the shop's access log (below) is written by this default logger:
+	# Caddy's error line for a failed request (http.log.error.*, e.g. a 502 from a stopped
+	# storefront) and reverse_proxy's own warnings (http.handlers.reverse_proxy, e.g. "aborting
+	# with incomplete response"). Both carry the request with its uri and headers, so the
+	# maintenance bypass link and a query string (e.g. a reset token) would be written in clear
+	# (issue 1613). Same uri mask as the access log (the two lines must stay identical), and no
+	# Referer: a page opened from a /_staff/ link sends that link as the Referer of what it loads.
+	# The message, host, status and duration stay; Caddy itself writes Cookie and Authorization as
+	# REDACTED. A line without these fields is written unchanged.
+	log {
+		format filter {
+			request>uri regexp (\?|^/_staff/).*$ ${1}…
+			request>headers>Referer delete
+		}
+	}
 }
 
 # HSTS is set here, once, for every host (#34): browsers only ever see HTTPS (Cloudflare ends
@@ -85,9 +100,8 @@ http://{$DOMAIN}:8080 {
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
 	# No personal data and no secrets: client address, request and response headers (cookies, user
 	# agent), the query string (e.g. a reset token) and everything after /_staff/ (the maintenance
-	# bypass secret, below) are dropped before the line is written. This covers the access line
-	# only: Caddy's separate error line for a failed upstream (http.log.error, written with or
-	# without this block) is not filtered.
+	# bypass secret, below) are dropped before the line is written. Caddy's separate error line
+	# for a failed upstream (http.log.error) is masked by the global log block at the top.
 	log {
 		output stderr
 		format filter {
