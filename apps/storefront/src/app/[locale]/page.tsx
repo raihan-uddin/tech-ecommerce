@@ -113,10 +113,10 @@ async function featuredCandidates() {
 async function newestCandidates() {
   const all: ProductRecord[] = [];
   for (let offset = 0; offset < MAX_SCAN; offset += PAGE) {
-    const { products, count } = await listProducts({ limit: PAGE, offset, order: "-created_at" });
+    const { products, total } = await listProducts({ limit: PAGE, offset, order: "-created_at" });
     all.push(...products);
     const indexable = all.filter((p) => p.metadata?.seo_noindex !== true).length;
-    if (indexable >= FEATURED || offset + PAGE >= count) break;
+    if (indexable >= FEATURED || offset + PAGE >= total) break;
   }
   return all;
 }
@@ -218,9 +218,9 @@ async function categoryPicks(
         let complete = false;
         for (let offset = 0; offset < scan; offset += PAGE) {
           const limit = Math.min(PAGE, scan - offset);
-          const { products, count } = await listProducts({ categoryIds: ids, limit, offset });
+          const { products, total } = await listProducts({ categoryIds: ids, limit, offset });
           all.push(...products);
-          if (offset + limit >= count) {
+          if (offset + limit >= total) {
             complete = true;
             break;
           }
