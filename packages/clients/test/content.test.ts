@@ -245,6 +245,11 @@ describe("product content patch", () => {
         "plain text",
       );
     }
+    // Lengths count characters as a reader sees them, as the admin counters do (issue 304):
+    // a Bangla letter with its vowel sign is one, though it is stored as two.
+    const max = CONTENT_LIMITS.product_title;
+    expect(ok("product_content", { title_bn: "কি".repeat(max) })).toHaveProperty("title_bn");
+    expect(bad("product_content", { title_bn: "কি".repeat(max + 1) })).toContain("title_bn");
     // `missing` is worked out from the description, never saved.
     for (const content_status of ["missing", "Unique", "copy", 1, null]) {
       expect(bad("product_content", { content_status })).toContain("content_status");
