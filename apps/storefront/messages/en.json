@@ -774,6 +774,7 @@
     "startShopping": "Start Shopping",
     "recentlyViewed": "Recently Viewed",
     "clearHistory": "Clear history",
+    "seeAllRecent": "See all",
     "goesWell": "Goes well with your cart",
     "error": "Could not update your cart. Please try again.",
     "stock": "Not enough stock for that quantity. Lower it or call us.",
@@ -808,6 +809,14 @@
     "savedPackageTitle": "Your saved package",
     "savedPackageOpen": "Open in builder",
     "savedPackageAll": "All saved packages"
+  },
+  "recent": {
+    "title": "Continue where you left off",
+    "subtitle": "Products you viewed recently on this device",
+    "clear": "Clear history",
+    "emptyTitle": "No recently viewed products",
+    "emptyText": "Products you open are listed here, on this device only, once you accept cookies.",
+    "startShopping": "Start Shopping"
   },
   "auth": {
     "loginTitle": "Sign in",
