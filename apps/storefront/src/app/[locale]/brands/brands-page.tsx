@@ -22,7 +22,7 @@ import { catalogProducts } from "../../../lib/data/catalog-memory.ts";
 import { brandPath, brandsPath } from "../../../lib/routes.ts";
 import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, itemListJsonLd } from "../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../lib/bangla-site.ts";
 import { listedProducts } from "../../../lib/catalog/listing.ts";
 import { getOutOfStockMode } from "../../../lib/data/settings.ts";
@@ -104,6 +104,12 @@ export default async function BrandsPage({ params, searchParams }: Props) {
   const active = new Set(groups.map((g) => g.letter));
   const letters = [...(active.has("#") ? ["#"] : []), ...BRAND_LETTERS];
 
+  const itemList = itemListJsonLd(
+    shown.map((b) => ({ path: brandPath(b.handle), title: b.name })),
+    1,
+    locale,
+    origin,
+  );
   return (
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-5 md:gap-8">
       {jsonLd(
@@ -116,17 +122,7 @@ export default async function BrandsPage({ params, searchParams }: Props) {
           origin,
         ),
       )}
-      {jsonLd({
-        "@context": "https://schema.org",
-        "@type": "ItemList",
-        numberOfItems: shown.length,
-        itemListElement: shown.map((b, i) => ({
-          "@type": "ListItem",
-          position: i + 1,
-          name: b.name,
-          url: localeUrl(brandPath(b.handle), locale, origin),
-        })),
-      })}
+      {itemList ? jsonLd(itemList) : null}
 
       <Breadcrumb
         label={tCategory("breadcrumb")}

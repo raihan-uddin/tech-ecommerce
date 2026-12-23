@@ -92,6 +92,32 @@ export function breadcrumbListJsonLd(
   };
 }
 
+/**
+ * ItemList JSON-LD of the rows a listing page shows (technical-seo-spec §4, issues 146, 164).
+ * `from` is the rank of the first row in the whole list, so page 2 of 20 starts at 21.
+ * `numberOfItems` counts the entries of this block, not the whole list. An empty listing has no
+ * ItemList (null).
+ */
+export function itemListJsonLd(
+  rows: readonly { path: string; title: string }[],
+  from: number,
+  locale: Locale,
+  origin: string,
+) {
+  if (!rows.length) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    numberOfItems: rows.length,
+    itemListElement: rows.map((row, i) => ({
+      "@type": "ListItem",
+      position: from + i,
+      url: localeUrl(row.path, locale, origin),
+      name: row.title,
+    })),
+  };
+}
+
 const DAY: Record<string, string> = {
   mon: "Monday",
   tue: "Tuesday",

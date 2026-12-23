@@ -19,7 +19,6 @@ import {
   PRICE_LIST_ROWS,
   priceListAnswer,
   priceListChips,
-  priceListItemList,
   priceListPicks,
   priceStats,
   shortSpecs,
@@ -32,7 +31,7 @@ import { listCategory, listCategoryCards } from "../../../../lib/search.ts";
 import { socialMetadata } from "../../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../../lib/site.ts";
 import { seoTemplates } from "../../../../lib/seo-templates.ts";
-import { breadcrumbListJsonLd } from "../../../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, itemListJsonLd } from "../../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../../lib/bangla-site.ts";
 
 // Price list /price-list/{category} (technical-seo-spec §2-§4; T-09 198:9056, T48 171:5319,
@@ -282,13 +281,14 @@ export default async function PriceListPage({ params, searchParams }: Props) {
   const desk = "lg:px-5 lg:py-3.5";
   const th = "lg:px-5 lg:py-3 text-start text-caption font-semibold text-fg-secondary";
 
+  const itemList = itemListJsonLd(listing.items, listing.from, locale, origin);
   return (
     <main
       id="main"
       className="mx-auto flex max-w-page flex-col gap-3.5 px-gutter py-4 md:gap-8 md:py-6"
     >
       {jsonLd(breadcrumbListJsonLd(crumbs, locale, origin))}
-      {jsonLd(priceListItemList(listing.items, listing.from, listing.total, locale, origin))}
+      {itemList ? jsonLd(itemList) : null}
 
       <Breadcrumb
         className="max-md:hidden"

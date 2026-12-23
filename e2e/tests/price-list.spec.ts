@@ -147,7 +147,8 @@ for (const prefix of ["", "/bn"] as const) {
     );
     expect(blocks.map((b) => b["@type"])).toEqual(["BreadcrumbList", "ItemList"]);
     expect(blocks[0]!.itemListElement.at(-1)!.name).toBe(copy.crumb);
-    expect(blocks[1]!.numberOfItems).toBe(30);
+    // The count is of the rows listed here (page 1 of 30 rows at 20 a page), as the positions are.
+    expect(blocks[1]!.numberOfItems).toBe(20);
     expect(blocks[1]!.itemListElement).toHaveLength(20);
     expect(blocks[1]!.itemListElement[0]).toMatchObject({
       position: 1,
