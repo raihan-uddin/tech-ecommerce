@@ -47,16 +47,25 @@ test.afterAll(async ({ request }) => {
   await publishTheme(request, null);
 });
 
+/**
+ * The page reads the builder switch from the theme, which is served stale once while it refreshes
+ * after a publish (issue 1454): ask until the page answers with the new switch.
+ */
+const settled = (request: APIRequestContext, path: string, status: number) =>
+  expect.poll(async () => (await request.get(path)).status(), { message: path }).toBe(status);
+
 test("builder off: a shared link is a 404", async ({ page, request }) => {
   await publishTheme(request, { flags: { package_builder: true } });
   const code = await share(request);
   await publishTheme(request, null);
+  await settled(request, `/b/${code}`, 404);
   expect((await page.goto(`/b/${code}`))?.status()).toBe(404);
 });
 
 test.describe("builder on", () => {
   test.beforeAll(async ({ request }) => {
     await publishTheme(request, { flags: { package_builder: true } });
+    await settled(request, `/b/${await share(request)}`, 200);
   });
 
   test("the package with today's prices, the date shared, the actions; noindex", async ({
