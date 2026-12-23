@@ -44,7 +44,8 @@ test("filters the order queue by courier and by no courier yet", async ({ page }
     page.getByRole("checkbox", { name: `Select order ${order.display_id}` });
   const pick = async (option: string) => {
     await page.getByRole("combobox", { name: "Courier" }).click();
-    await page.getByRole("option", { name: option, exact: true }).click();
+    // By keyboard: the open list sits over the box, so a second mouse pick can miss its option.
+    await page.getByRole("option", { name: option, exact: true }).press("Enter");
   };
 
   await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
