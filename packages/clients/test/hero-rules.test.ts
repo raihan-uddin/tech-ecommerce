@@ -7,6 +7,7 @@ import {
   heroVisitor,
   parseHeroSignals,
   selectHeroSlides,
+  SIGNALS_KEPT_DAYS,
   usesHeroRules,
   VIEWED_MAX,
   withVisit,
@@ -284,7 +285,7 @@ describe("the visitor's signals", () => {
 
   it("a first visit is new; from the next day the visitor is returning", () => {
     const first = withVisit(null, "2026-12-24");
-    expect(first).toEqual({ seen: "2026-12-24", cats: [] });
+    expect(first).toEqual({ seen: "2026-12-24", last: "2026-12-24", cats: [] });
     expect(heroVisitor(null, "2026-12-24", "a").segment).toBe("new");
     expect(heroVisitor(first, "2026-12-24", "a").segment).toBe("new");
     expect(heroVisitor(first, "2026-12-25", "b")).toEqual({
@@ -295,25 +296,57 @@ describe("the visitor's signals", () => {
   });
 
   it("remembers the newest viewed categories, each once, and keeps the first day and the half", () => {
-    let s = withVisit({ seen: "2026-12-01", cats: ["nvr", "dvr"], ab: "b" }, "2026-12-24", "nvr");
-    expect(s).toEqual({ seen: "2026-12-01", cats: ["dvr", "nvr"], ab: "b" });
-    for (let i = 0; i < VIEWED_MAX + 3; i++) s = withVisit(s, "2026-12-24", `cat-${i}`);
+    const stored = {
+      seen: "2026-12-01",
+      last: "2026-12-02",
+      cats: ["nvr", "dvr"],
+      ab: "b" as const,
+    };
+    let s = withVisit(stored, "2026-12-24", ["nvr"]);
+    expect(s).toEqual({ seen: "2026-12-01", last: "2026-12-24", cats: ["dvr", "nvr"], ab: "b" });
+    for (let i = 0; i < VIEWED_MAX + 3; i++) s = withVisit(s, "2026-12-24", [`cat-${i}`]);
     expect(s.cats).toHaveLength(VIEWED_MAX);
     expect(s.cats.at(-1)).toBe(`cat-${VIEWED_MAX + 2}`);
-    expect(withVisit(s, "2026-12-24", "Not A Handle").cats).toEqual(s.cats);
+    expect(withVisit(s, "2026-12-24", ["Not A Handle"]).cats).toEqual(s.cats);
+  });
+
+  it("a sub-category view counts for its parent category too", () => {
+    const s = withVisit(null, "2026-12-24", ["recorder", "nvr"]);
+    expect(s.cats).toEqual(["recorder", "nvr"]);
+    const rule = { audience: { segment: "returning" as const, category: "recorder" } };
+    expect(heroRuleFits(rule, heroVisitor(s, "2026-12-25", "a"))).toBe(true);
+    // Another child of the same parent: the parent is kept once.
+    expect(withVisit(s, "2026-12-25", ["recorder", "dvr-xvr"]).cats).toEqual([
+      "nvr",
+      "recorder",
+      "dvr-xvr",
+    ]);
   });
 
   it("reads only its own shape", () => {
-    expect(parseHeroSignals(null)).toBeNull();
-    expect(parseHeroSignals("not json")).toBeNull();
-    expect(parseHeroSignals('{"seen":"yesterday"}')).toBeNull();
+    const T = "2026-12-24";
+    expect(parseHeroSignals(null, T)).toBeNull();
+    expect(parseHeroSignals("not json", T)).toBeNull();
+    expect(parseHeroSignals('{"seen":"yesterday"}', T)).toBeNull();
     expect(
-      parseHeroSignals('{"seen":"2026-12-01","cats":["nvr",5,"<script>"],"ab":"c","x":1}'),
-    ).toEqual({ seen: "2026-12-01", cats: ["nvr"] });
-    expect(parseHeroSignals('{"seen":"2026-12-01","ab":"b"}')).toEqual({
+      parseHeroSignals('{"seen":"2026-12-01","cats":["nvr",5,"<script>"],"ab":"c","x":1}', T),
+    ).toEqual({ seen: "2026-12-01", last: "2026-12-01", cats: ["nvr"] });
+    expect(parseHeroSignals('{"seen":"2026-12-01","last":"2026-12-20","ab":"b"}', T)).toEqual({
       seen: "2026-12-01",
+      last: "2026-12-20",
       cats: [],
       ab: "b",
     });
+  });
+
+  it(`drops the signals ${SIGNALS_KEPT_DAYS} days after the latest visit`, () => {
+    const raw = '{"seen":"2026-01-01","last":"2026-09-25","cats":["nvr"],"ab":"b"}';
+    // 25 Sep + 90 days = 24 Dec: still kept that day, gone the next.
+    expect(parseHeroSignals(raw, "2026-12-24")?.ab).toBe("b");
+    expect(parseHeroSignals(raw, "2026-12-25")).toBeNull();
+    // A visit moves the date on; a record without `last` counts from its first day.
+    const visited = JSON.stringify(withVisit(parseHeroSignals(raw, "2026-12-24"), "2026-12-24"));
+    expect(parseHeroSignals(visited, "2027-03-01")?.seen).toBe("2026-01-01");
+    expect(parseHeroSignals('{"seen":"2026-01-01"}', "2026-12-24")).toBeNull();
   });
 });

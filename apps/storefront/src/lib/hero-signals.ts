@@ -14,17 +14,21 @@ import { HERO_SIGNALS_KEY, readConsent } from "./consent.ts";
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** Record a page view (of `category` on a category page), or remove the signals without consent. */
-export function recordHeroVisit(store: Store, now: number, category?: string): void {
+/**
+ * Record a page view, or remove the signals without consent. `categories`: on a category page,
+ * its parent categories' handles and then its own.
+ */
+export function recordHeroVisit(store: Store, now: number, categories?: readonly string[]): void {
   try {
     if (readConsent(store) !== "granted") {
       store.removeItem(HERO_SIGNALS_KEY);
       return;
     }
+    const today = dhakaDay(now);
     const next = withVisit(
-      parseHeroSignals(store.getItem(HERO_SIGNALS_KEY)),
-      dhakaDay(now),
-      category,
+      parseHeroSignals(store.getItem(HERO_SIGNALS_KEY), today),
+      today,
+      categories,
     );
     store.setItem(HERO_SIGNALS_KEY, JSON.stringify(next));
   } catch {
@@ -46,7 +50,10 @@ export function readHeroVisitor(
   try {
     if (readConsent(store) !== "granted") return EVERYONE;
     const today = dhakaDay(now);
-    const signals = parseHeroSignals(store.getItem(HERO_SIGNALS_KEY));
+    const raw = store.getItem(HERO_SIGNALS_KEY);
+    const signals = parseHeroSignals(raw, today);
+    // Older than 90 days without a visit (or not ours): dropped.
+    if (raw !== null && !signals) store.removeItem(HERO_SIGNALS_KEY);
     let bucket = signals?.ab;
     if (assign && !bucket) {
       bucket = random() < 0.5 ? "a" : "b";

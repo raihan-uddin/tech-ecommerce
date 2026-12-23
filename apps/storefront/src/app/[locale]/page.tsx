@@ -125,15 +125,15 @@ async function newestCandidates() {
 
 /** Hero C's compact Quick quote (package builder on): texts from the builder messages. */
 async function heroQuoteWidget(locale: Locale) {
-  const [{ HeroQuoteWidget }, t, start] = await Promise.all([
-    import("../../components/builder/HeroQuoteWidget.tsx"),
+  const [{ HeroQuoteWidgetLazy }, t, start] = await Promise.all([
+    import("../../components/builder/HeroQuoteWidgetLazy.tsx"),
     getTranslations({ locale, namespace: "builder" }),
     // The starting kit (home, four cameras) from the shared 60 s read: no viewer's IP, one build a
     // minute at most however many visit.
     sharedQuickPackage("home", { indoor: 2, outdoor: 2 }).catch(() => null),
   ]);
   return (
-    <HeroQuoteWidget
+    <HeroQuoteWidgetLazy
       builderHref={href(builderPaths.cctv, locale)}
       initialTotal={start && start.status !== "incomplete" ? start.totals.total : null}
       labels={{

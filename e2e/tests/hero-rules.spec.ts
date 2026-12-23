@@ -43,6 +43,8 @@ test.use({
 });
 /** A top-level category of the mock catalogue: the one the audience slide asks about. */
 const VIEWED = "recorder";
+/** One of its sub-categories. */
+const VIEWED_CHILD = "nvr";
 const FOR_YOU = { en: "Recorders picked for you", bn: "আপনার জন্য বাছাই করা রেকর্ডার" };
 const FOR_YOU_TAB = { en: "For you", bn: "আপনার জন্য" };
 const B_TITLE = { en: "The same offer, said another way", bn: "একই অফার, অন্যভাবে বলা" };
@@ -51,7 +53,7 @@ const GRANTED = { tn_consent: "granted" };
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 const returning = (extra: object = {}) => ({
   ...GRANTED,
-  tn_hero: JSON.stringify({ seen: "2026-01-01", cats: [VIEWED], ...extra }),
+  tn_hero: JSON.stringify({ seen: "2026-01-01", last: TODAY, cats: [VIEWED], ...extra }),
 });
 
 type Slide = {
@@ -222,10 +224,19 @@ for (const view of [
       // Recorded on the category page itself, after consent.
       await asVisitor(page, {
         ...GRANTED,
-        tn_hero: JSON.stringify({ seen: "2026-01-01", cats: [], ab: "a" }),
+        tn_hero: JSON.stringify({ seen: "2026-01-01", last: TODAY, cats: [], ab: "a" }),
       });
       await page.goto(`/${VIEWED}`);
       await expect.poll(() => stored(page, "tn_hero")).toContain(`"cats":["${VIEWED}"]`);
+      // A sub-category counts for its parent: after it alone, the parent's slide shows too.
+      await page.evaluate(
+        (v) => window.localStorage.setItem("tn_hero", v),
+        JSON.stringify({ seen: "2026-01-01", last: TODAY, cats: [], ab: "a" }),
+      );
+      await page.goto(`/${VIEWED}/${VIEWED_CHILD}`);
+      await expect
+        .poll(() => stored(page, "tn_hero"))
+        .toContain(`"cats":["${VIEWED}","${VIEWED_CHILD}"]`);
       await page.goto("/");
       const slide = slideTitled(page, FOR_YOU.en);
       await expect(slide).toHaveCount(1);
@@ -237,8 +248,8 @@ for (const view of [
 
       // Returning without that category, and a visitor on their first day: the everyone list.
       for (const hero of [
-        { seen: "2026-01-01", cats: ["network"], ab: "a" },
-        { seen: TODAY, cats: [VIEWED], ab: "a" },
+        { seen: "2026-01-01", last: TODAY, cats: ["network"], ab: "a" },
+        { seen: TODAY, last: TODAY, cats: [VIEWED], ab: "a" },
       ]) {
         const other = await context.newPage();
         await other.goto("/");
@@ -459,4 +470,26 @@ test.describe("GA4 events", () => {
     expect(await stored(page, "tn_hero")).toBeNull();
     expect(await stored(page, "tn_ga_once")).toBeNull();
   });
+});
+
+// The rules' browser code (HeroRules, its own chunk) is downloaded only by a home page whose
+// slides have a rule; without one the page loads the plain slider, as before.
+test("the rules' code loads only while a slide has a rule", async ({ page, request }) => {
+  test.skip(base.length < 2, "this client has fewer than two hero slides in the catalogue");
+  const scripts: Promise<string>[] = [];
+  page.on("response", (res) => {
+    if (/\/_next\/static\/.*\.js(\?|$)/.test(res.url())) scripts.push(res.text().catch(() => ""));
+  });
+  const loaded = async () => {
+    scripts.length = 0;
+    await page.goto("/", { waitUntil: "networkidle" });
+    return (await Promise.all(scripts)).join("\n");
+  };
+  // "select_promotion" is only in HeroRules.
+  await save(request, AB());
+  expect(await loaded()).toContain("select_promotion");
+  await save(request, { heroSlides: base });
+  const plain = await loaded();
+  expect(plain.length).toBeGreaterThan(0);
+  expect(plain).not.toContain("select_promotion");
 });

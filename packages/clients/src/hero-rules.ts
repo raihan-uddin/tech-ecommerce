@@ -71,10 +71,15 @@ export function selectHeroSlides<T extends HeroRule>(
 /** How many viewed categories are remembered (the newest). */
 export const VIEWED_MAX = 10;
 
+/** The signals are dropped after this many days without a visit. */
+export const SIGNALS_KEPT_DAYS = 90;
+
 export interface HeroSignals {
   /** The Dhaka day (YYYY-MM-DD) of the first visit after consent. */
   seen: string;
-  /** Handles of the categories viewed, oldest first. */
+  /** The Dhaka day of the latest visit: the signals expire SIGNALS_KEPT_DAYS after it. */
+  last: string;
+  /** Handles of the categories viewed (and their parent categories), oldest first. */
   cats: string[];
   /** The A/B half, once a first slide with an alternative was shown. */
   ab?: HeroBucket;
@@ -82,6 +87,7 @@ export interface HeroSignals {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const HANDLE = /^[a-z0-9-]{1,100}$/;
+const DAY_MS = 86_400_000;
 
 /** The day in Asia/Dhaka, as YYYY-MM-DD. */
 export function dhakaDay(now: number): string {
@@ -89,8 +95,14 @@ export function dhakaDay(now: number): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(now);
 }
 
-/** The stored signals, or null when there are none or they are not ours. */
-export function parseHeroSignals(raw: string | null | undefined): HeroSignals | null {
+/**
+ * The stored signals, or null when there are none, they are not ours, or the latest visit was
+ * more than SIGNALS_KEPT_DAYS before `today` (the visitor then starts again as new).
+ */
+export function parseHeroSignals(
+  raw: string | null | undefined,
+  today: string,
+): HeroSignals | null {
   let v: unknown;
   try {
     v = JSON.parse(raw ?? "null");
@@ -98,10 +110,14 @@ export function parseHeroSignals(raw: string | null | undefined): HeroSignals | 
     return null;
   }
   if (!v || typeof v !== "object") return null;
-  const { seen, cats, ab } = v as Record<string, unknown>;
+  const { seen, last, cats, ab } = v as Record<string, unknown>;
   if (typeof seen !== "string" || !DAY.test(seen)) return null;
+  // A record from before `last` existed counts from its first day.
+  const latest = typeof last === "string" && DAY.test(last) ? last : seen;
+  if (Date.parse(today) - Date.parse(latest) > SIGNALS_KEPT_DAYS * DAY_MS) return null;
   return {
     seen,
+    last: latest,
     cats: (Array.isArray(cats) ? cats : [])
       .filter((c): c is string => typeof c === "string" && HANDLE.test(c))
       .slice(-VIEWED_MAX),
@@ -109,20 +125,24 @@ export function parseHeroSignals(raw: string | null | undefined): HeroSignals | 
   };
 }
 
-/** The signals after a page view on `today`, of `category` when it was a category page. */
+/**
+ * The signals after a page view on `today`. `categories`: on a category page, its handle last,
+ * after its parent categories' (a sub-category view counts for its parents too).
+ */
 export function withVisit(
   signals: HeroSignals | null,
   today: string,
-  category?: string,
+  categories: readonly string[] = [],
 ): HeroSignals {
+  const viewed = categories.filter((c) => HANDLE.test(c));
   const cats = signals?.cats ?? [];
   return {
     ...signals,
     seen: signals?.seen ?? today,
-    cats:
-      category && HANDLE.test(category)
-        ? [...cats.filter((c) => c !== category), category].slice(-VIEWED_MAX)
-        : cats,
+    last: today,
+    cats: viewed.length
+      ? [...cats.filter((c) => !viewed.includes(c)), ...viewed].slice(-VIEWED_MAX)
+      : cats,
   };
 }
 

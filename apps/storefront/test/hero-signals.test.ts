@@ -22,7 +22,7 @@ describe("hero signals and consent", () => {
   it("without a choice, or after Reject, nothing is stored and the visitor is everyone", () => {
     for (const init of [{}, { [CONSENT_KEY]: "denied" }] as Record<string, string>[]) {
       const s = store(init);
-      recordHeroVisit(s, DAY1, "nvr");
+      recordHeroVisit(s, DAY1, ["nvr"]);
       expect(readHeroVisitor(s, DAY1, true)).toEqual({
         segment: "everyone",
         viewedCategories: [],
@@ -34,8 +34,8 @@ describe("hero signals and consent", () => {
 
   it("a visitor who rejects later loses what was stored", () => {
     const s = store({ [CONSENT_KEY]: "granted" });
-    recordHeroVisit(s, DAY1, "nvr");
-    expect(signals(s)).toEqual({ seen: "2026-12-24", cats: ["nvr"] });
+    recordHeroVisit(s, DAY1, ["nvr"]);
+    expect(signals(s)).toEqual({ seen: "2026-12-24", last: "2026-12-24", cats: ["nvr"] });
     s.setItem(CONSENT_KEY, "denied");
     recordHeroVisit(s, DAY1);
     expect(s.data.has(HERO_SIGNALS_KEY)).toBe(false);
@@ -50,7 +50,7 @@ describe("hero signals and consent", () => {
     // Reading alone stores nothing when there is no A/B pair.
     expect(s.data.has(HERO_SIGNALS_KEY)).toBe(false);
     recordHeroVisit(s, DAY1);
-    recordHeroVisit(s, DAY1, "nvr");
+    recordHeroVisit(s, DAY1, ["nvr"]);
     expect(readHeroVisitor(s, DAY1, false).segment).toBe("new");
     expect(readHeroVisitor(s, DAY2, false)).toEqual({
       segment: "returning",
@@ -62,9 +62,9 @@ describe("hero signals and consent", () => {
   it("the A/B half is drawn once, 50/50, and kept", () => {
     const s = store({ [CONSENT_KEY]: "granted" });
     expect(readHeroVisitor(s, DAY1, true, () => 0.7).bucket).toBe("b");
-    expect(signals(s)).toEqual({ seen: "2026-12-24", cats: [], ab: "b" });
+    expect(signals(s)).toEqual({ seen: "2026-12-24", last: "2026-12-24", cats: [], ab: "b" });
     expect(readHeroVisitor(s, DAY2, true, () => 0.1).bucket).toBe("b");
-    recordHeroVisit(s, DAY2, "nvr");
+    recordHeroVisit(s, DAY2, ["nvr"]);
     expect(readHeroVisitor(s, DAY2, true, () => 0.1)).toEqual({
       segment: "returning",
       viewedCategories: ["nvr"],
@@ -73,6 +73,22 @@ describe("hero signals and consent", () => {
     expect(
       readHeroVisitor(store({ [CONSENT_KEY]: "granted" }), DAY1, true, () => 0.49).bucket,
     ).toBe("a");
+  });
+
+  it("90 days without a visit: the record is dropped on read and the visitor is new again", () => {
+    const s = store({ [CONSENT_KEY]: "granted" });
+    recordHeroVisit(s, DAY1, ["recorder", "nvr"]);
+    const later = DAY1 + 91 * 86_400_000;
+    expect(readHeroVisitor(s, DAY1 + 90 * 86_400_000, false).segment).toBe("returning");
+    expect(readHeroVisitor(s, later, false)).toEqual({
+      segment: "new",
+      viewedCategories: [],
+      bucket: "a",
+    });
+    expect(s.data.has(HERO_SIGNALS_KEY)).toBe(false);
+    // A visit after that starts a new record.
+    recordHeroVisit(s, later);
+    expect(signals(s)).toMatchObject({ seen: "2027-03-25", cats: [] });
   });
 
   it("blocked storage: everyone, no error", () => {
@@ -88,7 +104,7 @@ describe("hero signals and consent", () => {
       },
     };
     expect(readHeroVisitor(blocked, DAY1, true).segment).toBe("everyone");
-    expect(() => recordHeroVisit(blocked, DAY1, "nvr")).not.toThrow();
+    expect(() => recordHeroVisit(blocked, DAY1, ["nvr"])).not.toThrow();
     expect(() => clearHeroSignals(blocked)).not.toThrow();
   });
 });

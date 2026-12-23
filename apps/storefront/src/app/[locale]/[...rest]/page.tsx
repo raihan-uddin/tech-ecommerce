@@ -575,7 +575,9 @@ export default async function CategoryPage({ params, searchParams, twin }: Props
       data-page-type="category"
       className="mx-auto flex max-w-page flex-col gap-4 px-gutter py-5 md:gap-6"
     >
-      {heroRulesOn ? <TrackHeroSignals category={node.handle} /> : null}
+      {heroRulesOn ? (
+        <TrackHeroSignals categories={[...(parent ? [parent.handle] : []), node.handle]} />
+      ) : null}
       {jsonLd(
         breadcrumbListJsonLd(
           crumbs.map((c) => ({ name: c.label, path: c.path })),
