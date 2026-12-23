@@ -63,11 +63,13 @@ const LEAD_MATCH = `(cast(:phone as text) is not null and phone = :phone)`;
 /**
  * The values the matches above bind. Alerts, requests, tickets and leads store a mobile as
  * "01XXXXXXXXX", so a customer saved in another form (+880…, an old import) is matched in that form.
+ * An empty or whitespace-only email or phone binds null, which matches nothing: erased leads and
+ * product requests hold "" (issue 1614).
  */
 export const named = (who: Who) => ({
   id: who.id,
-  email: who.email ?? "",
-  phone: who.phone ? (normalizeBdMobile(who.phone) ?? who.phone) : who.phone,
+  email: who.email?.trim() ? who.email : null,
+  phone: who.phone?.trim() ? (normalizeBdMobile(who.phone) ?? who.phone) : null,
 });
 
 /** Everything this installation holds about the customer, as one JSON document. */
