@@ -221,7 +221,7 @@ medusaIntegrationTestRunner({
           },
         ];
         const installation = { mode: "band", amount: 1500, extras: [], quoted_separately: [] };
-        const [quote] = await quotations.createQuotations([
+        const [quote] = (await quotations.createQuotations([
           {
             number: "Q-2026-99001",
             customer_id: "cus_builder_rules",
@@ -234,7 +234,7 @@ medusaIntegrationTestRunner({
             quoted_at: new Date(),
             expires_at: new Date(Date.now() + 7 * 86_400_000),
           },
-        ] as never);
+        ] as never)) as unknown as { id: string }[];
 
         const value = {
           ...before,
