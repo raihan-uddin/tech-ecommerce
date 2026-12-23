@@ -224,3 +224,89 @@ export async function settlePayment(
     `bKash could not report the payment (code ${String(q.externalCode).slice(0, 10)})`,
   );
 }
+
+// --- Refunds -----------------------------------------------------------------------------
+// Refund API v2 (https://developer.bka.sh/docs/refund): full or partial, up to 10 per
+// transaction, within 60 days, never above bKash's `maxRefundableAmount`; the same refund is
+// refused within 10 minutes. bKash checks all of that; its answer is what we report.
+
+export type BkashRefund = {
+  payment_id: string;
+  trx_id: string;
+  /** "150.00": the amount to send back. */
+  amount: string;
+  /** bKash's "product tag": our reference for the payment. */
+  sku: string;
+  reason: string;
+  /** bKash's ids of the refunds we already know of for this payment. */
+  known: string[];
+};
+
+/** bKash allows anything but < > & in free text, up to 255 characters. */
+const freeText = (value: string) => value.replace(/[<>&]/g, "").slice(0, 255);
+
+/** Refund Status writes Bangladesh time without a zone: "2026-09-20T14:47:02:000". */
+const completedAt = (value: unknown) => Date.parse(String(value).slice(0, 19) + "+06:00");
+/** How far bKash's clock and ours may disagree when matching a refund to this request. */
+const CLOCK_SLACK_MS = 5 * 60_000;
+
+/**
+ * Sends a refund; returns bKash's id for it. When bKash does not answer, Refund Status is asked
+ * (bKash's own advice): a refund of this amount, completed since this request started, that we
+ * do not know yet is this one. Otherwise it throws, and nothing is recorded: trying again is
+ * then safe.
+ */
+export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
+  const started = Date.now();
+  let res: Record<string, unknown> | undefined;
+  try {
+    res = await call(cfg, "/refund/payment/transaction", {
+      paymentId: r.payment_id,
+      trxId: r.trx_id,
+      refundAmount: r.amount,
+      sku: freeText(r.sku),
+      reason: freeText(r.reason),
+    });
+  } catch (err) {
+    if (!(err instanceof GatewayError)) throw err;
+  }
+  if (res) {
+    if (
+      res.refundTransactionStatus === "Completed" &&
+      res.originalTrxId === r.trx_id &&
+      typeof res.refundTrxId === "string" &&
+      sameAmount(res.refundAmount, r.amount)
+    ) {
+      return { refund_trx_id: res.refundTrxId };
+    }
+    throw new GatewayError(
+      `bKash refused the refund (code ${String(res.externalCode).slice(0, 10)})`,
+    );
+  }
+  const sent = (await refundStatus(cfg, r.payment_id, r.trx_id)).find(
+    (x) =>
+      !r.known.includes(x.refund_trx_id) &&
+      sameAmount(x.amount, r.amount) &&
+      completedAt(x.completed) >= started - CLOCK_SLACK_MS,
+  );
+  if (!sent) throw new GatewayError("bKash did not answer and reports no such refund");
+  return { refund_trx_id: sent.refund_trx_id };
+}
+
+/** The completed refunds bKash holds for one payment. Throws GatewayError if it cannot say. */
+export async function refundStatus(cfg: BkashConfig, paymentId: string, trxId: string) {
+  const res = await call(cfg, "/refund/payment/status", { paymentId, trxId });
+  if (res.originalTrxId !== trxId || !Array.isArray(res.refundTransactions)) {
+    throw new GatewayError(
+      `bKash could not report the refunds (code ${String(res.externalCode).slice(0, 10)})`,
+    );
+  }
+  return res.refundTransactions
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+    .filter((x) => x.refundTransactionStatus === "Completed" && typeof x.refundTrxId === "string")
+    .map((x) => ({
+      refund_trx_id: x.refundTrxId as string,
+      amount: x.refundAmount,
+      completed: x.completedTime,
+    }));
+}

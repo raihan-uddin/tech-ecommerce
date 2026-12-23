@@ -35,7 +35,39 @@ To stop taking a method at once: set "Show at checkout" to Off and save. A shopp
 
 ## bKash
 
-_Not written yet: this section comes with the bKash pull request._
+Tokenised checkout without agreement, API v2 (`/v2/tokenized-checkout`, [developer.bka.sh/docs](https://developer.bka.sh/docs)). The shopper pays on bKash's page with wallet number, OTP and PIN.
+
+**Get from bKash** (merchant onboarding, in the client's name; bKash sends a sandbox set first and a live set after its own test):
+
+| Admin field | What it is |
+|---|---|
+| Username | Merchant API username |
+| Password | Merchant API password |
+| App key | Application key |
+| App secret | Application secret |
+
+bKash also sends a **test wallet number, OTP and PIN** for the sandbox, and asks for the site address: give `https://<domain>`. Ask bKash to confirm the **live address** in the go-live email: the code uses `https://tokenized.pay.bka.sh/v2/tokenized-checkout` (bKash's documents print only the sandbox address).
+
+**Enter them:** Admin → Settings → Business & legal → Integrations → **bKash (tokenised checkout)**. Leave "Send refunds through bKash" Off until the refund lines of the checklist are done.
+
+**Sandbox checklist** (Mode = Sandbox):
+
+- [ ] bKash shows at checkout, with the name and fee set under Payments.
+- [ ] Pay with the test wallet: back on the shop the order is placed and shows as paid in admin, for exactly the checkout total; the bKash transaction id (`trx_id`) is in the payment's data.
+- [ ] Press Back or reload the return page after paying: still one order, one payment.
+- [ ] Cancel on bKash's page: back at checkout with "Payment failed", cart kept; cash on delivery still works.
+- [ ] Wrong PIN or OTP until bKash gives up: same as cancel.
+- [ ] Pay, then close the browser before coming back: **no money is taken** (bKash takes it only when the shop confirms). The test wallet's balance is unchanged.
+- [ ] Open `/checkout/payment/return?paymentID=x&status=success` by hand without paying: no order.
+- [ ] Wait more than an hour between two payments: the second still works (the login to bKash is renewed).
+- [ ] Backend log has no `[payments] bkash` error line, and none of the four keys appears anywhere in the log.
+- [ ] **Refund by hand (default):** refund part of a test order in admin. The log says `REFUND NEEDED BY HAND`; send it from the merchant panel.
+- [ ] **Refund through bKash:** set "Send refunds through bKash" to On. Refund part of a test order, then the rest: both reach the test wallet, and the payment's data lists bKash's refund ids. A third refund is refused in admin.
+- [ ] bKash's own acceptance test (it asks for a payment and a refund in sandbox before giving live keys) is passed.
+
+**Refunds through bKash**, once On: a refund in admin is sent by bKash's Refund API at once (full or partial, up to 10 per payment, within 60 days, never above what bKash calls the maximum refundable amount; the money comes out of the merchant wallet's collection balance). If bKash refuses or does not answer, the refund is **not recorded** and admin shows why; the log line is `REFUND NOT SENT`. The same applies when a paid cart could not become an order: the money goes back by itself. With the switch Off everything is as before: recorded only, sent from the merchant panel.
+
+**Needs the real keys:** every line above. Nothing here has run against bKash's own sandbox.
 
 ## SSLCOMMERZ
 
