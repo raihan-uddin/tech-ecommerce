@@ -30,7 +30,7 @@ Source: `infra/production.env.example`, `docs/architecture/environments.md` §3,
 | Email, and later payment, courier and SMS keys | Not in the env file. Create a new key at the provider, paste it into admin → Integrations, send a test, delete the old key at the provider. |
 | GHCR pull token | New classic token with `read:packages` only; `docker login ghcr.io` again on the host (`infra/README.md` §1). |
 | SSH keys | One key per person. Remove the person's line from the deploy user's `~/.ssh/authorized_keys`. The deploy user is root-equivalent. |
-| People | Remove them from Cloudflare Access ([cloudflare-access.md](cloudflare-access.md)) **and** switch their admin account off. Remove them from the vault, GitHub and the Cloudflare account. |
+| People | Remove them from Cloudflare Access ([cloudflare-access.md](cloudflare-access.md)) **and** switch their admin account off. Remove them from the vault, GitHub and the Cloudflare account. Full checklist: [../access/offboarding.md](../access/offboarding.md). |
 
 ## If a secret was committed to git
 Rotate it at once; the repository is public, so treat it as known to everyone. Do not rewrite history yourself: tell the lead. CI (gitleaks) and the git hooks should have blocked it; say how it got through.
