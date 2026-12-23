@@ -11,38 +11,69 @@ seo_description: "How {{business.tradingName}} handles a problem with a product 
 
 ## In short
 
-- We do not give refunds. A problem with a product is handled by phone or at the showroom.
-- Products carry the manufacturer's warranty. Bring the invoice to make a claim.
-- There is no online return form.
+- A product that arrives with a manufacturing fault is replaced. Tell us **within 24 hours of delivery**.
+- **Record an unboxing video** from the moment you receive the parcel until the product is out of the box. We need it for any claim about a faulty, wrong, damaged or missing item.
+- We do not take a product back because it is no longer wanted or does not suit your setup.
+- A refund is given only when we cannot replace a faulty product, within 3 to 10 working days.
+- Every product is covered by its manufacturer's warranty. A claim needs the invoice.
 
-## Returns {#refund}
+## Bought at the showroom
 
-**We do not give refunds.** If there is a problem with a product you bought from us, we look at it case by case, **by phone or at our showroom**. There is no online return form.
+Check the product in front of our staff before you leave. After that, a problem is handled under the manufacturer's warranty.
 
-1. Call us on {{contact.hotline}} with your order number, or visit the showroom at {{address.full}}.
-2. Tell us what is wrong. We check the product and explain what we can do.
+## Unboxing video
 
-Please keep the product, its box, all accessories and the invoice until the matter is settled.
+To claim for an online order, you need a video of the parcel being opened:
 
-### Wrong or damaged product
+- Start recording **before you accept the parcel** from the delivery person, and keep recording until the product is out of the box.
+- Record in **one take, without cuts or edits**. The sealed parcel, its label with the order number, the opening and the product must all be clearly visible.
+- Keep the video until your claim is settled, and send it to us when you report the problem.
 
-If you receive a wrong, damaged or incomplete product, call us **as soon as possible** after delivery, the same day if you can.
+Without such a video we cannot accept a claim that an item was faulty on arrival, wrong, damaged or missing. The manufacturer's warranty does not need the video.
+
+## Faulty on arrival (online orders)
+
+If a product you ordered online has a manufacturing fault when it arrives:
+
+1. Call {{contact.hotline}} **within 24 hours of delivery**, give your order number and send us your unboxing video.
+2. Keep the product free of scratches, and keep the box, every accessory and the invoice. A scratched product or a damaged box cannot be replaced.
+3. Bring the product to our showroom. Our technicians examine it, and if the fault is confirmed we replace it with the same product.
+
+Showroom: {{address.full}}
+
+If you would rather we collect the product, the delivery charge applies: inside Dhaka or outside Dhaka, as shown at checkout. If we sent the wrong item, collecting it costs you nothing.
+
+## At the door
+
+- **Check the parcel before you accept it.** Do not accept a parcel that is broken or torn: tell the delivery person and call us. A parcel accepted with visible damage is at your own risk.
+- If the box does not look like the product you ordered, do not open it or use the product. Call us. A product that has been opened and used, or whose box was damaged, is not replaced.
+
+## What is not returned
+
+- A product that works but is no longer wanted, or does not suit your device or setup. Please read the product details before you order, or call us to ask.
+- Software and software licences, once bought.
+
+## Refunds {#refund}
+
+When we accept a return for a confirmed reason and cannot replace the product with the same or an equal one, we refund it **within 3 to 10 working days**. A refund to a mobile wallet or a card can take longer, and any fee the payment service charges for the refund is deducted.
 
 ## Warranty
 
-Products carry the **manufacturer's warranty**. The warranty period for each product is shown on its product page and on your invoice. You make the claim through {{business.tradingName}}: you do not have to contact the manufacturer yourself.
+The warranty on our products is the **manufacturer's warranty**. Its length is stated on the product page and on your invoice. You do not need to chase the manufacturer: bring the claim to {{business.tradingName}} and we take it from there.
 
-To make a warranty claim:
+Making a claim:
 
-1. Bring the product with the **invoice** (and warranty card, if any) to our showroom. Call us first if you need to send it by courier.
-2. We check the product and send it for repair or replacement under the manufacturer's warranty terms.
+1. Come to the showroom with the product, its **box** and its **invoice**, plus the warranty card if it came with one. If you would rather send it by courier, call us first.
+2. We examine the product and forward it for repair or replacement, as the manufacturer's warranty terms allow.
 
-How long a claim takes depends on the manufacturer. We will tell you what to expect when you bring the product.
+The manufacturer sets how long a claim takes; parts sometimes have to be imported. We give you an estimate when we receive the product.
 
-The manufacturer's terms decide what is covered. A warranty normally does not cover physical damage, burn, water or power-surge damage, or a product whose serial number or warranty sticker was removed or damaged.
+What is covered is also for the manufacturer to decide. As a rule, a warranty excludes physical damage, burning, water damage and power-surge damage, and it no longer applies when the serial number or warranty sticker has been removed or damaged. We are not responsible for data stored on a product sent for repair: please back it up first.
 
-## Questions
+## Still have a question?
 
-Call {{contact.hotline}} or visit us during opening hours: {{hours}}.
+Call {{contact.hotline}} or visit the showroom.
 
-Last updated: 4 December 2026
+Opening hours: {{hours}}
+
+Last updated: 23 December 2026
