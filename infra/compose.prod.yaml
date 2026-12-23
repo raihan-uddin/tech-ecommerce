@@ -241,6 +241,8 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       SITE_URL: https://${DOMAIN:?}
+      # A published article or page is sent to IndexNow (issue 586), with the shop's key.
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       PAYLOAD_ENABLED: "on"
       PAYLOAD_ADMIN: "on"
       PAYLOAD_SERVER_URL: https://admin.${DOMAIN:?}

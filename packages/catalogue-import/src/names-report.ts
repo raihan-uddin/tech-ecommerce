@@ -1,4 +1,4 @@
-import { hasTypeWord, tidyName, type NameBrand } from "./text.ts";
+import { hasTypeWord, isAcronym, tidyName, type NameBrand } from "./text.ts";
 
 /** One product: the name live in the shop and the name the loader builds from the file now. */
 export type NameInput = {
@@ -19,12 +19,19 @@ export type NameRow = {
   unresolved: string;
 };
 
-const looksAllCaps = (s: string) => {
+/**
+ * Shouted text: the letters are all capitals once model codes (words with a digit), the product's
+ * own brand as the brands file writes it, and the acronyms the normaliser keeps are set aside.
+ * "DBC EPON ONU" is correct as written; "DBC FIBRE ROUTER" is not.
+ */
+const looksAllCaps = (s: string, brand: NameBrand) => {
+  const brandWords = new Set(brand?.name.split(/\s+/));
   const letters = s
     .split(/\s+/)
-    .filter((w) => !/\d/.test(w))
-    .join("")
-    .replace(/[^A-Za-z]/g, "");
+    .filter((w) => !/\d/.test(w) && !brandWords.has(w))
+    .flatMap((w) => w.split(/[^A-Za-z]+/))
+    .filter((w) => !isAcronym(w))
+    .join("");
   return letters.length >= 4 && letters === letters.toUpperCase();
 };
 
@@ -39,7 +46,7 @@ export function nameReport(inputs: NameInput[]): NameRow[] {
     const proposed = i.loaderName;
     const problems: string[] = [];
     if (!hasTypeWord(proposed)) problems.push("no type word");
-    if (looksAllCaps(proposed)) problems.push("still all caps");
+    if (looksAllCaps(proposed, i.brand)) problems.push("still all caps");
     if (tidyName(proposed, i.brand) !== proposed) problems.push("not stable under the normaliser");
     return {
       handle: i.handle,
