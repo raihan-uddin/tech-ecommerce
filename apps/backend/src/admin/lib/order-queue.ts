@@ -34,6 +34,8 @@ export type QueueResponse = {
   count: number;
   counts: Record<QueueTab, number>;
   districts: string[];
+  /** Couriers of the date range's orders, by name. */
+  couriers: string[];
   capped: boolean;
   /** The date range the server used (YYYY-MM-DD); it narrows it for a limited role. */
   from?: string;
@@ -85,12 +87,16 @@ export const COD_CALL_FILTER: { value: "none" | CodOutcome; label: Text }[] = [
   })),
 ];
 
+/** Courier filter value for an order to deliver that has no courier yet (server: NO_COURIER). */
+export const NO_COURIER = "none";
+
 export type QueueFilters = {
   tab: QueueTab;
   payment: string;
   cod_call: string;
   delivery: string;
   district: string;
+  courier: string;
   from: string;
   to: string;
 };
@@ -100,6 +106,7 @@ export const NO_FILTERS: QueueFilters = {
   cod_call: "",
   delivery: "",
   district: "",
+  courier: "",
   from: "",
   to: "",
 };

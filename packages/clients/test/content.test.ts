@@ -256,6 +256,19 @@ describe("product content patch", () => {
     }
   });
 
+  it("saves text in Unicode's composed form (NFC), so one word has one spelling", () => {
+    // "ো" typed as two vowel signs (U+09C7 U+09BE) is saved as the one sign U+09CB.
+    const typed = "ক\u09c7\u09beড";
+    const saved = "ক\u09cbড";
+    expect(ok("product_content", { title_bn: typed, description_bn: typed })).toEqual({
+      title_bn: saved,
+      description_bn: saved,
+    });
+    expect(ok("product_seo", { seo_title_bn: typed })).toEqual({ seo_title_bn: saved });
+    // Already composed text is unchanged.
+    expect(ok("product_content", { warranty_text_bn: saved })).toEqual({ warranty_text_bn: saved });
+  });
+
   it("bought together: up to 3 distinct handles; video: a YouTube link only (issue 907)", () => {
     expect(
       ok("product_content", {

@@ -133,6 +133,55 @@ describe("BreadcrumbList and ItemList shapes the pages emit", () => {
   });
 });
 
+describe("ItemList rules (issues 146, 164)", () => {
+  const entry = (position: number, url: string, name: string | null = "N") => ({
+    "@type": "ListItem",
+    position,
+    url,
+    ...(name === null ? {} : { name }),
+  });
+  const listOf = (...itemListElement: object[]) => ({
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    numberOfItems: itemListElement.length,
+    itemListElement,
+  });
+  const a = "https://shop.test/a";
+  const b = "https://shop.test/b";
+
+  it("accepts page 1 and a later page whose positions carry on", () => {
+    expect(jsonLdProblems(listOf(entry(1, a), entry(2, b)))).toEqual([]);
+    expect(jsonLdProblems(listOf(entry(21, a), entry(22, b)))).toEqual([]);
+  });
+
+  it("rejects an empty list", () => {
+    expect(jsonLdProblems(listOf())).toEqual(["ItemList has no items"]);
+  });
+
+  it("rejects positions that skip, repeat or do not count from 1", () => {
+    expect(jsonLdProblems(listOf(entry(1, a), entry(3, b)))).toEqual([
+      "item[1].position must be 2",
+    ]);
+    expect(jsonLdProblems(listOf(entry(1, a), entry(1, b)))).toEqual([
+      "item[1].position must be 2",
+    ]);
+    expect(jsonLdProblems(listOf(entry(0, a)))).toEqual(["item[0].position must count from 1"]);
+  });
+
+  it("rejects an entry without a name, unless its item has one", () => {
+    expect(jsonLdProblems(listOf(entry(1, a, null)))).toEqual(["item[0].name missing"]);
+    expect(jsonLdProblems(listOf(entry(1, a, " ")))).toEqual(["item[0].name missing"]);
+    const withItem = { "@type": "ListItem", position: 1, item: { name: "A", url: a } };
+    expect(jsonLdProblems(listOf(withItem))).toEqual([]);
+  });
+
+  it("rejects a URL listed twice", () => {
+    expect(jsonLdProblems(listOf(entry(1, a), entry(2, a)))).toEqual([
+      "item[1].url repeats an earlier item",
+    ]);
+  });
+});
+
 describe("Offer shipping and return policy (issue 1410, Search Console Merchant listings)", () => {
   const p = toProductDetail(record("in"), "en");
   const offerOf = (ld: ReturnType<typeof productJsonLd>) =>

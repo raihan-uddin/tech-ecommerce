@@ -166,6 +166,13 @@ export function noindexReasons(p: ImportProduct, rule: CopyRule = {}): string[] 
   return reasons;
 }
 
+/**
+ * Whether the file's text is the shop's own approved copy. A page that shows it is marked
+ * `content_status: "unique"` (issue 303), the same fact the noindex rule above reads.
+ */
+const ownText = (p: ImportProduct, rule: CopyRule) =>
+  rule.ownCopy === true && p.own_copy === true && !!p.content?.short_description;
+
 type CopyText = {
   title: string;
   description: string | null | undefined;
@@ -216,6 +223,7 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus, ru
     features: p.content?.features ?? [],
     import_status: importStatus,
     import_copy: copyHash(fileCopy(p)),
+    ...(ownText(p, rule) ? { content_status: "unique" } : {}),
     ...(reasons.length ? { seo_noindex_auto: reasons } : {}),
   };
 }
@@ -716,12 +724,26 @@ export async function importCatalogue(
             key_specs: next.key_specs,
             features: next.features,
             import_copy: nextHash,
+            // Whose text the page now shows: the shop's own copy, or not marked ("" removes
+            // a mark staff gave the text that was replaced).
+            content_status: ownText(p, copyRule) ? "unique" : "",
           };
           showsFileCopy = true;
           notes.push(loaderText ? "copy refreshed" : "copy replaced staff text");
         } else notes.push("kept: staff copy");
       } else if (metadata.import_copy !== nextHash) {
         productUpdate.metadata = { ...productUpdate.metadata, import_copy: nextHash };
+      }
+      // A page that already shows the shop's own copy and that nobody marked (loaded before
+      // issue 303, or approved without a change of text) gets the mark; a staff mark is kept.
+      if (
+        showsFileCopy &&
+        ownText(p, copyRule) &&
+        !("content_status" in metadata) &&
+        productUpdate.metadata?.content_status === undefined
+      ) {
+        productUpdate.metadata = { ...productUpdate.metadata, content_status: "unique" };
+        notes.push("marked: own text");
       }
       // The loader's noindex: refreshed only while `seo_noindex_auto` is present (staff own it
       // after any save of `seo_noindex`, which deletes that key).
