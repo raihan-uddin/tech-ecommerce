@@ -1,0 +1,6 @@
+erp_id,brand,model_number,short_description,key_specs,features,best_for,cons,in_box,summary_bn,source_url,retrieved_on,status,approved,approved_by
+7,Acme,X-7,"A 2MP camera for coaxial recorders, with a fixed 2.8 mm lens.",Resolution: 2 MP; Power: 12 V DC,Smart IR; Switchable output,Shops; Small offices,,,কোএক্সিয়াল রেকর্ডারের জন্য 2MP ক্যামেরা।,https://maker.example/products/x-7,2026-12-24,approved,2026-12-26,MR
+8,Acme,X-8,An 8-channel recorder for coaxial cameras.,Channels: 8,One SATA bay,Homes,,,কোএক্সিয়াল ক্যামেরার জন্য 8 চ্যানেলের রেকর্ডার।,https://maker.example/products/x-8,2026-12-24,draft,,
+9,Acme,X-9,A 4MP turret camera with a microphone.,Resolution: 4 MP,Built-in microphone; 2 year warranty,Offices,,,মাইক্রোফোনসহ 4MP টারেট ক্যামেরা।,https://maker.example/products/x-9,2026-12-24,approved,2026-12-26,MR
+10,Acme,X-10,Mount it at a gate or a car park. It has a built-in microphone and PoE.,Resolution: 2 MP,PoE,Gates,,,গেটের জন্য 2MP বুলেট ক্যামেরা।,https://maker.example/products/x-10,2026-12-24,approved,2026-12-26,MR
+11,Acme,X-11,"A 16-port PoE switch for IP cameras, with two uplink ports.",PoE ports: 16; Uplink ports: 2,Extend mode to 250 m,IP camera systems; Offices,No web management,"Switch; Power cord, 1.5 m; Rack ears",IP ক্যামেরার জন্য 16 পোর্টের PoE সুইচ।,https://maker.example/products/x-11,2026-12-24,approved,2026-12-27,owner

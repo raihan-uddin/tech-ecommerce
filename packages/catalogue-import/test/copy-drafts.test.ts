@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DRAFT_COLUMNS,
-  MAX_FIVE_GRAM_SHARE,
   draftRowProblems,
   textOverlap,
+  wordingProblems,
 } from "../src/copy-drafts.ts";
 import { parseCsv } from "../src/csv.ts";
 
@@ -32,6 +32,7 @@ const good = {
   retrieved_on: "2026-12-24",
   status: "draft",
   approved: "",
+  approved_by: "",
 };
 const ids = new Set([7]);
 
@@ -40,10 +41,27 @@ describe("draftRowProblems", () => {
     expect(draftRowProblems(good, ids)).toEqual([]);
   });
 
+  it.each(["MR", "owner", "content_seo"])("passes a row approved on a date by %s", (by) => {
+    const row = { ...good, status: "approved", approved: "2026-12-26", approved_by: by };
+    expect(draftRowProblems(row, ids)).toEqual([]);
+  });
+
+  it.each([
+    [{ approved: "", approved_by: "MR" }, "approval date"],
+    [{ approved: "2026-02-30", approved_by: "MR" }, "approval date"],
+    [{ approved: "2026-12-26", approved_by: "" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "Rahim Uddin" }, "never a name"],
+    [{ approved: "2026-12-26", approved_by: "rahim" }, "never a name"],
+  ])("refuses an approval with %j", (change, reason) => {
+    const problems = draftRowProblems({ ...good, status: "approved", ...change }, ids);
+    expect(problems.join(" | ")).toContain(reason);
+  });
+
   it.each([
     [{ erp_id: "8" }, "unknown"],
-    [{ status: "approved" }, "status"],
-    [{ approved: "2026-12-24" }, "approved"],
+    [{ status: "yes" }, "status must be"],
+    [{ approved: "2026-12-24" }, `"approved" must be empty in a draft`],
+    [{ approved_by: "MR" }, `"approved_by" must be empty in a draft`],
     [{ source_url: "http://maker.example/x-1" }, "https"],
     [{ source_url: "https://assets.blocked.example/x-1" }, "never-fetch"],
     [{ summary_bn: "A camera." }, "no Bangla"],
@@ -102,7 +120,7 @@ describe.each(importDirs.filter((d) => existsSync(join(d, "copy-drafts.csv"))))(
       expect(new Set(drafts.map((r) => r.erp_id)).size).toBe(drafts.length);
     });
 
-    it("every row is an unapproved, sourced draft with no prices or promises", () => {
+    it("every row is a sourced draft, or approved with a date and an approver, with no prices or promises", () => {
       const bad = drafts.flatMap((r) =>
         draftRowProblems(r, erpIds, cfg.neverFetchHosts).map((p) => `ERP ${r.erp_id}: ${p}`),
       );
@@ -111,13 +129,7 @@ describe.each(importDirs.filter((d) => existsSync(join(d, "copy-drafts.csv"))))(
 
     it("no description repeats another shop's text for the same product", () => {
       const bad = drafts.flatMap((r) =>
-        others
-          .filter((o) => o.erp_id === r.erp_id)
-          .map((o) => ({
-            erp_id: r.erp_id,
-            ...textOverlap(r.short_description ?? "", o.short_description ?? ""),
-          }))
-          .filter((o) => o.sharedSentences > 0 || o.fiveGramShare > MAX_FIVE_GRAM_SHARE),
+        wordingProblems(r, others).map((p) => `ERP ${r.erp_id}: ${p}`),
       );
       expect(bad).toEqual([]);
     });
