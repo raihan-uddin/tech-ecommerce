@@ -2,6 +2,13 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-copy-drafts. TMEBD description and Bangla summary drafts, batch 1 (issues 76 and 77, 24 Dec 2026)
+
+- **Owner decision (24 Dec):** agents draft TMEBD's own product descriptions and Bangla summaries now, best sellers first; staff approve before anything is published. TMEBD's text must not repeat Arvex's wording for the same model.
+- `clients/tmebd/import/copy-drafts.csv`: 40 drafts (English description, key specs, features, best for, limits, box contents, Bangla summary, the maker page each fact came from). **A review sheet only: no import, loader or page reads it.** Columns, rules and the selection order are in that folder's README ("Draft copy").
+- Checks in `packages/catalogue-import` (`src/copy-drafts.ts`, `test/copy-drafts.test.ts`): every row is an unapproved, sourced draft with no price, warranty word or superlative, and its description shares no sentence and at most 30% of its five-word sequences with another shop's `copy.csv` row for the same ERP id.
+- **Open:** staff approval; the step that loads approved rows (not built: `copy.csv` needs `ownCopy`, which makes every product without an approved row noindex, so that is an owner decision); Hikvision models cannot be drafted from the maker's site (never-fetch host), so they need the distributor's datasheets from the client.
+
 ## 0-dec24-569. Builder insights: our own anonymous counter and the panel (issue 569, 24 Dec 2026)
 
 - **Owner decision (23 Dec):** builds started and step drop-off are counted by the shop itself, not read from the GA4 Data API. Table `builder_metric` (module `builder-metrics`): one count per Bangladesh day, builder and event, from a fixed list (`cctv`: `start`, `step_2` … `step_7`, `quote_pdf`; `quick_quote`: `start`, `complete`; the list is in `apps/backend/src/lib/builder/insights.ts` and `apps/storefront/src/lib/builder/metrics.ts`, keep them the same). No visitor id, IP, cookie or browser storage, so it does **not** wait for analytics consent (privacy data map, section 8).
