@@ -37,7 +37,7 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 - **Callbacks** (where a courier has them) only make the store ask sooner. The store never takes
   a status from a callback, so nobody who learns the callback secret can change an order. The
   callback address is `https://api.<domain>/hooks/couriers/<courier>`; it answers "not found"
-  until the courier is on and its callback secret is saved. Callbacks are kept for 90 days.
+  until the courier is on and its callback secret is saved. Of a callback only parcel ids, the status and times are kept (never a name, phone or address), for 90 days.
 - **Switch off:** set Mode to `Off` and save. Parcels already booked are no longer asked about
   until it is switched on again.
 

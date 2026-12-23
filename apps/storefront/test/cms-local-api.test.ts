@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Payload } from "payload";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // Local smoke test of the CMS against a real, throwaway Postgres (issue 1303). Skipped unless
 // PAYLOAD_SMOKE_DATABASE_URL points at an EMPTY database (it runs the migrations and creates
@@ -695,4 +695,93 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     expect(after.status).toEqual({ privacy: "unpublished" });
     expect(after.pages).toEqual([]);
   });
+
+  it("refuses an image without alt text; Bangla alt is optional once English is there (issue 583)", async () => {
+    const editor = await user(`content_seo-${run}@example.test`);
+    const data = await sharp({
+      create: { width: 64, height: 48, channels: 3, background: { r: 128, g: 128, b: 128 } },
+    })
+      .png()
+      .toBuffer();
+    const upload = (locale: "en" | "bn", alt: string | undefined) =>
+      payload.create({
+        collection: "media",
+        locale,
+        data: alt === undefined ? {} : { alt },
+        file: { data, mimetype: "image/png", name: `alt-${locale}-${run}.png`, size: data.length },
+        user: editor,
+        overrideAccess: false,
+      });
+    await expect(upload("en", undefined)).rejects.toThrow(/Alt/);
+    await expect(upload("en", "  ")).rejects.toThrow(/Alt/);
+    await expect(upload("bn", undefined)).rejects.toThrow(/Alt/);
+
+    const doc = await upload("en", "A dome camera");
+    const save = (locale: "en" | "bn", alt: string) =>
+      payload.update({
+        collection: "media",
+        id: doc.id,
+        locale,
+        data: { alt },
+        user: editor,
+        overrideAccess: false,
+      });
+    await expect(save("en", "")).rejects.toThrow(/Alt/);
+    // Bangla left empty: the shop shows the English alt on /bn.
+    expect((await save("bn", "")).alt ?? "").toBe("");
+    expect((await save("bn", "ডোম ক্যামেরা")).alt).toBe("ডোম ক্যামেরা");
+    const all = await payload.findByID({ collection: "media", id: doc.id, locale: "all" });
+    expect(all.alt).toEqual({ en: "A dome camera", bn: "ডোম ক্যামেরা" });
+    await payload.delete({ collection: "media", id: doc.id });
+  });
+
+  it("sends a published page to IndexNow once, in each written language (issue 586)", async () => {
+    const domain = (JSON.parse(process.env.TN_SITE ?? "{}") as { domains: string[] }).domains[0]!;
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+      async () => new Response(null, { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("INDEXNOW_KEY", "indexnow-test-key");
+    vi.stubEnv("SITE_URL", `https://${domain}`);
+    try {
+      const editor = await user(`content_seo-${run}@example.test`);
+      const as = { user: editor, overrideAccess: false };
+      const privacy = (
+        await payload.find({
+          collection: "pages",
+          where: { slug: { equals: "privacy" } },
+          draft: true,
+          limit: 1,
+        })
+      ).docs[0]!;
+      const save = (locale: "en" | "bn", data: Record<string, unknown>, draft = false) =>
+        payload.update({ collection: "pages", id: privacy.id, locale, data, draft, ...as });
+      const urls = () =>
+        fetchMock.mock.calls.map(
+          ([, init]) => (JSON.parse(String(init.body)) as { urlList: string[] }).urlList,
+        );
+
+      // A draft save in either language tells nobody.
+      await save("bn", { title: "" }, true);
+      await save("en", { title: "Privacy policy" }, true);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await save("en", { _status: "published" });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(urls()[0]).toEqual([`https://${domain}/privacy`]);
+
+      // The save still answers in the language it was made in.
+      const bn = await save("bn", { title: "গোপনীয়তা নীতি", _status: "published" });
+      expect(bn.title).toBe("গোপনীয়তা নীতি");
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+      expect(urls()[1]).toEqual([`https://${domain}/privacy`, `https://${domain}/bn/privacy`]);
+
+      await save("en", { _status: "draft" });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
 });

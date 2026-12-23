@@ -20,6 +20,7 @@ export const QueueQuery = z.object({
   cod_call: z.enum(COD_CALLS).optional(),
   delivery: z.enum(DELIVERIES).optional(),
   district: z.string().min(1).max(100).optional(),
+  courier: z.string().trim().min(1).max(100).optional(),
   from: day.optional(),
   to: day.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
