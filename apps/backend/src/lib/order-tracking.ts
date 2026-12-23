@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { normalizeBdMobile, toLatinDigits } from "./bd-mobile";
 import { trackingTemplates } from "./couriers";
 import { fulfilmentType } from "./email/order-emails";
+import { cancelBlock } from "./order-cancel";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
 export type TrackingStatus =
@@ -60,6 +61,9 @@ export const TRACKING_FIELDS = [
   "metadata",
   "shipping_methods.shipping_option_id",
   ...FULFILLMENT_FIELDS.map((f) => `fulfillments.${f}`),
+  // `can_cancel` (issue 1554, lib/order-cancel.ts CANCEL_FIELDS).
+  "payment_collections.payments.captured_at",
+  "payment_collections.payments.canceled_at",
 ];
 
 export type TrackingOrderRow = {
@@ -69,6 +73,7 @@ export type TrackingOrderRow = {
   metadata: Record<string, unknown> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
   fulfillments?: (Parameters<typeof shipmentView>[0] & { canceled_at?: unknown })[];
+  payment_collections?: { payments?: { captured_at?: unknown; canceled_at?: unknown }[] }[];
 };
 
 /**
@@ -114,6 +119,8 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
     delivered_at,
     shipments,
     ...milestones,
+    /** The customer may still cancel it themselves (issue 1554). */
+    can_cancel: cancelBlock(order) === null,
   };
 }
 

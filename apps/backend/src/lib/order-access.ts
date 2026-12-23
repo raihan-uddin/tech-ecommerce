@@ -32,6 +32,28 @@ export function validOrderToken(orderId: string, token: unknown): boolean {
   return timingSafeEqual(Buffer.from(orderToken(orderId)), Buffer.from(token));
 }
 
+// Guest cancel (issue 1554): a guest who passed the order lookup (order number + phone) gets a
+// short-lived token that only cancels that order: it opens no order data. `<expiry>.<hmac>`.
+export const ORDER_CANCEL_TOKEN_HEADER = "x-order-cancel-token";
+export const ORDER_CANCEL_TOKEN_TTL_SEC = 30 * 60;
+
+const cancelMac = (orderId: string, exp: number) =>
+  createHmac("sha256", secret()).update(`cancel:${orderId}:${exp}`).digest("hex").slice(0, 32);
+
+export function orderCancelToken(orderId: string, now = Date.now()): string {
+  const exp = Math.floor(now / 1000) + ORDER_CANCEL_TOKEN_TTL_SEC;
+  return `${exp}.${cancelMac(orderId, exp)}`;
+}
+
+export function validOrderCancelToken(orderId: string, token: unknown, now = Date.now()) {
+  if (typeof token !== "string") return false;
+  const m = /^(\d{1,12})\.([0-9a-f]{32})$/.exec(token);
+  if (!m) return false;
+  const exp = Number(m[1]);
+  if (exp * 1000 <= now) return false;
+  return timingSafeEqual(Buffer.from(cancelMac(orderId, exp)), Buffer.from(m[2]!));
+}
+
 /**
  * POST /store/carts/:id/complete: adds `order_token` next to the order (also when a completed
  * cart is completed again, which returns the same order). Whoever can complete the cart could

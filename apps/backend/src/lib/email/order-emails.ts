@@ -4,6 +4,7 @@ import { dispatchSides, emailChannelOff, eventForQueuedTemplate } from "../notif
 import { varsForBackInStock, varsForOrder, varsForPriceDrop } from "../notifications/vars";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { withoutPaymentFee } from "../settings/schemas";
+import { customerCancelOf } from "../order-cancel";
 import { readShipment } from "../shipments";
 import type { BACK_IN_STOCK, Locale, OrderEmailData, PRICE_DROP, TemplateId } from "./templates";
 
@@ -238,6 +239,7 @@ export async function buildOrderEmailData(
         fulfilment === "delivery"
           ? [a.address_1, a.address_2, a.city, a.province].filter(Boolean).join(", ") || null
           : null,
+      customer_cancel: customerCancelOf(order.metadata),
     },
   };
 }

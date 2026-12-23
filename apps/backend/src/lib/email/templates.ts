@@ -42,6 +42,8 @@ export type OrderEmailData = {
     coupon?: string | null;
     total: number;
     address: string | null; // delivery address, one line
+    /** Cancelled or asked to be cancelled by the customer (issue 1554), staff email only. */
+    customer_cancel?: { reason: string | null; outcome: "cancelled" | "requested" } | null;
   };
   shipment?: { courier: string | null; tracking_number: string; tracking_url: string | null };
 };
@@ -52,6 +54,7 @@ export const TEMPLATES = [
   "order-ready-for-pickup",
   "order-canceled",
   "staff-new-order",
+  "staff-customer-cancel",
 ] as const;
 export type TemplateId = (typeof TEMPLATES)[number];
 
@@ -275,7 +278,7 @@ export function renderEmail(
   template: TemplateId,
   data: OrderEmailData,
 ): Pick<EmailMessage, "subject" | "html" | "text"> {
-  const locale: Locale = template === "staff-new-order" || data.locale !== "bn" ? "en" : "bn";
+  const locale: Locale = template.startsWith("staff-") || data.locale !== "bn" ? "en" : "bn";
   const t = T[locale];
   const o = data.order;
   switch (template) {
@@ -358,6 +361,35 @@ export function renderEmail(
         ],
         data.store,
       );
+    case "staff-customer-cancel": {
+      const asked = o.customer_cancel?.outcome === "requested";
+      return render(
+        "en",
+        asked
+          ? `Order #${o.display_id}: the customer asks to cancel (paid online)`
+          : `Order #${o.display_id} cancelled by the customer`,
+        [
+          {
+            h: asked
+              ? `The customer asks to cancel order #${o.display_id}`
+              : `Order #${o.display_id} cancelled by the customer`,
+          },
+          {
+            p: asked
+              ? "It was paid online, so it was not cancelled. Call the customer, then cancel it and send the refund by hand."
+              : "Cancelled from the order page before it was packed. Its stock is back on sale; do not pack or send it.",
+          },
+          {
+            rows: [
+              ["Reason", o.customer_cancel?.reason ?? "None given"],
+              ["Customer", [o.customer_name, o.phone, o.email].filter(Boolean).join(" · ")],
+            ],
+          },
+          ...summary(t, o),
+        ],
+        data.store,
+      );
+    }
   }
 }
 
