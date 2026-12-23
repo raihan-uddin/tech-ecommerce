@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   canonicalPath,
+  charCount,
+  fitsChars,
   safeOgImage,
   seriesLink,
   specPdfUrl,
+  STORED_UNITS_PER_CHAR,
+  textChars,
   frameUrl,
   mp4Url,
   ownMediaHost,
@@ -44,7 +48,82 @@ describe("read rules shared with the storefront", () => {
   });
 });
 
+describe("counting characters as a reader sees them (issue 304)", () => {
+  it("ASCII: one per letter, spaces included", () => {
+    expect(charCount("")).toBe(0);
+    expect(charCount("Dahua 2MP camera")).toBe(16);
+  });
+
+  it("Bangla: a letter with its vowel sign, and a conjunct, is one character", () => {
+    // ক্যা · মে · রা (8 code points)
+    expect(textChars("ক্যামেরা")).toEqual(["ক্যা", "মে", "রা"]);
+    expect(charCount("কি")).toBe(1);
+    expect(charCount("ক্ষ")).toBe(1);
+    expect(charCount("স্ত্রী")).toBe(1);
+    expect(textChars("নিরাপত্তা")).toEqual(["নি", "রা", "প", "ত্তা"]);
+    // A hasanta at the end of a word joins nothing; a word space is its own character.
+    expect(textChars("হক্ ক")).toEqual(["হ", "ক্", " ", "ক"]);
+    expect(charCount("আইপি ক্যামেরা ৪ মেগাপিক্সেল")).toBe(15);
+  });
+
+  it("keeps a conjunct whole where the browser's Unicode data would split it", async () => {
+    // Older ICU breaks after a hasanta: "ক্" + "ষ".
+    const older = { segment: () => ["ক্", "ষ", " ", "ত্\u200D", "ব", "ক্", " ", "ক"] };
+    vi.stubGlobal("Intl", {
+      ...Intl,
+      Segmenter: function () {
+        return { segment: () => older.segment().map((segment) => ({ segment })) };
+      },
+    });
+    vi.resetModules();
+    const rules = await import("../src/content-rules.ts");
+    expect(rules.textChars("ignored")).toEqual(["ক্ষ", " ", "ত্\u200Dব", "ক্", " ", "ক"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("emoji, ZWJ sequences, flags and skin tones are one each", () => {
+    expect("📷".length).toBe(2);
+    expect(charCount("📷")).toBe(1);
+    expect("👨‍👩‍👧".length).toBe(8);
+    expect(charCount("👨‍👩‍👧")).toBe(1);
+    expect(charCount("🇧🇩")).toBe(1);
+    expect(charCount("👍🏽")).toBe(1);
+    expect(charCount("a📷b")).toBe(3);
+  });
+
+  it("a letter with a combining mark is one, composed or not", () => {
+    expect(charCount("e\u0301")).toBe(1);
+    expect(charCount("\u00e9")).toBe(1);
+    expect(charCount("cafe\u0301")).toBe(4);
+  });
+
+  it("fits: by characters, with a ceiling on what is stored", () => {
+    expect(fitsChars("x".repeat(10), 10)).toBe(true);
+    expect(fitsChars("x".repeat(11), 10)).toBe(false);
+    // 10 conjuncts are 30 code units: more than 10 units, still 10 characters.
+    expect(fitsChars("ক্ষ".repeat(10), 10)).toBe(true);
+    expect(fitsChars("ক্ষ".repeat(11), 10)).toBe(false);
+    // One "character" with a pile of marks is refused although it counts as one.
+    const stacked = "e" + "\u0301".repeat(10 * STORED_UNITS_PER_CHAR);
+    expect(charCount(stacked)).toBe(1);
+    expect(fitsChars(stacked, 10)).toBe(false);
+  });
+});
+
 describe("product SEO patch", () => {
+  it("a length limit counts characters, not code units: Bangla and emoji get the same room", () => {
+    const max = CONTENT_LIMITS.seo_title;
+    const bn = "ক্যা".repeat(max);
+    expect(bn.length).toBe(max * 4);
+    expect(ok("product_seo", { seo_title_bn: bn })).toEqual({ seo_title_bn: bn });
+    expect(bad("product_seo", { seo_title_bn: bn + "ক" })).toContain("seo_title_bn");
+    expect(ok("product_seo", { seo_title: "📷".repeat(max) })).toBeTruthy();
+    expect(bad("product_seo", { seo_title: "📷".repeat(max + 1) })).toContain("seo_title");
+    expect(bad("product_seo", { seo_title: "e" + "\u0301".repeat(max * 4) })).toContain(
+      "seo_title",
+    );
+  });
+
   it("keeps only the keys sent, trimmed to one line; an empty string clears", () => {
     expect(
       ok("product_seo", {

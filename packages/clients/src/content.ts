@@ -5,6 +5,7 @@ import {
   CATEGORY_FAQ_CAP,
   CATEGORY_NOTE_MAX,
   COMPARE_LIMIT,
+  fitsChars,
   MPN_MAX,
   safeOgImage,
   SEO_DESCRIPTION_MAX,
@@ -95,14 +96,30 @@ export const CONTENT_MESSAGES = {
 } as const;
 const M = CONTENT_MESSAGES;
 
+/**
+ * At most `max` characters as a reader counts them (`fitsChars`, issue 304), reported as zod's own
+ * "too big" so the admin shows its usual "Too long" text.
+ */
+const upTo =
+  (max: number): z.core.CheckFn<string> =>
+  (ctx) => {
+    if (fitsChars(ctx.value, max)) return;
+    ctx.issues.push({
+      code: "too_big",
+      origin: "string",
+      maximum: max,
+      inclusive: true,
+      input: ctx.value,
+    });
+  };
 /** Plain text that may have line breaks. */
-const text = (max: number) => z.string().trim().max(max).refine(noHtml, M.no_html);
+const text = (max: number) => z.string().trim().check(upTo(max)).refine(noHtml, M.no_html);
 /** One line of plain text: runs of whitespace (line breaks too) become one space. */
 const line = (max: number) =>
   z
     .string()
     .transform((s) => s.replace(/\s+/g, " ").trim())
-    .pipe(z.string().max(max).refine(noHtml, M.no_html));
+    .pipe(z.string().check(upTo(max)).refine(noHtml, M.no_html));
 /** `{en, bn}`; either language may be empty. */
 const pair = <T extends z.ZodType<string>>(t: T) => z.strictObject({ en: t, bn: t });
 
