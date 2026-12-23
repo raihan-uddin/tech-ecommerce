@@ -6,6 +6,46 @@
  * Pure functions, no dependencies and no `import.meta`: the backend's Jest loads this file.
  */
 
+// --- Counting characters (issue 304) ---
+// Every length limit on staff-written text counts characters as a reader sees them: an emoji, a
+// letter with its marks, or a Bangla letter with its vowel signs and joined consonants is one.
+// The admin counters, the save check and the storefront all use `charCount`, so they agree.
+
+const BN_CONSONANT =
+  /^[\u0995-\u09A8\u09AA-\u09B0\u09B2\u09B6-\u09B9\u09DC\u09DD\u09DF\u09F0\u09F1]/;
+/** Ends in a hasanta that joins the next consonant (a nukta or ZWJ may follow it). */
+const BN_JOINS_NEXT = /\u09CD(?:\u200D|\u09BC)*$/;
+let segmenter: Intl.Segmenter | undefined;
+
+/**
+ * The text as its characters (grapheme clusters). A Bangla conjunct ("ক্ষ", "ন্ত্র") is kept in
+ * one piece here too, so the result does not depend on how new the browser's Unicode data is.
+ */
+export function textChars(text: string): string[] {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const out: string[] = [];
+  for (const { segment } of segmenter.segment(text)) {
+    const last = out.length - 1;
+    if (last >= 0 && BN_JOINS_NEXT.test(out[last]!) && BN_CONSONANT.test(segment)) {
+      out[last] += segment;
+    } else out.push(segment);
+  }
+  return out;
+}
+
+/** How many characters a reader sees. */
+export const charCount = (text: string): number => textChars(text).length;
+
+/**
+ * No real text needs more stored code units than this per character it is allowed (Bangla takes
+ * about two): a guard against one "character" carrying thousands of stacked marks.
+ */
+export const STORED_UNITS_PER_CHAR = 4;
+
+/** At most `max` characters, and no more stored than `max` real characters could need. */
+export const fitsChars = (text: string, max: number): boolean =>
+  text.length <= max || (text.length <= max * STORED_UNITS_PER_CHAR && charCount(text) <= max);
+
 /** A longer SEO override is ignored by the storefront, not cut: a broken title is worse. */
 export const SEO_TITLE_MAX = 120;
 export const SEO_DESCRIPTION_MAX = 320;
