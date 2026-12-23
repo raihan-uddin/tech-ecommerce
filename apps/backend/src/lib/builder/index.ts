@@ -20,6 +20,7 @@ import { loadClient } from "../client";
 import { quantityLevels } from "../quantity-prices";
 import { attrValue, pricingContext } from "../search/documents";
 import { inStockMin, productInStockMin, stockOf, variantAvailability } from "../stock-state";
+import { catalogueVersion } from "./catalogue-version";
 import { cachedUnitsSold, resetUnitsSoldCache } from "./units-sold";
 
 /**
@@ -151,6 +152,9 @@ async function candidateProductIds(container: MedusaContainer, accessoryVariants
   return [...ids];
 }
 
+/** Products read per query by `builderCatalogue`. */
+const CATALOGUE_PAGE = 100;
+
 /** Today's builder catalogue: one part per variant of a published product. */
 export async function builderCatalogue(
   container: MedusaContainer,
@@ -161,37 +165,48 @@ export async function builderCatalogue(
   if (!ids.length) return [];
   const pricing = await pricingContext(container);
   if (!pricing) return [];
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "product",
-    fields: [
-      "id",
-      "handle",
-      "title",
-      "status",
-      "thumbnail",
-      "metadata",
-      "brand.name",
-      "attribute_values.value_text",
-      "attribute_values.value_list",
-      "attribute_values.value_number",
-      "attribute_values.value_bool",
-      "attribute_values.attribute.key",
-      "attribute_values.attribute.type",
-      "variants.id",
-      "variants.sku",
-      "variants.price_info.call_for_price",
-      "variants.calculated_price.*",
-    ],
-    filters: { id: ids },
-    context: { variants: { calculated_price: QueryContext(pricing) } },
-  });
-  const published = (data as Row[]).filter((p) => p.status === "published");
+  const query = container.resolve(ContainerRegistrationKeys.QUERY);
+  // In pages: turning 1,200 products into objects in one go keeps the process from answering
+  // any other request for about half a second (issue 1582). Between pages it does.
+  const published: Row[] = [];
+  const available: Record<string, number | null> = {};
+  for (let i = 0; i < ids.length; i += CATALOGUE_PAGE) {
+    const { data } = await query.graph({
+      entity: "product",
+      fields: [
+        "id",
+        "handle",
+        "title",
+        "status",
+        "thumbnail",
+        "metadata",
+        "brand.name",
+        "attribute_values.value_text",
+        "attribute_values.value_list",
+        "attribute_values.value_number",
+        "attribute_values.value_bool",
+        "attribute_values.attribute.key",
+        "attribute_values.attribute.type",
+        "variants.id",
+        "variants.sku",
+        "variants.price_info.call_for_price",
+        "variants.calculated_price.*",
+      ],
+      filters: { id: ids.slice(i, i + CATALOGUE_PAGE) },
+      context: { variants: { calculated_price: QueryContext(pricing) } },
+    });
+    const page = (data as Row[]).filter((p) => p.status === "published");
+    published.push(...page);
+    Object.assign(
+      available,
+      await variantAvailability(
+        container,
+        page.map((p) => p.id),
+      ),
+    );
+  }
   const variantIds = published.flatMap((p) => (p.variants ?? []).map((v) => v.id));
-  const [available, min, costs, sold, levels] = await Promise.all([
-    variantAvailability(
-      container,
-      published.map((p) => p.id),
-    ),
+  const [min, costs, sold, levels] = await Promise.all([
     inStockMin(container),
     // Cost stays on the server: the engine uses it for the margin guard only (#560).
     container
@@ -246,12 +261,18 @@ export async function builderCatalogue(
 }
 
 /**
- * The catalogue for the routes, kept per process for a short time: every builder call would
- * otherwise read every candidate product. Prices and stock are at most this old; cart and
- * checkout always re-price live (owner, 15 Dec: no price hold).
+ * The catalogue for the routes, kept per process (issue 1582): reading it costs about a second of
+ * CPU for 1,200 products, the engine itself a few milliseconds. It is read again when
+ * - something it is made of changed (`catalogueChanged`: catalogue, price, stock and cost writes),
+ *   at most once in `CATALOGUE_MIN_RELOAD_MS`, so a run of orders is one read, not one each;
+ * - or it is `CATALOGUE_MAX_AGE_MS` old: the safety net for changes nothing announces (a price
+ *   list reaching its start or end date, a lost event).
+ * So a quote shows a change after at most 20 s, an unannounced one after at most 10 minutes; cart
+ * and checkout always re-price live (owner, 15 Dec: no price hold).
  */
-const CATALOGUE_TTL_MS = 20_000;
-let cache: { key: string; at: number; parts: Promise<Part[]> } | null = null;
+export const CATALOGUE_MIN_RELOAD_MS = 20_000;
+export const CATALOGUE_MAX_AGE_MS = 10 * 60_000;
+let cache: { key: string; version: string; at: number; parts: Promise<Part[]> } | null = null;
 
 async function cachedCatalogue(
   container: MedusaContainer,
@@ -259,12 +280,17 @@ async function cachedCatalogue(
   draft = false,
 ) {
   const key = JSON.stringify(settings.accessories);
-  if (!cache || cache.key !== key || Date.now() - cache.at > CATALOGUE_TTL_MS) {
+  const version = await catalogueVersion();
+  const kept =
+    cache?.key === key &&
+    Date.now() - cache.at <=
+      (cache.version === version ? CATALOGUE_MAX_AGE_MS : CATALOGUE_MIN_RELOAD_MS);
+  if (!cache || !kept) {
     // A draft (admin's "Test a build") never replaces the shop's catalogue (issue 1593): it is
     // built for this call only, unless the kept one has the same accessories.
     if (draft) return builderCatalogue(container, settings);
     const parts = builderCatalogue(container, settings);
-    cache = { key, at: Date.now(), parts };
+    cache = { key, version, at: Date.now(), parts };
     // A failed read is not kept.
     parts.catch(() => {
       if (cache?.parts === parts) cache = null;

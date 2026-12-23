@@ -168,20 +168,34 @@ export const sharedQuickPackage = unstable_cache(
   { revalidate: 60, tags: [tags.builder, tags.listing] },
 );
 
+const READY_REQUESTS: QuickQuoteRequest[] = READY_PACKAGES.map((p) => ({
+  place: p.answers.place,
+  ...p.answers.cameras,
+}));
+
+/** Several Quick quotes in one call, answered in the order asked. */
+const quickPackagesWith = (requests: QuickQuoteRequest[], headers: Record<string, string>) =>
+  post<{ results: BuildResult[] }>("/store/builder/cctv/quick-quotes", { requests }, headers);
+
+/**
+ * The hub's ready-made packages in one call (issue 1582: three calls at once kept the backend
+ * busy), shared like `sharedQuickPackage`.
+ */
+const sharedReadyPackages = unstable_cache(
+  () => quickPackagesWith(READY_REQUESTS, {}),
+  ["builder-ready-packages"],
+  { revalidate: 60, tags: [tags.builder, tags.listing] },
+);
+
 /**
  * The hub's ready-made packages, priced (null where the engine could not answer). Shared, cached;
  * in an admin's draft preview asked with the preview token and never cached (the builder may be
  * off for everyone else).
  */
-export async function readyPackagesPriced() {
+export async function readyPackagesPriced(): Promise<(BuildResult | null)[]> {
   const preview = await previewTokenHeaders();
-  const priced = Object.keys(preview).length
-    ? (place: Place, cameras: { indoor: number; outdoor: number }) =>
-        quickPackageWith({ place, ...cameras }, preview)
-    : sharedQuickPackage;
-  return Promise.all(
-    READY_PACKAGES.map((p) =>
-      priced(p.answers.place, p.answers.cameras).catch((): BuildResult | null => null),
-    ),
-  );
+  const answer = await (
+    Object.keys(preview).length ? quickPackagesWith(READY_REQUESTS, preview) : sharedReadyPackages()
+  ).catch(() => null);
+  return READY_PACKAGES.map((_, i) => answer?.results[i] ?? null);
 }
