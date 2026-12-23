@@ -227,6 +227,37 @@ describe("feedItem", () => {
     expect(item.imageLink).toBe("https://shop.test/media/a.webp");
     expect(item.title).toHaveLength(150);
   });
+
+  // Google's product data specification: an item with a value over its limit is refused.
+  it("keeps every value within Merchant Center's limits", () => {
+    const specs = Object.fromEntries(
+      Array.from({ length: 120 }, (_, i) => [`Spec ${i}`, i === 0 ? "v".repeat(1200) : "x"]),
+    );
+    const item = taken(
+      base({
+        brand: { name: "B".repeat(90), handle: "b" },
+        images: [
+          { url: "https://media.shop.test/a.webp" },
+          { url: `https://media.shop.test/${"p".repeat(2100)}.webp` },
+          { url: "https://media.shop.test/c.webp" },
+        ],
+        metadata: { model_number: "M".repeat(71), key_specs: { ...specs, ["N".repeat(141)]: "y" } },
+      }),
+    );
+    expect(item.brand).toHaveLength(70);
+    // A model number too long for an MPN is left out, not cut: a cut code is a wrong code.
+    expect(item.mpn).toBeUndefined();
+    expect(item.additionalImageLinks).toEqual(["https://media.shop.test/c.webp"]);
+    expect(item.specs).toHaveLength(100);
+    expect(item.specs[0]![1]).toHaveLength(1000);
+    expect(item.specs.every(([name]) => name.length <= 140)).toBe(true);
+    // Without a GTIN or an MPN the item says it has no manufacturer code.
+    expect(googleFeedXml([item], { title: "Shop", link: "https://shop.test" })).toContain(
+      "<g:identifier_exists>no</g:identifier_exists>",
+    );
+    // A model number that fits still stands in for the MPN.
+    expect(taken(base({ metadata: { model_number: "M".repeat(70) } })).mpn).toHaveLength(70);
+  });
 });
 
 describe("googleFeedXml", () => {

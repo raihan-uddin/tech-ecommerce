@@ -1,3 +1,4 @@
+import { MPN_MAX } from "@technova/clients/content-rules";
 import { localeUrl } from "../i18n/alternates.ts";
 import type { CategoryRecord } from "./catalog/categories.ts";
 import { toProductDetail, type ProductDetailRecord } from "./catalog/product-detail.ts";
@@ -33,9 +34,18 @@ export interface FeedItem {
   specs: [string, string][];
 }
 
+// Google's product data specification (https://support.google.com/merchants/answer/7052112, read
+// 24 Dec 2026): Merchant Center refuses an item with a value over its limit, so longer text is cut
+// and a longer code or link is left out (a cut code or link would be a wrong one).
 const TITLE_MAX = 150;
 const DESCRIPTION_MAX = 5000;
 const EXTRA_IMAGES_MAX = 10;
+const LINK_MAX = 2000;
+const BRAND_MAX = 70;
+const PRODUCT_TYPE_MAX = 750;
+const DETAILS_MAX = 100;
+const DETAIL_NAME_MAX = 140;
+const DETAIL_VALUE_MAX = 1000;
 /**
  * The product record a feed item is built from, without what the feed never reads. The Store API
  * answers `*categories` with whole category records (their page text, ~11 KB each) and `*images`
@@ -131,7 +141,8 @@ export function feedItem(
   if (categoryHandles.has(p.handle)) return { reason: "category_handle" };
   const abs = (src: string) => (/^https?:\/\//.test(src) ? src : origin + src);
   const [image, ...more] = d.images.map(abs);
-  const mpn = d.mpn ?? d.model;
+  // The model number stands in for a missing MPN only while it fits the MPN limit.
+  const mpn = d.mpn ?? (d.model && clean(d.model).length <= MPN_MAX ? d.model : null);
   const cat = productCategory(p, categories);
   const google = googleCategory(cat?.own) ?? googleCategory(cat?.parent);
   const item: FeedItem = {
@@ -140,24 +151,30 @@ export function feedItem(
     description: cut(clean(d.description), DESCRIPTION_MAX),
     link: localeUrl(d.path, "en", origin),
     imageLink: image!,
-    additionalImageLinks: more.slice(0, EXTRA_IMAGES_MAX),
+    additionalImageLinks: more.filter((u) => u.length <= LINK_MAX).slice(0, EXTRA_IMAGES_MAX),
     price: d.compareAt ?? d.price,
     ...(d.compareAt ? { salePrice: d.price } : {}),
     inStock: d.stock !== "out_of_stock",
-    ...(d.brand ? { brand: clean(d.brand.name) } : {}),
+    ...(d.brand ? { brand: cut(clean(d.brand.name), BRAND_MAX) } : {}),
     // Only a GTIN with a correct check digit (issue 304); Merchant Center refuses a wrong one.
     ...(d.gtin ? { gtin: d.gtin } : {}),
     ...(mpn ? { mpn: clean(mpn) } : {}),
     ...(google ? { googleCategory: google } : {}),
     ...(cat
       ? {
-          productType: [cat.parent?.name, cat.own.name]
-            .filter(Boolean)
-            .map((n) => clean(n!))
-            .join(" > "),
+          productType: cut(
+            [cat.parent?.name, cat.own.name]
+              .filter(Boolean)
+              .map((n) => clean(n!))
+              .join(" > "),
+            PRODUCT_TYPE_MAX,
+          ),
         }
       : {}),
-    specs: Object.entries(d.keySpecs).map(([k, v]) => [clean(k), clean(v)]),
+    specs: Object.entries(d.keySpecs)
+      .map(([k, v]): [string, string] => [clean(k), cut(clean(v), DETAIL_VALUE_MAX)])
+      .filter(([k, v]) => k && v && k.length <= DETAIL_NAME_MAX)
+      .slice(0, DETAILS_MAX),
   };
   return { item };
 }
