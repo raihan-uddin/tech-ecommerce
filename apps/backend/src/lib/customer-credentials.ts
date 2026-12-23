@@ -357,29 +357,46 @@ export async function requestCustomerEmailChange(
   // A taken address gets the same answer as a sent link (issue 1557), so the answer does not
   // tell whether the address has an account; that inbox is told someone tried, and no link is
   // made.
-  if (await emailTaken(pgOf(scope), newEmail, customerId)) {
-    const store = await storeInfo(scope, locale);
+  //
+  // Both paths do the same work in the same order (security review of PR 1578): an audited
+  // write, then one email to the new address, then the notice to the old one. If the email to the
+  // new address cannot be sent, both answer 503 `email_unavailable` (so an outage does not tell
+  // taken addresses apart); the notice to the old address never fails the request.
+  const brevo = emailConfig.values as unknown as BrevoConfig;
+  const store = await storeInfo(scope, locale);
+  const sendToNewAddress = async (message: Parameters<typeof sendBrevoEmail>[1]) => {
     try {
-      await sendBrevoEmail(emailConfig.values as unknown as BrevoConfig, {
-        to: [{ email: newEmail }],
-        ...renderEmailInUseNotice(locale, { store }),
-        tags: ["customer-email-change-in-use"],
+      await sendBrevoEmail(brevo, message);
+    } catch (err) {
+      logger.warn(
+        `customer email-change: email to the new address failed: ${(err as Error).message}`,
+      );
+      throw unavailable();
+    }
+  };
+  const noticeToOldAddress = async () => {
+    if (!oldEmail) return;
+    try {
+      await sendBrevoEmail(brevo, {
+        to: [{ email: oldEmail }],
+        ...renderEmailChangeNotice(locale, { store, stage: "requested" }),
+        tags: ["customer-email-change-notice"],
       });
     } catch (err) {
-      logger.warn(`customer email-change in-use notice failed: ${(err as Error).message}`);
+      logger.warn(`customer email-change notice failed: ${(err as Error).message}`);
     }
-    // The account's own address hears of the request as it always does.
-    if (oldEmail) {
-      try {
-        await sendBrevoEmail(emailConfig.values as unknown as BrevoConfig, {
-          to: [{ email: oldEmail }],
-          ...renderEmailChangeNotice(locale, { store, stage: "requested" }),
-          tags: ["customer-email-change-notice"],
-        });
-      } catch (err) {
-        logger.warn(`customer email-change notice failed: ${(err as Error).message}`);
-      }
-    }
+  };
+
+  if (await emailTaken(pgOf(scope), newEmail, customerId)) {
+    await pgOf(scope).transaction((trx) =>
+      audit(trx, customerId, "customer.email_change_requested"),
+    );
+    await sendToNewAddress({
+      to: [{ email: newEmail }],
+      ...renderEmailInUseNotice(locale, { store }),
+      tags: ["customer-email-change-in-use"],
+    });
+    await noticeToOldAddress();
     return { ok: true };
   }
   const token = randomBytes(32).toString("base64url");
@@ -405,13 +422,11 @@ export async function requestCustomerEmailChange(
     await audit(trx, customerId, "customer.email_change_requested");
   });
 
-  const store = await storeInfo(scope, locale);
   const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
   // The token goes in the fragment: it never reaches a server log or a referrer, and the page
   // posts it (lib/actions/account.ts confirmEmailChange).
   const url = `${store.url}${path}/account/confirm-email#token=${token}`;
-  const brevo = emailConfig.values as unknown as BrevoConfig;
-  await sendBrevoEmail(brevo, {
+  await sendToNewAddress({
     to: [{ email: newEmail }],
     ...renderEmailChangeConfirm(locale, {
       store,
@@ -420,17 +435,7 @@ export async function requestCustomerEmailChange(
     }),
     tags: ["customer-email-change-confirm"],
   });
-  if (oldEmail) {
-    try {
-      await sendBrevoEmail(brevo, {
-        to: [{ email: oldEmail }],
-        ...renderEmailChangeNotice(locale, { store, stage: "requested" }),
-        tags: ["customer-email-change-notice"],
-      });
-    } catch (err) {
-      logger.warn(`customer email-change notice failed: ${(err as Error).message}`);
-    }
-  }
+  await noticeToOldAddress();
   return { ok: true };
 }
 
