@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
-import { defaultSettings } from "@technova/clients/settings";
 import { formatPrice } from "../../email/format";
 import {
   amountInWords,
@@ -458,14 +457,18 @@ describe("Wi-Fi / 4G packages in the PDF (issue 1350)", () => {
 // Settings → Business (first values: clients/<id>/client.json); the terms and the VAT wording
 // are the quotation's own text. Client names stay out of the code: every client folder is read.
 describe("the legal block in the PDF (spec §2.9, #545)", () => {
-  type Client = Parameters<typeof defaultSettings>[0];
+  // TypeScript ESM, loaded as the engine is above (tsc stays out of the package's sources).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { defaultSettings } = require("@technova/clients/settings") as {
+    defaultSettings: (client: unknown) => { business: { legal_name: string } };
+  };
   type Business = Parameters<typeof quoteData>[2];
   const dir = path.resolve(__dirname, "../../../../../../clients");
   const CLIENTS = readdirSync(dir).filter((id) => existsSync(path.join(dir, id, "client.json")));
   /** A client's first business settings, as the seed writes them. */
   const seeded = (id: string) => {
     const raw = JSON.parse(readFileSync(path.join(dir, id, "client.json"), "utf8"));
-    const client = { ...raw, seed: { social: {}, legal: {}, ...raw.seed } } as Client;
+    const client = { ...raw, seed: { social: {}, legal: {}, ...raw.seed } };
     return defaultSettings(client).business;
   };
   const LEGAL = {
