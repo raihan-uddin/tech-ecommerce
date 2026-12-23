@@ -20,6 +20,8 @@ export type Courier = {
   tracking_url_template: string | null;
   /** The courier can be booked from the order page (its API connector is switched on). */
   api?: boolean;
+  /** What else the courier's API can do from here, e.g. "cancel". */
+  actions?: string[];
 };
 export const OTHER_COURIER = "other";
 
@@ -59,6 +61,16 @@ export function courierStatus(f: Fulfillment): { label: Text; raw: string | null
   const b = f.metadata?.courier_booking as { status?: string; raw_status?: string } | undefined;
   const label = b?.status ? COURIER_STATUS[b.status] : undefined;
   return label ? { label, raw: b?.raw_status ?? null } : null;
+}
+
+/**
+ * The courier of a parcel booked by API that can still be cancelled from here: the courier's API
+ * can cancel and the parcel is not delivered, returned or cancelled yet. Null otherwise.
+ */
+export function cancellableWith(f: Fulfillment, couriers: Courier[]): Courier | null {
+  const b = f.metadata?.courier_booking as { courier?: string; status?: string } | undefined;
+  if (!b?.courier || ["delivered", "returned", "cancelled"].includes(b.status ?? "")) return null;
+  return couriers.find((c) => c.code === b.courier && c.actions?.includes("cancel")) ?? null;
 }
 
 /** The name saved on the shipment: the listed name, or what staff typed for "Other". */
