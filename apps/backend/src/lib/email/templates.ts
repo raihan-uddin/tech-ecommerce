@@ -143,6 +143,13 @@ const T = {
     quotePackage: "Package",
     quoteOpen: "Open the package",
     quoteNote: "Prices and stock are confirmed when you place the order.",
+    reviewSubject: (n: number) => `How was your order #${n}?`,
+    reviewHeading: "How was your order?",
+    reviewBody:
+      "We hope you are happy with your order. A short review helps other customers choose.",
+    reviewLink: (title: string) => `Write a review: ${title}`,
+    reviewNote:
+      "To write a review, sign in to the account you ordered with. We won't send another email about this order.",
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -228,6 +235,13 @@ const T = {
     quotePackage: "প্যাকেজ",
     quoteOpen: "প্যাকেজটি খুলুন",
     quoteNote: "অর্ডার দেওয়ার সময় দাম ও স্টক নিশ্চিত করা হয়।",
+    reviewSubject: (n: number) => `অর্ডার #${n} কেমন লাগল?`,
+    reviewHeading: "আপনার অর্ডারটি কেমন লাগল?",
+    reviewBody:
+      "আশা করি অর্ডারটি পেয়ে আপনি খুশি। আপনার ছোট একটি রিভিউ অন্য ক্রেতাদের পণ্য বেছে নিতে সাহায্য করবে।",
+    reviewLink: (title: string) => `রিভিউ লিখুন: ${title}`,
+    reviewNote:
+      "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডার নিয়ে আমরা আর কোনো ইমেইল পাঠাব না।",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -611,6 +625,40 @@ export function renderPriceDrop(
       },
       { link: { label: t.viewProduct, href: url } },
       { p: t.dropWhy },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** The queued review request of a delivered order (issue 559). Not an order template. */
+export const REVIEW_REQUEST = "review-request";
+
+export type ReviewRequestData = {
+  locale: Locale;
+  store: OrderEmailData["store"];
+  order: { display_id: number; customer_name: string | null };
+  /** The order's products the customer has not reviewed; `url` opens the product's review form. */
+  products: { title: string; url: string }[];
+};
+
+export function renderReviewRequest(
+  data: ReviewRequestData,
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const locale: Locale = data.locale === "bn" ? "bn" : "en";
+  const t = T[locale];
+  return render(
+    locale,
+    t.reviewSubject(data.order.display_id),
+    [
+      { h: t.reviewHeading },
+      { p: t.reviewBody },
+      { rows: [[t.orderNumber, `#${data.order.display_id}`]] },
+      ...data.products.flatMap((p) => {
+        const href = safeUrl(p.url);
+        return href ? [{ link: { label: t.reviewLink(p.title), href } }] : [];
+      }),
+      { p: t.reviewNote },
       ...contact(t, data.store, false),
     ],
     data.store,
