@@ -543,7 +543,7 @@ test("tabs sit in their own card and each panel is a card; phones get chips and 
   expect(await style(active, "color")).toBe("rgb(255, 255, 255)");
   const card = section.getByRole("tabpanel").locator("> div");
   const row = card.locator("tr").first();
-  // No spec-sheet file and no spec groups in the catalogue: neither the PDF link nor group rows.
+  // No spec-sheet file and no spec groups on this product: neither the PDF link nor group rows.
   await expect(section.getByText(/Download spec sheet/)).toHaveCount(0);
 
   if (isMobile) {

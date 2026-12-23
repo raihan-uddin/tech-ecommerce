@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCategoryTree, type CategoryRecord } from "../src/lib/catalog/categories.ts";
+import { listedProducts } from "../src/lib/catalog/listing.ts";
 import {
   buildMegaMenus,
   MAX_MENU_BRANDS,
@@ -443,5 +444,65 @@ describe("splitPanelColumns (issue 1455)", () => {
       brands: null,
       after: [],
     });
+  });
+});
+
+describe("buildMegaMenus with sold-out products hidden (issue 817)", () => {
+  type P = MegaMenuProduct & { stock_state: string };
+  const catalogue: P[] = [
+    { categories: [{ id: "ip" }], brand: { handle: "beta" }, stock_state: "in" },
+    { categories: [{ id: "ip" }], brand: { handle: "alpha" }, stock_state: "out" },
+    // Wi-Fi has only a sold-out camera: its listing is empty under `hide`.
+    { categories: [{ id: "wifi" }], brand: { handle: "gamma" }, stock_state: "out" },
+  ];
+  const build = (mode: "last" | "hide") =>
+    buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "en"),
+      products: listedProducts(catalogue, mode),
+      brands,
+      filterPages: [],
+      menuPromos: [],
+      helpLinks: [],
+      locale: "en",
+      labels,
+      hideEmpty: mode === "hide",
+    });
+  const links = (menu: ReturnType<typeof build>[string] | undefined) =>
+    (menu?.columns ?? []).flatMap((c) => c.links.map((l) => ({ label: l.label, count: l.count })));
+
+  it("last: every product counts and every sub-category is linked", () => {
+    const all = links(build("last")["cam"]);
+    expect(all).toContainEqual({ label: "IP Camera", count: 2 });
+    expect(all).toContainEqual({ label: "Wi-Fi Camera", count: 1 });
+    expect(all).toContainEqual({ label: "Gamma", count: 1 });
+  });
+
+  it("hide: counts are the listings'; empty sub-categories and brands are not linked", () => {
+    const shown = links(build("hide")["cam"]);
+    expect(shown).toContainEqual({ label: "IP Camera", count: 1 });
+    expect(shown.map((l) => l.label)).not.toContain("Wi-Fi Camera");
+    expect(shown.map((l) => l.label)).not.toContain("Gamma");
+    expect(shown.map((l) => l.label)).not.toContain("Alpha");
+    expect(shown).toContainEqual({ label: "Beta", count: 1 });
+  });
+
+  it("hide: a category with nothing listed has no panel", () => {
+    const menus = buildMegaMenus({
+      categories: cats,
+      tree: buildCategoryTree(cats, "en"),
+      products: listedProducts(
+        catalogue.filter((p) => p.stock_state === "out"),
+        "hide",
+      ),
+      brands,
+      filterPages: [],
+      menuPromos: [],
+      helpLinks: [],
+      locale: "en",
+      labels,
+      hideEmpty: true,
+    });
+    expect(menus["cam"]).toBeUndefined();
   });
 });

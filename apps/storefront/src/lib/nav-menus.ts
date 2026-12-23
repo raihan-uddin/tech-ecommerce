@@ -19,6 +19,8 @@ import { routes } from "./routes.ts";
 import { showroomFromSettings } from "./showrooms.ts";
 import { site } from "./site.ts";
 import type { SiteTheme } from "./theme.ts";
+import { listedProducts } from "./catalog/listing.ts";
+import { getOutOfStockMode } from "./data/settings.ts";
 
 // The shell's category navigation: the bar, the mega menu panels and the CMS menu override
 // (issues 878, 533). Shared by the [locale] layout and the mega menu columns route, which serves
@@ -81,17 +83,19 @@ export async function loadMenuCatalog() {
     // 20 s or more on a cold backend; a per-request render (every unknown path's 404) does not
     // wait for it and shows the menu without counts (issue 1482). A cached render still waits, so
     // no ISR entry keeps the bare menu.
-    const [products, brands] = await Promise.all([
+    const [products, brands, mode] = await Promise.all([
       perRequestRender()
         ? memoryProductsWithin(MENU_CATALOG_WAIT_MS).then((list) => list ?? [])
         : catalogProducts(),
       listBrands(),
+      getOutOfStockMode(),
     ]);
-    return { products, brands };
+    // With `hide` (issue 817) the counts and links are those of the listings they open.
+    return { products: listedProducts(products, mode), brands, hideSoldOut: mode === "hide" };
   } catch (err) {
     if (err instanceof MedusaUnavailableError) await connection();
     console.error("mega menu catalogue load failed", err);
-    return { products: [], brands: [] };
+    return { products: [], brands: [], hideSoldOut: false };
   }
 }
 
@@ -127,6 +131,7 @@ export async function buildNavMenus(input: {
     tree,
     products: menuCatalog.products,
     brands: menuCatalog.brands,
+    hideEmpty: menuCatalog.hideSoldOut,
     filterPages: input.filterPages,
     redirects: input.redirects,
     menuPromos: site.menuPromos,

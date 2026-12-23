@@ -30,3 +30,11 @@ export async function moveToWishlist(deps: {
     return { status: "kept" };
   }
 }
+
+/** The text under the button for an outcome that did not move the line (issue 1555). */
+export function moveMessage(
+  status: "full" | "error" | "kept",
+  labels: { full: string; kept: string; error: string },
+): string {
+  return status === "full" ? labels.full : status === "kept" ? labels.kept : labels.error;
+}

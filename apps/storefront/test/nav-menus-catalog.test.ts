@@ -14,6 +14,7 @@ const memory = vi.hoisted(() => ({
 }));
 vi.mock("../src/lib/data/catalog-memory.ts", () => memory);
 vi.mock("../src/lib/data/facets.ts", () => ({ listBrands: vi.fn(async () => []) }));
+vi.mock("../src/lib/data/settings.ts", () => ({ getOutOfStockMode: vi.fn(async () => "show") }));
 
 const { loadMenuCatalog } = await import("../src/lib/nav-menus.ts");
 

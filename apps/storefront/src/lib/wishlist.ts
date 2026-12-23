@@ -53,6 +53,23 @@ export function priceDropAmount(added: number | null, now: number | null): numbe
   return Math.round(added - now);
 }
 
+/**
+ * The guest wishlist page (issue 1555) is rendered on the server from `?v=` (variant ids, comma
+ * separated, newest first), which the browser fills from its own list. Unsafe ids are dropped.
+ */
+export const GUEST_PARAM = "v";
+
+export function parseGuestParam(raw: string | string[] | undefined): string[] {
+  const text = Array.isArray(raw) ? raw.join(",") : (raw ?? "");
+  const ids = text.split(",").filter((x) => SAFE_ID.test(x));
+  return [...new Set(ids)].slice(0, WISHLIST_MAX);
+}
+
+/** The page address for a guest list: the bare path when the list is empty. */
+export function guestWishlistPath(path: string, list: readonly string[]): string {
+  return list.length ? `${path}?${GUEST_PARAM}=${list.join(",")}` : path;
+}
+
 /** What "Add All to Cart" needs to know of a saved product (a card product, lib/catalog). */
 export interface WishlistCartProduct {
   id: string;

@@ -5,7 +5,7 @@ import { IconHeart } from "@technova/ui/icons";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { removeLine } from "../../lib/actions/cart.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
-import { moveToWishlist } from "../../lib/cart-wishlist.ts";
+import { moveMessage, moveToWishlist } from "../../lib/cart-wishlist.ts";
 import {
   getWishlist,
   saveToWishlist,
@@ -22,6 +22,8 @@ export interface MoveToWishlistLabels {
   accessible: string;
   moved: string;
   full: string;
+  /** Saved, but the line could not be removed from the cart. */
+  kept: string;
   error: string;
 }
 
@@ -61,10 +63,8 @@ export function MoveToWishlist({
     if (outcome.status === "moved") {
       if (outcome.cart) publishCart(outcome.cart);
       toast?.({ variant: "success", tone: "dark", message: labels.moved });
-    } else if (outcome.status === "full") {
-      setError(labels.full);
     } else {
-      setError(labels.error);
+      setError(moveMessage(outcome.status, labels));
     }
   }
 

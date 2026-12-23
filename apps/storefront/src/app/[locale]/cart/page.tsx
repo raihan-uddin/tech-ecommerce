@@ -276,6 +276,7 @@ export default async function CartPage({ params, searchParams }: Props) {
                                   accessible: t("moveToWishlistOf", { title: i.title }),
                                   moved: t("movedToWishlist"),
                                   full: t("wishlistFull"),
+                                  kept: t("movedToWishlistKept"),
                                   error: t("wishlistError"),
                                 }}
                               />

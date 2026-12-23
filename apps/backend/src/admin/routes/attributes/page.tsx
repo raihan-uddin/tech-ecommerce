@@ -22,12 +22,15 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 
 // Spec attributes (issue 1125): the shop's filter and spec vocabulary. Staff edit an attribute's
 // English and Bangla label, its unit, for a number which way is better ("X vs Y" pages mark the
-// winner of that spec row, issue 194) and, for a list attribute, its options. The key and the type
+// winner of that spec row, issue 194), its spec table group on the product page (issue 1500: one of
+// the existing groups or a new one; a group's label and rank are shared, so changing them changes
+// every attribute in the group) and, for a list attribute, its options. The key and the type
 // are fixed (product values, filters and the Package Builder rules read them). Viewing needs
 // `catalogue.view`, saving `catalogue.edit`; the server refuses removing an option products still
 // use and writes the audit entry.
 
 type Option = { value: string; label: { en: string; bn?: string } };
+type SpecGroup = { key: string; label: { en: string; bn?: string }; rank: number };
 type Attribute = {
   id: string;
   key: string;
@@ -36,6 +39,7 @@ type Attribute = {
   unit: string | null;
   better: "higher" | "lower" | null;
   options: Option[] | null;
+  spec_group: SpecGroup | null;
 };
 
 const TYPES: Record<Attribute["type"], Copy> = {
@@ -48,7 +52,31 @@ const TYPES: Record<Attribute["type"], Copy> = {
 
 const isList = (a: Attribute) => a.type === "enum" || a.type === "enum_multi";
 
-function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onClose: () => void }) {
+// The same rules as the server (issue 1500).
+const GROUP_KEY = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+const PLAIN = /^[^<>\p{Cc}]*$/u;
+const NO_GROUP = "__none";
+const NEW_GROUP = "__new";
+
+/** Every group in use, one per key (the first attribute's label and rank), by rank. */
+const groupsOf = (attributes: Attribute[]) =>
+  [
+    ...new Map(
+      attributes
+        .flatMap((a) => (a.spec_group ? [[a.spec_group.key, a.spec_group] as const] : []))
+        .reverse(),
+    ).values(),
+  ].sort((x, y) => x.rank - y.rank);
+
+function AttributeDrawer({
+  attribute: a,
+  groups,
+  onClose,
+}: {
+  attribute: Attribute;
+  groups: SpecGroup[];
+  onClose: () => void;
+}) {
   const { t } = useLang();
   const qc = useQueryClient();
   const [en, setEn] = useState(a.label.en);
@@ -56,6 +84,22 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
   const [unit, setUnit] = useState(a.unit ?? "");
   const [better, setBetter] = useState<string>(a.better ?? "none");
   const [options, setOptions] = useState<Option[]>(a.options ?? []);
+  const [pick, setPick] = useState(a.spec_group?.key ?? NO_GROUP);
+  const [group, setGroup] = useState({
+    key: a.spec_group?.key ?? "",
+    en: a.spec_group?.label.en ?? "",
+    bn: a.spec_group?.label.bn ?? "",
+    rank: String(a.spec_group?.rank ?? ""),
+  });
+  const choose = (value: string) => {
+    setPick(value);
+    const g = groups.find((x) => x.key === value);
+    setGroup(
+      g
+        ? { key: g.key, en: g.label.en, bn: g.label.bn ?? "", rank: String(g.rank) }
+        : { key: "", en: "", bn: "", rank: "" },
+    );
+  };
   const saved = new Set((a.options ?? []).map((o) => o.value));
   const save = useMutation({
     mutationFn: () =>
@@ -74,6 +118,14 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
               })),
             }
           : {}),
+        spec_group:
+          pick === NO_GROUP
+            ? null
+            : {
+                key: group.key.trim(),
+                label: { en: group.en.trim(), ...(group.bn.trim() ? { bn: group.bn.trim() } : {}) },
+                rank: Number(group.rank),
+              },
       }),
     onSuccess: () => {
       toast.success(t({ en: "Attribute saved", bn: "অ্যাট্রিবিউট সেভ হয়েছে" }));
@@ -93,7 +145,17 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
           : o,
       ),
     );
-  const valid = !!en.trim() && options.every((o) => o.value.trim() && !/[|,]/.test(o.value));
+  const groupValid =
+    pick === NO_GROUP ||
+    (GROUP_KEY.test(group.key.trim()) &&
+      group.key.trim().length <= 40 &&
+      !!group.en.trim() &&
+      PLAIN.test(group.en) &&
+      PLAIN.test(group.bn) &&
+      /^\d{1,3}$/.test(group.rank.trim()) &&
+      (pick !== NEW_GROUP || !groups.some((g) => g.key === group.key.trim())));
+  const valid =
+    !!en.trim() && options.every((o) => o.value.trim() && !/[|,]/.test(o.value)) && groupValid;
 
   return (
     <Drawer open onOpenChange={(o) => !o && onClose()}>
@@ -161,6 +223,96 @@ function AttributeDrawer({ attribute: a, onClose }: { attribute: Attribute; onCl
               </Select>
             </div>
           )}
+          <div className="flex flex-col gap-y-2">
+            <Label htmlFor="a-group">
+              {t({
+                en: "Spec table group (product page)",
+                bn: "স্পেসিফিকেশন টেবিলের গ্রুপ (পণ্যের পেজ)",
+              })}
+            </Label>
+            <Select value={pick} onValueChange={choose}>
+              <Select.Trigger id="a-group">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value={NO_GROUP}>
+                  {t({ en: "No group", bn: "কোনো গ্রুপ নেই" })}
+                </Select.Item>
+                {groups.map((g) => (
+                  <Select.Item key={g.key} value={g.key}>
+                    {t({ en: g.label.en, bn: g.label.bn || g.label.en })}
+                  </Select.Item>
+                ))}
+                <Select.Item value={NEW_GROUP}>{t({ en: "New group", bn: "নতুন গ্রুপ" })}</Select.Item>
+              </Select.Content>
+            </Select>
+            {pick !== NO_GROUP && (
+              <>
+                {pick === NEW_GROUP ? (
+                  <div className="flex flex-col gap-y-1">
+                    <Label htmlFor="a-group-key">
+                      {t({
+                        en: "Group key (a-z, 0-9, - or _; up to 40)",
+                        bn: "গ্রুপ কী (a-z, 0-9, - বা _; সর্বোচ্চ ৪০)",
+                      })}
+                    </Label>
+                    <Input
+                      id="a-group-key"
+                      value={group.key}
+                      maxLength={40}
+                      onChange={(e) => setGroup({ ...group, key: e.target.value })}
+                    />
+                  </div>
+                ) : (
+                  <Text size="xsmall" className="text-ui-fg-muted">
+                    {t({
+                      en: "A group has one name and position: changing them here changes every spec in this group.",
+                      bn: "একটি গ্রুপের একটিই নাম ও অবস্থান: এখানে বদলালে এই গ্রুপের সব স্পেসিফিকেশনে বদলাবে।",
+                    })}
+                  </Text>
+                )}
+                <div className="grid grid-cols-[1fr_1fr_6rem] gap-2">
+                  <div className="flex flex-col gap-y-1">
+                    <Label htmlFor="a-group-en">
+                      {t({ en: "Group name (English)", bn: "গ্রুপের নাম (ইংরেজি)" })}
+                    </Label>
+                    <Input
+                      id="a-group-en"
+                      value={group.en}
+                      maxLength={60}
+                      onChange={(e) => setGroup({ ...group, en: e.target.value })}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-y-1">
+                    <Label htmlFor="a-group-bn">
+                      {t({ en: "Group name (Bangla)", bn: "গ্রুপের নাম (বাংলা)" })}
+                    </Label>
+                    <Input
+                      id="a-group-bn"
+                      lang="bn"
+                      value={group.bn}
+                      maxLength={60}
+                      onChange={(e) => setGroup({ ...group, bn: e.target.value })}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-y-1">
+                    <Label htmlFor="a-group-rank">
+                      {t({ en: "Position (0-999)", bn: "অবস্থান (০-৯৯৯)" })}
+                    </Label>
+                    <Input
+                      id="a-group-rank"
+                      type="number"
+                      min={0}
+                      max={999}
+                      step={1}
+                      value={group.rank}
+                      onChange={(e) => setGroup({ ...group, rank: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
           {isList(a) && (
             <div className="flex flex-col gap-y-2">
               <Text weight="plus" size="small">
@@ -261,6 +413,7 @@ const AttributesPage = () => {
             <Table.HeaderCell>{t({ en: "Key", bn: "কী" })}</Table.HeaderCell>
             <Table.HeaderCell>{t({ en: "Type", bn: "ধরন" })}</Table.HeaderCell>
             <Table.HeaderCell>{t({ en: "Unit", bn: "একক" })}</Table.HeaderCell>
+            <Table.HeaderCell>{t({ en: "Spec group", bn: "স্পেসিফিকেশন গ্রুপ" })}</Table.HeaderCell>
           </Table.Row>
         </Table.Header>
         <Table.Body>
@@ -297,11 +450,25 @@ const AttributesPage = () => {
                 {isList(a) && a.options?.length ? ` (${a.options.length})` : ""}
               </Table.Cell>
               <Table.Cell>{a.unit ?? "—"}</Table.Cell>
+              <Table.Cell>
+                {a.spec_group
+                  ? t({
+                      en: a.spec_group.label.en,
+                      bn: a.spec_group.label.bn || a.spec_group.label.en,
+                    })
+                  : "—"}
+              </Table.Cell>
             </Table.Row>
           ))}
         </Table.Body>
       </Table>
-      {editing && <AttributeDrawer attribute={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <AttributeDrawer
+          attribute={editing}
+          groups={groupsOf(rows)}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </Container>
   );
 };

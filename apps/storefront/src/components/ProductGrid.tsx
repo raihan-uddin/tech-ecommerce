@@ -148,7 +148,7 @@ function ProductItem({
             ),
           }
         : {})}
-      {...(saved && notify && p.price !== null
+      {...(saved && !saved.guest && notify && p.price !== null
         ? {
             // The wishlist's price-drop switch (issue 196): a price alert below today's price.
             note: (

@@ -80,6 +80,21 @@ let homeBannersNow: unknown = undefined;
 let demandNow = storefront.demand;
 
 /**
+ * Test hook (out-of-stock-settings.spec.ts, issue 817): where listings put sold-out products,
+ * `last` | `natural` | `hide`. POST /__mock/listing with `{ out_of_stock }`; an empty body goes
+ * back to `last`. The storefront follows after its `settings` tag is revalidated.
+ */
+let listingNow: { out_of_stock: string } = { out_of_stock: "last" };
+
+/**
+ * Test hook (out-of-stock-settings.spec.ts, issue 817): the public waiting count a product page
+ * shows, as `GET /store/demand/waiting/:product_id` answers it (null = not shown). POST
+ * /__mock/waiting with `{ product, count }`; an empty body clears every count. The page follows
+ * after its `product:<handle>` tag is revalidated.
+ */
+const waitingNow = new Map<string, number | null>();
+
+/**
  * Test hook (footer-settings.spec.ts): the gateways' "Show at checkout" switches as the shop set
  * them in admin (issue 945). POST /__mock/gateways with `{ sslcommerz?: boolean, bkash?: boolean }`;
  * an empty body goes back to the fixture default (both on). Only `payment_marks` and
@@ -201,6 +216,11 @@ function handle(req: IncomingMessage, res: ServerResponse) {
         list = list
           .filter((p) => ids.includes(p.id))
           .map((p) => ({ ...p, ...stockNow.get(p.id) })) as typeof list;
+      }
+      // `variants[id][0]=…` (Medusa's variant filter): a guest's browser wishlist (issue 1555).
+      const variantIds = [...q].filter(([k]) => k.startsWith("variants[id]")).map(([, v]) => v);
+      if (variantIds.length) {
+        list = list.filter((p) => p.variants.some((v) => variantIds.includes(v.id)));
       }
       // Core `q`: a case-insensitive match on the title (the search page until Meilisearch).
       const text = q.get("q")?.toLowerCase();
@@ -325,6 +345,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
           },
           ...(homeBannersNow === undefined ? {} : { home_banners: homeBannersNow }),
           demand: demandNow,
+          listing: listingNow,
           theme: themeNow,
           campaign_pages: { campaigns: campaignsNow },
           ...paymentMarks(gatewaysNow),
@@ -362,6 +383,28 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       req.on("data", (c) => (raw += c));
       req.on("end", () => {
         gatewaysNow = raw ? (JSON.parse(raw) as GatewaySwitches) : GATEWAYS_ON;
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/listing": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        listingNow = raw ? (JSON.parse(raw) as typeof listingNow) : { out_of_stock: "last" };
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/waiting": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        if (!raw) waitingNow.clear();
+        else {
+          const { product, count } = JSON.parse(raw) as { product: string; count: number | null };
+          waitingNow.set(product, count);
+        }
         json(res, 200, { ok: true });
       });
       return;
@@ -591,6 +634,11 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The public waiting count of a sold-out product (issue 817): a number or null, nothing else.
+  const waiting = /^\/store\/demand\/waiting\/([^/]+)$/.exec(url.pathname);
+  if (waiting && req.method === "GET") {
+    return json(res, 200, { count: waitingNow.get(decodeURIComponent(waiting[1]!)) ?? null });
+  }
   // The signed-in customer's own alerts and requests (demand.ts, issue 925).
   if (handleOwnDemand(req, res, url)) return;
   // The signed-in customer's wishlist (wishlist.ts, issue 196).
