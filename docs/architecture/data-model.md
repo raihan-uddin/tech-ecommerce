@@ -204,6 +204,8 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | question | text | 10–500 characters, plain text |
 | | status | enum `pending` \| `published` \| `rejected` \| `hidden` | `published` needs an answer |
 | | answer, answered_at | text / timestamptz, null | from staff |
+| | answered_by | text, null | issue 327: the staff display name shown with the answer, fixed when it is chosen; null = the shop. Never an email or a user id |
+| | show_in_faq | boolean, default false | issue 327: staff put this published question in the product FAQ block and its FAQPage markup; turned off when the question leaves the page |
 | `review_block` | customer_id | text | issue 326: a customer who may not write reviews or questions; **unique**; unblocking deletes the row (the audit log keeps the history) |
 
 Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module. Staff delete a review or question with a soft delete (`deleted_at`): no route returns it or brings it back. Store routes never return a `hidden`, deleted or pending item, the word `hidden`, or anything about the block list.

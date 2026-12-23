@@ -2,6 +2,14 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-327. Product FAQ from answered questions, "Answer as", unanswered badge (issue 327, 24 Dec 2026)
+
+- **Staff:** each question has "Answer as" (The shop / My name) and, once published, a "Show in product FAQ" switch. "My name" is the staff member's first and last name from their profile (400 without one); it is stored on the question (`answered_by`), so a later name change or a leaver does not change old answers. No staff email or id is in any store answer.
+- **Product page:** "Answered by {name}" under each answer; a "Frequently asked questions" block below the tabs with the marked questions (up to 20) and `FAQPage` JSON-LD built from the same rows (question, answer, name). Server-rendered from the cached list (`product:{handle}`), the same for every visitor; text is printed as text and `<` is escaped in the JSON-LD. Hidden, rejected, deleted and unmarked questions are never in it; hiding a question also turns its FAQ switch off.
+- **Badge:** unanswered questions are counted on the Questions tab and on the "Reviews & questions" menu link (CSS on the link, as the menu guard; refreshed every minute).
+- **Migration** `Migration20261223204655` (reviews module, additive: `answered_by`, `show_in_faq`). Runs after #326's `Migration20261223201805`.
+- **Not built:** the staff title next to the name ("Reviewer"), and "Draft with AI" (P4, #409). Figma check pending (#1609).
+
 ## 0-dec24-326. Review moderation: bulk approve, Hide, Delete, block list (issue 326, 24 Dec 2026)
 
 - **Statuses:** reviews and questions have a fourth status, `hidden` (off the page, kept, "Show again" restores it). **Delete** is a soft delete and final: no screen or route brings the item back. A store route never returns a hidden, deleted or pending item, and a customer's own hidden review reads as `rejected`.
