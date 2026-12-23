@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { createProduct, ok, staffApi, storeApi } from "../../api.ts";
-import { openScreen, staffPassword, staffState } from "../../staff.ts";
+import { createProduct, ok, staffApi, storeApi, throwawaySecret } from "../../api.ts";
+import { openScreen, staffState } from "../../staff.ts";
 
 // Reviews & questions, as the Sales / Showroom role. Issue 326: ten reviews ticked and approved
 // in one go (the ten reviews come from the seed, seed-staff.cjs). Issue 327: a customer's question
@@ -55,8 +55,7 @@ test("answers a question, the unanswered count drops, and the FAQ switch puts it
   const product = await createProduct(owner, { sku: `E2E-FAQ-${stamp}`, manageInventory: false });
   // A customer signs up and asks (questions need an account).
   const phone = `017${String(stamp).slice(-8)}`;
-  // The run's own secret (never one written in a test file).
-  const password = staffPassword();
+  const password = throwawaySecret();
   const { token } = await ok<{ token: string }>(
     await store.post("/auth/customer/phonepass/register", { data: { phone, password } }),
   );

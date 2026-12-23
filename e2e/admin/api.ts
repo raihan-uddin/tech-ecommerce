@@ -1,4 +1,5 @@
 import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
+import { randomBytes } from "node:crypto";
 import { staffState } from "./staff.ts";
 
 /** The admin URL, as in playwright.config.ts. */
@@ -12,6 +13,12 @@ export function staffApi(role: string): Promise<APIRequestContext> {
     extraHTTPHeaders: { "x-forwarded-proto": "https" },
   });
 }
+
+/**
+ * A sign-in secret for an account a test makes and throws away: random, made when the test runs.
+ * Use this, never text written in a test file (the secret scanner reads every commit).
+ */
+export const throwawaySecret = (): string => randomBytes(12).toString("base64url");
 
 /** The body of a 2xx response; anything else fails with the server's answer. */
 export async function ok<T = Record<string, unknown>>(res: APIResponse): Promise<T> {
