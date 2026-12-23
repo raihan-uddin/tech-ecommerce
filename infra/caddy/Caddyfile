@@ -80,6 +80,25 @@ http://www.{$DOMAIN}:8080 {
 
 http://{$DOMAIN}:8080 {
 	import common
+	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
+	# slow page can be told apart from a slow edge or tunnel (issue 1582):
+	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
+	# No personal data and no secrets: client address, request and response headers (cookies, user
+	# agent), the query string (e.g. a reset token) and everything after /_staff/ (the maintenance
+	# bypass secret, below) are dropped before the line is written. This covers the access line
+	# only: Caddy's separate error line for a failed upstream (http.log.error, written with or
+	# without this block) is not filtered.
+	log {
+		output stderr
+		format filter {
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>headers delete
+			request>uri regexp (\?|^/_staff/).*$ ${1}…
+			resp_headers delete
+		}
+	}
 	# The storefront's own browser-facing routes: the header cart count, the header search
 	# suggestions, the customer's invoice PDF, the wishlist (hearts and header count), the builder
 	# quote, an admin's theme preview start and exit (issue 358), the mega menu columns (issue
@@ -126,7 +145,10 @@ http://{$DOMAIN}:8080 {
 	# Staff bypass: with MAINTENANCE_BYPASS set (a random hex secret from the env file, never in git),
 	# opening /_staff/<secret> sets an 8-hour HttpOnly cookie and redirects to /; a request that
 	# carries that cookie reaches the storefront. An empty secret switches the bypass off.
-	@bypass_set expression `"{$MAINTENANCE:off}" == "on" && "{$MAINTENANCE_BYPASS:}" != "" && {path} == "/_staff/{$MAINTENANCE_BYPASS:}"`
+	# {path} is the decoded path, the access log above masks the raw one: the link must therefore
+	# also start with a literal /_staff/ as sent, so a percent-encoded spelling of the prefix
+	# (/%5Fstaff/…, /_staff%2F…) is refused instead of being accepted and logged in clear.
+	@bypass_set expression `"{$MAINTENANCE:off}" == "on" && "{$MAINTENANCE_BYPASS:}" != "" && {path} == "/_staff/{$MAINTENANCE_BYPASS:}" && {http.request.orig_uri}.startsWith("/_staff/")`
 	handle @bypass_set {
 		header Set-Cookie "maint_bypass={$MAINTENANCE_BYPASS:}; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Lax"
 		header Cache-Control no-store

@@ -502,6 +502,41 @@ medusaIntegrationTestRunner({
         });
         expect(JSON.stringify(left.data)).not.toMatch(/rahim|01712345001|House 9|Call after/i);
       });
+
+      it("a customer saved as +880… is matched to leads and tickets stored as 01… (issue 1585)", async () => {
+        const container = getContainer();
+        const customer = await container
+          .resolve(Modules.CUSTOMER)
+          .createCustomers({ email: "legacy@example.test", phone: "+880 1712-345002" });
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        await demand.createBuilderLeads({
+          lead_number: await demand.nextLeadNumber(),
+          kind: "engineer",
+          name: "Karim",
+          phone: "01712345002",
+          area: "Uttara",
+        });
+        await demand.createContactTickets({
+          ticket_number: await demand.nextTicketNumber(),
+          name: "Karim",
+          phone: "01712345002",
+          message: "Call me",
+        });
+        const owner = await staffUser(container, "owner");
+        const { data } = await api.get(`/admin/customers/${customer.id}/personal-data`, {
+          headers: owner.headers,
+        });
+        expect(data.builder_leads).toEqual([expect.objectContaining({ name: "Karim" })]);
+        expect(data.contact_tickets).toEqual([expect.objectContaining({ message: "Call me" })]);
+
+        const erased = await api.post(
+          `/admin/customers/${customer.id}/erase`,
+          { confirm: "ERASE" },
+          { headers: owner.headers, ...ok },
+        );
+        expect(erased.status).toBe(200);
+        expect(erased.data.erased).toMatchObject({ builder_leads: 1, contact_tickets: 1 });
+      });
     });
   },
 });

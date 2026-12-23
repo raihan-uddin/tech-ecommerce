@@ -18,7 +18,14 @@ export async function configureEmail(container: MedusaContainer) {
   });
 }
 
-export type SentEmail = { to: string; subject: string; text: string; html: string };
+export type SentEmail = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /** Brevo's `attachment` (issue 603): name + base64 content. */
+  attachment?: { name: string; content: string }[];
+};
 
 /**
  * Brevo is mocked: no email leaves the test; other fetch calls pass through. Set `down` to make
@@ -36,6 +43,7 @@ export function mockBrevo() {
       subject: body.subject,
       text: body.textContent,
       html: body.htmlContent,
+      ...(body.attachment && { attachment: body.attachment }),
     });
     return new Response(JSON.stringify({ messageId: `<m${brevo.sent.length}@test>` }), {
       status: 201,

@@ -3,6 +3,7 @@
 import { waitMinutes } from "../auth.ts";
 import { backendClientHeaders } from "../backend-headers.ts";
 import { serverEnv } from "../env.ts";
+import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
 import { parseLookup, type GuestTracking, type LookupErrors } from "../orders.ts";
 import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
@@ -56,4 +57,25 @@ export async function lookupOrder(_prev: LookupState, form: FormData): Promise<L
     console.error("order lookup failed", err);
     return { status: "error" };
   }
+}
+
+/**
+ * A guest cancels the order they just looked up (issue 1554), with the 30-minute token the
+ * lookup handed out. Not as the signed-in customer: the token alone decides.
+ */
+export async function cancelGuestOrder(
+  id: string,
+  token: string,
+  reason: unknown,
+): Promise<CancelResult> {
+  if (typeof token !== "string" || !/^\d{1,12}\.[0-9a-f]{32}$/.test(token)) {
+    return { status: "notFound" };
+  }
+  const headers = await backendClientHeaders();
+  delete headers.authorization;
+  return postCancel(
+    String(id),
+    { ...headers, "x-order-cancel-token": token },
+    cancelReason(reason),
+  );
 }

@@ -14,6 +14,7 @@ import {
   addSavedPackage,
   quotePackage,
   renamePackage,
+  sharePackage,
 } from "../../../../lib/actions/builder-account.ts";
 import { deltaDirection, editHref, lineSummary } from "../../../../lib/builder/account-view.ts";
 import { builderOn } from "../../../../lib/builder/server.ts";
@@ -27,14 +28,23 @@ export const dynamic = "force-dynamic";
 // customer's saved builder packages, priced again now: compatibility, the change since saved,
 // the open quotation, and Edit (the builder on Review), Get Quote, Add to Cart, Rename and Delete.
 // Off (404) while the package builder is off. F-30's photo tile has no photo to show (a package
-// has many parts), so it shows the builder icon; "Share" and the price-drop note (issue 484) have
-// nothing behind them yet and are left out.
+// has many parts), so it shows the builder icon. "Share" opens the package's read-only link
+// (issue 600); the price-drop note (issue 484) has nothing behind it yet and is left out.
 
 type Props = PageProps<"/[locale]/account/packages">;
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-const ERRORS = ["name", "gone", "unavailable", "not_ready", "limit", "busy", "cart"] as const;
+const ERRORS = [
+  "name",
+  "gone",
+  "unavailable",
+  "not_ready",
+  "limit",
+  "busy",
+  "cart",
+  "share_limit",
+] as const;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
@@ -238,6 +248,17 @@ export default async function PackagesPage({ params, searchParams }: Props) {
                             aria-label={t("packageGetQuoteFor", { name: pkg.name })}
                           >
                             {t("packageGetQuote")}
+                          </PendingSubmit>
+                        </form>
+                        <form action={sharePackage} className="flex">
+                          <input type="hidden" name="locale" value={locale} />
+                          <input type="hidden" name="id" value={pkg.id} />
+                          <PendingSubmit
+                            variant="secondary"
+                            className="w-full"
+                            aria-label={t("packageShareFor", { name: pkg.name })}
+                          >
+                            {t("packageShare")}
                           </PendingSubmit>
                         </form>
                         <form action={addSavedPackage} className="flex">

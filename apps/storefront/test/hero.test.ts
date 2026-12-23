@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroPick, slideLinkExists } from "../src/lib/catalog/hero.ts";
+import { buyableHandles, heroPick, slideLinkExists } from "../src/lib/catalog/hero.ts";
 import type { CardProduct } from "../src/lib/catalog/products.ts";
 
 // Home hero (issue 879): "Starting ৳X" and the product photo of a slide's category.
@@ -56,5 +56,27 @@ describe("slideLinkExists", () => {
     expect(slideLinkExists("/how-to-buy", paths, () => false)).toBe(false);
     expect(slideLinkExists("/how-to-buy", paths, (slug) => slug === "how-to-buy")).toBe(true);
     expect(slideLinkExists("/cart", paths, () => false)).toBe(true);
+  });
+});
+
+// A hero slide linked to a product (issue 330) shows only while a shopper can buy it.
+describe("buyableHandles", () => {
+  it("keeps in-stock, low and unknown stock; drops sold-out and redirected products", () => {
+    const handles = buyableHandles([
+      { handle: "in", stock_state: "in" },
+      { handle: "low", stock_state: "low" },
+      { handle: "unknown" },
+      { handle: "out", stock_state: "out" },
+      {
+        handle: "gone",
+        stock_state: "in",
+        metadata: {
+          manufacturer_discontinued: true,
+          redirect_to_successor: true,
+          successor_id: "prod_2",
+        },
+      },
+    ]);
+    expect([...handles]).toEqual(["in", "low", "unknown"]);
   });
 });

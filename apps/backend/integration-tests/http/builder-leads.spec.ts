@@ -1,5 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { asValue } from "@medusajs/framework/awilix";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { eraseOldBuilderLeads } from "../../src/jobs/erase-old-contact-tickets";
 import { dhakaToday } from "../../src/lib/builder-lead";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -184,6 +186,60 @@ medusaIntegrationTestRunner({
         const statuses: number[] = [];
         for (let i = 0; i < 4; i++) statuses.push((await send(valid)).status);
         expect(statuses).toEqual([201, 201, 201, 429]);
+      });
+
+      it("rate limit: 5 requests per mobile per day, on top of 3 per hour (issue 1585)", async () => {
+        const statuses: number[] = [];
+        for (let i = 0; i < 3; i++) statuses.push((await send(valid)).status);
+        // Over an hour later the hourly window is new; the day's is not.
+        const real = Date.now;
+        jest.spyOn(Date, "now").mockImplementation(() => real() + 3601 * 1000);
+        for (let i = 0; i < 3; i++) statuses.push((await send(valid)).status);
+        expect(statuses).toEqual([201, 201, 201, 201, 201, 429]);
+        // Another mobile is not affected.
+        expect((await send({ ...valid, phone: "01812345678" })).status).toBe(201);
+        expect(await demand().listBuilderLeads({})).toHaveLength(6);
+      });
+
+      it("erases leads closed more than 24 months ago (retention, issue 1585)", async () => {
+        const container = getContainer();
+        const numbers: string[] = [];
+        for (const phone of ["01611111114", "01611111115", "01611111116"]) {
+          numbers.push((await send({ ...valid, phone, request })).data.lead_number);
+        }
+        const byNumber = async (n: string) =>
+          (await demand().listBuilderLeads({ lead_number: n }, { take: 1 }))[0]!;
+        const [old, open, recent] = await Promise.all(numbers.map(byNumber));
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+        const longAgo = new Date(Date.now() - 25 * 31 * 86_400_000).toISOString();
+        await pg.raw(
+          `update builder_lead set status = 'closed', staff_note = 'Called', updated_at = ? where id = ?`,
+          [longAgo, old!.id],
+        );
+        // Old but still open, and closed a short time ago: both kept.
+        await pg.raw(`update builder_lead set updated_at = ? where id = ?`, [longAgo, open!.id]);
+        await pg.raw(`update builder_lead set status = 'closed' where id = ?`, [recent!.id]);
+
+        expect(await eraseOldBuilderLeads(container)).toBe(1);
+        const erased = await byNumber(numbers[0]!);
+        expect(erased).toMatchObject({
+          lead_number: numbers[0],
+          kind: "site_survey",
+          status: "closed",
+          name: "Erased",
+          phone: "",
+          area: "",
+          note: null,
+          staff_note: null,
+        });
+        expect((erased.package as { status: string }).status).toBe("ok");
+        expect(await byNumber(numbers[1]!)).toMatchObject({ name: "Rahim Uddin", status: "open" });
+        expect(await byNumber(numbers[2]!)).toMatchObject({
+          phone: "01611111116",
+          status: "closed",
+        });
+        // Safe to repeat.
+        expect(await eraseOldBuilderLeads(container)).toBe(0);
       });
 
       it("rate limit: 10 valid requests per IP per hour, then 429", async () => {

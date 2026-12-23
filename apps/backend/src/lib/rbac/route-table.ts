@@ -788,6 +788,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/reviews/:id", need: key("reviews.moderate") },
   { methods: ["GET"], path: "/admin/questions", need: key("reviews.moderate") },
   { methods: ["POST"], path: "/admin/questions/:id", need: key("reviews.moderate") },
+  // Stock by location (issue 315): reading only; the route narrows it to the staff member's location.
+  { methods: ["GET"], path: "/admin/stock-by-location", need: key("stock.view") },
   // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).
   { methods: ["GET"], path: "/admin/stock-count/template", need: key("stock.edit") },
   // The dry run too: it shows another location's stock (issue 1541).

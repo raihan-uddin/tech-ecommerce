@@ -57,6 +57,9 @@ medusaIntegrationTestRunner({
           eta: null,
           placed_at: expect.any(String),
           pickup_ready_at: null,
+          // Guest self-cancel (issue 1554): the id and a token that only cancels it.
+          can_cancel: true,
+          cancel: { order_id: order.id, token: expect.stringMatching(/^\d+\.[0-9a-f]{32}$/) },
         });
         // Other spellings of the same number and phone.
         for (const body of [
@@ -103,13 +106,15 @@ medusaIntegrationTestRunner({
           shipments: [{ courier: "Pathao", tracking_number: "PA123" }],
         });
 
-        // Nothing that identifies the shopper or opens the full order (core GET /store/orders/:id
-        // answers anyone holding the id).
+        // Nothing that identifies the shopper; once it cannot be cancelled, no order id either.
         const text = JSON.stringify(shipped.data);
         for (const secret of [order.id, PHONE, "Shopper", "Road 1", "Test camera", "email"]) {
           expect(text).not.toContain(secret);
         }
+        expect(shipped.data.order).toMatchObject({ can_cancel: false, cancel: null });
         expect(Object.keys(shipped.data.order).sort()).toEqual([
+          "can_cancel",
+          "cancel",
           "delivered_at",
           "display_id",
           "eta",

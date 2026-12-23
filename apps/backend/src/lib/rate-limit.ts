@@ -119,7 +119,7 @@ function client(): Redis | null {
 }
 
 /** Counts one hit on `key` and returns the count in the current window. */
-async function hit(key: string, windowSec: number): Promise<number> {
+export async function hit(key: string, windowSec: number): Promise<number> {
   const r = client();
   if (r) {
     try {
@@ -142,7 +142,7 @@ async function hit(key: string, windowSec: number): Promise<number> {
 }
 
 /** Takes back one hit on `key` (only while its window is still open). */
-async function unhit(key: string): Promise<void> {
+export async function unhit(key: string): Promise<void> {
   const r = client();
   if (r) {
     try {

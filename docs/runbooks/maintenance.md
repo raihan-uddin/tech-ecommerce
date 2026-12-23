@@ -41,7 +41,7 @@ grep ^MAINTENANCE_BYPASS /srv/$P/.env       # the value to hand to staff
 ```
 Staff open `https://<DOMAIN>/_staff/<secret>` once. Caddy sets an 8-hour cookie (`maint_bypass`, HttpOnly, Secure, SameSite=Lax) and redirects to `/`; from then on that browser sees the storefront. Anyone else (no cookie, wrong cookie, wrong path) still gets the 503 page.
 
-When the window ends, clear it with the switch: `MAINTENANCE=off` and `MAINTENANCE_BYPASS=` (empty), then `dc up -d caddy`. Cookies from the old secret stop working at once. Treat the secret like a password: share it in the vault or a private message, never in a ticket, and use a new one each window. The link carries the secret in the path, so it appears in Cloudflare logs; that is why it is short-lived.
+When the window ends, clear it with the switch: `MAINTENANCE=off` and `MAINTENANCE_BYPASS=` (empty), then `dc up -d caddy`. Cookies from the old secret stop working at once. Treat the secret like a password: share it in the vault or a private message, never in a ticket, and use a new one each window. The link carries the secret in the path, so it appears in Cloudflare logs; that is why it is short-lived. The origin's own access log (Caddy) masks it: everything after `/_staff/` is written as `…`.
 
 Tested with the pinned Caddy image in `apps/storefront/test/maintenance-caddy.test.ts` (503 and headers, the 503 page for a POST, no bypass when the secret is empty, wrong secret or cookie, cookie flags, pass-through with the cookie). The test needs Docker and skips without it.
 

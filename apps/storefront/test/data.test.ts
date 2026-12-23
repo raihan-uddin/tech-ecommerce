@@ -126,10 +126,32 @@ describe("products and categories", () => {
     await expect(listProducts({ limit: 5 })).resolves.toEqual({
       products: [{ id: "p1" }],
       count: 1,
+      total: 1,
     });
     const [, init] = fetchMock.mock.calls.find(([p]) => p === "/store/products")!;
     expect(init.query).toMatchObject({ region_id: "reg_bd", limit: 5 });
     expect(init.next.tags).toEqual(["listing"]);
+  });
+
+  it("drops a redirected product from the page and its count, not from the paging total (issue 1316)", async () => {
+    const redirected = {
+      id: "old",
+      metadata: {
+        manufacturer_discontinued: true,
+        redirect_to_successor: true,
+        successor_id: "p1",
+      },
+    };
+    respond({
+      "/store/regions": { regions: [bd] },
+      "/store/products": { products: [redirected, { id: "p1" }], count: 3 },
+    });
+    // A third product is on the next page: `limit >= count` would stop here, `limit >= total` not.
+    await expect(listProducts({ limit: 2 })).resolves.toEqual({
+      products: [{ id: "p1" }],
+      count: 2,
+      total: 3,
+    });
   });
 
   it("gets one product by handle, tagged product:<handle>", async () => {

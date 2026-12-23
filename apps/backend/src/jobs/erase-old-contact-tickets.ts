@@ -47,6 +47,27 @@ export async function eraseOldContactTickets(container: MedusaContainer, now = n
   return rows.length;
 }
 
+/**
+ * Builder leads (issue 610) follow the same rule and period (issue 1585): a closed lead is erased
+ * like an erase request once its last update is older than the retention. The request number,
+ * type, preferred date, package and status stay. Returns how many rows were erased.
+ */
+export async function eraseOldBuilderLeads(container: MedusaContainer, now = new Date()) {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - CONTACT_TICKET_RETENTION_MONTHS);
+  // `phone <> ''` skips rows already erased (an erase blanks the mobile).
+  const { rows } = await pg.raw(
+    `update builder_lead
+        set name = 'Erased', phone = '', area = '', note = null, staff_note = null,
+            updated_at = now()
+      where status = 'closed' and updated_at < ? and phone <> '' and deleted_at is null
+     returning id`,
+    [cutoff.toISOString()],
+  );
+  return rows.length;
+}
+
 export default async function eraseOldContactTicketsJob(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   try {
@@ -58,6 +79,16 @@ export default async function eraseOldContactTicketsJob(container: MedusaContain
     }
   } catch (err) {
     logger.error(`[contact tickets] retention erase failed: ${(err as Error).message}`);
+  }
+  try {
+    const n = await eraseOldBuilderLeads(container);
+    if (n) {
+      logger.info(
+        `[builder leads] erased ${n} closed more than ${CONTACT_TICKET_RETENTION_MONTHS} months ago`,
+      );
+    }
+  } catch (err) {
+    logger.error(`[builder leads] retention erase failed: ${(err as Error).message}`);
   }
 }
 

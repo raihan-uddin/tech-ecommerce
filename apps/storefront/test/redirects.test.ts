@@ -87,6 +87,9 @@ describe("redirectLocation", () => {
     expect(redirectLocation(new Map(), "/CCTV-Camera", ["en", "bn"], "en")).toBe("/cctv-camera");
     // Percent-encoded Bangla URLs contain uppercase hex (%E0%A6…) but no uppercase letters.
     expect(locate(encodeURI("/ক্যামেরা"))).toBeNull();
+    // A shared package code is case-sensitive base64url (issue 600): never folded.
+    expect(locate("/b/qeIxB2CHvU53QIAcRaZP9Q")).toBeNull();
+    expect(locate("/bn/b/qeIxB2CHvU53QIAcRaZP9Q")).toBeNull();
     // Case-sensitive order IDs under /account/orders/:id are preserved.
     expect(locate("/account/orders/order_01JXYZ8K9ABC")).toBeNull();
     expect(locate("/bn/account/orders/order_01JXYZ8K9ABC")).toBeNull();

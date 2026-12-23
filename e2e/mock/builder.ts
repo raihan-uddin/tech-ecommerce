@@ -11,11 +11,15 @@
 //   (prod_14) unless the pick is `null`. Options (GET …/options/:step): the 8-port recorder is
 //   disabled for more than 8 cameras, prod_32 (out of stock) is always listed disabled.
 // - Installation `self` gives no installation line; outside Dhaka is quoted separately.
+// - POST …/quote/email (issue 603): signed in only (401), to the account's own email (409
+//   no_email without one), answered with the masked address; GET /__mock/quote-emails lists them.
 // - POST /store/builder/leads (issue 610): "Book site survey" / "Talk to an engineer". Unknown
 //   keys are a 400 and a name starting with "fail" a 503, like the demand forms; otherwise 201
 //   with a request number. GET /__mock/builder-leads lists what was sent (newest first).
 // Off (404) unless the published theme has `flags.package_builder: true`, like the backend.
+import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { customerFor } from "./auth.ts";
 import { products } from "./fixtures.ts";
 
 // Every text has its Bangla, as the engine sends (package-builder-bangla.spec.ts checks /bn).
@@ -36,6 +40,8 @@ let installModeNow: "band" | "phone" = "band";
  * overrides are the store mock's own (`/__mock/stock`), passed in by the router.
  */
 const priceNow = new Map<number, number>();
+/** Quotes "emailed" by POST /store/builder/cctv/quote/email (issue 603). */
+const quoteEmails: { to: string; locale: string; total: number }[] = [];
 /** Builder leads as the storefront sent them (issue 610), newest first. */
 const leads: Record<string, unknown>[] = [];
 const LEAD_KEYS = [
@@ -609,6 +615,109 @@ const PLACE_NAMES: Record<string, { en: string; bn: string }> = {
   other: { en: "Other", bn: "অন্যান্য" },
 };
 
+/**
+ * Shared package links (issue 600; backend: src/lib/builder/share.ts). In memory: the request as
+ * shared, and the lines and total of that moment. Like the backend: only an `ok` package (409);
+ * the same package at the same prices keeps its code; a view prices it again and names the price
+ * changes and the parts sold out since (with today's part of that role as the swap).
+ */
+type StoredLine = {
+  role: string;
+  variant_id: string;
+  product_id: string;
+  title: string;
+  quantity: number;
+  unit_price: number;
+  total: number;
+  mount?: string;
+};
+const shares = new Map<
+  string,
+  { request: Record<string, unknown>; lines: StoredLine[]; total: number; at: string }
+>();
+const shareCodes = new Map<string, string>();
+const SHARE_CODE = /^[A-Za-z0-9_-]{22}$/;
+
+const stored = (lines: Record<string, unknown>[]): StoredLine[] =>
+  lines.map((l) => ({
+    role: l.role as string,
+    variant_id: l.variant_id as string,
+    product_id: l.product_id as string,
+    title: l.title as string,
+    quantity: l.quantity as number,
+    unit_price: l.unit_price as number,
+    total: l.total as number,
+    ...(l.mount ? { mount: l.mount as string } : {}),
+  }));
+
+function shareView(code: string) {
+  const s = shares.get(code);
+  if (!s) return null;
+  const req = s.request as { answers: Answers; picks?: Picks };
+  const r = build(req.answers, req.picks ?? {}) as unknown as {
+    status: string;
+    answers: Answers;
+    lines: Record<string, unknown>[];
+    checks: { id: string; level: string }[];
+    installation: { mode: string; amount: number | null };
+    totals: { total: number };
+  };
+  const now = stored(r.lines);
+  const key = (l: StoredLine) => `${l.role}|${l.variant_id}|${l.mount ?? ""}`;
+  const today = new Map(now.map((l) => [key(l), l]));
+  const index = (variantId: string) => products.findIndex((p) => p.variants[0]!.id === variantId);
+  const n = Number(req.answers.cameras?.indoor ?? 0) + Number(req.answers.cameras?.outdoor ?? 0);
+  const place = PLACE_NAMES[req.answers.place ?? "other"] ?? PLACE_NAMES.other!;
+  return {
+    code,
+    shared_at: s.at,
+    request: s.request,
+    label: {
+      en: `CCTV package · ${place.en} · ${n} ${n === 1 ? "camera" : "cameras"}`,
+      bn: `সিসিটিভি প্যাকেজ · ${place.bn} · ${n}টি ক্যামেরা`,
+    },
+    shared: { total: s.total, lines: s.lines },
+    current: {
+      status: r.status,
+      total: r.totals.total,
+      lines: now,
+      installation: r.installation,
+      checks: r.checks.filter((c) => c.level !== "ok" && c.id !== "margin"),
+    },
+    price_changes: s.lines.flatMap((l) => {
+      const t = today.get(key(l));
+      return t && t.unit_price !== l.unit_price
+        ? [{ variant_id: l.variant_id, title: l.title, from: l.unit_price, to: t.unit_price }]
+        : [];
+    }),
+    stock_flags: s.lines
+      .filter((l) => {
+        const i = index(l.variant_id);
+        return i < 0 || soldOut(i);
+      })
+      .map((l) => {
+        const instead = now.find(
+          (x) =>
+            x.role === l.role &&
+            x.variant_id !== l.variant_id &&
+            (x.mount ?? "") === (l.mount ?? ""),
+        );
+        return {
+          variant_id: l.variant_id,
+          title: l.title,
+          swap: instead
+            ? {
+                variant_id: instead.variant_id,
+                title: instead.title,
+                price: instead.unit_price,
+                reason: null,
+              }
+            : null,
+        };
+      }),
+  };
+}
+
 /** The builder routes; true when it answered. `on`: the published theme's switch. */
 export function handleBuilder(
   req: IncomingMessage,
@@ -653,6 +762,10 @@ export function handleBuilder(
     });
     return true;
   }
+  if (url.pathname === "/__mock/quote-emails" && req.method === "GET") {
+    json(res, 200, { emails: quoteEmails });
+    return true;
+  }
   if (url.pathname === "/__mock/builder-leads" && req.method === "GET") {
     json(res, 200, { leads });
     return true;
@@ -671,6 +784,13 @@ export function handleBuilder(
     const answers = JSON.parse(url.searchParams.get("answers") ?? "{}") as Answers;
     const picks = JSON.parse(url.searchParams.get("picks") ?? "{}") as Picks;
     json(res, 200, { step, options: options(step, answers, picks) });
+    return true;
+  }
+  const shared = /^\/store\/builder\/cctv\/share\/([^/]+)$/.exec(url.pathname)?.[1];
+  if (req.method === "GET" && shared !== undefined) {
+    const view = SHARE_CODE.test(shared) ? shareView(shared) : null;
+    if (!view) json(res, 404, { type: "not_found", message: "Shared package not found" });
+    else json(res, 200, { share: view });
     return true;
   }
   if (req.method !== "POST") {
@@ -702,6 +822,49 @@ export function handleBuilder(
         build(body.answers as Answers, body.picks as never, body.seen_prices as never),
       );
     }
+    if (url.pathname === "/store/builder/cctv/share") {
+      const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
+      if (!request.answers) return json(res, 400, { type: "invalid_data", message: "request" });
+      const r = build(request.answers, request.picks ?? {}) as unknown as {
+        status: string;
+        lines: Record<string, unknown>[];
+        totals: { total: number };
+      };
+      if (r.status !== "ok") return json(res, 409, { code: "package_not_ready" });
+      const lines = stored(r.lines);
+      // Like the backend: the parts priced now are kept as picks, so the package reopens the same.
+      const cameras = lines.filter((l) => l.role === "camera");
+      const one = (role: string) => {
+        const l = lines.find((x) => x.role === role);
+        return l ? { variant_id: l.variant_id, quantity: l.quantity } : undefined;
+      };
+      const kept = {
+        answers: request.answers,
+        picks: {
+          cameras: cameras.map((l) => ({
+            variant_id: l.variant_id,
+            quantity: l.quantity,
+            ...(l.mount ? { mount: l.mount } : {}),
+          })),
+          ...(one("recorder") ? { recorder: one("recorder") } : {}),
+          ...(one("disk") ? { disk: one("disk") } : {}),
+          ...(one("poe_switch") ? { poe_switch: one("poe_switch") } : {}),
+        },
+      };
+      const fingerprint = JSON.stringify([kept, lines, r.totals.total]);
+      let code = shareCodes.get(fingerprint);
+      if (!code) {
+        code = randomBytes(16).toString("base64url");
+        shareCodes.set(fingerprint, code);
+        shares.set(code, {
+          request: kept,
+          lines,
+          total: r.totals.total,
+          at: new Date().toISOString(),
+        });
+      }
+      return json(res, 201, { code });
+    }
     if (url.pathname === "/store/builder/cctv/quote") {
       // The PDF quotation (issue 597): a tiny PDF whose text names the package's total and the
       // locale, priced like evaluate from the request. The real drawing is the backend's.
@@ -716,6 +879,21 @@ export function handleBuilder(
         "content-disposition": 'inline; filename="MOCK-Q-0000.pdf"',
       });
       return res.end(`%PDF-1.4\n% total=${r.totals.total} locale=${String(body.locale)}\n%%EOF\n`);
+    }
+    if (url.pathname === "/store/builder/cctv/quote/email") {
+      // Like the backend: the session customer's own email, never an address from the body.
+      const customer = customerFor(req);
+      if (!customer) return json(res, 401, { type: "unauthorized", message: "Unauthorized" });
+      if (!customer.email) return json(res, 409, { type: "not_allowed", code: "no_email" });
+      const request = (body.request ?? {}) as { answers?: Answers; picks?: Picks };
+      const r = build(request.answers ?? {}, request.picks ?? {}) as unknown as {
+        status: string;
+        totals: { total: number };
+      };
+      if (r.status !== "ok") return json(res, 409, { code: "package_not_ready" });
+      quoteEmails.push({ to: customer.email, locale: String(body.locale), total: r.totals.total });
+      const [local = "", domain = ""] = customer.email.split("@");
+      return json(res, 200, { sent_to: `${local.slice(0, 1)}…@${domain.slice(0, 1)}…` });
     }
     if (url.pathname === "/store/builder/cctv/quick-quote") {
       // The exact split wins over the old count + mount form.

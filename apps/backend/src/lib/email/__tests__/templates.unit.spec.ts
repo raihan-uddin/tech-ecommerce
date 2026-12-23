@@ -58,7 +58,7 @@ describe("order email templates (#487)", () => {
         const m = renderEmail(t, d);
         expect(m.subject).toContain("1042");
         expect(`${m.subject}${m.html}${m.text}`).not.toMatch(/[০-৯]/);
-        expect(m.html).toContain(`lang="${t === "staff-new-order" ? "en" : d.locale}"`);
+        expect(m.html).toContain(`lang="${t.startsWith("staff-") ? "en" : d.locale}"`);
       }
     }
     expect(renderEmail("order-placed", bn(base)).text).toContain("৳1,25,060");
@@ -150,6 +150,26 @@ describe("order email templates (#487)", () => {
     expect(m.subject).toBe("New order #1042: ৳1,25,060, COD");
     expect(m.text).toContain("01700000000");
     expect(m.text).toContain("call the customer to confirm");
+  });
+
+  it("staff customer-cancel alert (issue 1554): English, the reason, and a paid-online request", () => {
+    const cancelled = renderEmail("staff-customer-cancel", {
+      ...bn(base),
+      order: {
+        ...base.order,
+        customer_cancel: { reason: "<b>Ordered twice</b>", outcome: "cancelled" },
+      },
+    });
+    expect(cancelled.subject).toBe("Order #1042 cancelled by the customer");
+    expect(cancelled.text).toContain("Reason: <b>Ordered twice</b>");
+    expect(cancelled.html).not.toContain("<b>Ordered");
+    const asked = renderEmail("staff-customer-cancel", {
+      ...base,
+      order: { ...base.order, customer_cancel: { reason: null, outcome: "requested" } },
+    });
+    expect(asked.subject).toBe("Order #1042: the customer asks to cancel (paid online)");
+    expect(asked.text).toContain("send the refund by hand");
+    expect(asked.text).toContain("Reason: None given");
   });
 
   it("payment sentence follows the payment method, not the delivery type", () => {

@@ -16,6 +16,7 @@ import { sendLead, type LeadState } from "../../lib/actions/builder-lead.ts";
 import type { LeadKind } from "../../lib/builder/lead.ts";
 import { dhakaLatest, dhakaToday, type FieldError } from "../../lib/demand.ts";
 import { encodeState, type BuilderState } from "../../lib/builder/state.ts";
+import { trackSiteSurveyRequest } from "../analytics/builder-events.ts";
 import { track } from "../analytics/track.ts";
 import { Turnstile } from "../Turnstile.tsx";
 
@@ -70,6 +71,7 @@ function LeadForm({
     sentPanel.current?.querySelector("button")?.focus();
     // GA4 generate_lead (issue 552). Nothing the shopper typed is sent.
     track("generate_lead", { lead_source: kind === "site_survey" ? "site_survey" : "engineer" });
+    if (kind === "site_survey") trackSiteSurveyRequest();
   }, [sent, kind]);
 
   return (

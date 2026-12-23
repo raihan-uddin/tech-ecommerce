@@ -1,6 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { loadClient } from "../client";
+import { createShare, shareLink } from "./share";
 import {
   inRenderSlot,
   loadColors,
@@ -71,14 +73,31 @@ async function render(
  * the account (#607): its number and expiry. `pdf` is null when the render slots are busy (the
  * caller answers 503).
  */
-export function quotePdf(
+export async function quotePdf(
   container: MedusaContainer,
   result: BuildResult,
   body: QuoteBody,
   stored?: { number: string; expires_at: Date },
 ) {
+  // The QR code opens the read-only shared link (issue 600); if it cannot be stored, the builder.
+  const code = await createShare(container, body.request, result).then(
+    (s) => s.code,
+    (e: Error) => {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`quote PDF: no shared link, QR opens the builder: ${e.message}`);
+      return null;
+    },
+  );
   return render(container, body.locale, (business, storefront) =>
-    quoteData(result, body, business, storefront, stored),
+    quoteData(
+      result,
+      body,
+      business,
+      storefront,
+      stored,
+      code ? shareLink(storefront, body.locale, code) : undefined,
+    ),
   );
 }
 

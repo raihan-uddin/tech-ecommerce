@@ -84,8 +84,12 @@ describe("trackingView status (issue 789 order)", () => {
       packed_at: null,
       out_for_delivery_at: null,
       eta: null,
+      can_cancel: true,
     });
     expect(await status(order({ fulfillments: [shipped] }))).toBe("shipped");
+    expect((await trackingView(container, order({ fulfillments: [shipped] }))).can_cancel).toBe(
+      false,
+    );
   });
 
   it("canceled → delivered → out_for_delivery → shipped → packed → ready_for_pickup → placed", async () => {

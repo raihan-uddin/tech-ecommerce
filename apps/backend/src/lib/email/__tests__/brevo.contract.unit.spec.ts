@@ -52,6 +52,19 @@ describe("Brevo transactional email contract (#487)", () => {
     });
   });
 
+  it("attachments go as Brevo's `attachment` array of name + base64 content (issue 603)", async () => {
+    const f = mockFetch(ok);
+    const pdf = Buffer.from("%PDF-1.3 test");
+    await sendBrevoEmail(
+      cfg,
+      { ...msg, attachments: [{ name: "Q-1.pdf", content: pdf }] },
+      f as unknown as typeof fetch,
+    );
+    const sent = JSON.parse(f.mock.calls[0]![1]!.body as string);
+    expect(sent.attachment).toEqual([{ name: "Q-1.pdf", content: pdf.toString("base64") }]);
+    expect(Buffer.from(sent.attachment[0].content, "base64").equals(pdf)).toBe(true);
+  });
+
   it("sandbox mode asks Brevo to drop the email (nothing is delivered)", async () => {
     const f = mockFetch(ok);
     await sendBrevoEmail({ ...cfg, mode: "sandbox" }, msg, f as unknown as typeof fetch);
