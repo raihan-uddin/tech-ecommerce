@@ -130,17 +130,13 @@ medusaIntegrationTestRunner({
           expect(cartTotal).toBeGreaterThan(0);
           expect(pkg(items[0]!)!.install).toBe(pricing === "phone" ? "phone" : "band");
 
-          // The request the storefront's /api/builder/quote makes from the link's `p`. The state
-          // holds the engine's resolved answers, where "not asked" is null: the storefront's
-          // parseState (lib/builder/state.ts) leaves those out, as here; sent as stored, the
-          // routes answer 400.
+          // The stored state is a valid request as it is: an answer that was not asked is left
+          // out, never null (issue 1612), so any reader can post it without cleaning it first.
           const state = JSON.parse(
             Buffer.from(String(pkg(items[0]!)!.edit), "base64url").toString(),
           ) as { answers: Record<string, unknown>; picks: Record<string, unknown> };
-          const answers = Object.fromEntries(
-            Object.entries(state.answers).filter(([, v]) => v !== null),
-          );
-          const request = { answers, picks: state.picks };
+          expect(Object.values(state.answers)).not.toContain(null);
+          const request = { answers: state.answers, picks: state.picks };
 
           const priced = await api.post("/store/builder/cctv/evaluate", request, {
             headers,
@@ -166,15 +162,19 @@ medusaIntegrationTestRunner({
           }
 
           const text = jest.spyOn(PDFDocument.prototype, "text");
-          const pdf = await api.post(
-            "/store/builder/cctv/quote",
-            { request, locale: "en" },
-            { headers, responseType: "arraybuffer", ...ok },
-          );
-          const drawn = text.mock.calls.map((c) => String(c[0])).join("");
-          text.mockRestore();
-          expect(pdf.status).toBe(200);
-          expect(pdf.headers["content-type"]).toBe("application/pdf");
+          let drawn: string;
+          try {
+            const pdf = await api.post(
+              "/store/builder/cctv/quote",
+              { request, locale: "en" },
+              { headers, responseType: "arraybuffer", ...ok },
+            );
+            drawn = text.mock.calls.map((c) => String(c[0])).join("");
+            expect(pdf.status).toBe(200);
+            expect(pdf.headers["content-type"]).toBe("application/pdf");
+          } finally {
+            text.mockRestore();
+          }
           expect(drawn).toContain(`Parts subtotal${formatPrice(cartTotal)}`);
           expect(drawn).toContain(`Total${formatPrice(cartTotal + (band ?? 0))}`);
         },
