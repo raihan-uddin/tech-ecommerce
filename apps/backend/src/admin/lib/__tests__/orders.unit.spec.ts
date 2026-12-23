@@ -13,6 +13,7 @@ import {
   courierStatus,
   courierToSave,
   defaultCourier,
+  customerCancel,
   customerNote,
   hiddenCoreLabels,
   isCodOrder,
@@ -181,6 +182,23 @@ describe("customerNote", () => {
     expect(customerNote({ note: "   " })).toBeNull();
     expect(customerNote({ note: 5, locale: "en" })).toBeNull();
     expect(customerNote(null)).toBeNull();
+  });
+});
+
+describe("customerCancel (issue 1554)", () => {
+  it("reads the customer's own cancel; anything malformed is none", () => {
+    const at = "2026-12-23T05:00:00.000Z";
+    expect(
+      customerCancel({
+        customer_cancel: { at, by: "customer", reason: " Ordered twice ", outcome: "cancelled" },
+      }),
+    ).toEqual({ at, by: "customer", reason: "Ordered twice", outcome: "cancelled" });
+    expect(
+      customerCancel({ customer_cancel: { at, by: "guest", reason: null, outcome: "requested" } }),
+    ).toEqual({ at, by: "guest", reason: null, outcome: "requested" });
+    expect(customerCancel({ customer_cancel: "yes" })).toBeNull();
+    expect(customerCancel({ customer_cancel: { by: "customer" } })).toBeNull();
+    expect(customerCancel(null)).toBeNull();
   });
 });
 

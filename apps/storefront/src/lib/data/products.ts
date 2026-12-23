@@ -6,6 +6,7 @@ import {
   type ProductDetailRecord,
   type SuccessorRef,
 } from "../catalog/product-detail.ts";
+import { buyableHandles } from "../catalog/hero.ts";
 import { isRedirectedToSuccessor, toCardProduct, type ProductRecord } from "../catalog/products.ts";
 import { slimFeedProduct } from "../feeds.ts";
 import { slimSitemapProduct, type SitemapProduct } from "../sitemap.ts";
@@ -70,7 +71,11 @@ export async function listProducts({
   const raw = res?.products ?? [];
   const products = raw.filter((p) => !isRedirectedToSuccessor(p));
   const dropped = raw.length - products.length;
-  return { products, count: Math.max(0, (res?.count ?? 0) - dropped) };
+  // `count` is lowered by the products dropped from this page, for display. `total` is the Store
+  // API's own count, the one a paging loop compares its offset with (issue 1316): the lowered
+  // count would end the loop a page early.
+  const total = res?.count ?? 0;
+  return { products, count: Math.max(0, total - dropped), total };
 }
 
 /**
@@ -241,6 +246,22 @@ export async function getProductsByHandles(
   });
   const found = (res?.products ?? []).filter((p) => !isRedirectedToSuccessor(p));
   return handles.flatMap((h) => found.filter((p) => p.handle === h));
+}
+
+/**
+ * Which of `handles` are products a shopper can buy now (`buyableHandles`): the Store API returns
+ * only the published ones. For the home hero's slides linked to a product (issue 330). Tagged
+ * `listing`, which every stock, price and publish change drops at once.
+ */
+export async function getBuyableHandles(handles: readonly string[]): Promise<Set<string>> {
+  if (!handles.length) return new Set();
+  const res = await storeGet<{
+    products: Pick<ProductRecord, "handle" | "metadata" | "stock_state">[];
+  }>("/store/products", {
+    query: { handle: [...handles], fields: "id,handle,metadata", limit: handles.length },
+    tags: [tags.listing],
+  });
+  return buyableHandles(res?.products ?? []);
 }
 
 /**

@@ -29,6 +29,7 @@ export const MENU_PAGES: Record<string, string | string[]> = {
   "/builder-rules": ["/admin/settings/builder", "/admin/builder/variants"],
   "/seo": "/admin/seo/indexnow",
   "/inventory": "/admin/inventory-items",
+  "/stock-by-location": "/admin/stock-by-location",
   "/stock-count": "/admin/stock-count/template",
   "/reservations": "/admin/reservations",
   "/customers": "/admin/customers",

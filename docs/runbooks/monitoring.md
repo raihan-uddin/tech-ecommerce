@@ -62,3 +62,17 @@ GitHub emails the repo's watchers when an issue opens and when it gets a comment
 - If Cloudflare ever challenges GitHub's data-centre IPs (HTTP 403 with a challenge page), the checks fail with 403. Add a Cloudflare WAF skip rule for the user agent `technova-uptime-check`, in a zone you own, rather than loosening bot protection.
 - Run it by hand: Actions, Uptime, Run workflow. Locally: `tools/uptime/check.sh <domain>`.
 - A real incident: follow [incident.md](incident.md).
+
+## Slow pages: edge, tunnel or origin? (issue 1582)
+
+Caddy writes one JSON line per shop request with `status`, `size` and `duration` (seconds spent at the origin, storefront included). Client address, headers and the query string are dropped. Compare it with the time a browser or `curl -w` saw:
+
+```bash
+# Requests that took over 2 s at the origin in the last 30 minutes.
+docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"' \
+  | python3 -c 'import sys,json; [print(r["ts"], round(r["duration"],2), r["status"], r["request"]["uri"]) for r in map(json.loads, sys.stdin) if r["duration"] > 2]'
+```
+
+- Slow in `curl`, fast in Caddy's log: the time went to Cloudflare or the tunnel. Check `docker logs <project>-cloudflared-1` for connection warnings. The tunnel uses HTTP/2 over TCP (`--protocol http2`), because QUIC (UDP) kept timing out on arvex-prod.
+- Slow in Caddy's log too: the storefront or what it waits on (Medusa logs each request's `duration` in ms; `docker stats --no-stream`, `free -m`).
+- Keep other projects off a production host: their services compete for the same CPU, memory and swap (on arvex-prod a second project's MySQL filled the swap).

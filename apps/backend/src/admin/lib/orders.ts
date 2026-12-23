@@ -272,6 +272,29 @@ export function customerNote(metadata: Metadata): string | null {
 }
 
 /**
+ * The customer's own cancel (issue 1554, `metadata.customer_cancel`, written by
+ * POST /store/orders/:id/cancel only): when, by a signed-in customer or a guest, the optional
+ * reason, and whether it was cancelled or, paid online, only asked for. null when there is none.
+ */
+export type CustomerCancel = {
+  at: string;
+  by: "customer" | "guest";
+  reason: string | null;
+  outcome: "cancelled" | "requested";
+};
+
+export function customerCancel(metadata: Metadata): CustomerCancel | null {
+  const v = metadata?.customer_cancel as Partial<CustomerCancel> | undefined;
+  if (!v || typeof v !== "object" || typeof v.at !== "string") return null;
+  return {
+    at: v.at,
+    by: v.by === "guest" ? "guest" : "customer",
+    reason: typeof v.reason === "string" && v.reason.trim() ? v.reason.trim() : null,
+    outcome: v.outcome === "requested" ? "requested" : "cancelled",
+  };
+}
+
+/**
  * Label of Medusa's own shipment button on the order page. Its form records no courier, so the
  * order helper hides it and staff ship from "Courier booking" (#801). The dashboard renders the
  * button without an id, so it is found by this label (Medusa's own pages stay English).

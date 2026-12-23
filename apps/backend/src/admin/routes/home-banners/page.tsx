@@ -252,6 +252,27 @@ function ItemCard({
             onChange={(e) => set("link", e.target.value.trim() || undefined)}
           />
         </div>
+        {list === "heroSlides" && (
+          <div className="flex min-w-48 flex-col gap-y-1">
+            <Label htmlFor={`${id}-product`} size="small">
+              {t({ en: "Linked product (handle, optional)", bn: "যুক্ত পণ্য (হ্যান্ডেল, ঐচ্ছিক)" })}
+            </Label>
+            <Input
+              id={`${id}-product`}
+              size="small"
+              disabled={!canEdit}
+              value={(item.product as string | undefined) ?? ""}
+              onChange={(e) => set("product", e.target.value.trim() || undefined)}
+              aria-describedby={`${id}-product-hint`}
+            />
+            <Text id={`${id}-product-hint`} size="xsmall" className="text-ui-fg-subtle">
+              {t({
+                en: "The slide hides while this product is out of stock or unpublished.",
+                bn: "এই পণ্য স্টকে না থাকলে বা প্রকাশিত না হলে স্লাইডটি দেখানো হয় না।",
+              })}
+            </Text>
+          </div>
+        )}
         <div className="flex items-center gap-x-2">
           <Switch
             id={`${id}-enabled`}

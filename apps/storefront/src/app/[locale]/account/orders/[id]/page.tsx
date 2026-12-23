@@ -1,13 +1,15 @@
 import { withoutPaymentFee } from "@technova/clients/payment-fee";
 import { Alert, ButtonLink, cx, formatDate, formatPrice } from "@technova/ui";
 import type { Metadata } from "next";
-import type { Locale } from "next-intl";
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { NextIntlClientProvider, type Locale } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../../components/account/AccountShell.tsx";
+import { CancelOrder } from "../../../../../components/account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
 import { getOrderDetail, requireCustomer } from "../../../../../lib/account.ts";
+import { cancelOrder } from "../../../../../lib/actions/account.ts";
 import { withQuery } from "../../../../../lib/auth.ts";
 import { storedAddressText } from "../../../../../lib/addresses.ts";
 import { areaName } from "../../../../../lib/area-names.ts";
@@ -82,11 +84,14 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const { locale: rawLocale, id } = await params;
   const locale = rawLocale as Locale;
   setRequestLocale(locale);
-  const path = withQuery(`${routes.accountOrders}/${id}`, await searchParams);
+  const query = await searchParams;
+  const path = withQuery(`${routes.accountOrders}/${id}`, query);
   const customer = await requireCustomer(locale, path);
-  const [t, tPdp, { order, tracking }, settings] = await Promise.all([
+  const [t, tPdp, tCancel, messages, { order, tracking }, settings] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "pdp" }),
+    getTranslations({ locale, namespace: "cancelOrder" }),
+    getMessages({ locale }),
     getOrderDetail(locale, path, id),
     getBusinessSettings(),
   ]);
@@ -139,7 +144,10 @@ export default async function OrderPage({ params, searchParams }: Props) {
         />
       </header>
 
-      {status === "cancelled" ? (
+      {/* Just cancelled here (issue 1554): say it worked, not "call us if you did not expect it". */}
+      {status === "cancelled" && query.cancelled === "1" ? (
+        <Alert variant="success">{tCancel("done")}</Alert>
+      ) : status === "cancelled" ? (
         <Alert variant="warning">{t("cancelledNotice")}</Alert>
       ) : (
         <p
@@ -149,6 +157,13 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {t(`statusLine.${status}`)}
         </p>
       )}
+
+      {/* Until staff pack it (issue 1554); the backend checks again. */}
+      {tracking.can_cancel ? (
+        <NextIntlClientProvider messages={{ cancelOrder: messages.cancelOrder }}>
+          <CancelOrder number={tracking.display_id} cancel={cancelOrder.bind(null, id)} />
+        </NextIntlClientProvider>
+      ) : null}
 
       <section aria-labelledby="tracking" className={cx(card, "p-6")}>
         <TrackingTimeline

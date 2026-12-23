@@ -23,6 +23,13 @@ describe("robots.txt rules (issue 520)", () => {
     expect(g.disallow).not.toContain("/compare/");
   });
 
+  it("disallows shared packages /b/ in both locales, never /b alone (it would block /brands; issue 600)", () => {
+    const g = star(rules());
+    expect(g.disallow).toContain("/b/");
+    expect(g.disallow).toContain("/bn/b/");
+    expect(g.disallow).not.toContain("/b");
+  });
+
   it("disallows every parameter the filter and listing links write, and never ?page=", () => {
     const g = star(rules());
     const patterns = g.disallow as string[];

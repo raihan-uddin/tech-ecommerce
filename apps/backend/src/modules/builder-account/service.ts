@@ -9,6 +9,7 @@ import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import { formatQuotationNumber } from "../../lib/quotation";
 import { Quotation } from "./models/quotation";
 import { SavedPackage } from "./models/saved-package";
+import { SharedPackage } from "./models/shared-package";
 
 type NewSavedPackage = {
   customer_id: string;
@@ -27,7 +28,11 @@ type NewSavedPackage = {
  */
 export const SAVED_PACKAGE_LOCK = 1523;
 
-class BuilderAccountModuleService extends MedusaService({ SavedPackage, Quotation }) {
+class BuilderAccountModuleService extends MedusaService({
+  SavedPackage,
+  Quotation,
+  SharedPackage,
+}) {
   /**
    * Saves a package unless the customer already has `max` (issue 1506). The count and the insert
    * run in one transaction under a lock on the customer, so parallel saves cannot pass the cap.

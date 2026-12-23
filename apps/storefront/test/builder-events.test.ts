@@ -56,7 +56,10 @@ describe("builder events through track()", () => {
     vi.stubGlobal("window", win);
     vi.resetModules();
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   const load = () => import("../src/components/analytics/builder-events.ts");
 
@@ -78,7 +81,8 @@ describe("builder events through track()", () => {
     ]);
   });
 
-  it("builder_start is sent once per kind, also after a reload", async () => {
+  it("with analytics consent builder_start is sent once per kind, also after a reload", async () => {
+    store.set("tn_consent", "granted");
     const first = await load();
     first.trackBuilderStart("cctv");
     first.trackBuilderStart("cctv");
@@ -88,5 +92,50 @@ describe("builder events through track()", () => {
     const again = await load();
     again.trackBuilderStart("cctv");
     expect(gtag).toHaveBeenCalledTimes(2);
+  });
+
+  it("the once key is the Dhaka day, not the UTC day", async () => {
+    vi.useFakeTimers();
+    // 01:00 on 24 Dec in Dhaka is still 23 Dec in UTC.
+    vi.setSystemTime(new Date("2026-12-23T19:00:00Z"));
+    store.set("tn_consent", "granted");
+    (await load()).trackBuilderStart("cctv");
+    expect(JSON.parse(store.get("tn_ga_once")!)).toEqual(["builder_start:cctv:2026-12-24"]);
+  });
+
+  // Issue 1597: non-essential storage only after Accept.
+  it.each([
+    ["no choice yet", null],
+    ["analytics rejected", "denied"],
+  ])("%s: builder_start is sent but tn_ga_once is not touched", async (_name, choice) => {
+    if (choice) store.set("tn_consent", choice);
+    store.set("tn_ga_once", '["builder_start:cctv:2000-01-01"]');
+    const before = new Map(store);
+    const read = vi.spyOn(win.localStorage as Storage, "getItem");
+    const first = await load();
+    first.trackBuilderStart("cctv");
+    first.trackBuilderStart("cctv");
+    first.trackBuilderStart("quick_quote");
+    // Once per page load and kind, from memory.
+    expect(gtag.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      ["builder_start", { type: "cctv" }],
+      ["builder_start", { type: "quick_quote" }],
+    ]);
+    expect(store).toEqual(before);
+    expect(read.mock.calls.every(([k]) => k === "tn_consent")).toBe(true);
+    // Nothing was kept, so a reload counts as a start again.
+    vi.resetModules();
+    (await load()).trackBuilderStart("cctv");
+    expect(gtag).toHaveBeenCalledTimes(3);
+    expect(store).toEqual(before);
+  });
+
+  it("accepting later on the same page does not send the start again", async () => {
+    const e = await load();
+    e.trackBuilderStart("cctv");
+    store.set("tn_consent", "granted");
+    e.trackBuilderStart("cctv");
+    expect(gtag).toHaveBeenCalledTimes(1);
+    expect(store.has("tn_ga_once")).toBe(false);
   });
 });

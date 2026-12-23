@@ -1,0 +1,218 @@
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { loadAllClients } from "../helpers/clients";
+import { staffUser } from "../helpers/staff";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+
+type Row = {
+  product_title: string;
+  sku: string | null;
+  inventory_item_id: string | null;
+  levels: Record<string, { stocked: number; reserved: number }>;
+  available: number;
+  status: string;
+};
+type Body = {
+  locations: { id: string; name: string; skus_in_stock: number }[];
+  rows: Row[];
+  count: number;
+  offset: number;
+  limit: number;
+};
+
+// Stock by location (issue 315): the matrix is the inventory levels, the low-stock filter is the
+// shop's stock state, pages are cut on the server, the route needs `stock.view`, and staff
+// limited to a location get that location only.
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("GET /admin/stock-by-location (issue 315)", () => {
+      let own: string;
+      let other: string;
+      let items: Record<string, string>;
+      let owner: Record<string, string>;
+      let writer: Record<string, string>;
+      let scoped: Record<string, string>;
+
+      beforeEach(async () => {
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        await seedRoles(container);
+        own = seeded.locationIds[0]!;
+        other = (
+          await container
+            .resolve(Modules.STOCK_LOCATION)
+            .createStockLocations({ name: "Second warehouse" })
+        ).id;
+
+        const [profile] = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingProfiles({ type: "default" });
+        const product = (title: string, sku: string, manage_inventory = true) => ({
+          title,
+          status: ProductStatus.PUBLISHED,
+          shipping_profile_id: profile!.id,
+          options: [{ title: "Default", values: ["Default"] }],
+          sales_channels: [{ id: seeded.salesChannelId }],
+          variants: [
+            {
+              title: "Default",
+              sku,
+              options: { Default: "Default" },
+              manage_inventory,
+              prices: [{ currency_code: "bdt", amount: 2500 }],
+            },
+          ],
+        });
+        await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              product("Alpha camera", "SBL-A"), // 10 here + 5 there: in stock
+              product("Bravo camera", "SBL-B"), // 0 here + 6 there: in stock; out at "here" alone
+              product("Charlie recorder", "SBL-C"), // 2 here: low (the default level is 4)
+              product("Delta cable", "SBL-D", false), // stock not tracked: not in the matrix
+              product("Echo recorder", "SBL-E"), // tracked, no level anywhere: out
+            ],
+          },
+        });
+        const inventory = container.resolve(Modules.INVENTORY);
+        items = Object.fromEntries(
+          (await inventory.listInventoryItems({ sku: ["SBL-A", "SBL-B", "SBL-C"] })).map((i) => [
+            i.sku!,
+            i.id,
+          ]),
+        );
+        const level = (sku: string, location_id: string, stocked_quantity: number) => ({
+          inventory_item_id: items[sku]!,
+          location_id,
+          stocked_quantity,
+        });
+        await inventory.createInventoryLevels([
+          level("SBL-A", own, 10),
+          level("SBL-A", other, 5),
+          level("SBL-B", own, 0),
+          level("SBL-B", other, 6),
+          level("SBL-C", own, 2),
+        ]);
+
+        owner = (await staffUser(container, "owner")).headers;
+        writer = (await staffUser(container, "writer")).headers; // no stock.view
+        const limited = await staffUser(container, "warehouse_stock");
+        await container
+          .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+          .setUserRole(limited.user.id, "warehouse_stock", own);
+        scoped = limited.headers;
+      });
+
+      const get = (query = "", headers = owner) =>
+        api.get(`/admin/stock-by-location${query}`, { headers, ...ok }) as Promise<{
+          status: number;
+          data: Body;
+        }>;
+      const skus = (res: { data: Body }) => res.data.rows.map((r) => r.sku);
+
+      it("needs stock.view", async () => {
+        expect((await api.get("/admin/stock-by-location", ok)).status).toBe(401);
+        expect((await get("", writer)).status).toBe(403);
+        expect((await get("")).status).toBe(200);
+      });
+
+      it("the matrix is the inventory levels; cards count the products in stock; no price leaves", async () => {
+        const res = await get("");
+        expect(res.data).toMatchObject({ count: 4, offset: 0, limit: 50 });
+        expect(skus(res)).toEqual(["SBL-A", "SBL-B", "SBL-C", "SBL-E"]);
+        const [a, b, c, e] = res.data.rows;
+        expect(a).toMatchObject({
+          product_title: "Alpha camera",
+          inventory_item_id: items["SBL-A"],
+          levels: { [own]: { stocked: 10, reserved: 0 }, [other]: { stocked: 5, reserved: 0 } },
+          available: 15,
+          status: "in",
+        });
+        expect(b).toMatchObject({
+          levels: { [own]: { stocked: 0, reserved: 0 }, [other]: { stocked: 6, reserved: 0 } },
+          status: "in",
+        });
+        expect(c).toMatchObject({ levels: { [own]: { stocked: 2, reserved: 0 } }, status: "low" });
+        expect(e).toMatchObject({ levels: {}, available: 0, status: "out" });
+
+        const card = (id: string) => res.data.locations.find((l) => l.id === id);
+        expect(card(own)).toMatchObject({ skus_in_stock: 2 }); // Alpha, Charlie
+        expect(card(other)).toEqual({ id: other, name: "Second warehouse", skus_in_stock: 2 });
+        expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|2500/i);
+      });
+
+      it("low stock only, search and pages are worked out on the server", async () => {
+        const low = await get("?low=true");
+        expect(low.data.count).toBe(2);
+        expect(skus(low)).toEqual(["SBL-C", "SBL-E"]);
+
+        expect(skus(await get("?q=sbl-b"))).toEqual(["SBL-B"]);
+        expect(skus(await get("?q=RECORDER"))).toEqual(["SBL-C", "SBL-E"]);
+        expect(skus(await get("?q=camera&low=true"))).toEqual([]);
+
+        const first = await get("?limit=3");
+        expect(first.data).toMatchObject({ count: 4, limit: 3, offset: 0 });
+        expect(skus(first)).toEqual(["SBL-A", "SBL-B", "SBL-C"]);
+        const second = await get("?limit=3&offset=3");
+        expect(second.data).toMatchObject({ count: 4, offset: 3 });
+        expect(skus(second)).toEqual(["SBL-E"]);
+
+        for (const bad of ["?limit=0", "?limit=101", "?offset=-1", "?low=yes"]) {
+          expect([bad, (await get(bad)).status]).toEqual([bad, 400]);
+        }
+      });
+
+      it("staff limited to a location get that location only", async () => {
+        const res = await get("", scoped);
+        expect(res.status).toBe(200);
+        expect(res.data.locations.map((l) => l.id)).toEqual([own]);
+        expect(res.data.locations[0]).toMatchObject({ skus_in_stock: 2 });
+        expect(JSON.stringify(res.data)).not.toContain(other);
+        // Bravo has 6 at the other location: for this staff member it is out.
+        expect(res.data.rows.map((r) => [r.sku, r.available, r.status])).toEqual([
+          ["SBL-A", 10, "in"],
+          ["SBL-B", 0, "out"],
+          ["SBL-C", 2, "low"],
+          ["SBL-E", 0, "out"],
+        ]);
+        expect(skus(await get("?low=true", scoped))).toEqual(["SBL-B", "SBL-C", "SBL-E"]);
+      });
+
+      it("a quantity changed in place (Medusa's stock route) is role- and location-checked, audited, and shows in the matrix", async () => {
+        const path = (location: string) =>
+          `/admin/inventory-items/${items["SBL-A"]}/location-levels/${location}`;
+        const post = (location: string, headers: Record<string, string>) =>
+          api.post(path(location), { stocked_quantity: 1 }, { headers, ...ok });
+
+        expect((await post(own, writer)).status).toBe(403);
+        expect((await post(other, scoped)).status).toBe(403);
+        expect((await get("")).data.rows[0]!.available).toBe(15);
+
+        expect((await post(own, scoped)).status).toBe(200);
+        expect((await get("")).data.rows[0]).toMatchObject({
+          levels: { [own]: { stocked: 1 }, [other]: { stocked: 5 } },
+          available: 6,
+        });
+        expect((await get("", scoped)).data.rows[0]).toMatchObject({ available: 1, status: "low" });
+        const audit = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "stock.adjust" });
+        expect(audit).toHaveLength(1);
+        expect(audit[0]).toMatchObject({ entity_id: `${items["SBL-A"]}:${own}` });
+      });
+    });
+  },
+});

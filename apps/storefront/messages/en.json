@@ -1211,6 +1211,23 @@
     "rate": "Too many attempts. Please wait {minutes} minutes and try again, sign in to see your orders, or call us.",
     "error": "Something went wrong. Please try again or call us."
   },
+  "cancelOrder": {
+    "button": "Cancel order",
+    "title": "Cancel order #{number}?",
+    "text": "You can cancel until we pack your order. A cancelled order cannot be restored.",
+    "reasonLabel": "Reason (optional)",
+    "reasonPlaceholder": "For example: I ordered by mistake",
+    "confirm": "Yes, cancel order",
+    "keep": "Keep order",
+    "close": "Close",
+    "done": "Your order is cancelled.",
+    "canceled": "This order is already cancelled.",
+    "packed": "This order is already packed, so it can no longer be cancelled here. Call us if you need help.",
+    "paidOnline": "This order was paid online, so we cannot cancel it here. We have told our team: we will call you to cancel it and refund your payment.",
+    "notFound": "We could not cancel this order. Look it up again and try once more, or call us.",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again, or call us.",
+    "error": "Something went wrong. Please try again or call us."
+  },
   "account": {
     "nav": "Account menu",
     "dashboard": "Dashboard",
@@ -1451,7 +1468,8 @@
       "quotation_expired": "This quotation has expired. Ask for a new quote from your saved package.",
       "quotation_cancelled": "This quotation was cancelled.",
       "quotation_accepted": "This quotation has already been accepted.",
-      "lines_unavailable": "Some products in this quotation are not available now. Ask us for a new quote."
+      "lines_unavailable": "Some products in this quotation are not available now. Ask us for a new quote.",
+      "share_limit": "You have made many share links just now. Please try again in a few minutes."
     },
     "loadFailed": "We couldn't load this list. Please try again in a moment.",
     "quotationsList": "Your quotations",
@@ -1534,7 +1552,9 @@
     "googleReauth": "Enter your password to connect Google.",
     "connectGooglePassword": "Your password",
     "connectGoogleHelp": "For your security, enter your password before connecting Google.",
-    "eta": "Estimated delivery: {date}"
+    "eta": "Estimated delivery: {date}",
+    "packageShare": "Share",
+    "packageShareFor": "Share {name} as a read-only link"
   },
   "specLabels": {
     "signal": "Signal",
@@ -1680,11 +1700,16 @@
     "placeSub_office": "Reception, rooms, corridor",
     "placeSub_factory": "Gate, floor, loading, perimeter",
     "alreadyHaveQuestion": "What do you already have?",
+    "alreadyHaveHint": "We only quote what you need.",
     "alreadyHaveNone": "Nothing, a new system",
     "alreadyHaveRecorder": "I have a recorder (DVR / XVR / NVR)",
+    "alreadyHaveNoneText": "A full package: cameras, recorder, storage, cable and installation",
+    "alreadyHaveRecorderText": "Tell us its channels and we check that your cameras fit",
     "siteLocationQuestion": "Where is the site?",
     "siteInsideDhaka": "Inside Dhaka",
     "siteOutsideDhaka": "Outside Dhaka",
+    "siteInsideText": "Installation price shown now",
+    "siteOutsideText": "Installation price shown; travel quoted separately",
     "q2": "Tap the places you want to watch",
     "q2Text": "We count the cameras and pick indoor or outdoor models for you.",
     "spot_main_gate": "Main gate",
@@ -1986,7 +2011,15 @@
     "savePackageLimit": "You already have 50 saved packages, the most you can keep. Delete one to save this one.",
     "savePackageLimitLink": "Open Saved Packages",
     "savePackageNameError": "Give the package a name of up to 80 characters.",
-    "savePackageError": "We couldn't save the package. Please try again."
+    "savePackageError": "We couldn't save the package. Please try again.",
+    "emailQuote": "Email me this quote",
+    "emailQuoteSignIn": "Sign in to email this quote to yourself",
+    "emailQuoteSent": "Sent to {to}. Check your inbox.",
+    "emailQuoteNoEmail": "Your account has no email address yet. Add one in your account details.",
+    "emailQuoteNoEmailLink": "Open account details",
+    "emailQuoteLimit": "You've emailed many quotes just now. Please try again later.",
+    "emailQuoteNotReady": "This package can't be quoted as it is. Fix the checks above first.",
+    "emailQuoteError": "We couldn't send the email. Please try again."
   },
   "guides": {
     "metaTitle": "Blog & buying guides",
@@ -2041,5 +2074,21 @@
     "youtube": "YouTube",
     "socialX": "X",
     "authorMeta": "Guides by {name} at {store}."
+  },
+  "sharedPackage": {
+    "eyebrow": "Shared CCTV package",
+    "sharedOn": "Shared on {date} · prices below are today's prices",
+    "priceChanged": "{count, plural, one {{n} price changed} other {{n} prices changed}} since it was shared: {changes}.",
+    "allGood": "Everything is still compatible and in stock.",
+    "outOfStock": "{title} is out of stock now.",
+    "swapTo": "We suggest {title} ({price}) instead: the package below already uses it.",
+    "noSwap": "There is no in-stock match. Open it in the builder or ask us.",
+    "needsChange": "This package needs a change before it can be ordered. Open it in the builder to see what to change.",
+    "lines": "Parts in this package",
+    "installationBand": "Installation & setup",
+    "addAll": "Add all to cart",
+    "openInBuilder": "Open & change in builder",
+    "askWhatsapp": "Ask on WhatsApp",
+    "whatsappText": "About this shared CCTV package:"
   }
 }

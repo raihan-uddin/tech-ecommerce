@@ -12,6 +12,7 @@ const PACKAGE_BUILDER = /package-builder\.spec\.ts$/;
 const PACKAGE_BUILDER_BANGLA = /package-builder-bangla\.spec\.ts$/;
 const PACKAGE_BUILDER_GA4 = /package-builder-ga4\.spec\.ts$/;
 const BUILDER_ACCOUNT = /builder-account\.spec\.ts$/;
+const BUILDER_SHARE = /builder-share\.spec\.ts$/;
 const ACCOUNT_FIGMA_QA = /account-figma-qa\.spec\.ts$/;
 const CAMPAIGNS = /campaigns\.spec\.ts$/;
 const VISUAL = /visual\.spec\.ts$/;
@@ -27,6 +28,7 @@ const SHOP_SETTINGS = [
   PACKAGE_BUILDER_BANGLA,
   PACKAGE_BUILDER_GA4,
   BUILDER_ACCOUNT,
+  BUILDER_SHARE,
   ACCOUNT_FIGMA_QA,
   CAMPAIGNS,
   VISUAL,
@@ -132,11 +134,18 @@ export default defineConfig({
       dependencies: ["package-builder-ga4"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
+    // Shared package links /b/{code} (issue 600): switches the builder on and off too.
+    {
+      name: "builder-share",
+      testMatch: BUILDER_SHARE,
+      dependencies: ["builder-account"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    },
     // Account pages against Figma at three widths (issue 925): also switches the builder on.
     {
       name: "account-figma-qa",
       testMatch: ACCOUNT_FIGMA_QA,
-      dependencies: ["builder-account"],
+      dependencies: ["builder-share"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {

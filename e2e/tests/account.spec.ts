@@ -1153,3 +1153,75 @@ for (const locale of [
     }
   });
 }
+
+// Customer self-cancel (issue 1554): a "Cancel order" button until staff pack the order, a
+// confirmation with an optional reason, then Cancelled. EN and /bn.
+for (const bn of [false, true]) {
+  test(`${bn ? "/bn " : ""}order detail: the customer cancels before packing; packed orders cannot`, async ({
+    page,
+    request,
+  }) => {
+    const phone = newPhone();
+    const token = await customer(request, phone);
+    const order = await placeOrder(request, token);
+    const packed = await placeOrder(request, token);
+    const raced = await placeOrder(request, token);
+    await staff(request, packed.id, { tracking: { packed_at: "2026-12-02T04:00:00.000Z" } });
+    const prefix = bn ? "/bn" : "";
+    const words = bn
+      ? {
+          button: "অর্ডার বাতিল করুন",
+          title: `অর্ডার #${order.display_id} বাতিল করবেন?`,
+          reason: "কারণ (ঐচ্ছিক)",
+          confirm: "হ্যাঁ, অর্ডার বাতিল করুন",
+          keep: "অর্ডার রাখুন",
+          done: "আপনার অর্ডার বাতিল হয়েছে।",
+          cancelled: "বাতিল",
+          packed: /অর্ডারটি প্যাক হয়ে গেছে/,
+        }
+      : {
+          button: "Cancel order",
+          title: `Cancel order #${order.display_id}?`,
+          reason: "Reason (optional)",
+          confirm: "Yes, cancel order",
+          keep: "Keep order",
+          done: "Your order is cancelled.",
+          cancelled: "Cancelled",
+          packed: /This order is already packed/,
+        };
+    await signIn(page, phone, `${prefix}/account/orders/${order.id}`, bn);
+    const main = page.locator("main");
+    const button = main.getByRole("button", { name: words.button, exact: true });
+
+    // Keep order closes the dialog and changes nothing.
+    await button.click();
+    const dialog = page.getByRole("dialog", { name: words.title });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(words.reason)).toBeFocused();
+    expect(await axeViolations(page)).toEqual([]);
+    await dialog.getByRole("button", { name: words.keep }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await button.click();
+    await dialog.getByLabel(words.reason).fill("Ordered twice");
+    await dialog.getByRole("button", { name: words.confirm }).click();
+    await page.waitForURL((u) => u.searchParams.get("cancelled") === "1");
+    await expect(main.getByTestId("order-status")).toHaveText(words.cancelled);
+    await expect(main.getByText(words.done)).toBeVisible();
+    await expect(button).toHaveCount(0);
+    await expect(main).not.toContainText(/[০-৯]/);
+
+    // Packed: no button.
+    await page.goto(`${prefix}/account/orders/${packed.id}`);
+    await expect(main.getByRole("heading", { level: 1 })).toContainText(`#${packed.display_id}`);
+    await expect(button).toHaveCount(0);
+
+    // Packed while the dialog was open: the backend refuses and the page says why.
+    await page.goto(`${prefix}/account/orders/${raced.id}`);
+    await button.click();
+    await staff(request, raced.id, { tracking: { packed_at: "2026-12-02T05:00:00.000Z" } });
+    await page.getByRole("dialog").getByRole("button", { name: words.confirm }).click();
+    await expect(main.getByText(words.packed)).toBeVisible();
+    await expect(button).toHaveCount(0);
+  });
+}

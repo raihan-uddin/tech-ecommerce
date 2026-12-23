@@ -1,4 +1,4 @@
-import type { CardProduct } from "./products.ts";
+import { isRedirectedToSuccessor, type CardProduct, type ProductRecord } from "./products.ts";
 
 /** What a hero slide or side banner shows from its category: a product photo and a lowest price. */
 export interface HeroPick {
@@ -22,6 +22,21 @@ export function heroPick(cards: readonly CardProduct[], complete = true): HeroPi
     .sort(byPrice);
   const photo = buyable.find((c) => c.image)?.image ?? cards.find((c) => c.image)?.image ?? null;
   return { from: complete ? (buyable[0]?.price ?? null) : null, photo };
+}
+
+/**
+ * The handles a hero slide linked to a product may show for (issue 330), from the published
+ * products the Store API returned: not redirected to a successor and not out of stock. Unknown
+ * stock counts as in stock, as on the cards.
+ */
+export function buyableHandles(
+  products: readonly Pick<ProductRecord, "handle" | "metadata" | "stock_state">[],
+): Set<string> {
+  return new Set(
+    products
+      .filter((p) => !isRedirectedToSuccessor(p) && p.stock_state !== "out")
+      .map((p) => p.handle),
+  );
 }
 
 /**
