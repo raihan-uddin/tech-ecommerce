@@ -73,6 +73,10 @@ describe("seoOverrides (issue 852)", () => {
     expect(
       seoOverrides({ seo_title: "x".repeat(120), seo_description: "y".repeat(320) }, "en"),
     ).toEqual({ title: "x".repeat(120), description: "y".repeat(320) });
+    // Counted as a reader sees it, like the admin: 120 Bangla characters are more code units.
+    const bn = "ক্যা".repeat(120);
+    expect(seoOverrides({ seo_title_bn: bn }, "bn")).toEqual({ title: bn });
+    expect(seoOverrides({ seo_title_bn: bn + "ক" }, "bn")).toEqual({});
   });
 
   it("drops invalid og_image and handles null/empty metadata", () => {

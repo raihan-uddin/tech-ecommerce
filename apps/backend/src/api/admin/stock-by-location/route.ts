@@ -15,8 +15,9 @@ const StockQuery = z.object({
 /**
  * GET /admin/stock-by-location (`stock.view`, issue 315): stock per variant and location.
  * Query: q (product name, variant name or SKU), low (`true` = low or out of stock only), limit,
- * offset. → { locations: [{id, name, skus_in_stock}], rows, count, offset, limit }.
- * Staff limited to a location get that location only. No price or cost is returned.
+ * offset. → { locations: [{id, name, skus_in_stock, editable}], rows, count, offset, limit }.
+ * Every location is shown; `editable` says where this staff member may change stock (their own
+ * location when limited to one, issue 1615). No price or cost is returned.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const parsed = StockQuery.safeParse(req.query);
