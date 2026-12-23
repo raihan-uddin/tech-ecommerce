@@ -655,6 +655,7 @@ const leadLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
 });
 /** Per IP: no tighter than the hourly cap over a day. */
+// Honeypot posts count too: they use up the mobile's daily allowance (issue 1614).
 const leadDayLimit = rateLimit({
   name: "builder-lead-day",
   windowSec: 86400,
