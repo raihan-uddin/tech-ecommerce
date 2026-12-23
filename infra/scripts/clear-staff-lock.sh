@@ -5,9 +5,9 @@
 #   infra/scripts/clear-staff-lock.sh <env-dir> <email>
 #   e.g. ~/tech-ecommerce/infra/scripts/clear-staff-lock.sh /srv/arvex-prod owner@example.com
 #
-# Deletes rl:staff-login-account:id:<digest> (all networks, 50 failures) and
-# rl:staff-reset:id:<digest> ("Forgot password", 3 a quarter hour) for that email. The per-network
-# counters (rl:staff-login:id:<digest of email|network>) end on their own within 15 minutes.
+# Removes that account's rows of staff_login_lock (issue 288: its failed sign-in counts and locks,
+# on every network) and rl:staff-reset:id:<digest> ("Forgot password", 3 a quarter hour) in Redis.
+# In the admin, an Owner does the first part with Unlock in Roles & staff.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -22,8 +22,9 @@ dc() {
     -f "$ENV_DIR/releases/$V/infra/compose.prod.yaml" --env-file "$ENV_DIR/.env" "$@"
 }
 
-# The key digest of apps/backend/src/lib/rate-limit.ts (`digest`, keyed by COOKIE_SECRET), run in
-# the backend container, which has the secret. rate-limit.unit.spec.ts keeps the two in step.
+# The key digest of apps/backend/src/lib/rate-limit.ts (`digest`, keyed by COOKIE_SECRET; the
+# lockout's `accountKey` is the same value), run in the backend container, which has the secret.
+# rate-limit.unit.spec.ts keeps the two in step.
 # DIGEST_JS_START
 DIGEST_JS='const c = require("node:crypto");
 const k = c.createHash("sha256").update("technova:rate-limit:" + (process.env.COOKIE_SECRET || "local-dev-only")).digest();
@@ -32,5 +33,7 @@ process.stdout.write(c.createHmac("sha256", k).update(process.env.STAFF_EMAIL.tr
 
 d=$(dc exec -T -e STAFF_EMAIL="$EMAIL" medusa-server node -e "$DIGEST_JS")
 [[ $d =~ ^[0-9a-f]{32}$ ]] || die "could not compute the key for $EMAIL"
-echo "deleting rl:staff-login-account:id:$d and rl:staff-reset:id:$d"
-dc exec -T redis redis-cli del "rl:staff-login-account:id:$d" "rl:staff-reset:id:$d"
+echo "clearing staff_login_lock rows of account $d and rl:staff-reset:id:$d"
+dc exec -T postgres psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atqc \
+  "delete from public.staff_login_lock where account_key = '$d'"
+dc exec -T redis redis-cli del "rl:staff-reset:id:$d"

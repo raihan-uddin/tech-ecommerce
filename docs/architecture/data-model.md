@@ -280,10 +280,15 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | `user_location_scope` (post-launch) | user_id | text | |
 | | stock_location_id | text | for `stock.edit_own_location` |
 | `staff_security` | user_id | text | linked 1–1 to `user` |
-| | failed_logins | int | |
-| | locked_until | timestamptz, null | |
 | | disabled | bool | offboarding (#290) |
 | | sessions_revoked_at | timestamptz, null | set on disable; a session or token issued before it gets 401, also after re-enable (#290) |
+| `staff_login_lock` (#288) | account_key | text | keyed hash of the lower-cased sign-in email, never the email; rows exist for addresses with no account too |
+| | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
+| | failures | int | wrong passwords in the running window |
+| | window_started_at | timestamptz | the window is `lock_minutes` long |
+| | locked_until | timestamptz, null | set when `failures` reaches the threshold; rows are pruned a day after they end |
+| `staff_password_history` (#288) | account_key | text | as above |
+| | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
