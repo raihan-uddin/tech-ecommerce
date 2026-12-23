@@ -76,6 +76,7 @@ Use the client's own Meta Business portfolio. Meta renames its menus from time t
 6. Shop admin → Integrations → **Meta Pixel and Conversions API**: paste the **Pixel ID** and the **access token** → Save.
    - Pixel ID only = browser events only. Add the token later if you want.
    - The token is stored encrypted and is never shown again or sent to the storefront.
+   - Server events also need the backend's `STOREFRONT_URL` to be the shop's public address (it is on a deployed shop): the page address sent to Meta is built from it, and without it nothing is sent.
 7. **Test before real traffic counts:** Events Manager → the pixel → **Test events** → copy the code under "Confirm your server's events are set up correctly" (`TEST12345`) → paste it into **Test event code** in the admin → Save. Then, in a normal browser window on the live shop: Accept the banner, open a product, add it to the cart, start checkout, place a test order.
    - Test events shows `PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Purchase`.
    - `AddToCart`, `InitiateCheckout` and `Purchase` appear from **Browser and Server**, marked **Deduplicated**.
