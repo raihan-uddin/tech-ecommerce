@@ -10,14 +10,15 @@
 	# Caddy's error line for a failed request (http.log.error.*, e.g. a 502 from a stopped
 	# storefront) and reverse_proxy's own warnings (http.handlers.reverse_proxy, e.g. "aborting
 	# with incomplete response"). Both carry the request with its uri and headers, so the
-	# maintenance bypass link and a query string (e.g. a reset token) would be written in clear
+	# maintenance bypass link, a shared quotation's code (/b/{code}, /bn/b/{code}: whoever has the
+	# code can open the quotation) and a query string (e.g. a reset token) would be written in clear
 	# (issue 1613). Same uri mask as the access log (the two lines must stay identical), and no
 	# Referer: a page opened from a /_staff/ link sends that link as the Referer of what it loads.
 	# The message, host, status and duration stay; Caddy itself writes Cookie and Authorization as
 	# REDACTED. A line without these fields is written unchanged.
 	log {
 		format filter {
-			request>uri regexp (\?|^/_staff/).*$ ${1}…
+			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
 			request>headers>Referer delete
 		}
 	}
@@ -124,8 +125,9 @@ http://{$DOMAIN}:8080 {
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
 	# No personal data and no secrets: client address, request and response headers (cookies, user
-	# agent), the query string (e.g. a reset token) and everything after /_staff/ (the maintenance
-	# bypass secret, below) are dropped before the line is written. Caddy's separate error line
+	# agent), the query string (e.g. a reset token), everything after /_staff/ (the maintenance
+	# bypass secret, below) and after /b/ or /bn/b/ (a shared quotation's code) are dropped before
+	# the line is written. Caddy's separate error line
 	# for a failed upstream (http.log.error) is masked by the global log block at the top.
 	log {
 		output stderr
@@ -134,7 +136,7 @@ http://{$DOMAIN}:8080 {
 			request>remote_port delete
 			request>client_ip delete
 			request>headers delete
-			request>uri regexp (\?|^/_staff/).*$ ${1}…
+			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
 			resp_headers delete
 		}
 	}

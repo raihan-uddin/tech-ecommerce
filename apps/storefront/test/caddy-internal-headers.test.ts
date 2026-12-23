@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 
 // Responses must not name the software behind the shop (Via, X-Powered-By) or carry Next.js's
 // internal headers (x-middleware-rewrite, x-nextjs-*). infra/caddy/Caddyfile removes them at the
-// edge. This reads the file only: no test stack runs Caddy, so the live check is in
-// docs/runbooks/deploy.md ("After the deploy").
+// edge. This reads the file only (which hosts use the rules); maintenance-caddy.test.ts sends
+// requests through the real Caddy image where Docker is available, and the check on a live host
+// is in docs/runbooks/deploy.md ("After the deploy").
 
 const caddyfile = readFileSync(new URL("../../../infra/caddy/Caddyfile", import.meta.url), "utf8");
 const block = (opening: string) => {

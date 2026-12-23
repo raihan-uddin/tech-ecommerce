@@ -26,7 +26,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
    - Reindex search if the release changed products, attributes or search settings: [search-reindex.md](search-reindex.md).
    - **Launch check:** the storefront container must have `MEILISEARCH_HOST` and `MEILISEARCH_SEARCH_KEY` set (compose sets the host; the key comes from `MEILI_SEARCH_KEY` in the env file). Without them category pages silently use the Store API fallback and the spec facets (Resolution, Audio, price range) do not show. Check: open a camera category on the live shop and confirm the Resolution filter shows.
    - Open the shop and the admin once. If error tracking is on, watch for new errors for 15 minutes.
-   - **No internal headers** (Caddy strips them, `infra/caddy/Caddyfile`; no automated test runs Caddy, so this is the check). From any machine, through Cloudflare:
+   - **No internal headers** (Caddy strips them, `infra/caddy/Caddyfile`; CI checks Caddy alone, this checks the whole path). From any machine, through Cloudflare:
      ```sh
      for u in https://<domain>/ https://<domain>/no-such-page-xyz https://api.<domain>/health; do
        curl -s -o /dev/null -D - "$u" | grep -iE '^(via|x-powered-by|x-middleware-rewrite|x-nextjs-[a-z-]+):' && echo "LEAK on $u"
