@@ -177,20 +177,32 @@ export function guardServerOrderMetadata(
 ) {
   const body = req.body as Record<string, unknown> | undefined;
   if (body && typeof body === "object" && Object.hasOwn(body, "metadata")) {
+    // `__proto__` never counts: JSON.parse keeps it as an own key, a validator's parse drops it.
+    const keys = (m: object) => Object.keys(m).filter((k) => k !== "__proto__");
     const meta = body.metadata;
-    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !Object.keys(meta).length) {
+    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !keys(meta).length) {
       res.status(400).json({
         type: "invalid_data",
         message: "Send only the metadata keys to change; order metadata cannot be cleared.",
       });
       return;
     }
-    for (const target of [body, req.validatedBody as Record<string, unknown> | undefined]) {
-      const m = target?.metadata as Record<string, unknown> | null | undefined;
+    // The handler writes `validatedBody`. Fail closed when it is missing, so this guard does not
+    // depend on running after Medusa's body validator: both bodies are checked and stripped here.
+    const validated = req.validatedBody as Record<string, unknown> | undefined;
+    if (!validated || typeof validated !== "object") {
+      res.status(500).json({
+        type: "unexpected_state",
+        message: "The order update could not be checked; nothing was saved.",
+      });
+      return;
+    }
+    for (const target of [body, validated]) {
+      const m = target.metadata as Record<string, unknown> | null | undefined;
       if (!m || typeof m !== "object") continue;
       for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
       // Nothing left to change: the rest of the update goes through without touching metadata.
-      if (!Object.keys(m).length) delete target!.metadata;
+      if (!keys(m).length) delete target.metadata;
     }
   }
   next();
