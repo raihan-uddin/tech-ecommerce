@@ -10,6 +10,7 @@ import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
 import { auditActor } from "../audit/actor";
 import { recordAuditWithRetry } from "../audit/record";
+import { issuedBeforeRevoke, type StaffSession } from "../staff/session-revocation";
 import { OWNER_ROLE } from "./matrix";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
 
@@ -237,6 +238,11 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
   (req as unknown as WithAccess)[ACCESS] = access;
 
   if (access.disabled) return deny(req, res, "This staff account is switched off. Ask the Owner.");
+  // Signed in before the account's sessions were ended (issue 290): sign in again.
+  const session = (req as unknown as { session?: StaffSession }).session;
+  const fromCookie = session?.auth_context === actor ? session : undefined;
+  if (issuedBeforeRevoke(access.sessions_revoked_at, actor, fromCookie))
+    return deny(req, res, "Your session has ended. Sign in again.", [], 401);
   if (!access.role)
     return deny(req, res, "This account has no role yet. Ask the Owner to assign one.");
 
