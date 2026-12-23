@@ -1,6 +1,7 @@
 import { cx } from "@technova/ui";
 import Image, { getImageProps } from "next/image";
 import type { ReactNode } from "react";
+import { preload } from "react-dom";
 
 // What the home hero versions share (Figma 246:14417): the slide and banner data, the product
 // photo tile and the two side banners of hero A, which hero C shows too. No client code here.
@@ -128,6 +129,35 @@ const shade = {
 };
 const below = { md: ["max-md:hidden", "md:hidden"], xl: ["max-xl:hidden", "xl:hidden"] } as const;
 
+/** The `<source>` media of the phone crops (below md). */
+const PHONE = "(max-width: 767px)";
+
+type PictureSource = {
+  src?: string | undefined;
+  srcSet?: string | undefined;
+  sizes?: string | undefined;
+};
+
+/**
+ * Preloads the first slide's `<picture>` from the head (issue 1098), as `next/image`'s `priority`
+ * does for a plain image: the request then starts with the stylesheet instead of when the parser
+ * reaches the hero. With a phone crop, each file gets its own `media`, so a browser fetches only
+ * the one its `<picture>` will show.
+ */
+function preloadPicture(img: PictureSource, phone: PictureSource | null) {
+  const one = (p: PictureSource, media?: string) => {
+    if (!p.src) return;
+    preload(p.src, {
+      as: "image",
+      fetchPriority: "high",
+      ...(p.srcSet ? { imageSrcSet: p.srcSet, imageSizes: p.sizes } : {}),
+      ...(media ? { media } : {}),
+    });
+  };
+  if (phone) one(phone, PHONE);
+  one(img, phone ? "(min-width: 768px)" : undefined);
+}
+
 /**
  * A banner photo full-bleed behind the text (issue 848): `object-cover`, kept to the right, where
  * the photos put their subject. The first slide's is the page's likely LCP image (eager, high
@@ -160,14 +190,13 @@ export function Backdrop({
     ? getImageProps({ src: mobile, alt: "", width: 768, height: 432, sizes: "100vw", ...load })
         .props
     : null;
+  if (priority) preloadPicture(img, phone);
   const [hideGradient, hideEven] = below[evenBelow];
   return (
     // Behind the text: the parent is `isolate`, so -z-10 stays inside it.
     <div aria-hidden="true" data-backdrop className="absolute inset-0 -z-10">
       <picture>
-        {phone ? (
-          <source media="(max-width: 767px)" srcSet={phone.srcSet} sizes={phone.sizes} />
-        ) : null}
+        {phone ? <source media={PHONE} srcSet={phone.srcSet} sizes={phone.sizes} /> : null}
         <img {...img} alt="" className="size-full object-cover object-right" />
       </picture>
       <span className={cx("absolute inset-0", shade.gradient, hideGradient)} />
@@ -276,6 +305,7 @@ export function ArtworkLink({
           ...load,
         }).props
       : null;
+  if (priority) preloadPicture(img, phone);
   return (
     <a
       href={href}
@@ -283,9 +313,7 @@ export function ArtworkLink({
       className={cx("relative block overflow-hidden", shape.ratio, focusInset)}
     >
       <picture>
-        {phone ? (
-          <source media="(max-width: 767px)" srcSet={phone.srcSet} sizes={phone.sizes} />
-        ) : null}
+        {phone ? <source media={PHONE} srcSet={phone.srcSet} sizes={phone.sizes} /> : null}
         <img {...img} alt="" className="size-full object-cover" />
       </picture>
       {/* The banner's title as text: the link's name, and the heading's whole text where the banner
