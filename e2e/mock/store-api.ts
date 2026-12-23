@@ -50,11 +50,21 @@ const MOCK_LINK_TOKEN = `e2e-link.${"L".repeat(43)}`;
 const MOCK_PREVIEW_TOKEN = `e2e-preview.${"A".repeat(43)}`;
 
 /**
- * Test hook (free-delivery-off.spec.ts): override `delivery.free_over` in storefront settings
- * (issue 1028). POST /__mock/delivery with `{ free_over: number | null }`; an empty body goes back
- * to the fixture default (৳5,000). The storefront shows it after its `settings` tag is revalidated.
+ * Test hook (free-delivery-off.spec.ts, banner-fees.spec.ts): override `delivery` in storefront
+ * settings (issues 1028, 1544). POST /__mock/delivery with `{ free_over?: number | null,
+ * inside_dhaka?: number | null, outside_dhaka?: number | null }` (null = the fee is not read); an
+ * empty body goes back to the fixture default. The storefront shows it after its `settings` tag is
+ * revalidated.
  */
 let freeOverNow: number | null | undefined = undefined;
+let feesNow: { inside_dhaka?: number | null; outside_dhaka?: number | null } = {};
+
+/**
+ * Test hook (banner-fees.spec.ts): the banners saved in admin → Home banners (issue 1081), as
+ * `home_banners` in storefront settings. POST /__mock/home-banners with the setting's value; an
+ * empty body goes back to none saved (client.json banners).
+ */
+let homeBannersNow: unknown = undefined;
 
 /**
  * Test hook (feature-switches.spec.ts): the shop's demand switches (Business & legal → Stock,
@@ -62,6 +72,21 @@ let freeOverNow: number | null | undefined = undefined;
  * back to both on. The storefront shows it after its `settings` tag is revalidated.
  */
 let demandNow = storefront.demand;
+
+/**
+ * Test hook (out-of-stock-settings.spec.ts, issue 817): where listings put sold-out products,
+ * `last` | `natural` | `hide`. POST /__mock/listing with `{ out_of_stock }`; an empty body goes
+ * back to `last`. The storefront follows after its `settings` tag is revalidated.
+ */
+let listingNow: { out_of_stock: string } = { out_of_stock: "last" };
+
+/**
+ * Test hook (out-of-stock-settings.spec.ts, issue 817): the public waiting count a product page
+ * shows, as `GET /store/demand/waiting/:product_id` answers it (null = not shown). POST
+ * /__mock/waiting with `{ product, count }`; an empty body clears every count. The page follows
+ * after its `product:<handle>` tag is revalidated.
+ */
+const waitingNow = new Map<string, number | null>();
 
 /**
  * Test hook (footer-settings.spec.ts): the gateways' "Show at checkout" switches as the shop set
@@ -172,6 +197,11 @@ createServer((req, res) => {
         list = list
           .filter((p) => ids.includes(p.id))
           .map((p) => ({ ...p, ...stockNow.get(p.id) })) as typeof list;
+      }
+      // `variants[id][0]=…` (Medusa's variant filter): a guest's browser wishlist (issue 1555).
+      const variantIds = [...q].filter(([k]) => k.startsWith("variants[id]")).map(([, v]) => v);
+      if (variantIds.length) {
+        list = list.filter((p) => p.variants.some((v) => variantIds.includes(v.id)));
       }
       // Core `q`: a case-insensitive match on the title (the search page until Meilisearch).
       const text = q.get("q")?.toLowerCase();
@@ -289,11 +319,14 @@ createServer((req, res) => {
       return json(res, 200, {
         storefront: {
           ...storefront,
-          delivery:
-            freeOverNow === undefined
-              ? storefront.delivery
-              : { ...storefront.delivery, free_over: freeOverNow },
+          delivery: {
+            ...storefront.delivery,
+            ...feesNow,
+            ...(freeOverNow === undefined ? {} : { free_over: freeOverNow }),
+          },
+          ...(homeBannersNow === undefined ? {} : { home_banners: homeBannersNow }),
           demand: demandNow,
+          listing: listingNow,
           theme: themeNow,
           campaign_pages: { campaigns: campaignsNow },
           ...paymentMarks(gatewaysNow),
@@ -335,6 +368,28 @@ createServer((req, res) => {
       });
       return;
     }
+    case "/__mock/listing": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        listingNow = raw ? (JSON.parse(raw) as typeof listingNow) : { out_of_stock: "last" };
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/waiting": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        if (!raw) waitingNow.clear();
+        else {
+          const { product, count } = JSON.parse(raw) as { product: string; count: number | null };
+          waitingNow.set(product, count);
+        }
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
     case "/__mock/demand": {
       let raw = "";
       req.on("data", (c) => (raw += c));
@@ -348,11 +403,29 @@ createServer((req, res) => {
       let raw = "";
       req.on("data", (c) => (raw += c));
       req.on("end", () => {
-        if (!raw) freeOverNow = undefined;
-        else {
-          const body = JSON.parse(raw) as { free_over?: number | null };
-          freeOverNow = body.free_over ?? null;
+        if (!raw) {
+          freeOverNow = undefined;
+          feesNow = {};
+        } else {
+          const body = JSON.parse(raw) as {
+            free_over?: number | null;
+            inside_dhaka?: number | null;
+            outside_dhaka?: number | null;
+          };
+          if ("free_over" in body) freeOverNow = body.free_over ?? null;
+          for (const k of ["inside_dhaka", "outside_dhaka"] as const) {
+            if (k in body) feesNow[k] = body[k] ?? null;
+          }
         }
+        json(res, 200, { ok: true });
+      });
+      return;
+    }
+    case "/__mock/home-banners": {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        homeBannersNow = raw ? JSON.parse(raw) : undefined;
         json(res, 200, { ok: true });
       });
       return;
@@ -542,6 +615,11 @@ createServer((req, res) => {
     return;
   // Customer register / login / reset (phonepass, #213 contract) and /store/customers (auth.ts).
   if (handleAuth(req, res, url)) return;
+  // The public waiting count of a sold-out product (issue 817): a number or null, nothing else.
+  const waiting = /^\/store\/demand\/waiting\/([^/]+)$/.exec(url.pathname);
+  if (waiting && req.method === "GET") {
+    return json(res, 200, { count: waitingNow.get(decodeURIComponent(waiting[1]!)) ?? null });
+  }
   // The signed-in customer's own alerts and requests (demand.ts, issue 925).
   if (handleOwnDemand(req, res, url)) return;
   // The signed-in customer's wishlist (wishlist.ts, issue 196).

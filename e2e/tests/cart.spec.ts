@@ -329,7 +329,7 @@ test("cart page shows desktop steps / mobile M07 bar, Request Quotation link, an
   }
   // Below storefront.delivery.free_over (৳5,000 in mock): "Calculated at checkout".
   await expect(page.getByText("Calculated at checkout")).toBeVisible();
-  await expect(page.getByText(/Move to wishlist|Delivery by/)).toHaveCount(0);
+  await expect(page.getByText(/Delivery by/)).toHaveCount(0);
   await expect(page.getByText("FREE", { exact: true })).toHaveCount(0);
   // At or above it: checkout waives the fee (#964), so the row says FREE.
   await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);

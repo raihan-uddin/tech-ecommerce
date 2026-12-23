@@ -259,6 +259,37 @@ export interface Check {
   price_change?: { variant_id: string; from: number; to: number };
 }
 
+/**
+ * Builder number attributes with a fixed set of values (issue 1518). One rule for the catalogue
+ * import, attribute fixes and the admin attribute editor (the server refuses anything else).
+ * `uplink_ports` counts copper or combo uplinks only: a pure SFP (fibre) port does not chain a
+ * switch with a patch cable.
+ */
+export const BUILDER_NUMBER_RULES: Record<
+  string,
+  { allowed: (n: number) => boolean; hint: string }
+> = {
+  uplink_ports: {
+    allowed: (n) => Number.isInteger(n) && n >= 0 && n <= 8,
+    hint: "a whole number from 0 to 8",
+  },
+  uplink_speed_mbps: {
+    allowed: (n) => [100, 1000, 2500, 10000].includes(n),
+    hint: "100, 1000, 2500 or 10000",
+  },
+};
+
+/** Whether `n` is a valid value of builder number attribute `key` (no rule: any number). */
+export const builderNumberAllowed = (key: string, n: number) =>
+  BUILDER_NUMBER_RULES[key]?.allowed(n) ?? true;
+
+/**
+ * Builder attributes a product of a role can have even when its category does not list them
+ * (issue 1518): the admin attribute editor shows them. A PoE switch is a product with
+ * `poe_ports` and no `channels`. Never storefront filters.
+ */
+export const ROLE_ATTRIBUTES = { poe_switch: ["uplink_ports", "uplink_speed_mbps"] } as const;
+
 export type CheckId =
   | "stock"
   | "camera_count"
@@ -286,7 +317,12 @@ export type CheckId =
   /** A camera not made for outdoors picked for an outdoor spot (#1344). Only ever `warn`. */
   | "camera_mount"
   /** An add-on the customer asked for is not offered or not in stock (#1341). Only `warn`. */
-  | "addon";
+  | "addon"
+  /**
+   * The video over a PoE switch's uplink is more than 70% of its known speed (issue 1518). Only
+   * `warn`.
+   */
+  | "uplink";
 // `margin` is only ever `block` (below cost + the shop's minimum margin). Parts without a cost
 // are not reported to the customer; the server logs them for staff.
 

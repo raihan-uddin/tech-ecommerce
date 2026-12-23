@@ -156,6 +156,26 @@ describe("parseAttributes invalid builder values (#548)", () => {
   });
 });
 
+describe("switch uplinks (issue 1518)", () => {
+  it("a fix sets uplink ports and a known uplink speed", () => {
+    const fixes = load("1,uplink_ports,2,maker page\n1,uplink_speed_mbps,1000,maker page");
+    expect(fixes.get(1)).toEqual({ uplink_ports: 2, uplink_speed_mbps: 1000 });
+  });
+
+  it.each(["1,uplink_speed_mbps,1200,x", "1,uplink_speed_mbps,1G,x", "1,uplink_ports,1.5,x"])(
+    "refuses %s",
+    (row) => {
+      expect(() => load(row)).toThrow(AttributeFixError);
+    },
+  );
+
+  it("the sheet: a speed outside 100/1000/2500/10000 is flagged, not stored", () => {
+    const { values, flags } = parseAttributes({ uplink_ports: "2", uplink_speed_mbps: "1200" });
+    expect(values).toEqual({ uplink_ports: 2 });
+    expect(flags).toContain("attribute_unparsed:uplink_speed_mbps");
+  });
+});
+
 describe("attribute rules in the merge", () => {
   const sheet = [{ id: "1", resolution_mp: "49", poe_budget_w: "30", channels: "8" }];
 

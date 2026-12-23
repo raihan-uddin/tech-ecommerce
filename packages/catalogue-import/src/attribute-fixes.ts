@@ -3,6 +3,8 @@
  * The sheet itself is not in git (it carries ERP prices), so a correction lives here: a number (or,
  * for a text attribute, a value in its format) sets the value, `null` (an empty cell) removes one.
  */
+import { numberAllowed } from "./merge.ts";
+
 export type AttributeFixes = Map<number, Record<string, number | string | boolean | null>>;
 
 export class AttributeFixError extends Error {
@@ -41,6 +43,8 @@ export function loadAttributeFixes(
       throw new AttributeFixError(`${where}: "${raw}" is not a valid ${attribute}`);
     if (!yesNo && !format && raw && !Number.isFinite(Number(raw)))
       throw new AttributeFixError(`${where}: "${raw}" is not a number`);
+    if (!yesNo && !format && raw && !numberAllowed(attribute, Number(raw)))
+      throw new AttributeFixError(`${where}: "${raw}" is not a valid ${attribute}`);
     if (!row.source?.trim()) throw new AttributeFixError(`${where}: a source is required`);
     const fixes = out.get(id) ?? {};
     if (attribute in fixes)

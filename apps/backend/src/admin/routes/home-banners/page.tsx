@@ -505,8 +505,8 @@ const HomeBannersPage = () => {
       <PageHeader
         title={{ en: "Home banners", bn: "হোম ব্যানার" }}
         help={{
-          en: "Change the home page's slides and banners without a new release. Each banner links to a category; its photo and starting price come from there unless you upload a photo. A save shows on the shop within a minute; a banner's start or end date takes effect within about 11 minutes of that time (the shop refreshes its banners every 10 minutes).",
-          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে। সেভ করলে এক মিনিটের মধ্যে শপে দেখায়; ব্যানারের শুরু বা শেষের তারিখ সেই সময়ের প্রায় ১১ মিনিটের মধ্যে কার্যকর হয় (শপ প্রতি ১০ মিনিটে ব্যানার হালনাগাদ করে)।",
+          en: "Change the home page's slides and banners without a new release. Each banner links to a category; its photo and starting price come from there unless you upload a photo. A save shows on the shop within a minute; a banner's start or end date takes effect within about 11 minutes of that time (the shop refreshes its banners every 10 minutes). To name a delivery charge, write {{delivery.insideDhaka}} or {{delivery.outsideDhaka}}: the shop fills in the current charge, and leaves that sentence out when it has none.",
+          bn: "নতুন রিলিজ ছাড়াই হোম পেজের স্লাইড ও ব্যানার বদলান। প্রতিটি ব্যানার একটি ক্যাটাগরিতে নিয়ে যায়; ছবি আপলোড না করলে ছবি ও শুরুর দাম সেখান থেকে আসে। সেভ করলে এক মিনিটের মধ্যে শপে দেখায়; ব্যানারের শুরু বা শেষের তারিখ সেই সময়ের প্রায় ১১ মিনিটের মধ্যে কার্যকর হয় (শপ প্রতি ১০ মিনিটে ব্যানার হালনাগাদ করে)। ডেলিভারি চার্জ লিখতে {{delivery.insideDhaka}} বা {{delivery.outsideDhaka}} লিখুন: শপ বর্তমান চার্জ বসিয়ে দেবে, চার্জ না থাকলে সেই বাক্যটি দেখাবে না।",
         }}
       />
       {(stored.isError || defaults.isError) && (

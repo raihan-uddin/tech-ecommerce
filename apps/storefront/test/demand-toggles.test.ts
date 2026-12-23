@@ -18,7 +18,7 @@ const html = (node: ReactElement) =>
       children: node,
     }),
   ).replaceAll("&#x27;", "'");
-const panel = (flags: { notify?: boolean; request?: boolean }) =>
+const panel = (flags: { notify?: boolean; request?: boolean; waiting?: number | null }) =>
   html(
     createElement(OutOfStockPanel, {
       variantId: "v1",
@@ -87,5 +87,17 @@ describe("out-of-stock panel follows the demand switches", () => {
     expect(off).toContain(en.stock.nothingSimilar);
     expect(off).not.toContain(requestTitle);
     expect(off).not.toContain("<button");
+  });
+});
+
+describe("waiting count (issue 817)", () => {
+  it("shows the shop's count with Notify me", () => {
+    expect(panel({ waiting: 5 })).toContain("5 people are waiting for this");
+  });
+
+  it("nothing without a count, or when Notify me is off", () => {
+    expect(panel({})).not.toContain("waiting for this");
+    expect(panel({ waiting: null })).not.toContain("waiting for this");
+    expect(panel({ waiting: 5, notify: false })).not.toContain("waiting for this");
   });
 });

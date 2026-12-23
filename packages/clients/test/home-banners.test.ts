@@ -156,3 +156,19 @@ describe("home banners setting (issue 1081)", () => {
     expect(effectiveHomeBanners({ promoBanners: [] }, clientHome, NOW).promoBanners).toEqual([]);
   });
 });
+
+describe("banner text length with fee placeholders (issue 1544)", () => {
+  const withSubtitle = (en: string) =>
+    homeBannersSchema.safeParse({ heroSlides: [slide("cod", { subtitle: { en } })] }).success;
+  it("counts a placeholder as the amount it shows, not its name", () => {
+    const fees =
+      "Pay only when you receive your order. Delivery {{delivery.insideDhaka}} inside Dhaka, {{delivery.outsideDhaka}} outside Dhaka.";
+    expect(fees.length).toBeGreaterThan(120);
+    expect(withSubtitle(fees)).toBe(true);
+    expect(withSubtitle("x".repeat(120))).toBe(true);
+    expect(withSubtitle("x".repeat(121))).toBe(false);
+    expect(withSubtitle(`${"x".repeat(115)} {{delivery.insideDhaka}}`)).toBe(false);
+    // Never an unbounded string of placeholders.
+    expect(withSubtitle("{{a}}".repeat(70))).toBe(false);
+  });
+});

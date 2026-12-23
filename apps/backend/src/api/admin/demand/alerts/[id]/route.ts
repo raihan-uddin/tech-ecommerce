@@ -1,6 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { revalidateWaitingCount } from "../../../../../lib/waiting-count";
 import { updateStockAlertWorkflow } from "../../../../../workflows/demand/admin-demand";
 import { seesContacts, withoutContacts } from "../../helpers";
 
@@ -23,6 +24,7 @@ export async function POST(
     input: { id: req.params.id!, status: req.validatedBody.status, actor: auditActor(req) },
   });
   const { id, variant_id, product_id, email, phone, status, created_at, notified_at } = result;
+  await revalidateWaitingCount(req.scope, [product_id]); // a cancel or re-arm (issue 817)
   const alert = { id, variant_id, product_id, email, phone, status, created_at, notified_at };
   res.json({ alert: seesContacts(req) ? alert : withoutContacts(alert) });
 }

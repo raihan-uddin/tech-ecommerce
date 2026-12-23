@@ -1,4 +1,5 @@
 import { MedusaError } from "@medusajs/framework/utils";
+import { BUILDER_NUMBER_RULES } from "../../lib/builder/attribute-rules";
 import type { AttributeType } from "./models/attribute";
 
 export type AttributeDef = {
@@ -51,6 +52,15 @@ export function toTypedValue(attr: AttributeDef, raw: unknown): TypedValue {
     case "number": {
       const n = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
       if (typeof n !== "number" || !Number.isFinite(n)) invalid(attr, raw, "must be a number");
+      // Builder number rules (issue 1518), the same as the catalogue import: every writer (admin
+      // editor, spec CSV import, catalogue loader) goes through here.
+      const rule = BUILDER_NUMBER_RULES[attr.key];
+      if (rule && !rule.allowed(n)) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `${attr.key} must be ${rule.hint}; got ${n}`,
+        );
+      }
       return { ...empty, value_number: n };
     }
     case "boolean":
