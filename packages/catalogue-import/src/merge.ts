@@ -69,7 +69,8 @@ export type MergedProduct = {
   call_for_price: boolean;
   /**
    * Product metadata for the import: `unit`/`sell_by_length` for per-metre items; `needs_photo`
-   * (placeholder shown) and `seo_noindex` (no photo or no checked copy) for published products.
+   * (no photo file of ours: placeholder shown) and `seo_noindex` (no photo or no checked copy) for
+   * published products.
    */
   metadata: {
     unit?: "m";
@@ -111,7 +112,7 @@ export type MergedProduct = {
    */
   status: "published" | "call_for_price" | "draft" | "excluded";
   published: boolean;
-  /** Published with a photo and checked (high/medium) research copy: indexable. */
+  /** Published with a photo we hold (`photo.local`) and checked research copy: indexable. */
   indexed: boolean;
   /** Why a draft is not published (empty otherwise). */
   draft_reasons: string[];
@@ -224,6 +225,26 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
 /** Yes/no attributes a reviewed fix may set (`true` / `false`). */
 export const BOOLEAN_FIX_ATTRS: readonly string[] = ["hdd_surveillance"];
 const SIGNALS: Record<string, string> = { ip: "ip", "hd analog": "hd_analog", hybrid: "hybrid" };
+/** Power inputs in the one order the merged file writes them, and other spellings the sheet may use. */
+const POWER_INPUTS = ["12v", "poe", "ac", "solar", "battery", "usb_5v"];
+const POWER_SPELLINGS: Record<string, string> = { "12vdc": "12v", dc12v: "12v", usb5v: "usb_5v" };
+
+/**
+ * A sheet's power value as the `power` format above: "PoE/12V", "12V/PoE" and "poe + 12v" are all
+ * `12v/poe`. The store keeps it as a list (the loader splits it), so such a product matches the
+ * PoE filter and the 12 V filter. One input we do not know makes the whole value unknown.
+ */
+function parsePower(raw: string): { value: string | null; unknown: string[] } {
+  const inputs = raw
+    .toLowerCase()
+    .split(/[/,+]/)
+    .map((v) => v.replace(/\s+/g, ""))
+    .filter(Boolean)
+    .map((v) => POWER_SPELLINGS[v] ?? v);
+  const unknown = [...new Set(inputs.filter((v) => !POWER_INPUTS.includes(v)))];
+  const value = POWER_INPUTS.filter((v) => inputs.includes(v)).join("/");
+  return { value: unknown.length || !value ? null : value, unknown };
+}
 
 /** Typed attribute values from one builder_attributes.csv row (ADR 0008 §5). Unparseable values are flagged, not guessed. */
 export function parseAttributes(row: Record<string, string>): {
@@ -253,9 +274,12 @@ export function parseAttributes(row: Record<string, string>): {
   if (get("ip_rating")) values.ip_rating = get("ip_rating");
   // "4.0 mm" and "4 mm" are one filter value (#759): drop a zero-only decimal part.
   if (get("lens")) values.lens = get("lens").replace(/(\d)\.0+(?!\d)/g, "$1");
-  const power = get("power").toLowerCase();
-  if (["12v", "poe", "ac"].includes(power)) values.power = power;
-  else if (power) flags.push("attribute_unparsed:power");
+  if (get("power")) {
+    const power = parsePower(get("power"));
+    if (power.value) values.power = power.value;
+    // Each unknown input is named, so the report can list it (never guessed, never half-stored).
+    else flags.push("attribute_unparsed:power", ...power.unknown.map((v) => `power_unknown:${v}`));
+  }
   if (get("needs_check").toLowerCase() === "yes") flags.push("attributes_need_check");
   return { values, flags };
 }
@@ -492,6 +516,8 @@ export function mergeProduct(
   if (imageHostBlocked && !local) flags.push("manufacturer_image_host_blocked");
   if (!local && !usableManufacturerUrl) flags.push("missing_photo");
   else if (!local && usableManufacturerUrl && !trusted) flags.push("photo_unverified");
+  // A checked image we may fetch but do not hold yet: a source to download, not a photo (issue 75).
+  else if (!local) flags.push("photo_source_known");
 
   // Prices: round decimals up to whole taka; decimal-priced cables are sold per metre (owner, 3 Dec)
   const cashErp = p.prices.cash;
@@ -562,8 +588,9 @@ export function mergeProduct(
   if (excluded) flags.push("excluded_by_owner");
   const blocking = flags.filter((f) => BLOCKING_FLAGS.has(f));
   const needsCheck = blocking.length > 0 || flags.includes("attributes_need_check");
-  // A manufacturer image from low-confidence research may show the wrong product: not a photo.
-  const hasPhoto = !!local || (!!usableManufacturerUrl && trusted);
+  // A photo is a file we hold (`photo.local`, what `media build` uploads). A manufacturer image
+  // URL is only where one may come from: the store shows the placeholder until it is downloaded.
+  const hasPhoto = !!local;
   // Launch gate (owner rule, 3 Dec): leaf category + name + (brand or real model number); a missing
   // price means call for price. A known or researched-generic brand counts as a brand.
   const draftReasons: string[] = [];

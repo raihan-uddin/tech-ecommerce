@@ -39,15 +39,20 @@ When you run the suite again after restarting the storefront (another client, or
 
 `visual.spec.ts` takes a viewport screenshot of home, a category, a product, the cart and sign-in, on desktop (1440 × 900) and phone (390 × 844, scale 1). It does this for **every palette in `clients/<CLIENT>/theme.json`**: it publishes each palette through the mock and compares the screenshots with `tests/visual-baselines/<platform>/<page>-<palette>-<desktop|mobile>.png`. A token, palette or shell change that moves pixels fails the test. It runs last (the `visual` project) and only with `E2E_VISUAL=1`. CI sets that in the e2e job when the storefront, UI, tokens, client files, the mock or this spec change (the `visual` area in `.github/workflows/ci.yml`). To keep it stable, it waits for web fonts and the images in view, turns on reduced motion (the hero carousel stands still and animations stop), fixes the browser clock, and masks server-rendered relative dates ("Prices updated …").
 
-Only the **Linux** baselines are committed (`tests/visual-baselines/linux/`), because CI renders on Linux and other platforms draw text slightly differently. A local run writes its own `darwin/` (or `win32/`) folder, which git ignores; run it twice to check a change.
+**The baselines are not in git** (the repo is public). CI keeps them as workflow artifacts:
 
-**To update baselines after an intended change of look:**
+- **On main:** after every push, the job `visual baselines (<client>)` builds the storefront, runs this spec with `--update-snapshots=all` and uploads `e2e/tests/visual-baselines/linux/` as the artifact `visual-baselines-<client>` (kept 90 days).
+- **On a pull request:** the e2e job downloads the newest `visual-baselines-<client>` from main and compares. A PR is checked on its merge with main, so its screenshots and main's baselines are taken from the same code apart from the PR.
+- **No baselines** (none recorded yet, or main has not been pushed for 90 days): the screenshots are skipped with a warning annotation. The next push to main records them again.
+- Not the Actions cache: this repo's cache is at its 10 GB limit and evicts an entry within the hour.
 
-1. In the PR, delete the PNGs that should change from `e2e/tests/visual-baselines/linux/` (or all of a palette's), and push.
-2. The e2e job writes the missing ones and fails ("A snapshot doesn't exist … writing actual"). Download the `playwright-report-<client>` artifact of each client job. It contains `e2e/tests/visual-baselines/linux/`.
-3. Look at the new images, copy them into `e2e/tests/visual-baselines/linux/`, commit and push. The next run passes.
+**After an intended change of look** (or a new palette, page or layout):
 
-A new palette in a client's `theme.json` gets its baselines the same way: its files are missing on the first run.
+1. Add the label `visual-change` to the PR and re-run the e2e jobs. The screenshots are then recorded, not compared, and uploaded as the artifact `visual-screenshots-<client>`.
+2. Look at the images in the artifact (the reviewer does too).
+3. Once the PR is merged, main records them as the new baselines. Remove the label if the PR changes again.
+
+A local run writes its own `darwin/` (or `win32/`) folder, which git ignores; run it twice to check a change.
 
 ```bash
 # Locally, against a storefront and mock started as above:
