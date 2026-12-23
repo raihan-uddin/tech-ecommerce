@@ -11,6 +11,7 @@ import {
   StaffLoginLock,
   StaffPasswordHistory,
   StaffSecurity,
+  StaffSession,
   UserRole,
 } from "./models/rbac";
 
@@ -51,6 +52,7 @@ class StaffRbacModuleService extends MedusaService({
   StaffSecurity,
   StaffLoginLock,
   StaffPasswordHistory,
+  StaffSession,
 }) {
   /** The user's role, its permission keys and whether the account is disabled. */
   async getAccess(userId: string): Promise<StaffAccess> {
@@ -155,8 +157,8 @@ class StaffRbacModuleService extends MedusaService({
   }
 
   /**
-   * Disables or enables a staff account. Returns the previous value. Disabling also ends every
-   * session and token the account has (#290): they stay refused after it is enabled again.
+   * Disables or enables a staff account. Returns the previous value. Disabling ends every
+   * session and token the account has (#290), and so does enabling it again (issue 1636).
    */
   @InjectTransactionManager()
   async setUserDisabled(
@@ -165,9 +167,11 @@ class StaffRbacModuleService extends MedusaService({
     @MedusaContext() sharedContext: Context = {},
   ): Promise<boolean> {
     const [current] = await this.listStaffSecurities({ user_id: userId }, {}, sharedContext);
+    // Also when an account that was off is switched on (issue 1636): a login made while it was
+    // off dies. Enabling an account that is already on changes nothing.
     const change = {
       disabled,
-      ...(disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
+      ...(disabled || current?.disabled ? { sessions_revoked_at: sessionsRevokedStamp() } : {}),
     };
     if (current) {
       await this.updateStaffSecurities({ id: current.id, ...change }, sharedContext);

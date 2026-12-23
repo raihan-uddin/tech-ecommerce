@@ -63,3 +63,16 @@ export const StaffPasswordHistory = model.define("staff_password_history", {
   account_key: model.text().index(),
   password_hash: model.text(),
 });
+
+/**
+ * One staff sign-in (issue 288). Its id is the `sid` claim of the token and of every token
+ * refreshed from it; the sign-in time never moves, so a refresh cannot outlive the 10 hours.
+ */
+export const StaffSession = model.define("staff_session", {
+  id: model.id({ prefix: "ssess" }).primaryKey(),
+  user_id: model.text().index(),
+  signed_in_at: model.dateTime(),
+  last_seen_at: model.dateTime(),
+  ended_at: model.dateTime().nullable(),
+  end_reason: model.text().nullable(), // idle | absolute | signed_out
+});
