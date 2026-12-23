@@ -10,7 +10,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
  */
 /** Store API and search index values (storefront contract, product-owner decision 3 Dec). */
 export type StockState = "in" | "low" | "out";
-export type Stock = { stock_state: StockState; low_stock_qty?: number };
+/** `expected_date` (`YYYY-MM-DD`): only when out and a restock is expected (lib/expected-restock). */
+export type Stock = { stock_state: StockState; low_stock_qty?: number; expected_date?: string };
 
 export const DEFAULT_IN_STOCK_MIN = 4;
 const SHOP_SETTINGS_MODULE = "shop_settings"; // #367; optional until that module is installed

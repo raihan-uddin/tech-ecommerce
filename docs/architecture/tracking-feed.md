@@ -1,0 +1,78 @@
+# Tracking feed for the storefront (issue 505)
+
+What the storefront reads for `/track-order` (guest) and the account order page. Both routes
+return the same tracking object, built by `trackingView` in
+`apps/backend/src/lib/order-tracking.ts`. Tests: `integration-tests/http/order-lookup.spec.ts`,
+`manual-courier.spec.ts`, `src/lib/__tests__/order-tracking.unit.spec.ts`.
+
+## Routes
+
+| Route                                                | Who                                                         | Miss                          |
+| ---------------------------------------------------- | ----------------------------------------------------------- | ----------------------------- |
+| `POST /store/orders/lookup {display_id, phone}`      | Guest: order number + the mobile number given at checkout   | `404 {type: "not_found"}`     |
+| `POST /store/orders/lookup {tracking_number, phone}` | Guest: a parcel's courier tracking number + the same number | `404 {type: "not_found"}`     |
+| `GET /store/orders/:id/tracking`                     | The signed-in customer the order belongs to                 | `404` (also for other people) |
+
+Guest lookup rules:
+
+- One 404 for every miss: unknown number, wrong phone, unusable input, a draft order, an order
+  older than 60 days, a cancelled parcel's tracking number. It never says which part was wrong.
+- `display_id` accepts `12`, `"#12"`, `" 012"` and Bangla digits. `tracking_number` is matched
+  exactly as the courier gave it (trimmed, 64 characters at most) and is only used when no
+  usable `display_id` is sent.
+- Limits (failed tries only, 400 and 404): 30 per IP and 5 per order number or tracking number
+  in 15 minutes; 5 per phone in 24 hours. 120 requests of any kind per IP in 15 minutes.
+  `429` carries `Retry-After`. Turnstile applies when it is switched on.
+- `Cache-Control: no-store`.
+
+## Response
+
+`{ "order": { … } }`. The account answer adds `id` and has no `placed_at`, `pickup_ready_at` or
+`cancel` (the account page already has the order). The guest answer carries the order id only
+inside `cancel`, while the order can still be cancelled.
+
+| Field                 | Type                 | Meaning                                                                                           |
+| --------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
+| `display_id`          | number               | Order number                                                                                      |
+| `status`              | string               | `placed`, `packed`, `ready_for_pickup`, `shipped`, `out_for_delivery`, `delivered`, `canceled`    |
+| `fulfilment`          | string               | `delivery` or `pickup`                                                                            |
+| `placed_at`           | ISO time             | Guest only                                                                                        |
+| `packed_at`           | ISO time or null     | Set by staff                                                                                      |
+| `out_for_delivery_at` | ISO time or null     | Set by staff                                                                                      |
+| `eta`                 | `YYYY-MM-DD` or null | Expected delivery day (Asia/Dhaka), set by staff                                                  |
+| `pickup_ready_at`     | ISO time or null     | Guest only; store pickup                                                                          |
+| `delivered_at`        | ISO time or null     | Latest delivery or pickup                                                                         |
+| `can_cancel`          | boolean              | The customer may still cancel the order (issue 1554)                                              |
+| `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
+| `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
+
+Each shipment:
+
+| Field               | Type             | Meaning                                                                                                                                                                                                                  |
+| ------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `courier`           | string or null   | Courier name                                                                                                                                                                                                             |
+| `tracking_number`   | string or null   |                                                                                                                                                                                                                          |
+| `tracking_url`      | string or null   | https link on the courier's site, when staff entered one or a URL pattern is set in settings                                                                                                                             |
+| `shipped_at`        | ISO time         |                                                                                                                                                                                                                          |
+| `delivered_at`      | ISO time or null |                                                                                                                                                                                                                          |
+| `courier_status`    | string or null   | Last status from the courier's API: `packed`, `handed_to_courier`, `in_transit`, `at_hub`, `out_for_delivery`, `delivered`, `failed_attempt`, `returning`, `returned`, `cancelled`. **null for a parcel booked by hand** |
+| `courier_status_at` | ISO time or null | When the courier's answer last changed                                                                                                                                                                                   |
+
+`courier_status` is only filled for parcels booked through a courier API (Pathao, Steadfast),
+which are off until the owner saves merchant keys; the status job asks the courier every 15
+minutes. Hide the field when it is null.
+
+The progress steps (Ordered, Packed, Handed to courier, Out for delivery, Delivered) are drawn
+by the storefront from the times above; the feed sends no step list.
+
+## Not in the feed
+
+Nothing personal: no name, phone, address, email, items or amounts; no staff names or notes
+(`packed_by` and `out_for_delivery_by` stay on the order), no consignment id or raw courier
+wording.
+
+The rest of issue 505 needs data the store does not keep yet (shipment model and courier
+webhooks, #856 and #486): a courier event log, ETA window, rider and GPS, delivery code, proof
+of delivery, failed attempt count, return state. They will be added to each shipment as
+nullable fields when the data exists. Customer actions (reschedule, change address, delivery
+instructions, switch to pickup) and the payment summary are not built.
