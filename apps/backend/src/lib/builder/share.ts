@@ -177,7 +177,7 @@ export async function shareView(scope: MedusaContainer, code: string) {
       total: result.totals.total,
       lines,
       installation: { mode: result.installation.mode, amount: result.installation.amount },
-      // A public page: never the margin guard (staff only, #560).
+      // A public page: never the margin guard (staff only, issue 560).
       checks: result.checks.filter((c) => c.level !== "ok" && c.id !== "margin"),
       priced_at: result.quote.priced_at,
     },
