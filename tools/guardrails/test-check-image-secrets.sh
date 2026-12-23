@@ -21,6 +21,7 @@ expect() {
   docker build -q -t "$tag" -f Dockerfile ctx > build.log 2>&1 || { echo "✖ $3: build failed"; cat build.log; fail=1; return; }
   if bash "$script" "$tag" > out.txt 2>&1; then got=pass; else got=fail; fi
   cat out.txt >> all.txt
+  docker rmi -f "$tag" > /dev/null 2>&1 # each case is a new image: leave none behind
   if [ "$got" = "$1" ] && grep -Fq -- "$2" out.txt; then echo "✓ $3: $got"
   else echo "✖ $3: expected $1 with \"$2\", got $got"; cat out.txt; fail=1; fi
 }
