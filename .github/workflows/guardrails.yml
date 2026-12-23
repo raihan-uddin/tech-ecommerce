@@ -36,5 +36,5 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
           HEAD: ${{ github.head_ref }}
         run: |
-          echo "$HEAD" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci)/' || { echo "Branch must be type/<issue#>-<slug>"; exit 1; }
+          echo "$HEAD" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci|dependabot)/' || { echo "Branch must be type/<issue#>-<slug>"; exit 1; }
           echo "$BODY" | grep -Eiq '(closes|fixes|resolves|refs|issue:?) *#[0-9]+' || echo "::warning::PR body should reference an issue (Closes #n)"
