@@ -1076,6 +1076,8 @@ export const ROUTE_TABLE: Rule[] = [
   // Access and erasure requests (security review M2): Owner only, audited in the routes.
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
+  // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
+  { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),
