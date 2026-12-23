@@ -129,17 +129,19 @@ export async function catalogProducts(): Promise<SitemapProduct[]> {
 }
 
 /**
- * catalogProducts(), or null when it takes longer than `ms`: for the shell's mega menu, which is on
- * every page and 404 (issue 1482). Right after a deploy the first load (or, with none, the walk)
- * can take 20 s or more on a cold backend; every render waited for it, so a fresh 404 took 20 s.
+ * The list in memory, or null when there is none within `ms`: for the shell's mega menu in a
+ * per-request render, on every 404 (issue 1482). Right after a deploy the first load can take 20 s
+ * or more on a cold backend; every render waited for it, so a fresh 404 took 20 s. Never the
+ * walk fallback of catalogProducts(): with the backend down or slow, every 404 (bots included)
+ * would start a whole-catalogue walk of its own.
  */
-export async function catalogProductsWithin(ms: number): Promise<SitemapProduct[] | null> {
+export async function memoryProductsWithin(ms: number): Promise<SitemapProduct[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), ms);
   });
   try {
-    return await Promise.race([catalogProducts(), late]);
+    return await Promise.race([memoryProducts(), late]);
   } finally {
     clearTimeout(timer);
   }

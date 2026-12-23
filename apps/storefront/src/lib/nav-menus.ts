@@ -7,7 +7,7 @@ import { connection } from "next/server";
 import { buildCategoryTree, href, type CategoryRecord } from "./catalog/categories.ts";
 import { buildMegaMenus, type MegaMenuLink } from "./catalog/mega-menu.ts";
 import { hasContentPage, type ContentSlug } from "./content.ts";
-import { catalogProducts, catalogProductsWithin } from "./data/catalog-memory.ts";
+import { catalogProducts, memoryProductsWithin } from "./data/catalog-memory.ts";
 import { listCategories } from "./data/categories.ts";
 import { cmsNavigation } from "./data/cms-menus.ts";
 import { listBrands } from "./data/facets.ts";
@@ -83,7 +83,7 @@ export async function loadMenuCatalog() {
     // no ISR entry keeps the bare menu.
     const [products, brands] = await Promise.all([
       perRequestRender()
-        ? catalogProductsWithin(MENU_CATALOG_WAIT_MS).then((list) => list ?? [])
+        ? memoryProductsWithin(MENU_CATALOG_WAIT_MS).then((list) => list ?? [])
         : catalogProducts(),
       listBrands(),
     ]);
