@@ -1,9 +1,16 @@
-import { MedusaService } from "@medusajs/framework/utils";
+import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
+import type { Context } from "@medusajs/framework/types";
+import {
+  generateEntityId,
+  InjectManager,
+  MedusaContext,
+  MedusaService,
+} from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef } from "./catalog";
-import { CourierWebhookEvent } from "./models/courier-webhook-event";
 import { IntegrationConnector } from "./models/integration-connector";
+import { WebhookEvent } from "./models/webhook-event";
 
 export type Values = Record<string, string>;
 /** Secret fields as encrypted envelopes, as stored. */
@@ -113,7 +120,7 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
  */
 class IntegrationsModuleService extends MedusaService({
   IntegrationConnector,
-  CourierWebhookEvent,
+  WebhookEvent,
 }) {
   async getRow(slug: string): Promise<ConnectorRow | null> {
     const [row] = await this.listIntegrationConnectors({ slug });
@@ -153,22 +160,57 @@ class IntegrationsModuleService extends MedusaService({
   }
 
   /**
-   * Stores a courier callback once: the id of the new row, or null when the same callback (same
-   * courier, same body) is already stored. The unique index decides, so two at once store one.
+   * Stores an inbound event once. `created` is false when the same event (same source, same
+   * hash) is already stored: then only its `deliveries` count goes up. The unique index decides
+   * (`on conflict do nothing`), so two arriving at once store one row; any other database error
+   * is thrown. `payload` must already be cut down to the fields the source allows.
    */
-  async storeCourierEvent(courier: string, eventHash: string, payload: Record<string, unknown>) {
-    const [known] = await this.listCourierWebhookEvents({ event_hash: eventHash }, { take: 1 });
-    if (known) return null;
-    try {
-      const row = await this.createCourierWebhookEvents({
-        courier,
-        event_hash: eventHash,
-        payload,
-      });
-      return row.id;
-    } catch {
-      return null;
-    }
+  @InjectManager()
+  async storeInboundEvent(
+    event: {
+      source: string;
+      eventHash: string;
+      reference?: string | null;
+      payload: Record<string, unknown>;
+    },
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<{ id: string; created: boolean }> {
+    const manager = sharedContext.manager!;
+    const [row] = await manager.execute<{ id: string }[]>(
+      `insert into "webhook_event" ("id", "source", "event_hash", "reference", "payload")
+       values (?, ?, ?, ?, ?::jsonb)
+       on conflict ("source", "event_hash") where deleted_at is null do nothing
+       returning "id"`,
+      [
+        generateEntityId(undefined, "whev"),
+        event.source,
+        event.eventHash,
+        event.reference ?? null,
+        JSON.stringify(event.payload),
+      ],
+    );
+    if (row) return { id: row.id, created: true };
+    const [known] = await manager.execute<{ id: string }[]>(
+      `update "webhook_event" set "deliveries" = "deliveries" + 1, "updated_at" = now()
+       where "source" = ? and "event_hash" = ? and deleted_at is null
+       returning "id"`,
+      [event.source, event.eventHash],
+    );
+    if (!known) throw new Error("inbound event neither stored nor found");
+    return { id: known.id, created: false };
+  }
+
+  /** Deletes inbound events not touched since `before`; the number deleted. */
+  @InjectManager()
+  async pruneInboundEvents(
+    before: Date,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<number> {
+    const rows = await sharedContext.manager!.execute<{ id: string }[]>(
+      `delete from "webhook_event" where "updated_at" < ? returning "id"`,
+      [before],
+    );
+    return rows.length;
   }
 }
 

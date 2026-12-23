@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import pruneJob from "../../src/jobs/webhook-events-prune";
 import { syncCourierStatuses } from "../../src/lib/courier-api/booking";
 import {
   FAKE_COURIER,
@@ -15,6 +16,8 @@ import { INTEGRATIONS_MODULE } from "../../src/modules/integrations";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import type IntegrationsModuleService from "../../src/modules/integrations/service";
 import { prepareValues } from "../../src/modules/integrations/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
@@ -102,9 +105,7 @@ medusaIntegrationTestRunner({
       }
 
       const events = (container: MedusaContainer) =>
-        container
-          .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
-          .listCourierWebhookEvents({});
+        container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).listWebhookEvents({});
 
       /** Waits for the work a callback does after its answer. */
       async function handled(container: MedusaContainer, count: number) {
@@ -166,7 +167,16 @@ medusaIntegrationTestRunner({
         const consignment = (await o.booking())!.consignment_id;
         const reference = String(o.order.display_id);
         // The callback claims "delivered"; the courier's API says the parcel is on its way.
-        const body = { consignment, reference, status: "delivered", time: "2026-12-24T10:00:00Z" };
+        // It also carries the customer's details, which must never be stored.
+        const body = {
+          consignment,
+          reference,
+          status: "delivered",
+          time: "2026-12-24T10:00:00Z",
+          customer_name: "Test Shopper",
+          customer_phone: "01700000000",
+          address: { line: "House 1, Road 1" },
+        };
         const hook = (payload: object, secret?: string) =>
           api.post(
             `/hooks/couriers/${FAKE_COURIER}`,
@@ -184,7 +194,14 @@ medusaIntegrationTestRunner({
         expect(accepted.status).toBe(202);
         expect(accepted.headers["x-test-ack"]).toBe("yes");
         const [stored] = await handled(o.container, 1);
-        expect(stored).toMatchObject({ courier: FAKE_COURIER, payload: body, outcome: "updated" });
+        expect(stored).toMatchObject({
+          source: `courier:${FAKE_COURIER}`,
+          reference,
+          // Only the fields the courier's code allows: ids and the status.
+          payload: { consignment, reference, status: "delivered" },
+          outcome: "updated",
+          deliveries: 1,
+        });
         expect(await o.booking()).toMatchObject({ status: "in_transit" });
         expect((await o.fulfilment()).delivered_at).toBeNull();
         expect(courier.calls).toEqual([`track ${consignment}`]);
@@ -192,7 +209,7 @@ medusaIntegrationTestRunner({
         // The same callback again (a replay, or the courier's retry): answered, not acted on.
         expect((await hook(body, FAKE_VALUES.webhook_secret)).status).toBe(202);
         expect((await hook({ ...body }, FAKE_VALUES.webhook_secret)).status).toBe(202);
-        await handled(o.container, 1);
+        expect(await handled(o.container, 1)).toMatchObject([{ deliveries: 3 }]);
         expect(courier.calls).toEqual([`track ${consignment}`]);
 
         // A callback that is not about a parcel is answered and not stored.
@@ -235,6 +252,151 @@ medusaIntegrationTestRunner({
         const kept = JSON.stringify([all, await audit.listAuditEntries({})]);
         expect(kept).not.toContain(FAKE_VALUES.webhook_secret);
         expect(kept).not.toContain(FAKE_VALUES.api_key);
+        // Nor the customer's name, phone or address.
+        expect(JSON.stringify(all)).not.toMatch(/Test Shopper|01700000000|House 1/);
+      });
+
+      it("inbound events: stored once whoever asks, other database errors are thrown, old ones pruned", async () => {
+        const service = getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const event = {
+          source: "courier:x",
+          eventHash: "h1",
+          reference: "1042",
+          payload: { status: "delivered" },
+        };
+        // Two at once: the unique index lets one in.
+        const both = await Promise.all([
+          service.storeInboundEvent(event),
+          service.storeInboundEvent(event),
+        ]);
+        expect(both.map((r) => r.created).sort()).toEqual([false, true]);
+        expect(both[0]!.id).toBe(both[1]!.id);
+        expect(await service.storeInboundEvent(event)).toEqual({ id: both[0]!.id, created: false });
+        // The same hash from another source is another event.
+        const payment = await service.storeInboundEvent({ ...event, source: "payment:x" });
+        expect(payment.created).toBe(true);
+        expect(
+          (await service.listWebhookEvents({}, { order: { source: "ASC" } })).map((r) => [
+            r.source,
+            r.reference,
+            r.deliveries,
+            r.outcome,
+          ]),
+        ).toEqual([
+          ["courier:x", "1042", 3, null],
+          ["payment:x", "1042", 1, null],
+        ]);
+        // A database error that is not "already stored" is not swallowed as a replay.
+        await expect(
+          service.storeInboundEvent({ ...event, source: null as unknown as string }),
+        ).rejects.toThrow();
+        // The outcome is one of the listed values or empty.
+        await expect(
+          service.updateWebhookEvents({ id: payment.id, outcome: "made_up" }),
+        ).rejects.toThrow();
+        await service.updateWebhookEvents({ id: payment.id, outcome: "failed" });
+
+        // Pruning goes by the last time a row was touched.
+        expect(await service.pruneInboundEvents(new Date(Date.now() - 60_000))).toBe(0);
+        expect(await service.pruneInboundEvents(new Date(Date.now() + 60_000))).toBe(2);
+        expect(await service.listWebhookEvents({})).toEqual([]);
+        // The daily job deletes nothing that is younger than 90 days.
+        await service.storeInboundEvent(event);
+        await pruneJob(getContainer());
+        expect(await service.listWebhookEvents({})).toHaveLength(1);
+      });
+
+      it("cancel waits for a status check under way: a late answer never undoes the cancel", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        expect(
+          (await api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers))).status,
+        ).toBe(200);
+        // The courier says "in transit", slowly: the status check holds the parcel meanwhile.
+        courier.state.status = "in_transit";
+        let release!: () => void;
+        courier.state.hold = new Promise<void>((r) => (release = r));
+        const check = syncCourierStatuses(o.container);
+        while (!courier.calls.some((c) => c.startsWith("track "))) {
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        // Staff cancel while that answer is still on its way.
+        const cancel = api.post(
+          `${o.base}/cancel`,
+          { reason: "Customer changed mind" },
+          opts(o.manager.headers),
+        );
+        await new Promise((r) => setTimeout(r, 300));
+        expect(courier.calls.some((c) => c.startsWith("cancel "))).toBe(false); // waiting
+        release();
+        expect(await check).toBe(1);
+        expect((await cancel).status).toBe(200);
+        courier.state.hold = null;
+        expect(await o.booking()).toMatchObject({ status: "cancelled" });
+        expect(await syncCourierStatuses(o.container)).toBe(0);
+      });
+
+      it("staff limited to a location: cancel and bulk booking only for parcels of that location", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const [parcel] = await o.container
+          .resolve(Modules.FULFILLMENT)
+          .listFulfillments({ id: [o.id] }, { select: ["id", "location_id"] });
+        const own = parcel!.location_id!;
+        const other = (
+          await o.container
+            .resolve(Modules.STOCK_LOCATION)
+            .createStockLocations({ name: "Second warehouse" })
+        ).id;
+        const rbac = o.container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+        const staffAt = async (location: string) => {
+          const key = `custom_fulfil_${location === own ? "own" : "other"}`;
+          const role = await rbac.createRoles({
+            key,
+            name: { en: key, bn: key },
+            description: { en: "", bn: "" },
+            base_role_key: "support_readonly",
+          });
+          for (const permission_key of ["orders.view", "orders.fulfil"]) {
+            await rbac.createRolePermissions({ role_id: role.id, permission_key });
+          }
+          const staff = await staffUser(o.container, key);
+          await rbac.setUserRole(staff.user.id, key, location);
+          return staff;
+        };
+        const elsewhere = await staffAt(other);
+        const here = await staffAt(own);
+        const parcels = [{ order_id: o.order.id, fulfillment_id: o.id }];
+        const bulk = (headers: object, list: object[] = parcels) =>
+          api.post(
+            "/admin/courier-bookings",
+            { courier: FAKE_COURIER, parcels: list },
+            opts(headers),
+          );
+        const cancel = (headers: object) =>
+          api.post(`${o.base}/cancel`, { reason: "Customer changed mind" }, opts(headers));
+
+        // Another location's staff: refused before anything is asked of the courier.
+        expect((await bulk(elsewhere.headers)).status).toBe(403);
+        // A parcel that does not exist has no known location: refused too (fails closed).
+        expect(
+          (
+            await bulk(here.headers, [
+              ...parcels,
+              { order_id: o.order.id, fulfillment_id: "ful_x" },
+            ])
+          ).status,
+        ).toBe(403);
+        expect(courier.calls).toEqual([]);
+        const booked = await bulk(here.headers);
+        expect(booked.status).toBe(200);
+        expect(booked.data.results).toMatchObject([{ fulfillment_id: o.id, ok: true }]);
+
+        expect((await cancel(elsewhere.headers)).status).toBe(403);
+        expect(courier.calls.some((c) => c.startsWith("cancel "))).toBe(false);
+        expect(await o.booking()).not.toMatchObject({ status: "cancelled" });
+        expect((await cancel(here.headers)).status).toBe(200);
+        expect(await o.booking()).toMatchObject({ status: "cancelled" });
       });
 
       it("cancel: staff who may fulfil, the courier's refusal is shown, a cancelled parcel is final", async () => {

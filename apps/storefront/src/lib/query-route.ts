@@ -12,6 +12,9 @@
 //     form, so no client state is lost); the clean `/brands` is the cached route.
 // And the other way round for guides, authors and showrooms (issue 1484): their own routes are
 // cached, and a slug that is not a published one goes to a per-request twin under `_q`.
+// A path the catch-all cannot serve goes to the 404 page under `_q`, with status 404 (issue 1482):
+// a page that finds out itself and calls notFound() gets Next's error shell, an empty document the
+// browser fills in from the payload, so the proxy answers the cases it can tell beforehand.
 
 import { OWN_ROUTES } from "@technova/clients/canonical-target";
 import { parseGuidePage } from "./cms/paths.ts";
@@ -22,6 +25,8 @@ type Query = Record<string, string | string[] | undefined>;
 /** Internal path segments of the twins (`app/[locale]/%5Fp`, `app/[locale]/%5Fq`). Never linked. */
 export const PRODUCT_SEGMENT = "_p";
 export const QUERY_SEGMENT = "_q";
+/** The 404 page the proxy rewrites to (`app/[locale]/%5Fq/not-found`). */
+export const NOT_FOUND_SEGMENT = "not-found";
 
 /**
  * Top-level folders and metadata routes other than the catalogue catch-all (a path starting with
@@ -81,6 +86,44 @@ export function catalogueRoutePath(
   if (query || own.has(first) || topCategories.has(first)) return null;
   if (!products?.has(first)) return null;
   return `/${locale}/${PRODUCT_SEGMENT}/${first}`;
+}
+
+/**
+ * Whether the catch-all route (category, landing page, product) has nothing at a page path, told
+ * from the path alone (issue 1482): the proxy then serves the 404 page itself, as server-rendered
+ * HTML. null: the path may exist, or cannot be judged; the page decides. `lookup`: a one-segment
+ * path that is a 404 unless the backend has a product with that handle (a product newer than the
+ * list in memory must not look missing). The rules follow app/[locale]/[...rest]/page.tsx:
+ *   - a category is `/{top}` or `/{top}/{child}`, and any path of up to two segments ending in a
+ *     category's handle redirects to it; a landing page is a category path plus one segment. So a
+ *     path of two or three segments with no category handle in its last two, or of four or more,
+ *     is nothing;
+ *   - a one-segment path that is no category is a product or nothing, and the page looks a
+ *     product up only for a handle's shape (or any segment while there is no product list).
+ * `categories`: every category's handle, null while not known for sure (lib/top-categories.ts).
+ */
+export function missingRoute(
+  pathname: string,
+  locales: readonly string[],
+  defaultLocale: string,
+  categories: ReadonlySet<string> | null,
+  products: ReadonlySet<string> | null,
+): { locale: string; lookup: string | null } | null {
+  let segments: string[];
+  try {
+    // Decoded, as the page gets them: a handle may be Unicode.
+    segments = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  const locale = segments[0] && locales.includes(segments[0]) ? segments.shift()! : defaultLocale;
+  const [first, ...rest] = segments;
+  if (!first || own.has(first)) return null;
+  if (segments.length >= 4) return { locale, lookup: null };
+  if (!categories || segments.slice(-2).some((s) => categories.has(s))) return null;
+  if (rest.length) return { locale, lookup: null };
+  if (products?.has(first)) return null;
+  return { locale, lookup: isProductHandle(first) || !products ? first : null };
 }
 
 /** Whether `raw` is a listing page after the first (page 1 redirects) that `pages` has. */
