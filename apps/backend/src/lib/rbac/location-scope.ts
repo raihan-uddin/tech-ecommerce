@@ -1,7 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
-import { can } from "./guard";
+import { outsideOwnLocation } from "./guard";
 import { LOCATION_SCOPED_ROLES } from "./matrix";
 
 export type ScopeProblem = { status: 400 | 403; message: string };
@@ -32,7 +32,7 @@ export async function locationScopeProblem(
     };
   }
   if (!locationId) return null;
-  if (!can(actor, "staff.manage") && actor.location_id && actor.location_id !== locationId) {
+  if (outsideOwnLocation(actor, locationId)) {
     return { status: 403, message: "You can only give access to your own location." };
   }
   const [found] = await container

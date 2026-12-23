@@ -1,7 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { withOrderMetadataLock } from "../../../../../lib/order-metadata";
 import {
   appendCodCallWorkflow,
   COD_OUTCOMES,
@@ -20,7 +20,7 @@ export const CodCallBody = z
  */
 export async function POST(req: MedusaRequest<z.infer<typeof CodCallBody>>, res: MedusaResponse) {
   const orderId = req.params.id!;
-  const { result } = await req.scope.resolve(Modules.LOCKING).execute(`cod-call:${orderId}`, () =>
+  const { result } = await withOrderMetadataLock(req.scope, orderId, () =>
     appendCodCallWorkflow(req.scope).run({
       input: { order_id: orderId, ...req.validatedBody, actor: auditActor(req) },
     }),

@@ -61,10 +61,9 @@ export async function post<T>(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const err =
-      res.status === 403 || res.status === 409
-        ? ((await res.json().catch(() => ({}))) as { type?: string; code?: string })
-        : {};
+    const err = res.headers.get("content-type")?.includes("application/json")
+      ? ((await res.json().catch(() => ({}))) as { type?: string; code?: string })
+      : {};
     throw new BackendError(
       res.status,
       waitMinutes(res.headers.get("retry-after")),
