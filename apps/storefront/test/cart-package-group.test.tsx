@@ -51,9 +51,9 @@ const group = (install: string): PackageGroup => ({
   total: 6200,
 });
 
-const html = async (install: string, locale: "en" | "bn" = "en") =>
+const html = async (install: string, locale: "en" | "bn" = "en", installation?: number) =>
   renderToStaticMarkup(
-    await CartPackageGroup({ group: group(install), issues: new Map(), locale }),
+    await CartPackageGroup({ group: group(install), issues: new Map(), locale, installation }),
   );
 
 describe("cart package group: installation", () => {
@@ -73,6 +73,45 @@ describe("cart package group: installation", () => {
   it.each(["band", "self", "survey", "off", ""])("%s: no installation row", async (install) => {
     expect(await html(install)).not.toContain("cart-package-installation");
   });
+});
+
+describe("cart package group: installation priced by bands (issue 592)", () => {
+  it.each([
+    [
+      "en",
+      "Installation",
+      "Paid at installation. Not part of this order.",
+      "Package with installation",
+    ],
+    ["bn", "ইনস্টলেশন", "ইনস্টলেশনের সময় পরিশোধ করবেন। এই অর্ডারের অংশ নয়।", "ইনস্টলেশনসহ প্যাকেজ"],
+  ] as const)(
+    "%s: the amount, that it is not part of the order, and the package with installation",
+    async (locale, label, note, withLabel) => {
+      const out = await html("band", locale, 2000);
+      // The parts total stays what it was, and comes first.
+      const footer = out.slice(out.indexOf("<footer"), out.indexOf("</footer>"));
+      expect(footer).toContain("৳6,200");
+      expect(footer).not.toContain("৳8,200");
+      const block = out.slice(out.indexOf('data-testid="cart-package-installation"'));
+      expect(out.indexOf("</footer>")).toBeLessThan(out.indexOf("cart-package-installation"));
+      expect(block).toContain(label);
+      expect(block).toContain("৳2,000");
+      expect(block).toContain(note);
+      const figure = block.slice(block.indexOf('data-testid="cart-package-with-installation"'));
+      expect(figure).toContain(withLabel);
+      expect(figure).toContain("৳8,200");
+    },
+  );
+
+  it.each(["phone", "self", "survey", "off", ""])(
+    "%s: an amount is never shown, whatever the page passes",
+    async (install) => {
+      const out = await html(install, "en", 2000);
+      expect(out).not.toContain("cart-package-with-installation");
+      expect(out).not.toContain("৳2,000");
+      expect(out).not.toContain("৳8,200");
+    },
+  );
 });
 
 describe("cart package group: a 4G-only package (issue 1350)", () => {
