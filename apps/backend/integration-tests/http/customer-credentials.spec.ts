@@ -510,6 +510,39 @@ medusaIntegrationTestRunner({
           expect(me.data.customer.email).toBe("first@example.test");
         });
 
+        it("an older link is refused after a later request for a taken address (issue 1595)", async () => {
+          await configureEmail(getContainer());
+          await signUp("01722225555", "taken@example.test");
+          const c = await signUp("01722226666", "mover@example.test");
+          const token = (await login("01722226666")).data.token as string;
+          const ask = (new_email: string) =>
+            api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+
+          expect((await ask("free@example.test")).status).toBe(200);
+          const older = tokenIn(sent.find((m) => m.to === "free@example.test")!.text);
+          expect((await ask("taken@example.test")).status).toBe(200);
+
+          // Like a request for a free address, it voids the pending link.
+          const confirmed = await api.post(
+            "/store/customers/email-confirm",
+            { token: older },
+            { headers: store, ...ok },
+          );
+          expect(confirmed.status).toBe(400);
+          expect(confirmed.data.code).toBe("invalid_token");
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          expect(await pg("email_change_token").where({ customer_id: c.id })).toEqual([]);
+          const me = await api.get("/store/customers/me", {
+            headers: { ...store, ...bearer(token) },
+            ...ok,
+          });
+          expect(me.data.customer.email).toBe("mover@example.test");
+        });
+
         it("rejects wrong password, same email, duplicate email, Google-only account, and rate limit", async () => {
           await configureEmail(getContainer());
           await signUp("01722222222", "alice@example.test");

@@ -388,9 +388,14 @@ export async function requestCustomerEmailChange(
   };
 
   if (await emailTaken(pgOf(scope), newEmail, customerId)) {
-    await pgOf(scope).transaction((trx) =>
-      audit(trx, customerId, "customer.email_change_requested"),
-    );
+    await pgOf(scope).transaction(async (trx) => {
+      // As for a free address, older links stop working (issue 1595).
+      await trx.raw(
+        `delete from email_change_token where customer_id = ? and consumed_at is null`,
+        [customerId],
+      );
+      await audit(trx, customerId, "customer.email_change_requested");
+    });
     await sendToNewAddress({
       to: [{ email: newEmail }],
       ...renderEmailInUseNotice(locale, { store }),
