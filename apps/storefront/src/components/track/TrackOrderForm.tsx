@@ -4,7 +4,7 @@ import { Alert, Button, Input, PhoneInput } from "@technova/ui";
 import { IconTruck } from "@technova/ui/icons";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
-import { lookupOrder, type LookupState } from "../../lib/actions/track.ts";
+import { cancelGuestOrder, lookupOrder, type LookupState } from "../../lib/actions/track.ts";
 import {
   etaDate,
   parseLookup,
@@ -12,13 +12,14 @@ import {
   trackingStatus,
   type LookupErrors,
 } from "../../lib/orders.ts";
+import { CancelOrder } from "../account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../account/OrderStatusBadge.tsx";
 import { GuestStepper } from "./GuestStepper.tsx";
 import { Turnstile } from "../Turnstile.tsx";
 
 // Guest order lookup (#710, Figma 252:51403). The page stays static: the answer lives only in
 // this component's state. Needs the "track" messages and the "account" messages in
-// TRACKING_MESSAGE_KEYS (lib/orders.ts) in a NextIntlClientProvider.
+// TRACKING_MESSAGE_KEYS (lib/orders.ts) and "cancelOrder" (issue 1554) in a NextIntlClientProvider.
 
 export function TrackOrderForm() {
   const t = useTranslations("track");
@@ -29,6 +30,8 @@ export function TrackOrderForm() {
     status: "idle",
   });
   const [local, setLocal] = useState<LookupErrors | null>(null);
+  // The lookup answer the guest cancelled (issue 1554): it then reads as cancelled.
+  const [cancelledIn, setCancelledIn] = useState<LookupState | null>(null);
   // onSubmit as well as the form action: React clears the fields after a plain form action.
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -55,7 +58,9 @@ export function TrackOrderForm() {
         : !local && state.status === "bot"
           ? tBot("failed")
           : null;
-  const order = state.status === "found" && !local ? state.order : null;
+  const found = state.status === "found" && !local ? state.order : null;
+  const cancelled = !!found && cancelledIn === state;
+  const order = found && cancelled ? { ...found, status: "canceled" as const } : found;
   const status = order ? trackingStatus(order) : null;
 
   return (
@@ -138,7 +143,7 @@ export function TrackOrderForm() {
               </h2>
               <OrderStatusBadge status={status} label={tAccount(`status.${status}`)} />
             </div>
-            {status === "cancelled" ? (
+            {status === "cancelled" && !cancelled ? (
               <Alert variant="warning">{tAccount("cancelledNotice")}</Alert>
             ) : null}
             <GuestStepper
@@ -149,6 +154,14 @@ export function TrackOrderForm() {
               locale={locale}
               eta={etaDate(order, locale)}
             />
+            {found?.cancel ? (
+              <CancelOrder
+                key={found.cancel.token}
+                number={found.display_id}
+                cancel={cancelGuestOrder.bind(null, found.cancel.order_id, found.cancel.token)}
+                onCancelled={() => setCancelledIn(state)}
+              />
+            ) : null}
           </section>
         ) : null}
       </div>
