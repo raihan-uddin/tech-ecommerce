@@ -494,6 +494,211 @@ medusaIntegrationTestRunner({
         expect(revokeEntry).toBeTruthy();
         expect(JSON.stringify(revokeEntry)).not.toContain(token);
       });
+
+      describe("offboarding: switching an account off (#290)", () => {
+        type Headers = Record<string, string>;
+        const login = async (email: string) => {
+          const res = await api.post("/auth/user/emailpass", { email, password: TEST_PW }, ok);
+          expect(res.status).toBe(200);
+          return { authorization: `Bearer ${res.data.token}` };
+        };
+        /** The admin's own sign-in: the token becomes a session cookie. */
+        const cookieOf = async (headers: Headers) => {
+          const res = await api.post("/auth/session", {}, { headers, ...ok });
+          expect(res.status).toBe(200);
+          return { cookie: String(res.headers["set-cookie"]).split(";")[0]! };
+        };
+        const me = (headers: Headers) => api.get("/admin/users/me", { headers, ...ok });
+        const switchAccount = (userId: string, to: "disable" | "enable", headers: object) =>
+          api.post(`/admin/users/${userId}/${to}`, {}, { headers, ...ok });
+        /** A staff member with a real login (invite, then password), as the admin makes one. */
+        const joined = async (owner: { headers: object }, email: string) => {
+          const res = await invite({ email, role: "support_readonly" }, owner.headers);
+          expect(res.status).toBe(201);
+          return accept(await tokenOf(res.data.invite.id), email);
+        };
+        const iatOf = (headers: Headers) =>
+          JSON.parse(Buffer.from(headers.authorization!.split(".")[1]!, "base64url").toString())
+            .iat as number;
+
+        it("a session or token issued before the switch-off is refused, also after switching on again", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const user = await joined(owner, "leaver@shop.test");
+          const bearer = await login("leaver@shop.test");
+          const cookie = await cookieOf(bearer);
+          expect((await me(bearer)).status).toBe(200);
+          expect((await me(cookie)).status).toBe(200);
+
+          // A token's issue time is in whole seconds: let the switch-off fall in a later one.
+          await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000) + 20));
+          expect((await switchAccount(user.id, "disable", owner.headers)).status).toBe(200);
+          for (const headers of [bearer, cookie]) {
+            const off = await me(headers);
+            expect(off.status).toBe(403);
+            expect(off.data.message).toMatch(/switched off/);
+          }
+
+          expect((await switchAccount(user.id, "enable", owner.headers)).status).toBe(200);
+          for (const headers of [bearer, cookie]) {
+            const ended = await me(headers);
+            expect(ended.status).toBe(401);
+            expect(ended.data.message).toMatch(/Sign in again/);
+            // Nor can it be traded for a new token or a new session.
+            const refresh = await api.post("/auth/token/refresh", {}, { headers, ...ok });
+            expect(refresh.status).toBe(401);
+            expect(refresh.data.token).toBeUndefined();
+          }
+          expect((await api.post("/auth/session", {}, { headers: bearer, ...ok })).status).toBe(
+            401,
+          );
+          expect((await me(cookie)).status).toBe(401);
+
+          // Signing in again works, with the old cookie still in the browser.
+          const again = await login("leaver@shop.test");
+          expect((await me(again)).status).toBe(200);
+          const session = await api.post(
+            "/auth/session",
+            {},
+            { headers: { ...again, ...cookie }, ...ok },
+          );
+          expect(session.status).toBe(200);
+          const set = session.headers["set-cookie"];
+          const fresh = set ? { cookie: String(set).split(";")[0]! } : cookie;
+          expect((await me(fresh)).status).toBe(200);
+        });
+
+        it("a sign-in in the same second as the revoke, after it, works; a session from before it does not", async () => {
+          const owner = await staffUser(getContainer(), "owner");
+          const user = await joined(owner, "same-second@shop.test");
+          await rbac.setUserDisabled(user.id, true);
+          await rbac.setUserDisabled(user.id, false);
+          const [security] = await rbac.listStaffSecurities({ user_id: user.id });
+          const bearer = await login("same-second@shop.test");
+          const cookie = await cookieOf(bearer);
+
+          // The revoke at the very start of the second the token was issued in.
+          const second = iatOf(bearer) * 1000;
+          await rbac.updateStaffSecurities({
+            id: security!.id,
+            sessions_revoked_at: new Date(second),
+          });
+          expect((await me(bearer)).status).toBe(200);
+          expect((await me(cookie)).status).toBe(200);
+
+          // A revoke after the session was made, however soon: the session's own time decides.
+          await new Promise((r) => setTimeout(r, 5));
+          await rbac.updateStaffSecurities({ id: security!.id, sessions_revoked_at: new Date() });
+          expect((await me(cookie)).status).toBe(401);
+          // A token from an earlier second is refused too.
+          await rbac.updateStaffSecurities({
+            id: security!.id,
+            sessions_revoked_at: new Date(second + 1000),
+          });
+          expect((await me(bearer)).status).toBe(401);
+        });
+
+        it("the invites they sent and their two-factor setup go too; audited without secrets; staff.manage only", async () => {
+          const container = getContainer();
+          const owner = await staffUser(container, "owner");
+          const leaver = await staffUser(container, "owner");
+          const manager = await staffUser(container, "manager");
+          const users = container.resolve(Modules.USER);
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION);
+
+          const idOf = async (email: string, headers: object) => {
+            const res = await invite({ email, role: "writer" }, headers);
+            expect(res.status).toBe(201);
+            return res.data.invite.id as string;
+          };
+          const waiting = await idOf("waiting@shop.test", leaver.headers);
+          const taken = await idOf("taken@shop.test", leaver.headers);
+          const others = await idOf("others@shop.test", owner.headers);
+          const waitingToken = await tokenOf(waiting);
+          const joinedUser = await accept(await tokenOf(taken), "taken@shop.test");
+
+          // The leaver's login with two-factor switched on (rows as Medusa's Auth Module keeps them).
+          const secret = "mfa-secret-" + randomUUID();
+          const identity = await container.resolve(Modules.AUTH).createAuthIdentities({
+            provider_identities: [{ provider: "emailpass", entity_id: leaver.user.email }],
+            app_metadata: { user_id: leaver.user.id },
+          });
+          await pg.raw(
+            `insert into auth_mfa_factor (id, auth_identity_id, provider, status, provider_metadata)
+             values (?, ?, 'totp', 'enabled', ?::jsonb)`,
+            ["authmfa_test", identity.id, JSON.stringify({ secret })],
+          );
+          await pg.raw(
+            `insert into auth_mfa_recovery_code (id, auth_identity_id, code_hash) values (?, ?, ?)`,
+            ["authmfarec_test", identity.id, secret],
+          );
+          const mfaRows = async () => {
+            const { rows } = await pg.raw(
+              `select (select count(*) from auth_mfa_factor
+                        where auth_identity_id = ? and deleted_at is null)::int as factors,
+                      (select count(*) from auth_mfa_recovery_code
+                        where auth_identity_id = ? and deleted_at is null)::int as codes`,
+              [identity.id, identity.id],
+            );
+            return rows[0];
+          };
+
+          // Without staff.manage: refused, and nothing changes.
+          expect((await switchAccount(leaver.user.id, "disable", manager.headers)).status).toBe(
+            403,
+          );
+          expect((await rbac.getAccess(leaver.user.id)).disabled).toBe(false);
+          expect(await users.listInvites({ id: [waiting] })).toHaveLength(1);
+          expect(await mfaRows()).toEqual({ factors: 1, codes: 1 });
+
+          const off = await switchAccount(leaver.user.id, "disable", owner.headers);
+          expect(off.status).toBe(200);
+          expect(off.data).toEqual({ user_id: leaver.user.id, disabled: true });
+
+          // Their waiting invite is gone; someone else's stays; the one already accepted stands.
+          const left = await users.listInvites({ id: [waiting, others] });
+          expect(left.map((i) => i.id)).toEqual([others]);
+          expect(
+            (await tryAccept(waitingToken, "waiting@shop.test")).status,
+          ).toBeGreaterThanOrEqual(400);
+          expect(await users.listUsers({ email: "waiting@shop.test" })).toHaveLength(0);
+          expect(await rbac.getAccess(joinedUser.id)).toMatchObject({
+            role: "writer",
+            disabled: false,
+          });
+          expect(await mfaRows()).toEqual({ factors: 0, codes: 0 });
+
+          const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const entries = await audit.listAuditEntries({
+            action: ["user.disable", "staff.invite.revoke", "user.mfa_reset"],
+          });
+          const byAction = (action: string) => entries.filter((e) => e.action === action);
+          expect(byAction("user.disable")).toHaveLength(1);
+          expect(byAction("user.disable")[0]).toMatchObject({
+            actor_user_id: owner.user.id,
+            entity_id: leaver.user.id,
+            before: { disabled: false },
+            after: { disabled: true },
+          });
+          expect(byAction("staff.invite.revoke")).toHaveLength(1);
+          expect(byAction("staff.invite.revoke")[0]).toMatchObject({
+            actor_user_id: owner.user.id,
+            entity_id: waiting,
+            before: { email: "waiting@shop.test", role: "writer" },
+          });
+          expect(byAction("user.mfa_reset")).toHaveLength(1);
+          expect(byAction("user.mfa_reset")[0]).toMatchObject({
+            entity_id: leaver.user.id,
+            before: { factors: 1 },
+          });
+          expect(JSON.stringify(entries)).not.toContain(waitingToken);
+          expect(JSON.stringify(entries)).not.toContain(secret);
+
+          // Switching on again brings none of it back, and revokes nothing more.
+          expect((await switchAccount(leaver.user.id, "enable", owner.headers)).status).toBe(200);
+          expect(await users.listInvites({ id: [waiting, others] })).toHaveLength(1);
+          expect(await mfaRows()).toEqual({ factors: 0, codes: 0 });
+        });
+      });
     });
   },
 });
