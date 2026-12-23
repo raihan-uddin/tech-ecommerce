@@ -74,5 +74,5 @@ export const StaffSession = model.define("staff_session", {
   signed_in_at: model.dateTime(),
   last_seen_at: model.dateTime(),
   ended_at: model.dateTime().nullable(),
-  end_reason: model.text().nullable(), // idle | absolute | signed_out
+  end_reason: model.text().nullable(), // idle | absolute | signed_out | revoked
 });

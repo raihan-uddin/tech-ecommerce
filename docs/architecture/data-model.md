@@ -293,7 +293,7 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | | user_id | text | |
 | | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
 | | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
-| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute` or `signed_out`; rows are pruned two days after the sign-in |
+| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned two days after the sign-in |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
