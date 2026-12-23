@@ -61,13 +61,14 @@ export type StockFlag = {
 };
 
 /**
- * Parts of the shared package that cannot be sold now (out of stock, unpublished or call for
- * price), each with what the engine chose in its place, if anything.
+ * Parts of the shared package that cannot be sold now (out of stock, fewer left than the package
+ * needs, unpublished or call for price), each with what the engine chose in its place, if
+ * anything. A part the engine swapped is always flagged.
  */
 export function stockFlags(
   shared: StoredLine[],
   result: Pick<BuildResult, "lines" | "swaps">,
-  catalogue: Pick<Part, "variant_id" | "stock" | "price">[],
+  catalogue: Pick<Part, "variant_id" | "stock" | "price" | "available">[],
 ): StockFlag[] {
   const byId = new Map(catalogue.map((p) => [p.variant_id, p]));
   const seen = new Set<string>();
@@ -76,8 +77,15 @@ export function stockFlags(
     if (seen.has(l.variant_id)) continue;
     seen.add(l.variant_id);
     const part = byId.get(l.variant_id);
-    if (part && part.stock !== "out" && part.price !== null) continue;
     const swap = result.swaps.find((s) => s.from?.variant_id === l.variant_id);
+    if (
+      !swap &&
+      part &&
+      part.stock !== "out" &&
+      part.price !== null &&
+      (part.available === null || part.available >= l.quantity)
+    )
+      continue;
     const instead = result.lines.find(
       (n) =>
         n.role === l.role && n.variant_id !== l.variant_id && (n.mount ?? "") === (l.mount ?? ""),

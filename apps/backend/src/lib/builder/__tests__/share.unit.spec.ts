@@ -24,10 +24,16 @@ const line = (role: string, i: number, quantity: number, unit_price: number, mou
     ...(mount ? { mount } : {}),
   }) as StoredLine;
 
-const part = (i: number, stock: "in" | "low" | "out" = "in", price: number | null = 100) => ({
+const part = (
+  i: number,
+  stock: "in" | "low" | "out" = "in",
+  price: number | null = 100,
+  available: number | null = null,
+) => ({
   variant_id: `variant_${i}`,
   stock,
   price,
+  available,
 });
 
 const noSwaps = (lines: StoredLine[]) =>
@@ -116,6 +122,40 @@ describe("stock flags", () => {
         },
       },
     ]);
+  });
+
+  it("a part with fewer left than the package needs, which the engine swapped", () => {
+    // Shared with 4 cameras; 2 are left now, so the engine swapped the model (issue 600 review).
+    const four = [line("camera", 1, 4, 3100, "indoor"), line("disk", 2, 1, 6300)];
+    const now = [line("camera", 5, 4, 3300, "indoor"), line("disk", 2, 1, 6300)];
+    const reason = {
+      en: "Part 1 (Only 2 left): replaced by Part 5.",
+      bn: "Part 1 (মাত্র 2টি বাকি)",
+    };
+    const result = {
+      lines: now,
+      swaps: [
+        {
+          role: "camera",
+          from: { variant_id: "variant_1", title: "Part 1", price: 3100 },
+          to: { variant_id: "variant_5", title: "Part 5", price: 3300 },
+          reason,
+        },
+      ],
+    } as unknown as Pick<BuildResult, "lines" | "swaps">;
+    const flag = {
+      variant_id: "variant_1",
+      title: "Part 1",
+      swap: { variant_id: "variant_5", title: "Part 5", price: 3300, reason },
+    };
+    const catalogue = [part(1, "low", 100, 2), part(2), part(5)];
+    expect(stockFlags(four, result, catalogue)).toEqual([flag]);
+    // The same without an engine swap: today's part of that role and group.
+    expect(stockFlags(four, noSwaps(now), catalogue)).toEqual([
+      { ...flag, swap: { ...flag.swap, reason: null } },
+    ]);
+    // Enough left for the quantity: no flag.
+    expect(stockFlags(four, noSwaps(four), [part(1, "low", 100, 4), part(2)])).toEqual([]);
   });
 
   it("without a swap: today's part of the same role and group; none when the role is gone", () => {

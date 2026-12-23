@@ -32,3 +32,16 @@ export interface SharedPackage {
     swap: { variant_id: string; title: string; price: number; reason: L10n | null } | null;
   }[];
 }
+
+/**
+ * "Everything is still compatible and in stock": the package can be ordered, no part is flagged
+ * and every part it was shared with is still in it (a swapped part is not "all good").
+ */
+export function allGood(share: Pick<SharedPackage, "shared" | "current" | "stock_flags">) {
+  const now = new Set(share.current.lines.map((l) => l.variant_id));
+  return (
+    share.current.status === "ok" &&
+    share.stock_flags.length === 0 &&
+    share.shared.lines.every((l) => now.has(l.variant_id))
+  );
+}

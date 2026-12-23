@@ -9,7 +9,7 @@ import { editHref } from "../../../../lib/builder/account-view.ts";
 import { builderContact } from "../../../../lib/builder/page.ts";
 import { builderOn, sharedPackage } from "../../../../lib/builder/server.ts";
 import { whatsappShareHref } from "../../../../lib/builder/share.ts";
-import { SHARE_CODE, sharedPath } from "../../../../lib/builder/shared.ts";
+import { allGood as isAllGood, SHARE_CODE, sharedPath } from "../../../../lib/builder/shared.ts";
 import { byMetre, encodeState } from "../../../../lib/builder/state.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { siteUrl } from "../../../../lib/site.ts";
@@ -72,7 +72,7 @@ export default async function SharedPackagePage({ params }: Props) {
   const changes = share.price_changes
     .map((c) => `${c.title} ${formatPrice(c.from)} → ${formatPrice(c.to)}`)
     .join("; ");
-  const allGood = ok && share.stock_flags.length === 0;
+  const allGood = isAllGood(share);
   const wa = contact.whatsapp
     ? whatsappShareHref(
         contact.whatsapp,
