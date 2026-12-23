@@ -20,6 +20,7 @@ import { UploadThemeLogoBody } from "./admin/theme/logo/route";
 import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
+import { ShareBody } from "../lib/builder/share";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
@@ -50,6 +51,7 @@ import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
+import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
 import {
   AcceptQuotationBody,
@@ -65,6 +67,7 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -628,6 +631,8 @@ const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
 /** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
 const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
+/** A shared link is a stored row (issue 600): at most 20 new links per IP in 10 minutes. */
+const shareLimit = rateLimit({ name: "builder-share", windowSec: 600, perIp: 20 });
 /** A quotation saved to the account (#607): a PDF render and a stored file, so per account too. */
 const accountQuoteLimit = rateLimit({
   name: "account-quote",
@@ -635,6 +640,19 @@ const accountQuoteLimit = rateLimit({
   perIp: 20,
   perIdentifier: 10,
   identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+});
+
+/**
+ * "Email me this quote" (issue 603): a PDF render and an email, so at most 5 sent emails per
+ * customer an hour (20 per IP). Only a sent email counts: a refusal or a busy renderer does not.
+ */
+const quoteEmailLimit = rateLimit({
+  name: "builder-quote-email",
+  windowSec: 3600,
+  perIp: 20,
+  perIdentifier: 5,
+  identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+  countStatuses: [200],
 });
 
 /**
@@ -682,8 +700,39 @@ export default defineMiddlewares({
         validateAndTransformBody(QuoteBody),
       ],
     },
+    // Signed in only: sent to the customer's own account email (owner, 23 Dec).
+    {
+      matcher: "/store/builder/cctv/quote/email",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(QuoteBody),
+        builderBurst,
+        builderLimit,
+        quoteEmailLimit,
+      ],
+    },
     {
       matcher: "/store/builder/cctv/options/:step",
+      methods: ["GET"],
+      middlewares: [builderOn, builderBurst, builderLimit],
+    },
+    // Read-only shared package links (issue 600): public, so per-IP caps; a new link is a stored
+    // row, so its own cap as well.
+    {
+      matcher: "/store/builder/cctv/share",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        shareLimit,
+        validateAndTransformBody(ShareBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/cctv/share/:code",
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
     },
@@ -956,6 +1005,17 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
+    // Customer self-cancel (issue 1554): the order's customer, or a guest with the lookup's cancel
+    // token; the route checks which and answers 404 to anyone else. 10 tries per IP in 15 min.
+    {
+      matcher: "/store/orders/:id/cancel",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "order-cancel", windowSec: 900, perIp: 10 }),
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(CancelOrderBody),
+      ],
+    },
     // One order: its customer, or whoever has the token handed out at checkout (security
     // review L3, src/lib/order-access.ts). Core shows it to anyone with the id.
     {
@@ -965,6 +1025,20 @@ export default defineMiddlewares({
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         ownOrderOnly,
       ],
+    },
+    // Core order transfer and returns act on an order by id alone; the storefront uses neither
+    // (security review H1, src/lib/order-route-guards.ts).
+    {
+      matcher: "/store/orders/:id/transfer/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    { matcher: "/store/returns", methods: ["POST"], middlewares: [refuseUnusedOrderRoute] },
+    {
+      // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
+      matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [holdOrderLockForFulfilment],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).

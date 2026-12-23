@@ -19,6 +19,7 @@ import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
 import { startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
+import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
 import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
 
@@ -181,6 +182,14 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
     if (outcome === "failed") console.error("disconnect google failed", status(err));
   }
   redirect(`${localePath(routes.accountProfile, locale)}?google=${outcome}`);
+}
+
+/**
+ * The signed-in customer cancels their own order before it is packed (issue 1554). The backend
+ * checks the order is theirs and still cancellable; the page refreshes on success.
+ */
+export async function cancelOrder(id: string, reason: unknown): Promise<CancelResult> {
+  return postCancel(String(id), await backendClientHeaders(), cancelReason(reason));
 }
 
 export type ConnectGoogleState =

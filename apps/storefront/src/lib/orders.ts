@@ -222,6 +222,8 @@ export interface Tracking {
   packed_at?: string | null;
   out_for_delivery_at?: string | null;
   eta?: string | null;
+  /** The customer may still cancel it themselves: not packed yet (issue 1554). */
+  can_cancel?: boolean;
 }
 
 /**
@@ -345,10 +347,12 @@ export const progressOf = (s: OrderStatus) =>
         ? 0
         : 2;
 
-/** `order` in the answer of POST /store/orders/lookup (#710): tracking without any order id. */
+/** `order` in the answer of POST /store/orders/lookup (#710): tracking, no personal data. */
 export interface GuestTracking extends Omit<Tracking, "id"> {
   placed_at: string;
   pickup_ready_at: string | null;
+  /** While it can be cancelled (issue 1554): the order id and a 30-minute cancel token. */
+  cancel?: { order_id: string; token: string } | null;
 }
 
 /** The "account" messages the guest lookup result needs (TrackingTimeline + its heading). */

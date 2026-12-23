@@ -253,9 +253,16 @@ export async function builderCatalogue(
 const CATALOGUE_TTL_MS = 20_000;
 let cache: { key: string; at: number; parts: Promise<Part[]> } | null = null;
 
-async function cachedCatalogue(container: MedusaContainer, settings: BuilderSettings) {
+async function cachedCatalogue(
+  container: MedusaContainer,
+  settings: BuilderSettings,
+  draft = false,
+) {
   const key = JSON.stringify(settings.accessories);
   if (!cache || cache.key !== key || Date.now() - cache.at > CATALOGUE_TTL_MS) {
+    // A draft (admin's "Test a build") never replaces the shop's catalogue (issue 1593): it is
+    // built for this call only, unless the kept one has the same accessories.
+    if (draft) return builderCatalogue(container, settings);
     const parts = builderCatalogue(container, settings);
     cache = { key, at: Date.now(), parts };
     // A failed read is not kept.
@@ -308,7 +315,7 @@ export async function engineInput(container: MedusaContainer, draft?: BuilderSet
       )
       .getSetting("pricing"),
   ]);
-  const catalogue = await cachedCatalogue(container, settings);
+  const catalogue = await cachedCatalogue(container, settings, !!draft);
   const ctx: EngineContext = {
     settings,
     installs,

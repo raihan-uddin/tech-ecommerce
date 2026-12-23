@@ -1,7 +1,11 @@
 import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import PDFDocument from "pdfkit";
+import { formatPrice } from "../../src/lib/email/format";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
+import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
+import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
 
@@ -105,6 +109,76 @@ medusaIntegrationTestRunner({
           picks: { recorder: { variant_id: variant.xvr, quantity: 1 } },
         });
       });
+
+      // The cart's "Download PDF quote" link (#1564) carries the stored `edit` state; the quote
+      // route prices it again with the engine. The parts it prices are the cart's lines (#1596).
+      it.each(["bands", "phone"] as const)(
+        "installation priced by %s: the stored edit state, priced again, gives the cart's parts",
+        async (pricing) => {
+          const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+          const [row] = await settings.listShopSettings({ key: "builder" });
+          const value = row!.value as { installation: Record<string, unknown> };
+          await settings.updateShopSettings({
+            id: row!.id,
+            value: { ...value, installation: { ...value.installation, pricing } },
+          });
+
+          const cartId = await newCart();
+          expect((await addQuick(cartId)).status).toBe(200);
+          const items = await lines(cartId);
+          const cartTotal = items.reduce((n, l) => n + l.unit_price * l.quantity, 0);
+          expect(cartTotal).toBeGreaterThan(0);
+          expect(pkg(items[0]!)!.install).toBe(pricing === "phone" ? "phone" : "band");
+
+          // The request the storefront's /api/builder/quote makes from the link's `p`. The state
+          // holds the engine's resolved answers, where "not asked" is null: the storefront's
+          // parseState (lib/builder/state.ts) leaves those out, as here; sent as stored, the
+          // routes answer 400.
+          const state = JSON.parse(
+            Buffer.from(String(pkg(items[0]!)!.edit), "base64url").toString(),
+          ) as { answers: Record<string, unknown>; picks: Record<string, unknown> };
+          const answers = Object.fromEntries(
+            Object.entries(state.answers).filter(([, v]) => v !== null),
+          );
+          const request = { answers, picks: state.picks };
+
+          const priced = await api.post("/store/builder/cctv/evaluate", request, {
+            headers,
+            ...ok,
+          });
+          expect(`${priced.status} ${JSON.stringify(priced.data).slice(0, 300)}`).toMatch(/^200 /);
+          expect(priced.data.status).toBe("ok");
+          const part = (l: { variant_id: string | null; quantity: number }) =>
+            `${l.variant_id} x${l.quantity}`;
+          expect((priced.data.lines as Line[]).map(part).sort()).toEqual(items.map(part).sort());
+          expect(priced.data.totals.items).toBe(cartTotal);
+          // The cart's group total is the parts only (#1328). So is the quote's total when the
+          // installation is confirmed over the phone; with bands the quote adds the band's price.
+          const band = priced.data.installation.amount as number | null;
+          if (pricing === "phone") {
+            expect(priced.data.totals).toMatchObject({ installation: null, total: cartTotal });
+          } else {
+            expect(band).toBeGreaterThan(0);
+            expect(priced.data.totals).toMatchObject({
+              installation: band,
+              total: cartTotal + band!,
+            });
+          }
+
+          const text = jest.spyOn(PDFDocument.prototype, "text");
+          const pdf = await api.post(
+            "/store/builder/cctv/quote",
+            { request, locale: "en" },
+            { headers, responseType: "arraybuffer", ...ok },
+          );
+          const drawn = text.mock.calls.map((c) => String(c[0])).join("");
+          text.mockRestore();
+          expect(pdf.status).toBe(200);
+          expect(pdf.headers["content-type"]).toBe("application/pdf");
+          expect(drawn).toContain(`Parts subtotal${formatPrice(cartTotal)}`);
+          expect(drawn).toContain(`Total${formatPrice(cartTotal + (band ?? 0))}`);
+        },
+      );
 
       it("a package line is never merged with the same product bought on its own", async () => {
         const cartId = await newCart([{ variant_id: variant.cam!, quantity: 1 }]);

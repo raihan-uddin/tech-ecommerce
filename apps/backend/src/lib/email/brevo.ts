@@ -20,6 +20,8 @@ export type EmailMessage = {
   html: string;
   text: string;
   tags?: string[];
+  /** Files sent with the email (issue 603): Brevo's `attachment`, base64 content. */
+  attachments?: { name: string; content: Buffer }[];
 };
 
 type Fetch = typeof fetch;
@@ -63,6 +65,12 @@ export async function sendBrevoEmail(
       htmlContent: msg.html,
       textContent: msg.text,
       ...(msg.tags?.length && { tags: msg.tags }),
+      ...(msg.attachments?.length && {
+        attachment: msg.attachments.map((a) => ({
+          name: a.name,
+          content: a.content.toString("base64"),
+        })),
+      }),
     }),
     signal: AbortSignal.timeout(15_000),
   });
