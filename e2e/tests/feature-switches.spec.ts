@@ -75,21 +75,31 @@ test.describe("Notify me switch (#1430)", () => {
     });
   }
 
-  test("off: the account menu has no alerts entry; on again it is back", async ({
+  test("off: the account menu has no alerts entry and the dashboard no alerts panel; on again both are back", async ({
     page,
     request,
   }) => {
     const phone = newPhone();
-    await newCustomer(request, phone);
+    const token = await newCustomer(request, phone);
+    // An alert of their own, so the dashboard has a panel to show (issue 789).
+    await request.post(`${MOCK}/store/demand/alerts`, {
+      headers: { authorization: `Bearer ${token}` },
+      data: { variant_id: "variant_0", email: `p${phone}@example.test`, locale: "en" },
+    });
     await setNotifyMe(request, false);
     await signIn(page, phone, "/account/orders");
     const menu = page.locator("main").getByRole("navigation", { name: "Account menu" });
     await expect(menu.getByRole("link", { name: /My Orders/ })).toBeVisible();
     await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toHaveCount(0);
+    await page.goto("/account");
+    await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeAttached();
+    await expect(page.getByTestId("alerts-panel")).toHaveCount(0);
 
     await setNotifyMe(request, true);
-    await page.reload();
+    await page.goto("/account/orders");
     await expect(menu.getByRole("link", { name: /Stock Alerts/ })).toBeVisible();
+    await page.goto("/account");
+    await expect(page.getByTestId("alerts-panel")).toBeVisible();
   });
 });
 

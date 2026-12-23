@@ -2,11 +2,12 @@ import "server-only";
 import { formatNumber } from "@technova/ui";
 import type { Locale } from "next-intl";
 import { getTranslations } from "next-intl/server";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { connection } from "next/server";
 import { buildCategoryTree, href, type CategoryRecord } from "./catalog/categories.ts";
 import { buildMegaMenus, type MegaMenuLink } from "./catalog/mega-menu.ts";
 import { hasContentPage, type ContentSlug } from "./content.ts";
-import { catalogProducts } from "./data/catalog-memory.ts";
+import { catalogProducts, memoryProductsWithin } from "./data/catalog-memory.ts";
 import { listCategories } from "./data/categories.ts";
 import { cmsNavigation } from "./data/cms-menus.ts";
 import { listBrands } from "./data/facets.ts";
@@ -18,6 +19,8 @@ import { routes } from "./routes.ts";
 import { showroomFromSettings } from "./showrooms.ts";
 import { site } from "./site.ts";
 import type { SiteTheme } from "./theme.ts";
+import { listedProducts } from "./catalog/listing.ts";
+import { getOutOfStockMode } from "./data/settings.ts";
 
 // The shell's category navigation: the bar, the mega menu panels and the CMS menu override
 // (issues 878, 533). Shared by the [locale] layout and the mega menu columns route, which serves
@@ -62,16 +65,37 @@ export async function loadFilterPages() {
   }
 }
 
+/** How long a per-request render waits for the catalogue list before going without it (issue 1482). */
+const MENU_CATALOG_WAIT_MS = 500;
+
+/**
+ * Whether this render is per request (a 404, a listing with a query), not an ISR render whose
+ * output is cached. Next has no public API for it; its own request store says so.
+ */
+function perRequestRender(): boolean {
+  return workUnitAsyncStorage.getStore()?.type === "request";
+}
+
 /** Catalogue counts and brands for the desktop mega menu; failures never break the shell. */
 export async function loadMenuCatalog() {
   try {
-    // In memory, refreshed off-request (issue 1455).
-    const [products, brands] = await Promise.all([catalogProducts(), listBrands()]);
-    return { products, brands };
+    // In memory, refreshed off-request (issue 1455). Right after a start the first load can take
+    // 20 s or more on a cold backend; a per-request render (every unknown path's 404) does not
+    // wait for it and shows the menu without counts (issue 1482). A cached render still waits, so
+    // no ISR entry keeps the bare menu.
+    const [products, brands, mode] = await Promise.all([
+      perRequestRender()
+        ? memoryProductsWithin(MENU_CATALOG_WAIT_MS).then((list) => list ?? [])
+        : catalogProducts(),
+      listBrands(),
+      getOutOfStockMode(),
+    ]);
+    // With `hide` (issue 817) the counts and links are those of the listings they open.
+    return { products: listedProducts(products, mode), brands, hideSoldOut: mode === "hide" };
   } catch (err) {
     if (err instanceof MedusaUnavailableError) await connection();
     console.error("mega menu catalogue load failed", err);
-    return { products: [], brands: [] };
+    return { products: [], brands: [], hideSoldOut: false };
   }
 }
 
@@ -107,6 +131,7 @@ export async function buildNavMenus(input: {
     tree,
     products: menuCatalog.products,
     brands: menuCatalog.brands,
+    hideEmpty: menuCatalog.hideSoldOut,
     filterPages: input.filterPages,
     redirects: input.redirects,
     menuPromos: site.menuPromos,

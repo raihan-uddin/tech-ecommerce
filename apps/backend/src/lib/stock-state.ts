@@ -3,8 +3,9 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 
 /**
  * Stock state (#182, data-model.md §2.6, modules-and-apis §1.4): the available quantity
- * (stocked − reserved, summed over stock locations) against `shop_settings.stock.in_stock_min`
- * (default 4): ≥ min → in stock; 1 … min−1 → low (with the count); 0 → out of stock.
+ * (stocked − reserved, summed over stock locations) against the product's own
+ * `metadata.in_stock_min` (issue 817) or else `shop_settings.stock.in_stock_min` (default 4):
+ * ≥ min → in stock; 1 … min−1 → low (with the count); 0 → out of stock.
  * The exact quantity never leaves the API: customers see the state, and the count only when low.
  */
 /** Store API and search index values (storefront contract, product-owner decision 3 Dec). */
@@ -21,6 +22,16 @@ export function stockOf(qty: number | null, inStockMin = DEFAULT_IN_STOCK_MIN): 
   return { stock_state: "low", low_stock_qty: qty };
 }
 
+/**
+ * A product's own low-stock level (`metadata.in_stock_min`, issue 817), or null to use the shop's.
+ * Set through `POST /admin/products/:id/stock-threshold` only (audited).
+ */
+export const PRODUCT_IN_STOCK_MIN = "in_stock_min";
+export function productInStockMin(metadata: Record<string, unknown> | null | undefined) {
+  const v = metadata?.[PRODUCT_IN_STOCK_MIN];
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 1000 ? v : null;
+}
+
 /** `in_stock_min` from shop settings, or the default when unset or the module is absent. */
 export async function inStockMin(container: MedusaContainer): Promise<number> {
   if (!container.hasRegistration(SHOP_SETTINGS_MODULE)) return DEFAULT_IN_STOCK_MIN;
@@ -31,9 +42,25 @@ export async function inStockMin(container: MedusaContainer): Promise<number> {
   return typeof min === "number" && min >= 1 ? min : DEFAULT_IN_STOCK_MIN;
 }
 
+export type OutOfStockListing = "last" | "natural" | "hide";
+
+/** Where listings put sold-out products (`stock.out_of_stock_listing`, issue 817); default `last`. */
+export async function outOfStockListing(container: MedusaContainer): Promise<OutOfStockListing> {
+  if (!container.hasRegistration(SHOP_SETTINGS_MODULE)) return "last";
+  const v = (
+    await container
+      .resolve<{ getSetting(key: string): Promise<{ out_of_stock_listing?: string } | null> }>(
+        SHOP_SETTINGS_MODULE,
+      )
+      .getSetting("stock")
+  )?.out_of_stock_listing;
+  return v === "natural" || v === "hide" ? v : "last";
+}
+
 type VariantRow = {
   id: string;
   product_id: string;
+  product?: { metadata?: Record<string, unknown> | null } | null;
   manage_inventory?: boolean | null;
   inventory_items?: {
     required_quantity?: number | null;
@@ -47,6 +74,7 @@ const VARIANT_STOCK_FIELDS = [
   "id",
   "product_id",
   "manage_inventory",
+  "product.metadata",
   "inventory_items.required_quantity",
   "inventory_items.inventory.location_levels.stocked_quantity",
   "inventory_items.inventory.location_levels.reserved_quantity",
@@ -100,16 +128,19 @@ export async function getStockState(
   ]);
   const out: Record<string, ProductStock> = {};
   const totals: Record<string, number | null> = {};
+  // A product's own level (issue 817) wins over the shop's.
+  const mins: Record<string, number> = {};
   for (const v of data as VariantRow[]) {
+    const own = (mins[v.product_id] ??= productInStockMin(v.product?.metadata) ?? min);
     const qty = variantQty(v);
     out[v.product_id] ??= { stock_state: "out", variants: {} };
-    out[v.product_id]!.variants[v.id] = stockOf(qty, min);
+    out[v.product_id]!.variants[v.id] = stockOf(qty, own);
     const prev = totals[v.product_id];
     totals[v.product_id] = prev === null || qty === null ? null : (prev ?? 0) + qty;
   }
   for (const id of productIds) {
     const variants = out[id]?.variants ?? {};
-    out[id] = { ...stockOf(id in totals ? totals[id]! : 0, min), variants };
+    out[id] = { ...stockOf(id in totals ? totals[id]! : 0, mins[id] ?? min), variants };
   }
   return out;
 }

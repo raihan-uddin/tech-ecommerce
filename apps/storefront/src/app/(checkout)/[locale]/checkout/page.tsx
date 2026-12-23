@@ -210,6 +210,7 @@ export default async function CheckoutPage({ params }: Props) {
           vatNote={vat ? tCommon(vat.key, { rate: vat.rate }) : undefined}
           legalPages={{
             terms: hasContentPage("terms", locale),
+            refund: hasContentPage("warranty", locale),
             privacy: hasContentPage("privacy", locale),
           }}
         />

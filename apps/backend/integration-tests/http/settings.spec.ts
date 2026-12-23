@@ -140,7 +140,8 @@ medusaIntegrationTestRunner({
           const [row] = await settings.listShopSettings({ key: "stock" });
           await settings.updateShopSettings({ id: row!.id, value: { in_stock_min: 9 } });
           expect((await seedSettings(container, c)).created).toEqual([]);
-          expect(await settings.getSetting("stock")).toEqual({ in_stock_min: 9 });
+          // The module merges the saved value: the listing order seeded with it stays (issue 817).
+          expect(await settings.getSetting("stock")).toMatchObject({ in_stock_min: 9 });
         },
       );
 
@@ -162,6 +163,8 @@ medusaIntegrationTestRunner({
             robots: { blocked: [] },
             analytics: { ga4_measurement_id: null },
             demand: { notify_me: true, product_requests: true },
+            // Sold-out products after the rest until the shop changes it (issue 817).
+            listing: { out_of_stock: "last" },
             tax: { vat_rate_pct: 0, prices_include_tax: true },
             theme: await settings.getSetting("theme"),
             // Seeded blank: every page uses its built-in title and description (issue 514).

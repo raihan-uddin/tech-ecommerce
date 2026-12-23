@@ -7,7 +7,9 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { ProductGrid } from "../../../../components/ProductGrid.tsx";
 import { WishlistActions } from "../../../../components/wishlist/WishlistActions.tsx";
-import { listWishlist, requireCustomer, type WishlistItem } from "../../../../lib/account.ts";
+import { GuestWishlist } from "../../../../components/wishlist/GuestWishlist.tsx";
+import { currentCustomer, listWishlist, type WishlistItem } from "../../../../lib/account.ts";
+import { GUEST_PARAM, parseGuestParam } from "../../../../lib/wishlist.ts";
 import { withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
 import { toCardProduct } from "../../../../lib/catalog/products.ts";
@@ -42,8 +44,13 @@ export default async function WishlistPage({ params, searchParams }: Props) {
   setRequestLocale(locale);
   // The shop switched the wishlist off (Theme & layout, issue 1427): closed; saved items are kept.
   if (!(await themeFlags()).wishlist) notFound();
-  const here = withQuery(routes.accountWishlist, await searchParams);
-  const customer = await requireCustomer(locale, here);
+  const query = await searchParams;
+  const customer = await currentCustomer();
+  // Nobody signed in (issue 1555): the list kept in this browser, with a prompt to sign in.
+  if (!customer) {
+    return <GuestWishlist locale={locale} variantIds={parseGuestParam(query[GUEST_PARAM])} />;
+  }
+  const here = withQuery(routes.accountWishlist, query);
   const [t, tProduct, items, storefront] = await Promise.all([
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "product" }),

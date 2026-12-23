@@ -70,6 +70,30 @@ class AttributeModuleService extends MedusaService({
       sharedContext,
     );
   }
+
+  /**
+   * Writes attribute definition changes in one transaction (issue 1500: an attribute and the rest
+   * of its spec group), so a failure leaves every attribute as it was. Each entry's plain fields
+   * are written first, then its `spec_group`: Medusa merges a JSON column on update, so a group
+   * is cleared before it is written (a Bangla label left out must go).
+   */
+  @InjectTransactionManager()
+  async writeAttributeChanges(
+    changes: ({ id: string } & Record<string, unknown>)[],
+    @MedusaContext() sharedContext: Context = {},
+  ) {
+    for (const { spec_group, ...fields } of changes) {
+      if (Object.keys(fields).length > 1) await this.updateAttributes(fields, sharedContext);
+      if (spec_group === undefined) continue;
+      await this.updateAttributes({ id: fields.id, spec_group: null }, sharedContext);
+      if (spec_group) {
+        await this.updateAttributes(
+          { id: fields.id, spec_group: spec_group as Record<string, unknown> },
+          sharedContext,
+        );
+      }
+    }
+  }
 }
 
 export default AttributeModuleService;

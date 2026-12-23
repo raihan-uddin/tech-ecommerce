@@ -485,6 +485,21 @@ jobs:
           E2E_BULK: "1"
         run: pnpm test:e2e load-more-hybrid
 
+      # Issue 1482: right after a deploy the catalogue list loads from a cold backend. Port 3003: a
+      # fresh storefront whose mock (9102) answers the catalogue walk after 120 s, so the list never
+      # loads; a made-up path must still be a fast 404 and no ISR entry.
+      - name: e2e cold start (catalogue list still loading)
+        env:
+          E2E_COLD_BASE_URL: http://127.0.0.1:3003
+        run: |
+          E2E_SLOW_WALK_MS=120000 nohup node e2e/mock/store-api.ts 9102 > mock-slow.log 2>&1 &
+          PORT=3003 MEDUSA_BACKEND_URL=http://127.0.0.1:9102 \
+            nohup pnpm --filter @technova/storefront start > storefront-cold.log 2>&1 &
+          for i in $(seq 60); do
+            curl -sS -o /dev/null --max-time 5 http://127.0.0.1:3003/robots.txt && break; sleep 1
+          done
+          pnpm test:e2e cold-start
+
       - name: Report on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -496,6 +511,7 @@ jobs:
             e2e/tests/visual-baselines/linux
             storefront.log
             storefront-meili.log
+            storefront-cold.log
             mock.log
           retention-days: 3
 

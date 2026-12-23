@@ -1,9 +1,11 @@
-import type { BuildResult, CctvAnswers } from "@technova/clients/builder";
+import type { BuildResult, CctvAnswers, Place } from "@technova/clients/builder";
+import type { Locale } from "next-intl";
+import { localePath } from "../../i18n/alternates.ts";
 import { routes } from "../routes.ts";
+import { encodeState, PLACE_CAMERAS } from "./state.ts";
 
 // Ready-made CCTV packages (issue 563; P-01 224:6774, spec §5): preset answers the engine turns
-// into a package from today's stock and prices, the same for every shop. Shown on the hub and
-// the target of the home "Shop by place" tiles that name one (client.json `home.shopByPlace[].package`).
+// into a package from today's stock and prices, the same for every shop. Shown on the hub.
 // Staff-defined packages (B15) replace these presets once Builder rules has them.
 
 export type PackageId = "home" | "shop" | "office" | "factory";
@@ -23,24 +25,18 @@ export const PACKAGE_IDS: readonly PackageId[] = ["home", "shop", "office", "fac
 
 export const readyPackage = (id: unknown) => READY_PACKAGES.find((p) => p.id === id) ?? null;
 
-/** The hub card of a package (`#package-home`); factory is the site-survey card. */
-export const packageHref = (id: PackageId) => `${routes.builder}#package-${id}`;
-
 /**
- * Where a home "Shop by place" tile links: its ready-made package while the builder is on, else
- * its category (null when that category is not in this catalogue: no tile, never a dead link).
+ * Where a home "Shop by place" tile opens (issue 848): the CCTV builder with that place answered
+ * and its usual cameras (PLACE_CAMERAS), on the next step (System). The tiles show only while the
+ * builder is on.
  */
-export function placeTileTarget(
-  tile: { package?: PackageId | undefined },
-  categoryPath: string | null,
-  builderOn: boolean,
-  /** The hub shows the factory / survey card (`surveyOffered`). */
-  factoryShown = false,
-): string | null {
-  if (!tile.package || !builderOn) return categoryPath;
-  // No factory card (surveys off): the hub itself, never an anchor that is not there.
-  if (tile.package === "factory" && !factoryShown) return routes.builder;
-  return packageHref(tile.package);
+export function placeBuilderHref(place: Place, locale: Locale): string {
+  const state = encodeState({
+    answers: { place, cameras: { ...PLACE_CAMERAS[place] } },
+    picks: {},
+    step: 2,
+  });
+  return `${localePath(`${routes.builder}/cctv`, locale)}?p=${state}`;
 }
 
 /**

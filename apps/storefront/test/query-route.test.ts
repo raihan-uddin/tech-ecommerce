@@ -181,13 +181,20 @@ describe("catalogueRoutePath (issue 1274)", () => {
     ]) {
       expect(route(path), path).toBeNull();
     }
-    // Before the catalogue list has loaded (or while it cannot load), a handle-shaped path goes
-    // to the twin, so real products stay cached (issue 1484); scanner paths still do not.
-    expect(route("/hikvision-ipc2102-4mp", "", null)).toBe(
-      `/en/${PRODUCT_SEGMENT}/hikvision-ipc2102-4mp`,
-    );
-    expect(route("/bn/any-handle-1", "", null)).toBe(`/bn/${PRODUCT_SEGMENT}/any-handle-1`);
-    for (const path of ["/wp-login.php", "/Admin", "/x_y", "/a--b", "/-a", "/%E0%A6%95"]) {
+    // Before the catalogue list has loaded (or while it cannot load), nothing goes to the cached
+    // twin: a made-up path must never become an ISR entry, cold start included (issue 1482).
+    for (const path of [
+      "/hikvision-ipc2102-4mp",
+      "/bn/any-handle-1",
+      "/track",
+      "/order-tracking",
+      "/wp-login.php",
+      "/Admin",
+      "/x_y",
+      "/a--b",
+      "/-a",
+      "/%E0%A6%95",
+    ]) {
       expect(route(path, "", null), path).toBeNull();
     }
     expect(route("/cctv-camera", "", null)).toBeNull();

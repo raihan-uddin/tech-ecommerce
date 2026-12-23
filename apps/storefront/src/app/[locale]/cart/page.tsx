@@ -15,6 +15,7 @@ import {
   ClearCartButton,
 } from "../../../components/cart/CartLineControls.tsx";
 import { CheckoutLink } from "../../../components/cart/CartPending.tsx";
+import { MoveToWishlist, ViewWishlistLink } from "../../../components/cart/MoveToWishlist.tsx";
 import { CartSummarySync } from "../../../components/cart/CartSummarySync.tsx";
 import { CartPackageGroup } from "../../../components/cart/CartPackageGroup.tsx";
 import { SummaryPackageRow } from "../../../components/cart/SummaryPackageRow.tsx";
@@ -33,7 +34,8 @@ import { hasContentPage } from "../../../lib/content.ts";
 import { getProductsByIds, getStockStates } from "../../../lib/data/products.ts";
 import { getStorefrontSettings } from "../../../lib/data/settings.ts";
 import { parseRecentIds, RECENT_COOKIE, showRecentRow } from "../../../lib/recently-viewed.ts";
-import { routes } from "../../../lib/routes.ts";
+import { accountsLive, routes } from "../../../lib/routes.ts";
+import { themeFlags } from "../../../lib/theme-preview.ts";
 import { vatNote } from "../../../lib/vat.ts";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
@@ -65,6 +67,8 @@ export default async function CartPage({ params, searchParams }: Props) {
     getCart(),
     getStorefrontSettings(),
   ]);
+  // Theme & Layout switch (issue 1427): off means no wishlist action and no link (issue 1547).
+  const wishlistOn = (await themeFlags()).wishlist && accountsLive;
   const vat = vatNote(storefront?.tax);
   const cart = raw ? toCartView(raw) : null;
 
@@ -106,6 +110,14 @@ export default async function CartPage({ params, searchParams }: Props) {
             </ButtonLink>
           }
         />
+        {wishlistOn ? (
+          <div className="flex justify-center empty:hidden">
+            <ViewWishlistLink
+              href={href(routes.accountWishlist, locale)}
+              label={t.raw("viewWishlist") as string}
+            />
+          </div>
+        ) : null}
         {showRecentRow(recent.length) && tProduct ? (
           <RecentlyViewed title={t("recentlyViewed")} clearLabel={t("clearHistory")}>
             <ProductGrid products={recent} locale={locale} t={tProduct} headingLevel={3} />
@@ -255,6 +267,20 @@ export default async function CartPage({ params, searchParams }: Props) {
                             <span className="text-body font-bold text-fg-primary tabular-nums md:hidden">
                               {formatPrice(i.unitPrice)}
                             </span>
+                            {wishlistOn && i.variantId ? (
+                              <MoveToWishlist
+                                lineId={i.id}
+                                variantId={i.variantId}
+                                labels={{
+                                  text: t("moveToWishlist"),
+                                  accessible: t("moveToWishlistOf", { title: i.title }),
+                                  moved: t("movedToWishlist"),
+                                  full: t("wishlistFull"),
+                                  kept: t("movedToWishlistKept"),
+                                  error: t("wishlistError"),
+                                }}
+                              />
+                            ) : null}
                           </div>
                         </div>
                         <span className="hidden text-left text-body font-semibold tabular-nums text-fg-primary md:block">
@@ -306,7 +332,13 @@ export default async function CartPage({ params, searchParams }: Props) {
               >
                 {t("continue")}
               </ButtonLink>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {wishlistOn ? (
+                  <ViewWishlistLink
+                    href={href(routes.accountWishlist, locale)}
+                    label={t.raw("viewWishlist") as string}
+                  />
+                ) : null}
                 <ClearCartButton label={t("clearCart")} error={t("error")} />
                 {/* Only for clients with a contact page: there is no quote form yet. */}
                 {hasContentPage("contact", locale) ? (

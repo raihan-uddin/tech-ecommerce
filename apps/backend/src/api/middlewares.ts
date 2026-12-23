@@ -4,8 +4,10 @@ import {
   validateAndTransformBody,
 } from "@medusajs/framework/http";
 import { UpdateAlertBody } from "./admin/demand/alerts/[id]/route";
+import { StockThresholdBody } from "./admin/products/[id]/stock-threshold/route";
 import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
+import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { CreateBrandBody, UpdateBrandBody } from "./admin/brands/validators";
@@ -59,14 +61,17 @@ import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
+import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
 import { StoreContactMessage } from "./store/contact/validators";
+import { StoreBuilderLead } from "../lib/builder-lead";
 import {
   StoreCreateAlert,
   StoreCreatePriceAlert,
@@ -93,8 +98,16 @@ import {
 } from "../lib/phonepass";
 import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/customer-phone";
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
+import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
+import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import {
+  attachLoginPhone,
+  loginPhoneOf,
+  signOutEverywhereAfterReset,
+} from "../lib/customer-credentials";
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
+import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { networkKey, rateLimit } from "../lib/rate-limit";
@@ -107,6 +120,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
+import { PRODUCT_IN_STOCK_MIN } from "../lib/stock-state";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -121,8 +135,9 @@ import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
 export const STORE_PRODUCT_LINK_FIELDS: Record<string, readonly string[]> = {
   brand: ["id", "name", "handle", "logo_url"],
   attribute_values: ["value_text", "value_list", "value_number", "value_bool"],
-  // better: a number attribute's "X vs Y" winner rule (issue 194).
-  "attribute_values.attribute": ["key", "label", "unit", "type", "options", "better"],
+  // better: a number attribute's "X vs Y" winner rule (issue 194); spec_group: its spec table
+  // group (issue 1500).
+  "attribute_values.attribute": ["key", "label", "unit", "type", "options", "better", "spec_group"],
   "variants.price_info": ["call_for_price", "card_amount"],
 };
 
@@ -146,26 +161,36 @@ export function linkedStoreFields(fieldsParam: unknown): string[] {
 
 /**
  * Server-owned order metadata: staff notes (#755) are append only, written by
- * POST /admin/orders/:id/notes alone; the delivery milestones (issue 789) by
- * POST /admin/orders/:id/tracking alone (lock, rules, audit). The core order route may not replace
- * or forge either through `metadata`.
+ * POST /admin/orders/:id/notes alone; the COD call log (issue 343) by POST /admin/orders/:id/cod-call;
+ * the delivery milestones (issue 789) by POST /admin/orders/:id/tracking alone (lock, rules,
+ * audit). The core order route may not replace, forge or clear them through `metadata`
+ * (issue 1563): the keys are dropped from its body (Medusa's "Edit metadata" drawer sends them back
+ * unchanged on every save, so refusing would block it), and a null, empty or non-object
+ * `metadata`, which Medusa would write as the whole object, is refused.
  */
-const SERVER_ORDER_METADATA: Record<string, string> = {
-  staff_notes: "Staff notes can only be added with POST /admin/orders/:id/notes.",
-  tracking: "Delivery milestones can only be set with POST /admin/orders/:id/tracking.",
-};
+const SERVER_ORDER_METADATA_KEYS = ["staff_notes", "cod_call", "tracking"];
 
-export function refuseStaffNotesWrite(
+export function guardServerOrderMetadata(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const meta = (req.body as { metadata?: unknown } | undefined)?.metadata;
-  if (meta && typeof meta === "object") {
-    const key = Object.keys(SERVER_ORDER_METADATA).find((k) => Object.hasOwn(meta, k));
-    if (key) {
-      res.status(400).json({ type: "invalid_data", message: SERVER_ORDER_METADATA[key] });
+  const body = req.body as Record<string, unknown> | undefined;
+  if (body && typeof body === "object" && Object.hasOwn(body, "metadata")) {
+    const meta = body.metadata;
+    if (!meta || typeof meta !== "object" || Array.isArray(meta) || !Object.keys(meta).length) {
+      res.status(400).json({
+        type: "invalid_data",
+        message: "Send only the metadata keys to change; order metadata cannot be cleared.",
+      });
       return;
+    }
+    for (const target of [body, req.validatedBody as Record<string, unknown> | undefined]) {
+      const m = target?.metadata as Record<string, unknown> | null | undefined;
+      if (!m || typeof m !== "object") continue;
+      for (const key of SERVER_ORDER_METADATA_KEYS) delete m[key];
+      // Nothing left to change: the rest of the update goes through without touching metadata.
+      if (!Object.keys(m).length) delete target!.metadata;
     }
   }
   next();
@@ -275,6 +300,24 @@ const wishlistLimit = (name: string) => ({
  */
 const reviewIpGuard = rateLimit({ name: "review-any", windowSec: 600, perIp: 120 });
 export const customerOnly = authenticate("customer", ["session", "bearer"]);
+
+/**
+ * A wrong current password on the password or email change (security review of PR 1528, L4)
+ * counts on the same counter as a failed sign-in for that account ("phonepass-login-account",
+ * keyed by the account's number): 5 failures in 15 minutes across all three, then 429. So a
+ * stolen session cannot guess the password faster than the sign-in form allows.
+ */
+const wrongPasswordLimit = [
+  attachLoginPhone,
+  rateLimit({
+    name: "phonepass-login-account",
+    windowSec: 900,
+    perIp: 30,
+    perIdentifier: 5,
+    countStatuses: [401],
+    identifiers: (req) => [loginPhoneOf(req)],
+  }),
+];
 
 /**
  * Staff sign-in, per IP and whatever the answer: 10 a minute and 40 an hour on each route (owner
@@ -475,7 +518,9 @@ export function staffOwnsNoindex(
 /**
  * Keeps core product writes from bypassing `POST /admin/products/:id/discontinued` (its checks and
  * audit; issue 179 review L2): `successor_id` / `redirect_to_successor` are stripped from the
- * core route's metadata. Medusa merges product metadata, so the stored values stay as they are;
+ * core route's metadata, and so is `in_stock_min`, which only `POST
+ * /admin/products/:id/stock-threshold` sets (issue 817). Medusa merges product metadata, so the
+ * stored values stay as they are;
  * the admin's "Edit metadata" screen sends the whole object, and refusing it would block every
  * metadata edit of a product with a successor (review L2'). Turning `manufacturer_discontinued`
  * off there still switches the redirect off.
@@ -486,7 +531,7 @@ export function guardSuccessorMetadata(
   next: MedusaNextFunction,
 ) {
   for (const b of [req.body, req.validatedBody]) {
-    stripSuccessorKeys((b as { metadata?: unknown } | undefined)?.metadata);
+    stripSuccessorKeys(b as { metadata?: unknown } | undefined);
   }
   next();
 }
@@ -505,20 +550,27 @@ export function guardSuccessorMetadataBatch(
     for (const list of [body?.create, body?.update]) {
       if (!Array.isArray(list)) continue;
       for (const item of list) {
-        stripSuccessorKeys((item as { metadata?: unknown } | null | undefined)?.metadata);
+        stripSuccessorKeys(item as { metadata?: unknown } | null | undefined);
       }
     }
   }
   next();
 }
 
-function stripSuccessorKeys(meta: unknown) {
+function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined) {
+  const meta = holder?.metadata;
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
   const rec = meta as Record<string, unknown>;
+  const had = Object.keys(rec).length;
   for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
+  // The product's own low-stock level is set through its audited route only (issue 817).
+  delete rec[PRODUCT_IN_STOCK_MIN];
   if (rec.manufacturer_discontinued === false) {
     rec.redirect_to_successor = false;
   }
+  // Medusa merges product metadata only when the update has a key: an empty object replaces it
+  // and would wipe everything stored. Nothing left to write means no metadata change at all.
+  if (had && !Object.keys(rec).length) delete holder!.metadata;
 }
 
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
@@ -573,8 +625,24 @@ const accountQuoteLimit = rateLimit({
   identifiers: (req: MedusaRequest) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
 });
 
+/**
+ * Builder leads (issue 610): a per-IP cap before validation (junk counts too), then a tighter cap
+ * on valid requests per IP and per mobile. Limits allow a shared mobile (CGNAT) IP.
+ */
+const leadIpGuard = rateLimit({ name: "builder-lead-any", windowSec: 3600, perIp: 30 });
+const leadLimit = rateLimit({
+  name: "builder-lead",
+  windowSec: 3600,
+  perIp: 10,
+  perIdentifier: 3,
+  identifiers: (req: MedusaRequest) => [(req.validatedBody as { phone?: string }).phone],
+});
+
 export default defineMiddlewares({
   routes: [
+    // A customer token or session issued before a password change or an email change (issue 789)
+    // is refused on every store route; core Medusa checks this only when a token is refreshed.
+    { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -606,6 +674,18 @@ export default defineMiddlewares({
       matcher: "/store/builder/cctv/options/:step",
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
+    },
+    // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
+    {
+      matcher: "/store/builder/leads",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        leadIpGuard,
+        turnstile,
+        validateAndTransformBody(StoreBuilderLead),
+        leadLimit,
+      ],
     },
     // Writes only from the admin app itself, as JSON (security review 12 Dec, H1, issue 371).
     // Staff permissions on every admin route, deny by default (#284, src/lib/rbac/route-table.ts).
@@ -919,6 +999,11 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateAlertBody)],
     },
+    {
+      matcher: "/admin/products/:id/stock-threshold",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StockThresholdBody)],
+    },
     // Stock count upload (#318): the sheet travels as CSV text, larger than the default 100 kB.
     {
       matcher: "/admin/stock-count/preview",
@@ -952,6 +1037,11 @@ export default defineMiddlewares({
       matcher: "/admin/demand/tickets/:id",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(UpdateTicketBody)],
+    },
+    {
+      matcher: "/admin/demand/leads/:id",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(UpdateLeadBody)],
     },
     {
       matcher: "/admin/reviews/:id",
@@ -1338,6 +1428,16 @@ export default defineMiddlewares({
       ],
     },
     {
+      // Token refresh (security review of PR 1528, H1): a cap per address, so a stolen token
+      // cannot be refreshed in a tight loop.
+      matcher: "/auth/token/refresh",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "token-refresh", windowSec: 60, perIp: 30 }),
+        refuseRevokedRefresh,
+      ],
+    },
+    {
       // Core also logs in on GET, with a JSON body, past every limit above: refuse it.
       // (Customer emailpass is off: authMethodsPerActor in medusa-config.ts.)
       matcher: "/auth/customer/phonepass",
@@ -1371,6 +1471,24 @@ export default defineMiddlewares({
     },
     // Profile: connect or disconnect Google, and the ways to sign in (#920). Signed-in only.
     {
+      // Connect Google, step 1 (issue 1557): the current password. A wrong one counts on the
+      // account's sign-in failure counter, as on the password and email change.
+      matcher: "/store/customers/me/google/connect-grant",
+      methods: ["POST"],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        rateLimit({
+          name: "google-connect-grant",
+          windowSec: 900,
+          perIp: 30,
+          perIdentifier: 10,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        ...wrongPasswordLimit,
+        validateAndTransformBody(ConnectGrantBody),
+      ],
+    },
+    {
       matcher: "/store/customers/me/google/connect",
       methods: ["POST"],
       middlewares: [
@@ -1391,6 +1509,50 @@ export default defineMiddlewares({
       matcher: "/store/customers/me/logins",
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    // Customer password change and email change (issue 789).
+    {
+      matcher: "/store/customers/me/password",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-password-change",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 5,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        ...wrongPasswordLimit,
+        validateAndTransformBody(ChangePasswordBody),
+      ],
+    },
+    {
+      matcher: "/store/customers/me/email",
+      methods: ["POST"],
+      middlewares: [
+        customerOnly,
+        rateLimit({
+          name: "customer-email-change",
+          windowSec: 900,
+          perIp: 10,
+          perIdentifier: 3,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        ...wrongPasswordLimit,
+        validateAndTransformBody(ChangeEmailBody),
+      ],
+    },
+    {
+      // No sign-in needed (the link may be opened anywhere); when the same customer is signed in,
+      // that browser gets a fresh token and stays signed in.
+      matcher: "/store/customers/email-confirm",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "customer-email-confirm", windowSec: 900, perIp: 20 }),
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(ConfirmEmailBody),
+      ],
     },
     {
       matcher: "/store/customers/google",
@@ -1454,6 +1616,8 @@ export default defineMiddlewares({
         rateLimit({ name: "phonepass-update", windowSec: 900, perIp: 10 }),
         validateAndTransformBody(UpdateBody),
         tokenFromBody,
+        // A reset also signs out the customer's other logins, e.g. Google (issue 1557).
+        signOutEverywhereAfterReset,
       ],
     },
     // One account per mobile number; a phonepass customer's phone is their login.
@@ -1486,7 +1650,23 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [validateAndTransformBody(OrderTrackingBody)],
     },
-    { matcher: "/admin/orders/:id", methods: ["POST"], middlewares: [refuseStaffNotesWrite] },
+    {
+      matcher: "/admin/orders/:id",
+      methods: ["POST"],
+      middlewares: [guardServerOrderMetadata, holdOrderMetadataLock],
+    },
+    // A delivery fee changed on the shipping-option screen shows on the storefront at once
+    // (issue 1544: the product page's delivery card and home banner copy read the `settings` tag).
+    {
+      matcher: "/admin/shipping-options",
+      methods: ["POST"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
+    {
+      matcher: "/admin/shipping-options/:id",
+      methods: ["POST", "DELETE"],
+      middlewares: [revalidateSettingsAfterWrite],
+    },
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],

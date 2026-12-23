@@ -1006,6 +1006,107 @@ medusaIntegrationTestRunner({
         expect(strangers).toHaveLength(1);
         expect(strangers[0]).toMatchObject({ variant_id: variantId, status: "active" });
       });
+
+      it("store: after re-arm and sending (issue 857), the dashboard panel's list and cancels stay the customer's own (issue 789)", async () => {
+        const container = getContainer();
+        const signInWord = ["panel", "789", "alerts"].join("-");
+        const signUp = async (phone: string) => {
+          const { data } = await api.post("/auth/customer/phonepass/register", {
+            phone,
+            password: signInWord,
+          });
+          await api.post(
+            "/store/customers",
+            { email: `${phone}@example.test` },
+            { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
+          );
+          const login = await api.post("/auth/customer/phonepass", {
+            identifier: phone,
+            password: signInWord,
+          });
+          const headers = { ...store, authorization: `Bearer ${login.data.token as string}` };
+          const me = await api.get("/store/customers/me", { headers, ...ok });
+          return { headers, id: me.data.customer.id as string };
+        };
+        const owner = await signUp("01711000011");
+        const stranger = await signUp("01711000012");
+        const as = (headers: object) => ({ headers, ...ok });
+        const body = { variant_id: variantId, email: "panel@example.com", phone: "01711000011" };
+        expect((await api.post("/store/demand/alerts", body, as(owner.headers))).status).toBe(201);
+        const [stock] = (await api.get("/store/demand/alerts", as(owner.headers))).data.alerts;
+
+        // Answered, then re-armed by staff: it waits again and is the owner's to cancel.
+        await demand.updateStockAlerts({
+          id: stock.id,
+          status: "notified",
+          notified_at: new Date(),
+        });
+        const sales = await staffUser(container, "sales_showroom");
+        expect(
+          (
+            await api.post(
+              `/admin/demand/alerts/${stock.id}`,
+              { status: "active" },
+              { headers: sales.headers, ...ok },
+            )
+          ).status,
+        ).toBe(200);
+        const listed = await api.get("/store/demand/alerts", as(owner.headers));
+        expect(listed.data.alerts).toEqual([
+          expect.objectContaining({ id: stock.id, status: "active", notified_at: null }),
+        ]);
+        // No contact details or account ids in what the panel reads.
+        for (const row of listed.data.alerts) {
+          expect(Object.keys(row).sort()).toEqual([
+            "created_at",
+            "id",
+            "notified_at",
+            "product",
+            "product_id",
+            "status",
+            "variant_id",
+          ]);
+        }
+        expect(JSON.stringify(listed.data)).not.toMatch(/panel@example\.com|01711000011|cus_/);
+
+        // A price alert of the owner's: listed with its target; the stranger cannot cancel it.
+        const [price] = await demand.createPriceAlerts([
+          {
+            variant_id: variantId,
+            product_id: productId,
+            customer_id: owner.id,
+            email: "panel@example.com",
+            target_amount: 1000,
+          },
+        ]);
+        const withPrice = await api.get("/store/demand/alerts", as(owner.headers));
+        expect(withPrice.data.price_alerts).toEqual([
+          expect.objectContaining({ id: price!.id, status: "active", target_amount: 1000 }),
+        ]);
+        expect(
+          (await api.delete(`/store/demand/price-alerts/${price!.id}`, as(stranger.headers)))
+            .status,
+        ).toBe(404);
+        expect(
+          (await api.delete(`/store/demand/alerts/${stock.id}`, as(stranger.headers))).status,
+        ).toBe(404);
+        expect((await api.get("/store/demand/alerts", as(stranger.headers))).data).toEqual({
+          alerts: [],
+          price_alerts: [],
+        });
+
+        // The owner cancels both from the panel.
+        expect(
+          (await api.delete(`/store/demand/alerts/${stock.id}`, as(owner.headers))).status,
+        ).toBe(200);
+        expect(
+          (await api.delete(`/store/demand/price-alerts/${price!.id}`, as(owner.headers))).status,
+        ).toBe(200);
+        expect((await api.get("/store/demand/alerts", as(owner.headers))).data).toEqual({
+          alerts: [],
+          price_alerts: [],
+        });
+      });
     });
   },
 });

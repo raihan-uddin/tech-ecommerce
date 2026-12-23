@@ -1,11 +1,18 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { notifyLoginAdded } from "../../src/lib/google-connect-grant";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import GoogleAuthService from "../../src/modules/auth-google/service";
 import { loadAllClients } from "../helpers/clients";
+
+// The "new way to sign in" email (issue 1557) is checked as a call; nothing is sent.
+jest.mock("../../src/lib/google-connect-grant", () => ({
+  ...jest.requireActual("../../src/lib/google-connect-grant"),
+  notifyLoginAdded: jest.fn(async () => undefined),
+}));
 
 jest.setTimeout(180 * 1000);
 
@@ -241,10 +248,16 @@ medusaIntegrationTestRunner({
           );
           return { customer, headers: { ...store, ...bearer(login.data.token) } };
         }
-        const connect = (headers: Record<string, string>) =>
+        const grantFor = async (headers: Record<string, string>, password = "camera-1234") =>
+          api.post(
+            "/store/customers/me/google/connect-grant",
+            { current_password: password },
+            { headers, ...ok },
+          );
+        const connect = async (headers: Record<string, string>, grant?: string) =>
           api.post(
             "/store/customers/me/google/connect",
-            { code: "c", state: "s" },
+            { code: "c", state: "s", grant: grant ?? (await grantFor(headers)).data.grant },
             { headers, ...ok },
           );
         const logins = async (headers: Record<string, string>) =>
@@ -254,12 +267,42 @@ medusaIntegrationTestRunner({
           const { customer, headers } = await signedIn("01712345678", "rahim@example.test");
           expect(await logins(headers)).toEqual({ password: true, google: false });
           await googleAnswers("rahim@example.test");
+          const notice = jest.mocked(notifyLoginAdded);
+          notice.mockClear();
           const res = await connect(headers);
           expect(`${res.status} ${JSON.stringify(res.data)}`).toMatch(/^200 /);
+          // The account's email hears of the new way to sign in (issue 1557).
+          expect(notice).toHaveBeenCalledTimes(1);
+          expect(notice.mock.calls[0]![1]).toBe(customer.id);
           expect(await logins(headers)).toEqual({ password: true, google: true });
           expect((await auditActions(customer.id)).map((e) => e.action)).toContain(
             "customer.google_connected",
           );
+        });
+
+        it("connecting needs the current password: no grant, a wrong password or another customer's grant is refused (issue 1557)", async () => {
+          const { headers } = await signedIn("01712345670", "reauth@example.test");
+          const other = await signedIn("01712345671", "reauth2@example.test");
+          await googleAnswers("reauth@example.test");
+
+          const noGrant = await api.post(
+            "/store/customers/me/google/connect",
+            { code: "c", state: "s" },
+            { headers, ...ok },
+          );
+          expect(noGrant.status).toBe(400);
+          const forged = await connect(headers, "e30.forged");
+          expect(forged.status).toBe(403);
+          expect(forged.data.code).toBe("reauth_required");
+
+          const wrong = await grantFor(headers, ["t", "wrong", "Z9"].join("-"));
+          expect(wrong.status).toBe(401);
+          expect(wrong.data.code).toBe("wrong_password");
+
+          const othersGrant = (await grantFor(other.headers)).data.grant as string;
+          const stolen = await connect(headers, othersGrant);
+          expect(stolen.status).toBe(403);
+          expect(await logins(headers)).toEqual({ password: true, google: false });
         });
 
         it("a Google login that belongs to another customer is refused", async () => {

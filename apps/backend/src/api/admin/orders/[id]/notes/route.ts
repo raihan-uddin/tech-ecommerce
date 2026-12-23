@@ -1,7 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { withOrderMetadataLock } from "../../../../../lib/order-metadata";
 import {
   appendStaffNoteWorkflow,
   STAFF_NOTE_MAX,
@@ -17,12 +17,10 @@ export const StaffNoteBody = z
  */
 export async function POST(req: MedusaRequest<z.infer<typeof StaffNoteBody>>, res: MedusaResponse) {
   const orderId = req.params.id!;
-  const { result } = await req.scope
-    .resolve(Modules.LOCKING)
-    .execute(`order-notes:${orderId}`, () =>
-      appendStaffNoteWorkflow(req.scope).run({
-        input: { order_id: orderId, text: req.validatedBody.text, actor: auditActor(req) },
-      }),
-    );
+  const { result } = await withOrderMetadataLock(req.scope, orderId, () =>
+    appendStaffNoteWorkflow(req.scope).run({
+      input: { order_id: orderId, text: req.validatedBody.text, actor: auditActor(req) },
+    }),
+  );
   res.json({ order_id: result.order_id, staff_notes: result.staff_notes });
 }

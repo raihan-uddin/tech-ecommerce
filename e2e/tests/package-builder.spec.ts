@@ -675,6 +675,91 @@ test.describe("on", () => {
     }
   });
 
+  test("leads (issue 610): book a site survey with the package, talk to an engineer from the hub, EN and বাংলা", async ({
+    page,
+    request,
+  }) => {
+    type Lead = {
+      kind: string;
+      name: string;
+      phone: string;
+      area: string;
+      locale: string;
+      request?: { answers: { place: string } };
+    };
+    const lastLead = async () =>
+      ((await (await request.get(`${MOCK}/__mock/builder-leads`)).json()) as { leads: Lead[] })
+        .leads[0]!;
+    const installMode = (mode?: "phone") =>
+      request.post(`${MOCK}/__mock/builder-install-mode`, mode ? { data: { mode } } : {});
+    const review = `/package-builder/cctv?p=${p({ answers: { place: "office", cameras: { indoor: 3, outdoor: 1 } }, picks: {}, step: 7 })}`;
+    try {
+      await survey(request, { mode: "free" });
+      await page.goto(review);
+      await page.getByTestId("survey-button").click();
+      const dialog = page.getByRole("dialog", { name: "Book a site survey" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText("Your package is sent with this request.");
+      // S-06 validation: required fields, then an 11-digit 01… mobile.
+      await dialog.getByRole("button", { name: "Send request" }).click();
+      await expect(dialog.getByText("This field is required").first()).toBeVisible();
+      await dialog.getByLabel("Your name").fill("Rahim Uddin");
+      await dialog.getByLabel("Mobile number").fill("0123");
+      await dialog.getByLabel("Area").fill("Mirpur 10, Dhaka");
+      await dialog.getByRole("button", { name: "Send request" }).click();
+      await expect(
+        dialog.getByText("Enter a valid mobile number (01XXXXXXXXX)").first(),
+      ).toBeVisible();
+      await dialog.getByLabel("Mobile number").fill("01712-345678");
+      await dialog.getByRole("button", { name: "Send request" }).click();
+      await expect(dialog.getByTestId("lead-number")).toHaveText(/^R-\d{4}-\d{5}$/);
+      await expect(dialog).toContainText("Our team will call you on 01712345678.");
+      expect(await lastLead()).toMatchObject({
+        kind: "site_survey",
+        name: "Rahim Uddin",
+        phone: "01712345678",
+        area: "Mirpur 10, Dhaka",
+        locale: "en",
+        request: { answers: { place: "office" } },
+      });
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await expect(dialog).toHaveCount(0);
+
+      // The hub's Talk to an engineer, in Bangla: no package.
+      await page.goto("/bn/package-builder");
+      await page.getByTestId("hub-engineer").click();
+      const bn = page.getByRole("dialog", { name: "ইঞ্জিনিয়ারের সাথে কথা বলুন" });
+      await expect(bn).toBeVisible();
+      await expect(bn).not.toContainText("আপনার প্যাকেজটি");
+      await bn.getByLabel("আপনার নাম").fill("করিম");
+      await bn.getByLabel("মোবাইল নম্বর").fill("01812345678");
+      await bn.getByLabel("এলাকা").fill("উত্তরা");
+      await bn.getByRole("button", { name: "অনুরোধ পাঠান" }).click();
+      await expect(bn.getByTestId("lead-number")).toHaveText(/^R-\d{4}-\d{5}$/);
+      const hubLead = await lastLead();
+      expect(hubLead).toMatchObject({ kind: "engineer", locale: "bn", area: "উত্তরা" });
+      expect(hubLead.request).toBeUndefined();
+
+      // The factory card books a survey.
+      await page.goto("/package-builder");
+      await expect(page.getByTestId("factory-survey")).toHaveText("Book site survey");
+
+      // Installation priced over the phone: Talk to an engineer, not the interim hotline and
+      // WhatsApp buttons (issue 1328).
+      await installMode("phone");
+      await page.goto(review);
+      const service = page.getByTestId("review").locator('[data-group="service"]');
+      await expect(service.getByTestId("installation-ask")).toHaveText("Talk to an engineer");
+      await expect(service.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
+      await service.getByTestId("installation-ask").click();
+      await expect(page.getByRole("dialog", { name: "Talk to an engineer" })).toBeVisible();
+    } finally {
+      await installMode();
+      await survey(request);
+      await revalidate(request, ["builder"]);
+    }
+  });
+
   const taka = (text: string) => Number(text.replace(/[^0-9]/g, ""));
   const engineTotal = async (request: APIRequestContext, body: object) =>
     (
@@ -1229,6 +1314,41 @@ test.describe("on", () => {
       await page.setViewportSize({ width: 1440, height: 900 });
     }
   });
+
+  // ---- Issue 848: Shop by place tiles open the builder with the place answered ---------------
+
+  for (const prefix of ["", "/bn"] as const) {
+    test(`${prefix || "/en"} home: Shop by place opens the builder on System with the place set (issue 848)`, async ({
+      page,
+    }) => {
+      const bn = prefix === "/bn";
+      await page.goto(prefix || "/");
+      const row = page.getByRole("region", {
+        name: bn ? "জায়গা অনুযায়ী কিনুন" : "Shop by place",
+      });
+      // The builder's own places and labels.
+      const tiles = row.getByRole("link");
+      await expect(tiles).toHaveCount(4);
+      await expect(tiles.nth(0)).toContainText(bn ? "বাসা / ফ্ল্যাট" : "Home / flat");
+      await expect(tiles.nth(0)).toContainText(bn ? "2–6টি ক্যামেরা" : "2–6 cameras");
+      await expect(tiles.nth(3)).toContainText(bn ? "কারখানা / ভবন" : "Factory / building");
+      expect(await row.innerText()).not.toMatch(/[০-৯]/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        page.viewportSize()!.width,
+      );
+
+      await tiles.nth(1).click(); // Shop
+      await page.waitForURL((u) => u.pathname === `${prefix}/package-builder/cctv`);
+      const state = JSON.parse(
+        Buffer.from(new URL(page.url()).searchParams.get("p")!, "base64url").toString("utf8"),
+      ) as { step: number; answers: { place: string; cameras: object } };
+      expect(state.step).toBe(2);
+      expect(state.answers).toMatchObject({ place: "shop", cameras: { indoor: 3, outdoor: 1 } });
+      await expect(
+        page.getByRole("button", { name: bn ? "সিস্টেম" : "System", exact: true }),
+      ).toHaveAttribute("aria-current", "step");
+    });
+  }
 
   // ---- Issue 595: Change links on the Review step --------------------------------------------
 

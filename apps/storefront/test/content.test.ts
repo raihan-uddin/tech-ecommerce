@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { listClients } from "@technova/clients";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
@@ -6,6 +7,8 @@ import {
   escapeMarkdown,
   fillMarkdown,
   fillText,
+  numberPolicySections,
+  pageMarked,
   parseContentDoc,
   parseFaq,
   splitPolicy,
@@ -322,5 +325,36 @@ describe("FAQ page content", () => {
       "FAQPage.mainEntity[0] answer uses <table>",
       "FAQPage.mainEntity[0] answer uses <tr>",
     ]);
+  });
+});
+
+describe("heading anchors (issue 1549)", () => {
+  it("gives a heading ending in {#id} that id and drops the marker", () => {
+    const html = pageMarked.parse("## Refunds {#refund}\n\n## রিফান্ড **নীতি** {#refund}", {
+      async: false,
+    });
+    expect(html).toContain('<h2 id="refund">Refunds</h2>');
+    expect(html).toContain('<h2 id="refund">রিফান্ড <strong>নীতি</strong></h2>');
+  });
+
+  it("leaves other headings without an id", () => {
+    expect(pageMarked.parse("## Warranty", { async: false })).toContain("<h2>Warranty</h2>");
+  });
+
+  it("survives the policy numbering", () => {
+    const html = pageMarked.parse(numberPolicySections("## Refunds {#refund}"), { async: false });
+    expect(html).toContain('<h2 id="refund">1. Refunds</h2>');
+  });
+
+  it("every client's warranty page, in both languages, has the #refund section", () => {
+    for (const client of listClients()) {
+      for (const locale of ["en", "bn"]) {
+        const md = readFileSync(
+          new URL(`../../../clients/${client}/content/warranty.${locale}.md`, import.meta.url),
+          "utf8",
+        );
+        expect(md, `${client} ${locale}`).toMatch(/^## .+ \{#refund\}$/m);
+      }
+    }
   });
 });

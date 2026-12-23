@@ -53,6 +53,11 @@ const PRICE_MATCH = `(customer_id = :id or lower(email) = lower(:email))`;
  * only, never `customer_id`, so another person's ticket is not included.
  */
 const CONTACT_MATCH = `(lower(email) = lower(:email) or (cast(:phone as text) is not null and phone = :phone))`;
+/**
+ * Builder leads (issue 610) are a guest form with a mobile and no email or customer id: matched by
+ * the customer's phone only.
+ */
+const LEAD_MATCH = `(cast(:phone as text) is not null and phone = :phone)`;
 
 const named = (who: Who) => ({ id: who.id, email: who.email ?? "", phone: who.phone });
 
@@ -129,6 +134,12 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
        from contact_ticket where ${CONTACT_MATCH} and deleted_at is null order by created_at`,
     who,
   );
+  const builderLeads = await q(
+    `select lead_number, kind, name, phone, area, preferred_date, note, package, locale, status,
+            created_at
+       from builder_lead where ${LEAD_MATCH} and deleted_at is null order by created_at`,
+    who,
+  );
   const wishlist = await q(
     `select variant_id, product_id, added_amount, created_at
        from wishlist_item where customer_id = ? and deleted_at is null order by created_at`,
@@ -137,6 +148,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
   const savedPackages = await q(
     `select name, builder, request, total_at_save, lines_at_save, created_at, updated_at
        from saved_package where customer_id = ? and deleted_at is null order by created_at`,
+    [customerId],
+  );
+  const emailChanges = await q(
+    `select old_email, new_email, created_at, expires_at, consumed_at
+       from email_change_token where customer_id = ? and deleted_at is null order by created_at`,
     [customerId],
   );
   const quotations = await q(
@@ -160,9 +176,11 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     price_alerts: priceAlerts,
     product_requests: requests,
     contact_tickets: contactTickets,
+    builder_leads: builderLeads,
     wishlist,
     saved_packages: savedPackages,
     quotations,
+    email_changes: emailChanges,
   };
 }
 
@@ -291,7 +309,16 @@ export async function erasePersonalData(
         where ${CONTACT_MATCH}`,
       who,
     );
+    out.builder_leads = await run(
+      `update builder_lead set name = 'Erased', phone = '', area = '', note = null,
+              staff_note = null, updated_at = now()
+        where ${LEAD_MATCH}`,
+      who,
+    );
     out.wishlist = await run(`delete from wishlist_item where customer_id = :id`, {
+      id: customerId,
+    });
+    out.email_change_tokens = await run(`delete from email_change_token where customer_id = :id`, {
       id: customerId,
     });
     out.saved_packages = await run(`delete from saved_package where customer_id = :id`, {

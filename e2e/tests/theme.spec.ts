@@ -32,13 +32,8 @@ const preset = (patch: object = {}) => ({
 
 const html = async (request: APIRequestContext, path = "/") => (await request.get(path)).text();
 
-/** Whether any script `path` loads contains `text` (a fresh browser: nothing cached). */
-async function scriptsContain(
-  browser: Browser,
-  baseURL: string | undefined,
-  text: string,
-  path = "/",
-) {
+/** The bodies of the scripts `path` loads (a fresh browser: nothing cached). */
+async function loadedScripts(browser: Browser, baseURL: string | undefined, path = "/") {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
   const bodies: Promise<string>[] = [];
@@ -46,9 +41,19 @@ async function scriptsContain(
     if (r.request().resourceType() === "script") bodies.push(r.text().catch(() => ""));
   });
   await page.goto(path, { waitUntil: "networkidle" });
-  const found = (await Promise.all(bodies)).some((b) => b.includes(text));
+  const all = await Promise.all(bodies);
   await context.close();
-  return found;
+  return all;
+}
+
+/** Whether any script `path` loads contains `text` (a fresh browser: nothing cached). */
+async function scriptsContain(
+  browser: Browser,
+  baseURL: string | undefined,
+  text: string,
+  path = "/",
+) {
+  return (await loadedScripts(browser, baseURL, path)).some((b) => b.includes(text));
 }
 
 /**
@@ -601,30 +606,32 @@ test("home layout B (Editorial): photo category tiles; no trust row, flash deal 
   }
 });
 
+/** A live deal in the mock shop (flash-deals.spec.ts) on or off, and the cached pages dropped. */
+async function liveDeal(request: APIRequestContext, on: boolean) {
+  await request.post(
+    `${MOCK}/__mock/flash-deal`,
+    on ? { data: { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] } } : {},
+  );
+  const body = JSON.stringify({ tags: ["listing", "settings", "theme"] });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  await request.post("/api/revalidate", {
+    headers: {
+      "content-type": "application/json",
+      "x-revalidate-timestamp": timestamp,
+      "x-revalidate-signature":
+        "sha256=" + createHmac("sha256", SECRET!).update(`${timestamp}.${body}`).digest("hex"),
+    },
+    data: body,
+  });
+}
+
 test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles instead of the hero", async ({
   request,
   page,
   browser,
   baseURL,
 }) => {
-  // A live deal in the mock shop (flash-deals.spec.ts), dropped again at the end.
-  const deal = async (on: boolean) => {
-    await request.post(
-      `${MOCK}/__mock/flash-deal`,
-      on ? { data: { ends_in: 7200, products: [{ id: "prod_1" }, { id: "prod_2" }] } } : {},
-    );
-    const body = JSON.stringify({ tags: ["listing", "settings", "theme"] });
-    const timestamp = String(Math.floor(Date.now() / 1000));
-    await request.post("/api/revalidate", {
-      headers: {
-        "content-type": "application/json",
-        "x-revalidate-timestamp": timestamp,
-        "x-revalidate-signature":
-          "sha256=" + createHmac("sha256", SECRET!).update(`${timestamp}.${body}`).digest("hex"),
-      },
-      data: body,
-    });
-  };
+  const deal = (on: boolean) => liveDeal(request, on);
   try {
     await deal(true);
     const order = async () =>
@@ -695,6 +702,43 @@ test("home layout C (Deals-first): sale bar, the flash deal, then campaign tiles
     expect(await scriptsContain(browser, baseURL, "sale-bar-clock"), "layout C").toBe(true);
   } finally {
     await deal(false);
+  }
+});
+
+// Issue 362: a home page downloads no code of the presets it does not show. Each preset's own
+// sections (strip, tiles, campaign tiles, sale bar) are server components, so no preset's section
+// code is in any script. The one piece of browser code only a preset uses, the sale bar's clock
+// (C), loads only with C. (The flash deal's countdown is not preset code: the shell's sale bar
+// gate shares its module, so every page of every layout has it.)
+const SERVER_ONLY = ['"category-strip"', '"category-tiles"', '"campaign-tiles"', '"sale-bar"'];
+const PRESET_SECTION = { a: "category-strip", b: "category-tiles", c: "campaign-tiles" } as const;
+const PRESET_CLIENT_CODE = { "sale-bar-clock": ["c"] } as const;
+
+test("home layout presets: a page loads no code of the presets it does not show", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  try {
+    await liveDeal(request, true);
+    for (const layout of ["a", "b", "c"] as const) {
+      await publish(request, preset({ home_layout: layout }));
+      // The page shows this preset (a theme or deal change can need one more render).
+      await expect
+        .poll(async () => (await html(request)).includes(`data-testid="${PRESET_SECTION[layout]}"`))
+        .toBe(true);
+      const scripts = (await loadedScripts(browser, baseURL)).join("\n");
+      expect(scripts.length, layout).toBeGreaterThan(0);
+      for (const marker of SERVER_ONLY) {
+        expect(scripts.includes(marker), `${layout}: ${marker}`).toBe(false);
+      }
+      for (const [marker, presets] of Object.entries(PRESET_CLIENT_CODE)) {
+        const own = (presets as readonly string[]).includes(layout);
+        expect(scripts.includes(marker), `${layout}: ${marker}`).toBe(own);
+      }
+    }
+  } finally {
+    await liveDeal(request, false);
   }
 });
 
@@ -919,6 +963,29 @@ for (const lang of [
     }
   });
 }
+
+// Issue 1547: with the wishlist switch off, the cart has no "Move to wishlist" and no link; on,
+// the action is there.
+test("wishlist off: the cart has no Move to wishlist; on: it has", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  try {
+    await publish(request, preset({ flags: { ...preset().flags, wishlist: false } }));
+    await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+    await page.goto("/cart");
+    await expect(page.getByTestId("cart-line")).toHaveCount(1);
+    await expect(page.getByTestId("move-to-wishlist")).toHaveCount(0);
+    await expect(page.getByText("View Wishlist")).toHaveCount(0);
+
+    await publish(request, preset({ flags: { ...preset().flags, wishlist: true } }));
+    await page.goto("/cart");
+    await expect(page.getByTestId("move-to-wishlist")).toHaveCount(1);
+  } finally {
+    await publish(request, preset());
+  }
+});
 
 test("store pickup off: a home-delivery order still goes through", async ({
   page,

@@ -93,6 +93,11 @@ export interface BuildMegaMenusInput {
   helpLinks: readonly MegaMenuLink[];
   locale: Locale;
   labels: MegaMenuLabels;
+  /**
+   * The shop hides sold-out products from listings (issue 817; `products` are already the listed
+   * ones): a sub-category with none is not linked, and a category with none has no panel.
+   */
+  hideEmpty?: boolean;
 }
 
 /**
@@ -133,7 +138,10 @@ function subcategoryColumns(
   counts: ReadonlyMap<string, number>,
   locale: Locale,
   labels: MegaMenuLabels,
+  hideEmpty = false,
 ): MegaMenuColumn[] {
+  // Under `hide`, a sub-category with nothing listed is not linked (issue 817).
+  const shown = hideEmpty ? top.children.filter((c) => (counts.get(c.id) ?? 0) > 0) : top.children;
   const toLink = (child: CategoryNode): MegaMenuLink => {
     const count = counts.get(child.id) ?? 0;
     return {
@@ -145,7 +153,7 @@ function subcategoryColumns(
 
   const groups = new Map<string, MegaMenuLink[]>();
   let hasExplicitGroup = false;
-  for (const child of top.children) {
+  for (const child of shown) {
     const group = menuGroupOf(byId.get(child.id), locale);
     if (group) hasExplicitGroup = true;
     const key = group ?? labels.categories;
@@ -162,7 +170,7 @@ function subcategoryColumns(
     }));
   }
 
-  const all = top.children.map(toLink);
+  const all = shown.map(toLink);
   if (all.length > SUBCATEGORY_SPLIT) {
     const mid = Math.ceil(all.length / 2);
     return [
@@ -188,6 +196,7 @@ export function buildMegaMenus({
   helpLinks,
   locale,
   labels,
+  hideEmpty = false,
 }: BuildMegaMenusInput): Record<string, MegaMenuData> {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const brandNames = new Map(brands.map((b) => [b.handle, b.name]));
@@ -224,6 +233,7 @@ export function buildMegaMenus({
     if (!top.children.length) continue;
 
     const totalProducts = counts.get(top.id) ?? 0;
+    if (hideEmpty && !totalProducts) continue;
 
     // Optional promo tile from client config: shown only when the target category exists.
     const promoCfg = menuPromos.find((p) => p.menuCategory === top.handle);
@@ -243,7 +253,7 @@ export function buildMegaMenus({
     // Every sub-category must stay reachable: when a category has more groups than fit, fold the
     // overflow groups into the final "More categories" column rather than dropping any child.
     const maxCols = promo ? 4 : 5;
-    const subCols = subcategoryColumns(top, byId, counts, locale, labels);
+    const subCols = subcategoryColumns(top, byId, counts, locale, labels, hideEmpty);
     const keptSubCols: MegaMenuColumn[] =
       subCols.length > maxCols
         ? [

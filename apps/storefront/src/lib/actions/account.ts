@@ -2,12 +2,24 @@
 
 import { FetchError } from "@medusajs/js-sdk";
 import { normalizeBdMobile } from "@technova/ui";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { localePath } from "../../i18n/alternates.ts";
 import { parseAddress, toCustomerAddress, type AddressErrors } from "../addresses.ts";
-import { safeNext } from "../auth.ts";
-import { backendClientHeaders } from "../backend-headers.ts";
+import {
+  parseEmailChange,
+  parsePasswordChange,
+  safeNext,
+  waitMinutes,
+  type EmailChangeField,
+  type Errors,
+  type PasswordChangeField,
+} from "../auth.ts";
+import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
+import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
+import { startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
+import { alertCancelReturn } from "../own-demand.ts";
 import { routes } from "../routes.ts";
 
 // Address book and profile changes (#222, #223): Medusa's customer routes, called server side with
@@ -87,8 +99,11 @@ export async function cancelAlert(form: FormData): Promise<void> {
     // Already cancelled or answered (a second click, another tab): the list shows the truth.
     if (status(err) !== 404) throw err;
   }
-  // `removed`: the page says so and moves focus there (the focused row is gone).
-  redirect(`${localePath(routes.accountAlerts, locale)}?removed=1`);
+  // `removed`: the page says so and moves focus there (the focused row is gone). From the
+  // dashboard's panel (issue 789) the customer stays on the dashboard.
+  const back =
+    alertCancelReturn(form.get("return")) === "dashboard" ? routes.account : routes.accountAlerts;
+  redirect(`${localePath(back, locale)}?removed=1`);
 }
 
 /** Medusa keeps one default shipping address: setting this one clears the previous default. */
@@ -166,4 +181,171 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
     if (outcome === "failed") console.error("disconnect google failed", status(err));
   }
   redirect(`${localePath(routes.accountProfile, locale)}?google=${outcome}`);
+}
+
+export type ConnectGoogleState =
+  | { status: "idle" }
+  | { status: "invalid" }
+  | { status: "wrong" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/**
+ * Profile's "Connect Google", step 1 (issue 1557): the current password gets a short grant from
+ * the backend, then the shopper goes to Google (lib/google-sign-in.ts keeps the grant for the
+ * connect). Redirects on success.
+ */
+export async function connectGoogleWithPassword(
+  _prev: ConnectGoogleState,
+  form: FormData,
+): Promise<ConnectGoogleState> {
+  const locale = localeOf(form);
+  const raw = form.get("current_password");
+  const current_password = typeof raw === "string" ? raw.slice(0, 128) : "";
+  if (!current_password) return { status: "invalid" };
+  let grant: string | undefined;
+  try {
+    ({ grant } = await post<{ grant?: string }>(
+      "/store/customers/me/google/connect-grant",
+      { current_password },
+      await backendClientHeaders(),
+    ));
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("google connect grant failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+  if (!grant) return { status: "error" };
+  redirect(await startGoogle(localePath(routes.accountProfile, locale), "connect", grant));
+}
+
+/** The rotated customer token after a password or email change (same cookie as sign-in). */
+async function setSessionCookie(token: string) {
+  (await cookies()).set(AUTH_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+}
+
+export type PasswordChangeState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<PasswordChangeField> }
+  | { status: "wrong" }
+  | { status: "noPassword" }
+  | { status: "rate"; minutes: number }
+  | { status: "done" }
+  | { status: "error" };
+
+/** Changes the signed-in customer's password and rotates their session cookie (issue 789). */
+export async function changePassword(
+  _prev: PasswordChangeState,
+  form: FormData,
+): Promise<PasswordChangeState> {
+  const locale = localeOf(form);
+  const parsed = parsePasswordChange(form);
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  try {
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/me/password",
+      parsed.value,
+      await backendClientHeaders(),
+    );
+    if (res.token) await setSessionCookie(res.token);
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 409 && err.code === "no_password") return { status: "noPassword" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("change password failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
+
+export type EmailChangeState =
+  | { status: "idle" }
+  | { status: "invalid"; errors: Errors<EmailChangeField> }
+  | { status: "wrong" }
+  | { status: "same" }
+  | { status: "taken" }
+  | { status: "noPassword" }
+  | { status: "unavailable" }
+  | { status: "rate"; minutes: number }
+  | { status: "sent"; email: string }
+  | { status: "error" };
+
+/** Requests a customer email change (confirmation link to new address, notice to old; issue 789). */
+export async function requestEmailChange(
+  _prev: EmailChangeState,
+  form: FormData,
+): Promise<EmailChangeState> {
+  const locale = localeOf(form);
+  const parsed = parseEmailChange(form);
+  if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
+  try {
+    await post(
+      "/store/customers/me/email",
+      { ...parsed.value, locale },
+      await backendClientHeaders(),
+    );
+    return { status: "sent", email: parsed.value.new_email };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 400 && err.code === "same_email") return { status: "same" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 409 && err.code === "no_password") return { status: "noPassword" };
+      if (err.status === 503 && err.code === "email_unavailable") return { status: "unavailable" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("request email change failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+}
+
+export type EmailConfirmState =
+  | { status: "idle" }
+  | { status: "done" }
+  | { status: "expired" }
+  | { status: "taken" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/** Confirms a pending email change using the single-use token (issue 789). */
+export async function confirmEmailChange(
+  _prev: EmailConfirmState,
+  form: FormData,
+): Promise<EmailConfirmState> {
+  const raw = form.get("token");
+  const token = typeof raw === "string" ? raw.trim().slice(0, 64) : "";
+  if (!token) return { status: "expired" };
+  try {
+    // With the customer's own sign-in when there is one: the backend then sends a fresh token
+    // for this browser, and every other session of the customer is signed out.
+    const res = await post<{ ok: true; token?: string }>(
+      "/store/customers/email-confirm",
+      { token },
+      await backendClientHeaders(),
+    );
+    if (res.token) await setSessionCookie(res.token);
+    return { status: "done" };
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 400) return { status: "expired" };
+      if (err.status === 409 && err.code === "email_in_use") return { status: "taken" };
+      if (err.status === 429) return { status: "rate", minutes: err.minutes || waitMinutes(null) };
+    }
+    console.error("confirm email change failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
 }

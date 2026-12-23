@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { AbstractAuthModuleProvider, MedusaError } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "../../lib/bd-mobile";
 import { isStrongPassword, PHONE_TAKEN, PHONEPASS, WRONG_CREDENTIALS } from "./policy";
+import { credentialsTime } from "../../lib/session-revocation";
 
 // Node's own scrypt: the ESM-only scrypt-kdf (used by emailpass) cannot be loaded from our
 // CommonJS build or under Jest.
@@ -27,6 +28,13 @@ const KEY_BYTES = 64;
 
 let dummyHash: Promise<string> | undefined;
 
+/** "scrypt$<salt base64>$<key base64>"; the cost is the fixed HASH above. */
+export async function hashPhonepassPassword(password: string) {
+  const salt = randomBytes(SALT_BYTES);
+  const key = await scryptAsync(password, salt, KEY_BYTES, HASH);
+  return `scrypt$${salt.toString("base64")}$${key.toString("base64")}`;
+}
+
 /**
  * Customer login with a Bangladesh mobile number and a password (#213).
  *
@@ -40,10 +48,8 @@ class PhonePassAuthService extends AbstractAuthModuleProvider {
   static DISPLAY_NAME = "Phone and password";
 
   /** "scrypt$<salt base64>$<key base64>"; the cost is the fixed HASH above. */
-  async hashPassword(password: string) {
-    const salt = randomBytes(SALT_BYTES);
-    const key = await scryptAsync(password, salt, KEY_BYTES, HASH);
-    return `scrypt$${salt.toString("base64")}$${key.toString("base64")}`;
+  hashPassword(password: string) {
+    return hashPhonepassPassword(password);
   }
 
   private async verify(password: string, hash: unknown) {
@@ -150,10 +156,13 @@ class PhonePassAuthService extends AbstractAuthModuleProvider {
     return { success: true, authIdentity: this.sanitize(updated) };
   }
 
-  /** Tokens issued before the last password change stop working (as emailpass). */
+  /**
+   * Tokens issued before the last password change, or before the customer was signed out
+   * everywhere (issue 789), stop working (as emailpass).
+   */
   getCredentialsUpdatedAt(pi: ProviderIdentityDTO): Date | null {
-    const at = pi.provider_metadata?.password_updated_at;
-    return typeof at === "string" ? new Date(at) : null;
+    const at = credentialsTime(pi.provider_metadata);
+    return at === null ? null : new Date(at);
   }
 }
 

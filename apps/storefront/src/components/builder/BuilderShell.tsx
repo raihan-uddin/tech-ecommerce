@@ -42,7 +42,7 @@ import {
   StorageStep,
   SystemStep,
 } from "./BuilderSteps.tsx";
-import { type InstallCall } from "./InstallationCall.tsx";
+import { LeadRequest } from "./LeadRequest.tsx";
 import { PackageSummary } from "./PackageSummary.tsx";
 
 const STORAGE_KEY = "tn_builder_cctv";
@@ -84,7 +84,6 @@ export function BuilderShell({
   initialResult,
   fromLink,
   contact,
-  call,
   whatsapp,
   pageUrl,
 }: {
@@ -95,8 +94,6 @@ export function BuilderShell({
   fromLink: boolean;
   /** "Ask an engineer" / "Request a product": the hotline (tel:) or the contact page. */
   contact: string;
-  /** The hotline to show for the installation call (priced over the phone), when there is one. */
-  call: InstallCall | null;
   /** The shop's WhatsApp link (https://wa.me/…), when it has one. */
   whatsapp: string | null;
   /** This builder page's absolute URL, without a query (the WhatsApp share's link). */
@@ -235,17 +232,32 @@ export function BuilderShell({
     "self-start rounded-xs text-body font-semibold text-brand-primary-text underline",
     focus,
   );
+  // Survey and engineer requests carry this package (issue 610).
+  const pkg = { answers: state.answers, picks: state.picks };
   const incomplete = (
     <>
-      <a href={contact} className={textLink}>
-        {result?.actions.includes("request_product") ? t("requestProduct") : t("askEngineer")}
-      </a>
-      {surveyLabel && result?.actions.includes("site_survey") ? (
+      {result?.actions.includes("request_product") ? (
         <a href={contact} className={textLink}>
-          {surveyLabel}
+          {t("requestProduct")}
         </a>
+      ) : (
+        <LeadRequest kind="engineer" pkg={pkg} linkClassName={textLink}>
+          {t("askEngineer")}
+        </LeadRequest>
+      )}
+      {surveyLabel && result?.actions.includes("site_survey") ? (
+        <LeadRequest kind="site_survey" pkg={pkg} linkClassName={textLink}>
+          {surveyLabel}
+        </LeadRequest>
       ) : null}
     </>
+  );
+  // Installation priced over the phone: ask for the call (replaces the interim phone and
+  // WhatsApp buttons of issue 1328).
+  const installAsk = (
+    <LeadRequest kind="engineer" pkg={pkg} testId="installation-ask">
+      {t("talkEngineer")}
+    </LeadRequest>
   );
   // One source for every "add package" button, so Edit in builder (state.replace) swaps the cart's
   // package instead of adding a second one (issue 1345).
@@ -268,8 +280,7 @@ export function BuilderShell({
         collapseLines={collapseLines}
         onFix={(fix) => setState((s) => ({ ...s, picks: applyFix(s.picks, fix) }))}
         incompleteActions={incomplete}
-        call={call}
-        whatsapp={whatsapp}
+        installAsk={installAsk}
       >
         {preview ? (
           <Button onClick={() => go(state.step + 1)} data-testid="package-preview-next">
@@ -472,8 +483,7 @@ export function BuilderShell({
                 <ReviewStep
                   result={result}
                   go={go}
-                  call={call}
-                  whatsapp={whatsapp}
+                  installAsk={installAsk}
                   actions={
                     <>
                       <AddPackage
@@ -484,16 +494,9 @@ export function BuilderShell({
                         className="max-md:hidden"
                       />
                       {surveyLabel ? (
-                        <a
-                          href={contact}
-                          data-testid="survey-button"
-                          className={cx(
-                            "inline-flex min-h-11 items-center justify-center rounded-button border border-line-strong px-4 text-body font-semibold text-fg-primary hover:bg-surface-page",
-                            focus,
-                          )}
-                        >
+                        <LeadRequest kind="site_survey" pkg={pkg} testId="survey-button">
                           {surveyLabel}
-                        </a>
+                        </LeadRequest>
                       ) : null}
                       {/* Saved packages in the account (issue 925); drafts too. */}
                       <SavePackage state={state} />

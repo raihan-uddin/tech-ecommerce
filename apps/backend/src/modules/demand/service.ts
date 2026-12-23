@@ -1,8 +1,14 @@
 import type { Context } from "@medusajs/framework/types";
 import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
-import { formatTicketNumber } from "../../lib/ticket-number";
-import { ContactTicket, PriceAlert, ProductRequest, StockAlert } from "./models/demand";
+import { formatLeadNumber, formatTicketNumber } from "../../lib/ticket-number";
+import {
+  BuilderLead,
+  ContactTicket,
+  PriceAlert,
+  ProductRequest,
+  StockAlert,
+} from "./models/demand";
 
 export type DemandSummary = {
   alerts_active: number;
@@ -17,6 +23,7 @@ class DemandModuleService extends MedusaService({
   ProductRequest,
   PriceAlert,
   ContactTicket,
+  BuilderLead,
 }) {
   /**
    * The next contact ticket number (`C-YYYY-NNNNN`, #851). The sequence is global; the year is
@@ -32,6 +39,17 @@ class DemandModuleService extends MedusaService({
     return formatTicketNumber(Number(row!.n));
   }
 
+  /** The next builder lead's request number (`R-YYYY-NNNNN`, issue 610); same rules as tickets. */
+  @InjectManager()
+  async nextLeadNumber(
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<string> {
+    const [row] = await sharedContext.manager!.execute<{ n: string }[]>(
+      `select nextval('builder_lead_no_seq')::text as n`,
+    );
+    return formatLeadNumber(Number(row!.n));
+  }
+
   /**
    * Claims the waiting alerts of these variants for sending (`active` → `sending`) in one
    * statement, oldest first (issue 857). Rows are locked in queue order, so a second run (another
@@ -42,10 +60,10 @@ class DemandModuleService extends MedusaService({
   async claimStockAlerts(
     variantIds: string[],
     @MedusaContext() sharedContext: Context<EntityManager> = {},
-  ): Promise<{ id: string; variant_id: string; email: string }[]> {
+  ): Promise<{ id: string; variant_id: string; product_id: string; email: string }[]> {
     if (!variantIds.length) return [];
     const rows = await sharedContext.manager!.execute<
-      { id: string; variant_id: string; email: string; created_at: Date }[]
+      { id: string; variant_id: string; product_id: string; email: string; created_at: Date }[]
     >(
       `update stock_alert set status = 'sending', updated_at = now()
         where id in (
@@ -54,13 +72,30 @@ class DemandModuleService extends MedusaService({
           order by created_at, id
           for update
         )
-        returning id, variant_id, email, created_at`,
+        returning id, variant_id, product_id, email, created_at`,
       variantIds,
     );
     // RETURNING has no order: sign-up order, id as the tie-break.
     return rows
       .sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at) || (a.id < b.id ? -1 : 1))
-      .map(({ id, variant_id, email }) => ({ id, variant_id, email }));
+      .map(({ id, variant_id, product_id, email }) => ({ id, variant_id, product_id, email }));
+  }
+
+  /**
+   * People waiting for this product (issue 817): distinct addresses with an active stock alert
+   * on any of its variants. A guest row and an account row with one address count once.
+   */
+  @InjectManager()
+  async waitingCount(
+    productId: string,
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<number> {
+    const [row] = await sharedContext.manager!.execute<{ n: string }[]>(
+      `select count(distinct email)::text as n from stock_alert
+        where deleted_at is null and status = 'active' and product_id = ?`,
+      [productId],
+    );
+    return Number(row!.n);
   }
 
   /** Demand board KPIs (#322). */

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import type { OutOfStockListing } from "../stock-state";
 
 /**
  * Common CCTV/IT terms customers type in English, Banglish and Bangla. Shared by every client;
@@ -54,8 +55,28 @@ export function loadSynonyms(
   return merged;
 }
 
+/**
+ * Relevance first (exact model wins), then in stock before low before out of stock, then a product
+ * with a photo and a price before one without. A `sort` from the caller applies right after word
+ * matching. With the shop's `natural` listing order (issue 817) the stock step is left out, so
+ * stock does not move products in the recommended order; `last` and `hide` keep it (search lists
+ * sold-out products in both, last).
+ */
+export function rankingRules(outOfStock: OutOfStockListing = "last") {
+  return [
+    "words",
+    "sort",
+    "typo",
+    "proximity",
+    "attribute",
+    "exactness",
+    ...(outOfStock === "natural" ? [] : ["stock_rank:asc"]),
+    "quality_rank:asc",
+  ];
+}
+
 /** Index settings (ADR 0007 §2). Facets and filters are the contract in modules-and-apis §2.1. */
-export function indexSettings(synonyms = loadSynonyms()) {
+export function indexSettings(synonyms = loadSynonyms(), outOfStock: OutOfStockListing = "last") {
   return {
     // The category first: a short query such as "cc" or "cct" means the CCTV cameras, not a
     // product whose model or title holds a word starting the same ("DS-1LN6UU/CCA", "CCTV
@@ -83,19 +104,7 @@ export function indexSettings(synonyms = loadSynonyms()) {
     // `in_stock` sorts buyable products (in and low stock) before out of stock for the price
     // and newest sorts; `stock_rank` is the three-step order of the recommended sort.
     sortableAttributes: ["price", "created_at", "stock_rank", "in_stock"],
-    // Relevance first (exact model wins), then in stock before low before out of stock, then a
-    // product with a photo and a price before one without. A `sort` from the caller applies right
-    // after word matching.
-    rankingRules: [
-      "words",
-      "sort",
-      "typo",
-      "proximity",
-      "attribute",
-      "exactness",
-      "stock_rank:asc",
-      "quality_rank:asc",
-    ],
+    rankingRules: rankingRules(outOfStock),
     displayedAttributes: ["*"],
     typoTolerance: {
       enabled: true,
