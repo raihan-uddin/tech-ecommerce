@@ -1,20 +1,24 @@
 import {
   brandFormFrom,
   brandPatch,
+  CONTENT_LIMITS,
   categoryFormFrom,
   categoryPatch,
   changedKeys,
   contentErrors,
   emptyFaq,
   emptySeries,
+  lengthTone,
   linesOf,
   noindexFromMetadata,
   productContentFormFrom,
   productContentPatch,
   productDetailsFormFrom,
   productDetailsPatch,
+  SEO_LENGTHS,
   seoTextFromMetadata,
   serpCut,
+  serpUrl,
   specsOf,
 } from "../content";
 
@@ -439,5 +443,66 @@ describe("product SEO: canonical, GTIN, MPN, Merchant Center, SERP preview", () 
     expect(cut.endsWith("…")).toBe(true);
     expect(cut.length).toBeLessThanOrEqual(155);
     expect(cut).not.toContain("wor…");
+    // Runs of whitespace count once, as the save keeps them.
+    expect(serpCut("  Dahua \n 2MP  ", 60)).toBe("Dahua 2MP");
+    // No space near the end: cut at the limit, with the ellipsis inside it.
+    expect(serpCut("x".repeat(80), 60)).toBe(`${"x".repeat(59)}…`);
+  });
+
+  it("the preview never cuts inside a character: emoji, ZWJ sequences, Bangla conjuncts", () => {
+    const family = "👨‍👩‍👧";
+    expect(serpCut(family.repeat(60), 60)).toBe(family.repeat(60));
+    expect(serpCut(family.repeat(61), 60)).toBe(`${family.repeat(59)}…`);
+    expect(serpCut("📷".repeat(70), 60)).toBe(`${"📷".repeat(59)}…`);
+    expect(serpCut("e\u0301".repeat(70), 60)).toBe(`${"e\u0301".repeat(59)}…`);
+    // Sixty Bangla characters fit although they are 240 code units.
+    expect(serpCut("ক্যা".repeat(60), 60)).toBe("ক্যা".repeat(60));
+    expect(serpCut("স্ত্রী".repeat(61), 60)).toBe(`${"স্ত্রী".repeat(59)}…`);
+    // Bangla words: the cut falls on a word space.
+    const words = "নিরাপত্তা ক্যামেরা ".repeat(12).trim();
+    const cut = serpCut(words, 60);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(words.startsWith(cut.slice(0, -1))).toBe(true);
+    expect(words[cut.length - 1]).toBe(" ");
+    expect(["নিরাপত্তা", "ক্যামেরা"]).toContain(cut.slice(0, -1).split(" ").pop());
+  });
+
+  it("one colour rule: fine to the recommended length, a warning above, an error above the limit", () => {
+    const title = SEO_LENGTHS.title;
+    expect(title).toEqual({ shown: 60, max: CONTENT_LIMITS.seo_title });
+    expect(SEO_LENGTHS.description).toEqual({ shown: 155, max: CONTENT_LIMITS.seo_description });
+    expect(lengthTone(0, title)).toBe("ok");
+    expect(lengthTone(60, title)).toBe("ok");
+    expect(lengthTone(61, title)).toBe("warn");
+    expect(lengthTone(title.max, title)).toBe("warn");
+    expect(lengthTone(title.max + 1, title)).toBe("error");
+    // A field with a hard limit only, and one with none.
+    expect(lengthTone(120, { max: 120 })).toBe("ok");
+    expect(lengthTone(121, { max: 120 })).toBe("error");
+    expect(lengthTone(9999, {})).toBe("ok");
+  });
+
+  it("the save check counts as the counter does, and says so in staff words", () => {
+    const max = CONTENT_LIMITS.seo_title;
+    expect(contentErrors("product_seo", { seo_title_bn: "ক্যা".repeat(max) })).toEqual({});
+    expect(contentErrors("product_seo", { seo_title_bn: "ক্যা".repeat(max + 1) })).toEqual({
+      seo_title_bn: {
+        en: `Too long: use up to ${max} characters`,
+        bn: `বেশি লম্বা: সর্বোচ্চ ${max} অক্ষর লিখুন`,
+      },
+    });
+  });
+
+  it("the preview's link line: the shop's address and the path, as a search result shows them", () => {
+    expect(serpUrl("https://shop.example", "/dahua-ipc")).toBe("shop.example › dahua-ipc");
+    expect(serpUrl("https://www.shop.example/", "/bn/dahua-ipc")).toBe(
+      "www.shop.example › bn › dahua-ipc",
+    );
+    expect(serpUrl("http://localhost:3000", "/dahua-ipc")).toBe("localhost:3000 › dahua-ipc");
+    // No address on this installation (or not a real one): the path alone.
+    expect(serpUrl(null, "/dahua-ipc")).toBe("/dahua-ipc");
+    expect(serpUrl(undefined, "/bn/dahua-ipc")).toBe("/bn/dahua-ipc");
+    expect(serpUrl("", "/dahua-ipc")).toBe("/dahua-ipc");
+    expect(serpUrl("not an address", "/dahua-ipc")).toBe("/dahua-ipc");
   });
 });

@@ -153,6 +153,8 @@ export default defineConfig({
     { resolve: "./src/modules/email-change" },
     // Customers' saved builder packages and their quotations (issues 607, 225)
     { resolve: "./src/modules/builder-account" },
+    // The Package Builder's anonymous daily counter (issue 569)
+    { resolve: "./src/modules/builder-metrics" },
     // Staff roles and permissions (data-model.md §2.9); our own, not Medusa Enterprise RBAC.
     { resolve: "./src/modules/staff-rbac" },
     // The role each staff invite grants, given on acceptance (#286).

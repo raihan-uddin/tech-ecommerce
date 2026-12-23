@@ -1,4 +1,5 @@
 import { categoryPath, type CategoryConfig } from "./category.ts";
+import { sameModelPairs } from "./duplicates.ts";
 import type { Snapshot } from "./extract.ts";
 import { BLOCKING_FLAGS, type MergedProduct } from "./merge.ts";
 
@@ -46,6 +47,11 @@ export function renderReport(
   const cc = snapshot.crossCheck;
   // A shared catalogue carries no cost and no stock (extract.ts): nothing to count.
   const shared = snapshot.source.withoutCostAndStock === true;
+  const modelPairs = sameModelPairs(products);
+  const sameModel = modelPairs.filter((x) => x.differs.length === 0);
+  const unknownPower = tally(
+    products.flatMap((p) => p.flags.filter((f) => f.startsWith("power_unknown:"))),
+  );
   const out: string[] = [];
   out.push(
     "# Catalogue import report",
@@ -82,7 +88,7 @@ export function renderReport(
     ),
     "",
     "## Publish status",
-    `**Published at launch: ${count((p) => p.published)}**: ${count((p) => p.indexed)} indexed (photo + checked copy), ${count((p) => p.published && !p.indexed)} noindex.`,
+    `**Published at launch: ${count((p) => p.published)}**: ${count((p) => p.indexed)} indexed (photo file + checked copy), ${count((p) => p.published && !p.indexed)} noindex.`,
     // A shop with its own copy (copy.csv): only its approved rows count as checked copy.
     ...(products.some((p) => p.own_copy)
       ? [
@@ -95,6 +101,7 @@ export function renderReport(
     "",
     "- `published`: leaf category, name, a brand (or researched generic) or a real model number, and a valid price. A photo is not required.",
     "- `call_for_price`: the same, with no cash price or an owner `call_for_price` override. Imported with `call_for_price = true`.",
+    "- A photo is a file in a photo folder (what `media build` uploads). A manufacturer image link that was never downloaded is a known source, not a photo.",
     "- Published without a photo: `metadata.needs_photo = true` (placeholder shown). Published without a photo **or** without checked (high/medium) research copy: `metadata.seo_noindex = true`.",
     "- `draft`: fails the gate. `excluded` (rentals, ERP placeholders) never goes live.",
     "- Discontinued by the maker (lead, 3 Dec): a flag, not a status (`metadata.manufacturer_discontinued`). The product stays published while the shop has stock; after the go-live count, discontinued products with 0 stock are unpublished (`stock count`, `unpublish: true`).",
@@ -107,6 +114,10 @@ export function renderReport(
       [
         ["Indexed (photo + checked copy)", count((p) => p.indexed)],
         ["Noindex: no photo", count((p) => p.published && !!p.metadata.needs_photo)],
+        [
+          "… a checked manufacturer image is known, not downloaded yet",
+          count((p) => p.published && has("photo_source_known")(p)),
+        ],
         [
           "Noindex: photo but no checked copy",
           count((p) => p.published && !p.indexed && !p.metadata.needs_photo),
@@ -151,6 +162,10 @@ export function renderReport(
         ["Card / EMI price (the ERP has no such column)", count((p) => p.prices.card === null)],
         ["Cost price", shared ? "not imported (shared catalogue)" : count(has("missing_cost"))],
         ["Photo (no own photo and no manufacturer image)", count(has("missing_photo"))],
+        [
+          "Photo not downloaded yet (checked manufacturer image known)",
+          count(has("photo_source_known")),
+        ],
         ["Name (ERP and research both empty)", count(has("missing_name"))],
         ["Photo only from low-confidence research", count(has("photo_unverified"))],
         [
@@ -282,6 +297,21 @@ export function renderReport(
         .map((p) => [p.erp_id, p.handle, p.erp_name]),
     ),
     "",
+    `Published products with the same model number (compared without case, spaces and hyphens): ${sameModel.length} pairs. A warning only: both stay published, for the shop to merge or tell apart. ${modelPairs.length - sameModel.length} more pairs are variants and not listed: both ERP names state a different capacity, length, colour, line or port count, or another brand.`,
+    "",
+    table(
+      ["Model number", "ERP id", "Handle", "ERP name", "ERP id", "Handle", "ERP name"],
+      sameModel.map(({ model, a, b }) => [
+        model,
+        a.erp_id,
+        a.handle,
+        a.erp_name,
+        b.erp_id,
+        b.handle,
+        b.erp_name,
+      ]),
+    ),
+    "",
     "ERP codes with the letter O typed for a zero (the store model number is corrected only by an owner override; the rest need the shop to check the box label):",
     "",
     table(
@@ -319,6 +349,12 @@ export function renderReport(
         ).map(([f, c]) => [`Unparsed value: ${f.split(":")[1]}`, c] as [string, number]),
       ],
     ),
+    "",
+    `Power inputs the import does not know (the product's power is left empty; correct the sheet or add an attribute fix): ${
+      unknownPower
+        .map(([f]) => `\`${f.slice(f.indexOf(":") + 1)}\` (ERP ids ${ids(has(f))})`)
+        .join(", ") || "none"
+    }`,
     "",
   );
   return out.join("\n");
