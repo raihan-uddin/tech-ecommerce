@@ -21,7 +21,12 @@ import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
 import { ShareBody } from "../lib/builder/share";
-import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
+import {
+  builderOn,
+  EvaluateBody,
+  QuickQuoteBody,
+  QuickQuotesBody,
+} from "../lib/builder/validators";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -682,6 +687,16 @@ export default defineMiddlewares({
         builderBurst,
         builderLimit,
         validateAndTransformBody(QuickQuoteBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/cctv/quick-quotes",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(QuickQuotesBody),
       ],
     },
     {
