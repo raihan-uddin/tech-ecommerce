@@ -56,6 +56,8 @@ describe("default role matrix (#281)", () => {
     expect(holders("refunds.create")).toEqual(["owner"]);
     expect(holders("cost.edit")).toEqual(["owner"]);
     expect(holders("audit.export")).toEqual(["owner", "accounts"]);
+    // Builder rules (issue 566): the holders of settings.edit.
+    expect(holders("builder.edit")).toEqual(holders("settings.edit"));
     expect(holders("cost.view")).toEqual(["owner", "manager", "accounts", "developer"]);
   });
 

@@ -221,6 +221,11 @@ for (const c of [
     // Newest first.
     await expect(grid.locator("> li").nth(0)).toContainText("Uniview IPC2101-3MP");
     await expect(grid.locator("> li").nth(1)).toContainText("Hikvision IPC2102-4MP");
+    // "See all" opens the recently viewed page (issue 1070).
+    await expect(page.getByTestId("recent-see-all")).toHaveAttribute(
+      "href",
+      `${c.prefix}/recently-viewed`,
+    );
   });
 }
 
