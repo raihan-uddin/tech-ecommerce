@@ -37,5 +37,29 @@ export const StaffSecurity = model.define("staff_security", {
   // Sessions and tokens issued before this time are refused (#290). Set when the account is
   // switched off; never cleared, so switching it back on does not revive an old session.
   sessions_revoked_at: model.dateTime().nullable(),
-  // failed_logins / locked_until (login lockout) are added with that feature (post-launch).
+});
+
+/**
+ * Wrong staff passwords for one account from one network, and from all networks together
+ * (`network` "*"), with the lock they led to (issue 288). `account_key` is a keyed hash of the
+ * normalised email, never the email: rows exist for addresses with no account too, so the
+ * sign-in answer and its timing say nothing about which addresses are staff. Written with atomic
+ * SQL in lib/staff/login-lockout.ts.
+ */
+export const StaffLoginLock = model
+  .define("staff_login_lock", {
+    id: model.id({ prefix: "sllock" }).primaryKey(),
+    account_key: model.text(),
+    network: model.text(), // IPv4 /24 or IPv6 /64; "*" = every network
+    failures: model.number().default(0),
+    window_started_at: model.dateTime(),
+    locked_until: model.dateTime().nullable(),
+  })
+  .indexes([{ on: ["account_key", "network"], unique: true }]);
+
+/** Hashes of a staff login's earlier passwords, newest kept (issue 288). Hashes only. */
+export const StaffPasswordHistory = model.define("staff_password_history", {
+  id: model.id({ prefix: "spwh" }).primaryKey(),
+  account_key: model.text().index(),
+  password_hash: model.text(),
 });

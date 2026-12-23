@@ -5,7 +5,14 @@ import {
   MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
-import { Role, RolePermission, StaffSecurity, UserRole } from "./models/rbac";
+import {
+  Role,
+  RolePermission,
+  StaffLoginLock,
+  StaffPasswordHistory,
+  StaffSecurity,
+  UserRole,
+} from "./models/rbac";
 
 export type StaffAccess = {
   role: string | null; // role key; null = no role yet (denied everything)
@@ -42,6 +49,8 @@ class StaffRbacModuleService extends MedusaService({
   RolePermission,
   UserRole,
   StaffSecurity,
+  StaffLoginLock,
+  StaffPasswordHistory,
 }) {
   /** The user's role, its permission keys and whether the account is disabled. */
   async getAccess(userId: string): Promise<StaffAccess> {
