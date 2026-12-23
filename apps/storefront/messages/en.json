@@ -805,6 +805,8 @@
     "packagePartOut": "Out of stock now.",
     "packagePartShort": "Only {count} left.",
     "packageSummaryLine": "{label} ({count, plural, one {{n} item} other {{n} items}})",
+    "packageQuotePdf": "Download PDF quote of this cart",
+    "packageQuotePdfFor": "Download PDF quote of this cart: {label}",
     "savedPackageTitle": "Your saved package",
     "savedPackageOpen": "Open in builder",
     "savedPackageAll": "All saved packages"

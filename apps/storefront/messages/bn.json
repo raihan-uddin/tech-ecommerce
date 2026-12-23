@@ -805,6 +805,8 @@
     "packagePartOut": "এখন স্টকে নেই।",
     "packagePartShort": "মাত্র {count}টি বাকি।",
     "packageSummaryLine": "{label} ({count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}})",
+    "packageQuotePdf": "এই কার্টের PDF কোটেশন ডাউনলোড করুন",
+    "packageQuotePdfFor": "এই কার্টের PDF কোটেশন ডাউনলোড করুন: {label}",
     "savedPackageTitle": "আপনার সেভ করা প্যাকেজ",
     "savedPackageOpen": "বিল্ডারে খুলুন",
     "savedPackageAll": "সব সেভ করা প্যাকেজ"
