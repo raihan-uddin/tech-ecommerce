@@ -1,0 +1,187 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { z } from "@medusajs/framework/zod";
+import type { BuildResult, L10n } from "@technova/clients/builder" with {
+  "resolution-mode": "import",
+};
+import type { Part } from "@technova/clients/builder-engine" with { "resolution-mode": "import" };
+import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
+import type BuilderAccountModuleService from "../../modules/builder-account/service";
+import { lineChanges, storedLines, type StoredLine } from "../quotation";
+import { engine, engineInput } from "./index";
+import { packageLabel } from "./label";
+import { reopenPicks } from "./quote";
+import { EvaluateBody } from "./validators";
+
+/**
+ * Read-only shared package links `/b/{code}` (issue 600; Figma P-11 244:14114). Anyone with the
+ * link sees the package priced again now, what changed since it was shared (prices; a part that
+ * went out of stock, with the engine's replacement) and the compatibility today. Nothing about
+ * who shared it is stored or shown. The PDF quote's QR code opens this link (lead, 16 Dec 2026).
+ */
+
+/** POST /store/builder/cctv/share: the builder's answers and picks (never prices). */
+export const ShareBody = z.strictObject({ request: EvaluateBody });
+export type ShareRequest = z.infer<typeof EvaluateBody>;
+
+/** 16 random bytes as base64url: 22 characters, 128 bits, so a code cannot be guessed. */
+export const SHARE_CODE = /^[A-Za-z0-9_-]{22}$/;
+export const newShareCode = () => randomBytes(16).toString("base64url");
+
+/** The same package at the same prices has the same fingerprint (and so keeps one code). */
+export const shareFingerprint = (
+  request: Record<string, unknown>,
+  lines: StoredLine[],
+  total: number,
+) =>
+  createHash("sha256")
+    .update(JSON.stringify([request, lines, total]))
+    .digest("hex");
+
+/** The shared page's address: `/b/{code}`, `/bn/b/{code}` in Bangla. */
+export const shareLink = (storefront: string, locale: "en" | "bn", code: string) =>
+  `${storefront.replace(/\/+$/, "")}${locale === "bn" ? "/bn" : ""}/b/${code}`;
+
+export type PriceChange = { variant_id: string; title: string; from: number; to: number };
+
+/** Lines still in the package whose unit price moved since sharing ("৳6,300 → ৳6,500"). */
+export function priceChanges(shared: StoredLine[], now: StoredLine[]): PriceChange[] {
+  return lineChanges(shared, now).flatMap((c) =>
+    c.from && c.to && c.from.unit_price !== c.to.unit_price
+      ? [{ variant_id: c.variant_id, title: c.title, from: c.from.unit_price, to: c.to.unit_price }]
+      : [],
+  );
+}
+
+export type StockFlag = {
+  variant_id: string;
+  title: string;
+  /** What the package uses instead now (the engine's swap, else today's part of that role). */
+  swap: { variant_id: string; title: string; price: number; reason: L10n | null } | null;
+};
+
+/**
+ * Parts of the shared package that cannot be sold now (out of stock, unpublished or call for
+ * price), each with what the engine chose in its place, if anything.
+ */
+export function stockFlags(
+  shared: StoredLine[],
+  result: Pick<BuildResult, "lines" | "swaps">,
+  catalogue: Pick<Part, "variant_id" | "stock" | "price">[],
+): StockFlag[] {
+  const byId = new Map(catalogue.map((p) => [p.variant_id, p]));
+  const seen = new Set<string>();
+  const flags: StockFlag[] = [];
+  for (const l of shared) {
+    if (seen.has(l.variant_id)) continue;
+    seen.add(l.variant_id);
+    const part = byId.get(l.variant_id);
+    if (part && part.stock !== "out" && part.price !== null) continue;
+    const swap = result.swaps.find((s) => s.from?.variant_id === l.variant_id);
+    const instead = result.lines.find(
+      (n) =>
+        n.role === l.role && n.variant_id !== l.variant_id && (n.mount ?? "") === (l.mount ?? ""),
+    );
+    flags.push({
+      variant_id: l.variant_id,
+      title: l.title,
+      swap: swap
+        ? {
+            variant_id: swap.to.variant_id,
+            title: swap.to.title,
+            price: swap.to.price,
+            reason: swap.reason,
+          }
+        : instead
+          ? {
+              variant_id: instead.variant_id,
+              title: instead.title,
+              price: instead.unit_price,
+              reason: null,
+            }
+          : null,
+    });
+  }
+  return flags;
+}
+
+type SharedRow = {
+  id: string;
+  code: string;
+  request: Record<string, unknown>;
+  total_at_share: number;
+  lines_at_share: unknown;
+  created_at: Date | string;
+};
+
+const service = (scope: MedusaContainer) =>
+  scope.resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
+
+async function byFingerprint(scope: MedusaContainer, fingerprint: string) {
+  const [row] = await service(scope).listSharedPackages({ fingerprint }, { take: 1 });
+  return (row as unknown as SharedRow | undefined) ?? null;
+}
+
+/**
+ * Stores the package as the engine priced it (`result` must be `ok`) and answers its code. The
+ * same package at the same prices answers the code it already has. Kept: the answers and the
+ * parts the engine chose (so it reopens as the same package), and the lines and total now.
+ */
+export async function createShare(
+  scope: MedusaContainer,
+  request: ShareRequest,
+  result: BuildResult,
+): Promise<{ code: string }> {
+  const kept = { answers: request.answers, picks: reopenPicks(result, request.picks) };
+  const lines = storedLines(result.lines);
+  const total = result.totals.total;
+  const fingerprint = shareFingerprint(kept, lines, total);
+  const existing = await byFingerprint(scope, fingerprint);
+  if (existing) return { code: existing.code };
+  try {
+    const row = await service(scope).createSharedPackages({
+      code: newShareCode(),
+      fingerprint,
+      request: kept,
+      total_at_share: total,
+      lines_at_share: lines as unknown as Record<string, unknown>,
+    });
+    return { code: row.code };
+  } catch (err) {
+    // The same package shared twice at once: the other request stored it first.
+    const other = await byFingerprint(scope, fingerprint);
+    if (other) return { code: other.code };
+    throw err;
+  }
+}
+
+/** The shared package priced again now, or null for an unknown code (never a customer field). */
+export async function shareView(scope: MedusaContainer, code: string) {
+  if (!SHARE_CODE.test(code)) return null;
+  const [found] = await service(scope).listSharedPackages({ code }, { take: 1 });
+  if (!found) return null;
+  const row = found as unknown as SharedRow;
+  const { catalogue, ctx } = await engineInput(scope);
+  const request = row.request as ShareRequest;
+  const result = engine.evaluate(request, catalogue, ctx);
+  const shared = row.lines_at_share as StoredLine[];
+  const lines = storedLines(result.lines);
+  return {
+    code: row.code,
+    shared_at: row.created_at,
+    request: row.request,
+    label: packageLabel(result.answers),
+    shared: { total: row.total_at_share, lines: shared },
+    current: {
+      status: result.status,
+      total: result.totals.total,
+      lines,
+      installation: { mode: result.installation.mode, amount: result.installation.amount },
+      // A public page: never the margin guard (staff only, #560).
+      checks: result.checks.filter((c) => c.level !== "ok" && c.id !== "margin"),
+      priced_at: result.quote.priced_at,
+    },
+    price_changes: priceChanges(shared, lines),
+    stock_flags: stockFlags(shared, result, catalogue),
+  };
+}

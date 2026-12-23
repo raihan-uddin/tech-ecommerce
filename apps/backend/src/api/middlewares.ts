@@ -19,6 +19,7 @@ import { UploadThemeLogoBody } from "./admin/theme/logo/route";
 import { UploadPaymentLogoBody } from "./admin/settings/payments/logo/route";
 import { FlagBody, ResolveBody } from "../lib/product-checks";
 import { QuoteBody } from "../lib/builder/quote";
+import { ShareBody } from "../lib/builder/share";
 import { builderOn, EvaluateBody, QuickQuoteBody } from "../lib/builder/validators";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
@@ -577,6 +578,8 @@ const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
 const builderBurst = rateLimit({ name: "builder-minute", windowSec: 60, perIp: 60 });
 /** A PDF costs more than an answer: at most 20 quotes per IP in 10 minutes (#597). */
 const quoteLimit = rateLimit({ name: "builder-quote", windowSec: 600, perIp: 20 });
+/** A shared link is a stored row (issue 600): at most 20 new links per IP in 10 minutes. */
+const shareLimit = rateLimit({ name: "builder-share", windowSec: 600, perIp: 20 });
 /** A quotation saved to the account (#607): a PDF render and a stored file, so per account too. */
 const accountQuoteLimit = rateLimit({
   name: "account-quote",
@@ -617,6 +620,24 @@ export default defineMiddlewares({
     },
     {
       matcher: "/store/builder/cctv/options/:step",
+      methods: ["GET"],
+      middlewares: [builderOn, builderBurst, builderLimit],
+    },
+    // Read-only shared package links (issue 600): public, so per-IP caps; a new link is a stored
+    // row, so its own cap as well.
+    {
+      matcher: "/store/builder/cctv/share",
+      methods: ["POST"],
+      middlewares: [
+        builderOn,
+        builderBurst,
+        builderLimit,
+        shareLimit,
+        validateAndTransformBody(ShareBody),
+      ],
+    },
+    {
+      matcher: "/store/builder/cctv/share/:code",
       methods: ["GET"],
       middlewares: [builderOn, builderBurst, builderLimit],
     },
