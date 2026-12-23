@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { Badge, Button, Container, Input, Label, Switch, Table, Text, toast } from "@medusajs/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { useLang, type Text as Pair } from "../../lib/i18n";
@@ -15,6 +15,8 @@ import {
 } from "../../lib/stock-by-location";
 
 const PAGE = 50;
+/** Typing waits this long before the list is asked for again (issue 1615). */
+const SEARCH_DELAY_MS = 300;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
 const LINK = "text-ui-fg-interactive-hover hover:underline";
 
@@ -25,9 +27,10 @@ const STATUS: Record<StockRow["status"], { color: "green" | "orange" | "red"; la
 };
 
 /**
- * One quantity of the matrix. With `onSave` (a role that may change stock, and a row with one
- * inventory item) the number is a button that opens a box; the server checks the role and the
- * location again, and writes the change to the activity log.
+ * One quantity of the matrix. With `onSave` (a location this staff member may change stock at,
+ * and a row with one inventory item) the number is a button that opens a box; the server checks
+ * the role and the location again, and writes the change to the activity log. Without it the
+ * number is plain text.
  */
 function LevelCell({
   level,
@@ -103,27 +106,39 @@ function LevelCell({
 
 /**
  * Stock by location (issue 315): a card per stock location and one row per product (variant)
- * with its quantity at each location. Needs `stock.view`; staff limited to a location see that
- * location only (the server decides). With `stock.edit` a quantity can be changed in place,
- * through Medusa's own stock route (role, location and activity log are checked there).
+ * with its quantity at each location. Needs `stock.view`; every location is shown. A quantity
+ * can be changed in place where the server says so (`stock.edit`, and for staff limited to a
+ * location their own only, issue 1615), through Medusa's own stock route (role, location and
+ * activity log are checked there again).
  */
 const StockByLocationPage = () => {
   const { t, lang } = useLang();
   const { can, isLoading } = usePermissions();
   const qc = useQueryClient();
+  const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [low, setLow] = useState(false);
   const [offset, setOffset] = useState(0);
   const allowed = can("stock.view");
+  // One request when the typing pauses, not one per key.
+  useEffect(() => {
+    const next = typed.trim();
+    if (next === search) return;
+    const timer = setTimeout(() => {
+      setSearch(next);
+      setOffset(0);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [typed, search]);
   const q = useQuery({
     queryKey: ["stock-by-location", search, low, offset],
-    queryFn: () =>
-      apiGet<StockByLocation>("/admin/stock-by-location", {
-        q: search,
-        low: low || undefined,
-        limit: PAGE,
-        offset,
-      }),
+    // The signal stops the request of a search, filter or page that has been left.
+    queryFn: ({ signal }) =>
+      apiGet<StockByLocation>(
+        "/admin/stock-by-location",
+        { q: search, low: low || undefined, limit: PAGE, offset },
+        signal,
+      ),
     enabled: allowed,
     placeholderData: keepPreviousData,
   });
@@ -143,7 +158,7 @@ const StockByLocationPage = () => {
   const locations = q.data?.locations ?? [];
   const rows = q.data?.rows ?? [];
   const count = q.data?.count ?? 0;
-  const canEdit = can("stock.edit");
+  const canEdit = locations.some((l) => l.editable);
 
   return (
     <Container className="divide-y p-0">
@@ -173,11 +188,8 @@ const StockByLocationPage = () => {
           <div className="w-full max-w-sm">
             <SearchInput
               placeholder={t({ en: "Search product name or SKU", bn: "পণ্যের নাম বা SKU খুঁজুন" })}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setOffset(0);
-              }}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
             />
           </div>
           <div className="flex items-center gap-x-2">
@@ -228,6 +240,14 @@ const StockByLocationPage = () => {
                         {r.variant_title}
                       </Text>
                     )}
+                    {canEdit && !r.inventory_item_id && Object.keys(r.levels).length > 0 && (
+                      <Text size="xsmall" className="text-ui-fg-subtle" lang={lang}>
+                        {t({
+                          en: "Sold as a set: change the stock of its parts in Inventory.",
+                          bn: "সেট হিসেবে বিক্রি হয়: এর অংশগুলোর স্টক ইনভেন্টরি থেকে বদলান।",
+                        })}
+                      </Text>
+                    )}
                   </Table.Cell>
                   <Table.Cell>{r.sku || "–"}</Table.Cell>
                   {locations.map((l) => {
@@ -237,7 +257,7 @@ const StockByLocationPage = () => {
                         <LevelCell
                           level={r.levels[l.id]}
                           label={`${r.sku || r.product_title}, ${l.name}`}
-                          {...(canEdit && item
+                          {...(l.editable && item
                             ? {
                                 onSave: (quantity: number) =>
                                   save.mutateAsync({ item, location: l.id, quantity }),
