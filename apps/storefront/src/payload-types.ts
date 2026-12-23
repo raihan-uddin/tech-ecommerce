@@ -103,6 +103,10 @@ export interface Page {
   slug: string;
   pageType: 'policy' | 'about' | 'contact' | 'faq' | 'help' | 'info';
   /**
+   * Set on save. Not translated: the Bangla title or text is empty, so /bn shows no article or page text.
+   */
+  bangla?: ('translated' | 'missing') | null;
+  /**
    * The caption under the title, e.g. Last updated: 4 December 2026.
    */
   updatedLine?: string | null;
@@ -159,6 +163,10 @@ export interface Post {
    */
   slug: string;
   type: 'buying-guide' | 'comparison' | 'review' | 'how-to' | 'tech-news' | 'deals' | 'methodology';
+  /**
+   * Set on save. Not translated: the Bangla title or text is empty, so /bn shows no article or page text.
+   */
+  bangla?: ('translated' | 'missing') | null;
   /**
    * Shown as the hero on /guides. If more than one is ticked, the newest Updated date wins.
    */
@@ -517,6 +525,7 @@ export interface PagesSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
   pageType?: T;
+  bangla?: T;
   updatedLine?: T;
   layout?:
     | T
@@ -562,6 +571,7 @@ export interface PostsSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
   type?: T;
+  bangla?: T;
   featured?: T;
   author?: T;
   publishedAt?: T;

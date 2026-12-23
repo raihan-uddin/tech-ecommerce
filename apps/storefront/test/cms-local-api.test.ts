@@ -793,4 +793,157 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     // This process is not the CMS container (PAYLOAD_ADMIN is not "on"): no timer.
     expect(payload.config.jobs.autoRun).toEqual([]);
   });
+
+  /** A rich-text body of one paragraph. */
+  const words = (text: string) =>
+    ({
+      root: {
+        type: "root",
+        version: 1,
+        direction: null,
+        format: "",
+        indent: 0,
+        children: [
+          {
+            type: "paragraph",
+            version: 1,
+            direction: null,
+            format: "",
+            indent: 0,
+            textFormat: 0,
+            textStyle: "",
+            children: [
+              { type: "text", version: 1, text, detail: 0, format: 0, mode: "normal", style: "" },
+            ],
+          },
+        ],
+      },
+    }) as never;
+
+  it("flags an article with no Bangla title or text as not translated, and the list can filter on it (issue 580)", async () => {
+    const writer = await user(`writer-${run}@example.test`);
+    const as = { user: writer, overrideAccess: false as const, draft: true as const };
+    const post = await payload.create({
+      collection: "posts",
+      locale: "en",
+      // The flag is worked out, never taken from the request.
+      data: {
+        title: `Flagged ${run}`,
+        type: "how-to",
+        body: words("English text"),
+        bangla: "translated",
+      },
+      ...as,
+    });
+    expect(post.bangla).toBe("missing");
+    const save = (locale: "en" | "bn", data: Record<string, unknown>) =>
+      payload.update({ collection: "posts", id: post.id, locale, data, ...as });
+    // The admin list reads the newest version (draft: true) and filters on the stored value.
+    const listed = async (status: "missing" | "translated") =>
+      (
+        await payload.find({
+          collection: "posts",
+          draft: true,
+          where: { and: [{ bangla: { equals: status } }, { id: { equals: post.id } }] },
+          user: writer,
+          overrideAccess: false,
+        })
+      ).totalDocs;
+    expect(await listed("missing")).toBe(1);
+
+    // A Bangla title alone is not a translation; an empty editor is not text.
+    expect((await save("bn", { title: "বাংলা শিরোনাম" })).bangla).toBe("missing");
+    expect((await save("bn", { body: words("  ") })).bangla).toBe("missing");
+    expect((await save("bn", { body: words("বাংলা লেখা") })).bangla).toBe("translated");
+    expect(await listed("translated")).toBe(1);
+    expect(await listed("missing")).toBe(0);
+    // An English save keeps it, and cannot change it by hand.
+    expect((await save("en", { title: `Flagged again ${run}`, bangla: "missing" })).bangla).toBe(
+      "translated",
+    );
+    // Published as translated: the flag is on the live article too.
+    const editor = await user(`content_seo-${run}@example.test`);
+    const author = (await payload.find({ collection: "authors", limit: 1 })).docs[0]!;
+    const live = await payload.update({
+      collection: "posts",
+      id: post.id,
+      locale: "en",
+      data: { _status: "published", author: author.id, contentUpdatedAt: "2026-12-24T00:00:00Z" },
+      user: editor,
+      overrideAccess: false,
+      context: { disableRevalidate: true },
+    });
+    expect([live._status, live.bangla]).toEqual(["published", "translated"]);
+    // Emptying the Bangla title in a draft takes it away again, in the list (the newest version).
+    expect((await save("bn", { title: "" })).bangla).toBe("missing");
+    expect(await listed("missing")).toBe(1);
+  });
+
+  it("flags a page the same way: a Bangla title with Bangla text or blocks (issue 580)", async () => {
+    const editor = await user(`content_seo-${run}@example.test`);
+    // A seeded page that no other test touches.
+    const page = (
+      await payload.find({
+        collection: "pages",
+        where: { slug: { equals: "warranty" } },
+        draft: true,
+        limit: 1,
+      })
+    ).docs[0]!;
+    const save = (locale: "en" | "bn", data: Record<string, unknown>, draft = true) =>
+      payload.update({
+        collection: "pages",
+        id: page.id,
+        locale,
+        data,
+        draft,
+        user: editor,
+        overrideAccess: false,
+        context: { disableRevalidate: true },
+      });
+    expect((await save("bn", { title: "", body: "", layout: [] })).bangla).toBe("missing");
+    expect((await save("bn", { title: "ওয়ারেন্টি" })).bangla).toBe("missing");
+    const blocks = [{ blockType: "section", heading: "মেয়াদ", body: "এক বছর।" }];
+    expect((await save("bn", { layout: blocks })).bangla).toBe("translated");
+    expect((await save("bn", { layout: [], body: "ভূমিকা" })).bangla).toBe("translated");
+    expect((await save("en", { title: "Warranty terms" })).bangla).toBe("translated");
+    expect((await save("bn", { body: "" })).bangla).toBe("missing");
+    // Published as translated, with blocks (also for the backfill check below).
+    const live = await save("bn", { layout: blocks, _status: "published" }, false);
+    expect([live._status, live.bangla]).toEqual(["published", "translated"]);
+  });
+
+  it("the migration's backfill gives every document and version the flag the save rule gives (issue 580)", async () => {
+    const { BACKFILL } = await import("../src/payload/migrations/20261223_210133_bangla_status.ts");
+    const pool = (
+      payload.db as unknown as {
+        pool: { query(q: string): Promise<{ rows: { t: string; id: number; flag: string }[] }> };
+      }
+    ).pool;
+    const tables = [
+      ["posts", "bangla"],
+      ["_posts_v", "version_bangla"],
+      ["pages", "bangla"],
+      ["_pages_v", "version_bangla"],
+    ] as const;
+    const flags = async () =>
+      (
+        await pool.query(
+          tables
+            .map(([t, column]) => `SELECT '${t}' AS t, id, "${column}"::text AS flag FROM "${t}"`)
+            .join(" UNION ALL ") + " ORDER BY t, id",
+        )
+      ).rows;
+    const saved = await flags();
+    // Both values are there, in documents and in versions, or the check proves nothing.
+    for (const [t] of tables)
+      expect(
+        new Set(saved.filter((row) => row.t === t).map((row) => row.flag)),
+        `rows of ${t}`,
+      ).toEqual(new Set(["missing", "translated"]));
+    // As before the migration: no value anywhere.
+    for (const [t, column] of tables) await pool.query(`UPDATE "${t}" SET "${column}" = NULL`);
+    for (const statement of BACKFILL) await pool.query(statement);
+    expect(await flags()).toEqual(saved);
+  });
 });

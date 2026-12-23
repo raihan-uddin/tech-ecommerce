@@ -6,6 +6,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField } from "../bangla-status.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from "../text.ts";
 
@@ -31,7 +32,7 @@ export const Posts: CollectionConfig = {
   labels: { singular: "Article", plural: "Articles" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "type", "author", "_status", "updatedAt"],
+    defaultColumns: ["title", "type", "author", "_status", "bangla", "updatedAt"],
     group: "Content",
   },
   access: {
@@ -84,6 +85,8 @@ export const Posts: CollectionConfig = {
       options: POST_TYPES.map((t) => ({ ...t })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body"]),
     {
       name: "featured",
       type: "checkbox",

@@ -7,6 +7,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { banglaStatusField } from "../bangla-status.ts";
 import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
 
 // Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
@@ -35,7 +36,7 @@ export const Pages: CollectionConfig = {
   labels: { singular: "Page", plural: "Pages" },
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "slug", "pageType", "_status", "updatedAt"],
+    defaultColumns: ["title", "slug", "pageType", "_status", "bangla", "updatedAt"],
     group: "Content",
     description:
       "A draft is not on the website. Write this shop's own words in English and বাংলা. Do not paste another shop's text.",
@@ -81,6 +82,8 @@ export const Pages: CollectionConfig = {
       })),
       admin: { position: "sidebar" },
     },
+    // Column and filter "Bangla: not translated" (issue 580).
+    banglaStatusField("title", ["body", "layout"]),
     {
       name: "updatedLine",
       type: "text",
