@@ -332,6 +332,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `media.edit` (upload, edit, delete media library files; issue 808) | ✔ | ✔ | | | | | ✔ | ✔ | | |
 | `settings.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
+| `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
@@ -341,7 +342,7 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 
 \* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
 
-Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refunds at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
+Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
 ### 2.10 `audit` (#294) · LAUNCH
 | Field | Type | Notes |

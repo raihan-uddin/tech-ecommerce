@@ -13,8 +13,9 @@ const sizes: Record<PriceSize, string> = {
   // Product card: 20/26 bold (2:253); on phones 15/24 (198:10603).
   md: "text-price-sm md:text-h4 md:leading-6.5",
   lg: "text-h4", // product page price block
-  // List row (T-04 198:4981): 24/32 bold from lg up; the card's sizes below.
-  row: "text-price-sm md:text-h4 md:leading-6.5 lg:text-h2",
+  // List row (T-04 198:4981, F-30 252:52406): 24/32 bold from lg up; the card's sizes below.
+  // md:leading-6.5 sets --tw-leading, which outranks text-h2's own line height, so lg resets it.
+  row: "text-price-sm md:text-h4 md:leading-6.5 lg:text-h2 lg:leading-(--text-h2--line-height)",
 };
 
 /** A former price always comes with its screen-reader label ("Previous price" / "আগের দাম"). */

@@ -40,6 +40,20 @@ test("a line moves to the wishlist: saved, gone from the cart, counted in View W
   await expect(link).toHaveAttribute("href", "/account/wishlist");
 });
 
+// T-06 198:6760: under the product's name, "Move to wishlist" comes above "Remove" (issue 1547).
+test("desktop: Move to wishlist sits above the Remove link", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones have no inline Remove link");
+  await addFromProductPage(page, IN_STOCK, isMobile);
+  await page.goto("/cart");
+  const line = page.getByTestId("cart-line");
+  const move = await line.getByTestId("move-to-wishlist").boundingBox();
+  const remove = await line.getByRole("button", { name: /^Remove$/ }).boundingBox();
+  expect(move && remove && move.y < remove.y).toBe(true);
+  // Same text column as the title (T-06: the thumbnail's 80 px and a 12 px gap).
+  const image = await line.locator("img").first().boundingBox();
+  expect(move!.x - (image!.x + image!.width)).toBeLessThan(20);
+});
+
 test("a product that is already saved stays saved when its line moves", async ({
   page,
   isMobile,

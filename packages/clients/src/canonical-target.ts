@@ -40,6 +40,7 @@ export const OWN_ROUTES = [
   "payment-terms",
   "price-list",
   "privacy",
+  "recently-viewed",
   "refund",
   "returns",
   "reward-points",

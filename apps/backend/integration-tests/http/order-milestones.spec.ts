@@ -191,7 +191,7 @@ medusaIntegrationTestRunner({
         expect(first?.after).toEqual({ packed_at: packedAt, out_for_delivery_at: null, eta });
       });
 
-      it("refuses bad input, a past ETA, an unknown order and core metadata writes", async () => {
+      it("refuses bad input, a past ETA, an unknown order; ignores core metadata writes", async () => {
         const container = getContainer();
         const { order, set, saved } = await setup();
         const warehouse = await staffUser(container, "warehouse_stock");
@@ -217,8 +217,8 @@ medusaIntegrationTestRunner({
           { metadata: { tracking: { packed_at: "2026-12-01T00:00:00.000Z", packed_by: "x" } } },
           opts(manager.headers),
         );
-        expect(forged.status).toBe(400);
-        expect(forged.data.message).toMatch(/POST \/admin\/orders\/:id\/tracking/);
+        // The key is dropped from the core route's body (issue 1563): nothing changes.
+        expect(forged.status).toBe(200);
         expect((await saved())!.tracking).toEqual({ eta: day(0) });
       });
 

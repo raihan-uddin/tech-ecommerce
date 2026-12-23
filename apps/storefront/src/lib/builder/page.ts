@@ -29,8 +29,6 @@ export async function builderContact(locale: Locale) {
     hotline,
     /** "Talk to an engineer": a call when the shop has a hotline, else the contact page. */
     contact: hotline ? telHref(hotline) : localePath(routes.contact, locale),
-    /** The hotline to show and dial for the installation call (null: the shop has none). */
-    call: hotline ? { number: hotline, href: telHref(hotline) } : null,
     /** The shop's WhatsApp link without text (the builder adds the package). */
     whatsapp: whatsappHref(business?.whatsapp),
   };

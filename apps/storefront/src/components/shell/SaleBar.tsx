@@ -58,12 +58,12 @@ export function SaleBar({
       <a
         href={href(offer.path, locale)}
         className={cx(
-          "mx-auto flex min-h-11 max-w-page flex-wrap items-center justify-center gap-x-4 gap-y-0.5 px-gutter py-2 text-center text-body-sm text-brand-on-accent hover:underline",
+          "mx-auto flex min-h-11 max-w-page flex-wrap items-center justify-center gap-x-4 gap-y-0.5 px-gutter py-2 text-center text-body-sm text-brand-on-accent hover:underline md:py-3 md:text-body",
           "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-on-accent",
         )}
       >
         {title ? (
-          <span className="inline-flex items-center gap-1.5 font-bold">
+          <span className="inline-flex items-center gap-1.5 font-bold md:text-body-lg md:font-extrabold">
             <IconBolt size={16} />
             {title}
             {offer.endsAt ? (

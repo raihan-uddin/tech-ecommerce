@@ -1,0 +1,545 @@
+import { createHash, randomBytes } from "node:crypto";
+import type {
+  AuthenticatedMedusaRequest,
+  MedusaNextFunction,
+  MedusaRequest,
+  MedusaResponse,
+} from "@medusajs/framework/http";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
+import { z } from "@medusajs/framework/zod";
+import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
+import {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  PHONEPASS,
+  isStrongPassword,
+} from "../modules/auth-phonepass/policy";
+import { hashPhonepassPassword } from "../modules/auth-phonepass/service";
+import { INTEGRATIONS_MODULE } from "../modules/integrations";
+import type IntegrationsModuleService from "../modules/integrations/service";
+import type { AuditActor, AuditInput } from "./audit/record";
+import { recordAuditInTransaction } from "./audit/record";
+import { linkLocale } from "./bangla-site";
+import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
+import { storeInfo } from "./email/order-emails";
+import {
+  renderEmailChangeConfirm,
+  renderEmailChangeNotice,
+  renderEmailInUseNotice,
+} from "./email/templates";
+import { forgetRevocation, SESSIONS_REVOKED_AT } from "./session-revocation";
+
+/**
+ * Customer password change and email change (issue 789; plan and lead's additions on the issue).
+ *
+ * - Both need the account's current password (the `phonepass` login). A Google-only account has
+ *   none: 409 `no_password`.
+ * - A password change signs the customer out everywhere else: every login of the customer gets
+ *   `sessions_revoked_at` (lib/session-revocation.ts refuses older tokens), and the caller gets a
+ *   fresh token so this browser stays signed in.
+ * - An email change sends a random single-use link (30 minutes) to the new address and a notice to
+ *   the old one. Only the link's SHA-256 is stored (`email_change_token`); a new request replaces
+ *   the pending one. Confirming consumes it in one conditional update, changes the email, signs
+ *   the customer out everywhere else, and notifies the old address.
+ * - Each change and its audit row are written in one database transaction. Audit rows hold field
+ *   names only, and no IP or user agent (docs/privacy-data-map.md).
+ * - A taken address is answered neutrally: "That email can't be used."
+ */
+
+export const EMAIL_CHANGE_TTL_SECONDS = 30 * 60;
+export const EMAIL_UNUSABLE = "That email can't be used.";
+const INVALID_LINK = "This confirmation link is invalid or has expired.";
+
+const strongPassword = z
+  .string()
+  .refine(isStrongPassword, `Use at least ${PASSWORD_MIN} characters including a number.`);
+
+export const ChangePasswordBody = z
+  .object({
+    current_password: z.string().min(1).max(PASSWORD_MAX),
+    new_password: strongPassword,
+  })
+  .strict();
+export type ChangePasswordBody = z.infer<typeof ChangePasswordBody>;
+
+export const ChangeEmailBody = z
+  .object({
+    current_password: z.string().min(1).max(PASSWORD_MAX),
+    new_email: z.string().trim().email().max(254),
+    locale: z.enum(["en", "bn"]).optional(),
+  })
+  .strict();
+export type ChangeEmailBody = z.infer<typeof ChangeEmailBody>;
+
+/** The link's token: 32 random bytes, base64url (43 characters). */
+export const ConfirmEmailBody = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+  .strict();
+export type ConfirmEmailBody = z.infer<typeof ConfirmEmailBody>;
+
+export type CredentialsErrorCode =
+  | "no_password"
+  | "wrong_password"
+  | "same_email"
+  | "email_in_use"
+  | "invalid_token"
+  | "email_unavailable";
+
+export class CustomerCredentialsError extends Error {
+  constructor(
+    readonly code: CredentialsErrorCode,
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Audit actor for a customer's own credential changes: explicitly no IP or user agent. */
+export const PRIVACY_CUSTOMER_ACTOR: AuditActor = {
+  user_id: null,
+  role: "customer",
+  ip: null,
+  user_agent: null,
+};
+
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+type Row = Record<string, unknown>;
+type Trx = {
+  raw(sql: string, bindings?: unknown[]): Promise<{ rows: Row[]; rowCount?: number | null }>;
+};
+type Pg = Trx & { transaction<T>(fn: (trx: Trx) => Promise<T>): Promise<T> };
+
+const pgOf = (scope: MedusaContainer) =>
+  scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
+const audit = (trx: Trx, customerId: string, action: string) =>
+  recordAuditInTransaction(trx, {
+    actor: PRIVACY_CUSTOMER_ACTOR,
+    action,
+    entity_type: "customer",
+    entity_id: customerId,
+    after: { fields: [action === "customer.password_changed" ? "password" : "email"] },
+  } satisfies AuditInput);
+
+/** Every login of the customer: auth identity and provider identity ids, provider, entity id. */
+async function loginsOf(db: Trx, customerId: string) {
+  const { rows } = await db.raw(
+    `select a.id as auth_identity_id, p.id as provider_identity_id, p.provider, p.entity_id
+       from auth_identity a join provider_identity p on p.auth_identity_id = a.id
+      where a.app_metadata->>'customer_id' = ? and a.deleted_at is null and p.deleted_at is null`,
+    [customerId],
+  );
+  return rows as {
+    auth_identity_id: string;
+    provider_identity_id: string;
+    provider: string;
+    entity_id: string;
+  }[];
+}
+
+/** The customer's password login, or 409 `no_password` (a Google-only account). */
+async function passwordLogin(scope: MedusaContainer, customerId: string) {
+  const login = (await loginsOf(pgOf(scope), customerId)).find((l) => l.provider === PHONEPASS);
+  if (!login) {
+    throw new CustomerCredentialsError(
+      "no_password",
+      409,
+      "This account signs in with Google and has no password.",
+    );
+  }
+  return login;
+}
+
+type WithPhone = { tnLoginPhone?: string };
+
+/**
+ * Middleware: puts the signed-in customer's login number on the request, so a wrong current
+ * password counts on the same per-account counter as a failed sign-in (middlewares.ts).
+ */
+export async function attachLoginPhone(
+  req: MedusaRequest,
+  _res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
+  if (customerId) {
+    const login = (await loginsOf(pgOf(req.scope), customerId)).find(
+      (l) => l.provider === PHONEPASS,
+    );
+    if (login) (req as unknown as WithPhone).tnLoginPhone = login.entity_id;
+  }
+  next();
+}
+
+export const loginPhoneOf = (req: MedusaRequest) => (req as unknown as WithPhone).tnLoginPhone;
+
+async function verifyCurrentPassword(scope: MedusaContainer, phone: string, password: string) {
+  const res = await scope.resolve(Modules.AUTH).authenticate(PHONEPASS, {
+    url: "/store/customers/me/password",
+    headers: {},
+    query: {},
+    body: { identifier: phone, password },
+    protocol: "https",
+  });
+  if (!res.success) {
+    throw new CustomerCredentialsError("wrong_password", 401, "Current password is incorrect.");
+  }
+}
+
+/**
+ * Re-authentication for a sensitive change (issue 1557): the customer's current password, or 409
+ * `no_password` / 401 `wrong_password`.
+ */
+export async function checkCurrentPassword(
+  scope: MedusaContainer,
+  customerId: string,
+  password: string,
+) {
+  const login = await passwordLogin(scope, customerId);
+  await verifyCurrentPassword(scope, login.entity_id, password);
+}
+
+/** Stamps every login of the customer: tokens issued before `at` stop working. */
+async function signOutEverywhere(trx: Trx, customerId: string, at: string) {
+  const logins = await loginsOf(trx, customerId);
+  if (!logins.length) return [];
+  await trx.raw(
+    `update provider_identity
+        set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
+            updated_at = now()
+      where id = any(?)`,
+    [JSON.stringify({ [SESSIONS_REVOKED_AT]: at }), logins.map((l) => l.provider_identity_id)],
+  );
+  return [...new Set(logins.map((l) => l.auth_identity_id))];
+}
+
+/**
+ * Signs the customer out on every device and every login (phone and Google), e.g. after a
+ * forgot-password reset (issue 1557). Nobody gets a fresh token: the reset page sends the
+ * customer to sign in again.
+ */
+export async function signOutCustomerEverywhere(scope: MedusaContainer, customerId: string) {
+  const at = new Date(revocationStamp()).toISOString();
+  const ids = await pgOf(scope).transaction((trx) => signOutEverywhere(trx, customerId, at));
+  forgetRevocation(ids);
+  return ids;
+}
+
+/**
+ * Middleware on core's POST /auth/customer/phonepass/update (forgot-password reset; issue 1557).
+ * Core stamps only the phone login, so a session under the customer's Google login survived a
+ * reset. When the reset succeeds, every login of the customer is signed out too. Core's
+ * `validateToken` puts the customer on `req.auth_context`, read once the answer is sent.
+ */
+export function signOutEverywhereAfterReset(
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction,
+) {
+  res.on("finish", () => {
+    if (res.statusCode !== 200) return;
+    const customerId = (req as AuthenticatedMedusaRequest).auth_context?.actor_id;
+    if (!customerId) return;
+    signOutCustomerEverywhere(req.scope, customerId).catch((err: Error) =>
+      req.scope
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`phonepass reset: sign-out everywhere failed: ${err.message}`),
+    );
+  });
+  next();
+}
+
+/** A fresh customer token for the caller's own login, issued after the sign-out stamp. */
+async function freshToken(scope: MedusaContainer, authIdentityId: string, provider?: string) {
+  const auth = scope.resolve(Modules.AUTH);
+  const identity = await auth.retrieveAuthIdentity(authIdentityId, {
+    relations: ["provider_identities"],
+  });
+  const { http } = scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
+  return generateJwtTokenForAuthIdentity(
+    {
+      authIdentity: identity,
+      actorType: "customer",
+      authProvider: provider ?? identity.provider_identities?.[0]?.provider ?? PHONEPASS,
+      container: scope,
+    },
+    { secret: http.jwtSecret!, expiresIn: http.jwtExpiresIn, options: http.jwtOptions },
+  );
+}
+
+/**
+ * The revocation stamp: the start of the second after next (security review of PR 1528, H1).
+ * Tokens carry `iat` in whole seconds and are refused when `iat` is before the stamp, so every
+ * token issued up to the stamp is refused: one minted a moment after the change, and one minted
+ * in the next second while the change is still committing (why +2 s, not +1 s). The caller's fresh
+ * token is minted once the clock has reached the stamp (`untilStamp`), a wait of 1 to 2 seconds.
+ */
+export const revocationStamp = (now = Date.now()) => (Math.floor(now / 1000) + 2) * 1000;
+
+/** Waits until `at` (ms): a token minted after this has `iat` not before the stamp. */
+const untilStamp = async (at: number) => {
+  const wait = at - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+};
+
+export async function changeCustomerPassword(
+  scope: MedusaContainer,
+  authContext: { actor_id: string; auth_identity_id: string; auth_provider?: string },
+  body: ChangePasswordBody,
+): Promise<{ token: string }> {
+  const customerId = authContext.actor_id;
+  const login = await passwordLogin(scope, customerId);
+  await verifyCurrentPassword(scope, login.entity_id, body.current_password);
+
+  const hash = await hashPhonepassPassword(body.new_password);
+  const stamp = revocationStamp();
+  const at = new Date(stamp).toISOString();
+  const revoked = await pgOf(scope).transaction(async (trx) => {
+    await trx.raw(
+      `update provider_identity
+          set provider_metadata = coalesce(provider_metadata, '{}'::jsonb) || ?::jsonb,
+              updated_at = now()
+        where id = ?`,
+      [JSON.stringify({ password: hash, password_updated_at: at }), login.provider_identity_id],
+    );
+    const ids = await signOutEverywhere(trx, customerId, at);
+    // A pending email change was asked for with the old password: its link stops working.
+    await trx.raw(`delete from email_change_token where customer_id = ? and consumed_at is null`, [
+      customerId,
+    ]);
+    await audit(trx, customerId, "customer.password_changed");
+    return ids;
+  });
+  forgetRevocation(revoked);
+  // After the commit, and once the clock reaches the stamp, so this token is not revoked.
+  await untilStamp(stamp);
+  return {
+    token: await freshToken(scope, authContext.auth_identity_id, authContext.auth_provider),
+  };
+}
+
+export async function requestCustomerEmailChange(
+  scope: MedusaContainer,
+  customerId: string,
+  body: ChangeEmailBody,
+): Promise<{ ok: true }> {
+  const login = await passwordLogin(scope, customerId);
+  await verifyCurrentPassword(scope, login.entity_id, body.current_password);
+
+  const customers = scope.resolve(Modules.CUSTOMER);
+  const customer = await customers.retrieveCustomer(customerId, { select: ["id", "email"] });
+  const oldEmail = customer.email ? customer.email.trim().toLowerCase() : null;
+  const newEmail = body.new_email.trim().toLowerCase();
+  if (oldEmail === newEmail) {
+    throw new CustomerCredentialsError(
+      "same_email",
+      400,
+      "Enter a different email address from your current one.",
+    );
+  }
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
+  if (!process.env.STOREFRONT_URL && process.env.NODE_ENV === "production") {
+    logger.error("customer email-change: STOREFRONT_URL is not set; no link sent");
+    throw unavailable();
+  }
+  const emailConfig = await scope
+    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+    .getConfig("email");
+  if (!emailConfig) {
+    logger.warn("customer email-change: email connector is not configured");
+    throw unavailable();
+  }
+
+  const locale = body.locale === "bn" ? "bn" : "en";
+  // A taken address gets the same answer as a sent link (issue 1557), so the answer does not
+  // tell whether the address has an account; that inbox is told someone tried, and no link is
+  // made.
+  //
+  // Both paths do the same work in the same order (security review of PR 1578): an audited
+  // write, then one email to the new address, then the notice to the old one. If the email to the
+  // new address cannot be sent, both answer 503 `email_unavailable` (so an outage does not tell
+  // taken addresses apart); the notice to the old address never fails the request.
+  const brevo = emailConfig.values as unknown as BrevoConfig;
+  const store = await storeInfo(scope, locale);
+  const sendToNewAddress = async (message: Parameters<typeof sendBrevoEmail>[1]) => {
+    try {
+      await sendBrevoEmail(brevo, message);
+    } catch (err) {
+      logger.warn(
+        `customer email-change: email to the new address failed: ${(err as Error).message}`,
+      );
+      throw unavailable();
+    }
+  };
+  const noticeToOldAddress = async () => {
+    if (!oldEmail) return;
+    try {
+      await sendBrevoEmail(brevo, {
+        to: [{ email: oldEmail }],
+        ...renderEmailChangeNotice(locale, { store, stage: "requested" }),
+        tags: ["customer-email-change-notice"],
+      });
+    } catch (err) {
+      logger.warn(`customer email-change notice failed: ${(err as Error).message}`);
+    }
+  };
+
+  if (await emailTaken(pgOf(scope), newEmail, customerId)) {
+    await pgOf(scope).transaction((trx) =>
+      audit(trx, customerId, "customer.email_change_requested"),
+    );
+    await sendToNewAddress({
+      to: [{ email: newEmail }],
+      ...renderEmailInUseNotice(locale, { store }),
+      tags: ["customer-email-change-in-use"],
+    });
+    await noticeToOldAddress();
+    return { ok: true };
+  }
+  const token = randomBytes(32).toString("base64url");
+  await pgOf(scope).transaction(async (trx) => {
+    // Only the latest link works.
+    await trx.raw(`delete from email_change_token where customer_id = ? and consumed_at is null`, [
+      customerId,
+    ]);
+    await trx.raw(
+      `insert into email_change_token
+         (id, customer_id, token_hash, old_email, new_email, locale, expires_at)
+       values (?, ?, ?, ?, ?, ?, now() + make_interval(secs => ?))`,
+      [
+        generateEntityId(undefined, "emchg"),
+        customerId,
+        hashToken(token),
+        oldEmail,
+        newEmail,
+        locale,
+        EMAIL_CHANGE_TTL_SECONDS,
+      ],
+    );
+    await audit(trx, customerId, "customer.email_change_requested");
+  });
+
+  const path = (await linkLocale(scope, locale)) === "bn" ? "/bn" : "";
+  // The token goes in the fragment: it never reaches a server log or a referrer, and the page
+  // posts it (lib/actions/account.ts confirmEmailChange).
+  const url = `${store.url}${path}/account/confirm-email#token=${token}`;
+  await sendToNewAddress({
+    to: [{ email: newEmail }],
+    ...renderEmailChangeConfirm(locale, {
+      store,
+      confirm_url: url,
+      ttl_minutes: EMAIL_CHANGE_TTL_SECONDS / 60,
+    }),
+    tags: ["customer-email-change-confirm"],
+  });
+  await noticeToOldAddress();
+  return { ok: true };
+}
+
+const unavailable = () =>
+  new CustomerCredentialsError(
+    "email_unavailable",
+    503,
+    "Email confirmation is temporarily unavailable.",
+  );
+
+async function emailTaken(db: Trx, email: string, customerId: string) {
+  const { rows } = await db.raw(
+    `select 1 from customer
+      where lower(email) = ? and has_account = true and deleted_at is null and id <> ? limit 1`,
+    [email, customerId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Confirms an email change. `session` is the caller's own sign-in, when it has one: if it is the
+ * same customer, a fresh token comes back so that browser stays signed in; every other session of
+ * the customer is signed out.
+ */
+export async function confirmCustomerEmailChange(
+  scope: MedusaContainer,
+  token: string,
+  session?: { actor_id?: string; auth_identity_id?: string; auth_provider?: string },
+): Promise<{ ok: true; token?: string }> {
+  const invalid = () => new CustomerCredentialsError("invalid_token", 400, INVALID_LINK);
+  const stamp = revocationStamp();
+  const at = new Date(stamp).toISOString();
+  let done: { customerId: string; oldEmail: string | null; locale: "en" | "bn"; ids: string[] };
+  try {
+    done = await pgOf(scope).transaction(async (trx) => {
+      const { rows } = await trx.raw(
+        `update email_change_token set consumed_at = now(), updated_at = now()
+          where token_hash = ? and consumed_at is null and expires_at > now()
+            and deleted_at is null
+          returning customer_id, old_email, new_email, locale`,
+        [hashToken(token)],
+      );
+      const row = rows[0] as
+        | { customer_id: string; old_email: string | null; new_email: string; locale: string }
+        | undefined;
+      if (!row) throw invalid();
+      const { rows: found } = await trx.raw(
+        `select email from customer where id = ? and deleted_at is null for update`,
+        [row.customer_id],
+      );
+      if (!found.length) throw invalid();
+      const current = typeof found[0]!.email === "string" ? found[0]!.email.toLowerCase() : null;
+      if (current !== row.old_email) throw invalid();
+      if (await emailTaken(trx, row.new_email, row.customer_id)) {
+        throw new CustomerCredentialsError("email_in_use", 409, EMAIL_UNUSABLE);
+      }
+      await trx.raw(`update customer set email = ?, updated_at = now() where id = ?`, [
+        row.new_email,
+        row.customer_id,
+      ]);
+      const ids = await signOutEverywhere(trx, row.customer_id, at);
+      await audit(trx, row.customer_id, "customer.email_changed");
+      return {
+        customerId: row.customer_id,
+        oldEmail: row.old_email,
+        locale: row.locale === "bn" ? ("bn" as const) : ("en" as const),
+        ids,
+      };
+    });
+  } catch (err) {
+    // Two customers confirming the same address at once: the unique index refuses the second.
+    if ((err as { code?: string }).code === "23505") {
+      throw new CustomerCredentialsError("email_in_use", 409, EMAIL_UNUSABLE);
+    }
+    throw err;
+  }
+  forgetRevocation(done.ids);
+
+  if (done.oldEmail) {
+    try {
+      const emailConfig = await scope
+        .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
+        .getConfig("email");
+      if (emailConfig) {
+        const store = await storeInfo(scope, done.locale);
+        await sendBrevoEmail(emailConfig.values as unknown as BrevoConfig, {
+          to: [{ email: done.oldEmail }],
+          ...renderEmailChangeNotice(done.locale, { store, stage: "completed" }),
+          tags: ["customer-email-change-done"],
+        });
+      }
+    } catch (err) {
+      scope
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`customer email-change completion notice failed: ${(err as Error).message}`);
+    }
+  }
+
+  if (session?.actor_id === done.customerId && session.auth_identity_id) {
+    await untilStamp(stamp);
+    return {
+      ok: true,
+      token: await freshToken(scope, session.auth_identity_id, session.auth_provider),
+    };
+  }
+  return { ok: true };
+}

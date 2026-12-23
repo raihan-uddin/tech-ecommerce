@@ -9,8 +9,9 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { validateSetting } from "../settings/schemas";
+import { previewStockCount } from "../stock-count";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -23,14 +24,27 @@ export type CheckContext = {
   scope: MedusaContainer;
 };
 
-export type Need =
+type KeyNeed =
   | { all: string[] } // every key
   | { any: string[] } // at least one key
   | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
-  | { blocked: string } // nobody, not even the Owner; the string says where to go instead
-  | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
+  | { blocked: string }; // nobody, not even the Owner; the string says where to go instead
+
+/**
+ * A stock write at these locations (issue 1541): `need`, and for location-scoped staff only their
+ * own location. `unknown` = a location the request names could not be read (a malformed value or
+ * an inventory level that does not exist): refused for location-scoped staff.
+ */
+export interface NeedAtLocations {
+  atLocations: string[];
+  unknown?: boolean;
+  need: Need;
+}
+
+export type Need =
+  KeyNeed | NeedAtLocations | { check: (ctx: CheckContext) => Need | Promise<Need> }; // decided from the request
 
 export type Rule = { methods: Method[] | "*"; path: string; need: Need };
 
@@ -112,6 +126,190 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
   ];
 }
 
+/** The locations a request names (issue 1541); `unknown` when one cannot be read. */
+type Named = { ids: string[]; unknown: boolean };
+
+/** Every `location_id` in a body, at any depth (batch `create` / `update`, `location_levels`). */
+function locationIdsIn(body: unknown, found: Named = { ids: [], unknown: false }): Named {
+  if (Array.isArray(body)) for (const v of body) locationIdsIn(v, found);
+  else if (body && typeof body === "object") {
+    for (const [k, v] of Object.entries(body)) {
+      if (k === "location_id") {
+        for (const id of [v].flat()) {
+          if (typeof id === "string" && id) found.ids.push(id);
+          else found.unknown = true;
+        }
+      } else locationIdsIn(v, found);
+    }
+  }
+  return found;
+}
+
+/**
+ * Batch entries that name an inventory level by id: every `delete` entry, and an `update` entry's
+ * optional `id`, which Medusa lets override the (item, location) it would otherwise update (core
+ * inventory module, `updateInventoryLevels_`; security review of PR 1550). Their locations come
+ * from the database; an id that is malformed or does not exist is unknown.
+ */
+async function levelIdLocations(ctx: CheckContext, found: Named): Promise<Named> {
+  const body = ctx.body as { delete?: unknown; update?: unknown } | null;
+  const ids: unknown[] = [];
+  let unknown = found.unknown;
+  if (body?.delete !== undefined) {
+    if (Array.isArray(body.delete)) ids.push(...body.delete);
+    else unknown = true;
+  }
+  if (body?.update !== undefined) {
+    if (!Array.isArray(body.update)) unknown = true;
+    else {
+      for (const entry of body.update) {
+        if (entry && typeof entry === "object" && "id" in entry) ids.push(entry.id);
+      }
+    }
+  }
+  if (!ids.every((id): id is string => typeof id === "string" && id !== "")) {
+    return { ...found, unknown: true };
+  }
+  if (!ids.length) return { ...found, unknown };
+  const wanted = new Set(ids as string[]);
+  const levels = await ctx.scope
+    .resolve(Modules.INVENTORY)
+    .listInventoryLevels({ id: [...wanted] }, { select: ["id", "location_id"] });
+  return {
+    ids: [...found.ids, ...levels.map((l) => l.location_id)],
+    unknown: unknown || levels.length !== wanted.size,
+  };
+}
+
+/**
+ * Every location an inventory item has stock at: deleting the item removes all its levels. An
+ * item that cannot be found is unknown (fails closed: refused for location-scoped staff).
+ */
+async function itemLocations(ctx: CheckContext): Promise<Named> {
+  const inventory = ctx.scope.resolve(Modules.INVENTORY);
+  const id = ctx.params.id ?? "";
+  const [found] = await inventory.listInventoryItems({ id: [id] }, { select: ["id"], take: 1 });
+  if (!found) return { ids: [], unknown: true };
+  const levels = await inventory.listInventoryLevels(
+    { inventory_item_id: id },
+    { select: ["location_id"] },
+  );
+  return { ids: levels.map((l) => l.location_id), unknown: false };
+}
+
+/** `need` at the locations `named` finds in the request (issue 1541). */
+const stockAt = (need: Need, named: (ctx: CheckContext) => Named | Promise<Named>): Need => ({
+  check: async (ctx) => {
+    const { ids, unknown } = await named(ctx);
+    return { atLocations: [...new Set(ids)], unknown, need };
+  },
+});
+
+/** Stock count rows: the same diff the route writes, so a location name maps the same way. */
+async function countedLocations(ctx: CheckContext): Promise<Named> {
+  const csv = (ctx.body as { csv?: unknown } | null)?.csv;
+  if (typeof csv !== "string") return { ids: [], unknown: false }; // refused by the route's schema
+  // Fails closed (security review of PR 1550): if the diff cannot be worked out, the locations are
+  // unknown, so location-scoped staff are refused; others get the route's own error.
+  const preview = await previewStockCount(ctx.scope, csv).catch(() => null);
+  if (!preview) return { ids: [], unknown: true };
+  return { ids: preview.changes.map((c) => c.location_id), unknown: false };
+}
+
+/**
+ * The top-level `location_id` of a body (issue 1548). Absent or null is unknown when `required`:
+ * Medusa then picks a location itself (an order fulfilment falls back to its shipping option's).
+ */
+function bodyLocation(body: unknown, required: boolean): Named {
+  const id = (body as { location_id?: unknown } | null)?.location_id;
+  if (id === undefined || id === null) return { ids: [], unknown: required };
+  return typeof id === "string" && id ? { ids: [id], unknown: false } : { ids: [], unknown: true };
+}
+
+/** Both sets of locations; unknown when either is. */
+const both = (a: Named, b: Named): Named => ({
+  ids: [...a.ids, ...b.ids],
+  unknown: a.unknown || b.unknown,
+});
+
+/**
+ * A record's own `location_id`, read from the database (issue 1548). A record that does not
+ * exist is unknown (fails closed), and so is one with no location when `required`.
+ */
+function located(
+  list: (ctx: CheckContext, id: string) => Promise<{ location_id?: string | null }[]>,
+  param: string,
+  required: boolean,
+) {
+  return async (ctx: CheckContext): Promise<Named> => {
+    const [found] = await list(ctx, ctx.params[param] ?? "");
+    if (!found) return { ids: [], unknown: true };
+    if (!found.location_id) return { ids: [], unknown: required };
+    return { ids: [found.location_id], unknown: false };
+  };
+}
+
+const reservation = (ctx: CheckContext, id: string) =>
+  ctx.scope
+    .resolve(Modules.INVENTORY)
+    .listReservationItems({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+const fulfilment = (ctx: CheckContext, id: string) =>
+  ctx.scope
+    .resolve(Modules.FULFILLMENT)
+    .listFulfillments({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+const orderReturn = (ctx: CheckContext, id: string) =>
+  ctx.scope
+    .resolve(Modules.ORDER)
+    .listReturns({ id: [id] }, { select: ["id", "location_id"], take: 1 });
+
+/**
+ * Where confirming a change to an order can move stock (issue 1548): Medusa reserves new items at
+ * any location of the order's sales channel and releases the order's current reservations. An
+ * order (or claim / exchange) that does not exist, or has no sales channel, is unknown.
+ */
+async function orderStockLocations(ctx: CheckContext, orderId: string): Promise<Named> {
+  const query = ctx.scope.resolve(ContainerRegistrationKeys.QUERY);
+  const { data: orders } = await query.graph({
+    entity: "order",
+    fields: ["id", "sales_channel_id", "items.id"],
+    filters: { id: orderId },
+  });
+  const order = orders[0] as { sales_channel_id?: string | null; items?: { id: string }[] };
+  if (!order?.sales_channel_id) return { ids: [], unknown: true };
+  const { data: channels } = await query.graph({
+    entity: "sales_channel",
+    fields: ["id", "stock_locations.id"],
+    filters: { id: order.sales_channel_id },
+  });
+  const channel = channels[0] as { stock_locations?: ({ id: string } | null)[] } | undefined;
+  if (!channel) return { ids: [], unknown: true };
+  const items = (order.items ?? []).map((i) => i.id);
+  const reservations = items.length
+    ? await ctx.scope
+        .resolve(Modules.INVENTORY)
+        .listReservationItems({ line_item_id: items }, { select: ["location_id"] })
+    : [];
+  return {
+    ids: [
+      ...(channel.stock_locations ?? []).flatMap((l) => (l ? [l.id] : [])),
+      ...reservations.map((r) => r.location_id),
+    ],
+    unknown: false,
+  };
+}
+
+/** The order a claim or exchange belongs to, then its stock locations. */
+const changeStockLocations =
+  (list: "listOrderClaims" | "listOrderExchanges") =>
+  async (ctx: CheckContext): Promise<Named> => {
+    const orders = ctx.scope.resolve(Modules.ORDER);
+    const [found] = await orders[list](
+      { id: [ctx.params.id ?? ""] },
+      { select: ["id", "order_id"], take: 1 },
+    );
+    return found ? orderStockLocations(ctx, found.order_id) : { ids: [], unknown: true };
+  };
+
 /**
  * Product fields that count as content (text, media) for `catalogue.edit_content`, so a Writer or
  * Content & SEO editor can save them through the core product route. Any other field (handle =
@@ -179,16 +377,12 @@ function privateFileKey(name: string, ext: string): RegExp {
  * product exports contain prices, so `prices.view`; inventory exports `stock.view`. Any other private file
  * (`private/` key, #22, or the local provider's `private-`) or export needs `customers.export`
  * (Owner, Manager, Accounts). Public media stays `catalogue.view`. Matched on the file id, name
- * or URL.
+ * or URL. The id must already be decoded once, as the router and query parser do (route params
+ * via paramsOf); nothing is decoded here, so a file is classified by the same key the file module
+ * fetches (issue 1561).
  */
 export function fileNeed(idOrName: string): { all: string[] } {
-  let n = idOrName;
-  try {
-    n = decodeURIComponent(n);
-  } catch {
-    // keep the raw value
-  }
-  n = n.toLowerCase();
+  const n = idOrName.toLowerCase();
   // Contact-form files hold the visitor's attachment (#851). Before the private/ catch-all,
   // which would otherwise allow anyone with customers.export (Accounts) to download them.
   if (privateFileKey("contact-ticket", "[a-z0-9]{2,5}").test(n)) {
@@ -208,10 +402,14 @@ export function fileNeed(idOrName: string): { all: string[] } {
  * Business details: settings.view, or content.publish (Content & SEO edit the highlights).
  * Theme & Layout has its own keys (issue 353).
  */
+/** Builder rules (issue 566): the store settings readers, and whoever may change the rules. */
+const BUILDER_READ: Need = any("settings.view", "builder.edit");
+
 const settingsRead: Need = {
   check: ({ params }) => {
     const k = params.key?.toLowerCase();
     if (k === "theme") return key("theme.view");
+    if (k === "builder") return BUILDER_READ;
     // Search engine tokens and connection status (SEO Center, issue 526): Content & SEO too.
     if (k === "seo" || k === "robots") return any("settings.view", "content.view");
     // Title and description templates (SEO Center, issue 514), home banners, Shop by need tiles
@@ -239,6 +437,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // The Package Builder rules have their own key (issue 566).
+    if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
     if (k === "theme") return all("theme.edit", "theme.publish");
     // Verification tags and robots.txt are live on the shop at once: saving = publishing.
@@ -297,14 +497,22 @@ export const ROUTE_TABLE: Rule[] = [
   // checkout changes only when the `payments` setting is saved with it.
   { methods: ["POST"], path: "/admin/settings/payments/logo", need: key("settings.edit") },
   { methods: ["GET"], path: "/admin/settings/:key", need: settingsRead },
-  // Builder rules (issue 566): the setting `builder` itself follows `:key` (settings.view /
-  // settings.edit). The accessory pickers list catalogue products, so they need both.
-  { methods: ["GET"], path: "/admin/builder/status", need: key("settings.view") },
+  // Builder rules (issue 566): read with settings.view or builder.edit, saved with builder.edit
+  // (the setting `builder` itself goes through `:key`: settingsRead / settingsWrite). The
+  // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
+  // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
+  { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
   {
     methods: ["GET"],
     path: "/admin/builder/variants",
-    need: all("settings.view", "catalogue.view"),
+    need: {
+      anyOf: [
+        ["settings.view", "catalogue.view"],
+        ["builder.edit", "catalogue.view"],
+      ],
+    },
   },
+  { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
@@ -368,11 +576,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },
   // Delivery milestones (issue 789): packed and out for delivery are fulfilment steps.
   { methods: ["POST"], path: "/admin/orders/:id/tracking", need: key("orders.fulfil") },
-  // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand.
+  // Courier API booking (#468, #471): the same key as marking a parcel shipped by hand, and
+  // the fulfilment's own location for location-scoped staff (issue 1548).
   {
     methods: ["POST"],
     path: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
-    need: key("orders.fulfil"),
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
   },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
@@ -558,6 +767,10 @@ export const ROUTE_TABLE: Rule[] = [
   // the list itself hides name, phone, email and the message without customers.view.
   { methods: ["GET"], path: "/admin/demand/tickets", need: key("demand.view") },
   { methods: ["POST"], path: "/admin/demand/tickets/:id", need: key("demand.edit") },
+  // Builder leads (issue 610): the Demand board's keys. The list hides name, phone, area and the
+  // note without customers.view.
+  { methods: ["GET"], path: "/admin/demand/leads", need: key("demand.view") },
+  { methods: ["POST"], path: "/admin/demand/leads/:id", need: key("demand.edit") },
   {
     methods: ["GET"],
     path: "/admin/demand/tickets/:id/file",
@@ -577,8 +790,17 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/questions/:id", need: key("reviews.moderate") },
   // Stock count upload (#318): Owner, Manager, Warehouse / Stock (and break-glass Developer).
   { methods: ["GET"], path: "/admin/stock-count/template", need: key("stock.edit") },
-  { methods: ["POST"], path: "/admin/stock-count/preview", need: key("stock.edit") },
-  { methods: ["POST"], path: "/admin/stock-count/apply", need: key("stock.edit") },
+  // The dry run too: it shows another location's stock (issue 1541).
+  {
+    methods: ["POST"],
+    path: "/admin/stock-count/preview",
+    need: stockAt(key("stock.edit"), countedLocations),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/stock-count/apply",
+    need: stockAt(key("stock.edit"), countedLocations),
+  },
 
   // --- Admin shell: data every signed-in staff member's dashboard loads ---
   { methods: ["GET"], path: "/admin/users/me", need: SIGNED_IN },
@@ -631,6 +853,7 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["GET"],
     path: "/admin/uploads/:id",
+    // The id is decoded once (paramsOf), like the one Medusa fetches: private%2F… is private/….
     need: { check: ({ params }) => fileNeed(params.id ?? "") },
   },
   ...resource(
@@ -667,20 +890,104 @@ export const ROUTE_TABLE: Rule[] = [
 
   // --- Stock ---
   { methods: ["POST"], path: "/admin/inventory-items/export", need: key("stock.view") },
+  // Writes that name a location: location-scoped staff write their own location only (issue
+  // 1541). The location can be in the path, the body (any depth) or, for batch deletes, behind
+  // an inventory level id. Before the catch-all below; batch before :location_id.
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items/location-levels/batch",
+    need: stockAt(key("stock.edit"), (ctx) => levelIdLocations(ctx, locationIdsIn(ctx.body))),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items/:id/location-levels/batch",
+    need: stockAt(key("stock.edit"), (ctx) => levelIdLocations(ctx, locationIdsIn(ctx.body))),
+  },
+  {
+    methods: ["POST", "DELETE"],
+    path: "/admin/inventory-items/:id/location-levels/:location_id",
+    need: stockAt(key("stock.edit"), ({ params }) => ({
+      ids: [params.location_id!],
+      unknown: false,
+    })),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items/:id/location-levels",
+    need: stockAt(key("stock.edit"), ({ body }) => locationIdsIn(body)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/inventory-items",
+    need: stockAt(key("stock.edit"), ({ body }) => locationIdsIn(body)),
+  },
+  // Deleting an item removes its stock at every location (security review of PR 1550).
+  {
+    methods: ["DELETE"],
+    path: "/admin/inventory-items/:id",
+    need: stockAt(key("stock.edit"), itemLocations),
+  },
   ...resource("/admin/inventory-items", key("stock.view"), key("stock.edit")),
+  // A reservation holds stock at one location: the new one and the one it has (issue 1548).
+  {
+    methods: ["POST"],
+    path: "/admin/reservations",
+    need: stockAt(key("stock.edit"), ({ body }) => bodyLocation(body, true)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/reservations/:id",
+    need: stockAt(key("stock.edit"), async (ctx) =>
+      both(bodyLocation(ctx.body, false), await located(reservation, "id", true)(ctx)),
+    ),
+  },
+  {
+    methods: ["DELETE"],
+    path: "/admin/reservations/:id",
+    need: stockAt(key("stock.edit"), located(reservation, "id", true)),
+  },
   ...resource("/admin/reservations", key("stock.view"), key("stock.edit")),
   ...resource("/admin/stock-locations", key("stock.view"), key("settings.edit")),
 
   // --- Orders, fulfilment, payments (no refunds at launch: refunds.create is Owner only) ---
   // An order export holds every customer's email and addresses (security re-test G2).
   { methods: ["POST"], path: "/admin/orders/export", need: all("orders.view", "customers.export") },
-  { methods: ["POST"], path: "/admin/orders/:id/fulfillments/*", need: key("orders.fulfil") },
+  // Fulfilments at a location: location-scoped staff fulfil from, and act on fulfilments of,
+  // their own location only (issue 1548). Without a location_id Medusa picks one: refused.
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments",
+    need: stockAt(key("orders.fulfil"), ({ body }) => bodyLocation(body, true)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/orders/:id/fulfillments/:fulfillment_id/*",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "fulfillment_id", true)),
+  },
   { methods: ["POST"], path: "/admin/orders/:id/credit-lines", need: key("refunds.create") },
   { methods: ["POST"], path: "/admin/orders/:id/cancel", need: orderCancel },
   ...resource("/admin/orders", key("orders.view"), key("orders.edit")),
   ...resource("/admin/order-changes", key("orders.view"), key("orders.edit")),
+  // Confirming an edit reserves and releases the order's stock (issue 1548).
+  {
+    methods: ["POST"],
+    path: "/admin/order-edits/:id/confirm",
+    need: stockAt(orderWrite("orders.edit"), (ctx) =>
+      orderStockLocations(ctx, ctx.params.id ?? ""),
+    ),
+  },
   ...resource("/admin/order-edits", key("orders.view"), orderWrite("orders.edit")),
   ...resource("/admin/draft-orders", key("orders.view"), orderWrite("orders.create")),
+  {
+    methods: ["POST"],
+    path: "/admin/fulfillments",
+    need: stockAt(key("orders.fulfil"), ({ body }) => bodyLocation(body, true)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/fulfillments/:id/*",
+    need: stockAt(key("orders.fulfil"), located(fulfilment, "id", true)),
+  },
   ...resource("/admin/fulfillments", key("orders.view"), key("orders.fulfil")),
   { methods: READ, path: "/admin/fulfillment-providers/*", need: key("orders.view") },
   { methods: READ, path: "/admin/shipping-options/*", need: key("orders.view") },
@@ -695,6 +1002,48 @@ export const ROUTE_TABLE: Rule[] = [
   },
   ...resource("/admin/payment-collections", key("orders.view"), key("orders.edit")),
   // Returns, claims and exchanges move money back: post-launch, Owner only until then.
+  // Receiving a return puts stock back at the return's location; a return, claim or exchange
+  // names that location in its body (issue 1548).
+  ...[
+    "receive",
+    "receive/*",
+    "receive-items",
+    "receive-items/*",
+    "dismiss-items",
+    "dismiss-items/*",
+  ].map((sub): Rule => ({
+    methods: WRITE,
+    path: `/admin/returns/:id/${sub}`,
+    need: stockAt(key("refunds.create"), located(orderReturn, "id", true)),
+  })),
+  {
+    methods: ["POST"],
+    path: "/admin/returns",
+    need: stockAt(key("refunds.create"), ({ body }) => bodyLocation(body, false)),
+  },
+  {
+    methods: ["POST"],
+    path: "/admin/returns/:id",
+    need: stockAt(key("refunds.create"), async (ctx) =>
+      both(bodyLocation(ctx.body, false), await located(orderReturn, "id", false)(ctx)),
+    ),
+  },
+  ...(["claims", "exchanges"] as const).flatMap((kind): Rule[] => [
+    {
+      methods: ["POST"],
+      path: `/admin/${kind}/:id/inbound/items`,
+      need: stockAt(key("refunds.create"), ({ body }) => bodyLocation(body, false)),
+    },
+    // Confirming reserves the new items, as an order edit does.
+    {
+      methods: ["POST"],
+      path: `/admin/${kind}/:id/request`,
+      need: stockAt(
+        key("refunds.create"),
+        changeStockLocations(kind === "claims" ? "listOrderClaims" : "listOrderExchanges"),
+      ),
+    },
+  ]),
   ...resource("/admin/returns", key("orders.view"), key("refunds.create")),
   ...resource("/admin/claims", key("orders.view"), key("refunds.create")),
   ...resource("/admin/exchanges", key("orders.view"), key("refunds.create")),
@@ -756,8 +1105,13 @@ export function matches(pattern: string, path: string): boolean {
 export function paramsOf(pattern: string, path: string): Record<string, string> {
   const p = pattern.split("/").filter(Boolean);
   const s = path.split("/").filter(Boolean);
+  // Decoded once, as the router decodes them before the handler sees them, so a rule checks the
+  // same id Medusa acts on (`iitem%5F…` is `iitem_…`; security review of PR 1550). requestPath()
+  // refuses a path that does not decode, so this does not throw for a request the guard let in.
   return Object.fromEntries(
-    p.flatMap((seg, i) => (seg.startsWith(":") && s[i] ? [[seg.slice(1), s[i]!]] : [])),
+    p.flatMap((seg, i) =>
+      seg.startsWith(":") && s[i] ? [[seg.slice(1), decodeURIComponent(s[i]!)]] : [],
+    ),
   );
 }
 
@@ -770,9 +1124,16 @@ export function findRule(method: string, path: string): Rule | undefined {
   );
 }
 
-export type ResolvedNeed = Exclude<Need, { check: unknown }>;
+export type ResolvedNeed = KeyNeed | ResolvedAtLocations;
+export interface ResolvedAtLocations {
+  atLocations: string[];
+  unknown?: boolean;
+  need: ResolvedNeed;
+}
 
 /** Resolves request-dependent rules to a concrete requirement. */
 export async function resolveNeed(need: Need, ctx: CheckContext): Promise<ResolvedNeed> {
-  return "check" in need ? resolveNeed(await need.check(ctx), ctx) : need;
+  if ("check" in need) return resolveNeed(await need.check(ctx), ctx);
+  if ("atLocations" in need) return { ...need, need: await resolveNeed(need.need, ctx) };
+  return need;
 }

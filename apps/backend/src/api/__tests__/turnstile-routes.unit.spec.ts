@@ -25,6 +25,7 @@ describe("Turnstile routes (issue 34)", () => {
     expect(guarded.sort()).toEqual(
       [
         "POST /store/contact plain",
+        "POST /store/builder/leads plain",
         "POST /store/demand/alerts accepts",
         "POST /store/demand/price-alerts plain",
         "POST /store/demand/requests grants",

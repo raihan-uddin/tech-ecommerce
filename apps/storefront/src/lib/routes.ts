@@ -11,6 +11,8 @@ export const routes = {
   home: "/",
   search: "/search",
   cart: "/cart",
+  /** "Continue where you left off" (issue 1070): noindex, the visitor's `tn_recent` cookie. */
+  recentlyViewed: "/recently-viewed",
   /** Compare tool (issue 193): noindex, the products in `?ids=`. */
   compare: "/compare",
   checkout: "/checkout",

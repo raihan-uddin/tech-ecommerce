@@ -49,11 +49,12 @@ export function shouldLoadGa(
 }
 
 /**
- * Pages that never get the banner or a tag: the password reset page carries a secret token in its
- * URL (#736 security review L3), so no third-party script may run there. Any locale prefix.
+ * Pages that never get the banner or a tag: the password reset page and the email-change
+ * confirmation page carry a secret token in their URL (#736 security review L3, issue 789), so no
+ * third-party script may run there. Any locale prefix.
  */
 export function isTagFreePath(pathname: string | null | undefined): boolean {
-  return /^(?:\/[a-z]{2})?\/account\/reset-password\/?$/.test(pathname ?? "");
+  return /^(?:\/[a-z]{2})?\/account\/(?:reset-password|confirm-email)\/?$/.test(pathname ?? "");
 }
 
 /**

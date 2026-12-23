@@ -1,8 +1,14 @@
 import type { Context } from "@medusajs/framework/types";
 import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
-import { formatTicketNumber } from "../../lib/ticket-number";
-import { ContactTicket, PriceAlert, ProductRequest, StockAlert } from "./models/demand";
+import { formatLeadNumber, formatTicketNumber } from "../../lib/ticket-number";
+import {
+  BuilderLead,
+  ContactTicket,
+  PriceAlert,
+  ProductRequest,
+  StockAlert,
+} from "./models/demand";
 
 export type DemandSummary = {
   alerts_active: number;
@@ -17,6 +23,7 @@ class DemandModuleService extends MedusaService({
   ProductRequest,
   PriceAlert,
   ContactTicket,
+  BuilderLead,
 }) {
   /**
    * The next contact ticket number (`C-YYYY-NNNNN`, #851). The sequence is global; the year is
@@ -30,6 +37,17 @@ class DemandModuleService extends MedusaService({
       `select nextval('contact_ticket_no_seq')::text as n`,
     );
     return formatTicketNumber(Number(row!.n));
+  }
+
+  /** The next builder lead's request number (`R-YYYY-NNNNN`, issue 610); same rules as tickets. */
+  @InjectManager()
+  async nextLeadNumber(
+    @MedusaContext() sharedContext: Context<EntityManager> = {},
+  ): Promise<string> {
+    const [row] = await sharedContext.manager!.execute<{ n: string }[]>(
+      `select nextval('builder_lead_no_seq')::text as n`,
+    );
+    return formatLeadNumber(Number(row!.n));
   }
 
   /**

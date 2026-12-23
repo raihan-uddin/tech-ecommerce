@@ -15,6 +15,7 @@ import {
   resolveNeed,
   ROUTE_TABLE,
   type Need,
+  type ResolvedNeed,
 } from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
@@ -80,10 +81,27 @@ describe("admin route table (#284)", () => {
   const UUID = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
   const ULID = "01JFQ8Z5K3M7N9P2R4T6V8X0YZ";
 
-  it("contact ticket files need demand.view and customers.view, not the export key", () => {
+  it("contact ticket files need demand.view and customers.view, not the export key", async () => {
     const key = `private/contact-ticket-${UUID}-${ULID}.png`;
     expect(fileNeed(key)).toEqual({ all: ["demand.view", "customers.view"] });
-    expect(fileNeed(encodeURIComponent(key))).toEqual({ all: ["demand.view", "customers.view"] });
+    // Through the route, the id is decoded once (paramsOf), as the router hands it to Medusa.
+    const uploadNeed = (id: string) =>
+      resolveNeed(findRule("GET", `/admin/uploads/${id}`)!.need, {
+        body: {},
+        params: paramsOf("/admin/uploads/:id", `/admin/uploads/${id}`),
+        scope: {} as MedusaContainer,
+      });
+    expect(await uploadNeed(encodeURIComponent(key))).toEqual({
+      all: ["demand.view", "customers.view"],
+    });
+    // Encoded twice (issue 1561): decoded once it is the literal key "private%2fcontact-ticket-…",
+    // which is what Medusa fetches. The file module sends only keys starting "private/" to the
+    // private bucket, so that key is a (non-existent) public file: classified as one, not as the
+    // contact-form attachment a second decode would have made of it.
+    const twice = encodeURIComponent(encodeURIComponent(key));
+    expect(twice).toContain("%252F");
+    expect(await uploadNeed(twice)).toEqual({ all: ["catalogue.view"] });
+    expect(fileNeed(encodeURIComponent(key))).toEqual({ all: ["catalogue.view"] });
     expect(fileNeed(`private-1766300000000-contact-ticket-${UUID}.pdf`)).toEqual({
       all: ["demand.view", "customers.view"],
     });
@@ -176,8 +194,11 @@ describe("admin route table (#284)", () => {
     expect(await need("POST", "/admin/orders/o_1/CREDIT-LINES")).toEqual({
       all: ["refunds.create"],
     });
+    // No location_id in the body: Medusa picks one, so it is unknown (issue 1548).
     expect(await need("POST", "/admin/orders/o_1/FULFILLMENTS")).toEqual({
-      all: ["orders.fulfil"],
+      atLocations: [],
+      unknown: true,
+      need: { all: ["orders.fulfil"] },
     });
     expect(await need("POST", "/admin/payment-collections/pc_1/mark-as-paid")).toEqual({
       all: ["payments.mark_paid"],
@@ -391,6 +412,16 @@ describe("request paths: an encoded / only for reading a private file (#22)", ()
       expect([method, url, path(method!, url!)]).toEqual([method, url, null]);
     }
   });
+
+  it("refuses a path the router could not decode; params are decoded once (security review of PR 1550)", () => {
+    expect(path("DELETE", "/admin/inventory-items/iitem%E0%A4%A")).toBeNull();
+    expect(path("DELETE", "/admin/inventory-items/iitem%5F01ABC")).toBe(
+      "/admin/inventory-items/iitem%5F01ABC",
+    );
+    expect(paramsOf("/admin/inventory-items/:id", "/admin/inventory-items/iitem%5F01ABC")).toEqual({
+      id: "iitem_01ABC",
+    });
+  });
 });
 
 describe("menu links hidden per role", () => {
@@ -541,7 +572,7 @@ describe("matrix and route table agree, role by role (#296)", () => {
         const want = expected(r, rule.need);
         if (want === undefined) continue;
         cells++;
-        if (satisfies(role(r), rule.need as Exclude<Need, { check: unknown }>) !== want) {
+        if (satisfies(role(r), rule.need as ResolvedNeed) !== want) {
           wrong.push(`${r} ${String(rule.methods)} ${rule.path}`);
         }
       }
@@ -559,13 +590,24 @@ describe("matrix and route table agree, role by role (#296)", () => {
 });
 
 describe("Builder rules (issue 566)", () => {
+  // With the path's params, so the `:key` rule sees which setting it is.
+  const need = (method: string, path: string, body?: unknown) => {
+    const rule = findRule(method, path)!;
+    return resolveNeed(rule.need, ctx(body, paramsOf(rule.path, path)));
+  };
   const can = async (r: string, method: string, path: string, body?: unknown) =>
     satisfies(role(r), await need(method, path, body));
+  const custom = (...permissions: string[]) => ({ role: "custom", permissions, disabled: false });
 
-  it("the builder setting follows the settings keys: view for Manager, edit for Owner and Developer only", async () => {
-    expect(await need("GET", "/admin/settings/builder")).toEqual({ all: ["settings.view"] });
+  it("the builder setting has its own key: read with settings.view or builder.edit, saved with builder.edit (Owner and Developer)", async () => {
+    expect(await need("GET", "/admin/settings/builder")).toEqual({
+      any: ["settings.view", "builder.edit"],
+    });
     expect(await need("POST", "/admin/settings/builder", { value: {} })).toEqual({
-      all: ["settings.edit"],
+      all: ["builder.edit"],
+    });
+    expect(await need("POST", "/admin/settings/Builder", { value: {} })).toEqual({
+      all: ["builder.edit"],
     });
     expect(await can("owner", "POST", "/admin/settings/builder")).toBe(true);
     expect(await can("developer", "POST", "/admin/settings/builder")).toBe(true);
@@ -576,16 +618,42 @@ describe("Builder rules (issue 566)", () => {
     for (const r of ["writer", "sales_showroom", "order_manager", "warehouse_stock"]) {
       expect([r, await can(r, "GET", "/admin/settings/builder")]).toEqual([r, false]);
     }
+    // settings.edit alone no longer saves the builder rules; builder.edit alone does.
+    const post = await need("POST", "/admin/settings/builder", { value: {} });
+    expect(satisfies(custom("settings.view", "settings.edit"), post)).toBe(false);
+    expect(satisfies(custom("builder.edit"), post)).toBe(true);
+    // Other settings are unchanged: builder.edit does not save them.
+    expect(satisfies(custom("builder.edit"), await need("POST", "/admin/settings/stock"))).toBe(
+      false,
+    );
   });
 
-  it("the accessory pickers list the catalogue, so they need settings.view and catalogue.view", async () => {
+  it("the accessory pickers list the catalogue; status and Test a build are for readers", async () => {
     expect(await need("GET", "/admin/builder/variants")).toEqual({
-      all: ["settings.view", "catalogue.view"],
+      anyOf: [
+        ["settings.view", "catalogue.view"],
+        ["builder.edit", "catalogue.view"],
+      ],
     });
-    expect(await need("GET", "/admin/builder/status")).toEqual({ all: ["settings.view"] });
+    for (const [m, p] of [
+      ["GET", "/admin/builder/status"],
+      ["POST", "/admin/builder/cctv/run"],
+    ] as const) {
+      expect(await need(m, p)).toEqual({ any: ["settings.view", "builder.edit"] });
+      expect(await can("manager", m, p)).toBe(true);
+      expect(await can("accounts", m, p)).toBe(true);
+      expect(await can("writer", m, p)).toBe(false);
+      expect(await can("sales_showroom", m, p)).toBe(false);
+    }
     expect(await can("manager", "GET", "/admin/builder/variants")).toBe(true);
     expect(await can("writer", "GET", "/admin/builder/variants")).toBe(false);
-    // No write route under /admin/builder: nothing matches a POST.
+    expect(
+      satisfies(
+        custom("builder.edit", "catalogue.view"),
+        await need("GET", "/admin/builder/variants"),
+      ),
+    ).toBe(true);
+    // No other write route under /admin/builder.
     expect(findRule("POST", "/admin/builder/variants")).toBeUndefined();
   });
 
