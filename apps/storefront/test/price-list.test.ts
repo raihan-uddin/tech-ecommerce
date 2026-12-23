@@ -9,7 +9,6 @@ import {
   PRICE_LIST_SPEC_FACETS,
   priceListAnswer,
   priceListChips,
-  priceListItemList,
   priceListPicks,
   priceStats,
   shortSpecs,
@@ -247,31 +246,6 @@ describe("priceListPicks", () => {
   it("has no picks when nothing priced is in stock", () => {
     expect(priceListPicks([product("Out", 100, "dahua", "out_of_stock")])).toEqual([]);
     expect(priceListPicks([product("Call", null, "dahua")])).toEqual([]);
-  });
-});
-
-describe("priceListItemList", () => {
-  it("lists the rows of this page with their position in the whole list", () => {
-    expect(
-      priceListItemList(
-        [
-          { path: "/cam-a", title: "Cam A" },
-          { path: "/cam-b", title: "Cam B" },
-        ],
-        21,
-        30,
-        "bn",
-        "https://shop.test",
-      ),
-    ).toEqual({
-      "@context": "https://schema.org",
-      "@type": "ItemList",
-      numberOfItems: 30,
-      itemListElement: [
-        { "@type": "ListItem", position: 21, url: "https://shop.test/bn/cam-a", name: "Cam A" },
-        { "@type": "ListItem", position: 22, url: "https://shop.test/bn/cam-b", name: "Cam B" },
-      ],
-    });
   });
 });
 
