@@ -7,6 +7,8 @@ import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { EMAIL_CHANGE_MODULE } from "../../src/modules/email-change";
+import type EmailChangeModuleService from "../../src/modules/email-change/service";
 import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
 import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
 import { DEMAND_MODULE } from "../../src/modules/demand";
@@ -198,6 +200,16 @@ medusaIntegrationTestRunner({
           expires_at: new Date(Date.now() + 86_400_000),
           pdf_file_id: quoteFile!.id,
         });
+        // A pending email change (issue 789).
+        await container
+          .resolve<EmailChangeModuleService>(EMAIL_CHANGE_MODULE)
+          .createEmailChangeTokens({
+            customer_id: customerId,
+            token_hash: "a".repeat(64),
+            old_email: "rahim@example.test",
+            new_email: "rahim.new@example.test",
+            expires_at: new Date(Date.now() + 1_800_000),
+          });
         // Someone else's data stays as it is.
         await demand.createStockAlerts({ variant_id, product_id, email: "other@example.test" });
         return {
@@ -325,6 +337,10 @@ medusaIntegrationTestRunner({
           expect.objectContaining({ number: "Q-2026-00001", total: 9000 }),
         ]);
         expect(JSON.stringify(data.quotations)).not.toContain("builder-quotation-");
+        expect(data.email_changes).toEqual([
+          expect.objectContaining({ new_email: "rahim.new@example.test" }),
+        ]);
+        expect(JSON.stringify(data.email_changes)).not.toContain("a".repeat(64));
         expect(JSON.stringify(data)).not.toContain("other@example.test");
 
         const [entry] = await audit("customer.data_export");
@@ -377,6 +393,7 @@ medusaIntegrationTestRunner({
           wishlist: 1,
           saved_packages: 1,
           quotations: 1,
+          email_change_tokens: 1,
           logins: 1,
         });
 

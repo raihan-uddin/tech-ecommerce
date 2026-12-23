@@ -7,9 +7,11 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 
 // COD confirmation call notes on an order (#343). The server appends to `metadata.cod_call`, so
-// two staff saving at once cannot overwrite each other (the route holds a lock per order).
+// two staff saving at once cannot overwrite each other (the route holds the order's metadata
+// lock, lib/order-metadata.ts, issue 1539).
 // Never shown to customers: the store order routes drop every non-public metadata key.
 
 export const COD_OUTCOMES = ["confirmed", "no_answer", "call_again", "cancel_requested"] as const;
@@ -28,9 +30,6 @@ type Input = { order_id: string; note: string; outcome: CodOutcome; actor: Audit
 const appendCodCallStep = createStep(
   "append-cod-call",
   async ({ order_id, note, outcome, actor }: Input, { container }) => {
-    const orders = container.resolve(Modules.ORDER);
-    const order = await orders.retrieveOrder(order_id, { select: ["id", "metadata"] });
-    const previous = (order.metadata ?? null) as Record<string, unknown> | null;
     const [user] = actor.user_id
       ? await container
           .resolve(Modules.USER)
@@ -43,16 +42,17 @@ const appendCodCallStep = createStep(
       staff_email: user?.email ?? null,
       at: new Date().toISOString(),
     };
-    const calls = Array.isArray(previous?.cod_call) ? (previous.cod_call as CodCall[]) : [];
-    const cod_call = [...calls, call];
-    await orders.updateOrders(order_id, { metadata: { ...(previous ?? {}), cod_call } });
-    return new StepResponse({ order_id, call, cod_call }, { order_id, previous });
+    const { before, after: cod_call } = await writeOrderMetadataKey(
+      container,
+      order_id,
+      "cod_call",
+      (current) => [...(Array.isArray(current) ? (current as CodCall[]) : []), call],
+    );
+    return new StepResponse({ order_id, call, cod_call }, { order_id, before });
   },
   async (undo, { container }) => {
     if (!undo) return;
-    await container
-      .resolve(Modules.ORDER)
-      .updateOrders(undo.order_id, { metadata: undo.previous ?? {} });
+    await restoreOrderMetadataKey(container, undo.order_id, "cod_call", undo.before);
   },
 );
 

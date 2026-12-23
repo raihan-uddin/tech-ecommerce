@@ -1,7 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
+import { withOrderMetadataLock } from "../../../../../lib/order-metadata";
 import { dhakaToday, isCalendarDay } from "../../../../../lib/order-tracking";
 import { updateOrderTrackingWorkflow } from "../../../../../workflows/orders/update-tracking";
 
@@ -36,12 +36,10 @@ export async function POST(
   res: MedusaResponse,
 ) {
   const orderId = req.params.id!;
-  const { result } = await req.scope
-    .resolve(Modules.LOCKING)
-    .execute(`order-tracking:${orderId}`, () =>
-      updateOrderTrackingWorkflow(req.scope).run({
-        input: { order_id: orderId, ...req.validatedBody, actor: auditActor(req) },
-      }),
-    );
+  const { result } = await withOrderMetadataLock(req.scope, orderId, () =>
+    updateOrderTrackingWorkflow(req.scope).run({
+      input: { order_id: orderId, ...req.validatedBody, actor: auditActor(req) },
+    }),
+  );
   res.json({ order_id: result.order_id, tracking: result.after });
 }

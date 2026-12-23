@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -8,11 +8,12 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { fulfilmentType } from "../../lib/email/order-emails";
+import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 import { milestonesOf, type OrderMilestones } from "../../lib/order-tracking";
 
 // Delivery milestones on an order (issue 789): packed, out for delivery and the estimated day of
 // delivery, in `metadata.tracking`. The server sets the times and who set them (`*_by`, a staff
-// id the store routes never return); the route holds a lock per order. Refused on a cancelled or
+// id the store routes never return); the route holds the order's metadata lock (issue 1539). Refused on a cancelled or
 // delivered order and on a store pickup. Audited with the three milestone fields only (no staff ids, no customer data).
 
 type Input = {
@@ -63,37 +64,42 @@ const updateTrackingStep = createStep(
         "This is a store pickup order: use Ready for pickup instead.",
       );
     }
-    const previous = order.metadata ?? null;
-    const prev = (
-      previous?.tracking && typeof previous.tracking === "object" ? previous.tracking : {}
-    ) as Record<string, unknown>;
-    const next: Record<string, unknown> = { ...prev };
     const now = new Date().toISOString();
     const by = input.actor.user_id ?? null;
-    for (const [flag, at, who] of [
-      ["packed", "packed_at", "packed_by"],
-      ["out_for_delivery", "out_for_delivery_at", "out_for_delivery_by"],
-    ] as const) {
-      const value = input[flag];
-      if (value === true && !prev[at]) {
-        next[at] = now;
-        next[who] = by;
-      } else if (value === false) {
-        next[at] = null;
-        next[who] = null;
-      }
-    }
-    if (input.eta !== undefined) next.eta = input.eta;
-    await container
-      .resolve(Modules.ORDER)
-      .updateOrders(order.id, { metadata: { ...(previous ?? {}), tracking: next } });
-    const before: OrderMilestones = milestonesOf(previous);
+    // Re-read inside the order's metadata lock; only `metadata.tracking` is written (issue 1539).
+    const { before: previous, after: next } = await writeOrderMetadataKey(
+      container,
+      order.id,
+      "tracking",
+      (current) => {
+        const prev = (
+          current && typeof current === "object" && !Array.isArray(current) ? current : {}
+        ) as Record<string, unknown>;
+        const next: Record<string, unknown> = { ...prev };
+        for (const [flag, at, who] of [
+          ["packed", "packed_at", "packed_by"],
+          ["out_for_delivery", "out_for_delivery_at", "out_for_delivery_by"],
+        ] as const) {
+          const value = input[flag];
+          if (value === true && !prev[at]) {
+            next[at] = now;
+            next[who] = by;
+          } else if (value === false) {
+            next[at] = null;
+            next[who] = null;
+          }
+        }
+        if (input.eta !== undefined) next.eta = input.eta;
+        return next;
+      },
+    );
+    const before: OrderMilestones = milestonesOf({ tracking: previous });
     const after: OrderMilestones = milestonesOf({ tracking: next });
     return new StepResponse({ order_id: order.id, before, after }, { id: order.id, previous });
   },
   async (undo, { container }) => {
     if (!undo) return;
-    await container.resolve(Modules.ORDER).updateOrders(undo.id, { metadata: undo.previous ?? {} });
+    await restoreOrderMetadataKey(container, undo.id, "tracking", undo.previous);
   },
 );
 
