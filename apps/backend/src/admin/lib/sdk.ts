@@ -55,6 +55,8 @@ const KNOWN_BN: Record<string, string> = {
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",
+  "Choose a start and end date (YYYY-MM-DD), at most a year apart.":
+    "শুরু ও শেষের তারিখ বেছে নিন, দুটির মধ্যে সর্বোচ্চ এক বছর।",
   "Only a notified or failed alert can be re-armed":
     "শুধু জানানো হয়েছে বা ইমেইল যায়নি এমন অ্যালার্ট আবার চালু করা যায়।",
   "This customer is already waiting for this product":
