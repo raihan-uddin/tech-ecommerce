@@ -2,6 +2,12 @@
 
 **Last updated:** 19 Dec 2026 (admin without Cloudflare Access switch). Read this first in any new session. **Start with §0-dec19-access and §0-dec19**, then §0-dec18-afternoon, then §0-dec18, §0-dec17-evening, §0-dec17, §0-dec16, §0-dec15-campaigns, §0-dec13-evening, §0-dec13-postlaunch, §0-dec13-night, §0-dec13, §0-dec12-plan, §0-dec12-371, §0-dec12 and §0-dec7, then §0-night, §0-pm, §0, §0b (the 4 Dec launch-code handover) and the linked docs. Releases v0.3.0 to v0.9.0 (14–15 Dec) are in `gh release view <tag>`.
 
+## 0-dec24-524. Pickup hold time: unpaid pickup orders expire (issue 524, 24 Dec 2026)
+
+- **Built and off.** Admin → Settings → Business & legal → Payments → Pay at showroom → "Hold an unpaid pickup order for (hours)" (`payments.pickup_hold_hours`, 1 to 720, empty = never; empty for both clients). Job `expire-pickup-holds` (worker, every 15 minutes) cancels unpaid, unpacked "Pay at showroom" pickup orders past the hold with Medusa's cancel-order workflow: stock released, the customer's "order cancelled" email through the notification gate, audited as the system (`order.pickup_hold_expired`).
+- **Lead decisions (24 Dec, overrulable):** switching the hold on never cancels old orders at once: an order counts from the later of its placement and the switch-on (`payments.pickup_hold_since`, stamped by the server when the hold goes from none to a number; changing the hours keeps it). An order whose cancel fails is left out for a day (in memory, per worker). "Ready for pickup" does not stop the clock: **owner question**, should it?
+- **Deploy:** no migration, no seed; the worker picks the job up on restart.
+
 ## 0-dec24-569. Builder insights: our own anonymous counter and the panel (issue 569, 24 Dec 2026)
 
 - **Owner decision (23 Dec):** builds started and step drop-off are counted by the shop itself, not read from the GA4 Data API. Table `builder_metric` (module `builder-metrics`): one count per Bangladesh day, builder and event, from a fixed list (`cctv`: `start`, `step_2` … `step_7`, `quote_pdf`; `quick_quote`: `start`, `complete`; the list is in `apps/backend/src/lib/builder/insights.ts` and `apps/storefront/src/lib/builder/metrics.ts`, keep them the same). No visitor id, IP, cookie or browser storage, so it does **not** wait for analytics consent (privacy data map, section 8).

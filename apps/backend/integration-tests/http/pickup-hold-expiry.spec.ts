@@ -1,8 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
-import { expirePickupHolds } from "../../src/jobs/expire-pickup-holds";
-import { pickupHoldHours } from "../../src/lib/pickup-hold";
+import { expirePickupHolds, failedHolds } from "../../src/jobs/expire-pickup-holds";
+import { pickupHold } from "../../src/lib/pickup-hold";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -31,6 +31,7 @@ medusaIntegrationTestRunner({
   testSuite: ({ api, getContainer }) => {
     describe("pickup hold expiry (issue 524)", () => {
       beforeEach(async () => {
+        failedHolds.clear();
         await seedRoles(getContainer());
       });
 
@@ -110,6 +111,13 @@ medusaIntegrationTestRunner({
               { value: { methods: [], pickup_hold_hours: hours } },
               opts(headers),
             ),
+          /** Moves the moment the hold time was switched on back, as if set that long ago. */
+          switchedOn: (hoursAgo: number) =>
+            pg.raw(
+              `update shop_setting set value = jsonb_set(value, '{pickup_hold_since}', to_jsonb(?::text))
+                where key = 'payments'`,
+              [new Date(Date.now() - hoursAgo * HOUR).toISOString()],
+            ),
           reserved: async () => {
             const levels = await container
               .resolve(Modules.INVENTORY)
@@ -140,13 +148,13 @@ medusaIntegrationTestRunner({
       it("no hold time set: an unpaid pickup order is never cancelled", async () => {
         const { container, place, reserved, statusOf, setHold } = await setup();
         const old = await place(true, 24 * 365);
-        expect(await pickupHoldHours(container)).toBeNull();
+        expect(await pickupHold(container)).toBeNull();
         expect(await expirePickupHolds(container)).toBe(0);
         // Saved without a hold time, and with an empty one: the same.
         expect((await setHold(undefined)).status).toBe(200);
         expect(await expirePickupHolds(container)).toBe(0);
         expect((await setHold(null)).status).toBe(200);
-        expect(await pickupHoldHours(container)).toBeNull();
+        expect(await pickupHold(container)).toBeNull();
         expect(await expirePickupHolds(container)).toBe(0);
         expect(await statusOf(old)).toBe("pending");
         expect(await reserved()).toBe(2);
@@ -159,13 +167,13 @@ medusaIntegrationTestRunner({
         }
         const support = await staffUser(container, "support_readonly");
         expect((await setHold(24, support.headers)).status).toBe(403);
-        expect(await pickupHoldHours(container)).toBeNull();
+        expect(await pickupHold(container)).toBeNull();
         expect((await setHold(24)).status).toBe(200);
-        expect(await pickupHoldHours(container)).toBe(24);
+        expect(await pickupHold(container)).toMatchObject({ hours: 24 });
       });
 
       it("cancels the expired unpaid pickup order and releases its stock; nothing else", async () => {
-        const { container, owner, place, setHold, reserved, statusOf, detail, audits } =
+        const { container, owner, place, setHold, switchedOn, reserved, statusOf, detail, audits } =
           await setup();
         const expired = await place(true, 25);
         const fresh = await place(true, 23);
@@ -190,6 +198,7 @@ medusaIntegrationTestRunner({
         expect(before).toBeGreaterThanOrEqual(8);
 
         expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
         expect(await expirePickupHolds(container)).toBe(1);
 
         expect(await statusOf(expired)).toBe("canceled");
@@ -234,10 +243,11 @@ medusaIntegrationTestRunner({
       });
 
       it("two runs at once cancel an order once", async () => {
-        const { container, place, setHold, reserved, statusOf, audits } = await setup();
+        const { container, place, setHold, switchedOn, reserved, statusOf, audits } = await setup();
         const first = await place(true, 30);
         const second = await place(true, 30);
         expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
         const counts = await Promise.all([
           expirePickupHolds(container),
           expirePickupHolds(container),
@@ -251,12 +261,79 @@ medusaIntegrationTestRunner({
       });
 
       it("the hold counts from when the order was placed, at the time of the run", async () => {
-        const { container, place, setHold, statusOf } = await setup();
+        const { container, place, setHold, switchedOn, statusOf } = await setup();
         const order = await place(true, 10);
         expect((await setHold(12)).status).toBe(200);
+        await switchedOn(100);
         expect(await expirePickupHolds(container)).toBe(0);
         expect(await expirePickupHolds(container, new Date(Date.now() + 3 * HOUR))).toBe(1);
         expect(await statusOf(order)).toBe("canceled");
+      });
+
+      it("switching the hold on never cancels old orders at once: they count from the switch-on", async () => {
+        const { container, place, setHold, statusOf } = await setup();
+        const old = await place(true, 24 * 30);
+        const at = (hours: number) => new Date(Date.now() + hours * HOUR);
+        // A switch-on time in the request is ignored: the server stamps its own.
+        const sent = await api.post(
+          "/admin/settings/payments",
+          {
+            value: {
+              methods: [],
+              pickup_hold_hours: 24,
+              pickup_hold_since: "2000-01-01T00:00:00.000Z",
+            },
+          },
+          opts((await staffUser(container, "owner")).headers),
+        );
+        expect(sent.status).toBe(200);
+        const on = (await pickupHold(container))!.since.getTime();
+        expect(Math.abs(on - Date.now())).toBeLessThan(60 * 1000);
+
+        expect(await expirePickupHolds(container)).toBe(0);
+        expect(await expirePickupHolds(container, at(23))).toBe(0);
+        expect(await statusOf(old)).toBe("pending");
+        // Other hours keep the switch-on time; off and on again starts it anew.
+        expect((await setHold(48)).status).toBe(200);
+        expect((await pickupHold(container))!.since.getTime()).toBe(on);
+        expect((await setHold(null)).status).toBe(200);
+        expect(await pickupHold(container)).toBeNull();
+        await new Promise((r) => setTimeout(r, 20));
+        expect((await setHold(24)).status).toBe(200);
+        expect((await pickupHold(container))!.since.getTime()).toBeGreaterThan(on);
+
+        expect(await expirePickupHolds(container, at(25))).toBe(1);
+        expect(await statusOf(old)).toBe("canceled");
+      });
+
+      it("an order whose cancel fails is undone, left out for a day, then tried again", async () => {
+        const { container, place, setHold, switchedOn, reserved, statusOf, audits } = await setup();
+        const failing = await place(true, 40);
+        const fine = await place(true, 30);
+        expect((await setHold(24)).status).toBe(200);
+        await switchedOn(100);
+        // The audit entry of the first (oldest) order cannot be written: its cancel is undone.
+        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        const write = jest
+          .spyOn(audit, "createAuditEntries")
+          .mockRejectedValueOnce(new Error("audit is down"));
+        expect(await expirePickupHolds(container)).toBe(1);
+        write.mockRestore();
+        expect(await statusOf(failing)).toBe("pending");
+        expect(await statusOf(fine)).toBe("canceled");
+        expect(await reserved()).toBe(2);
+        expect(await audits(failing)).toHaveLength(0);
+        expect([...failedHolds.keys()]).toEqual([failing]);
+
+        // It takes no place in the next runs, until a day has passed.
+        expect(await expirePickupHolds(container)).toBe(0);
+        expect(await expirePickupHolds(container, new Date(Date.now() + 23 * HOUR))).toBe(0);
+        expect(await statusOf(failing)).toBe("pending");
+        expect(await expirePickupHolds(container, new Date(Date.now() + 25 * HOUR))).toBe(1);
+        expect(await statusOf(failing)).toBe("canceled");
+        expect(await reserved()).toBe(0);
+        expect(await audits(failing)).toHaveLength(1);
+        expect(failedHolds.size).toBe(0);
       });
     });
   },

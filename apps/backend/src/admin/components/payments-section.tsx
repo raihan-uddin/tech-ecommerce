@@ -343,8 +343,8 @@ export function PaymentsSection({
                       ) : (
                         <Text id="pay-pickup-hold-help" size="xsmall" className="text-ui-fg-subtle">
                           {t({
-                            en: "1 to 720, counted from when the order was placed. After that an unpaid, unpacked pickup order is cancelled, its stock is released and the customer is told. Empty: never cancelled automatically.",
-                            bn: "1 থেকে 720, অর্ডার করার সময় থেকে গোনা হয়। এরপর পেমেন্ট না হওয়া ও প্যাক না হওয়া পিকআপ অর্ডার বাতিল হয়, স্টক ছেড়ে দেওয়া হয় এবং গ্রাহককে জানানো হয়। খালি রাখলে: নিজে থেকে কখনো বাতিল হয় না।",
+                            en: "1 to 720. After this many hours an unpaid pickup order that is not packed is cancelled, its stock is released and the customer is emailed. The hours count from when the order was placed, or from when you switched this on if that is later. Empty: never cancelled automatically.",
+                            bn: "1 থেকে 720। এত ঘণ্টা পরে পেমেন্ট না হওয়া এবং প্যাক না হওয়া পিকআপ অর্ডার বাতিল হয়, স্টক ছেড়ে দেওয়া হয় এবং গ্রাহককে ইমেইল করা হয়। ঘণ্টা গোনা হয় অর্ডার করার সময় থেকে, অথবা এটি চালু করার সময় থেকে, যেটি পরে। খালি রাখলে: নিজে থেকে কখনো বাতিল হয় না।",
                           })}
                         </Text>
                       )}

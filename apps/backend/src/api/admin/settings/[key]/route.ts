@@ -5,6 +5,7 @@ import { loadPalettes } from "../../../../lib/client";
 import { builderVariantProblem } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
+import { nextHoldSince } from "../../../../lib/pickup-hold";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { isSettingKey, validateSetting } from "../../../../lib/settings/schemas";
@@ -92,6 +93,15 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
       res.status(400).json({ type: "invalid_data", message: problem });
       return;
     }
+  }
+  // Pickup hold (issue 524): the server stamps when the hold time was switched on.
+  if (key === "payments") {
+    const previous = await req.scope
+      .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
+      .getSetting("payments");
+    const since = nextHoldSince(previous, check.value.pickup_hold_hours);
+    if (since) check.value.pickup_hold_since = since;
+    else delete check.value.pickup_hold_since;
   }
   if (key === "home_banners") {
     const problem =

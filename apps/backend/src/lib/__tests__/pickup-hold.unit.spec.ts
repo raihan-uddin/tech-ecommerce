@@ -1,4 +1,4 @@
-import { holdBlock, type HoldRow } from "../pickup-hold";
+import { holdBlock, nextHoldSince, type HoldRow } from "../pickup-hold";
 
 const NOW = new Date("2026-12-24T06:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -75,5 +75,17 @@ describe("pickup hold (issue 524)", () => {
         cutoff,
       ),
     ).toBe("not_pickup");
+  });
+
+  it("the switch-on time: set when the hold goes on, kept while it stays on, gone when off", () => {
+    const now = new Date("2026-12-24T06:00:00.000Z");
+    const on = { pickup_hold_hours: 24, pickup_hold_since: "2026-12-01T00:00:00.000Z" };
+    expect(nextHoldSince(null, 24, now)).toBe(now.toISOString());
+    expect(nextHoldSince({ pickup_hold_hours: null }, 24, now)).toBe(now.toISOString());
+    expect(nextHoldSince(on, 48, now)).toBe(on.pickup_hold_since);
+    expect(nextHoldSince(on, null, now)).toBeUndefined();
+    expect(nextHoldSince(on, undefined, now)).toBeUndefined();
+    // A hold saved without a switch-on time gets one.
+    expect(nextHoldSince({ pickup_hold_hours: 24 }, 24, now)).toBe(now.toISOString());
   });
 });

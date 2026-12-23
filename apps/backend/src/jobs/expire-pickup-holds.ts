@@ -1,12 +1,19 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { withOrderMetadataLock } from "../lib/order-metadata";
-import { holdBlock, loadHold, pickupHoldHours } from "../lib/pickup-hold";
+import { holdBlock, loadHold, pickupHold } from "../lib/pickup-hold";
 import { SHOWROOM_PROVIDER } from "../lib/seed-store";
 import { expirePickupHoldWorkflow, lateHoldBlock } from "../workflows/orders/expire-pickup-hold";
 
 /** Orders one run cancels at most; the rest wait for the next run. */
 export const HOLD_BATCH = 100;
+
+/**
+ * Orders whose cancel failed, and when: left out for RETRY_AFTER_MS, so an order that keeps
+ * failing does not take a place in every batch. In memory, per worker: a restart tries them again.
+ */
+export const failedHolds = new Map<string, number>();
+export const RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
 
 type Pg = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -16,12 +23,19 @@ type Pg = {
  * Cancels the unpaid pickup orders placed more than the hold time ago, oldest first. Returns how
  * many were cancelled. Safe to run twice at once: each order is checked again under its metadata
  * lock (the one staff notes, "ready for pickup" and a customer's own cancel take), so only one
- * run cancels and audits it. An order that fails is logged and tried again on the next run.
+ * run cancels and audits it. An order that fails is logged and tried again a day later.
  */
 export async function expirePickupHolds(container: MedusaContainer, now = new Date()) {
-  const hours = await pickupHoldHours(container);
-  if (hours === null) return 0;
+  const hold = await pickupHold(container);
+  if (!hold) return 0;
+  const { hours } = hold;
   const cutoff = new Date(now.getTime() - hours * 60 * 60 * 1000);
+  // An order placed before the hold was switched on counts from the switch-on: until the hold
+  // time has passed since then, nothing is due.
+  if (hold.since.getTime() >= cutoff.getTime()) return 0;
+  for (const [id, at] of failedHolds) {
+    if (now.getTime() - at >= RETRY_AFTER_MS) failedHolds.delete(id);
+  }
   const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   // Paid and packed orders stay pending for good, so they are left out here, not only by the
   // check below: otherwise they would fill every batch.
@@ -34,12 +48,11 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
           select 1 from order_payment_collection opc
             join payment p on p.payment_collection_id = opc.payment_collection_id
            where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null
-             and p.canceled_at is null and p.provider_id = ?)
+             and p.provider_id = ?)
         and not exists (
           select 1 from order_payment_collection opc
             join payment p on p.payment_collection_id = opc.payment_collection_id
            where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null
-             and p.canceled_at is null
              and (p.captured_at is not null or exists (
                select 1 from capture c where c.payment_id = p.id and c.deleted_at is null)))
         and not exists (
@@ -49,11 +62,12 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
              and f.canceled_at is null)
       order by o.created_at
       limit ?`,
-    [cutoff.toISOString(), SHOWROOM_PROVIDER, HOLD_BATCH],
+    [cutoff.toISOString(), SHOWROOM_PROVIDER, HOLD_BATCH + failedHolds.size],
   );
+  const due = (rows as { id: string }[]).filter((r) => !failedHolds.has(r.id)).slice(0, HOLD_BATCH);
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   let cancelled = 0;
-  for (const { id } of rows as { id: string }[]) {
+  for (const { id } of due) {
     try {
       const done = await withOrderMetadataLock(container, id, async () => {
         const { order, pickup } = await loadHold(container, id);
@@ -76,7 +90,10 @@ export async function expirePickupHolds(container: MedusaContainer, now = new Da
       });
       if (done) cancelled++;
     } catch (err) {
-      logger.error(`[pickup hold] order ${id} not cancelled: ${(err as Error).message}`);
+      failedHolds.set(id, now.getTime());
+      logger.error(
+        `[pickup hold] order ${id} not cancelled, next try in a day: ${(err as Error).message}`,
+      );
     }
   }
   return cancelled;
