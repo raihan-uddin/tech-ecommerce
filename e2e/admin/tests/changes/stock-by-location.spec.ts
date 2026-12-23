@@ -68,9 +68,13 @@ test("sees another location read-only; a refused save shows the server's reason 
   // The other branch's 7 is there to read (2 + 7 is not low), with nothing to click.
   await expect(row.getByRole("cell", { name: "7", exact: true })).toBeVisible();
   await expect(row.getByText("OK", { exact: true })).toBeVisible();
-  await expect(row.getByRole("button")).toHaveCount(1);
-  const change = row.getByRole("button", { name: `${sku}, ${own.name}: 2. Change` });
+  // Two buttons, both for the own location: its quantity, and the transfer out of it (issue 317).
+  await expect(row.getByRole("button")).toHaveCount(2);
+  const change = row.getByRole("button", { name: `${sku}, ${own.name}: 2. Change`, exact: true });
   await expect(change).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: `Transfer stock: ${sku}`, exact: true }),
+  ).toBeVisible();
 
   // The server's refusals are covered by the backend's integration test; here its answer is
   // played back to see what the screen does with it.
