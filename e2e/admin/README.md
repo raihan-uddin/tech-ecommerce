@@ -22,6 +22,9 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
 - `tests/changes/product-seo.spec.ts`: the product SEO widget's counters, colours and search
   result preview (issue 304). `tests/changes/category-filters.spec.ts`: the category filters
   widget, the Store API facets, the audit entry and a role that may not save (issue 310).
+  `tests/changes/product-content.spec.ts`: as the Writer, the product notes widget's Bangla name
+  and description and the "whose text" mark, the warranty terms a Writer cannot change, the
+  overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
 
 CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated credentials.
 

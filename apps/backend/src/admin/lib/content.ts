@@ -3,6 +3,7 @@ import {
   categoryContentSchema,
   CONTENT_LIMITS,
   CONTENT_MESSAGES,
+  CONTENT_STATUSES,
   dhakaToday,
   filterPageSchema,
   productContentSchema,
@@ -259,6 +260,14 @@ export type ProductContentForm = Record<ListKey, string> & {
   reviewed_at: string;
   spec_pdf: string;
   video_url: string;
+  /** The name and description on the Bangla page (issue 303). */
+  title_bn: string;
+  description_bn: string;
+  /** The warranty terms in words (needs `catalogue.edit`). */
+  warranty_text: string;
+  warranty_text_bn: string;
+  /** "unique" or "distributor_copy"; "" = nobody marked it. */
+  content_status: string;
 };
 
 /** One entry per line; blank lines are not entries. */
@@ -284,6 +293,13 @@ export function productContentFormFrom(metadata: Meta): ProductContentForm {
     reviewed_at: str(m.reviewed_at),
     spec_pdf: str(m.spec_pdf),
     video_url: str(m.video_url),
+    title_bn: str(m.title_bn),
+    description_bn: str(m.description_bn),
+    warranty_text: str(m.warranty_text),
+    warranty_text_bn: str(m.warranty_text_bn),
+    content_status: (CONTENT_STATUSES as readonly unknown[]).includes(m.content_status)
+      ? str(m.content_status)
+      : "",
   };
 }
 
