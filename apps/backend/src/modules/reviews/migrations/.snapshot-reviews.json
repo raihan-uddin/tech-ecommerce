@@ -1,7 +1,5 @@
 {
-  "namespaces": [
-    "public"
-  ],
+  "namespaces": ["public"],
   "name": "public",
   "tables": [
     {
@@ -99,12 +97,7 @@
           "scale": null,
           "default": "'pending'",
           "comment": null,
-          "enumItems": [
-            "pending",
-            "published",
-            "rejected",
-            "hidden"
-          ],
+          "enumItems": ["pending", "published", "rejected", "hidden"],
           "mappedType": "enum"
         },
         "answer": {
@@ -138,6 +131,38 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "datetime"
+        },
+        "answered_by": {
+          "name": "answered_by",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "show_in_faq": {
+          "name": "show_in_faq",
+          "type": "boolean",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "false",
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "boolean"
         },
         "created_at": {
           "name": "created_at",
@@ -220,9 +245,7 @@
         },
         {
           "keyName": "product_question_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -360,12 +383,7 @@
           "scale": null,
           "default": "'pending'",
           "comment": null,
-          "enumItems": [
-            "pending",
-            "approved",
-            "rejected",
-            "hidden"
-          ],
+          "enumItems": ["pending", "approved", "rejected", "hidden"],
           "mappedType": "enum"
         },
         "reply": {
@@ -490,9 +508,7 @@
         },
         {
           "keyName": "product_review_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,
@@ -615,9 +631,7 @@
         },
         {
           "keyName": "review_block_pkey",
-          "columnNames": [
-            "id"
-          ],
+          "columnNames": ["id"],
           "composite": false,
           "constraint": true,
           "primary": true,

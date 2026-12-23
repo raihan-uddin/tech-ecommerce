@@ -13,6 +13,8 @@ export const QUESTION_FIELDS = [
   "status",
   "answer",
   "answered_at",
+  "answered_by",
+  "show_in_faq",
   "created_at",
 ] as const;
 

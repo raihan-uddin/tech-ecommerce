@@ -47,6 +47,11 @@ export const ProductQuestion = model
     status: model.enum([...QUESTION_STATUSES]).default("pending"),
     answer: model.text().nullable(),
     answered_at: model.dateTime().nullable(),
+    // Issue 327. The name shown with the answer: a staff member's display name, fixed when they
+    // answer; null = the shop itself. Never an email or a user id.
+    answered_by: model.text().nullable(),
+    // Staff chose to show this answered question in the product page's FAQ block and FAQ schema.
+    show_in_faq: model.boolean().default(false),
   })
   .indexes([{ on: ["product_id", "status"] }, { on: ["status"] }]);
 
