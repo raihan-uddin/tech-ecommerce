@@ -1,5 +1,4 @@
 import type { Locale } from "next-intl";
-import { localeUrl } from "../../i18n/alternates.ts";
 import type { FacetDefinition } from "../data/facets.ts";
 import type { CategoryNode, CategoryRecord } from "./categories.ts";
 import { buildCategoryTree } from "./categories.ts";
@@ -189,27 +188,6 @@ export function priceListPicks(products: readonly PickInput[]): PriceListPick[] 
     { kind: "cheapest", ...first },
     ...brands.map(({ brand, row }) => ({ kind: "brand" as const, brand, ...row })),
   ];
-}
-
-/** ItemList JSON-LD of the table rows on this page (technical-seo-spec §4). */
-export function priceListItemList(
-  rows: readonly Pick<CardProduct, "path" | "title">[],
-  from: number,
-  total: number,
-  locale: Locale,
-  origin: string,
-) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    numberOfItems: total,
-    itemListElement: rows.map((row, i) => ({
-      "@type": "ListItem",
-      position: from + i,
-      url: localeUrl(row.path, locale, origin),
-      name: row.title,
-    })),
-  };
 }
 
 /** Labels that only repeat the row (its model, brand or kind): left out of the key specs. */
