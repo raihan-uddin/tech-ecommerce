@@ -16,3 +16,7 @@ export function formatTicketNumber(seq: number, at: Date = new Date()): string {
   const n = String(Math.trunc(Math.abs(seq))).padStart(5, "0");
   return `C-${year}-${n}`;
 }
+
+/** `R-YYYY-NNNNN`: a builder lead's request number (issue 610), the ticket format with an R. */
+export const formatLeadNumber = (seq: number, at: Date = new Date()) =>
+  formatTicketNumber(seq, at).replace(/^C-/, "R-");

@@ -2,6 +2,7 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token";
+import { pruneEmailChangeTokens } from "../../src/jobs/prune-email-change-tokens";
 import { BREVO_API } from "../../src/lib/email/brevo";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
@@ -27,6 +28,8 @@ const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 const realFetch = global.fetch;
 let sent: { to: string; subject: string; text: string; tags?: string[] }[] = [];
+// Brevo answers 500 while true (an email outage).
+let brevoDown = false;
 
 async function configureEmail(container: MedusaContainer) {
   const { settings, secrets } = prepareValues("email", CONNECTORS.email!, {
@@ -55,11 +58,18 @@ medusaIntegrationTestRunner({
       beforeEach(async () => {
         resetRateLimits();
         sent = [];
+        brevoDown = false;
         const seeded = await seedStore(getContainer(), client!);
         store = { "x-publishable-api-key": seeded.publishableKey };
         regionId = seeded.regionId;
         jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
           if (!String(url).startsWith(BREVO_API)) return realFetch(url, init);
+          if (brevoDown) {
+            return new Response(JSON.stringify({ message: "down" }), {
+              status: 500,
+              headers: { "content-type": "application/json" },
+            });
+          }
           const body = JSON.parse(String(init!.body));
           sent.push({
             to: body.to[0].email,
@@ -398,6 +408,71 @@ medusaIntegrationTestRunner({
           expect(me.data.customer.email).toBe("before@example.test");
         });
 
+        it("used or expired links are purged after 30 days; pending ones stay (issue 1557)", async () => {
+          const c = await signUp("01722226666", "purge@example.test");
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          const day = 86_400_000;
+          const now = Date.now();
+          const row = (n: number, consumed: number | null, expires: number) => ({
+            id: `emchg_purge_${n}`,
+            customer_id: c.id,
+            token_hash: String(n).repeat(64).slice(0, 64),
+            new_email: `p${n}@example.test`,
+            consumed_at: consumed === null ? null : new Date(now - consumed * day),
+            expires_at: new Date(now + expires * day),
+          });
+          await pg("email_change_token").insert([
+            row(1, 40, -40), // used 40 days ago
+            row(2, null, -31), // expired 31 days ago, never used
+            row(3, 5, -5), // used 5 days ago: kept
+            row(4, null, -1), // expired yesterday: kept
+            row(5, null, 0.01), // still pending: kept
+          ]);
+          expect(await pruneEmailChangeTokens(getContainer())).toBe(2);
+          const left = (await pg("email_change_token").where({ customer_id: c.id })) as {
+            id: string;
+          }[];
+          expect(left.map((r) => r.id).sort()).toEqual([
+            "emchg_purge_3",
+            "emchg_purge_4",
+            "emchg_purge_5",
+          ]);
+        });
+
+        it("a free and a taken address answer alike, also during an email outage, and both are audited (review of PR 1578)", async () => {
+          await configureEmail(getContainer());
+          await signUp("01722227777", "taken@example.test");
+          const c = await signUp("01722228888", "mover@example.test");
+          const token = (await login("01722228888")).data.token as string;
+          const ask = (new_email: string) =>
+            api.post(
+              "/store/customers/me/email",
+              { current_password: PASSWORD, new_email },
+              { headers: { ...store, ...bearer(token) }, ...ok },
+            );
+          const answer = (r: { status: number; data: unknown }) => [r.status, r.data];
+
+          const free = await ask("free@example.test");
+          const taken = await ask("taken@example.test");
+          expect(answer(taken)).toEqual(answer(free));
+          expect(free.status).toBe(200);
+
+          const audit = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+          const rows = await audit.listAuditEntries({
+            action: "customer.email_change_requested",
+            entity_id: c.id,
+          });
+          expect(rows).toHaveLength(2);
+
+          resetRateLimits();
+          brevoDown = true;
+          const freeDown = await ask("free2@example.test");
+          const takenDown = await ask("taken@example.test");
+          expect(freeDown.status).toBe(503);
+          expect(freeDown.data.code).toBe("email_unavailable");
+          expect(answer(takenDown)).toEqual(answer(freeDown));
+        });
+
         it("an expired link, an older link after a new request, and a malformed token are refused", async () => {
           await configureEmail(getContainer());
           const c = await signUp("01722224444", "first@example.test");
@@ -461,10 +536,18 @@ medusaIntegrationTestRunner({
             { current_password: PASSWORD, new_email: "bob@example.test" },
             { headers: { ...store, ...bearer(token) }, ...ok },
           );
-          expect(dup.status).toBe(409);
-          expect(dup.data.code).toBe("email_in_use");
-          // Neutral: it does not say that the address has an account.
-          expect(dup.data.message).toBe("That email can't be used.");
+          // Neutral (issue 1557): the same answer as a sent link; that inbox is told someone
+          // tried, and gets no link.
+          expect(dup.status).toBe(200);
+          expect(dup.data).toEqual({ ok: true });
+          const toBob = sent.filter((m) => m.to === "bob@example.test");
+          expect(toBob).toHaveLength(1);
+          expect(toBob[0]!.tags).toEqual(["customer-email-change-in-use"]);
+          expect(toBob[0]!.text).not.toMatch(/confirm-email/);
+          const pg = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION);
+          expect(await pg("email_change_token").where({ new_email: "bob@example.test" })).toEqual(
+            [],
+          );
 
           // 4th request in window hits per-customer rate limit (3/15m).
           const limited = await api.post(

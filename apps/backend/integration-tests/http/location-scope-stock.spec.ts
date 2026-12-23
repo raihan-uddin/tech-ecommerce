@@ -226,10 +226,19 @@ medusaIntegrationTestRunner({
         expect(entries).toHaveLength(refused.length + 1);
         expect(entries.every((e) => e.actor_user_id === scoped.user.id)).toBe(true);
         expect(entries.every((e) => e.entity_id === own.id)).toBe(true);
-        // The encoded request reached the server as sent (%5F, not re-encoded to %255F), so it is
-        // the decoding, not a missing item, that refused it.
-        const paths = entries.map((e) => (e.after as { path?: string } | null)?.path ?? "");
-        expect(paths).toContain(`/admin/inventory-items/${item.replace("_", "%5F")}`);
+        // The encoded request reached the server as sent (%5F, not re-encoded to %255F), and its
+        // item was found (unknown: false): the decoded id's other-location stock refused it, not a
+        // missing item (issue 1561).
+        const encoded = entries.find(
+          (e) =>
+            (e.after as { path?: string } | null)?.path ===
+            `/admin/inventory-items/${item.replace("_", "%5F")}`,
+        );
+        expect(encoded).toBeDefined();
+        expect(encoded!.after).toMatchObject({
+          unknown: false,
+          locations: expect.arrayContaining([other.id]),
+        });
       });
 
       it("allows the same writes at their own location, without an audit denial", async () => {

@@ -33,6 +33,9 @@ const STOREFRONT_KEYS = new Set([
   "shop_by_need",
 ]);
 
+/** Pages that show ready-made package prices (storefront tag `builder`), locale-free. */
+const BUILDER_PAGES = ["/", "/package-builder"];
+
 function settingKey(req: MedusaRequest): string {
   const key = req.params.key!;
   if (!isSettingKey(key)) {
@@ -157,6 +160,14 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     // `settings` (delivery, payments, business details) expires at once.
     void revalidateStorefront(
       [key === "theme" ? "theme" : "settings"],
+      req.scope.resolve(ContainerRegistrationKeys.LOGGER),
+    );
+  }
+  // New Builder rules (issue 566): the builder routes read them on every call; the storefront's
+  // cached ready-made package prices (home page and builder hub) are dropped so they follow.
+  if (key === "builder") {
+    void revalidateStorefront(
+      { tags: ["builder"], paths: BUILDER_PAGES },
       req.scope.resolve(ContainerRegistrationKeys.LOGGER),
     );
   }

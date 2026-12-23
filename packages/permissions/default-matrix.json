@@ -4,6 +4,7 @@
   "keys": [
     "audit.export",
     "audit.view",
+    "builder.edit",
     "catalogue.edit",
     "catalogue.edit_content",
     "catalogue.view",
@@ -47,6 +48,10 @@
     "audit.view": {
       "en": "View the activity log",
       "bn": "অ্যাক্টিভিটি লগ দেখা"
+    },
+    "builder.edit": {
+      "en": "Change the Package Builder rules",
+      "bn": "প্যাকেজ বিল্ডারের নিয়ম পরিবর্তন করা"
     },
     "catalogue.edit": {
       "en": "Create and delete products, categories, brands and attributes",
@@ -198,6 +203,7 @@
       "permissions": [
         "audit.export",
         "audit.view",
+        "builder.edit",
         "catalogue.edit",
         "catalogue.edit_content",
         "catalogue.view",
@@ -438,6 +444,7 @@
       },
       "permissions": [
         "audit.view",
+        "builder.edit",
         "catalogue.edit",
         "catalogue.edit_content",
         "catalogue.view",

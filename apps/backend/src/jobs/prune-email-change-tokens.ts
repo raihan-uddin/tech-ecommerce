@@ -1,0 +1,39 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+
+type Pg = { raw: (sql: string, bindings?: unknown[]) => Promise<{ rowCount?: number }> };
+
+/** Days a used or expired email-change link is kept (issue 1557; docs/privacy-data-map.md). */
+export const EMAIL_CHANGE_RETENTION_DAYS = 30;
+
+/**
+ * Deletes email-change links (`email_change_token`) used or expired more than
+ * `EMAIL_CHANGE_RETENTION_DAYS` ago. A pending link (not used, not expired) is never touched.
+ */
+export async function pruneEmailChangeTokens(container: MedusaContainer, now = new Date()) {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const cutoff = new Date(now.getTime() - EMAIL_CHANGE_RETENTION_DAYS * 86_400_000);
+  const r = await pg.raw(
+    `delete from email_change_token
+      where coalesce(consumed_at, expires_at) < ?`,
+    [cutoff],
+  );
+  return r.rowCount ?? 0;
+}
+
+export default async function pruneEmailChangeTokensJob(container: MedusaContainer) {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+  try {
+    const n = await pruneEmailChangeTokens(container);
+    if (n) {
+      logger.info(
+        `[email change] pruned ${n} links older than ${EMAIL_CHANGE_RETENTION_DAYS} days`,
+      );
+    }
+  } catch (err) {
+    logger.error(`[email change] prune failed: ${(err as Error).message}`);
+  }
+}
+
+// 03:40 Asia/Dhaka (21:40 UTC); the servers run in UTC.
+export const config = { name: "prune-email-change-tokens", schedule: "40 21 * * *" };

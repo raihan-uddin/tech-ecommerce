@@ -12,10 +12,13 @@ import { clearHistoryResult } from "../../lib/recently-viewed.ts";
 export function RecentlyViewed({
   title,
   clearLabel,
+  seeAll,
   children,
 }: {
   title: string;
   clearLabel: string;
+  /** "See all": the /recently-viewed page (issue 1070). */
+  seeAll: { href: string; label: string };
   children: ReactNode;
 }) {
   const [visible, setVisible] = useState(true);
@@ -24,6 +27,13 @@ export function RecentlyViewed({
     <section aria-labelledby="recent-heading" className="flex flex-col gap-4">
       <div className="flex items-end justify-between gap-4">
         <SectionTitle id="recent-heading" title={title} className="min-w-0 flex-1" />
+        <a
+          href={seeAll.href}
+          data-testid="recent-see-all"
+          className="tap-target shrink-0 rounded-xs text-body font-semibold text-brand-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {seeAll.label}
+        </a>
         <button
           type="button"
           data-testid="clear-history"

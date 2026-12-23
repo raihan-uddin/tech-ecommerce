@@ -17,6 +17,7 @@ import {
 } from "../auth.ts";
 import { BackendError, post, SESSION_MAX_AGE } from "../auth-session.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "../backend-headers.ts";
+import { startGoogle } from "../google-sign-in.ts";
 import { medusa } from "../medusa.ts";
 import { cancelReason, postCancel, type CancelResult } from "../order-cancel.ts";
 import { alertCancelReturn } from "../own-demand.ts";
@@ -189,6 +190,46 @@ export async function disconnectGoogle(form: FormData): Promise<void> {
  */
 export async function cancelOrder(id: string, reason: unknown): Promise<CancelResult> {
   return postCancel(String(id), await backendClientHeaders(), cancelReason(reason));
+}
+
+export type ConnectGoogleState =
+  | { status: "idle" }
+  | { status: "invalid" }
+  | { status: "wrong" }
+  | { status: "rate"; minutes: number }
+  | { status: "error" };
+
+/**
+ * Profile's "Connect Google", step 1 (issue 1557): the current password gets a short grant from
+ * the backend, then the shopper goes to Google (lib/google-sign-in.ts keeps the grant for the
+ * connect). Redirects on success.
+ */
+export async function connectGoogleWithPassword(
+  _prev: ConnectGoogleState,
+  form: FormData,
+): Promise<ConnectGoogleState> {
+  const locale = localeOf(form);
+  const raw = form.get("current_password");
+  const current_password = typeof raw === "string" ? raw.slice(0, 128) : "";
+  if (!current_password) return { status: "invalid" };
+  let grant: string | undefined;
+  try {
+    ({ grant } = await post<{ grant?: string }>(
+      "/store/customers/me/google/connect-grant",
+      { current_password },
+      await backendClientHeaders(),
+    ));
+  } catch (err) {
+    if (err instanceof BackendError) {
+      if (err.status === 401 && err.code === "wrong_password") return { status: "wrong" };
+      if (err.status === 401) toLogin(locale, routes.accountProfile);
+      if (err.status === 429) return { status: "rate", minutes: err.minutes };
+    }
+    console.error("google connect grant failed", err instanceof BackendError ? err.status : err);
+    return { status: "error" };
+  }
+  if (!grant) return { status: "error" };
+  redirect(await startGoogle(localePath(routes.accountProfile, locale), "connect", grant));
 }
 
 /** The rotated customer token after a password or email change (same cookie as sign-in). */

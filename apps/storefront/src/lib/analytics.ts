@@ -284,3 +284,39 @@ export function parseAuthEvent(
   const m = /^(login|sign_up)\.(password|google)$/.exec(raw ?? "");
   return m ? { name: m[1] as AuthEventName, params: { method: m[2] as AuthMethod } } : null;
 }
+
+// Package Builder events (issue 569, part C1). Only fixed words, step numbers, counts and the
+// package total go out: never the picked products, an answer, a name, phone or email.
+
+export type BuilderKind = "cctv" | "quick_quote";
+
+/** `builder_start`: the first change on the builder or Quick quote (once a day per browser). */
+export const builderStartParams = (kind: BuilderKind) => ({ type: kind });
+
+/** The `once` key of `builder_start`: a reload the same day is not a second start. */
+export const builderStartOnceKey = (kind: BuilderKind, day: string) =>
+  `builder_start:${kind}:${day}`;
+
+/** `builder_step`: the step (1-based) the shopper moved to. */
+export const builderStepParams = (step: number) => ({ step: Math.trunc(step), type: "cctv" });
+
+const count = (n: unknown): number =>
+  typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+
+/** `builder_add_to_cart` and `quick_quote_complete`: the package total and how many lines it has. */
+export const builderPackageParams = (totalValue: number, lines: number) => ({
+  value: money(totalValue) ?? 0,
+  currency: CURRENCY,
+  item_count: count(lines),
+});
+
+/** `quote_pdf_download`: the quote's total, nothing about what is in it. */
+export const quotePdfParams = (totalValue: number) => ({
+  type: "cctv",
+  value: money(totalValue) ?? 0,
+  currency: CURRENCY,
+});
+
+/** `share_link_create` (issue 600) and `site_survey_request` (issue 610): fixed words only. */
+export const builderShareParams = () => ({ type: "cctv" });
+export const siteSurveyParams = () => ({ type: "cctv" });
