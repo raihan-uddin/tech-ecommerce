@@ -326,6 +326,14 @@ jobs:
       # The storefront's vitest config reads the built tokens and client packages.
       - run: pnpm exec turbo run build --filter "@technova/storefront^..."
 
+      # Generated Payload types and import map (issue 577): a collection change without
+      # `pnpm cms:types` fails here. No database is needed to generate them.
+      - name: Payload types are up to date
+        working-directory: apps/storefront
+        run: |
+          pnpm cms:types
+          git diff --exit-code -- src/payload-types.ts "src/app/(payload)/cms/importMap.ts"
+
       - name: Empty database for the role access test
         run: PGPASSWORD=payload psql -h localhost -U payload -d payload -c "CREATE DATABASE payload_access"
 

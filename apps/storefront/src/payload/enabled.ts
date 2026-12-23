@@ -113,7 +113,7 @@ export function cmsContainerPath(pathname: string): boolean {
 }
 
 /** The client's domains (client.json), read lazily so this module stays cheap to import. */
-function siteDomains(): readonly string[] {
+export function siteDomains(): readonly string[] {
   try {
     return (JSON.parse(process.env.TN_SITE ?? "{}") as { domains?: string[] }).domains ?? [];
   } catch {

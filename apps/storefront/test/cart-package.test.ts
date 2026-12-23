@@ -1,6 +1,11 @@
 import type { BuildResult } from "@technova/clients/builder";
 import { describe, expect, it } from "vitest";
-import { groupCartLines, packageMeta, picksOf } from "../src/lib/builder/cart-package.ts";
+import {
+  bandInstallation,
+  groupCartLines,
+  packageMeta,
+  picksOf,
+} from "../src/lib/builder/cart-package.ts";
 import { decodeState } from "../src/lib/builder/state.ts";
 import { toCartView, type CartLineView } from "../src/lib/cart-view.ts";
 
@@ -134,5 +139,32 @@ describe("picks and Edit in builder", () => {
     expect(
       decodeState(enc({ answers, picks: {}, step: 7, replace: "x<y" })).replace,
     ).toBeUndefined();
+  });
+});
+
+describe("bandInstallation (issue 592)", () => {
+  const priced = (mode: string, amount: number | null, items = 6200) =>
+    ({
+      installation: { mode, amount, extras: [], quoted_separately: [] },
+      totals: { currency: "BDT", items, installation: amount, total: items + (amount ?? 0) },
+    }) as unknown as BuildResult;
+  const group = { install: "band", total: 6200 };
+
+  it("is the engine's amount (band plus extras) for a package priced by bands", () => {
+    expect(bandInstallation(group, priced("band", 2600))).toBe(2600);
+  });
+
+  it("is nothing when the cart line or the engine does not say band, or has no amount", () => {
+    expect(bandInstallation({ ...group, install: "phone" }, priced("band", 2600))).toBeNull();
+    expect(bandInstallation({ ...group, install: "self" }, priced("band", 2600))).toBeNull();
+    for (const mode of ["phone", "survey", "self", "off"]) {
+      expect(bandInstallation(group, priced(mode, null))).toBeNull();
+    }
+    expect(bandInstallation(group, priced("band", 0))).toBeNull();
+    expect(bandInstallation(group, null)).toBeNull();
+  });
+
+  it("is nothing when the engine's parts are not the cart's: the sum would not be the PDF total", () => {
+    expect(bandInstallation(group, priced("band", 2600, 6500))).toBeNull();
   });
 });

@@ -15,7 +15,10 @@ import { CartThumb } from "./CartThumb.tsx";
  * A builder package in the cart (P-09 243:13734, issues 594 and 203): one card with the
  * package's parts, the stock re-check and the package total (the parts' live prices only). The
  * installation is never a line here (owner, 16 Dec, #1328): `group.install` says how it is
- * priced, and for `phone` the group says "price confirmed over the phone", with no amount. The parts
+ * priced, and for `phone` the group says "price confirmed over the phone", with no amount. For
+ * `band` the page passes the engine's amount (`installation`, issue 592): shown under the parts
+ * total as paid at installation and not part of this order, with the "package with installation"
+ * figure the builder and the PDF show. The parts
  * have no quantity or remove controls: the package is changed in the builder ("Edit in
  * builder") or removed as a whole. A part that can no longer be ordered says so, and the fix is
  * the builder, which swaps it and shows why (checkout waits, as for any cart line).
@@ -24,10 +27,13 @@ export async function CartPackageGroup({
   group,
   issues,
   locale,
+  installation,
 }: {
   group: PackageGroup;
   issues: ReadonlyMap<string, LineStockIssue | null>;
   locale: Locale;
+  /** The engine's band amount for this package, taka (`packageInstallations`); information only. */
+  installation?: number;
 }) {
   const t = await getTranslations({ locale, namespace: "cart" });
   const tBuilder = await getTranslations({ locale, namespace: "builder" });
@@ -130,6 +136,29 @@ export async function CartPackageGroup({
           {t("packageTotal")} {formatPrice(group.total)}
         </p>
       </footer>
+      {group.install === "band" && installation ? (
+        // Priced by bands (issue 592): said with its amount, never in the total or on the order.
+        <div
+          data-testid="cart-package-installation"
+          className="flex flex-col gap-1 border-t border-line-default bg-surface-page px-4 py-3 md:px-5"
+        >
+          <p className="flex items-center justify-between gap-4 text-body text-fg-primary">
+            <span className="flex items-center gap-2">
+              <IconWrench size={16} className="shrink-0 text-brand-primary-text" />
+              {t("packageInstallation")}
+            </span>
+            <span className="shrink-0 tabular-nums">{formatPrice(installation)}</span>
+          </p>
+          <p className="text-caption text-fg-secondary">{t("packageInstallationNote")}</p>
+          <p
+            data-testid="cart-package-with-installation"
+            className="flex items-center justify-between gap-4 text-body font-semibold text-fg-primary"
+          >
+            <span>{t("packageWithInstallation")}</span>
+            <span className="shrink-0 tabular-nums">{formatPrice(group.total + installation)}</span>
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }
