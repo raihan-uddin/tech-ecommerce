@@ -115,8 +115,8 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
     const ok = await prompt({
       title: t({ en: "Cancel this expected restock?", bn: "এই আসন্ন স্টক বাতিল করবেন?" }),
       description: t({
-        en: `${r.quantity} units expected on ${day(r.expected_date)}. The shop stops showing “Expected” for it. Stock does not change.`,
-        bn: `${day(r.expected_date)} তারিখে ${r.quantity}টি আসার কথা। দোকানে এর জন্য আর “আসছে” দেখাবে না। স্টক বদলাবে না।`,
+        en: `${r.quantity} units expected on ${day(r.expected_date)}. The shop stops showing this date. Stock does not change.`,
+        bn: `${day(r.expected_date)} তারিখে ${r.quantity}টি আসার কথা। দোকানে এই তারিখ আর দেখাবে না। স্টক বদলাবে না।`,
       }),
       confirmText: t({ en: "Cancel restock", bn: "বাতিল করুন" }),
       cancelText: t({ en: "Keep it", bn: "রেখে দিন" }),
@@ -155,9 +155,15 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
   };
 
   return (
-    <Container className="flex flex-col gap-y-3 px-6 py-4">
+    <Container
+      role="region"
+      aria-labelledby="expected_restocks_heading"
+      className="flex flex-col gap-y-3 px-6 py-4"
+    >
       <div className="flex items-center justify-between gap-x-2">
-        <Heading level="h2">{t({ en: "Expected restocks", bn: "আসন্ন স্টক" })}</Heading>
+        <Heading level="h2" id="expected_restocks_heading">
+          {t({ en: "Expected restocks", bn: "আসন্ন স্টক" })}
+        </Heading>
         {editable && tracked.length > 0 && panel?.kind !== "add" && (
           <Button size="small" variant="secondary" onClick={() => setPanel({ kind: "add" })}>
             {t({ en: "Add expected restock", bn: "আসন্ন স্টক যোগ করুন" })}
@@ -165,8 +171,8 @@ const ProductExpectedRestockWidget = ({ data: product }: DetailWidgetProps<Admin
         )}
       </div>
       <Help
-        en="Stock a supplier is due to deliver. While the product is sold out and the date has not passed, the shop shows “Expected” with the date."
-        bn="সরবরাহকারীর কাছ থেকে যে স্টক আসার কথা। পণ্য স্টকে না থাকলে এবং তারিখ পার না হলে দোকানে তারিখসহ “আসছে” দেখায়।"
+        en="Stock a supplier is due to deliver. While the product is sold out and the date has not passed, the shop shows “Expected around” this date."
+        bn="সরবরাহকারীর কাছ থেকে যে স্টক আসার কথা। পণ্য স্টকে না থাকলে এবং তারিখ পার না হলে দোকানে দেখায় আনুমানিক কোন তারিখে আসবে।"
       />
       {variantList.isSuccess && tracked.length === 0 && (
         <Help
