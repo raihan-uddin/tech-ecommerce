@@ -31,6 +31,7 @@ import {
   courierStatus,
   courierToSave,
   defaultCourier,
+  customerCancel,
   customerNote,
   dhakaToday,
   etaText,
@@ -749,6 +750,48 @@ function TimelineSection({
 }
 
 /** The shopper's checkout note, read-only. React renders it as text, never as HTML. */
+/**
+ * The customer cancelled the order themselves (issue 1554), or, paid online, asked to: who (a
+ * signed-in customer or a guest through order lookup), when, and their reason.
+ */
+function CustomerCancelSection({ data }: { data: NonNullable<ReturnType<typeof customerCancel>> }) {
+  const { lang, t } = useLang();
+  const asked = data.outcome === "requested";
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="customer-cancel">
+      <div className="flex items-center justify-between gap-2">
+        <Text weight="plus">
+          {asked
+            ? t({ en: "Customer asks to cancel", bn: "গ্রাহক বাতিল করতে চান" })
+            : t({ en: "Cancelled by the customer", bn: "গ্রাহক বাতিল করেছেন" })}
+        </Text>
+        <Badge size="2xsmall" color={asked ? "orange" : "red"}>
+          {data.by === "guest"
+            ? t({ en: "Guest (order lookup)", bn: "গেস্ট (অর্ডার খোঁজা)" })
+            : t({ en: "Signed in", bn: "লগইন করা" })}
+        </Badge>
+      </div>
+      <Text size="small" className="text-ui-fg-subtle">
+        {shortDate(data.at, lang)}
+      </Text>
+      <Text size="small" className="whitespace-pre-wrap break-words">
+        {data.reason ?? t({ en: "No reason given.", bn: "কোনো কারণ দেননি।" })}
+      </Text>
+      {asked ? (
+        <Help
+          en="Paid online, so it was not cancelled. Call the customer, then cancel the order and send the refund by hand from the merchant panel."
+          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর অর্ডার বাতিল করে মার্চেন্ট প্যানেল থেকে হাতে রিফান্ড পাঠান।"
+        />
+      ) : (
+        <Help
+          en="Cancelled from the order page before packing. The stock is back on sale; do not pack or send it."
+          bn="প্যাক করার আগে অর্ডার পেজ থেকে বাতিল করা হয়েছে। স্টক আবার বিক্রির জন্য ফিরেছে; প্যাক বা পাঠাবেন না।"
+        />
+      )}
+    </div>
+  );
+}
+
 function CustomerNoteSection({ note }: { note: string }) {
   const { lang, t } = useLang();
   return (
@@ -835,6 +878,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
   );
   if (!can("orders.view")) return null;
   const note = d && customerNote(d.order.metadata);
+  const cancelled = d && customerCancel(d.order.metadata);
   const fee = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ metadata: i.metadata, total: Number(i.total) })),
   );
@@ -848,6 +892,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
           </Text>
         </div>
       )}
+      {cancelled && <CustomerCancelSection data={cancelled} />}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

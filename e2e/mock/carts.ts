@@ -302,8 +302,14 @@ function tracking(o: Order) {
     delivered_at,
     shipments,
     ...milestones,
+    // Customer self-cancel (issue 1554): until packed; any fulfilment also ends it.
+    can_cancel: status === "placed" && o._shipments.length === 0,
   };
 }
+
+/** Stand-in for the backend's guest cancel token (src/lib/order-access.ts): `<exp>.<32 hex>`. */
+const cancelToken = (orderId: string) =>
+  `9999999999.${createHash("sha256").update(`mock-cancel:${orderId}`).digest("hex").slice(0, 32)}`;
 
 /** The cart's products total, without the payment fee line. */
 function productsTotal(c: Cart) {
@@ -660,8 +666,38 @@ export function handleCarts(
       const view: Json = { ...tracking(o) };
       delete view.id;
       json(res, 200, {
-        order: { ...view, placed_at: o.created_at, pickup_ready_at: ready ?? null },
+        order: {
+          ...view,
+          placed_at: o.created_at,
+          pickup_ready_at: ready ?? null,
+          cancel: view.can_cancel ? { order_id: o.id, token: cancelToken(o.id) } : null,
+        },
       });
+    });
+  }
+
+  // Customer self-cancel (issue 1554, apps/backend src/api/store/orders/[id]/cancel): the
+  // order's customer or the lookup's `x-order-cancel-token`, else 404; 409 once packed or
+  // cancelled.
+  const cancel = /^\/store\/orders\/([^/]+)\/cancel$/.exec(path);
+  if (cancel && method === "POST") {
+    return run(() => {
+      const o = orders.get(cancel[1]!);
+      const own =
+        o &&
+        (req.headers["x-order-cancel-token"] === cancelToken(o.id) ||
+          (!!o.customer_id && customerFor(req)?.id === o.customer_id));
+      if (!o || !own) return json(res, 404, { type: "not_found", message: "Order not found" });
+      const view = tracking(o);
+      if (!view.can_cancel) {
+        return json(res, 409, {
+          type: "not_allowed",
+          code: "order_not_cancellable",
+          reason: view.status === "canceled" ? "canceled" : "packed",
+        });
+      }
+      o.status = "canceled";
+      json(res, 200, { order: { id: o.id, status: "canceled" } });
     });
   }
 

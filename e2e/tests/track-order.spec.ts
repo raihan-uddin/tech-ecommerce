@@ -216,3 +216,55 @@ for (const prefix of ["", "/bn"] as const) {
     expect(await axeViolations(page)).toEqual([]);
   });
 }
+
+// Guest self-cancel (issue 1554): the lookup result offers "Cancel order" until staff pack it.
+for (const prefix of ["", "/bn"] as const) {
+  test(`${prefix || "/en"}: a guest cancels a looked-up order; a packed one has no button`, async ({
+    page,
+    request,
+  }) => {
+    const bn = prefix === "/bn";
+    const phone = newPhone();
+    const order = await guestOrder(request, phone);
+    const packed = await guestOrder(request, phone);
+    await request.post(`${MOCK}/__mock/orders/${packed.id}`, {
+      data: { tracking: { packed_at: "2026-12-02T04:00:00.000Z" } },
+    });
+    await page.goto(`${prefix}/track-order`);
+    const main = page.locator("main");
+    const number = main.getByRole("textbox", { name: bn ? "অর্ডার নম্বর" : "Order ID" });
+    await number.fill(String(order.display_id));
+    await main.getByRole("textbox", { name: bn ? "মোবাইল নম্বর" : "Phone number" }).fill(phone);
+    const submit = main.locator('form button[type="submit"]');
+    await submit.click();
+    const result = main.getByTestId("track-result");
+    const button = result.getByRole("button", {
+      name: bn ? "অর্ডার বাতিল করুন" : "Cancel order",
+      exact: true,
+    });
+    await button.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading")).toHaveText(
+      bn ? `অর্ডার #${order.display_id} বাতিল করবেন?` : `Cancel order #${order.display_id}?`,
+    );
+    await dialog
+      .getByRole("button", { name: bn ? "হ্যাঁ, অর্ডার বাতিল করুন" : "Yes, cancel order" })
+      .click();
+    await expect(result.getByTestId("order-status")).toHaveText(bn ? "বাতিল" : "Cancelled");
+    await expect(
+      result.getByText(bn ? "আপনার অর্ডার বাতিল হয়েছে।" : "Your order is cancelled."),
+    ).toBeVisible();
+    await expect(button).toHaveCount(0);
+    expect(await result.innerText()).not.toMatch(/[০-৯]/);
+    expect(await axeViolations(page)).toEqual([]);
+
+    // Looked up again it stays cancelled, with no button; a packed order never has one.
+    await submit.click();
+    await expect(result.getByTestId("order-status")).toHaveText(bn ? "বাতিল" : "Cancelled");
+    await expect(button).toHaveCount(0);
+    await number.fill(String(packed.display_id));
+    await submit.click();
+    await expect(result.getByRole("heading", { level: 2 })).toContainText(`#${packed.display_id}`);
+    await expect(button).toHaveCount(0);
+  });
+}

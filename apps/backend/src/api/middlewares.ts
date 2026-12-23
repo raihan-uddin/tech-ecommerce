@@ -51,6 +51,7 @@ import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { OrderLookupBody } from "./store/orders/lookup/route";
+import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
 import {
   AcceptQuotationBody,
@@ -66,6 +67,7 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -977,6 +979,17 @@ export default defineMiddlewares({
       methods: ["GET"],
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
+    // Customer self-cancel (issue 1554): the order's customer, or a guest with the lookup's cancel
+    // token; the route checks which and answers 404 to anyone else. 10 tries per IP in 15 min.
+    {
+      matcher: "/store/orders/:id/cancel",
+      methods: ["POST"],
+      middlewares: [
+        rateLimit({ name: "order-cancel", windowSec: 900, perIp: 10 }),
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(CancelOrderBody),
+      ],
+    },
     // One order: its customer, or whoever has the token handed out at checkout (security
     // review L3, src/lib/order-access.ts). Core shows it to anyone with the id.
     {
@@ -986,6 +999,20 @@ export default defineMiddlewares({
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         ownOrderOnly,
       ],
+    },
+    // Core order transfer and returns act on an order by id alone; the storefront uses neither
+    // (security review H1, src/lib/order-route-guards.ts).
+    {
+      matcher: "/store/orders/:id/transfer/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    { matcher: "/store/returns", methods: ["POST"], middlewares: [refuseUnusedOrderRoute] },
+    {
+      // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
+      matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [holdOrderLockForFulfilment],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).

@@ -1211,6 +1211,23 @@
     "rate": "Too many attempts. Please wait {minutes} minutes and try again, sign in to see your orders, or call us.",
     "error": "Something went wrong. Please try again or call us."
   },
+  "cancelOrder": {
+    "button": "Cancel order",
+    "title": "Cancel order #{number}?",
+    "text": "You can cancel until we pack your order. A cancelled order cannot be restored.",
+    "reasonLabel": "Reason (optional)",
+    "reasonPlaceholder": "For example: I ordered by mistake",
+    "confirm": "Yes, cancel order",
+    "keep": "Keep order",
+    "close": "Close",
+    "done": "Your order is cancelled.",
+    "canceled": "This order is already cancelled.",
+    "packed": "This order is already packed, so it can no longer be cancelled here. Call us if you need help.",
+    "paidOnline": "This order was paid online, so we cannot cancel it here. We have told our team: we will call you to cancel it and refund your payment.",
+    "notFound": "We could not cancel this order. Look it up again and try once more, or call us.",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again, or call us.",
+    "error": "Something went wrong. Please try again or call us."
+  },
   "account": {
     "nav": "Account menu",
     "dashboard": "Dashboard",
