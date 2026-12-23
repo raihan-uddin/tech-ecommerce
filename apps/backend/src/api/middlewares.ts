@@ -123,6 +123,7 @@ import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
 import { stripSuccessorKeys } from "../lib/discontinued";
+import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -820,6 +821,9 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [staffOwnsNoindex, guardSuccessorMetadata],
     },
+    // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
+    { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
+    { matcher: "/admin/products/imports", methods: ["POST"], middlewares: [auditImportStrips] },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
