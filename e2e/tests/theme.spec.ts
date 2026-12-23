@@ -742,6 +742,45 @@ test("home layout presets: a page loads no code of the presets it does not show"
   }
 });
 
+// Epic 353: the home page downloads the browser code of the hero it shows and of no other. Hero
+// A's slider (its tabs and carousel) is a chunk of its own, hero C's Quick quote is imported only
+// with hero C, and hero B is server components around the header's own search form, so nothing of
+// it is in any script. The package builder is on for all three: hero C then shows the Quick
+// quote, and A and B are checked while the shop could show it.
+const HERO_CLIENT_CODE = {
+  "data-carousel-pause": ["a"], // HeroSlider
+  '"hero-quote-title"': ["c"], // HeroQuoteWidget
+} as const;
+const HERO_SERVER_ONLY = '"hero-search"'; // HeroB's name for its search field
+const HERO_SHOWN = { b: "hero-search-desktop", c: 'data-testid="hero-quote"' } as const;
+
+test("hero versions: a page loads the browser code of its own hero only", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  for (const hero of ["a", "b", "c"] as const) {
+    await publish(request, preset({ hero, flags: { ...preset().flags, package_builder: true } }));
+    // The page shows this hero (a theme change can need one more render).
+    await expect
+      .poll(async () => {
+        const page = await html(request);
+        return Object.entries(HERO_SHOWN)
+          .filter(([, mark]) => page.includes(mark))
+          .map(([version]) => version)
+          .join();
+      }, hero)
+      .toBe(hero === "a" ? "" : hero);
+    const scripts = (await loadedScripts(browser, baseURL)).join("\n");
+    expect(scripts.length, hero).toBeGreaterThan(0);
+    expect(scripts.includes(HERO_SERVER_ONLY), `${hero}: ${HERO_SERVER_ONLY}`).toBe(false);
+    for (const [marker, versions] of Object.entries(HERO_CLIENT_CODE)) {
+      const own = (versions as readonly string[]).includes(hero);
+      expect(scripts.includes(marker), `${hero}: ${marker}`).toBe(own);
+    }
+  }
+});
+
 test("sale bar: a cached page drops the bar when its deal ends, with no new publish", async ({
   request,
 }) => {
@@ -817,6 +856,28 @@ test("login styles A and B: the panel moves first, the form works the same", asy
   await page.goto("/account/login");
   await expect(page.getByTestId("auth-panel")).toBeHidden();
   await expect(page.locator("main form").first()).toBeVisible();
+});
+
+// Epic 353: the three login styles are one server component (AuthShell), so the sign-in page
+// downloads the same scripts whichever style is published, and none of them holds the frame.
+test("login styles: A, B and C load the same scripts, and none is a style's own", async ({
+  request,
+  browser,
+  baseURL,
+}) => {
+  const seen: string[][] = [];
+  for (const style of ["a", "b", "c"] as const) {
+    await publish(request, preset({ login: style }));
+    await expect
+      .poll(async () => html(request, "/account/login"), style)
+      .toContain(`data-login-style="${style}"`);
+    const scripts = await loadedScripts(browser, baseURL, "/account/login");
+    expect(scripts.length, style).toBeGreaterThan(0);
+    expect(scripts.join("\n").includes("data-login-style"), style).toBe(false);
+    seen.push([...new Set(scripts)].sort());
+  }
+  expect(seen[1], "B against A").toEqual(seen[0]);
+  expect(seen[2], "C against A").toEqual(seen[0]);
 });
 
 test("heading font: only the chosen font is downloaded, headings use it, Bangla keeps Hind Siliguri", async ({

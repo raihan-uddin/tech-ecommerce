@@ -339,8 +339,10 @@ describe("merge precedence (#62)", () => {
     expect(m!.flags).toEqual(
       expect.arrayContaining(["manufacturer_image_host_blocked", "missing_photo"]),
     );
+    // On a host we may fetch from it is a source to download, still not a photo (issue 75).
     const [ok] = run({ research: [research()] });
-    expect(ok!.indexed).toBe(true);
+    expect(ok!.flags).toContain("photo_source_known");
+    expect(ok!.flags).not.toContain("missing_photo");
   });
 
   it("discontinued by the maker stays published, flagged for the post-count rule", () => {
@@ -424,7 +426,13 @@ describe("parseAttributes", () => {
       power: "PoE/12V",
       needs_check: "yes",
     });
-    expect(values).toEqual({ signal: "hd_analog", channels: 8, audio: true, lens: "2.8 mm" });
+    expect(values).toEqual({
+      signal: "hd_analog",
+      channels: 8,
+      audio: true,
+      lens: "2.8 mm",
+      power: "12v/poe",
+    });
     const lenses: [string, string][] = [
       ["4.0 mm", "4 mm"],
       ["2.8-12.0 mm", "2.8-12 mm"],
@@ -433,11 +441,86 @@ describe("parseAttributes", () => {
     for (const [raw, lens] of lenses) {
       expect(parseAttributes({ lens: raw }).values.lens).toBe(lens);
     }
-    expect(flags).toEqual([
-      "attribute_unparsed:resolution_mp",
-      "attribute_unparsed:power",
-      "attributes_need_check",
-    ]);
+    expect(flags).toEqual(["attribute_unparsed:resolution_mp", "attributes_need_check"]);
+  });
+
+  it("power: several inputs become one value, whatever the order, case or separator", () => {
+    const power = (raw: string) => parseAttributes({ power: raw });
+    for (const raw of [
+      "PoE/12V",
+      "12V/PoE",
+      "poe + 12v",
+      "12V, PoE",
+      " PoE / 12V DC ",
+      "PoE/12V/poe",
+    ])
+      expect(power(raw)).toEqual({ values: { power: "12v/poe" }, flags: [] });
+    expect(power("PoE").values).toEqual({ power: "poe" });
+    expect(power("Battery/Solar").values).toEqual({ power: "solar/battery" });
+    expect(power("USB 5V").values).toEqual({ power: "usb_5v" });
+  });
+
+  it("power: an unknown input is named, and the whole value stays empty", () => {
+    expect(parseAttributes({ power: "PoE/24V" })).toEqual({
+      values: {},
+      flags: ["attribute_unparsed:power", "power_unknown:24v"],
+    });
+  });
+});
+
+describe("a photo is a file we hold, not a link (issue 75)", () => {
+  const known = { products: [snap({ erp_category: "NVR" })], research: [research()] };
+
+  it("a checked manufacturer image that was never downloaded: needs photo, noindex, source known", () => {
+    const [m] = run(known);
+    expect(m).toMatchObject({
+      published: true,
+      indexed: false,
+      metadata: { needs_photo: true, seo_noindex: true },
+    });
+    expect(m!.flags).toContain("photo_source_known");
+    expect(m!.flags).not.toContain("missing_photo");
+  });
+
+  it("once the file is there it is a photo, and the source flag goes", () => {
+    const [m] = run({ ...known, photos: [{ dir: "p", files: ["1.jpg"] }] });
+    expect(m).toMatchObject({ indexed: true, metadata: {} });
+    expect(m!.flags).not.toContain("photo_source_known");
+  });
+
+  it("no source at all, or only an unchecked one, is not a known source", () => {
+    const [none] = run({ products: known.products });
+    const [low] = run({ ...known, research: [research({ confidence: "low" })] });
+    expect(none!.flags).toContain("missing_photo");
+    expect(low!.flags).toContain("photo_unverified");
+    for (const m of [none!, low!]) expect(m.flags).not.toContain("photo_source_known");
+  });
+
+  it("publishRequiresPhoto: a link alone does not publish", () => {
+    const [m] = run({ ...known, policy: { ...policy, publishRequiresPhoto: true } });
+    expect(m).toMatchObject({ status: "draft", draft_reasons: ["missing_photo"] });
+  });
+
+  it("the report counts the known sources apart and names unknown power inputs", () => {
+    const s = buildSnapshot([erpRow(), erpRow({ id: 2, code: "DH-X2", erp_category: "NVR" })], {
+      database: "erp",
+      placeholder,
+      rawRows: null,
+      now: new Date("2026-12-03T00:00:00Z"),
+    });
+    const merged = mergeCatalogue({
+      products: s.products,
+      research: [research()],
+      attributes: [{ id: "2", power: "PoE/24V" }],
+      brands,
+      categories,
+      photos: [],
+      policy,
+    });
+    const md = renderReport(s, merged, categories, []);
+    expect(md).toContain("| Noindex: no photo | 2 |");
+    expect(md).toContain("| … a checked manufacturer image is known, not downloaded yet | 1 |");
+    expect(md).toContain("`24v` (ERP ids 2)");
   });
 });
 

@@ -708,6 +708,13 @@ function handle(req: IncomingMessage, res: ServerResponse) {
       if (/^fail/i.test(String(body.name ?? body.email ?? ""))) {
         return json(res, 503, { type: "unavailable", message: "mock failure" });
       }
+      // Like the backend (`assertDemandOn`, #323): the form is refused while its switch is off.
+      if (url.pathname === "/store/demand/requests" && demandNow.product_requests === false) {
+        return json(res, 400, {
+          type: "not_allowed",
+          message: "Product requests are turned off for this shop",
+        });
+      }
       recordDemand(req, url.pathname, body);
       json(
         res,
