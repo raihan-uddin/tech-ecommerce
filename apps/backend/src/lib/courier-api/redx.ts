@@ -192,6 +192,8 @@ export const redxProvider: ProviderFactory = (v) => {
  */
 export const redxWebhook: CourierWebhook = {
   secretField: "webhook_token",
+  // Ids, the status and its time. Not the message texts nor anything else RedX may add.
+  keep: ["tracking_number", "invoice_number", "status", "timestamp", "delivery_type"],
   authentic: (req, v) => sameSecret(req.query.token, v.webhook_token),
   parcel(body) {
     const consignment_id = courierId(body.tracking_number);

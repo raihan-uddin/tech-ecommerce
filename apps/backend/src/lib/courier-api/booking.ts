@@ -468,6 +468,9 @@ export async function bookedParcel(
   return found?.id ?? null;
 }
 
+/** How long a cancel waits for a status check of the same parcel (it may retry the courier). */
+const STATUS_LOCK_WAIT_S = 60;
+
 /**
  * Cancels a parcel booked by API on the courier's side, for the couriers whose API can. The
  * parcel's courier status becomes "cancelled" (final: the status job stops asking). The Medusa
@@ -477,42 +480,57 @@ export async function cancelBooking(
   container: MedusaContainer,
   input: { orderId: string; fulfillmentId: string; reason: string; actor: AuditActor },
 ): Promise<CourierBooking> {
-  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "order",
-    fields: ["id", "fulfillments.id", "fulfillments.metadata"],
-    filters: { id: input.orderId },
-  });
-  const order = data[0] as unknown as { id: string; fulfillments?: FulfilmentRow[] } | undefined;
-  const f = order?.fulfillments?.find((x) => x.id === input.fulfillmentId);
-  if (!order || !f) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
-  const booking = bookingOf(f);
-  if (!booking) throw invalid("This parcel was not booked from here. Cancel it with the courier.");
-  if (FINAL_STATUSES.includes(booking.status)) {
-    throw invalid(`This parcel is already ${booking.status}.`);
-  }
-  const provider = await activeProvider(container, booking.courier);
-  if (!provider?.cancel) {
-    throw invalid("This courier cannot cancel a parcel from here. Cancel it on its website.");
-  }
-  await provider.cancel(booking.consignment_id, input.reason);
-  const cancelled: CourierBooking = {
-    ...booking,
-    status: "cancelled",
-    status_at: new Date().toISOString(),
-  };
-  await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
-    metadata: { ...(f.metadata ?? {}), courier_booking: cancelled },
-  });
-  // Ids only: the reason is staff's own text and stays out of the log.
-  await recordAudit(container, {
-    actor: input.actor,
-    action: "courier.cancel",
-    entity_type: "fulfillment",
-    entity_id: f.id,
-    before: { status: booking.status },
-    after: { order_id: order.id, courier: booking.courier, consignment_id: booking.consignment_id },
-  });
-  return cancelled;
+  // The status lock too (always after the booking lock the route holds, so the two cannot
+  // deadlock): a status check that is under way finishes first, and none can start and write
+  // an older status over "cancelled". The parcel is read inside the lock.
+  return container.resolve(Modules.LOCKING).execute(
+    `courier-status:${input.fulfillmentId}`,
+    async () => {
+      const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "order",
+        fields: ["id", "fulfillments.id", "fulfillments.metadata"],
+        filters: { id: input.orderId },
+      });
+      const order = data[0] as unknown as
+        { id: string; fulfillments?: FulfilmentRow[] } | undefined;
+      const f = order?.fulfillments?.find((x) => x.id === input.fulfillmentId);
+      if (!order || !f) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfilment not found");
+      const booking = bookingOf(f);
+      if (!booking)
+        throw invalid("This parcel was not booked from here. Cancel it with the courier.");
+      if (FINAL_STATUSES.includes(booking.status)) {
+        throw invalid(`This parcel is already ${booking.status}.`);
+      }
+      const provider = await activeProvider(container, booking.courier);
+      if (!provider?.cancel) {
+        throw invalid("This courier cannot cancel a parcel from here. Cancel it on its website.");
+      }
+      await provider.cancel(booking.consignment_id, input.reason);
+      const cancelled: CourierBooking = {
+        ...booking,
+        status: "cancelled",
+        status_at: new Date().toISOString(),
+      };
+      await container.resolve(Modules.FULFILLMENT).updateFulfillment(f.id, {
+        metadata: { ...(f.metadata ?? {}), courier_booking: cancelled },
+      });
+      // Ids only: the reason is staff's own text and stays out of the log.
+      await recordAudit(container, {
+        actor: input.actor,
+        action: "courier.cancel",
+        entity_type: "fulfillment",
+        entity_id: f.id,
+        before: { status: booking.status },
+        after: {
+          order_id: order.id,
+          courier: booking.courier,
+          consignment_id: booking.consignment_id,
+        },
+      });
+      return cancelled;
+    },
+    { timeout: STATUS_LOCK_WAIT_S },
+  );
 }
 
 export type BulkResult =

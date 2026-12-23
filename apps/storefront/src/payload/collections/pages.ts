@@ -7,6 +7,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { indexNowContent } from "../indexnow.ts";
 import { revalidatePages, revalidatePagesDelete } from "../revalidate-content.ts";
 
 // Policy and info pages (issue 530, F-45). One slug for both languages. Drafts stay off
@@ -51,7 +52,7 @@ export const Pages: CollectionConfig = {
   hooks: {
     beforeValidate: [knownPage],
     beforeOperation: [draftsOnlyWithoutPublish],
-    afterChange: [revalidatePages],
+    afterChange: [revalidatePages, indexNowContent],
     afterDelete: [revalidatePagesDelete],
   },
   fields: [

@@ -99,6 +99,11 @@ export type CourierWebhook = {
     req: { headers: Record<string, unknown>; query: Record<string, unknown> },
     values: Record<string, string>,
   ): boolean;
+  /**
+   * The fields of the callback's body that are stored (ids, statuses, times). Never a name, a
+   * phone number or an address: anything not listed here is dropped before the row is written.
+   */
+  keep: readonly string[];
   /** The parcel a callback is about; null when it is about something else (a test call, a store). */
   parcel(body: Record<string, unknown>): { consignment_id: string; reference: string } | null;
   /** The answer the courier expects (default: 200, no headers). */
@@ -167,6 +172,8 @@ export async function courierFetch(
           ...init.headers,
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        // Never followed: a redirect to another host would carry the courier's key headers there.
+        redirect: "error",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if ((res.status === 429 || res.status >= 500) && attempt < attempts) {

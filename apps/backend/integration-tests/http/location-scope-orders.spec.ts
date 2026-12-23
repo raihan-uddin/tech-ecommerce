@@ -18,9 +18,11 @@ jest.setTimeout(240 * 1000);
 // channel locations and reservations). Each refusal is a 403 with an audit row; a record that
 // does not exist fails closed; ids are decoded once, as the router does. The same calls at their
 // own location pass the guard, and unscoped staff keep full access. Test data only.
+// Issue 1590 (decision b): draft conversion and order cancel are not limited by location.
 
 const KEYS = [
   "orders.view",
+  "orders.create",
   "orders.edit",
   "orders.fulfil",
   "stock.view",
@@ -36,7 +38,9 @@ medusaIntegrationTestRunner({
       let own: string;
       let other: string;
       let salesChannel: string;
+      let region: string;
       let item: string;
+      let variant: string;
       let owner: Awaited<ReturnType<typeof staffUser>>;
       let scoped: Awaited<ReturnType<typeof staffUser>>;
       let unscoped: Awaited<ReturnType<typeof staffUser>>;
@@ -79,12 +83,13 @@ medusaIntegrationTestRunner({
         return staff;
       };
 
-      /** An order for two units, and its line item id. */
-      const order = async () => {
+      /** An order for two units (of `variantId`, else an untracked product), and its line item id. */
+      const order = async (variantId?: string) => {
         const placed = await placeOrder(api, getContainer(), {
           option: DELIVERY_DHAKA,
           provider: COD_PROVIDER,
           quantity: 2,
+          variantId,
         });
         const { data } = await getContainer()
           .resolve(ContainerRegistrationKeys.QUERY)
@@ -92,6 +97,7 @@ medusaIntegrationTestRunner({
         const items = (data[0] as { items: { id: string }[] }).items;
         own = placed.seeded.locationIds[0]!;
         salesChannel = placed.seeded.salesChannelId;
+        region = placed.seeded.regionId;
         return { id: placed.order.id, item: items[0]!.id };
       };
 
@@ -108,6 +114,34 @@ medusaIntegrationTestRunner({
         return (location: string) => list.find((f) => f.location_id === location)!.id;
       };
 
+      const reservationsOf = (lineItem: string) =>
+        getContainer()
+          .resolve(Modules.INVENTORY)
+          .listReservationItems({ line_item_id: [lineItem] });
+      /** An order for the tracked variant whose reservation is moved to `location`. */
+      const orderReservedAt = async (location: string) => {
+        const o = await order(variant);
+        const [held] = await reservationsOf(o.item);
+        await getContainer()
+          .resolve(Modules.INVENTORY)
+          .updateReservationItems([{ id: held!.id, location_id: location }]);
+        return o;
+      };
+      const stockedAt = async (location: string) => {
+        const [level] = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listInventoryLevels({ inventory_item_id: item, location_id: location });
+        return Number(level!.stocked_quantity);
+      };
+      /** A second location joins the shop's sales channel: Medusa may reserve there. */
+      const linkOther = () =>
+        getContainer()
+          .resolve(ContainerRegistrationKeys.LINK)
+          .create({
+            [Modules.SALES_CHANNEL]: { sales_channel_id: salesChannel },
+            [Modules.STOCK_LOCATION]: { stock_location_id: other },
+          });
+
       beforeEach(async () => {
         const container = getContainer();
         await seedRoles(container);
@@ -118,17 +152,18 @@ medusaIntegrationTestRunner({
             .createStockLocations({ name: "Second warehouse" })
         ).id;
 
-        // An inventory item stocked at both locations, for reservations.
+        // An inventory item stocked at both locations, for reservations and tracked orders.
         const [profile] = await container
           .resolve(Modules.FULFILLMENT)
           .listShippingProfiles({ type: "default" });
-        await createProductsWorkflow(container).run({
+        const { result: products } = await createProductsWorkflow(container).run({
           input: {
             products: [
               {
                 title: "Recorder with stock in two places",
                 status: ProductStatus.PUBLISHED,
                 shipping_profile_id: profile!.id,
+                sales_channels: [{ id: salesChannel }],
                 options: [{ title: "Default", values: ["Default"] }],
                 variants: [
                   {
@@ -143,6 +178,7 @@ medusaIntegrationTestRunner({
             ],
           },
         });
+        variant = products[0]!.variants[0]!.id;
         const inventory = container.resolve(Modules.INVENTORY);
         const [inv] = await inventory.listInventoryItems({ sku: "LOC-NVR-1" });
         item = inv!.id;
@@ -176,6 +212,19 @@ medusaIntegrationTestRunner({
             { inventory_item_id: item, location_id: other, quantity: 1 },
           ],
           ["create without a location", "post", "/admin/reservations", { inventory_item_id: item }],
+          // A location that is not one plain id cannot be read: refused (issue 1590).
+          [
+            "create with a list of locations",
+            "post",
+            "/admin/reservations",
+            { inventory_item_id: item, location_id: [own], quantity: 1 },
+          ],
+          [
+            "create with an object as the location",
+            "post",
+            "/admin/reservations",
+            { inventory_item_id: item, location_id: { id: own }, quantity: 1 },
+          ],
           ["update another's", "post", `/admin/reservations/${theirs}`, { quantity: 2 }],
           [
             "move their own to another location",
@@ -185,6 +234,12 @@ medusaIntegrationTestRunner({
           ],
           ["delete another's", "delete", `/admin/reservations/${theirs}`],
           ["delete another's, id percent-encoded", "delete", `/admin/reservations/${enc(theirs)}`],
+          // Encoded twice: decoded once, as the router does, it names no reservation (issue 1590).
+          [
+            "delete their own, id percent-encoded twice",
+            "delete",
+            `/admin/reservations/${mine.replace("_", "%255F")}`,
+          ],
           ["delete an unknown id", "delete", "/admin/reservations/resitem_does_not_exist"],
         ];
         expect(await statuses(scoped, refused)).toEqual(each(refused, 403));
@@ -410,13 +465,7 @@ medusaIntegrationTestRunner({
           "/admin/order-edits/order_does_not_exist/confirm",
         ];
 
-        // A second location joins the order's sales channel: Medusa may reserve there.
-        await getContainer()
-          .resolve(ContainerRegistrationKeys.LINK)
-          .create({
-            [Modules.SALES_CHANNEL]: { sales_channel_id: salesChannel },
-            [Modules.STOCK_LOCATION]: { stock_location_id: other },
-          });
+        await linkOther();
         expect(await statuses(scoped, [...confirms, unknownEdit])).toEqual(
           each([...confirms, unknownEdit], 403),
         );
@@ -435,6 +484,79 @@ medusaIntegrationTestRunner({
         expect(
           (await call(scoped, ["", "post", `/admin/order-edits/${enc(o.id)}/confirm`])).status,
         ).toBe(200);
+        expect(await denials()).toHaveLength(0);
+      });
+
+      it("order edits: confirming is refused when the order holds a reservation at another location", async () => {
+        // The channel has their location only; the order's reservation alone names the other one.
+        const o = await orderReservedAt(other);
+        await api.post("/admin/order-edits", { order_id: o.id }, { headers: owner.headers });
+        await api.post(`/admin/order-edits/${o.id}/request`, {}, { headers: owner.headers });
+        const confirm: Call = ["", "post", `/admin/order-edits/${o.id}/confirm`];
+
+        expect((await call(scoped, confirm)).status).toBe(403);
+        const [denied] = await denials();
+        expect((denied!.after as { locations: string[] }).locations).toEqual([own, other]);
+        expect((await reservationsOf(o.item)).map((r) => r.location_id)).toEqual([other]);
+
+        expect((await call(unscoped, confirm)).status).toBe(200);
+        expect(await denials()).toHaveLength(1);
+      });
+
+      it("draft conversion and order cancel are allowed whatever the location (issue 1590, decision b)", async () => {
+        await linkOther();
+        const o = await orderReservedAt(other);
+        const draft = (
+          await api.post(
+            "/admin/draft-orders",
+            {
+              email: "phone.order@example.test",
+              region_id: region,
+              sales_channel_id: salesChannel,
+              items: [{ variant_id: variant, quantity: 1 }],
+            },
+            { headers: owner.headers },
+          )
+        ).data.draft_order.id as string;
+
+        const allowed: Call[] = [
+          ["convert the draft order", "post", `/admin/draft-orders/${draft}/convert-to-order`],
+          ["cancel an order reserved elsewhere", "post", `/admin/orders/${o.id}/cancel`],
+        ];
+        expect(await statuses(scoped, allowed)).toEqual(each(allowed, 200));
+        expect(await denials()).toHaveLength(0);
+        // The cancel released the reservation at the other location.
+        expect(await reservationsOf(o.item)).toHaveLength(0);
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({ entity: "order", fields: ["is_draft_order"], filters: { id: draft } });
+        expect((data[0] as { is_draft_order: boolean }).is_draft_order).toBe(false);
+      });
+
+      it("returns: receiving at their own location adds the stock back", async () => {
+        const o = await order(variant);
+        const one = [{ id: o.item, quantity: 1 }];
+        const asOwner = { headers: owner.headers };
+        await api.post(
+          `/admin/orders/${o.id}/fulfillments`,
+          { items: [{ id: o.item, quantity: 2 }], location_id: own },
+          asOwner,
+        );
+        const mine = (
+          await api.post("/admin/returns", { order_id: o.id, location_id: own }, asOwner)
+        ).data.return.id as string;
+        await api.post(`/admin/returns/${mine}/request-items`, { items: one }, asOwner);
+        await api.post(`/admin/returns/${mine}/request`, {}, asOwner);
+        const before = await stockedAt(own);
+
+        const receive: Call[] = [
+          ["start receiving", "post", `/admin/returns/${mine}/receive`],
+          ["receive the item", "post", `/admin/returns/${mine}/receive-items`, { items: one }],
+          ["confirm the receive", "post", `/admin/returns/${mine}/receive/confirm`],
+        ];
+        expect(await statuses(scoped, receive)).toEqual(each(receive, 200));
+        expect(await stockedAt(own)).toBe(before + 1);
+        expect(await stockedAt(other)).toBe(10);
         expect(await denials()).toHaveLength(0);
       });
     });
