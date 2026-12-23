@@ -26,8 +26,8 @@ test("a customer's page shows their order figures; empty and error states", asyn
   const card = page.getByTestId("customer-summary");
   const figure = (label: string) =>
     card
-      .locator("div")
-      .filter({ has: page.locator("dt", { hasText: label }) })
+      .locator("dl > div")
+      .filter({ has: page.locator("dt").getByText(label, { exact: true }) })
       .locator("dd");
 
   await page.goto(`/app/customers/${order.customer_id}`, { waitUntil: "domcontentloaded" });

@@ -10,7 +10,7 @@ Where: **Customers**. Search by name, phone or email. A customer page shows thei
 
 ### Customer summary
 
-At the top of a customer page, the card **Customer summary** shows the customer at a glance: number of orders, total spent, paid so far, average order, last order date, cancelled orders, returns, open quotations, open installation requests, active alerts, reviews and wishlist items.
+On a customer page, the card **Customer summary** (below the Medusa sections) shows the customer at a glance: number of orders, total spent, paid so far, average order, last order date, cancelled orders, returns, open quotations, open installation requests, active alerts, reviews and wishlist items.
 
 - Money counts placed orders only. Cancelled orders and drafts are left out.
 - Many cancelled orders or returns is a reason to phone before sending a cash-on-delivery parcel.
