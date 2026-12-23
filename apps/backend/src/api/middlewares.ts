@@ -122,8 +122,7 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
-import { SUCCESSOR_METADATA_KEYS } from "../lib/discontinued";
-import { PRODUCT_IN_STOCK_MIN } from "../lib/stock-state";
+import { stripSuccessorKeys } from "../lib/discontinued";
 
 /**
  * Store product reads may request our linked catalogue data with `fields=` (#59, #299, #301).
@@ -570,22 +569,6 @@ export function guardSuccessorMetadataBatch(
     }
   }
   next();
-}
-
-function stripSuccessorKeys(holder: { metadata?: unknown } | null | undefined) {
-  const meta = holder?.metadata;
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return;
-  const rec = meta as Record<string, unknown>;
-  const had = Object.keys(rec).length;
-  for (const key of SUCCESSOR_METADATA_KEYS) delete rec[key];
-  // The product's own low-stock level is set through its audited route only (issue 817).
-  delete rec[PRODUCT_IN_STOCK_MIN];
-  if (rec.manufacturer_discontinued === false) {
-    rec.redirect_to_successor = false;
-  }
-  // Medusa merges product metadata only when the update has a key: an empty object replaces it
-  // and would wipe everything stored. Nothing left to write means no metadata change at all.
-  if (had && !Object.keys(rec).length) delete holder!.metadata;
 }
 
 /** Loader bookkeeping (`metadata.seo_noindex_auto`, #65) never reaches the Store API. */
