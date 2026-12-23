@@ -37,6 +37,7 @@ export function CategoryStrip({
         {title}
       </h2>
       <ul
+        data-testid="category-strip"
         className={cx(
           "flex gap-2.5 overflow-x-auto max-md:-mx-gutter max-md:px-gutter max-md:pb-1",
           "md:grid md:grid-cols-4 md:gap-3 md:overflow-visible",

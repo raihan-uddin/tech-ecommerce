@@ -283,16 +283,12 @@ function privateFileKey(name: string, ext: string): RegExp {
  * product exports contain prices, so `prices.view`; inventory exports `stock.view`. Any other private file
  * (`private/` key, #22, or the local provider's `private-`) or export needs `customers.export`
  * (Owner, Manager, Accounts). Public media stays `catalogue.view`. Matched on the file id, name
- * or URL.
+ * or URL. The id must already be decoded once, as the router and query parser do (route params
+ * via paramsOf); nothing is decoded here, so a file is classified by the same key the file module
+ * fetches (issue 1561).
  */
 export function fileNeed(idOrName: string): { all: string[] } {
-  let n = idOrName;
-  try {
-    n = decodeURIComponent(n);
-  } catch {
-    // keep the raw value
-  }
-  n = n.toLowerCase();
+  const n = idOrName.toLowerCase();
   // Contact-form files hold the visitor's attachment (#851). Before the private/ catch-all,
   // which would otherwise allow anyone with customers.export (Accounts) to download them.
   if (privateFileKey("contact-ticket", "[a-z0-9]{2,5}").test(n)) {
@@ -744,8 +740,7 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["GET"],
     path: "/admin/uploads/:id",
-    // params are decoded already; fileNeed decodes again, which cannot change the name here:
-    // requestPath() lets a GET through only as private%2f + [a-z0-9._-] (no "%" left).
+    // The id is decoded once (paramsOf), like the one Medusa fetches: private%2F… is private/….
     need: { check: ({ params }) => fileNeed(params.id ?? "") },
   },
   ...resource(
