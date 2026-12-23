@@ -24,6 +24,8 @@ import { socialMetadata } from "../../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../../lib/site.ts";
 import { breadcrumbListJsonLd } from "../../../lib/structured-data.ts";
 import { siteAlternates } from "../../../lib/bangla-site.ts";
+import { listedProducts } from "../../../lib/catalog/listing.ts";
+import { getOutOfStockMode } from "../../../lib/data/settings.ts";
 
 // All Brands (F-09 252:44101). A–Z from the catalogue. No "official partner" row: a brand has
 // no partner flag, so that line would be a claim we cannot support. The count on each card is
@@ -36,7 +38,13 @@ type Props = PageProps<"/[locale]/brands">;
 
 const loadIndex = cache(async (locale: Locale, rawQuery: string | string[] | undefined) => {
   const query = brandSearchQuery(rawQuery);
-  const [brands, products] = await Promise.all([listBrands(), catalogProducts()]);
+  const [brands, all, mode] = await Promise.all([
+    listBrands(),
+    catalogProducts(),
+    getOutOfStockMode(),
+  ]);
+  // With `hide` (issue 817) a brand's count is what its page lists; one with none is left out.
+  const products = listedProducts(all, mode);
   const counts = brandProductCounts(products.map((p) => ({ brandHandle: p.brand?.handle })));
   const items: BrandIndexItem[] = brands.flatMap((b) => {
     const count = counts.get(b.handle) ?? 0;

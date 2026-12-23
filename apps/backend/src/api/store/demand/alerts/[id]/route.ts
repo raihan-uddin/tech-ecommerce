@@ -2,6 +2,7 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import { MedusaError } from "@medusajs/framework/utils";
 import { DEMAND_MODULE } from "../../../../../modules/demand";
 import type DemandModuleService from "../../../../../modules/demand/service";
+import { revalidateWaitingCount } from "../../../../../lib/waiting-count";
 
 /**
  * DELETE /store/demand/alerts/:id: the signed-in customer cancels one of their **own** waiting
@@ -16,5 +17,6 @@ export async function DELETE(req: AuthenticatedMedusaRequest, res: MedusaRespons
     data: { status: "cancelled" },
   });
   if (!updated.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Alert not found");
+  await revalidateWaitingCount(req.scope, [updated[0]!.product_id]); // issue 817
   res.json({ id, object: "stock_alert", deleted: true });
 }

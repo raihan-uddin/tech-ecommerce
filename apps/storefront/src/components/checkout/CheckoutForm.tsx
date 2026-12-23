@@ -83,8 +83,11 @@ export interface CheckoutFormProps {
    * in Admin → Payments order with the names set there (#494).
    */
   payment: { delivery: PaymentOption[]; pickup: PaymentOption[] };
-  /** Whether the client has a terms / privacy page to link to (lib/content.ts). */
-  legalPages: { terms: boolean; privacy: boolean };
+  /**
+   * Whether the client has a terms / refund-policy / privacy page to link to (lib/content.ts).
+   * Refund is the warranty page's #refund section (issue 1549).
+   */
+  legalPages: { terms: boolean; refund: boolean; privacy: boolean };
   /** The shop's VAT line (issue 627); absent when it charges no VAT. */
   vatNote?: string;
   /** Existing `builder.installationPhone` text for phone-priced package lines (issue 1351). */
@@ -266,6 +269,34 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const busy = pending || !!gatewayUrl;
 
   const errors = clientErrors ?? (state.status === "invalid" ? state.errors : {});
+  // "Terms, Refund & Privacy policies" (Figma 198:7906). A page the client does not have is left
+  // out with its wording; with none left the plain sentence stays. New tab: reading a policy must
+  // not lose the filled-in form.
+  const policyLinks = (
+    [
+      ["policyTerms", routes.terms, p.legalPages.terms],
+      ["policyRefund", `${routes.warranty}#refund`, p.legalPages.refund],
+      ["policyPrivacy", routes.privacy, p.legalPages.privacy],
+    ] as const
+  )
+    .filter(([, , exists]) => exists)
+    .map(([key, href]) => (
+      <Link key={key} href={href} target="_blank" rel="noopener" className="underline">
+        {t(key)}
+      </Link>
+    ));
+  const [first, second, third] = policyLinks;
+  const termsLabel = !first
+    ? t.rich("terms", { terms: (c) => c, privacy: (c) => c })
+    : t.rich("termsAgree", {
+        list: () =>
+          !second
+            ? first
+            : !third
+              ? t.rich("policyList2", { a: () => first, b: () => second })
+              : t.rich("policyList3", { a: () => first, b: () => second, c: () => third }),
+      });
+
   const message = (f: CheckoutField) => {
     const e = errors[f];
     if (!e) return undefined;
@@ -725,25 +756,7 @@ export function CheckoutForm(p: CheckoutFormProps) {
           <Checkbox
             name="terms"
             aria-invalid={errors.terms ? true : undefined}
-            label={t.rich("terms", {
-              // New tab: reading the terms must not lose the filled-in form.
-              terms: (c) =>
-                p.legalPages.terms ? (
-                  <Link href={routes.terms} target="_blank" rel="noopener" className="underline">
-                    {c}
-                  </Link>
-                ) : (
-                  c
-                ),
-              privacy: (c) =>
-                p.legalPages.privacy ? (
-                  <Link href={routes.privacy} target="_blank" rel="noopener" className="underline">
-                    {c}
-                  </Link>
-                ) : (
-                  c
-                ),
-            })}
+            label={termsLabel}
           />
           {message("terms") ? (
             <p className="text-caption text-status-danger-text">{message("terms")}</p>

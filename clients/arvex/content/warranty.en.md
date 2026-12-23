@@ -53,7 +53,7 @@ If you would rather we collect the product, the delivery charge applies: inside 
 - A product that works but is no longer wanted, or does not suit your device or setup. Please read the product details before you order, or call us to ask.
 - Software and software licences, once bought.
 
-## Refunds
+## Refunds {#refund}
 
 When we accept a return for a confirmed reason and cannot replace the product with the same or an equal one, we refund it **within 3 to 10 working days**. A refund to a mobile wallet or a card can take longer, and any fee the payment service charges for the refund is deducted.
 

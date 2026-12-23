@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addFromProductPage, clientPage, expectNoPlaceholders, pageIndexable } from "./helpers.ts";
+import {
+  addFromProductPage,
+  clientHasContent,
+  clientPage,
+  expectNoPlaceholders,
+  pageIndexable,
+} from "./helpers.ts";
 
 // No dead ends (#757): every link in the header, top bar, mobile menu, bottom bar and footer, and
 // the checkout's terms / privacy links, resolves (EN and /bn, desktop and mobile). Info pages are
@@ -78,15 +84,35 @@ test("contact page: details come from admin settings", async ({ page }) => {
   expect(JSON.parse(ld ?? "{}")).toMatchObject({ "@type": "ElectronicsStore" });
 });
 
-test("checkout terms and privacy open in a new tab and resolve", async ({ page, isMobile }) => {
-  test.skip(!mock, "needs a cart (E2E_MOCK=1)");
-  await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
-  await page.goto("/checkout");
-  for (const name of ["terms and conditions", "privacy policy"]) {
-    const link = page.getByRole("link", { name });
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link).toHaveAttribute("rel", /noopener/);
-    const res = await page.request.get((await link.getAttribute("href")) ?? "");
-    expect(res.status(), name).toBe(200);
-  }
-});
+for (const prefix of ["", "/bn"]) {
+  test(`checkout terms, refund and privacy open in a new tab and resolve (${prefix || "/"})`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!mock, "needs a cart (E2E_MOCK=1)");
+    const bn = prefix === "/bn";
+    // The helper clicks the English button; the cart cookie carries over to /bn.
+    await addFromProductPage(page, "/hikvision-ipc2102-4mp", isMobile);
+    await page.goto(`${prefix}/checkout`);
+    // Issue 1549: a client without the warranty page shows two links, never a dead one.
+    const refund = clientHasContent("warranty");
+    const names = [
+      { name: bn ? "শর্তাবলি" : "Terms", href: "/terms" },
+      ...(refund ? [{ name: bn ? "রিফান্ড নীতি" : "Refund", href: "/warranty#refund" }] : []),
+      { name: bn ? "গোপনীয়তা নীতি" : "Privacy", href: "/privacy" },
+    ];
+    const label = page.locator("label", { has: page.getByRole("checkbox", { name: /./ }) }).last();
+    await expect(label.getByRole("link")).toHaveCount(names.length);
+    for (const { name, href } of names) {
+      const link = label.getByRole("link", { name, exact: true });
+      await expect(link).toHaveAttribute("target", "_blank");
+      await expect(link).toHaveAttribute("rel", /noopener/);
+      const target = (await link.getAttribute("href")) ?? "";
+      expect(target, name).toBe(`${prefix}${href}`);
+      const res = await page.request.get(target);
+      expect(res.status(), name).toBe(200);
+      // The refund link lands on a section that exists on the page.
+      if (href.endsWith("#refund")) expect(await res.text()).toContain('id="refund"');
+    }
+  });
+}

@@ -130,9 +130,19 @@ export const businessSettingsSchema = z.strictObject({
 export const PAYMENT_MARKS = ["bkash", "nagad", "rocket", "visa", "mastercard", "amex"] as const;
 export type PaymentMark = (typeof PAYMENT_MARKS)[number];
 
+/**
+ * Where listings (category and brand pages) put sold-out products (issue 817): `last` (after the
+ * products that can be bought), `natural` (where the sort puts them) or `hide` (left out; the
+ * product page and search still have them).
+ */
+export const OUT_OF_STOCK_LISTING = ["last", "natural", "hide"] as const;
+export type OutOfStockListing = (typeof OUT_OF_STOCK_LISTING)[number];
+
 export const stockSettingsSchema = z.strictObject({
   /** Available quantity at or above this is "In stock"; 1 … below is "Low stock". */
   in_stock_min: z.number().int().min(1).max(1000),
+  /** Optional so values saved before issue 817 stay valid; absent = `last`. */
+  out_of_stock_listing: z.enum(OUT_OF_STOCK_LISTING).optional(),
 });
 
 export const pricingSettingsSchema = z.strictObject({
@@ -143,6 +153,13 @@ export const pricingSettingsSchema = z.strictObject({
 export const demandSettingsSchema = z.strictObject({
   notify_me: z.boolean(),
   product_requests: z.boolean(),
+  /**
+   * "N people are waiting for this" on a sold-out product page (issue 817). Optional so values
+   * saved before it stay valid; absent = off.
+   */
+  waiting_count: z.boolean().optional(),
+  /** Shown only from this many people, never "1 person" (at least 2); absent = 3. */
+  waiting_count_min: z.number().int().min(2).max(1000).optional(),
 });
 
 export const checkoutSettingsSchema = z.strictObject({
@@ -694,9 +711,9 @@ export function defaultSettings(client: Client): ShopSettings {
       },
       highlights: [],
     },
-    stock: { in_stock_min: 4 },
+    stock: { in_stock_min: 4, out_of_stock_listing: "last" },
     pricing: { min_margin_pct: 0 },
-    demand: { notify_me: true, product_requests: true },
+    demand: { notify_me: true, product_requests: true, waiting_count: false, waiting_count_min: 3 },
     checkout: {
       cod_confirm_note: {
         en: "We will phone you to confirm your order before we ship it.",

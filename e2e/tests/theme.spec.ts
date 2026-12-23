@@ -899,6 +899,29 @@ for (const lang of [
   });
 }
 
+// Issue 1547: with the wishlist switch off, the cart has no "Move to wishlist" and no link; on,
+// the action is there.
+test("wishlist off: the cart has no Move to wishlist; on: it has", async ({
+  page,
+  request,
+  isMobile,
+}) => {
+  try {
+    await publish(request, preset({ flags: { ...preset().flags, wishlist: false } }));
+    await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+    await page.goto("/cart");
+    await expect(page.getByTestId("cart-line")).toHaveCount(1);
+    await expect(page.getByTestId("move-to-wishlist")).toHaveCount(0);
+    await expect(page.getByText("View Wishlist")).toHaveCount(0);
+
+    await publish(request, preset({ flags: { ...preset().flags, wishlist: true } }));
+    await page.goto("/cart");
+    await expect(page.getByTestId("move-to-wishlist")).toHaveCount(1);
+  } finally {
+    await publish(request, preset());
+  }
+});
+
 test("store pickup off: a home-delivery order still goes through", async ({
   page,
   request,

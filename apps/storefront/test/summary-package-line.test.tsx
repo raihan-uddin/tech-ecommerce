@@ -83,7 +83,7 @@ const renderCheckout = (
         pickups: [],
         pickupAddress: undefined,
         payment: { delivery: [], pickup: [] },
-        legalPages: { terms: false, privacy: false },
+        legalPages: { terms: false, refund: false, privacy: false },
         installationPhone: installationPhone ?? msgs.builder.installationPhone,
       }),
     }),
