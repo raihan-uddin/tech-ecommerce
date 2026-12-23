@@ -136,7 +136,9 @@ describe("artwork banners", () => {
     expect(preloads[0]).toMatch(
       /fetchPriority="high" imageSrcSet="[^"]*hero-cctv-m\.webp[^"]*" imageSizes="100vw" media="\(max-width: 767px\)"/,
     );
-    expect(preloads[1]).toMatch(/imageSrcSet="[^"]*hero-cctv\.webp[^"]*"[^>]*media="\(min-width: 768px\)"/);
+    expect(preloads[1]).toMatch(
+      /imageSrcSet="[^"]*hero-cctv\.webp[^"]*"[^>]*media="\(min-width: 768px\)"/,
+    );
     // The first slide keeps the page's h1, the others h2.
     expect(html.replace(/^(<link [^>]*>)+/, "")).toMatch(/^<h1><a /);
     expect(html).toContain("<h2><a ");
