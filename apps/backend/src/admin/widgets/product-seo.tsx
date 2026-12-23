@@ -87,6 +87,16 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
     ? canonicalWarning(canonicalCheck.data?.problem)
     : null;
 
+  // The shop's address for the preview's link line (the Home banners defaults carry it, as on
+  // Campaign pages). A role without `content.view` sees the path alone.
+  const site = useQuery({
+    queryKey: ["home-banners-defaults"],
+    queryFn: () => apiGet<{ site_url: string | null }>("/admin/home-banners/defaults"),
+    enabled: can("content.view"),
+    retry: false,
+  });
+  const siteUrl = site.data?.site_url;
+
   const save = useMutation({
     mutationFn: async () => {
       if (patch) await apiPost(`/admin/products/${product.id}/seo`, patch);
@@ -127,12 +137,14 @@ const ProductSeoWidget = ({ data: product }: DetailWidgetProps<AdminProduct>) =>
           title={form.seo_title || product.title}
           description={form.seo_description || product.description || ""}
           path={`/${product.handle}`}
+          siteUrl={siteUrl}
         />
         <SerpPreview
           lang="bn"
           title={form.seo_title_bn || form.seo_title || product.title}
           description={form.seo_description_bn || form.seo_description || product.description || ""}
           path={`/bn/${product.handle}`}
+          siteUrl={siteUrl}
         />
         <TextField
           id="product_canonical_url"
