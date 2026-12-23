@@ -667,6 +667,69 @@ medusaIntegrationTestRunner({
           expect(after.data.product.variants[0].prices[0].amount).toBe(3000);
         });
 
+        it("the core product routes keep the same rules for these keys, and a new description clears the content mark (issue 303)", async () => {
+          const core = `/admin/products/${productId}`;
+          const product = async () =>
+            (
+              await api.get(`${core}?fields=id,description,metadata`, {
+                headers: staff.owner,
+                ...ok,
+              })
+            ).data.product;
+          const cases: [string, unknown][] = [
+            ["plain text", { metadata: { description_bn: "<script>alert(1)</script>" } }],
+            ["plain text", { metadata: { warranty_text: '<img src=x onerror="alert(1)">' } }],
+            ["title_bn", { metadata: { title_bn: "x".repeat(201) } }],
+            ["content_status", { metadata: { content_status: "missing" } }],
+            ["content_status", { title: "Renamed", metadata: { content_status: true } }],
+          ];
+          for (const [word, body] of cases) {
+            const res = await post(core, body, staff.owner);
+            expect([word, res.status]).toEqual([word, 400]);
+            expect(res.data.message).toContain(word);
+          }
+          const batch = await post(
+            "/admin/products/batch",
+            { update: [{ id: productId, metadata: { title_bn: "<b>নাম</b>" } }] },
+            staff.owner,
+          );
+          expect(batch.status).toBe(400);
+          expect((await storeProduct()).metadata).toEqual(untouched);
+
+          // A valid write is cleaned like the content route's: one line, composed Unicode.
+          const saved = await post(
+            core,
+            { metadata: { title_bn: "  ক\u09c7\u09beড\nনাম ", content_status: "unique" } },
+            staff.owner,
+          );
+          expect(saved.status).toBe(200);
+          expect((await storeProduct()).metadata).toMatchObject({
+            title_bn: "ক\u09cbড নাম",
+            content_status: "unique",
+          });
+
+          // Medusa's edit form resends the description as it is: the mark stays.
+          const { description } = await product();
+          expect((await post(core, { title: "Renamed", description }, staff.owner)).status).toBe(
+            200,
+          );
+          expect((await storeProduct()).metadata.content_status).toBe("unique");
+          // New words are not the text that was marked: the mark goes, the rest stays.
+          expect((await post(core, { description: "New words." }, staff.owner)).status).toBe(200);
+          const after = await product();
+          expect(after.description).toBe("New words.");
+          expect(after.metadata).not.toHaveProperty("content_status");
+          expect(after.metadata.title_bn).toBe("ক\u09cbড নাম");
+          // A write that changes the description and marks it keeps its mark.
+          const marked = await post(
+            core,
+            { description: "Our words.", metadata: { content_status: "unique" } },
+            staff.owner,
+          );
+          expect(marked.status).toBe(200);
+          expect((await storeProduct()).metadata.content_status).toBe("unique");
+        });
+
         it("refuses what the product page would not show, and saves nothing", async () => {
           const cases: [string, unknown][] = [
             ["spec_pdf", { spec_pdf: "http://cdn.example.com/a.pdf" }],
