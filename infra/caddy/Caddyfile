@@ -27,12 +27,36 @@
 # TLS), and the header then lives in git instead of a dashboard setting (keep Cloudflare's own
 # HSTS setting off). One year, this host only: includeSubDomains and preload wait until every
 # sub-domain of the client's domain is known to be HTTPS (owner's call; slow to undo).
+# Nothing in a response names the software behind it: no Server, no Via (reverse_proxy adds
+# "Via: 1.1 Caddy" itself, after its own header_down, so only this deferred delete removes it)
+# and no X-Powered-By (Medusa's Express; Next has poweredByHeader off).
 (common) {
 	encode zstd gzip
 	header {
 		-Server
+		-Via
+		-X-Powered-By
 		Strict-Transport-Security "max-age=31536000"
 	}
+}
+
+# Next.js's internal response headers never leave the origin. Two are read by nothing outside the
+# server and go from every response. The other x-nextjs-* (stale-time, prerender, postponed,
+# rewritten-path, deployment-id, action-not-found) are read by Next's own router in the browser on
+# the requests it makes itself (RSC: 1 navigations and prefetches, Next-Action form posts), so
+# they stay on those and go from everything else (documents, files, route handlers). Response
+# headers only: nothing sent to the app changes. To see x-nextjs-cache, ask the container
+# directly (http://storefront:3000 inside the Docker network).
+(next_internal) {
+	header {
+		-X-Middleware-Rewrite
+		-X-Nextjs-Cache
+	}
+	@not_next_router {
+		not header RSC *
+		not header Next-Action *
+	}
+	header @not_next_router -X-Nextjs-*
 }
 
 # Security headers for the hosts that do not serve the storefront (the storefront sets its own
@@ -95,6 +119,7 @@ http://www.{$DOMAIN}:8080 {
 
 http://{$DOMAIN}:8080 {
 	import common
+	import next_internal
 	# One JSON line per request with its status, size and `duration` (seconds at the origin), so a
 	# slow page can be told apart from a slow edge or tunnel (issue 1582):
 	#   docker logs --since 30m <project>-caddy-1 2>&1 | grep '"duration"'
@@ -267,6 +292,7 @@ http://admin.{$DOMAIN}:8080 {
 	# Access check as everything on this host. Without the cms profile this answers 502.
 	@cms path /cms /cms/* /_next/*
 	handle @cms {
+		import next_internal
 		import upstream storefront-cms:3000
 	}
 	handle /robots.txt {
