@@ -11,10 +11,10 @@ order page.
 
 ## What each courier's API can do from the admin
 
-| Courier | Book | Status | Callback | Cancel | Price | Areas | Test connection | Test server |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Steadfast | yes | every 15 min | no | no | no | no | no | none |
-| Pathao | yes | every 15 min | no | no | no | no | no | sandbox |
+| Courier   | Book | Status       | Callback | Cancel | Price | Areas | Test connection | Test server |
+| --------- | ---- | ------------ | -------- | ------ | ----- | ----- | --------------- | ----------- |
+| Steadfast | yes  | every 15 min | no       | no     | no    | no    | yes             | none        |
+| Pathao    | yes  | every 15 min | no       | no     | no    | no    | no              | sandbox     |
 
 "Book" is one parcel from the order page, or up to 50 packed parcels at once through
 `POST /admin/courier-bookings` (one result per parcel). Cash on Delivery money still unpaid goes
@@ -61,8 +61,12 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 - **Document:** <https://docs.google.com/document/d/e/2PACX-1vTi0sTyR353xu1AK0nR8E_WKe5onCkUXGEf8ch8uoJy9qxGfgGnboSIkNosjQ0OOdXkJhgGuAsWxnIh/pub> (API v1; read 24 Dec 2026).
 - **Get from the Steadfast panel (API):** API key, Secret key.
 - **Enter:** Mode `Live`, API key, Secret key.
-- **No test server:** `Live` books real parcels. Do checklist step 3 with one real, small order,
-  or cancel the test parcel on the portal straight away.
+- **No test server:** `Live` books real parcels. **Test connection** only asks Steadfast for the
+  account balance, so it is safe. Do checklist step 3 with one real, small order, or cancel the
+  test parcel on the portal straight away.
+- **Not in Steadfast's document:** cancelling, a price, an area list (only the path of a police
+  station list, without its answer) and a callback. If the Steadfast panel offers a callback
+  (webhook), send the lead that page of the panel: its format is needed before it can be added.
 
 ## Pathao
 
@@ -76,10 +80,10 @@ on the first parcel of an order. A courier not listed here is booked by hand.
 
 ## Couriers without an API connector
 
-| Courier | Why | What is needed |
-| --- | --- | --- |
-| Paperfly | Its merchant API document is not published (checked 24 Dec 2026) | The API document from the Paperfly merchant panel or account manager |
-| Sundarban | No merchant API | Booked by hand |
+| Courier   | Why                                                              | What is needed                                                       |
+| --------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Paperfly  | Its merchant API document is not published (checked 24 Dec 2026) | The API document from the Paperfly merchant panel or account manager |
+| Sundarban | No merchant API                                                  | Booked by hand                                                       |
 
 Code: `apps/backend/src/lib/courier-api/` (one file per courier, `provider.ts` is the shared
 interface), callbacks `apps/backend/src/api/hooks/couriers/[courier]/route.ts`.

@@ -114,6 +114,7 @@ export function fakeCouriers(passthrough?: typeof fetch) {
         },
       });
     }
+    if (url.endsWith("/get_balance")) return json(200, { status: 200, current_balance: 0 });
     if (url.includes("/status_by_cid/")) {
       return json(200, { status: 200, delivery_status: state.steadfastStatus });
     }

@@ -1,4 +1,4 @@
-import { bookingOf, COURIER_PROVIDERS, parcelFor } from "../booking";
+import { bookingOf, COURIER_PROVIDERS, COURIER_WEBHOOKS, parcelFor } from "../booking";
 import { clearPathaoTokens, PATHAO_BASE, pathaoStatus } from "../pathao";
 import { COURIER_STATUSES, CourierError, MAX_RAW_STATUS, retry, type Parcel } from "../provider";
 import { STEADFAST_BASE, steadfastStatus } from "../steadfast";
@@ -303,6 +303,33 @@ describe("Steadfast (API document v1)", () => {
     await expect(provider().book(PARCEL)).rejects.toThrow(
       "Steadfast did not book the parcel. The invoice has already been taken.",
     );
+  });
+
+  it("Test connection asks for the balance: nothing is booked, wrong keys are named", async () => {
+    await expect(provider().check!()).resolves.toBeUndefined();
+    expect(courier.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `GET ${STEADFAST_BASE}/get_balance`,
+    ]);
+    expect(courier.calls[0]!.headers).toMatchObject({ "Api-Key": STEADFAST_VALUES.api_key });
+
+    courier.state.next = [courier.json(401, { message: "Unauthorized" })];
+    const wrong = await provider().check!().catch((e: Error) => e);
+    expect(wrong).toBeInstanceOf(CourierError);
+    expect((wrong as Error).message).toMatch(/did not accept the saved keys/);
+    expect((wrong as Error).message).not.toContain(STEADFAST_VALUES.api_key);
+    expect((wrong as Error).message).not.toContain(STEADFAST_VALUES.secret_key);
+
+    // An outage is tried again, then told as it is.
+    courier.state.next = [courier.json(503, {}), courier.json(503, {}), courier.json(503, {})];
+    await expect(provider().check!()).rejects.toThrow(
+      "Steadfast did not answer the test. (HTTP 503)",
+    );
+  });
+
+  it("has only what Steadfast's document has: no cancel, price, area lookup or callback", () => {
+    const p = provider();
+    expect([p.cancel, p.quote, p.areas]).toEqual([undefined, undefined, undefined]);
+    expect(COURIER_WEBHOOKS.steadfast).toBeUndefined();
   });
 
   it("maps Steadfast's statuses; waiting-for-approval ones are left to staff", () => {
