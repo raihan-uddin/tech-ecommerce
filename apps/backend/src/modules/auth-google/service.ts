@@ -2,9 +2,11 @@ import type {
   AuthenticationInput,
   AuthenticationResponse,
   AuthIdentityProviderService,
+  ProviderIdentityDTO,
 } from "@medusajs/framework/types";
 import { AbstractAuthModuleProvider } from "@medusajs/framework/utils";
 import google from "@medusajs/medusa/auth-google";
+import { credentialsTime } from "../../lib/session-revocation";
 
 /** Auth provider id: routes are /auth/customer/google and /auth/customer/google/callback (#920). */
 export const GOOGLE = "google";
@@ -13,7 +15,10 @@ export const GOOGLE = "google";
 type GoogleBase = new (
   deps: { logger: unknown },
   options: { clientId: string; clientSecret: string; callbackUrl: string },
-) => Omit<AbstractAuthModuleProvider, "authenticate" | "validateCallback"> & {
+) => Omit<
+  AbstractAuthModuleProvider,
+  "authenticate" | "validateCallback" | "getCredentialsUpdatedAt"
+> & {
   authenticate(
     req: AuthenticationInput,
     service: AuthIdentityProviderService,
@@ -87,6 +92,15 @@ class GoogleAuthService extends Base {
     if (!profile || !sub) return { success: false, error: "Google email not verified" };
     const authIdentity = await service.update(sub, { user_metadata: profile });
     return { success: true, authIdentity };
+  }
+
+  /**
+   * Tokens issued before a password change or an email change on the same account stop working
+   * (issue 789).
+   */
+  getCredentialsUpdatedAt(pi: ProviderIdentityDTO): Date | null {
+    const at = credentialsTime(pi.provider_metadata);
+    return at === null ? null : new Date(at);
   }
 }
 
