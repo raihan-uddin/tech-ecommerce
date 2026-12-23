@@ -102,6 +102,15 @@ medusaIntegrationTestRunner({
           author_name: "Rahim U.",
           question: "Does it record audio?",
         });
+        // Issue 326: a question staff deleted, and a block on the account.
+        const removed = await reviews.createProductQuestions({
+          product_id,
+          customer_id: customerId,
+          author_name: "Rahim U.",
+          question: "Deleted by staff?",
+        });
+        await reviews.softDeleteProductQuestions([removed.id]);
+        await reviews.createReviewBlocks({ customer_id: customerId });
         const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
         // One alert from the account, one from the same person as a guest (no account).
         await demand.createStockAlerts([
@@ -302,8 +311,13 @@ medusaIntegrationTestRunner({
         ]);
         expect(data.reviews).toEqual([expect.objectContaining({ author_name: "Rahim U." })]);
         expect(data.questions).toEqual([
-          expect.objectContaining({ question: "Does it record audio?" }),
+          expect.objectContaining({ question: "Does it record audio?", deleted_at: null }),
+          expect.objectContaining({
+            question: "Deleted by staff?",
+            deleted_at: expect.any(String),
+          }),
         ]);
+        expect(data.review_blocks).toEqual([{ created_at: expect.any(String) }]);
         expect(data.stock_alerts).toHaveLength(2);
         expect(data.price_alerts).toHaveLength(1);
         expect(data.product_requests).toEqual([
@@ -385,6 +399,7 @@ medusaIntegrationTestRunner({
           orders: 1,
           reviews: 1,
           questions: 1,
+          review_blocks: 1,
           stock_alerts: 2,
           price_alerts: 1,
           product_requests: 1,
@@ -438,9 +453,13 @@ medusaIntegrationTestRunner({
         expect(await reviews.listProductReviews({ customer_id: customerId })).toEqual([
           expect.objectContaining({ author_name: null, text: "Clear picture at night." }),
         ]);
-        expect(await reviews.listProductQuestions({ customer_id: customerId })).toEqual([
+        // The question staff deleted is gone for good, and so is the block.
+        expect(
+          await reviews.listProductQuestions({ customer_id: customerId }, { withDeleted: true }),
+        ).toEqual([
           expect.objectContaining({ author_name: null, question: "Does it record audio?" }),
         ]);
+        expect(await reviews.listReviewBlocks({ customer_id: customerId })).toEqual([]);
         const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
         const alerts = await demand.listStockAlerts({});
         expect(alerts.filter((a) => a.email === ERASED_EMAIL)).toHaveLength(2);

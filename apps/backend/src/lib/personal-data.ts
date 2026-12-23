@@ -113,13 +113,18 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     filters: { customer_id: customerId },
   });
   const reviews = await q(
-    `select product_id, author_name, rating, title, text, status, created_at
-       from product_review where customer_id = ? and deleted_at is null order by created_at`,
+    `select product_id, author_name, rating, title, text, status, created_at, deleted_at
+       from product_review where customer_id = ? order by created_at`,
     [customerId],
   );
   const questions = await q(
-    `select product_id, author_name, question, status, answer, created_at
-       from product_question where customer_id = ? and deleted_at is null order by created_at`,
+    `select product_id, author_name, question, status, answer, created_at, deleted_at
+       from product_question where customer_id = ? order by created_at`,
+    [customerId],
+  );
+  // Whether staff stopped the customer from writing reviews and questions (issue 326).
+  const reviewBlocks = await q(
+    `select created_at from review_block where customer_id = ? and deleted_at is null`,
     [customerId],
   );
   const stockAlerts = await q(
@@ -181,6 +186,7 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     orders,
     reviews,
     questions,
+    review_blocks: reviewBlocks,
     stock_alerts: stockAlerts,
     price_alerts: priceAlerts,
     product_requests: requests,
@@ -283,6 +289,16 @@ export async function erasePersonalData(
         where receiver_id = :id or "to" = :email or (cast(:phone as text) is not null and "to" = :phone)`,
       who,
     );
+    // Reviews and questions staff deleted (issue 326) are on no page: they go completely. So does
+    // the block: the account can no longer sign in.
+    for (const table of ["product_review", "product_question"]) {
+      await run(`delete from ${table} where customer_id = :id and deleted_at is not null`, {
+        id: customerId,
+      });
+    }
+    out.review_blocks = await run(`delete from review_block where customer_id = :id`, {
+      id: customerId,
+    });
     out.reviews = await run(
       `update product_review set author_name = null, updated_at = now() where customer_id = :id`,
       { id: customerId },
