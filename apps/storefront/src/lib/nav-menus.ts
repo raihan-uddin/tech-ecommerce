@@ -18,6 +18,8 @@ import { routes } from "./routes.ts";
 import { showroomFromSettings } from "./showrooms.ts";
 import { site } from "./site.ts";
 import type { SiteTheme } from "./theme.ts";
+import { listedProducts } from "./catalog/listing.ts";
+import { getOutOfStockMode } from "./data/settings.ts";
 
 // The shell's category navigation: the bar, the mega menu panels and the CMS menu override
 // (issues 878, 533). Shared by the [locale] layout and the mega menu columns route, which serves
@@ -66,12 +68,17 @@ export async function loadFilterPages() {
 export async function loadMenuCatalog() {
   try {
     // In memory, refreshed off-request (issue 1455).
-    const [products, brands] = await Promise.all([catalogProducts(), listBrands()]);
-    return { products, brands };
+    const [products, brands, mode] = await Promise.all([
+      catalogProducts(),
+      listBrands(),
+      getOutOfStockMode(),
+    ]);
+    // With `hide` (issue 817) the counts and links are those of the listings they open.
+    return { products: listedProducts(products, mode), brands, hideSoldOut: mode === "hide" };
   } catch (err) {
     if (err instanceof MedusaUnavailableError) await connection();
     console.error("mega menu catalogue load failed", err);
-    return { products: [], brands: [] };
+    return { products: [], brands: [], hideSoldOut: false };
   }
 }
 
@@ -107,6 +114,7 @@ export async function buildNavMenus(input: {
     tree,
     products: menuCatalog.products,
     brands: menuCatalog.brands,
+    hideEmpty: menuCatalog.hideSoldOut,
     filterPages: input.filterPages,
     redirects: input.redirects,
     menuPromos: site.menuPromos,

@@ -1,6 +1,8 @@
 // Info and policy pages (#757): Markdown files in clients/<id>/content/<slug>.<locale>.md, read at
 // build by site-load.ts and inlined like the site config. Pure helpers, no Node or server imports.
 
+import { Marked } from "marked";
+
 export interface ContentDoc {
   title: string;
   /**
@@ -202,3 +204,18 @@ export function numberPolicySections(body: string): string {
     return `## ${n}. ${heading}`;
   });
 }
+
+/**
+ * Page bodies: a `##` heading may end in `{#anchor}` (issue 1549) to get a stable id, the same in
+ * every language, so other pages can link to a section (checkout -> warranty#refund).
+ */
+export const pageMarked = new Marked({
+  renderer: {
+    heading({ tokens, depth }) {
+      const inline = this.parser.parseInline(tokens);
+      const m = /^(.*?)\s*\{#([a-z][a-z0-9-]*)\}$/.exec(inline);
+      if (!m) return `<h${depth}>${inline}</h${depth}>\n`;
+      return `<h${depth} id="${m[2]}">${m[1]}</h${depth}>\n`;
+    },
+  },
+});

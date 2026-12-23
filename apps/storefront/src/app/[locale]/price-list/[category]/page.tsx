@@ -79,6 +79,7 @@ const loadPriceList = cache(async (locale: Locale, key: string) => {
     attrKeys: definitions.map((d) => d.key),
     numericAttrs: new Set(definitions.filter((d) => d.type === "number").map((d) => d.key)),
     cached: isCleanQuery(query),
+    priceList: true,
   });
   if (state.page > listing.totalPages) notFound();
   // Without the index a spec filter in the URL was not applied: it is not a filter here.

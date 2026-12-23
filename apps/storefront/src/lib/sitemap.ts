@@ -283,6 +283,8 @@ export interface SitemapProduct {
   thumbnail?: string | null;
   metadata?: Record<string, unknown> | null;
   categories?: { id: string }[] | null;
+  /** `in` | `low` | `out` (the backend adds it to every product): counts under `hide`, issue 817. */
+  stock_state?: string | null;
 }
 
 /** The metadata keys read from a SitemapProduct: the noindex & redirect rules (`productNoindex`). */
@@ -312,6 +314,7 @@ export function slimSitemapProduct(p: SitemapProduct): SitemapProduct {
     ...(p.thumbnail ? { thumbnail: p.thumbnail } : {}),
     ...(kept.length ? { metadata: Object.fromEntries(kept) } : {}),
     ...(p.categories ? { categories: p.categories.map((c) => ({ id: c.id })) } : {}),
+    ...(p.stock_state ? { stock_state: p.stock_state } : {}),
   };
 }
 

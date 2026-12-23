@@ -17,8 +17,9 @@ import type PricingExtrasModuleService from "../../modules/pricing-extras/servic
 import type AttributeModuleService from "../../modules/attribute/service";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import { loadClient } from "../client";
+import { quantityLevels } from "../quantity-prices";
 import { attrValue, pricingContext } from "../search/documents";
-import { inStockMin, stockOf, variantAvailability } from "../stock-state";
+import { inStockMin, productInStockMin, stockOf, variantAvailability } from "../stock-state";
 import { cachedUnitsSold, resetUnitsSoldCache } from "./units-sold";
 
 /**
@@ -117,6 +118,7 @@ type Row = {
   title: string;
   status: string;
   thumbnail?: string | null;
+  metadata?: Record<string, unknown> | null;
   brand?: { name?: string | null } | null;
   attribute_values?: Parameters<typeof attrValue>[0][];
   variants?: {
@@ -167,6 +169,7 @@ export async function builderCatalogue(
       "title",
       "status",
       "thumbnail",
+      "metadata",
       "brand.name",
       "attribute_values.value_text",
       "attribute_values.value_list",
@@ -184,7 +187,7 @@ export async function builderCatalogue(
   });
   const published = (data as Row[]).filter((p) => p.status === "published");
   const variantIds = published.flatMap((p) => (p.variants ?? []).map((v) => v.id));
-  const [available, min, costs, sold] = await Promise.all([
+  const [available, min, costs, sold, levels] = await Promise.all([
     variantAvailability(
       container,
       published.map((p) => p.id),
@@ -202,9 +205,12 @@ export async function builderCatalogue(
         .warn(`builder: units sold not read: ${e.message}`);
       return null;
     }),
+    // Quantity prices (issue 1510): lines are priced as the cart charges their quantity.
+    quantityLevels(container, variantIds, pricing),
   ]);
   const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
   return published.flatMap((p) => {
+    const own = productInStockMin(p.metadata) ?? min; // a product's own level (issue 817)
     const attributes: Part["attributes"] = {};
     for (const v of p.attribute_values ?? []) {
       const key = v.attribute?.key;
@@ -226,10 +232,13 @@ export async function builderCatalogue(
           v.price_info?.call_for_price === true || !Number.isFinite(amount) || amount <= 0
             ? null
             : Math.round(amount),
-        stock: qty === null ? "in" : stockOf(qty, min).stock_state,
+        stock: qty === null ? "in" : stockOf(qty, own).stock_state,
         available: qty,
         attributes,
         cost: costOf.get(v.id) ?? null,
+        tiers: (levels.get(v.id) ?? [])
+          .filter((l) => l.min_quantity > 1)
+          .map((l) => ({ min_quantity: l.min_quantity, amount: Math.round(l.amount) })),
         units_sold: sold ? (sold.get(v.id) ?? 0) : null,
       };
     });

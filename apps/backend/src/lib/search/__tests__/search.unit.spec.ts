@@ -15,7 +15,7 @@ import {
   warrantyMonths,
 } from "../documents";
 import { meiliConfig } from "../meili";
-import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms } from "../settings";
+import { DEFAULT_SYNONYMS, indexSettings, loadSynonyms, rankingRules } from "../settings";
 
 describe("stock state (#182)", () => {
   it("in ≥ min, low 1 … min−1 with the count, out at 0; untracked is in stock", () => {
@@ -143,6 +143,14 @@ describe("search documents (#161)", () => {
     expect(s.searchableAttributes.slice(0, 2)).toEqual(["category_names_en", "category_names_bn"]);
     // The storefront's price and newest sorts start with `in_stock:desc` (§2.1).
     expect(s.sortableAttributes).toContain("in_stock");
+  });
+
+  it("ranking: the stock step goes only with the natural listing order (issue 817)", () => {
+    expect(rankingRules()).toContain("stock_rank:asc");
+    expect(rankingRules("hide")).toContain("stock_rank:asc");
+    expect(rankingRules("natural")).not.toContain("stock_rank:asc");
+    expect(rankingRules("natural").at(-1)).toBe("quality_rank:asc");
+    expect(indexSettings({}, "natural").rankingRules).toEqual(rankingRules("natural"));
   });
 
   it("synonyms: defaults plus the client's file, merged", () => {
