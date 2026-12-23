@@ -13,7 +13,7 @@ Reviewable config for the one-time ERP import (#57: #60–#63), read by `package
 | `attribute-fixes.csv` | Reviewed corrections to the attribute sheet: `erp_id,attribute,value,source` (see Attributes below)                                                                                                                                                                                                      | #775       |
 | `overrides.csv`       | Product-owner decisions per ERP id: exclude, discontinued, call for price, no photo, category, name, model number (no prices)                                                                                                                                                                            | #73        |
 | `REPORT.md`           | Generated data-quality report (counts and ERP ids only)                                                                                                                                                                                                                                                  | #60–#63    |
-| `copy-drafts.csv`     | Draft product descriptions and Bangla summaries waiting for staff approval (see "Draft copy" below). **Not read by the import or the loader**: nothing in it reaches a shop                                                                                                                              | #76, #77   |
+| `copy-drafts.csv`     | Draft product descriptions and Bangla summaries waiting for staff approval (see "Draft copy" below). **Not read by the import or the loader**: only rows staff approve leave it, through `copy-approve`                                                                                                  | #76, #77   |
 
 ## Shared catalogue (#113)
 
@@ -140,7 +140,7 @@ Applied on 3 Dec 2026 (lead): exclude 71 (ERP placeholder "ACCESSORIES"); discon
 
 ## Draft copy (#76, #77, owner 24 Dec 2026)
 
-`copy-drafts.csv` is a **review sheet, not an input**. No import command, loader or page reads it, so a row here publishes nothing, changes no product and makes nothing indexable. Staff approve or correct each row; only then is the text loaded, by a step that is not built yet (see the end of this section).
+`copy-drafts.csv` is a **review sheet, not an input**. No import command, loader or page reads it, so a row here publishes nothing, changes no product and makes nothing indexable. Staff approve or correct each row; only then does `copy-approve` take it into the files the importers read (see "Approve step" below).
 
 Batch 1 (24 Dec 2026): 40 products. Order: first the products in the committed top-seller research batches (`data/tmebd/enriched/top100_*.json`, file order) whose maker has a page for the exact model; then IP cameras, HD analog cameras, DVR/XVRs and NVRs of the brands with the most products in those categories (Dahua, then Uniview; Hikvision is on a never-fetch host), lowest ERP id first, at most four per brand and category.
 
@@ -151,26 +151,64 @@ Rules the drafts follow:
 - No prices, no warranty promises, no superlatives or claims that cannot be checked. A product with no maker page for its exact model is skipped, not guessed.
 - Bangla follows `docs/l10n/glossary.md`: shop Bangla, Latin digits, brand, model and technical terms in English.
 
-| Column              | What                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `erp_id`            | The product (ERP id, as in `overrides.csv`)                                                 |
-| `brand`             | For the reviewer; taken from the research file                                              |
-| `model_number`      | For the reviewer; taken from the research file                                              |
-| `short_description` | English description, two to four sentences, written for a shop that installs CCTV           |
-| `key_specs`         | `Label: value; Label: value` (the `copy.csv` format)                                        |
-| `features`          | `a; b; c` (the `copy.csv` format)                                                           |
-| `best_for`          | `a; b`: where the product fits (the product page's "Best for" note)                         |
-| `cons`              | `a; b`: limits the maker's page states, such as no microphone; empty when it states none    |
-| `in_box`            | `a; b`: only where the maker's page lists the box contents; otherwise empty                 |
-| `summary_bn`        | Short Bangla summary for the `/bn` product page (at most 600 characters)                    |
-| `source_url`        | The maker's page the facts were read from                                                   |
-| `retrieved_on`      | The day it was read (YYYY-MM-DD)                                                            |
-| `status`            | Always `draft` in this file                                                                 |
-| `approved`          | Always empty in this file. Staff approval is recorded where approved text lives, never here |
+| Column              | What                                                                                                                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `erp_id`            | The product (ERP id, as in `overrides.csv`)                                                                                                                                                     |
+| `brand`             | For the reviewer; taken from the research file                                                                                                                                                  |
+| `model_number`      | For the reviewer; taken from the research file                                                                                                                                                  |
+| `short_description` | English description, two to four sentences, written for a shop that installs CCTV                                                                                                               |
+| `key_specs`         | `Label: value; Label: value` (the `copy.csv` format)                                                                                                                                            |
+| `features`          | `a; b; c` (the `copy.csv` format)                                                                                                                                                               |
+| `best_for`          | `a; b`: where the product fits (the product page's "Best for" note)                                                                                                                             |
+| `cons`              | `a; b`: limits the maker's page states, such as no microphone; empty when it states none                                                                                                        |
+| `in_box`            | `a; b`: only where the maker's page lists the box contents; otherwise empty                                                                                                                     |
+| `summary_bn`        | Short Bangla summary for the `/bn` product page (at most 600 characters)                                                                                                                        |
+| `source_url`        | The maker's page the facts were read from                                                                                                                                                       |
+| `retrieved_on`      | The day it was read (YYYY-MM-DD)                                                                                                                                                                |
+| `status`            | `draft` until a staff member approves the row, then `approved`                                                                                                                                  |
+| `approved`          | Empty in a draft. On approval: the day it was approved (YYYY-MM-DD)                                                                                                                             |
+| `approved_by`       | Empty in a draft. On approval: the approver's initials (2 to 4 capital letters) or staff role key (`owner`, `manager`, `content_seo`, … from `packages/permissions`). **Never a personal name** |
 
-Checks (`pnpm --filter @technova/catalogue-import test`, `test/copy-drafts.test.ts`): the columns above; a known ERP id, once; `status` is `draft` and `approved` is empty; an https source that is not on a never-fetch host; key specs that parse; Bangla text in NFC with Latin digits and inside the length limit; no internal wording (#112); no price, warranty word or superlative. **Own wording:** against every other shop's `copy.csv` row for the same ERP id, a description may share no whole sentence (four words or more, case and punctuation ignored) and at most 30% of its distinct five-word sequences. Batch 1 measured: 0 shared sentences; five-word overlap 16.4% at most, 1.6% median, 0% for 20 of 40.
+Checks (`pnpm --filter @technova/catalogue-import test`, `test/copy-drafts.test.ts`): the columns above; a known ERP id, once; a `draft` row has `approved` and `approved_by` empty, an `approved` row has a real date and an approver given by initials or role; an https source that is not on a never-fetch host; key specs that parse; Bangla text in NFC with Latin digits and inside the length limit; no internal wording (#112); no price, warranty word or superlative. **Own wording:** against every other shop's `copy.csv` row for the same ERP id, a description may share no whole sentence (four words or more, case and punctuation ignored) and at most 30% of its distinct five-word sequences. Batch 1 measured: 0 shared sentences; five-word overlap 16.4% at most, 1.6% median, 0% for 20 of 40.
 
-**Not built yet (needs its own issue):** a way to take approved rows into the shop. The pieces that exist: `copy.csv` + `"ownCopy": true` (name, description, key specs and features; each row needs the approval date, and switching `ownCopy` on makes every product without an approved row noindex), and `import-page-content` (`best_for`, `cons`, `in_box`, `summary_bn` through the admin's own validation). What is missing is the approve step between this file and those two, and a decision on `ownCopy` for this shop.
+### Approve step (`copy-approve`)
+
+```sh
+pnpm --filter @technova/catalogue-import run copy-approve --client <id> --dry-run   # prints every change, writes nothing
+pnpm --filter @technova/catalogue-import run copy-approve --client <id>             # writes the two files below
+pnpm --filter @technova/catalogue-import run copy-approve --client <id> --replace   # also overwrites text approved earlier
+pnpm --filter @technova/catalogue-import run copy-approve --client <id> --page-content-only   # page-content.json alone
+```
+
+It reads `clients/<id>/import/copy-drafts.csv` and nothing else of the shop: no database, no ERP, no network (`packages/catalogue-import/src/copy-approve.ts`). Rows still `draft` are counted and left alone. For every other row:
+
+- **Where the text goes.** `short_description`, `key_specs`, `features` and the approval date become the product's row in `copy.csv` (the format in "Own product copy" of `clients/arvex/import/README.md`; an existing `name` in that row is kept, a new row has none, so the catalogue's name stays). `best_for`, `cons`, `in_box` (as lists) and `summary_bn` become the product's `content` in `page-content.json`, the file `import-page-content` takes (`{ "products": [{ "external_id": "<ERP id>", "content": { … } }] }`). An empty list is left out, so the importer does not clear what staff typed in the admin. Other products, other keys of a product (`pros`, `seo`) and the `categories` and `brands` in that file are kept as they are. `approved_by` stays in the drafts file: neither importer has a place for it.
+- **Refused** (listed with the reason, nothing written for that product): a row that fails any check above, including an approval without a date or with a name instead of initials or a role; a description that repeats the `copy.csv` text of another shop on the same catalogue (same limits: no shared sentence, at most 30% of its five-word sequences); page content the admin's own validation would refuse (`validateContent`, at most 10 items of 200 characters a list); an ERP id given twice.
+- **Held** (listed, nothing written): a product that already has a `copy.csv` row or page content with other text. `--replace` overwrites it. To change approved text: correct the row in `copy-drafts.csv`, set the new approval date, and run with `--replace`.
+- **Idempotent.** A row whose text is already in both files is `unchanged`; a second run writes no file.
+- **Exit code** 1 when a row was refused or held (the other rows are still written), so a script notices.
+- **`ownCopy`.** The import stops on a `copy.csv` in a shop without `"ownCopy": true`, so without that key the command only runs with `--dry-run` or with `--page-content-only` (which leaves `copy.csv` alone and writes the Bangla summaries and notes only).
+
+### What `"ownCopy": true` does (an owner decision, not switched on here)
+
+`copy.csv` is only read with `"ownCopy": true` in `import.json`. Switching it on changes the rule for **every** product of the shop, not only the approved ones:
+
+- Only a product with a `copy.csv` row counts as having checked copy. **Every published product without an approved row becomes noindex** (`seo_noindex`, reason `unapproved_copy`), and `copyApproved` (the owner's 4 Dec approval of the researched copy) stops counting. With batch 1 fully approved that is 40 products with own copy and every other published product noindex until its row is approved.
+- Those products stay on sale and keep the researched text on their page; only the search-engine flag changes. A photo is still needed for indexing.
+- A product whose text staff edited in the admin keeps the staff text and stays noindex until the loader runs with `force-copy` (see "Own product copy" in `clients/arvex/import/README.md`). A `seo_noindex` that staff saved by hand is never changed by the loader.
+- `packages/clients/test/import-config.test.ts` lists the keys in which a shop on a shared catalogue differs from the catalogue owner (`ownCopy` is one today). Switching it on for the catalogue owner changes that list: update the test in the same change.
+
+`page-content.json` does not depend on `ownCopy`: `best_for`, `cons`, `in_box` and `summary_bn` are page notes, not the indexed description.
+
+### Recommended order
+
+1. **Review.** Staff read each row of `copy-drafts.csv` against its `source_url`, correct the text in place, and set `status` to `approved`, `approved` to the date and `approved_by` to their initials or role. Commit that on a branch; the package tests check every row.
+2. **Plan.** `copy-approve --client <id> --dry-run`. Fix what it refuses.
+3. **Owner decision on `ownCopy`.** Either keep it off for now and ship the notes and Bangla summaries only (`--page-content-only`), or switch it on once enough of the range is approved that the rest going noindex is acceptable. Do not switch it on with a handful of rows.
+4. **Write.** `copy-approve --client <id>` (with `ownCopy` on) or `--page-content-only`. If `ownCopy` goes on, put `"ownCopy": true`, `copy.csv` and the test change above in **one** PR: the import fails with one and not the other.
+5. **Import and loader** (only with `copy.csv`): `import --client <id> --dry-run`, then for real; check the own-copy and noindex counts in the report; then `CLIENT=<id> pnpm --filter @technova/backend import:catalogue dry-run`, then for real, staging before production.
+6. **Page text**, after the loader (products are matched by ERP id): `medusa exec ./src/scripts/import-page-content.js file=<absolute path of clients/<id>/import/page-content.json> dry-run` (`pnpm --filter @technova/backend import:page-content` locally), then without `dry-run`. The path is read from the backend folder, so give it in full; `copy-approve` prints it. Every change is audited (actor `system`, `import-page-content`).
+7. **Check** a few product pages in English and `/bn`, and the noindex counts in the loader report.
 
 ## Handles (#63)
 
