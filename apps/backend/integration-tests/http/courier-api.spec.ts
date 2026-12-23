@@ -191,9 +191,18 @@ medusaIntegrationTestRunner({
         expect(lookup.status).toBe(200);
         expect(lookup.data.order).toMatchObject({
           status: "shipped",
-          shipments: [{ courier: "Pathao", tracking_number: PATHAO_CONSIGNMENT }],
+          shipments: [
+            {
+              courier: "Pathao",
+              tracking_number: PATHAO_CONSIGNMENT,
+              // Issue 505: the courier's status, without the rest of the booking.
+              courier_status: "packed",
+              courier_status_at: expect.any(String),
+            },
+          ],
         });
         expect(JSON.stringify(lookup.data)).not.toContain("courier_booking");
+        expect(JSON.stringify(lookup.data)).not.toContain("raw_status");
 
         // A second click cannot book the parcel again.
         const again = await o.book("pathao");
@@ -242,6 +251,14 @@ medusaIntegrationTestRunner({
           courier_booking: { status: "in_transit", raw_status: "In_Transit" },
         });
         expect(f.delivered_at).toBeNull();
+        // The customer finds the parcel by its tracking number and sees the new status.
+        const moving = await api.post(
+          "/store/orders/lookup",
+          { tracking_number: PATHAO_CONSIGNMENT, phone: "01700000000" },
+          opts({ "x-publishable-api-key": o.seeded.publishableKey }),
+        );
+        expect(moving.data.order.shipments[0]).toMatchObject({ courier_status: "in_transit" });
+        expect(JSON.stringify(moving.data)).not.toContain("In_Transit");
 
         courier.state.pathaoStatus = "Delivered";
         expect(await syncCourierStatuses(o.container)).toBe(1);
