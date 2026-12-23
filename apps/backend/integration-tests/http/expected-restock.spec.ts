@@ -9,6 +9,8 @@ import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { EXPECTED_RESTOCK_MODULE } from "../../src/modules/expected-restock";
 import type ExpectedRestockModuleService from "../../src/modules/expected-restock/service";
+import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
+import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -309,6 +311,100 @@ medusaIntegrationTestRunner({
           expected_restock: { quantity: 5, received_quantity: 2, status: "received" },
         });
         expect(await stocked()).toBe(12);
+      });
+
+      it("two deliveries of one product received at once: both are added, each audited", async () => {
+        const ids = [
+          (await create({ quantity: 10 })).data.expected_restock.id,
+          (await create({ quantity: 7 })).data.expected_restock.id,
+        ];
+        const res = await Promise.all(
+          ids.map((id) => post(`/${id}/receive`, { location_id: location })),
+        );
+        expect(res.map((r) => r.status)).toEqual([200, 200]);
+        expect(await stocked()).toBe(17);
+        const rows = await audit("expected_restock.receive");
+        expect(rows).toHaveLength(2);
+        // One followed the other: each row starts where the other ended.
+        const steps = rows
+          .map((r) => [
+            (r.before as { stocked_quantity: number }).stocked_quantity,
+            (r.after as { stocked_quantity: number }).stocked_quantity,
+          ])
+          .sort((a, b) => a[0]! - b[0]!);
+        expect(steps[0]![0]).toBe(0);
+        expect(steps[1]![0]).toBe(steps[0]![1]);
+        expect(steps[1]![1]).toBe(17);
+      });
+
+      it("the same record sent twice at once is received once", async () => {
+        const id = (await create()).data.expected_restock.id;
+        const res = await Promise.all(
+          [1, 2].map(() => post(`/${id}/receive`, { location_id: location })),
+        );
+        expect(res.map((r) => r.status).sort()).toEqual([200, 400]);
+        expect(await stocked()).toBe(10);
+        expect(await audit("expected_restock.receive")).toHaveLength(1);
+      });
+
+      it("receive racing cancel: exactly one wins, and stock agrees with the record", async () => {
+        const id = (await create()).data.expected_restock.id;
+        const [received, cancelled] = await Promise.all([
+          post(`/${id}/receive`, { location_id: location }),
+          post(`/${id}/cancel`),
+        ]);
+        expect([received.status, cancelled.status].sort()).toEqual([200, 400]);
+        const record = await getContainer()
+          .resolve<ExpectedRestockModuleService>(EXPECTED_RESTOCK_MODULE)
+          .retrieveExpectedRestock(id);
+        if (received.status === 200) {
+          expect(record.status).toBe("received");
+          expect(await stocked()).toBe(10);
+        } else {
+          expect(record.status).toBe("cancelled");
+          expect(await stocked()).toBeNull();
+        }
+        expect(
+          (await audit("expected_restock.receive")).length +
+            (await audit("expected_restock.cancel")).length,
+        ).toBe(1);
+      });
+
+      it("staff limited to one location receive there only", async () => {
+        const container = getContainer();
+        const other = await container
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations({ name: "Second warehouse" });
+        const scoped = await staffUser(container, "warehouse_stock");
+        await container
+          .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+          .setUserRole(scoped.user.id, "warehouse_stock", location);
+        const id = (await create()).data.expected_restock.id;
+
+        expect((await post(`/${id}/receive`, { location_id: other.id }, scoped)).status).toBe(403);
+        expect((await post(`/${id}/receive`, {}, scoped)).status).toBe(403);
+        expect(await stocked()).toBeNull();
+        expect(await audit("expected_restock.receive")).toHaveLength(0);
+
+        expect((await post(`/${id}/receive`, { location_id: location }, scoped)).status).toBe(200);
+        expect(await stocked()).toBe(10);
+      });
+
+      it("the list for a product without variants is empty, not everything", async () => {
+        await create();
+        const bare = await getContainer()
+          .resolve(Modules.PRODUCT)
+          .createProducts({ title: "No variants yet" });
+        for (const query of [
+          `product_id=${bare.id}`,
+          "product_id=prod_none",
+          `product_id=${product.SVC}&variant_id=${variant.CAM}`,
+        ]) {
+          const res = await api.get(`/admin/expected-restocks?${query}`, {
+            headers: owner.headers,
+          });
+          expect([query, res.data.count, res.data.expected_restocks]).toEqual([query, 0, []]);
+        }
       });
     });
   },

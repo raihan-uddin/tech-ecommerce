@@ -21,6 +21,11 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     const ids = variants.map((v) => v.id);
     variantIds = variantIds ? variantIds.filter((id) => ids.includes(id)) : ids;
   }
+  // A product without variants has no records (an empty id list must not mean "no filter").
+  if (variantIds && !variantIds.length) {
+    res.json({ expected_restocks: [], count: 0, limit: q.limit, offset: q.offset });
+    return;
+  }
   const [expected_restocks, count] = await req.scope
     .resolve<ExpectedRestockModuleService>(EXPECTED_RESTOCK_MODULE)
     .listAndCountExpectedRestocks(

@@ -1,6 +1,9 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../lib/audit/actor";
-import { updateExpectedRestockWorkflow } from "../../../../workflows/stock/expected-restock";
+import {
+  updateExpectedRestockWorkflow,
+  withExpectedRestockLock,
+} from "../../../../workflows/stock/expected-restock";
 import { parse, UpdateExpectedRestockBody } from "../validators";
 
 /**
@@ -11,8 +14,10 @@ import { parse, UpdateExpectedRestockBody } from "../validators";
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const body = parse(UpdateExpectedRestockBody, req.body);
   const data = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
-  const { result } = await updateExpectedRestockWorkflow(req.scope).run({
-    input: { id: req.params.id!, data, actor: auditActor(req) },
-  });
+  const { result } = await withExpectedRestockLock(req.scope, () =>
+    updateExpectedRestockWorkflow(req.scope).run({
+      input: { id: req.params.id!, data, actor: auditActor(req) },
+    }),
+  );
   res.json({ expected_restock: result });
 }

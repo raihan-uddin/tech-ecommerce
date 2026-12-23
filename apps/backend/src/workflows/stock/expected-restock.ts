@@ -42,6 +42,15 @@ const pick = (r: ExpectedRestockRow): ExpectedRestockRow => ({
 const records = (c: MedusaContainer) =>
   c.resolve<ExpectedRestockModuleService>(EXPECTED_RESTOCK_MODULE);
 
+/**
+ * Runs a by-id write (edit, cancel, receive) alone. One key for all records, not one per record:
+ * two records of one variant received at once would both read the same stock level and one
+ * delivery would be lost; a receive racing a cancel could add stock to a cancelled record. Inside
+ * the lock every workflow reads the record's status and the stock level again before it writes.
+ */
+export const withExpectedRestockLock = <T>(container: MedusaContainer, job: () => Promise<T>) =>
+  container.resolve(Modules.LOCKING).execute("expected-restock", job);
+
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
 
 type Variant = {

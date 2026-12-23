@@ -1,6 +1,9 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { cancelExpectedRestockWorkflow } from "../../../../../workflows/stock/expected-restock";
+import {
+  cancelExpectedRestockWorkflow,
+  withExpectedRestockLock,
+} from "../../../../../workflows/stock/expected-restock";
 
 /**
  * POST /admin/expected-restocks/:id/cancel (`stock.edit`, issue 319): the purchase is off. The
@@ -8,8 +11,10 @@ import { cancelExpectedRestockWorkflow } from "../../../../../workflows/stock/ex
  * `expected_restock.cancel`.
  */
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const { result } = await cancelExpectedRestockWorkflow(req.scope).run({
-    input: { id: req.params.id!, actor: auditActor(req) },
-  });
+  const { result } = await withExpectedRestockLock(req.scope, () =>
+    cancelExpectedRestockWorkflow(req.scope).run({
+      input: { id: req.params.id!, actor: auditActor(req) },
+    }),
+  );
   res.json({ expected_restock: result });
 }
