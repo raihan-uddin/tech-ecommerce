@@ -147,6 +147,14 @@ describe("quote data", () => {
     expect(state.picks.poe_switch).toEqual({ variant_id: "variant_9", quantity: 3 });
   });
 
+  it("the QR code opens the shared link when there is one (issue 600), else the builder", () => {
+    const shared = `${SHOP}/b/${"C".repeat(22)}`;
+    expect(quoteData(result(), body("en"), business, SHOP, undefined, shared).link).toBe(shared);
+    expect(quoteData(result(), body("en"), business, SHOP).link).toMatch(
+      /\/package-builder\/cctv\?p=/,
+    );
+  });
+
   it("cable and conduit rows are lengths in metres (issue 1379)", () => {
     const r = result();
     r.lines.push(line("cable", 6, 100, 14) as never, line("conduit", 7, 20, 30) as never);

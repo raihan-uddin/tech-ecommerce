@@ -36,6 +36,8 @@ export const routes = {
   /** The backend's reset email links here with `?token=` (#213, #216). */
   resetPassword: "/account/reset-password",
   builder: "/package-builder",
+  /** A read-only shared package `/b/{code}` (issue 600): noindex, robots.txt disallows it. */
+  sharedPackage: "/b",
   trackOrder: "/track-order",
   howToBuy: "/how-to-buy",
   delivery: "/delivery",

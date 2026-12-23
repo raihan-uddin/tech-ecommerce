@@ -13,6 +13,7 @@ import { backendClientHeaders } from "../backend-headers.ts";
 import { MedusaUnavailableError } from "../data/store.ts";
 import { tags } from "../data/tags.ts";
 import { READY_PACKAGES } from "./packages.ts";
+import type { SharedPackage } from "./shared.ts";
 import { medusa } from "../medusa.ts";
 import { currentTheme, previewTokenHeaders } from "../theme-preview.ts";
 
@@ -79,6 +80,28 @@ export async function options(
     });
   } catch (err) {
     if (err instanceof FetchError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+/**
+ * A shared package (issue 600) priced again now, asked with the viewer's IP. null = no such code,
+ * or the builder is off (404). Never cached: prices and stock are today's.
+ */
+export async function sharedPackage(code: string): Promise<SharedPackage | null> {
+  const path = `/store/builder/cctv/share/${encodeURIComponent(code)}`;
+  try {
+    const { share } = await medusa().client.fetch<{ share: SharedPackage }>(path, {
+      method: "GET",
+      headers: await shopperHeaders(),
+      cache: "no-store",
+    });
+    return share;
+  } catch (err) {
+    if (err instanceof FetchError && err.status === 404) return null;
+    if (err instanceof TypeError || (err instanceof FetchError && (err.status ?? 500) >= 500)) {
+      throw new MedusaUnavailableError(`Medusa ${path}: ${(err as Error).message}`, { cause: err });
+    }
     throw err;
   }
 }
