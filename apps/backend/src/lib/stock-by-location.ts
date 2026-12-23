@@ -1,7 +1,8 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import type { StaffAccess } from "../modules/staff-rbac/service";
-import { outsideOwnLocation } from "./rbac/guard";
+import { overviewStamp, OVERVIEW_MAX_AGE_MS } from "./products-overview";
+import { can, outsideOwnLocation } from "./rbac/guard";
 import { inStockMin, productInStockMin, stockOf, type StockState } from "./stock-state";
 
 /**
@@ -9,12 +10,15 @@ import { inStockMin, productInStockMin, stockOf, type StockState } from "./stock
  * location, and the stock state of lib/stock-state (the same rule as the shop and the products
  * overview: the product's own low-stock level, else the shop's).
  *
- * Staff limited to a location (issue 752) get that location only: its card, its column, and a
- * state worked out from its stock alone.
+ * Everyone with `stock.view` sees every location (issue 1615), as on Medusa's own inventory
+ * pages: a branch can tell a customer that another branch has the item. Each location says
+ * whether this staff member may change stock there (`editable`); staff limited to a location
+ * (issue 752) may at their own only, and Medusa's stock route refuses the rest.
  *
  * Every tracked variant is read and filtered in memory, like the products overview: the state is
  * not a column, and the cards count over the whole catalogue. Only one page leaves the server.
- * No price or cost is read.
+ * The rows are the same for every staff member, so they are kept between requests while the
+ * overview's fingerprint of the catalogue and stock tables is unchanged. No price or cost is read.
  */
 export type LocationQty = { stocked: number; reserved: number };
 
@@ -26,8 +30,10 @@ export type StockRow = {
   variant_title: string | null;
   sku: string | null;
   /**
-   * The inventory item behind the quantities, when the variant has exactly one (a level of it
-   * can then be edited in place). null for a kit or a variant without an item.
+   * The inventory item behind the quantities, when a level of it can be edited in place: the
+   * variant has exactly one item and one unit of it is one unit sold. null for a kit, for a
+   * bundle of several units of one item (the quantity shown is not the one stored), and for a
+   * variant without an item.
    */
   inventory_item_id: string | null;
   /** By location id; a location without a level for this variant is absent. */
@@ -37,7 +43,13 @@ export type StockRow = {
   status: StockState;
 };
 
-export type StockLocationCard = { id: string; name: string; skus_in_stock: number };
+export type StockLocationCard = {
+  id: string;
+  name: string;
+  skus_in_stock: number;
+  /** This staff member may change stock here: `stock.edit`, and their own location if limited. */
+  editable: boolean;
+};
 
 type Level = {
   location_id: string;
@@ -88,7 +100,10 @@ export function stockRow(v: StockVariant, locationIds: string[], shopMin: number
     product_title: v.product?.title ?? "",
     variant_title: v.title ?? null,
     sku: v.sku ?? null,
-    inventory_item_id: items.length === 1 ? items[0]!.inventory_item_id : null,
+    inventory_item_id:
+      items.length === 1 && (items[0]!.required_quantity ?? 1) === 1
+        ? items[0]!.inventory_item_id
+        : null,
     levels,
     available,
     status: stockOf(available, productInStockMin(v.product?.metadata) ?? shopMin).stock_state,
@@ -115,20 +130,16 @@ export function queryStock(rows: StockRow[], query: StockQuery) {
   };
 }
 
-/** The locations this staff member may see: their own when limited to one, else all. */
-export function visibleLocations<T extends { id: string }>(access: StaffAccess, all: T[]): T[] {
-  return all.filter((l) => !outsideOwnLocation(access, l.id));
+/** May this staff member change stock at this location? The stock route checks the same. */
+export function mayEditAt(access: StaffAccess, locationId: string): boolean {
+  return can(access, "stock.edit") && !outsideOwnLocation(access, locationId);
 }
 
-/** The cards (by name) and every row (by product name, then SKU) for this staff member. */
-export async function loadStockByLocation(
-  container: MedusaContainer,
-  access: StaffAccess,
-): Promise<{ locations: StockLocationCard[]; rows: StockRow[] }> {
-  const [all, shopMin, { data }] = await Promise.all([
-    container
-      .resolve(Modules.STOCK_LOCATION)
-      .listStockLocations({}, { select: ["id", "name"], order: { name: "ASC" } }),
+type Place = { id: string; name: string };
+
+/** Every row (by product name, then SKU), with a quantity for each of these locations. */
+async function loadRows(container: MedusaContainer, ids: string[]): Promise<StockRow[]> {
+  const [shopMin, { data }] = await Promise.all([
     inStockMin(container),
     container.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "product_variant",
@@ -148,23 +159,64 @@ export async function loadStockByLocation(
       filters: { manage_inventory: true },
     }),
   ]);
-  const shown = visibleLocations(access, all);
-  const ids = shown.map((l) => l.id);
   const by = (a: string | null, b: string | null) =>
     (a ?? "").localeCompare(b ?? "", "en", { sensitivity: "base" });
   const variants = data as StockVariant[];
   const perProduct = new Map<string, number>();
   for (const v of variants) perProduct.set(v.product_id, (perProduct.get(v.product_id) ?? 0) + 1);
-  const rows = variants
-    .map((v) => stockRow(v, ids, shopMin))
-    // The variant's name only tells rows of one product apart ("Default" says nothing).
-    .map((r) => (perProduct.get(r.product_id) === 1 ? { ...r, variant_title: null } : r))
-    .sort((a, b) => by(a.product_title, b.product_title) || by(a.sku, b.sku));
+  return (
+    variants
+      .map((v) => stockRow(v, ids, shopMin))
+      // The variant's name only tells rows of one product apart ("Default" says nothing).
+      .map((r) => (perProduct.get(r.product_id) === 1 ? { ...r, variant_title: null } : r))
+      .sort((a, b) => by(a.product_title, b.product_title) || by(a.sku, b.sku))
+  );
+}
+
+/**
+ * The last rows read, in this process (on globalThis so a dev reload keeps one copy). They are
+ * reused while the overview's fingerprint (products, variants, links, stock levels, shop
+ * settings) and the set of locations are unchanged, and for ten minutes at most.
+ */
+const memo = ((
+  globalThis as { __tnStockByLocation?: { key?: string; at: number; rows: StockRow[] } }
+).__tnStockByLocation ??= { at: 0, rows: [] });
+
+/** Drops the kept rows (tests). */
+export function forgetStockByLocation(): void {
+  memo.key = undefined;
+}
+
+/**
+ * The cards (by name) and every row (by product name, then SKU), with where this staff member
+ * may change stock. `read` is replaced in tests.
+ */
+export async function loadStockByLocation(
+  container: MedusaContainer,
+  access: StaffAccess,
+  read: (c: MedusaContainer, ids: string[]) => Promise<StockRow[]> = loadRows,
+): Promise<{ locations: StockLocationCard[]; rows: StockRow[] }> {
+  const [stamp, places] = await Promise.all([
+    overviewStamp(container),
+    container
+      .resolve(Modules.STOCK_LOCATION)
+      .listStockLocations({}, { select: ["id", "name"], order: { name: "ASC" } }) as Promise<
+      Place[]
+    >,
+  ]);
+  const ids = places.map((l) => l.id);
+  const key = stamp === null ? undefined : `${stamp}|${ids.join(",")}`;
+  let rows = memo.rows;
+  if (!key || memo.key !== key || Date.now() - memo.at >= OVERVIEW_MAX_AGE_MS) {
+    rows = await read(container, ids);
+    Object.assign(memo, { key, at: Date.now(), rows });
+  }
   return {
-    locations: shown.map((l) => ({
+    locations: places.map((l) => ({
       id: l.id,
       name: l.name,
       skus_in_stock: rows.filter((r) => (r.levels[l.id]?.stocked ?? 0) > 0).length,
+      editable: mayEditAt(access, l.id),
     })),
     rows,
   };
