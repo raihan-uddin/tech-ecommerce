@@ -613,12 +613,11 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         const salma = await signUp("01711000110", "Salma", "Khatun");
-        const [customer] = await container
-          .resolve("customer")
-          .listCustomers({ phone: "01711000110" });
+        const me = await api.get("/store/customers/me", { headers: salma });
+        const customer = me.data.customer as { id: string };
         const review = await reviews.createProductReviews({
           product_id: productId,
-          customer_id: customer!.id,
+          customer_id: customer.id,
           author_name: "Salma K.",
           rating: 4,
           text: "Does what the box says.",
@@ -626,7 +625,7 @@ medusaIntegrationTestRunner({
         });
         const question = await reviews.createProductQuestions({
           product_id: productId,
-          customer_id: customer!.id,
+          customer_id: customer.id,
           author_name: "Salma K.",
           question: "How long is the cable?",
           answer: "Three metres.",
