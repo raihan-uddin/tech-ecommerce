@@ -232,10 +232,21 @@ function ChoiceCard({
         focus,
       )}
     >
-      <span className={cx("text-body font-semibold", on && "text-brand-primary-text")}>
-        {title}
+      <span className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className={cx(
+            "inline-flex size-5 shrink-0 items-center justify-center rounded-full border-2",
+            on ? "border-brand-primary" : "border-line-strong",
+          )}
+        >
+          {on ? <span className="size-2.5 rounded-full bg-brand-primary" /> : null}
+        </span>
+        <span className={cx("text-body font-semibold", on && "text-brand-primary-text")}>
+          {title}
+        </span>
       </span>
-      <span className="text-body-sm text-fg-secondary">{text}</span>
+      <span className="text-body-sm text-fg-secondary ps-8">{text}</span>
     </button>
   );
 }
