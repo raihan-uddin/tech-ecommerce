@@ -37,8 +37,8 @@ medusaIntegrationTestRunner({
           { email: "babul@example.test", phone: "01812345678" },
           { email: "new@example.test" },
         ]);
-        amina = customers[0]!.id;
-        babul = customers[1]!.id;
+        amina = customers.find((c) => c.email === "amina@example.test")!.id;
+        babul = customers.find((c) => c.email === "babul@example.test")!.id;
 
         const orders = container.resolve(Modules.ORDER);
         const line = (unit_price: number, quantity = 1) => ({
@@ -55,23 +55,23 @@ medusaIntegrationTestRunner({
           // Somebody else's.
           { ...line(777), customer_id: babul },
         ];
-        const [first, second] = await orders.createOrders(placed);
+        // One at a time: a batch does not come back in the order it was given.
+        const made: { id: string }[] = [];
+        for (const order of placed) made.push(...(await orders.createOrders([order])));
+        const [first, second, , , theirs] = made;
         // Amina paid the first order and got 50 back.
         await orders.addOrderTransactions([
           { order_id: first!.id, amount: 200, currency_code: "bdt" },
           { order_id: first!.id, amount: -50, currency_code: "bdt" },
         ]);
         // One return each.
-        for (const order_id of [
-          second!.id,
-          (await orders.listOrders({ customer_id: babul }))[0]!.id,
-        ]) {
+        for (const order_id of [second!.id, theirs!.id]) {
           const res = await api.post(
             "/admin/returns",
             { order_id },
             { headers: owner.headers, ...ok },
           );
-          expect(res.status).toBe(200);
+          expect([res.status, res.data.message]).toEqual([200, undefined]);
         }
 
         const variant = { variant_id: "variant_1", product_id: "prod_1" };
