@@ -18,11 +18,29 @@ export const BlockReviewAuthorBody = z
     message: "Send review_id or question_id",
   });
 
-/** GET /admin/review-blocks: the blocked customers, newest first, with the account's name. */
+const Page = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+/**
+ * GET /admin/review-blocks?limit&offset: the blocked customers, newest first, with the account's
+ * name. A page of 20 unless `limit` (1–100) says otherwise; `count` is the whole list.
+ */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const blocks = await reviewsService(req.scope).listReviewBlocks(
+  const page = Page.safeParse(req.query);
+  if (!page.success) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "limit: 1–100; offset: 0 or more");
+  }
+  const { limit, offset } = page.data;
+  const [blocks, count] = await reviewsService(req.scope).listAndCountReviewBlocks(
     {},
-    { select: ["id", "customer_id", "created_at"], order: { created_at: "DESC" }, take: 200 },
+    {
+      select: ["id", "customer_id", "created_at"],
+      order: { created_at: "DESC", id: "DESC" },
+      take: limit,
+      skip: offset,
+    },
   );
   const customers = blocks.length
     ? await req.scope
@@ -42,6 +60,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       customer_name: names.get(b.customer_id) ?? null,
       created_at: b.created_at,
     })),
+    count,
+    limit,
+    offset,
   });
 }
 

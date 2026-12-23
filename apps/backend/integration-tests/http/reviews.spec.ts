@@ -830,6 +830,25 @@ medusaIntegrationTestRunner({
           (await api.post(`/admin/reviews/${review!.id}`, { status: "approved" }, yes)).status,
         ).toBe(200);
 
+        // The list comes a page at a time (20 unless asked), newest first, with the whole count.
+        await reviews.createReviewBlocks(
+          Array.from({ length: 22 }, (_, i) => ({ customer_id: `cus_blocked_${i}` })),
+        );
+        const first = (await api.get(blocksUrl, yes)).data;
+        expect(first).toMatchObject({ count: 23, limit: 20, offset: 0 });
+        expect(first.blocks).toHaveLength(20);
+        const rest = (await api.get(`${blocksUrl}?limit=20&offset=20`, yes)).data;
+        expect(rest).toMatchObject({ count: 23, limit: 20, offset: 20 });
+        expect(rest.blocks).toHaveLength(3);
+        const seen = [...first.blocks, ...rest.blocks].map((b: { id: string }) => b.id);
+        expect(new Set(seen).size).toBe(23);
+        expect(seen).toContain(blockId);
+        expect((await api.get(`${blocksUrl}?limit=2&offset=22`, yes)).data.blocks).toHaveLength(1);
+        for (const bad of ["limit=0", "limit=101", "offset=-1", "limit=x"]) {
+          expect((await api.get(`${blocksUrl}?${bad}`, yes)).status).toBe(400);
+        }
+        await reviews.deleteReviewBlocks(seen.filter((id: string) => id !== blockId));
+
         // The store API never shows the list or who is on it.
         const pub = await api.get(reviewsUrl(), { headers: store });
         expect(pub.data.count).toBe(1);
