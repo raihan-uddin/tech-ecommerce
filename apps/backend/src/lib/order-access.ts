@@ -34,24 +34,39 @@ export function validOrderToken(orderId: string, token: unknown): boolean {
 
 // Guest cancel (issue 1554): a guest who passed the order lookup (order number + phone) gets a
 // short-lived token that only cancels that order: it opens no order data. `<expiry>.<hmac>`.
+// The MAC covers the order's `updated_at`, so any change to the order (packed, a staff note, a
+// payment) ends the token: the guest looks the order up again (security review L2).
 export const ORDER_CANCEL_TOKEN_HEADER = "x-order-cancel-token";
 export const ORDER_CANCEL_TOKEN_TTL_SEC = 30 * 60;
 
-const cancelMac = (orderId: string, exp: number) =>
-  createHmac("sha256", secret()).update(`cancel:${orderId}:${exp}`).digest("hex").slice(0, 32);
+const stamp = (updatedAt: string | Date) => new Date(updatedAt).toISOString();
+const cancelMac = (orderId: string, updatedAt: string | Date, exp: number) =>
+  createHmac("sha256", secret())
+    .update(`cancel:${orderId}:${stamp(updatedAt)}:${exp}`)
+    .digest("hex")
+    .slice(0, 32);
 
-export function orderCancelToken(orderId: string, now = Date.now()): string {
+export function orderCancelToken(
+  orderId: string,
+  updatedAt: string | Date,
+  now = Date.now(),
+): string {
   const exp = Math.floor(now / 1000) + ORDER_CANCEL_TOKEN_TTL_SEC;
-  return `${exp}.${cancelMac(orderId, exp)}`;
+  return `${exp}.${cancelMac(orderId, updatedAt, exp)}`;
 }
 
-export function validOrderCancelToken(orderId: string, token: unknown, now = Date.now()) {
+export function validOrderCancelToken(
+  orderId: string,
+  updatedAt: string | Date,
+  token: unknown,
+  now = Date.now(),
+) {
   if (typeof token !== "string") return false;
   const m = /^(\d{1,12})\.([0-9a-f]{32})$/.exec(token);
   if (!m) return false;
   const exp = Number(m[1]);
   if (exp * 1000 <= now) return false;
-  return timingSafeEqual(Buffer.from(cancelMac(orderId, exp)), Buffer.from(m[2]!));
+  return timingSafeEqual(Buffer.from(cancelMac(orderId, updatedAt, exp)), Buffer.from(m[2]!));
 }
 
 /**

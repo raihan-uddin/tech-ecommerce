@@ -13,7 +13,10 @@ import {
   type CustomerCancel,
 } from "../../../../../lib/order-cancel";
 import { withOrderMetadataLock } from "../../../../../lib/order-metadata";
-import { customerCancelOrderWorkflow } from "../../../../../workflows/orders/customer-cancel";
+import {
+  blockFromError,
+  customerCancelOrderWorkflow,
+} from "../../../../../workflows/orders/customer-cancel";
 
 export const CancelOrderBody = z
   .object({ reason: z.string().max(CANCEL_REASON_MAX).nullish() })
@@ -23,13 +26,14 @@ type Row = CancelRow & {
   id: string;
   customer_id: string | null;
   is_draft_order: boolean;
+  updated_at: string | Date;
   metadata: Record<string, unknown> | null;
 };
 
 async function load(scope: MedusaContainer, id: string): Promise<Row | undefined> {
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
-    fields: ["id", "customer_id", "is_draft_order", ...CANCEL_FIELDS],
+    fields: ["id", "customer_id", "is_draft_order", "updated_at", ...CANCEL_FIELDS],
     filters: { id },
   });
   return data[0] as unknown as Row | undefined;
@@ -66,8 +70,10 @@ export async function POST(
   res.setHeader("Cache-Control", "no-store");
   const id = req.params.id!;
   const customerId = req.auth_context?.actor_id || null;
-  const guest = validOrderCancelToken(id, req.get(ORDER_CANCEL_TOKEN_HEADER));
   const found = await load(req.scope, id);
+  // The guest token dies with any change to the order (its `updated_at` is in the MAC).
+  const guest =
+    !!found && validOrderCancelToken(id, found.updated_at, req.get(ORDER_CANCEL_TOKEN_HEADER));
   const own =
     !!found &&
     !found.is_draft_order &&
@@ -91,15 +97,23 @@ export async function POST(
       return { block, notify: "requested" } as const;
     }
     if (block) return { block } as const;
-    await customerCancelOrderWorkflow(req.scope).run({
-      input: {
-        order_id: id,
-        by,
-        reason,
-        outcome: "cancelled",
-        ...(by === "customer" ? { customer_id: customerId! } : {}),
-      },
-    });
+    try {
+      await customerCancelOrderWorkflow(req.scope).run({
+        input: {
+          order_id: id,
+          by,
+          reason,
+          outcome: "cancelled",
+          ...(by === "customer" ? { customer_id: customerId! } : {}),
+        },
+      });
+    } catch (err) {
+      // A capture (core payment route, no lock) landed between the check and the cancel: the
+      // workflow's own check refused and undid the record (security review L1).
+      const late = blockFromError(err);
+      if (late) return { block: late } as const;
+      throw err;
+    }
     return { block: null, notify: "cancelled" } as const;
   });
 

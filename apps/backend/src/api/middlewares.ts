@@ -65,6 +65,7 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -923,6 +924,20 @@ export default defineMiddlewares({
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         ownOrderOnly,
       ],
+    },
+    // Core order transfer and returns act on an order by id alone; the storefront uses neither
+    // (security review H1, src/lib/order-route-guards.ts).
+    {
+      matcher: "/store/orders/:id/transfer/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    { matcher: "/store/returns", methods: ["POST"], middlewares: [refuseUnusedOrderRoute] },
+    {
+      // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
+      matcher: "/admin/orders/:id/fulfillments",
+      methods: ["POST"],
+      middlewares: [holdOrderLockForFulfilment],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).

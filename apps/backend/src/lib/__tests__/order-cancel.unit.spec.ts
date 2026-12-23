@@ -40,6 +40,26 @@ describe("cancelBlock", () => {
         row({ payment_collections: [{ payments: [{ captured_at: T, canceled_at: null }] }] }),
       ),
     ).toBe("paid_online");
+    // A partial capture leaves captured_at empty (security review M1).
+    expect(
+      cancelBlock(
+        row({
+          payment_collections: [
+            { payments: [{ captured_at: null, canceled_at: null, captures: [{ id: "capt_1" }] }] },
+          ],
+        }),
+      ),
+    ).toBe("paid_online");
+    // A cancelled payment does not count.
+    expect(
+      cancelBlock(
+        row({
+          payment_collections: [
+            { payments: [{ captured_at: null, canceled_at: T, captures: [{ id: "capt_1" }] }] },
+          ],
+        }),
+      ),
+    ).toBeNull();
     // Packed wins over paid: the customer is told it is too late.
     expect(
       cancelBlock(
@@ -63,17 +83,22 @@ describe("customerCancelOf", () => {
 });
 
 describe("guest cancel token", () => {
-  it("opens only its order, and only for 30 minutes", () => {
+  it("opens only its order, only for 30 minutes, and only while the order is unchanged", () => {
     const now = Date.parse(T);
-    const token = orderCancelToken("order_1", now);
-    expect(validOrderCancelToken("order_1", token, now)).toBe(true);
-    expect(validOrderCancelToken("order_2", token, now)).toBe(false);
-    expect(validOrderCancelToken("order_1", token, now + 29 * 60_000)).toBe(true);
-    expect(validOrderCancelToken("order_1", token, now + 31 * 60_000)).toBe(false);
+    const at = "2026-12-22T03:00:00.000Z";
+    const token = orderCancelToken("order_1", at, now);
+    expect(validOrderCancelToken("order_1", at, token, now)).toBe(true);
+    // The same moment as a Date (query.graph may return either).
+    expect(validOrderCancelToken("order_1", new Date(at), token, now)).toBe(true);
+    expect(validOrderCancelToken("order_2", at, token, now)).toBe(false);
+    expect(validOrderCancelToken("order_1", at, token, now + 29 * 60_000)).toBe(true);
+    expect(validOrderCancelToken("order_1", at, token, now + 31 * 60_000)).toBe(false);
+    // Any change to the order (security review L2).
+    expect(validOrderCancelToken("order_1", "2026-12-22T03:00:01.000Z", token, now)).toBe(false);
     const [exp, mac] = token.split(".");
-    expect(validOrderCancelToken("order_1", `${Number(exp) + 3600}.${mac}`, now)).toBe(false);
+    expect(validOrderCancelToken("order_1", at, `${Number(exp) + 3600}.${mac}`, now)).toBe(false);
     for (const bad of [undefined, "", "abc", `${exp}.zz`]) {
-      expect(validOrderCancelToken("order_1", bad, now)).toBe(false);
+      expect(validOrderCancelToken("order_1", at, bad, now)).toBe(false);
     }
   });
 });

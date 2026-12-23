@@ -15,6 +15,10 @@ import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
+import {
+  blockFromError,
+  customerCancelOrderWorkflow,
+} from "../../src/workflows/orders/customer-cancel";
 
 jest.setTimeout(180 * 1000);
 
@@ -136,6 +140,12 @@ medusaIntegrationTestRunner({
             container
               .resolve(Modules.ORDER)
               .retrieveOrder(order.id, { select: ["status", "metadata"] }),
+          updatedAt: async () =>
+            (
+              await container
+                .resolve(Modules.ORDER)
+                .retrieveOrder(order.id, { select: ["updated_at"] })
+            ).updated_at as Date,
           lookup: () =>
             api.post(
               "/store/orders/lookup",
@@ -262,15 +272,17 @@ medusaIntegrationTestRunner({
       });
 
       it("another customer's order, no session and a bad token all get 404", async () => {
-        const { order, pk, cancel, saved, reserved } = await setup();
+        const { order, pk, cancel, saved, reserved, updatedAt } = await setup();
         const other = await customerHeaders(pk);
         const store = { "x-publishable-api-key": pk };
+        const at = await updatedAt();
         const answers = [
           await cancel(other.headers),
           await cancel(store),
           await cancel({ ...store, "x-order-cancel-token": "123.abc" }),
-          await cancel({ ...store, "x-order-cancel-token": orderCancelToken("order_other") }),
-          await cancel({ ...store, "x-order-cancel-token": orderCancelToken(order.id, 0) }),
+          await cancel({ ...store, "x-order-cancel-token": orderCancelToken("order_other", at) }),
+          // Expired.
+          await cancel({ ...store, "x-order-cancel-token": orderCancelToken(order.id, at, 0) }),
           await cancel(other.headers, {}, "order_does_not_exist"),
         ];
         for (const res of answers) {
@@ -282,14 +294,20 @@ medusaIntegrationTestRunner({
       });
 
       it("a guest cancels with the token from the order lookup", async () => {
+        const container = getContainer();
         const { order, pk, cancel, lookup, reserved, saved } = await setup();
+        const stale = await lookup();
+        expect(stale.status).toBe(200);
+        expect(stale.data.order.cancel.order_id).toBe(order.id);
+        // Any change to the order ends the token (security review L2): look it up again.
+        await container
+          .resolve(Modules.ORDER)
+          .updateOrders(order.id, { metadata: { some_staff_key: "changed" } });
+        const guest = (token: string) =>
+          cancel({ "x-publishable-api-key": pk, "x-order-cancel-token": token }, { reason: null });
+        expect((await guest(stale.data.order.cancel.token)).status).toBe(404);
         const found = await lookup();
-        expect(found.status).toBe(200);
-        expect(found.data.order.cancel.order_id).toBe(order.id);
-        const res = await cancel(
-          { "x-publishable-api-key": pk, "x-order-cancel-token": found.data.order.cancel.token },
-          { reason: null },
-        );
+        const res = await guest(found.data.order.cancel.token);
         expect(res.status).toBe(200);
         expect(await reserved()).toBe(0);
         expect((await saved()).metadata?.customer_cancel).toMatchObject({
@@ -355,6 +373,114 @@ medusaIntegrationTestRunner({
         // Asking again records nothing new.
         expect((await cancel(owner.headers)).status).toBe(409);
         expect(await audits("order.customer_cancel_request", order.id)).toHaveLength(1);
+      });
+
+      it("a partial capture counts as paid online too (security review M1)", async () => {
+        const container = getContainer();
+        const { order, owner, cancel, saved, reserved } = await setup();
+        const manager = await staffUser(container, "manager");
+        const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "order",
+          fields: ["payment_collections.payments.id"],
+          filters: { id: order.id },
+        });
+        const paymentId = (
+          data[0] as unknown as { payment_collections: { payments: { id: string }[] }[] }
+        ).payment_collections[0]!.payments[0]!.id;
+        const part = await api.post(
+          `/admin/payments/${paymentId}/capture`,
+          { amount: 100 },
+          opts(manager.headers),
+        );
+        expect(part.status).toBe(200);
+        expect(part.data.payment.captured_at).toBeFalsy();
+        const tracked = await api.get(`/store/orders/${order.id}/tracking`, opts(owner.headers));
+        expect(tracked.data.order.can_cancel).toBe(false);
+        const res = await cancel(owner.headers);
+        expect(res.status).toBe(409);
+        expect(res.data.reason).toBe("paid_online");
+        expect((await saved()).status).toBe("pending");
+        expect(await reserved()).toBe(2);
+        const refunds = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+          entity: "payment",
+          fields: ["refunds.id"],
+          filters: { id: paymentId },
+        });
+        expect((refunds.data[0] as { refunds?: unknown[] }).refunds ?? []).toHaveLength(0);
+
+        // A capture that lands after the route's check (L1): the workflow's own last check
+        // refuses before Medusa's cancel, and the cancel record is undone.
+        const late = await customerCancelOrderWorkflow(container)
+          .run({
+            input: { order_id: order.id, by: "customer", reason: null, outcome: "cancelled" },
+          })
+          .then(
+            () => null,
+            (err: unknown) => err,
+          );
+        expect(blockFromError(late)).toBe("paid_online");
+        // The record is put back as it was: the request from the route call above.
+        expect((await saved()).metadata?.customer_cancel).toMatchObject({ outcome: "requested" });
+        expect((await saved()).status).toBe("pending");
+      });
+
+      it("an order id from the lookup opens nothing else: transfer and returns are 404 (H1)", async () => {
+        const { order, pk, owner, lookup } = await setup();
+        const found = await lookup();
+        const id = found.data.order.cancel.order_id as string;
+        expect(id).toBe(order.id);
+        const other = await customerHeaders(pk);
+        const store = { "x-publishable-api-key": pk };
+
+        const transfer = await api.post(
+          `/store/orders/${id}/transfer/request`,
+          {},
+          opts(other.headers),
+        );
+        expect(transfer.status).toBe(404);
+        expect(JSON.stringify(transfer.data)).not.toContain("Road 1");
+        for (const path of ["cancel", "accept", "decline"]) {
+          expect(
+            (
+              await api.post(
+                `/store/orders/${id}/transfer/${path}`,
+                { token: "x" },
+                opts(other.headers),
+              )
+            ).status,
+          ).toBe(404);
+        }
+        const returns = await api.post(
+          "/store/returns",
+          { order_id: id, items: [], return_shipping: { option_id: "so_x" } },
+          opts(store),
+        );
+        expect(returns.status).toBe(404);
+        // No transfer was left on the order.
+        const { data } = await getContainer()
+          .resolve(ContainerRegistrationKeys.QUERY)
+          .graph({
+            entity: "order_change",
+            fields: ["id", "change_type"],
+            filters: { order_id: id },
+          });
+        expect(
+          data.filter((c) => (c as { change_type?: string }).change_type === "transfer"),
+        ).toEqual([]);
+
+        // Reads under the order (each route checks the customer): the owner still sees it;
+        // another customer and a guest with only the id do not.
+        expect((await api.get(`/store/orders/${id}`, opts(owner.headers))).status).toBe(200);
+        expect((await api.get(`/store/orders/${id}/tracking`, opts(owner.headers))).status).toBe(
+          200,
+        );
+        expect((await api.get(`/store/orders/${id}/tracking`, opts(other.headers))).status).toBe(
+          404,
+        );
+        expect((await api.get(`/store/orders/${id}/invoice.pdf`, opts(other.headers))).status).toBe(
+          404,
+        );
+        expect((await api.get(`/store/orders/${id}`, opts(store))).status).toBe(404);
       });
 
       it("pack and cancel at the same moment: exactly one wins, and the state matches it", async () => {

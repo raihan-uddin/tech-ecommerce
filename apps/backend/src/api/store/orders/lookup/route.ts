@@ -21,6 +21,7 @@ export const LOOKUP_MAX_AGE_DAYS = 60;
 
 type Row = TrackingOrderRow & {
   created_at: string | Date;
+  updated_at: string | Date;
   shipping_address?: { phone?: string | null } | null;
 };
 
@@ -41,7 +42,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (displayId && phone) {
     const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
       entity: "order",
-      fields: [...TRACKING_FIELDS, "created_at", "shipping_address.phone"],
+      fields: [...TRACKING_FIELDS, "created_at", "updated_at", "shipping_address.phone"],
       // The generated filter type takes display_id as text; the column is an integer.
       filters: {
         display_id: displayId as unknown as string,
@@ -67,7 +68,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       // Guest self-cancel (issue 1554): while it can be cancelled, the order id and a 30-minute
       // token that only cancels it (POST /store/orders/:id/cancel). The id alone opens nothing:
       // core GET /store/orders/:id answers only the customer or the checkout token (L3).
-      cancel: view.can_cancel ? { order_id: order.id, token: orderCancelToken(order.id) } : null,
+      cancel: view.can_cancel
+        ? { order_id: order.id, token: orderCancelToken(order.id, order.updated_at) }
+        : null,
     },
   });
 }

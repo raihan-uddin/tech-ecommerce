@@ -1,4 +1,5 @@
 import { cancelOrderWorkflow } from "@medusajs/medusa/core-flows";
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import {
   createStep,
   createWorkflow,
@@ -9,7 +10,13 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep } from "../../lib/audit/record";
 import { shopperActor } from "../../lib/google-customer";
-import type { CustomerCancel } from "../../lib/order-cancel";
+import {
+  CANCEL_FIELDS,
+  cancelBlock,
+  type CancelBlock,
+  type CancelRow,
+  type CustomerCancel,
+} from "../../lib/order-cancel";
 import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 
 // Customer self-cancel (issue 1554). The route checks ownership and `cancelBlock` inside the
@@ -51,11 +58,43 @@ const recordCustomerCancelStep = createStep(
   },
 );
 
+const REFUSED = "order_not_cancellable:";
+
+/** The block a refused `validateCustomerCancelStep` carried, or null for any other error. */
+export function blockFromError(err: unknown): CancelBlock | null {
+  // The workflow engine rethrows a serialised copy of the step error, not the Error itself.
+  const m = (err as { message?: unknown } | null)?.message;
+  if (typeof m !== "string") return null;
+  if (!m.startsWith(REFUSED)) return null;
+  const b = m.slice(REFUSED.length);
+  return b === "canceled" || b === "packed" || b === "paid_online" ? b : null;
+}
+
+/**
+ * The last check, right before Medusa's cancel (security review L1): captures and fulfilments
+ * read again. The route checked under the order lock, but the core payment-capture route does
+ * not take it; a capture in between must not be refunded automatically.
+ */
+const validateCustomerCancelStep = createStep(
+  "validate-customer-cancel",
+  async (input: { order_id: string }, { container }) => {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+      entity: "order",
+      fields: CANCEL_FIELDS,
+      filters: { id: input.order_id },
+    });
+    const block = data[0] ? cancelBlock(data[0] as unknown as CancelRow) : "canceled";
+    if (block) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `${REFUSED}${block}`);
+    return new StepResponse(true);
+  },
+);
+
 export const customerCancelOrderWorkflow = createWorkflow(
   "customer-cancel-order",
   (input: Input) => {
     const recorded = recordCustomerCancelStep(input);
     when({ input }, ({ input }) => input.outcome === "cancelled").then(() => {
+      validateCustomerCancelStep({ order_id: input.order_id });
       cancelOrderWorkflow.runAsStep({
         input: transform({ input }, ({ input }) => ({
           order_id: input.order_id,

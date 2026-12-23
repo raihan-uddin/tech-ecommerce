@@ -13,15 +13,21 @@ export const CANCEL_FIELDS = [
   "fulfillments.canceled_at",
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
+  // A partial capture leaves `captured_at` empty (security review M1).
+  "payment_collections.payments.captures.id",
 ];
+
+type CancelPayment = {
+  captured_at?: unknown;
+  canceled_at?: unknown;
+  captures?: unknown[] | null;
+};
 
 export type CancelRow = {
   status: string;
   metadata: Record<string, unknown> | null;
   fulfillments?: ({ canceled_at?: unknown } | null)[] | null;
-  payment_collections?:
-    | ({ payments?: ({ captured_at?: unknown; canceled_at?: unknown } | null)[] | null } | null)[]
-    | null;
+  payment_collections?: ({ payments?: (CancelPayment | null)[] | null } | null)[] | null;
 };
 
 /**
@@ -30,7 +36,7 @@ export type CancelRow = {
  * - `packed`: staff have started on it: the packed or out-for-delivery milestone, ready for
  *   pickup, any fulfilment that is not cancelled (shipped, delivered, picked up), or an order
  *   that is no longer pending (completed, archived).
- * - `paid_online`: a payment was captured. Online refunds are sent by hand (HANDOFF), so the
+ * - `paid_online`: a payment was captured, fully or in part. Online refunds are sent by hand (HANDOFF), so the
  *   customer cannot cancel it alone: staff are told and cancel and refund it themselves.
  */
 export type CancelBlock = "canceled" | "packed" | "paid_online";
@@ -49,7 +55,7 @@ export function cancelBlock(order: CancelRow): CancelBlock | null {
   }
   const captured = (order.payment_collections ?? [])
     .flatMap((c) => c?.payments ?? [])
-    .some((p) => p && p.captured_at && !p.canceled_at);
+    .some((p) => p && !p.canceled_at && (p.captured_at || (p.captures?.length ?? 0) > 0));
   return captured ? "paid_online" : null;
 }
 
