@@ -926,6 +926,31 @@ medusaIntegrationTestRunner({
         ]) {
           expect((await post(bad)).status).toBe(400);
         }
+        // The table itself refuses a FAQ mark on a question that is not published with an answer,
+        // whatever writes the row (check product_question_faq_published_check).
+        for (const bad of [
+          { show_in_faq: true },
+          { show_in_faq: true, status: "rejected" as const, answer: "No." },
+          { show_in_faq: true, status: "hidden" as const, answer: "No." },
+          { show_in_faq: true, status: "published" as const },
+        ]) {
+          await expect(
+            reviews.updateProductQuestions({ id: question!.id, ...bad }),
+          ).rejects.toThrow();
+          await expect(
+            reviews.createProductQuestions({
+              product_id: productId,
+              customer_id: "cus_test_faq_c",
+              question: "Is there a wall bracket?",
+              ...bad,
+            }),
+          ).rejects.toThrow();
+        }
+        expect(await reviews.retrieveProductQuestion(question!.id)).toMatchObject({
+          status: "pending",
+          show_in_faq: false,
+        });
+        expect(await reviews.listProductQuestions({})).toHaveLength(2);
         // Only an answered, published question can be in the FAQ.
         expect((await post({ show_in_faq: true })).status).toBe(400);
         expect((await post({ status: "rejected", show_in_faq: true })).status).toBe(400);

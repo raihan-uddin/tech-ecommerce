@@ -252,7 +252,13 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "product_question_faq_published_check",
+          "expression": "not show_in_faq or (status = 'published' and answer is not null)",
+          "definition": "check ((not show_in_faq or (status = 'published' and answer is not null)))"
+        }
+      ],
       "foreignKeys": {},
       "nativeEnums": {}
     },
