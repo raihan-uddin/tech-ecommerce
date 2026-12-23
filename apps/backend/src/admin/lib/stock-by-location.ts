@@ -26,3 +26,9 @@ export function quantityText(text: string): number | null {
   const n = Number(s);
   return n <= 1_000_000 ? n : null;
 }
+
+/** The transfer box (issue 317): a whole number from 1 to the units that can be moved, else null. */
+export function transferQuantity(text: string, available: number): number | null {
+  const n = quantityText(text);
+  return n !== null && n >= 1 && n <= available ? n : null;
+}
