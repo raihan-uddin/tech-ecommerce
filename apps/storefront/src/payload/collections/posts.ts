@@ -6,6 +6,7 @@ import {
   draftsOnlyWithoutPublish,
   readPublished,
 } from "../access.ts";
+import { indexNowContent } from "../indexnow.ts";
 import { revalidateContent, revalidateContentDelete } from "../revalidate-content.ts";
 import { SLUG, readingMinutes, richTextPlain, slugify, validateGuideSlug } from "../text.ts";
 
@@ -53,7 +54,7 @@ export const Posts: CollectionConfig = {
           ? { ...data, publishedAt: new Date().toISOString() }
           : data,
     ],
-    afterChange: [revalidateContent],
+    afterChange: [revalidateContent, indexNowContent],
     afterDelete: [revalidateContentDelete],
   },
   fields: [
