@@ -100,6 +100,7 @@ import { normaliseCustomerPhoneBody, normaliseCustomerSearch } from "../lib/cust
 import { refuseGoogleSelfCreate } from "../lib/google-customer";
 import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/customer-credentials";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import { staffSessionRevocation } from "../lib/staff/session-revocation";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -707,6 +708,8 @@ export default defineMiddlewares({
       middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
+    // A staff session or token from before the account's sessions were ended (issue 290).
+    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
