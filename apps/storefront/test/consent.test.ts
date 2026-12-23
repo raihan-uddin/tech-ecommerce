@@ -100,14 +100,23 @@ describe("gtagQueue", () => {
 });
 
 describe("tag-free pages (PR 736 review, L3)", () => {
-  it("the reset page never gets the banner or a tag, in any locale", () => {
+  it("the reset and email-confirm pages never get the banner or a tag, in any locale", () => {
     for (const p of [
       "/account/reset-password",
       "/bn/account/reset-password",
       "/account/reset-password/",
+      "/account/confirm-email",
+      "/bn/account/confirm-email",
     ])
       expect(isTagFreePath(p)).toBe(true);
-    for (const p of ["/", "/account", "/account/login", "/bn/account/reset-password-x", null])
+    for (const p of [
+      "/",
+      "/account",
+      "/account/login",
+      "/bn/account/reset-password-x",
+      "/account/confirm-email-x",
+      null,
+    ])
       expect(isTagFreePath(p)).toBe(false);
   });
 });

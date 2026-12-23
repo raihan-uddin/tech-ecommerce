@@ -3,7 +3,11 @@ import type { Locale } from "next-intl";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
-import { PasswordLinkForm, ProfileForm } from "../../../../components/account/ProfileForms.tsx";
+import {
+  ChangeEmailForm,
+  ChangePasswordForm,
+  ProfileForm,
+} from "../../../../components/account/ProfileForms.tsx";
 import { Alert, Button, ButtonLink } from "@technova/ui";
 import { loginMethods, requireCustomer } from "../../../../lib/account.ts";
 import { disconnectGoogle } from "../../../../lib/actions/account.ts";
@@ -87,17 +91,21 @@ export default async function ProfilePage({ params, searchParams }: Props) {
             {t("security")}
           </h2>
           {noPassword ? (
-            <div className="flex flex-col gap-1">
-              <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-              <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
+                <p className="text-body text-fg-secondary">{t("passwordGoogle")}</p>
+              </div>
+              <div className="flex flex-col gap-1 border-t border-line-default pt-4">
+                <h3 className="text-body font-semibold text-fg-primary">{t("changeEmailLabel")}</h3>
+                <p className="text-body text-fg-secondary">{t("emailGoogle")}</p>
+              </div>
             </div>
-          ) : email ? (
-            <PasswordLinkForm locale={locale} email={email} />
           ) : (
-            <div className="flex flex-col gap-1">
-              <h3 className="text-body font-semibold text-fg-primary">{tAuth("password")}</h3>
-              <p className="text-body text-fg-secondary">{t("passwordNoEmail")}</p>
-            </div>
+            <>
+              <ChangePasswordForm locale={locale} />
+              <ChangeEmailForm locale={locale} email={email} />
+            </>
           )}
           {showGoogle ? (
             <div

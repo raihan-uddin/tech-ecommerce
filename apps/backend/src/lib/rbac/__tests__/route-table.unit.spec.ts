@@ -15,6 +15,7 @@ import {
   resolveNeed,
   ROUTE_TABLE,
   type Need,
+  type ResolvedNeed,
 } from "../route-table";
 
 const ADMIN_API = join(__dirname, "../../../api/admin");
@@ -391,6 +392,16 @@ describe("request paths: an encoded / only for reading a private file (#22)", ()
       expect([method, url, path(method!, url!)]).toEqual([method, url, null]);
     }
   });
+
+  it("refuses a path the router could not decode; params are decoded once (security review of PR 1550)", () => {
+    expect(path("DELETE", "/admin/inventory-items/iitem%E0%A4%A")).toBeNull();
+    expect(path("DELETE", "/admin/inventory-items/iitem%5F01ABC")).toBe(
+      "/admin/inventory-items/iitem%5F01ABC",
+    );
+    expect(paramsOf("/admin/inventory-items/:id", "/admin/inventory-items/iitem%5F01ABC")).toEqual({
+      id: "iitem_01ABC",
+    });
+  });
 });
 
 describe("menu links hidden per role", () => {
@@ -541,7 +552,7 @@ describe("matrix and route table agree, role by role (#296)", () => {
         const want = expected(r, rule.need);
         if (want === undefined) continue;
         cells++;
-        if (satisfies(role(r), rule.need as Exclude<Need, { check: unknown }>) !== want) {
+        if (satisfies(role(r), rule.need as ResolvedNeed) !== want) {
           wrong.push(`${r} ${String(rule.methods)} ${rule.path}`);
         }
       }

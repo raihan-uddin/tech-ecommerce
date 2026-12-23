@@ -13,7 +13,7 @@ seo_description: "Terms for buying from {{business.tradingName}}: orders, prices
 
 - An order is confirmed only after we call you.
 - You pay cash on delivery, or at the showroom when you collect.
-- We do not give refunds. Products carry the manufacturer's warranty.
+- A product that arrives faulty is replaced if you tell us within 24 hours of delivery; refunds only when it cannot be replaced. The manufacturer's warranty covers the products we sell.
 
 These terms apply when you use {{site.url}} or buy from {{business.legalName}} ("we").
 
@@ -43,7 +43,7 @@ To cancel an order, call us on {{contact.hotline}} as soon as possible. We can c
 
 ## Returns and warranty
 
-We do not give refunds. Problems with a product are handled case by case through our showroom, and products carry the manufacturer's warranty. See [Returns and warranty](/warranty).
+A product ordered online that arrives with a manufacturing fault is replaced after we check it, if you tell us within 24 hours of delivery and send an unboxing video recorded from receiving the parcel to opening it. Products are not taken back because they are no longer wanted or do not suit your setup. A refund is given only when we cannot replace a faulty product. Every product has its manufacturer's warranty. The [Returns and warranty](/warranty) page explains how.
 
 ## Your account
 
@@ -62,4 +62,4 @@ These terms are governed by the laws of Bangladesh.
 {{business.legalName}}, {{address.full}} · {{contact.hotline}} · {{contact.email}}
 Trade licence: {{legal.tradeLicence}}
 
-Last updated: 4 December 2026
+Last updated: 23 December 2026

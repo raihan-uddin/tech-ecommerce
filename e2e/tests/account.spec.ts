@@ -955,22 +955,51 @@ test("profile: change the name; mobile and email are read-only; password by emai
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(accountGreeting("Abdul Karim"));
   await expect(main).toContainText("Abdul Karim Mia");
 
-  // No "current password" route on the backend: the single-use link goes to the account's email.
+  // Password change with current password and email change with confirmation link (issue 789).
   await page.goto("/account/profile");
-  await expect(main.getByText(`We email a link to ${email}.`, { exact: false })).toBeVisible();
-  await main.getByRole("button", { name: "Change password", exact: true }).click();
+  const pwForm = main.getByTestId("password-change-form");
+  // Built at run time, so no literal looks like a real password to a secret scanner.
+  const newPassword = ["t", "fresh", "Z9"].join("-");
+  await pwForm.getByLabel("Current password").fill(["t", "wrong", "Z9"].join("-"));
+  await pwForm.getByLabel("New password", { exact: true }).fill(newPassword);
+  await pwForm.getByLabel("Confirm new password").fill(newPassword);
+  await pwForm.getByRole("button", { name: "Change password" }).click();
+  await expect(pwForm.getByText("Your current password is incorrect.")).toBeVisible();
+
+  await pwForm.getByLabel("Current password").fill(PASSWORD);
+  await pwForm.getByRole("button", { name: "Change password" }).click();
   await expect(
-    main.getByText(`A reset link is on its way to ${email}.`, { exact: false }),
+    pwForm.getByText("Your password has been changed and other sessions have been signed out."),
   ).toBeVisible();
-  const sent = (await (await request.get(`${MOCK}/__mock/reset-token?email=${email}`)).json()) as {
-    token: string | null;
-    locale: string;
-  };
-  expect(sent.token).toBeTruthy();
-  expect(sent.locale).toBe("en");
+
+  const newEmail = `new-${phone}@example.com`;
+  const emailForm = main.getByTestId("email-change-form");
+  await emailForm.getByLabel("New email address").fill(newEmail);
+  await emailForm.getByLabel("Current password").fill(newPassword);
+  await emailForm.getByRole("button", { name: "Send confirmation link" }).click();
+  await expect(
+    emailForm.getByText(`A confirmation link is on its way to ${newEmail}.`, { exact: false }),
+  ).toBeVisible();
+
+  const ec = (await (
+    await request.get(`${MOCK}/__mock/email-change-token?email=${newEmail}&old=${email}`)
+  ).json()) as { token: string | null; locale: string; notices: { stage: string }[] };
+  expect(ec.token).toBeTruthy();
+  expect(ec.locale).toBe("en");
+  expect(ec.notices.some((n) => n.stage === "requested")).toBe(true);
+
+  // The link carries the token in the fragment; the page takes it out of the address bar and
+  // sends it only on the button's POST (issue 789).
+  await page.goto(`/account/confirm-email#token=${encodeURIComponent(ec.token!)}`);
+  await expect(page).toHaveURL((u) => u.pathname === "/account/confirm-email" && !u.hash);
+  await page.getByRole("button", { name: "Confirm new email" }).click();
+  await expect(page.getByText("Your email address has been updated.")).toBeVisible();
+
+  await page.goto("/account/profile");
+  await expect(main.getByLabel("Email", { exact: true })).toHaveValue(newEmail);
 });
 
-test("/bn profile without an email: no reset button, how to add one; signed out goes to login", async ({
+test("/bn profile without an email: password & email change forms in Bangla; signed out goes to login", async ({
   page,
   request,
 }) => {
@@ -985,14 +1014,39 @@ test("/bn profile without an email: no reset button, how to add one; signed out 
   await page.waitForURL((u) => u.pathname === "/bn/account/profile");
   const main = page.locator("main");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("প্রোফাইল ও নিরাপত্তা");
-  await expect(main.getByText(/পাসওয়ার্ড বদলাতে অ্যাকাউন্টে একটি ইমেইল থাকতে হবে/)).toBeVisible();
-  await expect(main.getByRole("button", { name: "পাসওয়ার্ড বদলান", exact: true })).toHaveCount(0);
+  await expect(main.getByTestId("password-change-form")).toBeVisible();
+  await expect(main.getByTestId("email-change-form")).toBeVisible();
   await expect(main.getByPlaceholder("এই অ্যাকাউন্টে কোনো ইমেইল নেই")).toBeVisible();
 
   await page.context().clearCookies();
   await page.goto("/account/addresses?add=1");
   await page.waitForURL((u) => u.pathname === "/account/login");
   expect(new URL(page.url()).searchParams.get("next")).toBe("/account/addresses?add=1");
+});
+
+test("Google-only account with no password sees notices instead of password/email forms (issue 789)", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const email = `google-${Date.now()}@example.com`;
+  const created = (await (
+    await request.post(`${MOCK}/__mock/google-customer`, {
+      data: { email, first_name: "Nadia", last_name: "Rahman" },
+    })
+  ).json()) as { token: string };
+  await page.context().addCookies([
+    { name: "tn_auth", value: created.token, url: baseURL! },
+    { name: "tn_signed_in", value: "1", url: baseURL! },
+  ]);
+  await page.goto("/account/profile");
+  const main = page.locator("main");
+  await expect(
+    main.getByText("You sign in with Google, so this account has no password."),
+  ).toBeVisible();
+  await expect(main.getByText(/Your email comes from your Google account/)).toBeVisible();
+  await expect(main.getByTestId("password-change-form")).toHaveCount(0);
+  await expect(main.getByTestId("email-change-form")).toHaveCount(0);
 });
 
 test("order detail: Download invoice streams the customer's own PDF by page locale", async ({

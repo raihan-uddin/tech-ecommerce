@@ -8,6 +8,8 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import type { StaffAccess } from "../../modules/staff-rbac/service";
+import { auditActor } from "../audit/actor";
+import { recordAuditWithRetry } from "../audit/record";
 import { OWNER_ROLE } from "./matrix";
 import { fileNeed, findRule, paramsOf, resolveNeed, type ResolvedNeed } from "./route-table";
 
@@ -103,8 +105,24 @@ export function can(access: StaffAccess, key: string): boolean {
   return access.role === OWNER_ROLE || access.permissions.includes(key);
 }
 
+/**
+ * True when a location-scoped staff member (`location_id`, issue 752) names a location other than
+ * their own. Staff who manage everyone (`staff.manage`) and unscoped staff are never limited.
+ * Used for staff invites and role changes, and for stock writes (issue 1541).
+ */
+export function outsideOwnLocation(access: StaffAccess, locationId: string): boolean {
+  return !can(access, "staff.manage") && !!access.location_id && access.location_id !== locationId;
+}
+
+/** The location part of a stock write: every named location is the staff member's own. */
+function atOwnLocations(access: StaffAccess, need: { atLocations: string[]; unknown?: boolean }) {
+  if (can(access, "staff.manage") || !access.location_id) return true;
+  return !need.unknown && !need.atLocations.some((id) => outsideOwnLocation(access, id));
+}
+
 /** Whether `access` satisfies a resolved requirement. */
 export function satisfies(access: StaffAccess, need: ResolvedNeed): boolean {
+  if ("atLocations" in need) return satisfies(access, need.need) && atOwnLocations(access, need);
   if ("blocked" in need) return false;
   if (access.role === OWNER_ROLE) return true;
   if ("owner" in need) return false;
@@ -160,6 +178,7 @@ export function deny(
 }
 
 function requiredKeys(need: ResolvedNeed): string[] {
+  if ("atLocations" in need) return requiredKeys(need.need);
   if ("all" in need) return need.all;
   if ("any" in need) return need.any;
   if ("anyOf" in need) return need.anyOf.flat();
@@ -179,6 +198,12 @@ export function requestPath(req: MedusaRequest): string | null {
   // One exception: reading a private file by its id, which contains one encoded "/" (#22).
   if (req.method === "GET" && PRIVATE_UPLOAD_PATH.test(raw)) return raw;
   if (/%2f|%2e|%5c|\\|;|\/\//i.test(raw)) return null;
+  // Every segment must decode, as the router decodes it: rules then see the same ids (paramsOf).
+  try {
+    for (const segment of raw.split("/")) decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
   return raw.replace(/\/+$/, "") || "/";
 }
 
@@ -224,6 +249,17 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
       })
     : { owner: true };
   if (!satisfies(access, need)) {
+    if ("atLocations" in need && satisfies(access, need.need)) {
+      // The keys are there; the location is not theirs (issue 1541). Kept in the activity log.
+      await recordAuditWithRetry(req.scope, {
+        actor: auditActor(req),
+        action: "stock.location_denied",
+        entity_type: "stock_location",
+        entity_id: access.location_id ?? null,
+        after: { method: req.method, path, locations: need.atLocations, unknown: !!need.unknown },
+      });
+      return deny(req, res, "Your role can change stock at your own location only.");
+    }
     if ("blocked" in need) return deny(req, res, need.blocked);
     return "owner" in need
       ? deny(req, res, "Only the Owner can do this.")
