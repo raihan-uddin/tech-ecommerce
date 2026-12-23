@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
+import PDFDocument from "pdfkit";
 import { invoiceOf, sellerOf, type BusinessSetting, type InvoiceOrder } from "../data";
-import { invoiceTotals, NOT_SET, renderInvoices, runs } from "../pdf";
+import { invoiceTotals, renderInvoices, runs } from "../pdf";
 
 const business: BusinessSetting = {
   trading_name: { en: "Example Shop", bn: "উদাহরণ শপ" },
@@ -48,15 +49,26 @@ const order: InvoiceOrder = {
 };
 
 describe("invoice data", () => {
-  it("takes the seller and legal ids from settings; an empty trade licence stays listed", () => {
+  it("takes the seller and legal ids from settings; an empty legal id is not listed", () => {
     const seller = sellerOf(business, "en");
     expect(seller.name).toBe("Example Shop");
     expect(seller.legal_name).toBe("Example Shop Ltd");
     expect(seller.address).toBe("Shop 1, 1 Example Road, Dhaka");
     expect(seller.hotline).toBe("01700000000");
-    expect(seller.legal).toEqual([
-      { id: "trade_licence", value: null },
-      { id: "tin", value: "123456789012" },
+    expect(seller.legal).toEqual([{ id: "tin", value: "123456789012" }]);
+  });
+
+  it.each([
+    ["set", " TRAD/1 ", [{ id: "trade_licence", value: "TRAD/1" }]],
+    ["empty", "", []],
+    ["whitespace only", " \t ", []],
+    ["not entered", null, []],
+  ])("trade licence %s: listed only with a value", (_case, trade_licence, expected) => {
+    const legal = { trade_licence, tin: null, bin: null, dbid: null };
+    expect(sellerOf({ ...business, legal }, "en").legal).toEqual(expected);
+    expect(sellerOf({ ...business, legal: { ...legal, bin: "000123" } }, "en").legal).toEqual([
+      ...expected,
+      { id: "bin", value: "000123" },
     ]);
   });
 
@@ -242,7 +254,39 @@ describe("invoice PDF", () => {
     expect(many.toString("latin1").match(/\/Type \/Page\b/g)).toHaveLength(20);
   });
 
-  it("prints a dash for a legal id that is not set", () => {
-    expect(NOT_SET).toBe("—");
-  });
+  // What the PDF prints for the seller's legal ids (issue 86 decides their values).
+  const printed = async (legal: BusinessSetting["legal"], locale: "en" | "bn") => {
+    const spy = jest.spyOn(PDFDocument.prototype, "text");
+    try {
+      await renderInvoices(
+        [invoiceOf(order, "delivery", { ...business, legal }, null, locale)],
+        locale,
+      );
+      return spy.mock.calls.map((c) => String(c[0])).join("");
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  const none = { trade_licence: null, tin: null, bin: null, dbid: null };
+
+  it.each([
+    ["en", "Trade licence"],
+    ["bn", "ট্রেড লাইসেন্স"],
+  ] as const)(
+    "%s: a legal id prints only when it has a value, never a dash",
+    async (locale, label) => {
+      expect(await printed({ ...none, trade_licence: "TRAD/1" }, locale)).toContain("TRAD/1");
+      for (const trade_licence of [null, "", "   "]) {
+        for (const legal of [
+          { ...none, trade_licence },
+          { ...none, trade_licence, tin: "123456789012" },
+        ]) {
+          const text = await printed(legal, locale);
+          expect(text).not.toContain(label);
+          expect(text).not.toContain("—");
+          expect(text.includes("TIN: 123456789012")).toBe(!!legal.tin);
+        }
+      }
+    },
+  );
 });
