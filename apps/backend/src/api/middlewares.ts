@@ -131,6 +131,7 @@ import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
+import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -801,6 +802,8 @@ export default defineMiddlewares({
       middlewares: [privatePresignedOnly],
     },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
+    // Connectors that need a second permission to change (catalog.ts `edit_requires`).
+    { matcher: "/admin/integrations/*", middlewares: [connectorGuard] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {
       matcher: "/admin/customers/export",
