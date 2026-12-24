@@ -248,9 +248,10 @@ jobs:
 
   backend-integration-gate:
     # The main branch ruleset requires a check named "backend integration tests". The job above is
-    # a matrix of shards, so this job keeps that name. It passes when every shard passed, or when
-    # the shards were rightly skipped: a push, or a PR whose change detection found no backend change.
-    needs: [changes, backend-integration]
+    # a matrix of shards, so this job keeps that name. It passes when every shard and the admin e2e
+    # passed, or when they were rightly skipped: a push, or a PR whose change detection found no
+    # backend change.
+    needs: [changes, backend-integration, admin-e2e]
     if: ${{ always() }}
     name: backend integration tests
     runs-on: ubuntu-latest
@@ -263,20 +264,23 @@ jobs:
           echo "::error title=draft%3A heavy tests not run::Mark the pull request ready for review to run them."
           exit 1
 
-      - name: Every shard passed or was rightly skipped
+      - name: Every shard and the admin e2e passed or were rightly skipped
         env:
-          RESULT: ${{ needs.backend-integration.result }}
+          SHARDS: ${{ needs.backend-integration.result }}
+          ADMIN: ${{ needs.admin-e2e.result }}
           SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
         run: |
-          echo "shards: $RESULT, skipping allowed: $SKIP_OK"
-          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; }
+          echo "shards: $SHARDS, admin e2e: $ADMIN, skipping allowed: $SKIP_OK"
+          for result in "$SHARDS" "$ADMIN"; do
+            [ "$result" = "success" ] || { [ "$result" = "skipped" ] && [ "$SKIP_OK" = "true" ]; } || exit 1
+          done
 
   admin-e2e:
     # Playwright on the Medusa admin (issue 853): the BUILT backend (`medusa start`, as in
     # production) on a migrated, seeded throwaway Postgres; one staff user per role from
     # e2e/admin/seed-staff.cjs. Role smoke per role and axe on every extension screen. Same area
     # as backend integration (backend, shared packages, client config, e2e/admin, anything
-    # unrecognised); pull requests only. Not a required check yet: the lead decides.
+    # unrecognised); pull requests only. Required through the gate job above.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: admin e2e (built backend + Postgres)
@@ -479,6 +483,8 @@ jobs:
       fail-fast: false
       matrix:
         client: [tmebd, arvex]
+        # The step "Every browser test is in exactly one part" reads this line. It does not see an
+        # `exclude:`: do not leave out a job that way.
         parts: [desktop, mobile settings]
     env:
       CLIENT: ${{ matrix.client }}
@@ -525,6 +531,29 @@ jobs:
           git ls-files e2e ':!e2e/admin' | grep -E '\.(spec|test)\.[cm]?[jt]sx?$' | sort > "$RUNNER_TEMP/files.txt"
           diff "$RUNNER_TEMP/files.txt" "$RUNNER_TEMP/run.txt" ||
             { echo "::error::Browser spec files that Playwright does not run (see the diff)."; exit 1; }
+
+          # A renamed file can leave its project empty (e2e/playwright.config.ts names the files).
+          (cd e2e && node -e 'import("./playwright.config.ts").then((m) => m.default.projects.forEach((p) => console.log(p.name)))') | sort > "$RUNNER_TEMP/projects.txt"
+          sed -nE 's/^ *\[([^]]*)\] › .*/\1/p' "$RUNNER_TEMP/all.txt" | sort -u | diff "$RUNNER_TEMP/projects.txt" - ||
+            { echo "::error::Playwright projects without a test (see the diff)."; exit 1; }
+
+          # A spec that needs a special shop skips itself above: the step that starts that shop must
+          # name it.
+          special() { # <switch> <first name in that step's command>
+            local names
+            names=$(sed -nE "s/^ *(run: )?pnpm test:e2e ($2( .*)?)$/\2/p" .github/workflows/ci.yml)
+            [ -n "$names" ] || { echo "::error::No step runs \"pnpm test:e2e $2 …\"."; return 1; }
+            git grep -lE "process\.env\.$1\b" -- 'e2e/tests/*.spec.ts' | sed 's|^e2e/tests/||' | sort > "$RUNNER_TEMP/need.txt"
+            [ -s "$RUNNER_TEMP/need.txt" ] || { echo "::error::No spec reads $1."; return 1; }
+            (cd e2e && env "$1=http://127.0.0.1" pnpm --silent exec playwright test --list $names || true) |
+              sed -nE 's/^ *\[[^]]*\] › ([^:]+):.*/\1/p' | sort -u > "$RUNNER_TEMP/named.txt"
+            comm -23 "$RUNNER_TEMP/need.txt" "$RUNNER_TEMP/named.txt" > "$RUNNER_TEMP/left.txt"
+            [ ! -s "$RUNNER_TEMP/left.txt" ] ||
+              { echo "::error::These specs read $1, but the step that sets it does not run them:"; cat "$RUNNER_TEMP/left.txt"; return 1; }
+          }
+          special E2E_MEILI facets
+          special E2E_BULK load-more-hybrid
+          special E2E_COLD_BASE_URL cold-start
 
       - id: pw
         run: echo "version=$(node -p "require('./e2e/package.json').devDependencies['@playwright/test']")" >> "$GITHUB_OUTPUT"
