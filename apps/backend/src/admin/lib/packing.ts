@@ -12,6 +12,12 @@ export type PackingLocations = {
   locations: { id: string; name: string | null; editable: boolean }[];
   form_location_id: string | null;
 };
+/** Medusa cannot pack at a deleted location. The server's refusal (lib/packing-location.ts) says the same. */
+export const DELETED_LOCATION = {
+  en: "This stock is reserved at a deleted location. In Inventory, add the stock to a location you use. Then open Reservations, choose Edit in the menu of this order's reservation, and change the location. Then pack from there.",
+  bn: "এই স্টক মুছে ফেলা একটি লোকেশনে সংরক্ষিত। ইনভেন্টরিতে আপনার ব্যবহার করা একটি লোকেশনে স্টক যোগ করুন। তারপর Reservations খুলুন, এই অর্ডারের রিজার্ভেশনের মেনু থেকে Edit বেছে নিয়ে লোকেশন বদলান। এরপর সেখান থেকে প্যাক করুন।",
+};
+
 type Line = PackingLocations["lines"][number];
 export type PackingGroups = {
   /** Lines to pack together: one location, and all with delivery or all without. */

@@ -4,7 +4,12 @@ import { Button, Container, Text, toast } from "@medusajs/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Help, PageHeader } from "../components/notices";
 import { useLang } from "../lib/i18n";
-import { packingGroups, type PackingGroups, type PackingLocations } from "../lib/packing";
+import {
+  DELETED_LOCATION,
+  packingGroups,
+  type PackingGroups,
+  type PackingLocations,
+} from "../lib/packing";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
@@ -70,7 +75,9 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
               </li>
             ))}
           </ul>
-          {!mayPack ? (
+          {g.location.name === null ? (
+            <Help {...DELETED_LOCATION} />
+          ) : !mayPack ? (
             <Help en="Your role cannot pack orders." bn="আপনার রোল থেকে অর্ডার প্যাক করা যায় না।" />
           ) : !g.location.editable ? (
             <Help
@@ -85,8 +92,8 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
               onClick={() => pack.mutate(g)}
             >
               {t({
-                en: `Pack from ${g.location.name ?? DELETED.en}`,
-                bn: `${g.location.name ?? DELETED.bn} থেকে প্যাক করুন`,
+                en: `Pack from ${g.location.name}`,
+                bn: `${g.location.name} থেকে প্যাক করুন`,
               })}
             </Button>
           )}
@@ -98,8 +105,8 @@ const OrderPackingWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
             {line.quantity} × {line.title}
           </Text>
           <Help
-            en={`Cannot be packed yet: its stock is reserved at ${names(at, "en").join(" and ")}. In Inventory, first move the parts to one location: raise the stock there, change the location of this order's reservation, then lower the stock at the old location.`}
-            bn={`এখনো প্যাক করা যাবে না: এর স্টক সংরক্ষিত আছে এখানে: ${names(at, "bn").join(" ও ")}। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান, তারপর পুরোনো লোকেশনে স্টক কমান।`}
+            en={`Cannot be packed yet: its stock is reserved at ${names(at, "en").join(" and ")}. In Inventory, first move the parts to one location: raise the stock there${at.includes(null) ? " and" : ","} change the location of this order's reservation${at.includes(null) ? "" : ", then lower the stock at the old location"}.`}
+            bn={`এখনো প্যাক করা যাবে না: এর স্টক সংরক্ষিত আছে এখানে: ${names(at, "bn").join(" ও ")}। আগে ইনভেন্টরিতে অংশগুলো এক লোকেশনে আনুন: সেখানে স্টক বাড়ান, এই অর্ডারের রিজার্ভেশনের লোকেশন বদলান${at.includes(null) ? "" : ", তারপর পুরোনো লোকেশনে স্টক কমান"}।`}
           />
         </div>
       ))}
