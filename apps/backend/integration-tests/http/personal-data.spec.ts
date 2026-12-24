@@ -811,6 +811,58 @@ medusaIntegrationTestRunner({
         expect((await demand.listBuilderLeads({}))[0]).toMatchObject({ phone: "", area: "" });
       });
 
+      it("a guest's row with an email and a mobile: the email says whose it is; a mobile counts in every spelling", async () => {
+        const container = getContainer();
+        const staff = { headers: (await staffUser(container, "owner")).headers, ...ok };
+        const customers = container.resolve(Modules.CUSTOMER);
+        const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
+        const [a, b] = await customers.createCustomers([
+          { email: "asma@example.test", phone: "01712345083" },
+          { email: "badal@example.test", phone: "8801712345084" },
+        ]);
+        const ticket = async (message: string, email: string | null, phone: string) =>
+          demand.createContactTickets({
+            ticket_number: await demand.nextTicketNumber(),
+            name: "Guest",
+            email,
+            phone,
+            topic: "order",
+            message,
+          });
+        await ticket("mail of B, phone of A", "Badal@example.test", "01712345083");
+        await ticket("mail of A, phone of B", "asma@example.test", "01712345084");
+        await ticket("mail of nobody, phone of A", "nobody@example.test", "01712345083");
+        await ticket("phone of A 880", null, "8801712345083");
+        await ticket("phone of A +880", null, "+8801712345083");
+        await ticket("phone of B", null, "01712345084");
+        const left = async () =>
+          (await demand.listContactTickets({})).flatMap((t) => t.message || []).sort();
+        const read = async (id: string) => {
+          const base = `/admin/customers/${id}`;
+          const points = await api.get(`${base}/open-points`, staff);
+          const held = await api.get(`${base}/personal-data`, staff);
+          return [
+            points.data.open_points.kept.tickets,
+            held.data.contact_tickets.map((t: { message: string }) => t.message).sort(),
+          ];
+        };
+        const ofA = [
+          "mail of A, phone of B",
+          "mail of nobody, phone of A",
+          "phone of A +880",
+          "phone of A 880",
+        ];
+        const ofB = ["mail of B, phone of A", "phone of B"];
+        expect(await read(a!.id)).toEqual([1, ofA]);
+        expect(await read(b!.id)).toEqual([1, ofB]);
+
+        expect((await eraseCustomer(api, a!.id, staff.headers)).status).toBe(200);
+        expect(await left()).toEqual(ofB);
+        expect(await read(b!.id)).toEqual([0, ofB]);
+        expect((await eraseCustomer(api, b!.id, staff.headers)).status).toBe(200);
+        expect(await left()).toEqual([]);
+      });
+
       it("an account and a guest record of one person: nothing is left when both are erased", async () => {
         const container = getContainer();
         const staff = { headers: (await staffUser(container, "owner")).headers, ...ok };

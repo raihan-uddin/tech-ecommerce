@@ -25,7 +25,7 @@ Do this before either action. A wrong erase cannot be undone, and an export sent
 
 ## 2. Export (access request)
 
-**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews and questions (those staff deleted too, marked `deleted_at`), whether staff blocked the account from reviews and questions (`review_blocks`), the notes they wrote when asking for a return (`return_notes`), what staff wrote to them about a return (`return_messages`), stock alerts, price alerts, product requests and contact tickets (ticket number, topic, message, file name, locale, status, date; not the file and not its storage key). An alert or request sent from an account belongs to that account only. What a guest sent is found by its email or phone; contact tickets never have an account, and builder leads ("Book site survey", "Talk to an engineer", issue 610) have only a mobile. **An email or phone that another customer record has too does not count:** what is found only by that one is left out.
+**Export customer data (JSON)** downloads `customer-<id>.json`: the customer record, sign-in logins (phone or email), saved addresses, orders (number, date, status, email, items, amounts, delivery and billing addresses), reviews and questions (those staff deleted too, marked `deleted_at`), whether staff blocked the account from reviews and questions (`review_blocks`), the notes they wrote when asking for a return (`return_notes`), what staff wrote to them about a return (`return_messages`), stock alerts, price alerts, product requests and contact tickets (ticket number, topic, message, file name, locale, status, date; not the file and not its storage key). An alert or request sent from an account belongs to that account only. What a guest sent is found by its email or phone; contact tickets never have an account, and builder leads ("Book site survey", "Talk to an engineer", issue 610) have only a mobile. **An email or phone that another customer record has too does not count:** what is found only by that one is left out. When such an entry has an email that is another customer's, it is that customer's, also with this customer's phone.
 
 Send the file to the customer by the channel you checked in step 1. Do not keep extra copies.
 
@@ -54,7 +54,7 @@ If the customer withdrew the request, or sent one after you opened the page, the
 
 ### Entries that two customers share
 
-For support, when the card says that the erase leaves something and the other record is another person's. Do it **before** the erase: afterwards the shop has no email or number of this customer any more, so it cannot find these entries.
+For support, when the card says that the erase leaves something and the other record is another person's. **When the card names a number above zero: no erase before the list is saved (steps 1 to 3).** Afterwards the shop has no email or number of this customer any more, so nobody can find these entries.
 
 1. Take the customer's id (`cus_…`) from the address of their page, or for a deleted customer from the Activity log or the order. Set `P`, `V` and `dc()` as in [README.md](README.md) and list the entries. This only lists, it changes nothing:
 
@@ -64,7 +64,7 @@ For support, when the card says that the erase leaves something and the other re
 
    One line per entry: kind, id, date and a number or type. It shows no names, numbers, addresses or messages. Keep the list on the server; do not paste it into an issue, a chat or an email.
 2. Decide with the Owner, entry by entry. The Owner looks up messages, builder requests, product requests and alerts in **Demand** by their number or date and compares the name and the text. If that does not settle it, they ask the customer, at the email or number that was checked in section 1. **Not sure? The entry stays.** The log of sent emails and old checkout addresses have no page in admin: when nothing else shows whose they are, they stay.
-3. Write the kinds and ids of the entries that are this customer's in a file on the shop's server, in the home folder of the account you signed in with, for example `~/erase-cus_….txt`. Not in the repository or its folder on the server, and with no name, email or number in it. **You, who made the file, delete it** as soon as its entries are cleared; make a note for yourself, nothing else reminds you.
+3. Save the list, with a mark at the entries that are this customer's, in a file on the shop's server, in the home folder of the account you signed in with, for example `~/erase-cus_….txt`. Not in the repository or its folder on the server, and with no name, email or mobile added. **You, who made the file, delete it** as soon as its entries are cleared; make a note for yourself, nothing else reminds you.
 4. **There is no tool yet to clear a single entry (issue #2040).** Do not clear them with SQL typed by hand on a live shop. Until the tool is there, those entries stay, on the list of step 3. The Owner tells the customer which ones are still to follow, and then erases the customer. Closed messages and builder requests are erased automatically 24 months after closing.
 
 ### What the erase does

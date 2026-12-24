@@ -76,31 +76,43 @@ async function customerOf(pg: Pg, id: string): Promise<Who & Record<string, unkn
   return rows[0] as Who & Record<string, unknown>;
 }
 
-/** Another customer record with this email or mobile. Mobiles are saved as 01…, old ones as +880…. */
+/** A mobile in the form 01…, however it was saved (01…, 8801…, +8801…). Null when there is none. */
+const MOBILE = (value: string) =>
+  `nullif(regexp_replace(regexp_replace(${value}, '[^0-9]', '', 'g'), '^0*8801', '01'), '')`;
+const PHONE_IS = (column: string, binding: string) =>
+  `${MOBILE(column)} = ${MOBILE(`cast(:${binding} as text)`)}`;
+/** A customer record with this customer's email or mobile. */
 export const SAME_EMAIL = `lower(email) = lower(:email)`;
-export const SAME_PHONE = `(cast(:phone as text) is not null
-  and phone in (:phone, '88' || :phone, '+88' || :phone))`;
+export const SAME_PHONE = PHONE_IS("phone", "phone");
 
 /**
- * Whose is a row? One rule for the export and the erase:
+ * Whose is a row? One rule for the export, the erase and the count of what stays:
  * - A row with a customer id is that customer's only.
- * - A row without one (guest alerts, tickets, leads, sent emails) is matched by email or phone, each
- *   on its own, and only by one that no other customer who is not deleted has too.
- * What stays because of the second is counted for the Owner (`keptForOthers`).
+ * - A row without one (guest alerts, tickets, leads, sent emails) is this customer's by its email,
+ *   when no other customer who is not deleted has that email too.
+ * - By its phone, when nobody else has the phone, and only if the row's email is not another
+ *   customer's: then the email says whose it is.
  *
- * Each match takes the names of the bindings with the email and the phone: `own_email` and
- * `own_phone` (nobody else's, else null, which matches nothing), or `email` and `phone`.
+ * "own" asks that. "any" asks for the same email or phone, whoever else has it: what is "any" but
+ * not "own" stays, and is shown to the Owner (`keptForOthers`). `own_email` and `own_phone` are
+ * null when somebody else has them, which matches nothing.
  */
-type Match = (email?: string, phone?: string) => string;
-const PHONE = (phone: string) => `(cast(:${phone} as text) is not null and phone = :${phone})`;
-const DEMAND_MATCH: Match = (email = "own_email", phone = "own_phone") =>
-  `(customer_id = :id
-    or (customer_id is null and (lower(email) = lower(:${email}) or ${PHONE(phone)})))`;
-const PRICE_MATCH: Match = (email = "own_email") =>
-  `(customer_id = :id or (customer_id is null and lower(email) = lower(:${email})))`;
-/** Contact tickets have no customer id: the form is a guest. */
-const CONTACT_MATCH: Match = (email = "own_email", phone = "own_phone") =>
-  `(lower(email) = lower(:${email}) or ${PHONE(phone)})`;
+type By = "own" | "any";
+/** `table` is also how the query names the row (the table itself, or its alias). */
+type Match = (table: string, by?: By) => string;
+const GUEST_MATCH: Match = (table, by = "own") =>
+  by === "any"
+    ? `(lower(${table}.email) = lower(:email) or ${PHONE_IS(`${table}.phone`, "phone")})`
+    : `(lower(${table}.email) = lower(:own_email)
+        or (${PHONE_IS(`${table}.phone`, "own_phone")}
+            and not exists (select 1 from customer other
+                             where other.id <> :id and other.deleted_at is null
+                               and lower(other.email) = lower(${table}.email))))`;
+const DEMAND_MATCH: Match = (table, by) =>
+  `(${table}.customer_id = :id or (${table}.customer_id is null and ${GUEST_MATCH(table, by)}))`;
+const PRICE_MATCH: Match = (table, by = "own") =>
+  `(${table}.customer_id = :id or (${table}.customer_id is null
+    and lower(${table}.email) = lower(:${by === "any" ? "email" : "own_email"})))`;
 const OWN_ORDERS = `(select id from "order" where customer_id = :id)`;
 /**
  * Every edit of an order's address or email makes a new row or value and leaves the old one in the
@@ -116,9 +128,10 @@ const ORDER_EDITS = (type: string) => `
  * account; a "new order" email to staff about the same order is not theirs, nor is an email about
  * another customer's order.
  */
-const OWN_EMAILS: Match = (email = "own_email", phone = "own_phone") => `(n.receiver_id = :id
+const OWN_EMAILS: Match = (_, by = "own") => `(n.receiver_id = :id
   or (n.receiver_id is null
-      and (n."to" = :${email} or (cast(:${phone} as text) is not null and n."to" = :${phone}))
+      and (lower(n."to") = lower(:${by === "any" ? "email" : "own_email"})
+           or (n."to" not like '%@%' and ${PHONE_IS('n."to"', by === "any" ? "phone" : "own_phone")}))
       and not exists (select 1 from "order" o
                        where n.resource_type = 'order' and o.id = n.resource_id
                          and o.customer_id <> :id))
@@ -150,10 +163,8 @@ const KEPT_ORDER_METADATA = `jsonb_strip_nulls(jsonb_build_object(
  * Builder leads (issue 610) are a guest form with a mobile and no email or customer id: matched by
  * the customer's phone only.
  */
-const LEAD_MATCH: Match = (_, phone = "own_phone") => PHONE(phone);
-/** A saved mobile in the form 01…, as `named` writes it. */
-const MOBILE = (column: string) =>
-  `nullif(regexp_replace(regexp_replace(${column}, '[^0-9]', '', 'g'), '^8801', '01'), '')`;
+const LEAD_MATCH: Match = (table, by = "own") =>
+  PHONE_IS(`${table}.phone`, by === "any" ? "phone" : "own_phone");
 /** Checkout addresses (`a`) that no cart uses any more. */
 const LOOSE = `not exists (select 1 from cart c where c.shipping_address_id = a.id)
             and not exists (select 1 from cart c where c.billing_address_id = a.id)`;
@@ -207,16 +218,16 @@ export async function listKeptForOthers(
   const who = await matched(pg, customer);
   const kept = (kind: KeptKind, table: string, label: string, match: Match) =>
     `select '${kind}' as kind, id, ${label} as label, created_at from ${table}
-      where ${match("email", "phone")} and not coalesce(${match()}, false)`;
+      where ${match(table, "any")} and not coalesce(${match(table)}, false)`;
   const { rows } = await pg.raw(
-    `${kept("tickets", "contact_ticket", "concat_ws(' ', ticket_number, topic)", CONTACT_MATCH)}
+    `${kept("tickets", "contact_ticket", "concat_ws(' ', ticket_number, topic)", GUEST_MATCH)}
      union all ${kept("leads", "builder_lead", "lead_number || ' ' || kind", LEAD_MATCH)}
      union all ${kept("requests", "product_request", "coalesce(product_id, '')", DEMAND_MATCH)}
      union all ${kept("alerts", "stock_alert", "'stock ' || product_id", DEMAND_MATCH)}
      union all ${kept("alerts", "price_alert", "'price ' || product_id", PRICE_MATCH)}
      union all ${kept("emails", "notification n", "coalesce(template, '')", OWN_EMAILS)}
      union all select 'addresses' as kind, a.id, '' as label, a.created_at from cart_address a
-      where cast(:own_phone as text) is null and ${MOBILE("a.phone")} = :phone
+      where cast(:own_phone as text) is null and ${PHONE_IS("a.phone", "phone")}
         and a.customer_id is null and ${LOOSE}
      order by kind, created_at, id`,
     who,
@@ -294,29 +305,29 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
   );
   const stockAlerts = await q(
     `select variant_id, product_id, email, phone, locale, status, notified_at, created_at
-       from stock_alert where ${DEMAND_MATCH()} and deleted_at is null order by created_at`,
+       from stock_alert where ${DEMAND_MATCH("stock_alert")} and deleted_at is null order by created_at`,
     who,
   );
   const priceAlerts = await q(
     `select variant_id, product_id, email, target_amount, locale, status, notified_at, created_at
-       from price_alert where ${PRICE_MATCH()} and deleted_at is null order by created_at`,
+       from price_alert where ${PRICE_MATCH("price_alert")} and deleted_at is null order by created_at`,
     who,
   );
   const requests = await q(
     `select variant_id, product_id, product_text, quantity, name, phone, email, note, locale,
             status, created_at
-       from product_request where ${DEMAND_MATCH()} and deleted_at is null order by created_at`,
+       from product_request where ${DEMAND_MATCH("product_request")} and deleted_at is null order by created_at`,
     who,
   );
   const contactTickets = await q(
     `select ticket_number, topic, message, attachment_name, locale, status, created_at
-       from contact_ticket where ${CONTACT_MATCH()} and deleted_at is null order by created_at`,
+       from contact_ticket where ${GUEST_MATCH("contact_ticket")} and deleted_at is null order by created_at`,
     who,
   );
   const builderLeads = await q(
     `select lead_number, kind, name, phone, area, preferred_date, note, package, locale, status,
             created_at
-       from builder_lead where ${LEAD_MATCH()} and deleted_at is null order by created_at`,
+       from builder_lead where ${LEAD_MATCH("builder_lead")} and deleted_at is null order by created_at`,
     who,
   );
   const wishlist = await q(
@@ -563,7 +574,7 @@ export async function erasePersonalData(
     const who = await matched(trx, customer);
     const sending = await qOf(
       trx,
-      `select 1 from notification n where ${OWN_EMAILS()} and (${BEING_SENT}) limit 1`,
+      `select 1 from notification n where ${OWN_EMAILS("n")} and (${BEING_SENT}) limit 1`,
       who,
     );
     if (sending.length) throw refused(EMAIL_BEING_SENT);
@@ -579,7 +590,7 @@ export async function erasePersonalData(
     // the mobile of another customer.
     out.old_cart_addresses = await run(
       `with recursive loose as (
-         select a.id, nullif(a.phone, '') as phone, lower(nullif(a.first_name, '')) as name,
+         select a.id, ${MOBILE("a.phone")} as phone, lower(nullif(a.first_name, '')) as name,
                 lower(nullif(a.address_1, '')) as street
            from cart_address a
           where ${LOOSE}
@@ -588,9 +599,9 @@ export async function erasePersonalData(
                              where c.id <> :id and c.deleted_at is null
                                and ${MOBILE("c.phone")} = ${MOBILE("a.phone")})
        ), own as (
-         select '' as id, cast(:own_phone as text) as phone, null as name, null as street
+         select '' as id, ${MOBILE("cast(:own_phone as text)")} as phone, null as name, null as street
          union
-         select id, nullif(phone, ''), lower(nullif(first_name, '')), lower(nullif(address_1, ''))
+         select id, ${MOBILE("phone")}, lower(nullif(first_name, '')), lower(nullif(address_1, ''))
            from (
              select id, phone, first_name, address_1 from customer_address where customer_id = :id
              union all
@@ -622,7 +633,7 @@ export async function erasePersonalData(
     );
     // Before the orders' own email and history go: they say which records are the customer's.
     out.notifications = await run(
-      `update notification n set "to" = '${ERASED_RECIPIENT}', updated_at = now() where ${OWN_EMAILS()}`,
+      `update notification n set "to" = '${ERASED_RECIPIENT}', updated_at = now() where ${OWN_EMAILS("n")}`,
       who,
     );
     out.orders = await run(
@@ -735,26 +746,26 @@ export async function erasePersonalData(
       `update stock_alert set email = '${ERASED_EMAIL}', phone = null, customer_id = null,
               status = case when status in ('active', 'sending') then 'cancelled' else status end,
               updated_at = now()
-        where ${DEMAND_MATCH()} and email <> '${ERASED_EMAIL}'`,
+        where ${DEMAND_MATCH("stock_alert")} and email <> '${ERASED_EMAIL}'`,
       who,
     );
     out.price_alerts = await run(
       `update price_alert set email = '${ERASED_EMAIL}', customer_id = null,
               status = case when status in ('active', 'sending') then 'cancelled' else status end,
               updated_at = now()
-        where ${PRICE_MATCH()} and email <> '${ERASED_EMAIL}'`,
+        where ${PRICE_MATCH("price_alert")} and email <> '${ERASED_EMAIL}'`,
       who,
     );
     out.product_requests = await run(
       `update product_request set name = 'Erased', phone = '', email = null, note = null,
               staff_note = null, customer_id = null, updated_at = now()
-        where ${DEMAND_MATCH()}`,
+        where ${DEMAND_MATCH("product_request")}`,
       who,
     );
     // The files of exactly the tickets blanked here.
     const tickets = await trx.raw(
       `with own as (
-         select id, attachment_key from contact_ticket where ${CONTACT_MATCH()} for update
+         select id, attachment_key from contact_ticket where ${GUEST_MATCH("contact_ticket")} for update
        )
        update contact_ticket t
           set name = 'Erased', phone = null, email = null, order_number = null,
@@ -768,7 +779,7 @@ export async function erasePersonalData(
     out.builder_leads = await run(
       `update builder_lead set name = 'Erased', phone = '', area = '', note = null,
               staff_note = null, updated_at = now()
-        where ${LEAD_MATCH()}`,
+        where ${LEAD_MATCH("builder_lead")}`,
       who,
     );
     out.wishlist = await run(`delete from wishlist_item where customer_id = :id`, {
