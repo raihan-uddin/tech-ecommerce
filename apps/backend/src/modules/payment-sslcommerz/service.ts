@@ -21,13 +21,14 @@ import {
   eventOutcome,
   handOver,
   keepGatewayEvent,
-  sessionStatus,
+  paymentStanding,
 } from "../../lib/payments/gateway-events";
 import {
   checkPayment,
   createSession,
   initiateRefund,
   ipnIsGenuine,
+  signedFields,
   type SslConfig,
 } from "../../lib/payments/sslcommerz";
 
@@ -48,8 +49,6 @@ const IPN_KEPT = [
   "tran_date",
   "risk_level",
 ];
-/** Session states in which a payment notification has nothing left to do. */
-const SETTLED = new Set(["authorized", "captured"]);
 
 /** Unsigned notifications dropped since the last warning line (see `warnUnsigned`). */
 let unsigned = { warnedAt: 0, dropped: 0 };
@@ -66,6 +65,11 @@ export const resetUnsignedIpnWarning = () => {
 class SslcommerzPaymentProvider extends GatewayPaymentProvider {
   static identifier = "sslcommerz";
   protected readonly slug = "sslcommerz";
+  // SSLCOMMERZ cannot be asked about a refund by our own id, so the request itself is repeated.
+  protected override readonly refundAgain = {
+    en: 'the shop sends the same request again. If the merchant panel already shows this refund, first switch "Send approved refunds through SSLCOMMERZ" off, so that it is only recorded.',
+    bn: 'শপ একই অনুরোধ আবার পাঠাবে। মার্চেন্ট প্যানেলে রিফান্ডটি আগে থেকেই থাকলে প্রথমে "অনুমোদিত রিফান্ড SSLCOMMERZ দিয়ে পাঠান" বন্ধ করুন, তাহলে এটি শুধু রেকর্ড হবে।',
+  };
 
   protected async start(cfg: GatewayConfig, input: StartInput): Promise<SessionData> {
     const host = new URL(storefrontUrl(input.locale, "return")).hostname;
@@ -136,8 +140,9 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
    * session's cart, which calls `authorizePayment`, which asks SSLCOMMERZ. A forged or replayed
    * IPN therefore cannot mark anything paid.
    *
-   * A signed IPN is kept (once, however often it is sent; issue 438). One for a session that is
-   * already paid, or that we do not have, ends there: nothing is asked and nothing changes.
+   * A signed IPN is kept (once, however often it is sent; issue 438). One for a payment that has
+   * its order, was given back, or that we do not have, ends there: nothing is asked and nothing
+   * changes. A payment that was taken but has no order goes on: Medusa then completes its cart.
    */
   async getWebhookActionAndData(
     payload: ProviderWebhookPayload["payload"],
@@ -151,13 +156,19 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       this.warnUnsigned(ref);
       return nothing;
     }
-    const event = await keepGatewayEvent(this.slug, ref, fields, IPN_KEPT);
+    const event = await keepGatewayEvent(
+      this.slug,
+      ref,
+      String(fields.verify_sign),
+      signedFields(fields),
+      IPN_KEPT,
+    );
     if (status !== "VALID") {
       await eventOutcome(event, "ignored");
       return nothing;
     }
-    const session = await sessionStatus(ref);
-    if (!session) {
+    const standing = await paymentStanding(ref);
+    if (standing === "unknown") {
       await eventOutcome(event, "unmatched");
       // Signed by SSLCOMMERZ, but the shopper's cart no longer has this payment (they started
       // another one): if money was taken, only staff can match it.
@@ -167,11 +178,24 @@ class SslcommerzPaymentProvider extends GatewayPaymentProvider {
       );
       return nothing;
     }
-    if (SETTLED.has(session)) {
+    if (standing === "ordered" || standing === "returned" || standing === "odd") {
       await eventOutcome(event, "unchanged");
+      if (standing === "odd") {
+        this.logger.warn(
+          `[payments] sslcommerz: a signed payment notification for a payment that is settled but ` +
+            `has no order, reference ${ref}: check the merchant panel`,
+        );
+      }
       return nothing;
     }
     await handOver(event);
+    if (standing === "taken") {
+      // Medusa does not ask the gateway again for a captured payment: this is its outcome.
+      await closeHandedOver(this.slug, ref, "updated");
+      this.logger.warn(
+        `[payments] sslcommerz: payment ${ref} was taken but has no order: placing it now`,
+      );
+    }
     return { action: PaymentActions.AUTHORIZED, data: { session_id: sessionIdOf(ref), amount: 0 } };
   }
 

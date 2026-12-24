@@ -26,17 +26,9 @@ async function quietly<T>(what: () => Promise<T>): Promise<T | undefined> {
   }
 }
 
-/** The identity of a notification: the same fields with the same values, in any order. */
-export const eventHash = (fields: Record<string, unknown>) =>
-  createHash("sha256")
-    .update(
-      JSON.stringify(
-        Object.keys(fields)
-          .sort()
-          .map((k) => [k, String(fields[k])]),
-      ),
-    )
-    .digest("hex");
+/** The identity of a notification: its signature, which covers every field the gateway signed. */
+export const eventHash = (signature: string) =>
+  createHash("sha256").update(signature.toLowerCase()).digest("hex");
 
 /** Only the fields named in `keep`, as text, long ones cut. */
 export const keptPayload = (fields: Record<string, unknown>, keep: readonly string[]) =>
@@ -48,17 +40,21 @@ export const keptPayload = (fields: Record<string, unknown>, keep: readonly stri
 
 export type KeptEvent = { id: string; created: boolean } | undefined;
 
-/** Keeps a notification whose signature was already checked, once however often it is sent. */
+/**
+ * Keeps a notification whose signature was already checked, once however often it is sent.
+ * `fields` are the signed ones only.
+ */
 export const keepGatewayEvent = (
   slug: GatewaySlug,
   reference: string,
+  signature: string,
   fields: Record<string, unknown>,
   keep: readonly string[],
 ): Promise<KeptEvent> =>
   quietly(() =>
     store().storeInboundEvent({
       source: source(slug),
-      eventHash: eventHash(fields),
+      eventHash: eventHash(signature),
       reference,
       payload: keptPayload(fields, keep),
     }),
@@ -94,12 +90,45 @@ export async function closeHandedOver(
   });
 }
 
-/** Where the payment session of a reference stands; undefined when we have no such session. */
-export async function sessionStatus(reference: string): Promise<string | undefined> {
-  const { data } = await appContainer.resolve(ContainerRegistrationKeys.QUERY).graph({
-    entity: "payment_session",
-    fields: ["status"],
-    filters: { id: sessionIdOf(reference) },
-  });
-  return (data[0] as { status?: string } | undefined)?.status;
+/**
+ * Where a payment stands for a notification about it:
+ * - `unknown`: the shop has no such payment session.
+ * - `open`: nothing was taken as far as the shop knows.
+ * - `taken`: captured, neither refunded nor cancelled, and no order: the server stopped between
+ *   the two, and completing the cart again places the order.
+ * - `ordered`: its cart has an order.
+ * - `returned`: refunded, or cancelled because the order could not be created.
+ * - `odd`: settled without an order in any other way.
+ */
+export type PaymentStanding = "unknown" | "open" | "taken" | "ordered" | "returned" | "odd";
+
+type Knex = {
+  raw: (sql: string, bindings: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+
+export async function paymentStanding(reference: string): Promise<PaymentStanding> {
+  const pg = appContainer.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Knex;
+  const { rows } = await pg.raw(
+    `select ps.status, p.id as payment_id, p.canceled_at,
+            exists (select 1 from capture c
+                     where c.payment_id = p.id and c.deleted_at is null) as captured,
+            exists (select 1 from refund r
+                     where r.payment_id = p.id and r.deleted_at is null) as refunded,
+            exists (select 1 from cart_payment_collection cpc
+                      join order_cart oc on oc.cart_id = cpc.cart_id and oc.deleted_at is null
+                     where cpc.payment_collection_id = ps.payment_collection_id
+                       and cpc.deleted_at is null) as ordered
+       from payment_session ps
+       left join payment p on p.payment_session_id = ps.id and p.deleted_at is null
+      where ps.id = ? and ps.deleted_at is null`,
+    [sessionIdOf(reference)],
+  );
+  const [at] = rows;
+  if (!at) return "unknown";
+  if (at.ordered) return "ordered";
+  if (!at.payment_id) {
+    return at.status === "authorized" || at.status === "captured" ? "odd" : "open";
+  }
+  if (at.refunded || at.canceled_at) return "returned";
+  return at.captured ? "taken" : "odd";
 }

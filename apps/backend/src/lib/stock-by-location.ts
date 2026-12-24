@@ -122,7 +122,7 @@ function matches(row: StockRow, q: string): boolean {
 }
 
 /** One page of the matrix. `low` keeps the rows that are low or out. */
-export function queryStock(rows: StockRow[], query: StockQuery) {
+export function queryStock<T extends StockRow>(rows: T[], query: StockQuery) {
   const matching = rows.filter((r) => matches(r, query.q) && (!query.low || r.status !== "in"));
   return {
     rows: matching.slice(query.offset, query.offset + query.limit),

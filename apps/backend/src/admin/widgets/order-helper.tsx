@@ -77,6 +77,8 @@ type Loaded = {
   pickup: boolean;
   cod: boolean;
   showroom: boolean;
+  /** Payments whose refund staff send from the gateway's merchant panel. */
+  refundsByHand: { gateway: string; reference: string }[];
   me: string;
 };
 
@@ -84,8 +86,9 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { user }] = await Promise.all([
+  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
     apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
+    apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
     apiGet<{ user: { email: string } }>("/admin/users/me"),
   ]);
   const optionIds = (order.shipping_methods ?? [])
@@ -106,6 +109,7 @@ async function load(id: string): Promise<Loaded> {
     pickup: isPickupOrder(codes),
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
+    refundsByHand,
     me: user.email,
   };
 }
@@ -835,8 +839,8 @@ function CustomerCancelSection({ data }: { data: NonNullable<ReturnType<typeof c
       </Text>
       {asked ? (
         <Help
-          en="Paid online, so it was not cancelled. Call the customer, then cancel the order and send the refund by hand from the merchant panel."
-          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর অর্ডার বাতিল করে মার্চেন্ট প্যানেল থেকে হাতে রিফান্ড পাঠান।"
+          en="Paid online, so it was not cancelled. Call the customer, then refund the payment, then cancel the order."
+          bn="অনলাইনে পেমেন্ট হয়েছে, তাই বাতিল হয়নি। গ্রাহককে কল করুন, তারপর পেমেন্ট রিফান্ড করুন, তারপর অর্ডার বাতিল করুন।"
         />
       ) : (
         <Help
@@ -878,8 +882,25 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
         </Text>
       </div>
       <Help
-        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling. Refunds are sent by hand from the merchant panel."
-        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন। রিফান্ড মার্চেন্ট প্যানেল থেকে হাতে পাঠাতে হয়।"
+        en="The customer's online-payment fee, shown as the item “Payment fee”. It is in the order total and was paid with the gateway. It is no product: leave it out when fulfilling."
+        bn="গ্রাহকের অনলাইন পেমেন্ট ফি, “Payment fee” আইটেম হিসেবে দেখায়। এটি অর্ডারের মোটে আছে এবং গেটওয়েতে পরিশোধ হয়েছে। এটি কোনো পণ্য নয়: ফুলফিল করার সময় বাদ দিন।"
+      />
+    </div>
+  );
+}
+
+/** Paid through a gateway whose refunds the shop does not send: always shown, before staff need it. */
+function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][number] }) {
+  const { lang, t } = useLang();
+  const { gateway, reference } = payment;
+  return (
+    <div lang={lang} className="flex flex-col gap-y-1 px-6 py-4" data-testid="refund-by-hand">
+      <Text weight="plus">
+        {t({ en: `Refunds: ${gateway}, by hand`, bn: `রিফান্ড: ${gateway}, হাতে` })}
+      </Text>
+      <Help
+        en={`Recording a refund here does not send money. Send it from the ${gateway} merchant panel, order id ${reference}.`}
+        bn={`এখানে রিফান্ড রেকর্ড করলে টাকা যায় না। ${gateway} মার্চেন্ট প্যানেল থেকে পাঠান, অর্ডার আইডি ${reference}।`}
       />
     </div>
   );
@@ -949,6 +970,9 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
         </div>
       )}
       {cancelled && <CustomerCancelSection data={cancelled} />}
+      {d?.refundsByHand.map((p) => (
+        <RefundByHandSection key={p.reference} payment={p} />
+      ))}
       {note && <CustomerNoteSection note={note} />}
       {fee.fee > 0 && <PaymentFeeSection fee={fee.fee} percent={fee.percent} />}
       {d && d.cod && <CodCallSection data={d} canEdit={can("orders.edit")} />}

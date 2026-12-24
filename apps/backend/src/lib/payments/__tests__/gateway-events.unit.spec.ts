@@ -3,14 +3,10 @@ import { eventHash, keptPayload } from "../gateway-events";
 describe("payment notifications kept (#438)", () => {
   const ipn = { tran_id: "REF", status: "VALID", amount: "5060.00", card_no: "432155******7979" };
 
-  it("the same notification is the same event whatever the field order; any change is another", () => {
-    const again = { card_no: ipn.card_no, amount: "5060.00", status: "VALID", tran_id: "REF" };
-    expect(eventHash(again)).toBe(eventHash(ipn));
-    expect(eventHash(ipn)).toMatch(/^[0-9a-f]{64}$/);
-    expect(eventHash({ ...ipn, amount: "5060.01" })).not.toBe(eventHash(ipn));
-    expect(eventHash({ ...ipn, extra: "" })).not.toBe(eventHash(ipn));
-    // Two fields can never be read as one.
-    expect(eventHash({ a: 'x","b":"y' })).not.toBe(eventHash({ a: "x", b: "y" }));
+  it("the same signature is the same event, in either case; another signature is another", () => {
+    expect(eventHash("0A1B2C")).toBe(eventHash("0a1b2c"));
+    expect(eventHash("0a1b2c")).toMatch(/^[0-9a-f]{64}$/);
+    expect(eventHash("0a1b2d")).not.toBe(eventHash("0a1b2c"));
   });
 
   it("keeps only the allowed fields, as capped text", () => {

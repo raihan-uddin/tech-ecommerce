@@ -267,18 +267,31 @@ async function unknownRefunds(cfg: BkashConfig, r: BkashRefund) {
  * - It holds one of another amount the shop does not know: refused, staff must look.
  * - It cannot say: nothing is sent. On a retry the earlier request is still unknown.
  *
+ * - One it lists is neither completed nor failed: nothing is sent, the outcome is unknown.
+ *
  * Then the refund is sent. Only an error code of bKash means "not sent" (`GatewayError`). After
  * no answer, or one that is not about this refund, Refund Status is asked again (bKash's own
  * advice); if it does not show the refund it is `GatewayNoAnswer`: bKash may still send it.
+ *
+ * On a retry every refusal is `GatewayNoAnswer` too: it answers for this request only (bKash
+ * refuses the same refund within 10 minutes), not for the earlier one it may still carry out.
  */
 export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
+  try {
+    return await requestRefund(cfg, r);
+  } catch (err) {
+    if (!r.retry || !(err instanceof GatewayError)) throw err;
+    throw new GatewayNoAnswer(err.message);
+  }
+}
+
+async function requestRefund(cfg: BkashConfig, r: BkashRefund) {
   let before: Awaited<ReturnType<typeof unknownRefunds>>;
   try {
     before = await unknownRefunds(cfg, r);
   } catch (err) {
-    if (!(err instanceof GatewayError)) throw err;
-    const message = `bKash could not say which refunds it already sent (${err.message})`;
-    throw r.retry ? new GatewayNoAnswer(message) : new GatewayError(message);
+    if (!(err instanceof GatewayError) || err instanceof RefundInProgress) throw err;
+    throw new GatewayError(`bKash could not say which refunds it already sent (${err.message})`);
   }
   const earlier = before.find((x) => sameAmount(x.amount, r.amount));
   if (earlier) return { refund_trx_id: earlier.refund_trx_id };
@@ -321,7 +334,16 @@ export async function refundPayment(cfg: BkashConfig, r: BkashRefund) {
   }
 }
 
-/** The completed refunds bKash holds for one payment. Throws GatewayError if it cannot say. */
+/** bKash lists a refund that is not finished, or that we cannot read: it may still move money. */
+class RefundInProgress extends GatewayNoAnswer {}
+
+/** A refund in one of these states moved no money and never will. */
+const REFUND_FAILED = new Set(["failed", "declined", "cancelled", "canceled"]);
+
+/**
+ * The completed refunds bKash holds for one payment. Throws GatewayError if it cannot say, and
+ * `RefundInProgress` while any refund it lists is neither completed nor failed.
+ */
 export async function refundStatus(cfg: BkashConfig, paymentId: string, trxId: string) {
   const res = await call(cfg, "/refund/payment/status", { paymentId, trxId });
   if (res.originalTrxId !== trxId || !Array.isArray(res.refundTransactions)) {
@@ -329,11 +351,17 @@ export async function refundStatus(cfg: BkashConfig, paymentId: string, trxId: s
       `bKash could not report the refunds (code ${String(res.externalCode).slice(0, 10)})`,
     );
   }
-  return res.refundTransactions
-    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
-    .filter((x) => x.refundTransactionStatus === "Completed" && typeof x.refundTrxId === "string")
-    .map((x) => ({
-      refund_trx_id: x.refundTrxId as string,
-      amount: x.refundAmount,
-    }));
+  const completed: { refund_trx_id: string; amount: string | number }[] = [];
+  for (const x of res.refundTransactions as (Record<string, unknown> | null)[]) {
+    const status = String(x?.refundTransactionStatus);
+    if (REFUND_FAILED.has(status.toLowerCase())) continue;
+    const amount = x?.refundAmount as string | number;
+    if (status !== "Completed" || typeof x?.refundTrxId !== "string" || !(Number(amount) > 0)) {
+      throw new RefundInProgress(
+        `bKash lists a refund that is not completed (status ${status.slice(0, 20)})`,
+      );
+    }
+    completed.push({ refund_trx_id: x.refundTrxId, amount });
+  }
+  return completed;
 }
