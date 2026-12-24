@@ -65,18 +65,18 @@ GitHub emails the repo's watchers when an issue opens and when it gets a comment
 
 ## Server alerts by email: failed background work and a full disk (issues 25, 31)
 
-Two cron scripts on the server email the owner (`ALERT_EMAIL_TO`) over the SMTP account in the env file (`ALERT_SMTP_*`, the same for both). `deploy.sh --first-install` installs both lines; they run from the repo clone on the server, so `git pull` there brings a changed script into use.
+Two cron scripts on the server email the owner (`ALERT_EMAIL_TO`) over the SMTP account in the env file (`ALERT_SMTP_*`, the same for both). `deploy.sh --first-install` installs both lines; they run from the repo clone on the server, so a changed script comes into use when the clone is put on a release that contains it: `git -C <repo> fetch -q --tags origin && git -C <repo> checkout -q vX.Y.Z` (the clone sits on a tag, so `git pull` fails).
 
 ```cron
 */5 * * * * <repo>/infra/scripts/log-alerts.sh /srv/<project> >> /srv/<project>/log-alerts.log 2>&1
 */15 * * * * <repo>/infra/scripts/disk-alert.sh /srv/<project> >> /srv/<project>/disk-alert.log 2>&1
 ```
 
-An installation made before 24 Dec 2026 has only the first line. Add the second once, as the deploy user: `git -C <repo> pull`, then `crontab -e` and paste the `disk-alert.sh` line with the real paths (copy them from the `log-alerts.sh` line already there).
+An installation made before 24 Dec 2026 has only the first line. Add the second once, as the deploy user: `git -C <repo> fetch -q --tags origin && git -C <repo> checkout -q vX.Y.Z` with a release that contains `disk-alert.sh`, then `crontab -e` and paste the `disk-alert.sh` line with the real paths (copy them from the `log-alerts.sh` line already there).
 
 **Failed background work (`log-alerts.sh`).** The worker tries an event again when one of its subscribers throws: 5 attempts in all, 5, 10, 20 and 40 seconds apart, and only the subscribers that failed run again. After the last attempt it logs one line, `[jobs] ALERT subscriber failed after 5 attempt(s): event=… subscribers=… ids=…` (names and record ids only), and the next run of the script emails it. A scheduled job is not tried again by Medusa: it runs at its next scheduled time. Each failed run is logged (`Scheduled job <name> failed with error: …`) and the email lists the job names with a count. Both lines are logged at error level, so they also reach the error tracker when `SENTRY_DSN` is set.
 
-**A lost activity log row (`log-alerts.sh`).** When a staff change was saved but its activity log row could not be written after every try, the backend logs `[audit] ALERT: entry lost after 5 attempts: action=… id=…` (the action and the record id only) and the same script emails it. At most one such email an hour: later lines are kept and sent together after the hour. The line after it in the log (`[audit] lost entry: …`) names the staff member's id and the kind of error. Check the record in admin and the database's health; the row itself cannot be made afterwards.
+**A lost activity log row (`log-alerts.sh`).** When a staff change was saved but its activity log row could not be written after every try, the backend logs `[audit] ALERT: entry lost after 5 attempts: action=… id=…` (the action and the record id only) and the same script emails it. At most one such email an hour, with up to 500 lines: the others wait in `/srv/<project>/log-alerts.audit-held` and go out after the hour. An older release of the script does not read that file: after going back to one, read it by hand (its lines go out when the newer script runs again). The line after it in the log (`[audit] lost entry: …`) names the staff member's id and the kind of error. Check the record in admin and the database's health; the row itself cannot be made afterwards.
 
 What to do with an email about failed work:
 
