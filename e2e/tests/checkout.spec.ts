@@ -712,9 +712,20 @@ test("issue 2106: the shopper's own reload keeps what was typed, and says nothin
   // Not the note of a page that loaded again by itself, and the terms are not ticked for them.
   await expect(page.getByLabel(/I agree to the/)).not.toBeChecked();
   await expect(page.getByText(/has not been placed yet/)).toHaveCount(0);
-  // Kept for the reload only: after another page the checkout starts empty.
+  // Kept for a reload only. Left for another address and opened again directly: empty.
+  await page.goto(`${MOCK}/__mock/orders?phone=0`);
+  await page.goto("/checkout");
+  // Long enough for the page to have put kept details back, if it wrongly did.
+  await page.waitForTimeout(1000);
+  await expect(page.getByLabel("Full name")).toHaveValue("");
+  await expect(page.getByLabel("Mobile number")).toHaveValue("");
+  await expect(page.getByLabel("Special instructions")).toHaveValue("");
+  // And after another page of the shop.
+  await contact(page, phone);
   await page.goto("/cart");
   await page.goto("/checkout");
+  // Long enough for the page to have put kept details back, if it wrongly did.
+  await page.waitForTimeout(1000);
   await expect(page.getByLabel("Full name")).toHaveValue("");
 });
 
@@ -736,6 +747,7 @@ test("issue 2106: an order cancelled since no longer reads as confirmed", async 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     `Order #${order!.display_id} was cancelled`,
   );
+  await expect(page).toHaveTitle(/^Order cancelled/);
   await expect(
     page.getByText("This order was cancelled. Call us if you did not expect this."),
   ).toBeVisible();

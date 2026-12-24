@@ -4,7 +4,7 @@ import { IconCheck, IconMapPin, IconPhone } from "@technova/ui/icons";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { currentCustomer } from "../../../lib/account.ts";
 import { storedAddressText } from "../../../lib/addresses.ts";
 import { areaName } from "../../../lib/area-names.ts";
@@ -28,10 +28,21 @@ export const dynamic = "force-dynamic";
 
 type Props = PageProps<"/[locale]/order-confirmed">;
 
+/** One read of the order for the tab's title and the page. */
+const placedOrder = cache(getPlacedOrder);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale: locale as Locale, namespace: "order" });
-  return { title: t("title"), robots: { index: false, follow: false } };
+  const [t, placed] = await Promise.all([
+    getTranslations({ locale: locale as Locale, namespace: "order" }),
+    // The tab's title follows the page (issue 2106). Without an answer it stays as it was.
+    placedOrder().catch(() => null),
+  ]);
+  const order = placed ? placed.order : null;
+  return {
+    title: order?.status === "canceled" ? t("cancelledPageTitle") : t("title"),
+    robots: { index: false, follow: false },
+  };
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -50,7 +61,7 @@ export default async function OrderConfirmedPage({ params }: Props) {
     getTranslations({ locale, namespace: "order" }),
     getTranslations({ locale, namespace: "account" }),
     getTranslations({ locale, namespace: "days" }),
-    getPlacedOrder(),
+    placedOrder(),
     getBusinessSettings(),
     // The account lookup only decides the invoice link: if it fails, the shopper is treated as
     // a guest and the confirmation of a placed order is still shown.

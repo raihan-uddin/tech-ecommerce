@@ -40,7 +40,13 @@ import {
 import { Link } from "../../i18n/navigation.ts";
 import { placeOrder, type PlaceOrderState } from "../../lib/actions/checkout.ts";
 import { reloadOnce, safeAction, wasReloaded } from "../../lib/safe-action.ts";
-import { dropUnsent, formDetails, keepUnsent, takeUnsent } from "../../lib/unsent-checkout.ts";
+import {
+  dropUnsent,
+  formDetails,
+  keepUnsent,
+  openedByReload,
+  takeUnsent,
+} from "../../lib/unsent-checkout.ts";
 import { groupCartLines } from "../../lib/builder/cart-package.ts";
 import type { CartLineView } from "../../lib/cart-view.ts";
 import type { PaymentCode, PaymentOption, ShippingChoice } from "../../lib/checkout-data.ts";
@@ -105,6 +111,8 @@ export interface CheckoutFormProps {
   defaults?: CheckoutDefaults | undefined;
   /** Back from a gateway that said no (F-19 252:45935): no order, the cart is kept. */
   paymentFailed?: boolean;
+  /** Somebody is signed in: details kept over a reload are not shown after that changed. */
+  signedIn?: boolean;
 }
 
 export interface CheckoutDefaults {
@@ -183,16 +191,24 @@ export function CheckoutForm(p: CheckoutFormProps) {
   const [unsent, setUnsent] = useState<{ details: CheckoutDefaults; auto: boolean } | null>(null);
   useEffect(() => {
     const auto = wasReloaded();
-    const kept = takeUnsent<CheckoutDefaults>();
-    if (kept) setUnsent({ details: kept, auto });
-    // The shopper loads the page again (issue 2106): what is typed is kept for that moment.
-    const keep = () => {
+    // Deleted here in every case, and used only after a reload: the checkout opened by a link,
+    // the address bar or Back never shows what somebody typed before.
+    const kept = takeUnsent<CheckoutDefaults>(p.signedIn);
+    if (kept && openedByReload()) setUnsent({ details: kept, auto });
+    // The shopper loads the page again (issue 2106): what is typed is kept for that moment. The
+    // browser does not say where the page goes, so this also runs on the way to another website
+    // (lib/unsent-checkout.ts says what remains of that). Not for a page the browser keeps
+    // whole for Back, and not while the order is being sent (the way to a payment page).
+    const keep = (event: PageTransitionEvent) => {
       const form = document.getElementById(FORM_ID);
-      if (form instanceof HTMLFormElement) keepUnsent(formDetails(new FormData(form)));
+      if (event.persisted || !(form instanceof HTMLFormElement)) return;
+      if (document.querySelector(`button[form="${FORM_ID}"][aria-busy="true"]`)) return;
+      keepUnsent(formDetails(new FormData(form)), p.signedIn);
     };
     window.addEventListener("pagehide", keep);
     return () => window.removeEventListener("pagehide", keep);
-  }, []);
+    // Whether somebody is signed in does not change while the page is open.
+  }, [p.signedIn]);
   return unsent ? (
     <Form
       key="unsent"
