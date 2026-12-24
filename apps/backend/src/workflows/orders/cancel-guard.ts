@@ -19,22 +19,28 @@ function wrapStep(workflow: string, step: string, wrap: (core: Handler) => Handl
   if (!handler?.invoke) throw new Error(`Medusa's ${workflow} has no step ${step} to guard`);
   handler.invoke = wrap(handler.invoke);
 }
-const stop = () => new MedusaError(MedusaError.Types.NOT_ALLOWED, MONEY_NOT_REFUNDED);
+async function refuseWithMoney({ payload }: { payload?: unknown }) {
+  const orderId = (payload as { order_id?: unknown } | undefined)?.order_id;
+  if (typeof orderId !== "string" || (await orderHoldsMoney(orderId))) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, MONEY_NOT_REFUNDED);
+  }
+}
 
 // The workflow's own validation: after it has read the order, before every write.
 wrapStep(cancelOrderWorkflowId, "cancel-validate-order", (core) => async (args) => {
   const result = await core(args);
-  const orderId = (args.payload as { order_id?: unknown } | undefined)?.order_id;
-  if (typeof orderId !== "string" || (await orderHoldsMoney(orderId))) throw stop();
+  await refuseWithMoney(args);
   return result;
 });
 
-// Its refund step reads the captures again and runs only when there is money to refund: money
-// that came in after the check above. It stops the cancel instead, and the order stays open.
+// Its refund step reads the captures again, so it would refund money that came in after the
+// check above. Checked once more before it: the cancel stops, and the order stays open. Whatever
+// Medusa has read as captured by now is seen here too.
 wrapStep(
   "refund-captured-payments-workflow",
   "refund-payments-workflow-as-step",
-  () => async () => {
-    throw stop();
+  (core) => async (args) => {
+    await refuseWithMoney(args);
+    return core(args);
   },
 );
