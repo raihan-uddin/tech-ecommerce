@@ -28,8 +28,9 @@ const ShipmentsQuery = z.object({
  * courier (a courier code or name, or `none` = no courier yet), from, to (the days the parcel was
  * packed, YYYY-MM-DD, Dhaka), limit, offset.
  * → { shipments, count, counts (per status, for the other filters), cod (`total` taka the couriers
- *     still collect, `unsure` parcels not in it), couriers (of the date range), capped, from, to,
- *     own_location (true = only parcels packed at the staff member's own location) }.
+ *     still collect, `unsure` and `tests` parcels not in it, `own` the same for own delivery),
+ *     couriers (of the date range, with "Own delivery"), capped, from, to, own_location (true =
+ *     only parcels packed at the staff member's own location) }.
  *
  * As on the order queue, a role without `customers.export` reads LIST_DEPTH_CAP rows and 31 days
  * at a time. Without `customers.view` a row has no phone number; no row has an email address.

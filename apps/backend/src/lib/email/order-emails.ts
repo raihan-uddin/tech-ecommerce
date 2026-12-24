@@ -8,13 +8,15 @@ import {
   varsForReviewRequest,
 } from "../notifications/vars";
 import {
+  isUnpacked,
   PARCEL_COD_FIELDS,
   parcelCod,
   parcelOf,
   type OrderRow as BookingOrder,
+  type PackLine,
 } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
+import { withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
@@ -452,53 +454,31 @@ export async function emailDataFor(
   if (!ref.fulfillment_id) return data;
   const found = await readShipment(container, ref.fulfillment_id);
   if (!found) throw new Error("Shipment not found");
-  const { courier, tracking_number, tracking_url } = found.shipment;
-  // The shipped email is about the tracking number; a parcel status email can do without one.
-  if (!tracking_number && template === "order-shipped") {
+  const { courier, tracking_number, tracking_url, own_delivery } = found.shipment;
+  // The shipped email is about the tracking number; a parcel status email can do without one, and
+  // a parcel the shop's own people bring has none.
+  if (!tracking_number && !own_delivery && template === "order-shipped") {
     throw new Error("Shipment has no tracking number");
   }
   return {
     ...data,
     ...(tracking_number && { shipment: { courier, tracking_number, tracking_url } }),
+    ...(own_delivery && { own_delivery }),
     parcel: await parcelData(container, ref.order_id, ref.fulfillment_id),
   };
 }
 
-type OrderLine = {
-  quantity: number;
-  metadata?: Record<string, unknown> | null;
-  detail?: { fulfilled_quantity?: number | null; written_off_quantity?: number | null } | null;
-};
-
-/**
- * Whether any unit is not in a parcel yet. Units removed from the order are no longer in
- * `quantity`; the online-payment fee line is never packed.
- */
-export const hasUnpacked = (items: OrderLine[]) =>
-  items.some(
-    (i) =>
-      !paymentFeeOf(i) &&
-      Number(i.quantity) -
-        Number(i.detail?.fulfilled_quantity ?? 0) -
-        Number(i.detail?.written_off_quantity ?? 0) >
-        0,
-  );
+/** Whether any unit is not in a parcel yet. */
+export const hasUnpacked = (items: PackLine[]) => items.some(isUnpacked);
 
 /** Which of the order's parcels this is and the cash it collects, as its label says (`parcelCod`). */
 async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
-    fields: [
-      ...PARCEL_COD_FIELDS,
-      "display_id",
-      "items.quantity",
-      "items.metadata",
-      "items.detail.fulfilled_quantity",
-      "items.detail.written_off_quantity",
-    ],
+    fields: [...PARCEL_COD_FIELDS, "display_id"],
     filters: { id: orderId },
   });
-  const order = data[0] as unknown as Omit<BookingOrder, "items"> & { items?: OrderLine[] };
+  const order = data[0] as unknown as BookingOrder;
   const { n, count } = parcelOf(order, { id: fulfillmentId });
   const cod_amount = parcelCod(order, { id: fulfillmentId });
   return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
