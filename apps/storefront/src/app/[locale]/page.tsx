@@ -1,4 +1,4 @@
-import { formatNumber, logoSetFrom, SectionTitle } from "@technova/ui";
+import { formatNumber, logoSetFrom } from "@technova/ui";
 import type { Metadata } from "next";
 import type { Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CategoryIcon } from "../../components/CategoryIcon.tsx";
 import { serviceHighlights, TRUST_KINDS } from "../../components/highlights.ts";
 import { AboutFaqSection } from "../../components/home/AboutFaqSection.tsx";
+import { FeaturedSection } from "../../components/home/FeaturedSection.tsx";
 import { HomeGuides } from "../../components/home/HomeGuides.tsx";
 import { HomeTabPanel } from "../../components/home/HomeTabPanel.tsx";
 import { HomeTabs, type HomeTabItem } from "../../components/home/HomeTabs.tsx";
@@ -743,24 +744,13 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
 
       <ShopByNeed title={t("shopByNeed")} items={needTiles} />
 
-      {/* Phone (TM-01 198:10630): four featured cards, no category chips. */}
-      <section
-        aria-labelledby="home-featured"
-        className="flex flex-col gap-5 max-md:[&_[data-testid=product-grid]>li:nth-child(n+5)]:hidden max-md:[&_[role=tablist]]:hidden"
+      <FeaturedSection
+        title={t("featured")}
+        {...(subtitle ? { subtitle } : {})}
+        {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
+        {...(data === null ? { unavailable: t("unavailable") } : {})}
       >
-        <SectionTitle
-          id="home-featured"
-          title={t("featured")}
-          {...(subtitle ? { subtitle } : {})}
-          {...(top ? { link: { href: href(top.path, locale), label: t("viewAll") } } : {})}
-        />
-        {data === null ? (
-          <p role="status" className="text-fg-secondary">
-            {t("unavailable")}
-          </p>
-        ) : tabs.length === 0 ? (
-          <p className="text-fg-secondary">{t("empty")}</p>
-        ) : (
+        {tabs.length ? (
           <HomeTabs
             items={tabs}
             load={loadHomeTabs.bind(null, locale)}
@@ -771,8 +761,8 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
               retry: t("tabRetry"),
             }}
           />
-        )}
-      </section>
+        ) : null}
+      </FeaturedSection>
 
       {plan.promos ? <PromoBanners label={t("promos")} banners={promos} /> : null}
 
