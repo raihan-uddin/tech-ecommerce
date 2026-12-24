@@ -216,6 +216,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(to.pathname).toBe("/api/cms-preview");
     const claims = readPreview(to.searchParams.get("token"), "link", process.env.PAYLOAD_SECRET);
     expect(claims).toMatchObject({ collection: "posts", id: String(liveId), locale: "bn" });
+    expect(claims!.by).toBe(String(users.writer!.id));
     // One minute, and no good as a session cookie.
     expect(claims!.exp - Date.now() / 1000).toBeLessThanOrEqual(60);
     expect(
@@ -383,6 +384,8 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
       }
       const live = await payload.findByID({ collection: "posts", id, ...visitor });
       expect(live._status).toBe("published");
+      // The job saves in English only: the "Bangla: translated" flag still follows the stored text.
+      expect(live.bangla).toBe("translated");
       expect(Date.parse(live.publishedAt!)).toBeGreaterThanOrEqual(before);
       expect(await shop()).toContain(`https://shop.example.test/bn/guides/${slug}`);
       expect(await shop()).not.toContain(`dropped-${run}`);

@@ -396,6 +396,8 @@ const StockCountPage = () => {
                 <Button
                   size="small"
                   variant="secondary"
+                  // Not while the count is being saved.
+                  disabled={busy}
                   onClick={() => {
                     setSheet(undefined);
                     setIssues([]);
