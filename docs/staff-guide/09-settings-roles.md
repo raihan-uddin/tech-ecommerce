@@ -6,7 +6,9 @@ Mostly for the Owner and the Manager. Where: **Settings**. Only the Owner can ch
 
 ## Business & legal
 
-**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop. `[screenshot]`
+**Settings → Business & legal** has tabs. Each part has its own **Save** button. Fill every tab before opening the shop.
+
+![The page Business & legal with its tabs](img/09-business-en.webp)
 
 | Tab | What to set |
 |---|---|
