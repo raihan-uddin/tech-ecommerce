@@ -126,8 +126,10 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
   ];
 }
 
-/** The locations a request names (issue 1541); `unknown` when one cannot be read. */
-/** `invalid`: why the request cannot be right for anyone, for the answer instead of a refusal. */
+/**
+ * The locations a request names (issue 1541); `unknown` when one cannot be read. `invalid`: why
+ * the request cannot be right for anyone, for the answer instead of a refusal.
+ */
 type Named = { ids: string[]; unknown: boolean; invalid?: string };
 
 /** Every `location_id` in a body, at any depth (batch `create` / `update`, `location_levels`). */
@@ -218,11 +220,9 @@ async function countedLocations(ctx: CheckContext): Promise<Named> {
     const { changes } = await previewStockCount(ctx.scope, csv);
     return { ids: changes.map((c) => c.location_id), unknown: false };
   } catch (err) {
-    return {
-      ids: [],
-      unknown: true,
-      ...(err instanceof AmbiguousLocationError && { invalid: err.message }),
-    };
+    if (!(err instanceof AmbiguousLocationError)) return { ids: [], unknown: true };
+    // The rows that could be read: one for another location is still kept in the activity log.
+    return { ids: err.location_ids, unknown: true, invalid: err.message };
   }
 }
 

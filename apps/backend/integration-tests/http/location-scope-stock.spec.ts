@@ -271,6 +271,20 @@ medusaIntegrationTestRunner({
           (await call("post", "/admin/stock-count/preview", scoped, { csv: foreign })).status,
         ).toBe(403);
         expect(await denials()).toHaveLength(1);
+
+        // A shared name next to a row for another location: the same answer, and it is logged.
+        const mixed = await call("post", "/admin/stock-count/preview", scoped, {
+          csv: `sku,location,quantity\n${SKU},${other.id},9\n${SKU},${own.name},9\n`,
+        });
+        expect([mixed.status, mixed.data.message]).toEqual([
+          400,
+          ambiguousLocationMessage(3, own.name),
+        ]);
+        const logged = await denials();
+        expect(logged).toHaveLength(2);
+        expect(logged.filter((e) => (e.after as { unknown?: boolean }).unknown)).toMatchObject([
+          { entity_id: own.id, after: { locations: [other.id], unknown: true } },
+        ]);
         // Without stock.edit the answer is the usual one.
         const writer = await staffUser(getContainer(), "writer");
         expect((await call("post", "/admin/stock-count/preview", writer, { csv })).status).toBe(

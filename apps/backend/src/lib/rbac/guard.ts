@@ -259,18 +259,21 @@ export async function rbacGuard(req: MedusaRequest, res: MedusaResponse, next: M
     : { owner: true };
   if (!satisfies(access, need)) {
     if ("atLocations" in need && satisfies(access, need.need)) {
+      // The keys are there; the location is not theirs (issue 1541). Kept in the activity log,
+      // unless the request only has a mistake in it and names no other location.
+      if (!need.invalid || need.atLocations.some((id) => outsideOwnLocation(access, id))) {
+        await recordAuditWithRetry(req.scope, {
+          actor: auditActor(req),
+          action: "stock.location_denied",
+          entity_type: "stock_location",
+          entity_id: access.location_id ?? null,
+          after: { method: req.method, path, locations: need.atLocations, unknown: !!need.unknown },
+        });
+      }
       if (need.invalid) {
         res.status(400).json({ type: "invalid_data", message: need.invalid });
         return;
       }
-      // The keys are there; the location is not theirs (issue 1541). Kept in the activity log.
-      await recordAuditWithRetry(req.scope, {
-        actor: auditActor(req),
-        action: "stock.location_denied",
-        entity_type: "stock_location",
-        entity_id: access.location_id ?? null,
-        after: { method: req.method, path, locations: need.atLocations, unknown: !!need.unknown },
-      });
       return deny(req, res, "Your role can change stock at your own location only.");
     }
     if ("blocked" in need) return deny(req, res, need.blocked);
