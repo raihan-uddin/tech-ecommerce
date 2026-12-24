@@ -158,14 +158,15 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
     name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The whole suite took about 41 min of tests on 24 Dec, and the slowest of three shards 17 min.
-    # Jest's own split (by path hash) puts 9–12 min in each of four, plus 1 min of setup. When a
-    # shard nears 18 min, add a number to the matrix (and to docs/WORKFLOW.md); nothing else changes.
+    # The whole suite took about 49 min of tests on 24 Dec: 8 to 9 min in each of six shards, plus
+    # 1 min of setup. apps/backend/integration-tests/shard-by-time.js splits it by the times in
+    # spec-seconds.json. When a shard nears 18 min, add a number to the matrix (and to
+    # docs/WORKFLOW.md), or refresh the times if one shard is much longer than the others.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:17.12-alpine
