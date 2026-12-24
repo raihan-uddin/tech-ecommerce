@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
-import { builderSettingsProblem, savedSecurity } from "../../../../lib/builder-settings";
+import { builderSettingsProblem, savedBuilderSettings } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
 import {
@@ -21,7 +21,10 @@ import type ShopSettingsModuleService from "../../../../modules/shop-settings/se
 import { orThemeBusy, staffEmail } from "../../../../lib/theme-history";
 import { logoProblem, paymentLogosProblem } from "../../../../lib/theme-logos";
 import { runThemePublish } from "../../../../workflows/settings/theme-history";
-import { updateShopSettingWorkflow } from "../../../../workflows/settings/update-shop-setting";
+import {
+  SETTING_CHANGED_MESSAGE,
+  updateShopSettingWorkflow,
+} from "../../../../workflows/settings/update-shop-setting";
 
 /** Keys whose change the storefront shows (header, footer, checkout): revalidate `settings`. */
 const STOREFRONT_KEYS = new Set([
@@ -69,10 +72,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
  * `payments` (issue 1115): method logos likewise.
  * `shop_by_need` (issue 1271): every tile's category must exist.
  * `builder` (issues 566, 606): the Builder rules; every chosen product must exist and glass doors
- * take a U-bracket. A value without `security` leaves the saved one as it is.
+ * take a U-bracket. A value without `security` leaves the saved one as it is. With `base` (the
+ * value the form was opened with, or null) the save is refused with 409 when it has changed since.
  * `campaign_pages` (issue 244): photos as home banners; categories and products must exist.
  */
-export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaResponse) {
+export async function POST(
+  req: MedusaRequest<{ value?: unknown; base?: Record<string, unknown> | null }>,
+  res: MedusaResponse,
+) {
   const key = settingKey(req);
   const check = validateSetting(key, req.body?.value);
   if (!check.ok) {
@@ -144,9 +151,9 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
   }
   if (key === "builder") {
     // A form from before the Security builder (issue 606) sends no `security`: the saved one stays.
-    const saved = await savedSecurity(req.scope);
-    if (saved && !Object.hasOwn(req.body!.value as object, "security")) {
-      check.value.security = saved;
+    const saved = await savedBuilderSettings(req.scope);
+    if (saved?.security && !Object.hasOwn(req.body!.value as object, "security")) {
+      check.value.security = saved.security;
     }
     const problem = await builderSettingsProblem(
       req.scope,
@@ -177,10 +184,22 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
             }),
           ),
         }
-      : await updateShopSettingWorkflow(req.scope).run({
-          input: { key, value: check.value, actor },
-        });
-  if (!result) return; // 409 sent: another theme publish held the lock (issue 1420).
+      : await updateShopSettingWorkflow(req.scope)
+          .run({
+            input: {
+              key,
+              value: check.value,
+              actor,
+              ...(key === "builder" ? { base: req.body?.base } : {}),
+            },
+          })
+          .catch((err: MedusaError) => {
+            if (err.type !== MedusaError.Types.CONFLICT) throw err;
+            res.status(409).json({ type: "conflict", message: SETTING_CHANGED_MESSAGE });
+            return { result: null };
+          });
+  // 409 sent: another theme publish held the lock (issue 1420), or the setting has changed.
+  if (!result) return;
   // A new listing order (issue 817): the search ranking follows first, then listings and settings
   // are revalidated together, so the edge never caches a page built on the old ranking.
   const listingChanged =

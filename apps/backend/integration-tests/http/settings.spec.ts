@@ -987,6 +987,8 @@ medusaIntegrationTestRunner({
           customer_builder: expect.any(Boolean),
           // The client's preset (client.json `builder`): by price bands or confirmed by phone.
           installation_pricing: expect.stringMatching(/^(bands|phone)$/),
+          security_builder: false,
+          door_products: false,
         });
         expect((await api.get("/admin/builder/status", opts(writer.headers))).status).toBe(403);
 

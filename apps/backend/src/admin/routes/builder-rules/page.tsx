@@ -14,7 +14,7 @@ import {
   Text,
   toast,
 } from "@medusajs/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
   DEFAULT_BUILDER_SETTINGS,
@@ -28,6 +28,16 @@ import {
   sortedResolutions,
   type SiteSurvey,
 } from "@technova/clients/builder-settings";
+import {
+  label,
+  num,
+  NumberField,
+  Section,
+  show,
+  VariantPicker,
+  type Picks,
+  type Variant,
+} from "../../components/builder-fields";
 import { BuilderInsights } from "../../components/builder-insights";
 import {
   installationText,
@@ -35,7 +45,8 @@ import {
   runTest,
   TestBuildDrawer,
 } from "../../components/builder-test";
-import { Help, NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { SecurityRules, SecurityTestDrawer } from "../../components/builder-security";
 import { ScrollTable } from "../../components/scroll-table";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { formatTaka } from "../../lib/money";
@@ -44,10 +55,10 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 
 /**
  * Builder rules (issue 566, Figma B15): the numbers and products the Package Builder works with,
- * in tabs (CCTV, Installation prices), a Guards panel and "Test a build". Saved as the `builder`
- * setting through the audited settings route (`builder.edit`), checked there with the same schema
- * as here; a save applies to new builds. Security, Network and PC builders do not exist yet, so
- * they have no tabs; staff-defined ready-made packages have no data yet either.
+ * in tabs (CCTV, Security, Installation prices), a Guards panel and "Test a build". Saved as the
+ * `builder` setting through the audited settings route (`builder.edit`), checked there with the
+ * same schema as here; a save applies to new builds and is refused when somebody else saved since
+ * the first change on this screen. Network and PC builders do not exist yet, so they have no tabs; staff-defined ready-made packages have no data yet either.
  * The screen is always open, so a shop can set it up before the customer builder is switched on.
  */
 
@@ -74,7 +85,6 @@ const FIXED_RECORDER_RULES: Pair[] = [
   },
 ];
 
-type Variant = { id: string; title: string; product_title: string; sku: string | null };
 type AccessoryKey = keyof BuilderSettings["accessories"];
 
 const PLACES: { place: Place; label: Pair }[] = [
@@ -145,169 +155,6 @@ const ACCESSORIES: { key: AccessoryKey; label: Pair; help: Pair }[] = [
   },
 ];
 
-const num = (v: string) => (v.trim() === "" ? Number.NaN : Number(v));
-const show = (n: number) => (Number.isFinite(n) ? String(n) : "");
-
-function NumberField({
-  id,
-  label,
-  help,
-  value,
-  onChange,
-  disabled,
-  step,
-  className,
-}: {
-  id: string;
-  label: Pair;
-  help?: Pair;
-  value: number;
-  onChange: (n: number) => void;
-  disabled: boolean;
-  step?: number;
-  className?: string;
-}) {
-  const { t } = useLang();
-  return (
-    <div className={`flex min-w-40 flex-col gap-y-1 ${className ?? ""}`}>
-      <Label htmlFor={id} size="small">
-        {t(label)}
-      </Label>
-      <Input
-        id={id}
-        type="number"
-        size="small"
-        inputMode="decimal"
-        step={step ?? 1}
-        min={0}
-        disabled={disabled}
-        value={show(value)}
-        onChange={(e) => onChange(num(e.target.value))}
-      />
-      {help && <Help {...help} />}
-    </div>
-  );
-}
-
-function Section({
-  title,
-  help,
-  children,
-}: {
-  title: Pair;
-  help: Pair;
-  children: React.ReactNode;
-}) {
-  const { t } = useLang();
-  return (
-    <section className="flex flex-col gap-y-3 px-6 py-4" aria-label={t(title)}>
-      <div>
-        <Text weight="plus">{t(title)}</Text>
-        <Help {...help} />
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** Searches the catalogue by name or SKU and picks one variant (or none). */
-function VariantPicker({
-  id,
-  label,
-  help,
-  value,
-  name,
-  disabled,
-  onPick,
-}: {
-  id: string;
-  label: Pair;
-  help: Pair;
-  value: string | null;
-  name: string | undefined;
-  disabled: boolean;
-  onPick: (variant: Variant | null) => void;
-}) {
-  const { t } = useLang();
-  const [text, setText] = useState("");
-  const [q, setQ] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [text]);
-  const found = useQuery({
-    queryKey: ["builder-variants", q],
-    queryFn: () => apiGet<{ variants: Variant[] }>("/admin/builder/variants", { q }),
-    enabled: q.length >= 2 && !disabled,
-  });
-  return (
-    <div className="flex flex-col gap-y-1">
-      <Label htmlFor={id} size="small">
-        {t(label)}
-      </Label>
-      <div className="flex flex-wrap items-center gap-2">
-        {value ? (
-          <Badge size="small" color="green">
-            {name ?? value}
-          </Badge>
-        ) : (
-          <Badge size="small" color="orange">
-            {t({ en: "Not set", bn: "ঠিক করা নেই" })}
-          </Badge>
-        )}
-        {value && !disabled && (
-          <Button size="small" variant="transparent" type="button" onClick={() => onPick(null)}>
-            {t({ en: "Clear", bn: "সরান" })}
-          </Button>
-        )}
-      </div>
-      {!disabled && (
-        <SearchInput
-          id={id}
-          size="small"
-          placeholder={t({ en: "Search a product by name or SKU", bn: "নাম বা SKU দিয়ে পণ্য খুঁজুন" })}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      )}
-      {found.data && q.length >= 2 && (
-        <ul className="border-ui-border-base max-h-48 overflow-auto rounded border">
-          {found.data.variants.length === 0 && (
-            <li className="px-3 py-2">
-              <Help en="No product found." bn="কোনো পণ্য পাওয়া যায়নি।" />
-            </li>
-          )}
-          {found.data.variants.map((v) => (
-            <li key={v.id}>
-              <button
-                type="button"
-                className="hover:bg-ui-bg-base-hover w-full px-3 py-1.5 text-left text-sm"
-                onClick={() => {
-                  onPick(v);
-                  setText("");
-                  setQ("");
-                }}
-              >
-                {v.product_title}
-                {v.title && v.title !== "Default" && v.title !== v.product_title
-                  ? ` · ${v.title}`
-                  : ""}
-                {v.sku ? ` (${v.sku})` : ""}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {found.isError && (
-        <Text size="small" className="text-ui-fg-error" role="alert">
-          {t(errorText(found.error))}
-        </Text>
-      )}
-      <Help {...help} />
-    </div>
-  );
-}
-
 const BuilderRulesPage = () => {
   const { t } = useLang();
   const { can, canAny, isLoading } = usePermissions();
@@ -317,6 +164,9 @@ const BuilderRulesPage = () => {
   const canEdit = can("builder.edit");
   const [testing, setTesting] = useState(false);
   const [draft, setDraft] = useState<(BuilderSettings & { site_survey?: SiteSurvey }) | null>(null);
+  // The saved value the draft started from: the server refuses the save when it has changed since.
+  const [openedWith, setOpenedWith] = useState<BuilderSettings | null>(null);
+  const [tab, setTab] = useState("cctv");
   const [names, setNames] = useState<Record<string, string>>({});
 
   const stored = useQuery({
@@ -327,9 +177,12 @@ const BuilderRulesPage = () => {
   const status = useQuery({
     queryKey: ["builder-status"],
     queryFn: () =>
-      apiGet<{ customer_builder: boolean; installation_pricing: "bands" | "phone" }>(
-        "/admin/builder/status",
-      ),
+      apiGet<{
+        customer_builder: boolean;
+        installation_pricing: "bands" | "phone";
+        security_builder: boolean;
+        door_products: boolean;
+      }>("/admin/builder/status"),
     enabled: canView,
   });
   // A saved value from before "Installation pricing" has none: the shop's preset applies.
@@ -348,12 +201,20 @@ const BuilderRulesPage = () => {
       pricing: stored.data?.value || draft ? (base.installation.pricing ?? preset) : preset,
     },
   };
-  const savedIds = Object.values(value.accessories).filter((v): v is string => !!v);
+  // Absent in a value saved before the Security builder.
+  const security = value.security ?? DEFAULT_BUILDER_SETTINGS.security;
+  const chosen = [
+    ...Object.values(value.accessories),
+    ...Object.values(security.doors).flatMap((d) => [d.lock, d.bracket]),
+    ...Object.values(security.accessories),
+  ];
+  const savedIds = [...new Set(chosen.filter((v): v is string => !!v))];
   const saved = useQuery({
     queryKey: ["builder-variants", "ids", savedIds.join(",")],
     queryFn: () =>
       apiGet<{ variants: Variant[] }>("/admin/builder/variants", { ids: savedIds.join(",") }),
     enabled: canView && canEdit && savedIds.length > 0,
+    placeholderData: keepPreviousData,
   });
   const nameOf = (id: string | null) => {
     if (!id) return undefined;
@@ -361,16 +222,29 @@ const BuilderRulesPage = () => {
     const v = saved.data?.variants.find((x) => x.id === id);
     return v ? label(v) : undefined;
   };
+  const isGone = (id: string | null) =>
+    !!id && saved.isSuccess && !saved.isPlaceholderData && !nameOf(id);
+  const picks: Picks = {
+    nameOf,
+    isGone,
+    onPicked: (v) => v && setNames((n) => ({ ...n, [v.id]: label(v) })),
+  };
 
   const save = useMutation({
-    mutationFn: (v: BuilderSettings) => apiPost("/admin/settings/builder", { value: v }),
-    onSuccess: () => {
+    mutationFn: (v: BuilderSettings) =>
+      apiPost<{ value: BuilderSettings }>("/admin/settings/builder", {
+        value: v,
+        base: draft ? openedWith : (stored.data?.value ?? null),
+      }),
+    onSuccess: (answer) => {
       toast.success(
         t({
           en: "Builder rules saved. They apply to new builds.",
           bn: "বিল্ডারের নিয়ম সেভ হয়েছে। নতুন বিল্ডে কার্যকর হবে।",
         }),
       );
+      // At once, so a change made right after this save starts from what was just saved.
+      qc.setQueryData(["settings", "builder"], answer);
       setDraft(null);
       void qc.invalidateQueries({ queryKey: ["settings", "builder"] });
     },
@@ -403,8 +277,10 @@ const BuilderRulesPage = () => {
   if (isLoading) return null;
   if (!canView) return <NoAccess />;
 
-  const set = (patch: Partial<BuilderSettings & { site_survey: SiteSurvey }>) =>
+  const set = (patch: Partial<BuilderSettings & { site_survey: SiteSurvey }>) => {
+    if (!draft) setOpenedWith(stored.data?.value ?? null);
     setDraft({ ...value, ...patch });
+  };
   const first = check.success ? null : check.error.issues[0];
   const minMargin = marginSetting.data?.value?.min_margin_pct ?? 0;
   const resolutions = sortedResolutions(value.bitrate_mbps);
@@ -416,7 +292,7 @@ const BuilderRulesPage = () => {
     set({ installation: { ...value.installation, bands: next } });
 
   return (
-    <Tabs defaultValue="cctv" className="flex flex-col gap-y-3">
+    <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-y-3">
       <Container className="divide-y p-0">
         <PageHeader
           title={{ en: "Builder rules", bn: "বিল্ডারের নিয়ম" }}
@@ -441,7 +317,10 @@ const BuilderRulesPage = () => {
                     variant="secondary"
                     type="button"
                     disabled={!draft || save.isPending}
-                    onClick={() => setDraft(null)}
+                    onClick={() => {
+                      setDraft(null);
+                      void qc.invalidateQueries({ queryKey: ["settings", "builder"] });
+                    }}
                   >
                     {t({ en: "Cancel", bn: "বাতিল" })}
                   </Button>
@@ -504,6 +383,7 @@ const BuilderRulesPage = () => {
         <div className="px-6 py-3">
           <Tabs.List className="flex-wrap">
             <Tabs.Trigger value="cctv">CCTV</Tabs.Trigger>
+            <Tabs.Trigger value="security">{t({ en: "Security", bn: "সিকিউরিটি" })}</Tabs.Trigger>
             <Tabs.Trigger value="installation">
               {t({ en: "Installation prices", bn: "ইনস্টলেশনের দাম" })}
             </Tabs.Trigger>
@@ -752,9 +632,10 @@ const BuilderRulesPage = () => {
                   help={help}
                   value={value.accessories[key]}
                   name={nameOf(value.accessories[key])}
+                  gone={isGone(value.accessories[key])}
                   disabled={!canEdit}
                   onPick={(v) => {
-                    if (v) setNames((n) => ({ ...n, [v.id]: label(v) }));
+                    picks.onPicked(v);
                     set({ accessories: { ...value.accessories, [key]: v?.id ?? null } });
                   }}
                 />
@@ -789,6 +670,18 @@ const BuilderRulesPage = () => {
             </div>
           </Section>
         </Container>
+      </Tabs.Content>
+
+      <Tabs.Content value="security">
+        <SecurityRules
+          value={security}
+          byPhone={byPhone}
+          disabled={!canEdit}
+          on={status.data?.security_builder}
+          doorProducts={status.data?.door_products}
+          picks={picks}
+          onChange={(next) => set({ security: next })}
+        />
       </Tabs.Content>
 
       <Tabs.Content value="installation">
@@ -1102,8 +995,14 @@ const BuilderRulesPage = () => {
       <Container className="p-0">
         <BuilderInsights />
       </Container>
+      <SecurityTestDrawer
+        open={testing && tab === "security"}
+        onOpenChange={setTesting}
+        settings={(check.success ? check.data : value) as BuilderSettings}
+        valid={check.success && !presetPending}
+      />
       <TestBuildDrawer
-        open={testing}
+        open={testing && tab !== "security"}
         onOpenChange={setTesting}
         settings={(check.success ? check.data : value) as BuilderSettings}
         valid={check.success && !presetPending}
@@ -1111,9 +1010,6 @@ const BuilderRulesPage = () => {
     </Tabs>
   );
 };
-
-const label = (v: Variant) =>
-  `${v.product_title}${v.title && v.title !== v.product_title && v.title !== "Default" ? ` · ${v.title}` : ""}${v.sku ? ` (${v.sku})` : ""}`;
 
 /** A small form to add a resolution row (MP) to the storage table. */
 function AddResolution({ taken, onAdd }: { taken: string[]; onAdd: (mp: string) => void }) {

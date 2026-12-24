@@ -15,5 +15,14 @@ const contract = require(contractSpecifier) as {
   ROLE_ATTRIBUTES: typeof Roles;
 };
 
+/** The Security builder's facts about a door product (issue 606), in the order staff fill them. */
+export const DOOR_ATTRIBUTES = [
+  "door_part",
+  "lock_fail_mode",
+  "bracket_type",
+  "terminal_functions",
+  "door_relay",
+] as const;
+
 export const BUILDER_NUMBER_RULES = contract.BUILDER_NUMBER_RULES;
 export const ROLE_ATTRIBUTES = contract.ROLE_ATTRIBUTES;

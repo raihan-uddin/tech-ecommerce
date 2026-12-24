@@ -16,7 +16,12 @@ import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, apiPost, errorText } from "../lib/sdk";
 
-type Payload = { attributes: AttributeDef[]; values: AttributeValue[] };
+type Payload = {
+  attributes: AttributeDef[];
+  /** The door fields (issue 606) of a product that has none filled in yet. */
+  door_attributes: AttributeDef[];
+  values: AttributeValue[];
+};
 const EMPTY = "__empty";
 
 function Field(props: {
@@ -106,7 +111,9 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
     setFields(Object.fromEntries(q.data.attributes.map((d) => [d.id, toField(d, byId.get(d.id))])));
   }, [q.data]);
 
-  const defs = q.data?.attributes ?? [];
+  const [doorOpen, setDoorOpen] = useState(false);
+  const door = q.data?.door_attributes ?? [];
+  const defs = [...(q.data?.attributes ?? []), ...(doorOpen ? door : [])];
   const errors = defs.map((d) => fieldError(d, fields[d.id] ?? null)).filter(Boolean);
   const save = useMutation({
     mutationFn: () =>
@@ -162,6 +169,25 @@ const ProductAttributesWidget = ({ data: product }: DetailWidgetProps<AdminProdu
               </div>
             );
           })}
+        </div>
+      )}
+      {canEdit && !doorOpen && door.length > 0 && (
+        <div className="flex flex-col items-start gap-y-1 px-6 py-4">
+          <Button size="small" variant="secondary" onClick={() => setDoorOpen(true)}>
+            {t({ en: "Show door fields", bn: "দরজার ঘরগুলো দেখান" })}
+          </Button>
+          <Help
+            en="For a lock, bracket, exit button, power supply, backup battery or terminal: the Security builder needs them."
+            bn="লক, ব্র্যাকেট, এক্সিট বাটন, পাওয়ার সাপ্লাই, ব্যাকআপ ব্যাটারি বা টার্মিনালের জন্য: সিকিউরিটি বিল্ডারের এগুলো লাগে।"
+          />
+        </div>
+      )}
+      {defs.some((d) => d.key === "door_part") && (
+        <div className="px-6 py-4">
+          <Help
+            en="Door fields: fill them in from the maker's datasheet for this exact model. If it does not say, leave the field empty: do not guess."
+            bn="দরজার ঘরগুলো: ঠিক এই মডেলের প্রস্তুতকারকের ডেটাশিট দেখে পূরণ করুন। সেখানে না থাকলে ঘরটি খালি রাখুন: অনুমান করবেন না।"
+          />
         </div>
       )}
       {canEdit && defs.length > 0 && (

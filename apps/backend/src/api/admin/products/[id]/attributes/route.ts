@@ -3,7 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { ROLE_ATTRIBUTES } from "../../../../../lib/builder/attribute-rules";
+import { DOOR_ATTRIBUTES, ROLE_ATTRIBUTES } from "../../../../../lib/builder/attribute-rules";
 import { ATTRIBUTE_MODULE } from "../../../../../modules/attribute";
 import type AttributeModuleService from "../../../../../modules/attribute/service";
 import { setProductAttributesWorkflow } from "../../../../../workflows/attribute/set-product-attributes";
@@ -14,7 +14,9 @@ export const ATTRIBUTE_FIELDS = ["id", "key", "label", "type", "unit", "options"
  * The attributes a product can have (those of its categories, in facet order; then the builder
  * attributes of its builder role that the category does not list, issue 1518: a PoE switch's
  * uplink ports and speed; then any other attribute it already has a value for, so a full replace
- * never drops a value the editor did not show) and its current values.
+ * never drops a value the editor did not show) and its current values. Door products (issue 606)
+ * have no category of their own to say so: once a product has one door value it lists all door
+ * attributes; until then they are in `door_attributes`, for staff to open.
  */
 async function productAttributes(container: MedusaContainer, productId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -43,6 +45,13 @@ async function productAttributes(container: MedusaContainer, productId: string) 
       ...values.map((v) => v.attribute_id),
     ]),
   ];
+  const door = await service.listAttributes(
+    { key: [...DOOR_ATTRIBUTES], is_builder_attr: true },
+    { select: [...ATTRIBUTE_FIELDS] },
+  );
+  door.sort((a, b) => doorRank(a.key) - doorRank(b.key));
+  const isDoorProduct = door.some((a) => ids.includes(a.id));
+  if (isDoorProduct) ids.push(...door.map((a) => a.id).filter((id) => !ids.includes(id)));
   const attributes = ids.length
     ? await service.listAttributes({ id: ids }, { select: [...ATTRIBUTE_FIELDS] })
     : [];
@@ -50,6 +59,7 @@ async function productAttributes(container: MedusaContainer, productId: string) 
   attributes.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   return {
     attributes,
+    door_attributes: isDoorProduct ? [] : door,
     values: values.map((v) => ({
       attribute_id: v.attribute_id,
       value_text: v.value_text,
@@ -59,6 +69,8 @@ async function productAttributes(container: MedusaContainer, productId: string) 
     })),
   };
 }
+
+const doorRank = (key: string) => (DOOR_ATTRIBUTES as readonly string[]).indexOf(key);
 
 /**
  * Builder attributes of the product's role beyond its category's (issue 1518). A PoE switch: a

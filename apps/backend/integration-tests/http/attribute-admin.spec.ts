@@ -10,6 +10,8 @@ import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
 import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { DOOR_ATTRIBUTES } from "../../src/lib/builder/attribute-rules";
+import { CATALOGUE_ATTRIBUTES } from "../../src/lib/catalogue-attributes";
 import { ATTRIBUTE_PRODUCT_UPDATED } from "../../src/workflows/attribute/set-product-attributes";
 import { staffUser } from "../helpers/staff";
 
@@ -241,6 +243,37 @@ medusaIntegrationTestRunner({
             expect.objectContaining({ attribute_id: id.uplink_speed_mbps, value_number: 1000 }),
           ]),
         );
+      });
+
+      it("door fields (issue 606): offered on any product, listed once it has one of them", async () => {
+        const read = async () =>
+          (await api.get(path(), { headers: writer.headers, ...ok })).data as {
+            attributes: { key: string }[];
+            door_attributes: { key: string }[];
+          };
+        const keys = (list: { key: string }[]) => list.map((a) => a.key);
+        // A shop whose attributes were never imported has none to offer.
+        expect((await read()).door_attributes).toEqual([]);
+
+        const seeds = CATALOGUE_ATTRIBUTES.filter((a) =>
+          (DOOR_ATTRIBUTES as readonly string[]).includes(a.key),
+        );
+        const created = await service.createAttributes(seeds as never);
+        const id = Object.fromEntries(
+          (created as unknown as { id: string; key: string }[]).map((a) => [a.key, a.id]),
+        );
+        const before = await read();
+        expect(keys(before.door_attributes)).toEqual([...DOOR_ATTRIBUTES]);
+        expect(keys(before.attributes)).not.toContain("door_part");
+
+        const saved = await set([
+          { attribute_id: id.door_part, value: "lock" },
+          { attribute_id: id.lock_fail_mode, value: "fail_safe" },
+        ]);
+        expect(saved.status).toBe(200);
+        expect(saved.data.door_attributes).toEqual([]);
+        expect(keys(saved.data.attributes).slice(-5).sort()).toEqual([...DOOR_ATTRIBUTES].sort());
+        expect((await set([{ attribute_id: id.door_part, value: "doorbell" }])).status).toBe(400);
       });
 
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
