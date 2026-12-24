@@ -25,6 +25,26 @@ test("an old path answers 301 to its new path, in English and under /bn, query k
   }
 });
 
+test("/en/… answers 308 to the page without the prefix, in one hop, query kept (issue 1645)", async ({
+  request,
+}) => {
+  const cases: [string, number, string][] = [
+    ["/en", 308, "/"],
+    ["/en/cctv-camera?utm_source=mail&page=2", 308, "/cctv-camera?utm_source=mail&page=2"],
+    // A redirect rule applies at once, not after a stop at /old-cameras.
+    ["/en/old-cameras?a=1", 301, "/cctv-camera?a=1"],
+  ];
+  for (const [from, status, to] of cases) {
+    const res = await request.get(from, { maxRedirects: 0 });
+    expect({ from, status: res.status(), location: res.headers().location }).toEqual({
+      from,
+      status,
+      location: to,
+    });
+  }
+  expect((await request.get("/bn/cctv-camera", { maxRedirects: 0 })).status()).toBe(200);
+});
+
 test("a chain is one hop for the visitor; a loop is not followed", async ({ page, request }) => {
   const chain = await request.get("/old-chain-a", { maxRedirects: 0 });
   expect(chain.status()).toBe(301);
