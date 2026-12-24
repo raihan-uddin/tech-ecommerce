@@ -10,7 +10,8 @@ export default async function pickupReadyEmail({
   container,
 }: SubscriberArgs<{ id: string }>) {
   const email = await buildOrderEmailData(container, data.id);
-  if (!email || email.order.fulfilment !== "pickup" || !email.order.pickup_ready) return;
+  if (!email?.order.email || email.order.fulfilment !== "pickup" || !email.order.pickup_ready)
+    return;
   await queueEmail(container, {
     to: email.order.email,
     template: "order-ready-for-pickup",

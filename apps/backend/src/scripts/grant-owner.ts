@@ -2,7 +2,7 @@ import type { ExecArgs, MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { activeOwnerIds } from "../lib/rbac/owners";
 import { OWNER_ROLE } from "../lib/rbac/matrix";
-import { sendOwnerAddedEmails } from "../lib/staff/owner-added-email";
+import { tellOwners } from "../lib/staff/owner-notice-email";
 import { loginUserOf } from "../lib/staff/login-lockout";
 import { STAFF_RBAC_MODULE } from "../modules/staff-rbac";
 import type StaffRbacModuleService from "../modules/staff-rbac/service";
@@ -74,14 +74,10 @@ export default async function grantOwner({ container, args }: ExecArgs) {
   });
   logger.info(`${email} is an Owner now.`);
 
-  // The role is given: a failed email is reported, never thrown.
-  const told = await sendOwnerAddedEmails(
+  await tellOwners(
     container,
     owners.map((o) => o.email),
+    "owner-added",
     email,
   );
-  for (const { to, problem } of told) {
-    if (problem) logger.warn(`NOT told by email: ${to} (${problem}). Tell them yourself.`);
-    else logger.info(`Told by email: ${to}`);
-  }
 }
