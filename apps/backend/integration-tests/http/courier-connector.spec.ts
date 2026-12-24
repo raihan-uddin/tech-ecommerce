@@ -569,6 +569,31 @@ medusaIntegrationTestRunner({
         const after = await api.get(`/admin/integrations/${FAKE_COURIER}`, opts(owner.headers));
         expect(after.data.integration.last_test_ok).toBeNull();
       });
+
+      it("keys saved while a test runs are not marked with its result", async () => {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        await configure(container, FAKE_VALUES);
+        let release!: () => void;
+        courier.state.hold = new Promise<void>((r) => (release = r));
+        const path = `/admin/integrations/${FAKE_COURIER}`;
+        const running = api.post(`${path}/test`, {}, opts(owner.headers));
+        while (!courier.calls.includes("check")) await new Promise((r) => setTimeout(r, 20));
+        // The courier has not answered yet, and a save does not wait for it.
+        const values = { api_key: "test-courier-value-0004" };
+        const saved = await api.post(path, { values }, opts(owner.headers));
+        expect(saved.status).toBe(200);
+        release();
+        const res = await running;
+        expect(res.status).toBe(409);
+        expect(res.data.message).toMatch(/changed while the test ran/);
+        const view = await api.get(path, opts(owner.headers));
+        expect(view.data.integration).toMatchObject({ last_test_ok: null, last_test_at: null });
+
+        courier.state.hold = null;
+        const again = await api.post(`${path}/test`, {}, opts(owner.headers));
+        expect(again.data.integration.last_test_ok).toBe(true);
+      });
     });
   },
 });

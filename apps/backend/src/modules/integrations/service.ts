@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import type { Context } from "@medusajs/framework/types";
 import {
@@ -189,16 +190,26 @@ class IntegrationsModuleService extends MedusaService({
     return def ? publicView(slug, def, await this.getRow(slug)) : null;
   }
 
-  /** The result of "Test connection" on a saved connector. The message never holds a key. */
-  async saveTest(slug: string, ok: boolean, message: string | null) {
-    const row = await this.getRow(slug);
-    if (!row) return;
+  /**
+   * The result of "Test connection", for the row that was tested. False, and nothing is stored,
+   * when its settings or keys were saved again since: the result is not about the new ones. Call
+   * it under the connector's lock. The message never holds a key.
+   */
+  async saveTest(tested: ConnectorRow, ok: boolean, message: string | null): Promise<boolean> {
+    const row = await this.getRow(tested.slug);
+    if (
+      !row ||
+      !isDeepStrictEqual([row.settings, row.credentials], [tested.settings, tested.credentials])
+    ) {
+      return false;
+    }
     await this.updateIntegrationConnectors({
       id: row.id,
       last_test_at: new Date(),
       last_test_ok: ok,
       last_test_message: message?.slice(0, 300) ?? null,
     });
+    return true;
   }
 
   /**
