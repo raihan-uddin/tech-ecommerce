@@ -10,8 +10,8 @@ export const AdvanceBody = z
   .strict();
 
 /**
- * GET /admin/orders/:id/advance (`orders.view`, issue 1921) — `advance`: what an advance can still be
- * recorded for on a cash on delivery order whose parcel has not left; null for any other order.
+ * GET /admin/orders/:id/advance (`orders.view`, issue 1921) — `advance`: the advance of a cash on
+ * delivery order and whether one can be recorded now (`can`); null for any other order.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.json({ advance: await advanceState(req.scope, req.params.id!) });

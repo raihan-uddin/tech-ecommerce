@@ -51,21 +51,41 @@ const alreadySent = (amount: number | null) => {
   );
 };
 
+type Booked = { amount: unknown; created_at?: string | Date };
+
 /**
- * For the card on the order page: what is still `open`, what was `received` as an advance, and
- * whether something is `packed` (its label may show the old amount). null = no advance here: another
- * kind of order, delivered, or a parcel left (or may have) with the cash to collect.
+ * For the card on the order page, of a cash on delivery order; null for any other:
+ * - `received`: what was recorded before the delivery, less what was refunded before it.
+ * - `open`: what is still to pay. `packed`: a label may show an older amount.
+ * - `can`: an advance can be recorded: not delivered, and no parcel left (or may have) with the cash.
  */
 export async function advanceState(container: MedusaContainer, orderId: string) {
-  const cash = await beforeDelivery(container, orderId);
-  if (!cash || cashMayBeOut(cash.order)) return null;
-  const sum = (rows?: { amount: unknown }[] | null) =>
-    (rows ?? []).reduce((n, r) => n + Number(r.amount), 0);
-  const payments = (cash.order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const cash = await readCash(container, orderId);
+  if (cash?.provider !== COD_PROVIDER) return null;
+  const { order } = cash;
+  const parcels = (order.fulfillments ?? []).filter((f) => !f.canceled_at);
+  const delivered = isDelivered(cash);
+  const deliveredAt = Math.min(
+    ...parcels
+      .filter((f) => f.delivered_at && canHoldCash(order, f))
+      .map((f) => +new Date(f.delivered_at as string)),
+  ); // Infinity: not delivered
+  const before = (rows?: Booked[] | null) =>
+    (rows ?? [])
+      .filter((r) => +new Date(r.created_at!) < deliveredAt)
+      .reduce((n, r) => n + Number(r.amount), 0);
+  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
   return {
     open: Math.round(cash.owed),
-    received: Math.round(payments.reduce((n, p) => n + sum(p.captures) - sum(p.refunds), 0)),
-    packed: (cash.order.fulfillments ?? []).some((f) => !f.canceled_at),
+    received: Math.round(
+      payments.reduce(
+        (n, p) => n + before(p.captures as Booked[]) - before(p.refunds as Booked[]),
+        0,
+      ),
+    ),
+    packed: parcels.length > 0,
+    delivered,
+    can: !delivered && !cashMayBeOut(order),
   };
 }
 

@@ -117,6 +117,8 @@ const FIELDS = [
   "payment_collections.status",
   "payment_collections.payments.*",
   "payment_collections.payments.payment_session.metadata",
+  "payment_collections.payments.captures.created_at",
+  "payment_collections.payments.refunds.created_at",
 ];
 
 /** The money of an order paid by hand; null for any other (also paid in two ways, or no payment). */

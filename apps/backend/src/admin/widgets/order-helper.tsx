@@ -999,10 +999,10 @@ function CashSection({
 }
 
 /**
- * Money the customer paid before the delivery (issue 1921). Shown until the parcel leaves; the
- * server knows when, and refuses it from then on.
+ * Money the customer paid before the delivery (issue 1921): what was recorded, and recording it until
+ * the parcel leaves. The server knows when that is.
  */
-function AdvanceSection({ data }: { data: Loaded }) {
+function AdvanceSection({ data, canEdit }: { data: Loaded; canEdit: boolean }) {
   const { lang, t } = useLang();
   const prompt = usePrompt();
   const qc = useQueryClient();
@@ -1029,8 +1029,21 @@ function AdvanceSection({ data }: { data: Loaded }) {
     },
   });
   const advance = q.data?.advance;
-  if (!advance || (!advance.open && !advance.received)) return null;
-  const { open, received, packed } = advance;
+  if (!advance) return null;
+  const { open, received, packed, delivered } = advance;
+  const form = advance.can && canEdit && open > 0;
+  if (!form && received <= 0) return null;
+  const x = formatTaka(received);
+  const recorded: Pair = { en: `Advance recorded: ${x}.`, bn: `অগ্রিম রেকর্ড হয়েছে: ${x}।` };
+  if (!delivered) {
+    const r = formatTaka(open);
+    recorded.en +=
+      open > 0
+        ? ` Left to collect at the delivery: ${r}.`
+        : " Nothing is left to collect at the delivery.";
+    recorded.bn +=
+      open > 0 ? ` ডেলিভারির সময় নেওয়া বাকি: ${r}।` : " ডেলিভারির সময় আর কোনো টাকা নিতে হবে না।";
+  }
   const limit: Pair = {
     en: `Write a whole amount from ৳1 to ${formatTaka(open)}.`,
     bn: `৳1 থেকে ${formatTaka(open)} পর্যন্ত পূর্ণ টাকার অঙ্ক লিখুন।`,
@@ -1056,21 +1069,14 @@ function AdvanceSection({ data }: { data: Loaded }) {
   return (
     <div lang={lang} className="flex flex-col gap-y-2 px-6 py-4">
       <Text weight="plus">{t({ en: "Advance payment", bn: "অগ্রিম পেমেন্ট" })}</Text>
-      {received > 0 && (
-        <Text size="small">
-          {t({
-            en: `Advance recorded: ${formatTaka(received)}. Left to collect: ${formatTaka(open)}.`,
-            bn: `অগ্রিম রেকর্ড হয়েছে: ${formatTaka(received)}। ডেলিভারির সময় নেওয়া বাকি: ${formatTaka(open)}।`,
-          })}
-        </Text>
-      )}
-      {packed && (
+      {received > 0 && <Text size="small">{t(recorded)}</Text>}
+      {packed && advance.can && canEdit && (
         <Help
           en="A parcel is already packed. After you record the advance, print its label again: a label printed before still shows the full amount. If you already booked it on the courier's website, correct the amount there too, otherwise the courier collects the full amount."
           bn="পার্সেল আগেই প্যাক করা হয়েছে। অগ্রিম রেকর্ড করার পর লেবেলটি আবার প্রিন্ট করুন: আগে প্রিন্ট করা লেবেলে পুরো টাকা লেখা আছে। কুরিয়ারের ওয়েবসাইটে আগেই বুক করে থাকলে সেখানেও টাকার অঙ্ক ঠিক করুন, নইলে কুরিয়ার পুরো টাকা নেবে।"
         />
       )}
-      {open > 0 && (
+      {form && (
         <>
           <Help
             en="Only for money the customer paid before the delivery. Do not record cash collected at the door here: use “Cash received” after the delivery. Only the rest is then collected at the delivery."
@@ -1460,7 +1466,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
             <TimelineSection data={d} status={order.status} canFulfil={can("orders.fulfil")} />
           </>
         ))}
-      {d && d.cod && can("payments.mark_paid") && <AdvanceSection data={d} />}
+      {d && d.cod && <AdvanceSection data={d} canEdit={can("payments.mark_paid")} />}
       {d && (d.cod || d.showroom) && (
         <CashSection
           data={d}

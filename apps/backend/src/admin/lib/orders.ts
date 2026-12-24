@@ -476,4 +476,10 @@ export function hiddenCoreLabels(o: {
 }
 
 /** `GET /admin/orders/:id/advance`: whole taka (src/lib/cash-advance.ts). */
-export type Advance = { open: number; received: number; packed: boolean };
+export type Advance = {
+  open: number;
+  received: number;
+  packed: boolean;
+  delivered: boolean;
+  can: boolean;
+};
