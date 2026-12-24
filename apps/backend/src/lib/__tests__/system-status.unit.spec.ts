@@ -61,7 +61,7 @@ beforeEach(() => {
   emailMode = "live";
   process.env.SETTINGS_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   credentials = { api_key: encryptField("email", "api_key", KEY) };
-  raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1" }] }));
+  raw = jest.fn(async () => ({ rows: [{ waiting: "2", failed: "1", n: 3 }] }));
   search = async () => Response.json({ results: [] });
   brevo = async () => Response.json({ email: "owner@example.test" });
   bucket = async () => new Response("<Code>NoSuchKey</Code>", { status: 404 });
@@ -80,9 +80,10 @@ afterEach(() => {
 
 describe("system status (#1821)", () => {
   it("every part works; nothing outside is changed or sent", async () => {
-    const { parts, emails } = await systemStatus(scope);
+    const { parts, emails, private_files } = await systemStatus(scope);
     expect(parts).toMatchObject({ database: "ok", search: "ok", email: "ok", storage: "ok" });
     expect(emails).toEqual({ waiting: 2, failed: 1, failed_days: 7 });
+    expect(private_files).toBe(3);
     expect(calls).toHaveLength(4);
     expect(calls.some((url) => /smtp|purge_cache/.test(url))).toBe(false);
   });
@@ -119,6 +120,7 @@ describe("system status (#1821)", () => {
       storage: "down",
     });
     expect(status.emails).toBeNull();
+    expect(status.private_files).toBeNull();
     const text = JSON.stringify(status);
     expect(text).not.toContain(KEY);
     expect(text).not.toMatch(/https?:|\.test|ECONN|NoSuch|invalid_api_key|10\.0\.0/);

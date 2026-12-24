@@ -6,10 +6,11 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 
 - The change is merged to `main` and CI is green.
 - For production: the owner has approved this version, and it has been checked on staging.
-- Docker on the server is new enough: `docker compose version` says **5.0.2 or newer** and `docker version --format '{{.Server.Version}}'` says **25 or newer**. Older ones report a good release as failed, or cannot read the compose file, so `deploy.sh` stops before it changes anything. Going back to an older release is never stopped, it only warns. Update: `sudo apt-get update && sudo apt-get install docker-compose-plugin docker-ce docker-ce-cli` (a newer engine restarts every container).
+- Docker on the server is new enough: `docker compose version` says **5.0.2 or newer** and `docker version --format '{{.Server.Version}}'` says **25 or newer**. Older ones report a good release as failed, or cannot read the compose file, so `deploy.sh` stops before it changes anything. Going back to an older release is not stopped, but with an old Compose it will probably fail and start the newer release again: update Docker first. Update: `sudo apt-get update && sudo apt-get install docker-compose-plugin docker-ce docker-ce-cli` (a newer engine restarts every container).
 - **The shop is away for one to two minutes** at the switch, all of it: every container is replaced, one after the other (rehearsed on 24 Dec 2026: 55 to 80 s). Deploy when the shop is quiet.
 - A lost SSH connection (or Ctrl+C) does not stop `deploy.sh`: it goes on to the end, also with a roll back. Sign in again and read `deploy.log`; everything it printed is in `deploy-output.log`. Run it inside `tmux` anyway (`tmux new -s deploy`, later `tmux attach -t deploy`), so that you keep the screen. A second deploy at the same time is refused.
-- **Stop a deploy** on purpose: `deploy.sh` prints the command at its start, `pkill -TERM -s <number>`, and again at Ctrl+C. It is also in `deploy.log`. The shop may then be off or half new: run `deploy.sh` with the version in `current-release` at once.
+- **Stop a deploy** on purpose: `deploy.sh` prints the command at its start, `pkill -TERM -s <number>`, and again at Ctrl+C. It is also in `deploy.log`. Use it only while the last line of `deploy.log` is not `deploy.sh ended …`: later the number can belong to another program. The shop may then be off or half new: run `deploy.sh` with the version in `current-release` at once.
+- **After every stop** the last line with an arrow (`→`) says what runs now and what to do, on the screen and in `deploy.log`.
 - `deploy.log` ends with `deploy.sh ended, exit code 0` for a good deploy, any other number for a failed one. No such line: it is still running, or was stopped.
 - If the server itself stopped in the middle, the shop can stay off: run `deploy.sh` again with the version in `current-release`.
 
@@ -20,7 +21,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
    ```sh
    ~/tech-ecommerce/infra/scripts/deploy.sh /srv/tmebd-staging vX.Y.Z
    ```
-   The script takes the `infra/` folder from the tag, backs up both databases to R2 (`db/predeploy-vX.Y.Z/`), pulls the images, runs the Medusa migrations, starts everything and runs the smoke test. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero.
+   The script takes the `infra/` folder from the tag, pulls the images, backs up both databases to R2 (`db/predeploy-vX.Y.Z/`), starts the release's Postgres, Redis and Meilisearch (the database is away for some seconds), runs the Medusa migrations, starts everything and runs the smoke test. If containers are not healthy or the smoke test fails, it starts the previous release again and exits non-zero.
 3. **Check staging by hand:** home page, one category, one product, add to cart, a test order, sign in to the admin. Check `dc ps` shows every service healthy.
 4. **Production, after the owner's yes:**
    ```sh
@@ -64,7 +65,7 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 
 1. It starts `storefront-cms` and waits up to 120 s for its newest migration.
 2. It sets up `payload_shop`, the shop's own database role (`infra/postgres/payload-shop.sql`): it can read the published content and nothing else, with at most 8 connections. A table added later stays closed until it is in that file's list.
-3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release, **also pages unpublished in the CMS**. The last lines of the deploy then name those pages and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
+3. It logs in as that role, up to 5 times. If that keeps failing, the shop starts with CMS reading off: it shows the info pages and menus of the release. Pages that staff unpublished in the CMS **stay 404** and leave the menus and the sitemap. The last lines of the deploy then name the pages that differ and the command to run after the cause is fixed. The env file is not changed, so the next deploy tries again.
 4. It starts the rest, sends the shop one signal to drop CMS pages from before, and opens every info page once.
 
 | Message                                                     | What to do                                                                                                                                                             |
@@ -78,7 +79,11 @@ Off until two things are in the env file: `COMPOSE_PROFILES=storefront,cms` and 
 - The role setup also closes the databases `postgres` and `template1` to every role but the superuser. A new login for monitoring needs its own `GRANT CONNECT`. Install extensions such as `pg_stat_statements` in another database than `payload`.
 - **CMS database down:** the shop keeps the last guides, pages and menus it has read. It does not go back to the release's text, so an unpublished page stays away. One rare case: a page unpublished just before the database went down can stay visible until it is back, if the shop had not read the CMS again.
 - **The shop restarts while the CMS database is down:** it has nothing in memory, so the info pages and `/sitemaps/pages.xml` answer 500 until the database is back. Then they work again by themselves. The home page, header and footer work, with the release's menus.
-- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again, **also the ones unpublished in the CMS**.
+- **Switch it off:** empty `CMS_SHOP_DB_PASSWORD` and deploy. The shop shows the release's info pages again. Pages unpublished in the CMS stay 404: `deploy.sh` reads their list from the CMS's database at each deploy, also with the `cms` profile off. A page that staff unpublish or publish later counts from the next deploy. If `deploy.sh` warns that the list could not be read, their old text is visible: fix that and deploy again.
+
+## Database versions
+
+A Postgres of one major version (17) cannot open the files of another (18, 19), and Meilisearch opens only files of exactly its own version. `deploy.sh` compares the files on the server with the images of the release **before it changes anything** and stops with one sentence when they do not fit; the shop keeps running. A new version of Postgres (first number) or Meilisearch (any number) is therefore never just a new tag in `infra/compose.prod.yaml`: the files have to be moved too. The check is in the `deploy.sh` that you run, so do not go back to an older clone in `~/tech-ecommerce` to deploy an older release.
 
 ## AVIF photos (issue 22)
 

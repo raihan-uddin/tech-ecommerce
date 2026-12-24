@@ -202,7 +202,7 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         .toLowerCase();
       const c: Customer = {
         id: nextId("cus"),
-        phone: "",
+        phone: String(b.phone ?? ""),
         email,
         first_name: String(b.first_name ?? "Google"),
         last_name: String(b.last_name ?? "User"),
