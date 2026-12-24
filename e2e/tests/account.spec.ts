@@ -663,6 +663,10 @@ test("/bn: dashboard, orders and order detail in Bangla with Latin digits", asyn
 test("track-order page links to my orders (signed out: via login)", async ({ page, request }) => {
   const phone = newPhone();
   await customer(request, phone);
+  await page.goto("/bn/track-order");
+  await expect(
+    page.locator("main").getByRole("link", { name: "আপনার অর্ডার দেখুন" }),
+  ).toHaveAttribute("href", "/bn/account/orders");
   await page.goto("/track-order");
   await page.locator("main").getByRole("link", { name: "See your orders" }).click();
   await page.waitForURL((u) => u.pathname === "/account/login");
@@ -670,10 +674,6 @@ test("track-order page links to my orders (signed out: via login)", async ({ pag
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((u) => u.pathname === "/account/orders");
-  await page.goto("/bn/track-order");
-  await expect(
-    page.locator("main").getByRole("link", { name: "আপনার অর্ডার দেখুন" }),
-  ).toHaveAttribute("href", "/bn/account/orders");
 });
 
 /** Save / set-default / delete: a server-action POST to the address page (issue 952). */
