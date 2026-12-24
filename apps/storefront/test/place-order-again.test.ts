@@ -347,6 +347,16 @@ describe("Place Order", () => {
     expect(copies).toBe(1);
   });
 
+  it("the session ended while an order of this cart is being placed: no answer yet", async () => {
+    answers[`GET ${CART}`] = () =>
+      json({ type: "conflict", message: "This cart belongs to another customer." }, 409);
+    // As apps/backend src/lib/cart-owner.ts CART_BUSY says it.
+    const message = "This cart is already being completed by another request.";
+    answers[`POST ${CART}/renew`] = () =>
+      json({ type: "conflict", code: "cart_busy", message }, 409);
+    expect(await press("idle")).toBe("noAnswer");
+  });
+
   it("the backend refuses the order: there is none", async () => {
     answers[`POST ${CART}/complete`] = refused;
     expect(await press("noAnswer")).toBe("error");

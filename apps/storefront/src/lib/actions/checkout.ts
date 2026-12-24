@@ -319,6 +319,8 @@ async function tryOrder(
     } catch (err) {
       if (hasPayment(err)) redirect(localePath(routes.paymentReturn, v.locale));
       console.error("place order: could not renew the cart", err);
+      // An order of this cart is being placed now, by another tab or an earlier press.
+      if (err instanceof FetchError && BUSY.test(err.message)) return { status: "noAnswer" };
       return failed;
     }
     // Never an order for another total than the page showed.
