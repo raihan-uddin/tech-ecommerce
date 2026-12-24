@@ -63,7 +63,25 @@ export class GatewayError extends Error {}
  */
 export class GatewayNoAnswer extends GatewayError {}
 
-/** One HTTP call to a gateway; the JSON body whatever the HTTP status. */
+/** Far above any real answer (SSLCOMMERZ's list of banks is the longest). */
+const MAX_ANSWER_BYTES = 256 * 1024;
+
+async function shortBody(res: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    size += chunk.length;
+    if (size > MAX_ANSWER_BYTES) throw new Error("too long");
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/**
+ * One HTTP call to a gateway; the JSON body whatever the HTTP status. A redirect is not followed
+ * (our keys go to the gateway's own address only) and an overlong answer is not read to its end:
+ * both are "no answer".
+ */
 export async function gatewayJson(
   gateway: string,
   url: string,
@@ -71,15 +89,19 @@ export async function gatewayJson(
 ): Promise<Record<string, unknown>> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
+    res = await fetch(url, {
+      ...init,
+      redirect: "error",
+      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+    });
   } catch {
     throw new GatewayNoAnswer(`${gateway} did not answer`);
   }
   try {
-    const body: unknown = await res.json();
+    const body: unknown = JSON.parse(await shortBody(res));
     if (body && typeof body === "object") return body as Record<string, unknown>;
   } catch {
-    // not JSON: handled below
+    // not JSON, or too long: handled below
   }
   throw new GatewayNoAnswer(`${gateway} sent an unreadable answer (HTTP ${res.status})`);
 }
