@@ -1,10 +1,36 @@
 # 1. Daily orders (প্রতিদিনের অর্ডার)
 
+[এই পেজটি বাংলায় পড়ুন](bn/01-orders.md)
+
 Where: **Orders → Order queue**. Orders show newest first. The status moves like this:
 
 **New → Paid → Packed → Shipped → Delivered** (or **Cancelled**).
 
-A cash on delivery (COD) order stays "New" until you record the cash. It can be packed, shipped and delivered first. That is normal.
+A cash on delivery (COD) order goes from **New** to **Packed**, **Shipped** and **Delivered** while the money is still open. That is normal. The cash is recorded last, after the delivery.
+
+## Who does what
+
+Your role decides which buttons work. If a button is missing or refused, ask a colleague with the right role.
+
+| Job | Who can do it |
+|---|---|
+| Call the customer, write notes, cancel an unpaid order | Owner, Manager, Order manager, Sales / Showroom |
+| Pack, enter the courier, mark as delivered or picked up | Owner, Manager, Order manager, Warehouse / Stock |
+| Switch on **Ready for pickup at the showroom** | Owner, Manager, Order manager, Sales / Showroom |
+| Print invoices and parcel labels | Everyone who sees orders |
+| Record money (**Cash received**, **Payment received**) | Owner, Manager, Accounts |
+| Refund | Owner |
+
+## Never press "Capture payment" on an unpaid order
+
+The order page has a box **Payments** with Medusa's own button **Capture payment**. **Do not press it on a cash on delivery order or a pay-at-showroom order.** It marks the order as paid at once, also when nobody has brought any money. The parcel then says "Collect no cash" and the goods are handed over without payment. You cannot undo it here.
+
+Record the money only like this:
+
+- Cash on delivery: **Cash received**, after the delivery.
+- Paid at the showroom: **Payment received**, after the customer has paid at the counter.
+
+Pressed it by mistake? Stop the parcel and tell the Owner at once.
 
 ## The morning routine
 
@@ -31,21 +57,39 @@ If the owner has connected a courier, tick the parcels that are ready and press 
 
 ## When the parcel is delivered
 
-- **COD:** when the courier, your own people or the customer has brought the money to the shop, open the order and press **Cash received** in the box **Cash on Delivery money**. This marks the order paid and **cannot be undone here**, so press it only when the money is in the shop's hands.
-- Mark the order **delivered**.
+First mark the order as delivered, then record the cash. The box for the cash appears only after the delivery.
+
+1. Open the order.
+2. In the box of the parcel press **Mark as delivered**, then **Continue**. This cannot be undone.
+3. Cash on delivery: wait until the courier, your own people or the customer has brought the money to the shop.
+4. Count the money.
+5. Open the order again and find the box **Cash on Delivery money**. It says **Not recorded yet**.
+6. Compare the amount on the button **Cash received** with the money you counted.
+7. Press **Cash received**, then **Cash received** again to confirm. The order is now paid. This **cannot be undone here**.
+
+If your role cannot record payments, the box says so. Tell the Manager or Accounts that the money is there.
+
 - **Cash of several orders at once** (Owner, Manager, Accounts): open **Orders → Cash on delivery**. It lists delivered orders whose cash is not recorded, oldest first. Choose the courier or your own person who brought the money (**Own delivery** and the name), tick the orders, type the cash you have in hand, compare it with the total, and press **Cash received**. Orders marked **Check** cannot be ticked: our records do not say how much was collected. Ask the courier or the person who delivered it, then record the payment on the order's page. **Check** on this page and **Check with the office** on the Shipments page and the parcel label both mean that no certain amount is known there; once a parcel is delivered, this page is the one to look at.
   - If a courier takes its own charge off before it pays you, the counted cash is lower although the customers paid in full. If the difference is exactly the charge on the courier's statement, confirm: the orders are recorded in full, and you keep the statement for your accounts. If it is any other amount, do not confirm; ask the courier first.
   - Ticked the wrong order? Tell the Owner. Do not use a refund to undo it: the order never comes back to this list, so its real cash could not be recorded here later.
 
 ## Showroom pickup orders
 
-1. The customer gets an email when the order is ready for pickup.
-2. When they collect it, mark the order delivered (collected).
-3. When they have paid at the counter, press the payment button in the box **Showroom payment**.
+1. Pack the order and put it at the counter.
+2. Open the order and switch on **Ready for pickup at the showroom**. The customer gets an email.
+3. The customer comes to collect it: take the payment at the counter.
+4. Hand over the products and press **Mark as picked up**, then **Continue**.
+5. The box **Showroom payment** appears. Compare the amount and press **Payment received**, then confirm. This cannot be undone here.
 
 ## Cancel
 
-Open the order and cancel it. You can cancel only while nothing is packed or paid. Stock goes back and the customer gets an email. For orders already shipped, talk to the owner: returns follow the policy in "Refunds and returns" below.
+You can cancel an order while nothing is packed or paid.
+
+1. Open the order.
+2. Press the three dots next to the order number, then **Cancel**.
+3. Read the question and press **Continue**. This cannot be undone.
+
+The stock goes back on sale and the customer gets an email. For orders already shipped, talk to the Owner: returns follow the policy in "Refunds and returns" below.
 
 ## Refunds and returns
 
