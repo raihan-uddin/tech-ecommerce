@@ -329,8 +329,8 @@ const NotificationsPage = () => {
             />
             <Text size="xsmall" className="text-ui-fg-subtle">
               {t({
-                en: "1 to 30 days. Sent once per order, to customers with an account, while product reviews are on.",
-                bn: "1 থেকে 30 দিন। প্রতি অর্ডারে একবার পাঠানো হয়, অ্যাকাউন্ট আছে এমন গ্রাহককে, যতক্ষণ পণ্যের রিভিউ চালু থাকে।",
+                en: "Off until you switch the email on. 1 to 30 days. Sent once per order, to customers with an account, while product reviews are on.",
+                bn: "ইমেইলটি চালু না করা পর্যন্ত বন্ধ থাকে। 1 থেকে 30 দিন। প্রতি অর্ডারে একবার পাঠানো হয়, অ্যাকাউন্ট আছে এমন গ্রাহককে, যতক্ষণ পণ্যের রিভিউ চালু থাকে।",
               })}
             </Text>
           </div>

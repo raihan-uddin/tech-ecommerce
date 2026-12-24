@@ -22,6 +22,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * that switches the email on (or reviews back on) does not write to its old customers.
  */
 export const REVIEW_REQUEST_WINDOW_DAYS = 7;
+/** Sent only in these hours of the shop's day (Asia/Dhaka, UTC+6, no DST): 09:00 to 21:00. */
+export const REVIEW_REQUEST_HOURS = { from: 9, to: 21 };
+export function reviewRequestHour(now: Date): boolean {
+  const hour = (now.getUTCHours() + 6) % 24;
+  return hour >= REVIEW_REQUEST_HOURS.from && hour < REVIEW_REQUEST_HOURS.to;
+}
 /** Products linked in one email. */
 export const REVIEW_REQUEST_MAX_PRODUCTS = 5;
 /** Where the product page opens its review form. */
@@ -153,6 +159,8 @@ export async function reviewRequestData(
   ref: Partial<EmailRef> | null | undefined,
 ): Promise<ReviewRequestData> {
   if (!ref?.order_id) throw new Error("Email has no order_id");
+  // Reviews switched off since the email was queued: there is no review form to link to.
+  if (!(await themeFlagOn(container, "reviews"))) throw new NothingToReview(ref.order_id);
   const order = await readOrder(container, ref.order_id);
   if (!order || !canBeAsked(order) || !orderDeliveredAt(order)) {
     throw new NothingToReview(ref.order_id);
@@ -172,15 +180,22 @@ export async function reviewRequestData(
   };
 }
 
-/** Fulfilments read per query by the job. Tests make it small. */
-export const reviewRequestJob = { pageSize: 200 };
+/**
+ * `pageSize`: fulfilments read per query. `maxPerRun`: emails queued by one run of the job
+ * (hourly). A shop that switches the email on has up to a week of orders waiting: they go out
+ * over the next runs, oldest first, and never use up the email service's daily allowance that
+ * order confirmations need. Tests make both small.
+ */
+export const reviewRequestJob = { pageSize: 200, maxPerRun: 20 };
 
 /**
  * Queues the review request of every order delivered at least the set number of days ago (and
- * inside the window) that was not asked yet. Does nothing while reviews or this email are
- * switched off. Returns how many emails were queued.
+ * inside the window) that was not asked yet, oldest first, at most `maxPerRun` a
+ * run. Does nothing while reviews or this email are switched off (the email is off until staff
+ * switch it on) and outside REVIEW_REQUEST_HOURS. Returns how many emails were queued.
  */
 export async function queueReviewRequests(container: MedusaContainer, now = new Date()) {
+  if (!reviewRequestHour(now)) return 0;
   if (!(await themeFlagOn(container, "reviews"))) return 0;
   if (await emailChannelOff(container, "review_request")) return 0;
   const days = reviewRequestDays(await loadNotifications(container));
@@ -222,6 +237,7 @@ export async function queueReviewRequests(container: MedusaContainer, now = new 
 
   let queued = 0;
   for (const id of orderIds) {
+    if (queued >= reviewRequestJob.maxPerRun) break;
     if (has.has(reviewRequestKey(id))) continue;
     const order = await readOrder(container, id);
     if (!order || !canBeAsked(order)) continue;

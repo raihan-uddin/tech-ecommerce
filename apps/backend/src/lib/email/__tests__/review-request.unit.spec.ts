@@ -1,4 +1,4 @@
-import { orderDeliveredAt, type ReviewOrder } from "../review-request";
+import { orderDeliveredAt, reviewRequestHour, type ReviewOrder } from "../review-request";
 
 // When an order counts as delivered for the review request (issue 559).
 const order = (o: Partial<ReviewOrder>): ReviewOrder => ({
@@ -8,6 +8,17 @@ const order = (o: Partial<ReviewOrder>): ReviewOrder => ({
   ...o,
 });
 const parcel = (delivered_at: string | null, extra: object = {}) => ({ delivered_at, ...extra });
+
+describe("reviewRequestHour (issue 559)", () => {
+  it("is 09:00 to 21:00 in Dhaka (UTC+6)", () => {
+    const at = (utc: string) => reviewRequestHour(new Date(`2026-12-24T${utc}:00Z`));
+    expect(at("02:59")).toBe(false); // 08:59
+    expect(at("03:00")).toBe(true); // 09:00
+    expect(at("14:59")).toBe(true); // 20:59
+    expect(at("15:00")).toBe(false); // 21:00
+    expect(at("20:00")).toBe(false); // 02:00 the next day
+  });
+});
 
 describe("orderDeliveredAt (issue 559)", () => {
   it("is the latest parcel's time once every parcel is delivered", () => {

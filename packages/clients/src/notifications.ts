@@ -252,8 +252,23 @@ export function renderHtmlTemplate(template: string, vars: Record<string, string
 export type BuiltinEmail = { subject: string; html: string; text: string };
 
 /**
+ * Emails that are not about the customer's own order or account (a review request is
+ * promotional): off until staff switch them on. Every other email is on until switched off.
+ */
+export const EMAIL_OFF_BY_DEFAULT: readonly NotificationEvent[] = ["review_request"];
+
+/** True when this event's email is not sent: switched off, or never switched on. */
+export function emailOff(
+  saved: NotificationsSettings | null | undefined,
+  event: NotificationEvent,
+): boolean {
+  const channel = saved?.templates?.[event]?.email;
+  return channel ? !channel.enabled : EMAIL_OFF_BY_DEFAULT.includes(event);
+}
+
+/**
  * What to send for email. No saved channel, or an enabled channel with a blank subject and body
- * in this language: the built-in message, unchanged. Enabled false: send nothing.
+ * in this language: the built-in message, unchanged. Off (`emailOff`): send nothing.
  */
 export function resolveEmail(
   saved: NotificationsSettings | null | undefined,
@@ -262,9 +277,9 @@ export function resolveEmail(
   vars: Record<string, string>,
   builtin: BuiltinEmail,
 ): BuiltinEmail | null {
+  if (emailOff(saved, event)) return null;
   const channel = saved?.templates?.[event]?.email;
   if (!channel) return builtin;
-  if (!channel.enabled) return null;
   const subjectTpl = channel.subject[locale].trim();
   const bodyTpl = channel.body[locale].trim();
   if (!subjectTpl && !bodyTpl) return builtin;
@@ -281,9 +296,9 @@ export function emailOverrideNeeded(
   event: NotificationEvent,
   locale: Locale,
 ): "builtin" | "skip" | "custom" {
+  if (emailOff(saved, event)) return "skip";
   const channel = saved?.templates?.[event]?.email;
   if (!channel) return "builtin";
-  if (!channel.enabled) return "skip";
   if (!channel.subject[locale].trim() && !channel.body[locale].trim()) return "builtin";
   return "custom";
 }

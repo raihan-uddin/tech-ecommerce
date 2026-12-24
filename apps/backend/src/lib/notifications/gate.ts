@@ -81,8 +81,7 @@ export async function emailChannelOff(
   container: MedusaContainer,
   event: NotificationEvent,
 ): Promise<boolean> {
-  const saved = await loadNotifications(container);
-  return saved?.templates?.[event]?.email?.enabled === false;
+  return templates.emailOff(await loadNotifications(container), event);
 }
 
 /**

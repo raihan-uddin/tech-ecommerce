@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  emailOff,
+  emailOverrideNeeded,
   escapeHtml,
   previewNotification,
   renderHtmlTemplate,
@@ -228,6 +230,22 @@ describe("notification templates (issue 368)", () => {
     if (!invite.ok) expect(invite.error).toMatch(/must include \{invite_url\}/);
     expect(save("staff_invite", "sms", "Join {invite_url}").ok).toBe(true);
     expect(save("order_placed", "sms", "Thanks").ok).toBe(true);
+  });
+
+  it("the review request email is off until it is switched on; other emails are on (issue 559)", () => {
+    const blank = { en: "", bn: "" };
+    const on: NotificationsSettings = {
+      templates: { review_request: { email: { enabled: true, subject: blank, body: blank } } },
+    };
+    for (const nothing of [null, { templates: {} }]) {
+      expect(emailOff(nothing, "review_request")).toBe(true);
+      expect(emailOverrideNeeded(nothing, "review_request", "en")).toBe("skip");
+      expect(resolveEmail(nothing, "review_request", "en", {}, builtin)).toBeNull();
+      expect(emailOff(nothing, "order_placed")).toBe(false);
+    }
+    expect(emailOff(on, "review_request")).toBe(false);
+    expect(emailOverrideNeeded(on, "review_request", "bn")).toBe("builtin");
+    expect(resolveEmail(on, "review_request", "en", {}, builtin)).toBe(builtin);
   });
 
   it("review request (issue 559): the delay is 1 to 30 whole days, 3 when not set, and the link stays", () => {

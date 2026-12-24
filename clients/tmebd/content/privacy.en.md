@@ -30,6 +30,7 @@ We do not collect card or bank details on this website.
 - To confirm, deliver and support your order (we call you to confirm orders).
 - To send you emails about your order and your account, such as an order confirmation or a password reset link.
 - To tell you when a product you asked about is back in stock.
+- To ask you once by email, a few days after delivery, to review what you bought, if the shop has switched this on.
 - To answer your questions and handle product problems and warranty claims.
 - To understand how the website is used and improve it (Google Analytics: anonymous without your consent, with cookies only after you accept).
 

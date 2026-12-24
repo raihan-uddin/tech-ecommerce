@@ -3,7 +3,12 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { retryFailedEmails } from "../../src/jobs/retry-failed-emails";
 import { BREVO_API } from "../../src/lib/email/brevo";
-import { queueReviewRequests } from "../../src/lib/email/review-request";
+import {
+  NothingToReview,
+  queueReviewRequests,
+  reviewRequestData,
+  reviewRequestJob,
+} from "../../src/lib/email/review-request";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { replaceSettingValue } from "../../src/lib/shop-setting-value";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
@@ -68,7 +73,22 @@ medusaIntegrationTestRunner({
           });
         });
       });
-      afterEach(() => jest.restoreAllMocks());
+      afterEach(() => {
+        jest.restoreAllMocks();
+        reviewRequestJob.maxPerRun = 20;
+      });
+
+      // The job sends only in the daytime: the tests run it at the last noon in Dhaka (06:00 UTC).
+      const NOON = new Date();
+      NOON.setUTCHours(6, 0, 0, 0);
+      if (NOON > new Date()) NOON.setTime(NOON.getTime() - DAY_MS);
+      const run = () => queueReviewRequests(getContainer(), NOON);
+      const blank = { en: "", bn: "" };
+      /** The email is off until staff switch it on. */
+      const switchedOn = (extra: object = {}) => ({
+        templates: { review_request: { email: { enabled: true, subject: blank, body: blank } } },
+        ...extra,
+      });
 
       const requests = () => sent.filter((s) => /How was your order|কেমন লাগল/.test(s.subject));
       const rows = async () =>
@@ -163,7 +183,7 @@ medusaIntegrationTestRunner({
           );
           expect(delivered.status).toBe(200);
           await container.resolve(Modules.FULFILLMENT).updateFulfillment(parcel, {
-            delivered_at: new Date(Date.now() - input.deliveredDaysAgo * DAY_MS),
+            delivered_at: new Date(NOON.getTime() - input.deliveredDaysAgo * DAY_MS),
           });
         }
         return {
@@ -182,9 +202,19 @@ medusaIntegrationTestRunner({
         const old = await order({ customer: buyer, locale: "bn", deliveredDaysAgo: 4 });
         const recent = await order({ customer: buyer, deliveredDaysAgo: 1 });
 
+        // A fresh installation: the email is off until staff switch it on.
+        expect(await run()).toBe(0);
+        expect(await rows()).toEqual([]);
+        await saveSetting("notifications", switchedOn());
+        // Not at night: 22:00 in Dhaka.
+        expect(
+          await queueReviewRequests(container, new Date(NOON.getTime() + 10 * 60 * 60 * 1000)),
+        ).toBe(0);
+        expect(await rows()).toEqual([]);
+
         // Two runs at the same moment (two workers), then a third: one email.
-        await Promise.all([queueReviewRequests(container), queueReviewRequests(container)]);
-        expect(await queueReviewRequests(container)).toBe(0);
+        await Promise.all([run(), run()]);
+        expect(await run()).toBe(0);
         expect(requests()).toHaveLength(1);
         expect(requests()[0]).toMatchObject({
           to: "buyer@example.test",
@@ -205,9 +235,9 @@ medusaIntegrationTestRunner({
         ]);
 
         // The shop sets the delay to 1 day: the newer order is asked too, in English, once.
-        await saveSetting("notifications", { templates: {}, review_request_days: 1 });
-        expect(await queueReviewRequests(container)).toBe(1);
-        expect(await queueReviewRequests(container)).toBe(0);
+        await saveSetting("notifications", switchedOn({ review_request_days: 1 }));
+        expect(await run()).toBe(1);
+        expect(await run()).toBe(0);
         expect(requests()).toHaveLength(2);
         expect(requests()[1]!.subject).toBe(`How was your order #${recent.display_id}?`);
         expect(requests()[1]!.text).toContain("Write a review: Test camera");
@@ -215,6 +245,7 @@ medusaIntegrationTestRunner({
 
       it("asks nobody who cannot or need not review", async () => {
         const container = getContainer();
+        await saveSetting("notifications", switchedOn());
         // A guest (with or without an email) has no account to review with.
         const guest = await order({ email: "guest@example.test", deliveredDaysAgo: 4 });
         await order({ email: null, deliveredDaysAgo: 4 });
@@ -235,7 +266,7 @@ medusaIntegrationTestRunner({
           text: "Works well, clear picture.",
         });
 
-        expect(await queueReviewRequests(container)).toBe(0);
+        expect(await run()).toBe(0);
         expect(await rows()).toEqual([]);
         expect(requests()).toEqual([]);
       });
@@ -244,30 +275,52 @@ medusaIntegrationTestRunner({
         const container = getContainer();
         const { pk } = await order({});
         const buyer = await account(pk, "buyer@example.test");
-        await order({ customer: buyer, deliveredDaysAgo: 3.5 });
+        const asked = await order({ customer: buyer, deliveredDaysAgo: 3.5 });
 
-        const blank = { en: "", bn: "" };
         await saveSetting("notifications", {
           templates: { review_request: { email: { enabled: false, subject: blank, body: blank } } },
         });
-        expect(await queueReviewRequests(container)).toBe(0);
-        await saveSetting("notifications", { templates: {} });
+        expect(await run()).toBe(0);
+        await saveSetting("notifications", switchedOn());
         await saveSetting("theme", { flags: { reviews: false } });
-        expect(await queueReviewRequests(container)).toBe(0);
+        expect(await run()).toBe(0);
         expect(await rows()).toEqual([]);
+        // The send path checks the reviews switch again, for an email queued before it went off.
+        await expect(reviewRequestData(container, { order_id: asked.id })).rejects.toThrow(
+          NothingToReview,
+        );
 
         // On again while Brevo is down: the email is kept as failed and retried by the retry job.
         await saveSetting("theme", { flags: { reviews: true } });
         brevoDown = true;
-        expect(await queueReviewRequests(container)).toBe(1);
+        expect(await run()).toBe(1);
         expect((await rows()).map((r) => r.status)).toEqual(["failure"]);
-        expect(await queueReviewRequests(container)).toBe(0);
+        expect(await run()).toBe(0);
         brevoDown = false;
-        await retryFailedEmails(container);
+        await retryFailedEmails(container, NOON);
         expect((await rows()).map((r) => r.status)).toEqual(["success"]);
         expect(requests()).toHaveLength(1);
-        expect(await queueReviewRequests(container)).toBe(0);
+        expect(await run()).toBe(0);
         expect(requests()).toHaveLength(1);
+      });
+
+      it("queues a backlog a few per run, oldest first", async () => {
+        const { pk } = await order({});
+        const buyer = await account(pk, "buyer@example.test");
+        const newer = await order({ customer: buyer, deliveredDaysAgo: 4 });
+        const older = await order({ customer: buyer, deliveredDaysAgo: 5 });
+        expect(reviewRequestJob.maxPerRun).toBe(20);
+        await saveSetting("notifications", switchedOn());
+        reviewRequestJob.maxPerRun = 1;
+
+        expect(await run()).toBe(1);
+        expect(requests().map((r) => r.subject)).toEqual([
+          `How was your order #${older.display_id}?`,
+        ]);
+        expect(await run()).toBe(1);
+        expect(requests()[1]!.subject).toBe(`How was your order #${newer.display_id}?`);
+        expect(await run()).toBe(0);
+        expect(requests()).toHaveLength(2);
       });
     });
   },

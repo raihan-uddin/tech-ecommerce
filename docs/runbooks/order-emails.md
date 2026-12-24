@@ -9,7 +9,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 - The Brevo API key, the sender and the **mode** are set in admin → Integrations → Transactional email. They are not in the env file.
 - A failed email is retried every 10 minutes, at most 6 times, for one day. After that it stays failed. An email that was sent is never sent twice.
 - Password-reset emails go straight to Brevo and are **not** retried: the customer asks for a new link.
-- The review request (one per delivered order, some days after delivery) is queued by the hourly worker job `review-requests` and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
+- The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
 
 ## Checks, in order
 1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
