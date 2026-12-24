@@ -19,14 +19,15 @@ import {
   endSession,
   ipHeaders,
   markAuthEvent,
+  markSignedUp,
   post,
   startSession,
 } from "../auth-session.ts";
 import { isTurnstileFailure, turnstileHeader } from "../turnstile.ts";
 
 // Customer sign-in (#214-#216) against the backend's `phonepass` provider (#213, contract in
-// apps/backend/README.md "Customer login"): phone or email + password, 409 `phone_taken` on
-// register, 401 for every wrong login, 429 + Retry-After when rate limited, reset by email link
+// apps/backend/README.md "Customer login"): phone or email + password, 409 `phone_taken` or
+// `email_in_use` on register, 401 for every wrong login, 429 + Retry-After when rate limited, reset by email link
 // only. Server side only (the browser never calls /auth/*), and never via `sdk.auth.*`: the SDK
 // is one instance per server, and its token storage would be shared between shoppers. Every call
 // carries the shopper's IP (`backendClientHeaders`), so the backend's per-IP limits count each
@@ -52,6 +53,8 @@ export type RegisterState =
   | { status: "invalid"; errors: Errors<RegisterField> }
   /** This number already has an account: link to sign in with it prefilled. */
   | { status: "taken"; phone: string }
+  /** No account can be made with this email (issue 2111): the form says what to do instead. */
+  | { status: "emailTaken" }
   | Rate
   | Bot
   | { status: "error" };
@@ -75,6 +78,14 @@ export type ResetState =
   | { status: "error" };
 
 const status = (err: unknown) => (err instanceof BackendError ? err.status : undefined);
+/**
+ * Sign-up with an email an account already uses: 409 `email_in_use` from the register call, or
+ * 422 `duplicate_error` from POST /store/customers when two sign-ups ran at the same time.
+ */
+const emailTaken = (err: unknown) =>
+  err instanceof BackendError &&
+  ((err.status === 409 && err.code === "email_in_use") ||
+    (err.status === 422 && err.type === "duplicate_error"));
 const bot = (err: unknown) =>
   err instanceof BackendError && isTurnstileFailure(err.status, err.type);
 const rate = (err: unknown): Rate => ({
@@ -137,8 +148,10 @@ export async function register(_prev: RegisterState, form: FormData): Promise<Re
     );
     await startSession(await login(v.phone, v.password, ip), ip);
     await markAuthEvent("sign_up", "password");
+    await markSignedUp(Boolean(v.email));
   } catch (err) {
     const s = status(err);
+    if (emailTaken(err)) return { status: "emailTaken" };
     if (s === 409) return { status: "taken", phone: v.phone };
     if (bot(err)) return { status: "bot" };
     if (s === 429) return rate(err);

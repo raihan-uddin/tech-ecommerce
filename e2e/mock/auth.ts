@@ -1,6 +1,6 @@
 // Customer auth routes of the mock Store API, in memory, following the merged `phonepass`
 // contract (#213 / #734, apps/backend/README.md "Customer login"):
-// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken"};
+// - register {phone, password, email?} → 200 {token} | 409 {code: "phone_taken" | "email_in_use"};
 // - POST /store/customers with that token (no phone needed: it comes from the login; email
 //   optional, null when left out);
 // - login {identifier (phone in any format, or email), password} → 200 {token} | 401 (same for
@@ -255,6 +255,10 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
           code: "phone_taken",
           message: "This mobile number is already registered.",
         });
+      }
+      const email = b.email ? String(b.email).toLowerCase() : null;
+      if (email && [...customers.values()].some((c) => c.email === email)) {
+        return json(res, 409, { type: "conflict", code: "email_in_use", message: "Taken" });
       }
       const token = nextId("reg");
       registrations.set(token, {

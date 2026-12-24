@@ -205,6 +205,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             messages={{
               error: messages.error,
               notFound: messages.notFound,
+              // The message after a sign-up (ActionNotices).
+              auth: pickMessages(messages.auth, ["accountReady", "accountReadyEmail"]),
               // The one cart drawer (CartDrawerHost) is in this layout: only the keys it reads.
               cart: pickMessages(messages.cart, CART_DRAWER_KEYS),
               header: {

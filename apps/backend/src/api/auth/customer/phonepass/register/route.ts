@@ -12,6 +12,10 @@ import { PHONE_TAKEN, PHONEPASS } from "../../../../../modules/auth-phonepass/po
  * `/auth/:actor_type/:auth_provider/register`) only to answer 409 `phone_taken`; core's route
  * turns every provider error into 401. The token has no actor yet: the storefront creates the
  * customer with it (POST /store/customers), then logs in.
+ *
+ * An email that an account already uses is refused here (409 `email_in_use`, issue 2111), before
+ * the login is made: POST /store/customers would refuse it afterwards and leave a login without a
+ * customer, which only the same password could finish.
  */
 export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse) => {
   const taken = () =>
@@ -25,6 +29,20 @@ export const POST = async (req: MedusaRequest<RegisterBody>, res: MedusaResponse
   if (phone && (await customerHasPhone(req.scope, phone, undefined))) {
     taken();
     return;
+  }
+  const email = req.validatedBody.email?.trim().toLowerCase();
+  if (email) {
+    const [used] = await req.scope
+      .resolve(Modules.CUSTOMER)
+      .listCustomers({ email, has_account: true }, { select: ["id"], take: 1 });
+    if (used) {
+      res.status(409).json({
+        type: "conflict",
+        code: "email_in_use",
+        message: "This email cannot be used for a new account.",
+      });
+      return;
+    }
   }
   const { success, error, authIdentity } = await req.scope
     .resolve(Modules.AUTH)

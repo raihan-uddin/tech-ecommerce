@@ -98,6 +98,33 @@ test("register: validation, then a taken number links to sign in with it", async
   await expect(page.getByRole("textbox", { name: "Mobile number" })).toHaveValue(phone);
 });
 
+test("register: an email in use says what to do, keeps what was typed, then works without it", async ({
+  page,
+  request,
+}) => {
+  const email = `used-${Date.now()}@example.test`;
+  await customer(request, newPhone(), email);
+  const phone = newPhone();
+  await page.goto("/account/register");
+  await page.getByLabel("First name").fill("Rahim");
+  await page.getByLabel("Mobile number").fill(phone);
+  await page.getByLabel("Email (optional)").fill(email);
+  await page.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
+  await page.getByLabel(/I agree to the/).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText(/If you already have an account, sign in or reset/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible();
+  await expect(page.getByLabel("First name")).toHaveValue("Rahim");
+  await expect(page.getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
+  // Left out: the same number and password make the account at once, and the next page says so.
+  await page.getByLabel("Email (optional)").fill("");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await expect(page.getByText("Your account is ready.")).toBeVisible();
+  expect(await sessionCookie(page)).toBeTruthy();
+});
+
 test("/bn register: a taken number in Bangla", async ({ page, request }) => {
   const phone = newPhone();
   await customer(request, phone);

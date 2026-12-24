@@ -145,6 +145,22 @@ medusaIntegrationTestRunner({
           }
         });
 
+        it("refuses an email an account uses before any login is made (409 email_in_use, issue 2111)", async () => {
+          await signUp("01712345678", "rahim@example.test");
+          const refused = await api.post(
+            "/auth/customer/phonepass/register",
+            { phone: "01812345678", password: PASSWORD, email: " Rahim@Example.test" },
+            ok,
+          );
+          expect(refused.status).toBe(409);
+          expect(refused.data.code).toBe("email_in_use");
+          // Nothing half-made: the number is free for another password and another email.
+          const other = "another-pass-99";
+          const customer = await signUp("01812345678", "karim@example.test", other);
+          expect(customer.email).toBe("karim@example.test");
+          expect((await login("01812345678", other)).status).toBe(200);
+        });
+
         it("refuses a weak password and a number that is not a BD mobile (400)", async () => {
           for (const body of [
             { phone: "01712345678", password: "short1" },

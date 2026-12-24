@@ -315,6 +315,24 @@ export function RegisterForm({
         helper={t("emailHelp")}
         error={err(f.errors.email, "email")}
       />
+      {f.state.status === "emailTaken" ? (
+        <Alert
+          variant="error"
+          live
+          action={
+            <span className="flex flex-wrap gap-x-4">
+              <Link href={{ pathname: routes.login, query: { next } }} className={linkClass}>
+                {t("signIn")} <span aria-hidden>→</span>
+              </Link>
+              <Link href={routes.forgotPassword} className={linkClass}>
+                {t("forgot")}
+              </Link>
+            </span>
+          }
+        >
+          {t("emailTaken")}
+        </Alert>
+      ) : null}
       <Input
         size="lg"
         label={t("password")}
