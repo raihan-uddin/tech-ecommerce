@@ -182,17 +182,20 @@ const hasPendingGatewayPayment = (cart: {
   );
 
 export async function placeOrder(prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
-  return tryOrder(prev, form, false);
+  return tryOrder(prev, form);
 }
 
 /** The price check no longer finds the cart that was open just before. */
 const ORDERED = new Error("the cart has become an order");
 
-/** `again`: the second try after a price refusal, which then shows the shopper what changed. */
+/**
+ * `again`: the second try after a price refusal, which then shows the shopper what changed. With
+ * the coupon the first try had: the refusal may have taken it off the cart.
+ */
 async function tryOrder(
   prev: PlaceOrderState,
   form: FormData,
-  again: boolean,
+  again?: { coupon: string | undefined },
 ): Promise<PlaceOrderState> {
   const parsed = parseCheckout(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
@@ -241,9 +244,11 @@ async function tryOrder(
 
   let done: { order: Placed; pickup: boolean };
   let completing = false;
+  let coupon: string | undefined;
   try {
     const cart = await getCart();
     if (!cart?.items?.length) return { status: "empty" };
+    coupon = toCartView(cart).coupon;
     const sdk = medusa();
     const headers = await backendClientHeaders();
 
@@ -303,7 +308,7 @@ async function tryOrder(
       payment: method.code,
       feePercent: method.fee_percent ?? 0,
     };
-    const changes = priceChanges(seen, prices.answer, now);
+    const changes = priceChanges(seen, prices.answer, now, again?.coupon);
     if (changes) {
       refresh(); // the page's own amounts
       return {
@@ -373,7 +378,7 @@ async function tryOrder(
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     unstable_rethrow(err); // a redirect
-    if (isPriceRefusal(err) && !again) return tryOrder(prev, form, true);
+    if (isPriceRefusal(err) && !again) return tryOrder(prev, form, { coupon });
     const says = (text: RegExp) => err instanceof FetchError && text.test(err.message);
     if (err === ORDERED || says(COMPLETED)) {
       // An earlier press became the order while this one was on its way: show that order.

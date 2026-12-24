@@ -85,16 +85,29 @@ afterEach(() => {
 
 const { placeOrder } = await import("../src/lib/actions/checkout.ts");
 
-/** The state the page gets, or where it goes. */
-const press = (prev: "idle" | "noAnswer") => {
+/** The cart, 10 less with a coupon on it. */
+const cartWith = (coupon?: string) => ({
+  id: "cart_1",
+  items: [{ id: "line_1", quantity: 1, unit_price: 100, total: coupon ? 90 : 100 }],
+  item_total: coupon ? 90 : 100,
+  shipping_total: 0,
+  total: coupon ? 90 : 100,
+  promotions: coupon ? [{ code: coupon, is_automatic: false }] : [],
+  payment_collection: { id: "pay_1" },
+});
+
+const pressed = (prev: "idle" | "noAnswer") => {
   const form = new FormData();
   const fields = { name: "Rahim Ahmed", phone: "01712345678", method: "so_1", terms: "on" };
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return placeOrder({ status: prev }, form).then(
+  return placeOrder({ status: prev }, form);
+};
+/** The state the page gets, or where it goes. */
+const press = (prev: "idle" | "noAnswer") =>
+  pressed(prev).then(
     (s) => s.status,
     (e: { to?: string }) => e.to ?? Promise.reject(e),
   );
-};
 
 describe("Place Order", () => {
   it("places the order", async () => {
@@ -168,6 +181,25 @@ describe("Place Order", () => {
     answers[`POST ${CART}/prices`] = () => json({ items_total: 100 });
     expect(await press("idle")).toBe("error");
     expect(orders).toBe(3);
+  });
+
+  it.each([
+    // `cartPriceGuard` and `keepDiscounts` in the backend: when a payment starts.
+    ["price_changed", 409],
+    ["not_allowed", 400],
+  ])("a coupon taken as the payment starts (%s, %i): the notice names it", async (code, status) => {
+    let onCart = true;
+    answers[`GET ${CART}`] = () => json({ cart: cartWith(onCart ? "LAST10" : undefined) });
+    answers["POST /store/payment-collections/pay_1/payment-sessions"] = () => {
+      onCart = false;
+      const message = "Prices in this cart have changed. Confirm today's total to continue.";
+      return json({ type: "not_allowed", code, message }, status);
+    };
+    answers[`POST ${CART}/prices`] = () => json({ items_total: onCart ? 90 : 100 });
+    expect(await pressed("idle")).toMatchObject({
+      status: "price_changed",
+      changes: { coupon: "LAST10" },
+    });
   });
 
   it("the stock ran out instead: it says so, and does not ask about prices", async () => {

@@ -989,8 +989,24 @@ medusaIntegrationTestRunner({
               ];
               const answers = await Promise.all(carts.map((c) => c.startPayment(SSL_PROVIDER)));
               expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
-              expect(answers.find((a) => a.status === 409)!.data.code).toBe("price_changed");
+              const refused = answers.findIndex((a) => a.status === 409);
+              // The text is how the storefront knows it.
+              expect(answers[refused]!.data).toMatchObject({
+                code: "price_changed",
+                message: expect.stringMatching(/^Prices in this cart have changed/),
+              });
               expect(await marked()).toBe(1);
+              // Its next price check takes the coupon off, and says so.
+              const { cartId, store } = carts[refused]!;
+              const asked = await api.post(
+                `/store/carts/${cartId}/prices`,
+                {},
+                { headers: store, validateStatus: () => true },
+              );
+              expect([asked.status, asked.data]).toMatchObject([
+                409,
+                { code: "price_changed", coupon_removed: "PAYING10" },
+              ]);
             });
 
             it("the gateway does not answer: the coupon is free again", async () => {

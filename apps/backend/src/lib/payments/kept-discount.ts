@@ -78,7 +78,7 @@ export async function keepDiscounts(container: MedusaContainer, sessionId: strin
     const { rows } = await trx.raw<{ cart_id: string }>(CART_OF_SESSION, [sessionId]);
     if (rows[0] && (await takenCoupons(trx, rows[0].cart_id)).length) {
       // `PRICE_CHANGED` of cart-price.ts, which imports this file.
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, COUPON_TAKEN, "price_changed");
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PRICES_CHANGED_TEXT, "price_changed");
     }
     for (const { table, owner, key } of ON_CART) {
       await trx.raw(
@@ -91,7 +91,9 @@ export async function keepDiscounts(container: MedusaContainer, sessionId: strin
   });
 }
 
-const COUPON_TAKEN = "The coupon on this cart has no use left.";
+/** The storefront knows this refusal by its text (PRICES in its checkout.ts), and asks again. */
+export const PRICES_CHANGED_TEXT =
+  "Prices in this cart have changed. Confirm today's total to continue.";
 
 type Use = { promotion_id: string; amount: number };
 

@@ -12,7 +12,7 @@ import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
 import type PricingExtrasModuleService from "../modules/pricing-extras/service";
 import { itemsTotalWithoutFee } from "./payment-rule";
 import { isGatewayProvider } from "./payments/gateways";
-import { dropTakenCoupons, recheckDiscounts } from "./payments/kept-discount";
+import { dropTakenCoupons, PRICES_CHANGED_TEXT, recheckDiscounts } from "./payments/kept-discount";
 
 /**
  * An order is placed at today's price, and the customer has seen it (issue 1814). Medusa keeps
@@ -31,7 +31,7 @@ import { dropTakenCoupons, recheckDiscounts } from "./payments/kept-discount";
 export const PRICE_CHANGED = "price_changed";
 export const LINES_UNAVAILABLE = "lines_unavailable";
 const MESSAGE = {
-  [PRICE_CHANGED]: "Prices in this cart have changed. Confirm today's total to continue.",
+  [PRICE_CHANGED]: PRICES_CHANGED_TEXT,
   [LINES_UNAVAILABLE]: "Some products in this cart are not sold now.",
 };
 
@@ -195,6 +195,10 @@ export async function checkCartPrices(container: MedusaContainer, cartId: string
 
       const { prices, unavailable } = await todaysPrices(container, before);
       if (unavailable.length) return refusal(LINES_UNAVAILABLE, { lines: unavailable.map(named) });
+
+      // A limited coupon whose last use is in another payment that is open: told here, so the
+      // customer reads why the total is another one.
+      if (codes(before).length) await dropTakenCoupons(container, cartId);
 
       const saved = savedPrices(before);
       let cart = before;
