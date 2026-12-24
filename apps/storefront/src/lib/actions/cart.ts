@@ -107,6 +107,7 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
         what: `${variantId} ${quantity} ${form.get("intent") === "buy" ? "buy" : "add"}`,
       },
       add,
+      async (id) => (await medusa().store.cart.retrieve(id, {}, headers)).cart,
     );
     // A repeat's browser may have no cart yet, or the one the first add replaced.
     if (cart.id !== existing) await keepCart(cart.id);

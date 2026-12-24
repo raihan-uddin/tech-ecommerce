@@ -6,7 +6,8 @@
 //
 // A send that React answers carries no id: its button is busy while an add runs, so a second add
 // there is always meant. Unless the browser has sent a form of this page view itself: the page then
-// waits for that answer, and a tap that React takes meanwhile is the repeat, with the same id.
+// waits for that answer, and the next tap, which React takes, is the repeat, with the same id. Only
+// that one: after a loading that was stopped, the customer goes on adding on this page.
 // React calls preventDefault before it reads the form.
 
 /** The form field, also the attribute (`data-once`) of the forms that get it. */
@@ -19,5 +20,5 @@ export const FORM_ONCE_SCRIPT =
   `function n(){own=0;id="";crypto.getRandomValues(new Uint8Array(16)).forEach(function(b){id+=(b+256).toString(16).slice(1)})}n();` +
   `w.addEventListener("submit",function(e){s=e},true);` +
   `w.addEventListener("formdata",function(e){` +
-  `if(s&&s.target===e.target&&(own||!s.defaultPrevented)&&e.target.hasAttribute("data-once")){own=1;e.formData.set("${ONCE_FIELD}",id)}s=null},true)` +
+  `if(s&&s.target===e.target&&(own||!s.defaultPrevented)&&e.target.hasAttribute("data-once")){own=!s.defaultPrevented;e.formData.set("${ONCE_FIELD}",id)}s=null},true)` +
   `})(window)`;

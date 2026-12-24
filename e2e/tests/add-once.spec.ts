@@ -96,6 +96,42 @@ for (const [place, path, name] of PLACES) {
   });
 }
 
+test("two presses on purpose after a stopped loading add two", async ({ page }) => {
+  const [, path, name] = PLACES[1];
+  const release = await holdScripts(page);
+  let sent = 0;
+  await page.route(`**${path}`, async (route) => {
+    const headers = route.request().headers();
+    const form = headers["content-type"]?.startsWith("multipart/form-data");
+    if (!form || headers["next-action"]) return route.fallback();
+    await route.fetch(); // The shop adds; the page never gets this answer.
+    sent++;
+  });
+  await page.goto(path, { waitUntil: "commit" });
+  const button = page
+    .getByRole("button", { name: name as string, exact: true })
+    .filter({ visible: true })
+    .first();
+  // The customer stops the loading as soon as the page reacts.
+  await button.evaluate((el) => {
+    const timer = setInterval(() => {
+      if (!Object.keys(el).some((key) => key.startsWith("__reactProps"))) return;
+      clearInterval(timer);
+      window.stop();
+    }, 20);
+  });
+  await button.click({ noWaitAfter: true });
+  await expect.poll(() => sent).toBe(1);
+  release();
+  // The first press is the tap again: the item is in, and now the page says so.
+  await button.click();
+  await expect(count(page)).toHaveAttribute("data-count", "1");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button.click();
+  await expect(count(page)).toHaveAttribute("data-count", "2");
+});
+
 test("two visitors of the same cached page get a cart each, with one item", async ({
   page,
   browser,

@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addOnce, onceId } from "../src/lib/once.ts";
+import { addOnce as addOnceReading, onceId } from "../src/lib/once.ts";
 
 // Issue 1832: the same add sent twice adds once, and a wanted second add still counts.
 let n = 0;
 const newId = () => (++n).toString(16).padStart(32, "0");
 const what = "variant_1 1 add";
+type Cart = { id: string };
+const addOnce = (
+  same: Parameters<typeof addOnceReading>[0],
+  add: () => Promise<Cart>,
+  read = async (id: string): Promise<Cart> => ({ id }),
+) => addOnceReading(same, add, read);
 /** A backend that adds to `cart` and answers when told to. */
 const backend = (cart = "cart_1") => {
   let answer!: () => void;
@@ -29,13 +35,25 @@ describe("addOnce with the form's id", () => {
     const first = addOnce({ id, cart: "cart_1", what }, add);
     const second = addOnce({ id, cart: "cart_1", what }, add);
     answer();
-    expect(await second).toBe(await first);
+    expect(await second).toEqual(await first);
     vi.advanceTimersByTime(29_000);
     expect(await addOnce({ id, cart: "cart_1", what }, add)).toEqual({ id: "cart_1" });
     expect(add).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(2_000);
     void addOnce({ id, cart: "cart_1", what }, add);
     expect(add).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the cart's id only: a repeat reads the cart anew, and says so when that fails", async () => {
+    const same = { id: newId(), cart: "cart_1", what };
+    const add = vi.fn(async () => ({ id: "cart_1", items: ["old"] }));
+    await addOnce(same, add);
+    const read = vi.fn(async (id: string) => ({ id, items: ["now"] }));
+    expect(await addOnce(same, add, read)).toEqual({ id: "cart_1", items: ["now"] });
+    expect(read).toHaveBeenCalledWith("cart_1");
+    const refused = async () => Promise.reject(new Error("no answer"));
+    await expect(addOnce(same, add, refused)).rejects.toThrow("no answer");
+    expect(add).toHaveBeenCalledTimes(1);
   });
 
   it("no cart yet: the repeat gets the first one's new cart, with or without its cookie", async () => {

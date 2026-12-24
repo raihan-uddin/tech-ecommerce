@@ -50,12 +50,15 @@ describe("the id of a form the browser sends itself", () => {
     expect(again).not.toBe(first);
   });
 
-  it("is also given to a send that React answers once the browser has sent one", () => {
+  it("is also given to the next send, which React answers, once the browser has sent one", () => {
     const { send, read } = page();
     expect(send({ react: true })).toBeNull();
     const id = send();
-    expect(send({ react: true })).toBe(id);
     expect(send({ react: true, form: { hasAttribute: () => false } })).toBeNull();
+    expect(send({ react: true })).toBe(id);
+    // The loading was stopped: from here on every press is meant.
+    expect(send({ react: true })).toBeNull();
+    expect(send()).toBe(id);
     expect(read()).toBeNull();
   });
 
