@@ -73,7 +73,8 @@ const OUTDATED: Record<
   // Collected, or staff took the "ready" mark off again.
   "order-ready-for-pickup": (o) =>
     cancelled(o) || !o.metadata?.pickup_ready || active(o).some((f) => !!f!.delivered_at),
-  "order-canceled": ALWAYS_TRUE,
+  // Only while the order still is cancelled.
+  "order-canceled": (o) => !cancelled(o),
   // "The customer asks to cancel": staff did it already.
   "staff-customer-cancel": (o) =>
     cancelled(o) && customerCancelOf(o.metadata)?.outcome === "requested",
@@ -82,7 +83,7 @@ const OUTDATED: Record<
     o.open_change?.change_type !== "return_request" || o.open_change.created_by !== o.customer_id,
 };
 
-/** Asked when a parcel email is queued, and just before any order email is sent or retried. */
+/** Asked when a parcel or cancel email is queued, and just before any order email is sent or retried. */
 export async function orderEmailOutdated(
   container: MedusaContainer,
   template: string,

@@ -2,7 +2,8 @@ import "server-only";
 import { cookies } from "next/headers";
 import { waitMinutes } from "./auth.ts";
 import { AUTH_COOKIE, backendClientHeaders } from "./backend-headers.ts";
-import { CART_COOKIE } from "./cart.ts";
+import { backendUrl } from "./backend-path.ts";
+import { CART_COOKIE, cartId as cartInBrowser } from "./cart.ts";
 import { renewCart } from "./cart-session.ts";
 import { serverEnv } from "./env.ts";
 import { ORDER_COOKIE, parseOrderCookie, PAY_COOKIE } from "./order.ts";
@@ -49,7 +50,7 @@ export async function post<T>(
   { method = "POST", signal }: { method?: "POST" | "DELETE"; signal?: AbortSignal } = {},
 ): Promise<T> {
   const env = serverEnv();
-  const res = await fetch(`${env.MEDUSA_BACKEND_URL.replace(/\/$/, "")}${path}`, {
+  const res = await fetch(backendUrl(path), {
     method,
     cache: "no-store",
     ...(signal ? { signal } : {}),
@@ -130,7 +131,7 @@ export async function startSession(token: string, ip: Record<string, string>) {
   });
   // A customer's order from before may be another's; a guest's own order stays.
   if (parseOrderCookie(jar.get(ORDER_COOKIE)?.value)?.mark) jar.delete(ORDER_COOKIE);
-  const cartId = jar.get(CART_COOKIE)?.value;
+  const cartId = await cartInBrowser();
   if (!cartId) return;
   try {
     await post(`/store/carts/${cartId}/customer`, {}, { ...ip, authorization: `Bearer ${token}` });

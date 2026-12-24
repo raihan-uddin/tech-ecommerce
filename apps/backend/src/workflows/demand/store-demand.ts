@@ -9,7 +9,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { emitEventStep } from "@medusajs/medusa/core-flows";
-import { guestAlertAllowed } from "../../lib/alert-emails";
+import { guestAlertAllowed, isUniqueViolation } from "../../lib/alert-emails";
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
 
@@ -54,9 +54,6 @@ export type CreateAlertInput = {
   locale: "en" | "bn";
   customer_id?: string | null;
 };
-
-export const isUniqueViolation = (e: unknown) =>
-  /unique|duplicate|already exists/i.test(String((e as Error)?.message ?? ""));
 
 type Undo = { created: string } | { id: string; email: string } | null;
 

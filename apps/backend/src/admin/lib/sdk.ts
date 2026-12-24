@@ -120,6 +120,9 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/stock-count.ts (issue 1726)
   "Stock has changed since the preview. Count the products that were sold or received again, then upload.":
     "প্রিভিউ করার পরে স্টক বদলেছে। যেসব পণ্য বিক্রি হয়েছে বা এসেছে সেগুলো আবার গুনে আপলোড করুন।",
+  // src/lib/stock-edit-check.ts (issue 1813)
+  "The quantity must be a whole number from 0 to 1,000,000.":
+    "পরিমাণ 0 থেকে 10,00,000 এর মধ্যে একটি পূর্ণ সংখ্যা হতে হবে।",
   // src/workflows/stock/transfer-stock.ts (issue 317) and the location rule in src/lib/rbac/guard.ts
   "Pick two different locations.": "দুটি আলাদা লোকেশন বেছে নিন।",
   "Stock location not found.": "স্টক লোকেশনটি পাওয়া যায়নি।",
@@ -131,6 +134,16 @@ const KNOWN_BN: Record<string, string> = {
   "Your role can change stock at your own location only.":
     "আপনার রোলে শুধু নিজের লোকেশনের স্টক বদলানো যায়।",
 };
+
+/** A quantity changed in place that somebody else changed first (src/lib/stock-edit-check.ts). */
+const STOCK_CHANGED =
+  /^This stock changed while you were editing: it is now (-?\d+(?:\.\d+)?)\. Check the number and save again\.$/;
+
+/** The stock there is now, when the server refused a quantity because it had changed; else null. */
+export function stockNow(err: unknown): number | null {
+  const [, now] = STOCK_CHANGED.exec(errorMessage(err)) ?? [];
+  return isConflict(err) && now ? Number(now) : null;
+}
 
 /** Known server messages with a number or name in them (written as the server sends it). */
 const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
@@ -158,6 +171,20 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
+  ],
+  [
+    /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
+    (n) => `এক ঘণ্টায় সর্বোচ্চ ${n}টি ঠিকানার ইমেইল বন্ধ করা যায়। পরে আবার চেষ্টা করুন।`,
+  ],
+  [
+    STOCK_CHANGED,
+    (n) => `আপনি বদলানোর সময় এই স্টক বদলে গেছে: এখন ${n}টি আছে। সংখ্যাটি দেখে আবার সেভ করুন।`,
+  ],
+  // src/lib/stock-count.ts (issue 1813)
+  [
+    /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
+    (line, name) =>
+      `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। লোকেশনের ঘরে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটির পাতার ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
   ],
   // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
   [
