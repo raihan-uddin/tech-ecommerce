@@ -158,8 +158,8 @@ const ProductsOverviewPage = () => {
       <PageHeader
         title={{ en: "Products overview", bn: "পণ্যের সারসংক্ষেপ" }}
         help={{
-          en: "Find products that need work: no price, no category, stock that is not counted (Managed inventory is off, so the shop always shows it in stock), no description, the distributor's copy as description, no SEO text, no photo, or low stock. Click a product to edit it.",
-          bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: দাম নেই, ক্যাটাগরি নেই, স্টকের হিসাব নেই (Managed inventory বন্ধ, তাই শপে সব সময় স্টকে আছে দেখায়), বিবরণ নেই, বিবরণে ডিস্ট্রিবিউটরের লেখা, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
+          en: "Find products that need work: no price, no category, stock that is not counted (Managed inventory is off, so the shop always shows the product as in stock), no description, the distributor's copy as description, no SEO text, no photo, or low stock. Click a product to edit it.",
+          bn: "যে পণ্যে কাজ বাকি তা খুঁজুন: দাম নেই, ক্যাটাগরি নেই, স্টকের হিসাব নেই (Managed inventory বন্ধ, তাই দোকানে পণ্যটি সব সময় স্টকে আছে দেখায়), বিবরণ নেই, বিবরণে ডিস্ট্রিবিউটরের লেখা, SEO লেখা নেই, ছবি নেই, বা স্টক কম। সম্পাদনা করতে পণ্যে ক্লিক করুন।",
         }}
       />
       <FilterTabs
