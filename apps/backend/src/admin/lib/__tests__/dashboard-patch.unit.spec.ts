@@ -19,13 +19,20 @@ const PAGES = {
   "order-create-edit": "requestOrderEdit",
 };
 
-describe("after a confirmed change the page may not begin another one (issue 1941)", () => {
+/** The forms that cancel their change while the page is still open. The others do it later. */
+const CANCELS = {
+  "order-create-return": "cancelReturnRequest",
+  "order-receive-return": "cancelReceiveReturn",
+  "order-create-edit": "cancelOrderEditRequest",
+};
+
+describe("after a confirmed or cancelled change the page may not begin another one (issue 1941)", () => {
   const confirmed = (confirm: string) =>
     new RegExp(
-      `await ${confirm}\\([\\s\\S]{0,300}?// technova patch \\(issue 1941\\)[^\\n]*\\n\\s*CHANGE_CONFIRMED\\d? = true;\\n`,
+      `await ${confirm}\\([\\s\\S]{0,300}?// technova patch \\(issue 1941\\)[^\\n]*\\n\\s*CHANGE_ENDED\\d? = true;\\n`,
     );
-  const refuses = /if \(CHANGE_CONFIRMED\d? \|\| IS_REQUEST_RUNNING\d? \|\| !preview/g;
-  const reset = /useEffect\d*\)?\(\(\) => \{\s*CHANGE_CONFIRMED\d? = false;\s*\}, \[\]\);/g;
+  const refuses = /if \(CHANGE_ENDED\d? \|\| IS_REQUEST_RUNNING\d? \|\| !preview/g;
+  const reset = /useEffect\d*\)?\(\(\) => \{\s*CHANGE_ENDED\d? = false;\s*\}, \[\]\);/g;
 
   it.each(Object.entries(PAGES))("%s", (page, confirm) => {
     const [file, ...more] = files.filter((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"));
@@ -35,6 +42,14 @@ describe("after a confirmed change the page may not begin another one (issue 194
     expect(code.match(refuses)).toHaveLength(1);
     expect(code.match(reset)).toHaveLength(1);
     expect(app).toMatch(confirmed(confirm));
+  });
+
+  it.each(Object.entries(CANCELS))("%s, closed without confirming", (page, cancel) => {
+    const closed = new RegExp(`CHANGE_ENDED\\d? = true;\\n\\s*(?:await )?${cancel}\\(`);
+    expect(read(files.find((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"))!)).toMatch(
+      closed,
+    );
+    expect(app).toMatch(closed);
   });
 
   it("no other page begins a change this way", () => {

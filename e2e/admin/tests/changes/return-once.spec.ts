@@ -11,7 +11,7 @@ import {
 import { loaded, staffState } from "../../staff.ts";
 
 // Medusa's own return pages (issue 1941, patches/@medusajs__dashboard): after staff confirm a
-// return, or receive its products, the page starts no second, empty one.
+// return, receive its products or close the form, the page starts no second, empty one.
 
 test.use({ storageState: staffState("owner") });
 
@@ -27,7 +27,9 @@ function changes(page: Page) {
   return sent;
 }
 
-test("confirms and receives a return by clicking; no change stays open", async ({ page }) => {
+test("confirms, receives and closes a return by clicking; no change stays open", async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   const owner = await staffApi("owner");
   const sku = `E2E-RETURN-${Date.now()}`;
@@ -83,16 +85,16 @@ test("confirms and receives a return by clicking; no change stays open", async (
   expect(sent).toEqual([...receive, "POST /admin/returns/:id/receive/confirm"]);
   expect(await openChange()).toBeNull();
 
-  // A new one can still be begun, also twice in a row.
-  for (let i = 0; i < 2; i++) {
+  // Closing the form cancels its return and begins no other; the page still works the next time.
+  for (let i = 0; i < 3; i++) {
     sent.length = 0;
     await page.goto(`/app/orders/${id}/returns`, { waitUntil: "domcontentloaded" });
     await expect.poll(() => sent).toEqual(["POST /admin/returns"]);
     await loaded(page, "the return form");
     await page.keyboard.press("Escape");
-    await expect.poll(() => sent.at(-1)).toBe("DELETE /admin/returns/:id/request");
     await page.waitForURL(`**/app/orders/${id}`);
     await loaded(page, "after closing the form");
+    expect(sent).toEqual(["POST /admin/returns", "DELETE /admin/returns/:id/request"]);
+    expect(await openChange()).toBeNull();
   }
-  expect(await openChange()).toBeNull();
 });
