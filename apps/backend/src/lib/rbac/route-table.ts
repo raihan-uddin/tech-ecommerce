@@ -30,7 +30,8 @@ type KeyNeed =
   | { anyOf: string[][] } // every key of at least one group
   | { signedIn: true } // any active staff account (admin shell data)
   | { owner: true } // Owner role only
-  | { blocked: string }; // nobody, not even the Owner; the string says where to go instead
+  // nobody, not even the Owner; the string says where to go instead (`ownerReads`: to the Owner)
+  | { blocked: string; ownerReads?: string };
 
 /**
  * A stock write at these locations (issue 1541): `need`, and for location-scoped staff only their
@@ -56,6 +57,14 @@ const all = (...keys: string[]): Need => ({ all: keys });
 const any = (...keys: string[]): Need => ({ any: keys });
 const SIGNED_IN: Need = { signedIn: true };
 const OWNER: Need = { owner: true };
+/**
+ * Medusa's own "Delete" of a customer (issue 2010) would leave the details on their orders, without
+ * a page to erase them from. In both languages: Medusa's button shows the message as it is.
+ */
+const CUSTOMER_DELETE: Need = {
+  blocked: `Nothing was deleted. Did the customer ask you to delete their data? Tell the Owner. / কিছুই মোছা হয়নি। গ্রাহক কি নিজের তথ্য মুছে ফেলতে বলেছেন? মালিককে জানান।`,
+  ownerReads: `Nothing was deleted. Did the customer ask you to delete their data? Then use “Erase customer” in the card “Personal data” on the customer's page: it also removes their details from orders and messages, and cannot be undone. Otherwise leave the customer in the list. / কিছুই মোছা হয়নি। গ্রাহক কি নিজের তথ্য মুছে ফেলতে বলেছেন? তাহলে গ্রাহকের পেজে “ব্যক্তিগত তথ্য” কার্ডের “গ্রাহকের তথ্য মুছুন” ব্যবহার করুন: এতে অর্ডার ও মেসেজ থেকেও গ্রাহকের তথ্য মুছে যায়, আর তা ফেরানো যায় না। না বলে থাকলে গ্রাহককে তালিকায় রেখে দিন।`,
+};
 const TAX_BLOCKED: Need = { blocked: "Tax is managed in Settings → Tax." };
 
 /** True when `body` has any of `keys` at any depth. */
@@ -1245,7 +1254,7 @@ export const ROUTE_TABLE: Rule[] = [
 
   // --- Customers ---
   { methods: ["POST"], path: "/admin/customers/export", need: key("customers.export") },
-  { methods: ["DELETE"], path: "/admin/customers/:id", need: OWNER },
+  { methods: ["DELETE"], path: "/admin/customers/:id", need: CUSTOMER_DELETE },
   // Access and erasure requests (security review M2): Owner only, audited in the routes.
   { methods: ["GET"], path: "/admin/customers/:id/personal-data", need: OWNER },
   { methods: ["GET"], path: "/admin/customers/:id/open-points", need: OWNER },
