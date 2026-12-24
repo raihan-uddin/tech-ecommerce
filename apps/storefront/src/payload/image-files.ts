@@ -4,6 +4,7 @@ import { type PostgresAdapter, sql } from "@payloadcms/db-postgres";
 import { buildStoragePathData, sanitizePrefix } from "@payloadcms/plugin-cloud-storage/utilities";
 import {
   APIError,
+  killTransaction,
   NotFound,
   type CollectionAfterChangeHook,
   type CollectionAfterDeleteHook,
@@ -193,6 +194,8 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
   const begin: CollectionBeforeOperationHook = async ({ args, operation, overrideAccess, req }) => {
     const { id } = args as { id?: number | string };
     if (operation === "delete") req.context.imagesInBulk = id === undefined;
+    // The plugin uploads the files that the saved document names: it must have all fields.
+    if (req.file) delete (args as { select?: unknown }).select;
     // Before Payload reads the entry. Its access check comes later: visitors lock nothing.
     if (
       operation === "update" &&
@@ -277,7 +280,10 @@ export function imageFiles(bucket: string, config: S3ClientConfig) {
           err,
           msg: `CMS images: not saved, some may be in the storage: ${files.join(", ")}`,
         });
-        // Without `req`: its transaction is undone. No entry has these names, now or later.
+        // Undone now, not by Payload later: the job needs a database connection of its own, and
+        // the CMS has five. Saves that fail together would each hold one and wait for another.
+        await killTransaction(req);
+        // No entry has these names, now or later.
         await req.payload.jobs
           .queue({
             task: JOB,
