@@ -86,6 +86,15 @@ describe("callback rate limits", () => {
     expect(await callback("pathao", "198.51.100.9", 202)).toBe(202);
   });
 
+  it("one address is capped at 600 a minute across all couriers", async () => {
+    for (const courier of ["pathao", "redx"]) {
+      for (let i = 0; i < 300; i++) expect(await callback(courier, "203.0.113.7", 200)).toBe(200);
+    }
+    // A third courier's own count is at zero; the address as a whole is not.
+    expect(await callback("ecourier", "203.0.113.7", 200)).toBe(429);
+    expect(await callback("ecourier", "198.51.100.9", 200)).toBe(200);
+  });
+
   it("wrong secrets are held back long before that", async () => {
     for (let i = 0; i < 20; i++) expect(await callback("pathao", "203.0.113.7", 401)).toBe(401);
     expect(await callback("pathao", "203.0.113.7", 401)).toBe(429);

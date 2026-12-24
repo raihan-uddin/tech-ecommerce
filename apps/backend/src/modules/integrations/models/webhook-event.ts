@@ -1,10 +1,17 @@
 import { model } from "@medusajs/framework/utils";
 
 /**
- * What handling an inbound event ended in; null until it is handled. One list for every source:
- * add a value here and to the table's check (a new migration) when a source needs another.
+ * What handling an inbound event ended in; null until it is handled. One list for every source
+ * (couriers, payments), kept general so a new source needs no migration. The table's check
+ * holds the same values.
  */
-export const WEBHOOK_OUTCOMES = ["updated", "unchanged", "unknown_parcel", "failed"] as const;
+export const WEBHOOK_OUTCOMES = [
+  "updated", // it changed something of ours
+  "unchanged", // it was about something of ours that was already in that state
+  "unmatched", // nothing of ours answers to it (a parcel or payment the store does not know)
+  "ignored", // understood, and not one the store acts on
+  "failed", // handling it threw; the source's own fallback (a poll, a retry) picks it up
+] as const;
 export type WebhookOutcome = (typeof WEBHOOK_OUTCOMES)[number];
 
 export const OUTCOME_CHECK = `outcome is null or outcome in (${WEBHOOK_OUTCOMES.map((o) => `'${o}'`).join(", ")})`;
