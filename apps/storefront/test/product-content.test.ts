@@ -349,6 +349,10 @@ describe("Bangla name and description, warranty terms (issue 303)", () => {
       { pros: ["Sharp at night"] },
       { cons: ["No audio"] },
       { in_box: ["Camera"] },
+      { best_for: ["Shops"] },
+      // Shown in English because the Bangla text is not written.
+      { take_note: "We like it." },
+      { warranty_text: "2 years." },
     ];
     for (const metadata of english) {
       expect([metadata, showsEnglishText(page({ ...bangla, ...metadata }, "bn"))]).toEqual([
@@ -356,6 +360,14 @@ describe("Bangla name and description, warranty terms (issue 303)", () => {
         true,
       ]);
     }
+    // The same two in Bangla are not English text.
+    const notes = {
+      take_note: "We like it.",
+      take_note_bn: "আমাদের পছন্দ।",
+      warranty_text: "2 years.",
+      warranty_text_bn: "২ বছর।",
+    };
+    expect(showsEnglishText(page({ ...bangla, ...notes }, "bn"))).toBe(false);
     // Typed specifications count like the key specs.
     expect(
       showsEnglishText({ ...translated, specs: [{ label: "Lens", value: "2.8 mm" }] as never }),

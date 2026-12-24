@@ -194,8 +194,8 @@ export function withPageText<P extends Pick<ProductDetail, "title" | "descriptio
 /**
  * Whether a product page in another language still shows English product text, so the page says
  * "some details are in English" (issue 303): the name or the description, or any specification,
- * feature, pro, con or "in the box" line. Those lists have no Bangla version, so one that is
- * written is English.
+ * feature, pro, con, "best for" or "in the box" line (those lists have no Bangla version, so one
+ * that is written is English), or a shop note or warranty terms that fell back to English.
  */
 export function showsEnglishText(
   p: Pick<ProductDetail, "specs" | "features" | "content"> & {
@@ -203,11 +203,13 @@ export function showsEnglishText(
     descriptionLang: "en" | "bn";
   },
 ): boolean {
-  const { pros, cons, inBox } = p.content;
+  const c = p.content;
   return (
     p.titleLang === "en" ||
     p.descriptionLang === "en" ||
-    [p.specs, p.features, pros, cons, inBox].some((lines) => lines.length > 0)
+    (c.takeNote !== null && c.takeNoteLang === "en") ||
+    (c.warrantyText !== null && c.warrantyTextLang === "en") ||
+    [p.specs, p.features, c.pros, c.cons, c.bestFor, c.inBox].some((lines) => lines.length > 0)
   );
 }
 
