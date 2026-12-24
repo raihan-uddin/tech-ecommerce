@@ -561,9 +561,9 @@ test("store pickup: free, no address, pay at showroom", async ({ page, isMobile 
   await expect(
     page.getByText(`We'll call ${phone} when your order is ready to collect.`),
   ).toBeVisible();
-  // The email sentence speaks of collecting too: a pickup order is never sent (issue 2141).
+  // The email sentence does not speak of sending: a pickup order is never sent (issue 2141).
   await expect(
-    page.getByText("We will email you when your order is ready to collect."),
+    page.getByText("We will email you there too when your order is ready."),
   ).toBeVisible();
   await expect(page.getByText(/when your order is sent/)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Our showroom" })).toBeVisible();

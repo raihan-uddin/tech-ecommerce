@@ -1076,7 +1076,7 @@
     "codCall": "Our team will call {phone} to confirm your order before it ships.",
     "pickupCall": "We'll call {phone} when your order is ready to collect.",
     "emailSent": "A confirmation is on its way to {email}. We will email you when your order is sent.",
-    "emailSentPickup": "A confirmation is on its way to {email}. We will email you when your order is ready to collect.",
+    "emailSentPickup": "A confirmation is on its way to {email}. We will email you there too when your order is ready.",
     "details": "Delivery details",
     "name": "Name",
     "phone": "Phone",
