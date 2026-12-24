@@ -1,0 +1,122 @@
+import { FetchError } from "@medusajs/js-sdk";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The backend cannot take cart changes or orders for a moment (503, issue 1797): the shopper is
+// told so once, the cart stays, and nobody hears "problem with your payment" or "sold out".
+
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": "203.0.113.9" }),
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    has: (name: string) => jar.has(name),
+    set: (name: string, value: string) => jar.set(name, value),
+    delete: (name: string) => jar.delete(name),
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { to });
+  },
+  unstable_rethrow: () => undefined,
+}));
+vi.mock("next/cache", () => ({ refresh: () => undefined, unstable_cache: <T>(fn: T) => fn }));
+
+let provider = "pp_system_default";
+const cart = () => ({
+  id: "cart_1",
+  currency_code: "bdt",
+  items: [{ id: "line_1", quantity: 1 }],
+  payment_collection: {
+    payment_sessions: [{ provider_id: provider, status: "pending" }],
+  },
+});
+const busy = async () => {
+  throw new FetchError("Please try again in a moment.", "Service Unavailable", 503);
+};
+const createLineItem = vi.fn();
+const complete = vi.fn(busy);
+const update = vi.fn();
+vi.mock("../src/lib/medusa.ts", () => ({
+  medusa: () => ({
+    store: {
+      cart: {
+        retrieve: async () => ({ cart: cart() }),
+        update,
+        addShippingMethod: async () => ({ cart: cart() }),
+        createLineItem,
+        complete,
+      },
+      payment: { initiatePaymentSession: async () => ({ payment_collection: {} }) },
+    },
+  }),
+}));
+vi.mock("../src/lib/cart.ts", async (original) => ({
+  ...(await original<object>()),
+  getCart: async () => cart(),
+}));
+vi.mock("../src/lib/checkout-data.ts", () => ({
+  listShippingChoices: async () => [{ id: "so_pickup", pickup: true, code: "PICKUP" }],
+  getPaymentMethods: async () => ({
+    payment_methods: [{ code: "showroom", provider_id: "pp_system_default" }],
+  }),
+}));
+
+const { confirmPayment, placeOrder } = await import("../src/lib/actions/checkout.ts");
+const { addBundleToCart, buyAgain } = await import("../src/lib/actions/cart.ts");
+
+const form = (fields: Record<string, string | string[]>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) for (const x of [v].flat()) f.append(k, x);
+  return f;
+};
+const order = () =>
+  form({ name: "Rahim Ahmed", phone: "01712345678", method: "so_pickup", terms: "on" });
+
+beforeEach(() => {
+  process.env.MEDUSA_BACKEND_URL = "http://backend.test";
+  provider = "pp_system_default";
+  jar.clear();
+  jar.set("tn_cart", "cart_1");
+  createLineItem.mockReset().mockImplementation(busy);
+  update.mockReset().mockResolvedValue({ cart: cart() });
+  complete.mockClear();
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+describe("the backend says: try again in a moment", () => {
+  it("placing the order: its own message, and the cart stays", async () => {
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
+    expect(complete).toHaveBeenCalledTimes(1);
+    update.mockImplementation(busy);
+    expect(await placeOrder({ status: "idle" }, order())).toEqual({ status: "tryAgain" });
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(jar.get("tn_cart")).toBe("cart_1");
+  });
+
+  it("back from the payment page: still being confirmed, not a problem", async () => {
+    provider = "pp_bkash_default";
+    expect(await confirmPayment("en")).toEqual({ status: "pending" });
+    expect(jar.get("tn_cart")).toBe("cart_1");
+  });
+
+  it("several products at once: asks once, not once for every product", async () => {
+    expect(
+      await addBundleToCart({ status: "idle" }, form({ variant_id: ["v1", "v2", "v3"] })),
+    ).toEqual({ status: "error" });
+    expect(createLineItem).toHaveBeenCalledTimes(1);
+    const again = buyAgain(form({ variant_id: ["v1", "v2"], quantity: ["1", "1"] }));
+    await expect(again).rejects.toMatchObject({ to: expect.stringContaining("again=failed") });
+    expect(createLineItem).toHaveBeenCalledTimes(2);
+  });
+
+  it("some products were added before: the rest are named as not added", async () => {
+    createLineItem.mockResolvedValueOnce({ cart: { ...cart(), items: [] } });
+    const state = await addBundleToCart(
+      { status: "idle" },
+      form({ variant_id: ["v1", "v2", "v3"] }),
+    );
+    expect(state).toMatchObject({ status: "added", skipped: 2 });
+    expect(createLineItem).toHaveBeenCalledTimes(2);
+  });
+});

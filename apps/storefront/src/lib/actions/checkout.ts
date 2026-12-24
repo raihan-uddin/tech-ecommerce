@@ -21,6 +21,7 @@ import {
 import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
+import { isTryAgain } from "../try-again.ts";
 
 // Place order (#209): save contact + address + locale on the cart, set the delivery method, open
 // the payment session (the launch rule's method by default, #625), then complete. Medusa
@@ -40,6 +41,8 @@ export type PlaceOrderState =
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff" }
   | { status: "error" }
+  /** The backend cannot take orders for a moment: nothing was ordered, the cart is unchanged. */
+  | { status: "tryAgain" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
   /** Send the browser to the payment provider's page. */
@@ -90,7 +93,8 @@ type Completion =
   | Placed
   /** The gateway has not confirmed the payment: Medusa's "was not authorized with the provider". */
   | { pending: true }
-  /** Another request (the gateway's notification, a second tab) is completing this cart now. */
+  /** Another request (the gateway's notification, a second tab) is completing this cart now, or the
+   *  backend cannot take orders for a moment. */
   | { busy: true }
   /** Anything else (stock, a changed cart, our own server): the shopper may already have paid. */
   | { problem: string };
@@ -109,7 +113,8 @@ async function completeGatewayCart(cartId: string): Promise<Completion> {
     return { pending: true };
   } catch (err) {
     if (!(err instanceof FetchError)) throw err;
-    if (BUSY.test(err.message)) return { busy: true };
+    // Not a problem with the order: it can be completed in a moment.
+    if (BUSY.test(err.message) || isTryAgain(err)) return { busy: true };
     return NOT_AUTHORIZED.test(err.message) ? { pending: true } : { problem: err.message };
   }
 }
@@ -218,6 +223,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
           (s) => s.provider_id === method.provider_id && s.status === "pending",
         )?.data?.redirect_url;
       } catch (err) {
+        if (isTryAgain(err)) return { status: "tryAgain" };
         console.error("payment gateway refused", err);
         return { status: "gateway" };
       }
@@ -245,6 +251,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     if (isStockError(err)) return { status: "stock" };
+    if (isTryAgain(err)) return { status: "tryAgain" };
     if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
     console.error("place order failed", err);
     return { status: "error" };

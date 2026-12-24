@@ -22,6 +22,7 @@ import { medusa } from "../medusa.ts";
 import { buyAgainLines } from "../orders.ts";
 import { routes } from "../routes.ts";
 import { previewTokenHeaders } from "../theme-preview.ts";
+import { isTryAgain } from "../try-again.ts";
 import { wishlistCartPlan } from "../wishlist.ts";
 
 // Cart server actions (#199): add (product page, similar-in-stock rows), change quantity, remove.
@@ -135,6 +136,7 @@ export async function buyAgain(form: FormData): Promise<void> {
           added++;
         } catch (err) {
           console.error("buy again line skipped", err);
+          if (isTryAgain(err)) break; // the next line would wait for the same answer
         }
       }
     } catch (err) {
@@ -195,7 +197,7 @@ export async function addWishlistToCart(
     const cartId = await usableCart(headers);
     let cart: HttpTypes.StoreCart | undefined;
     let added = 0;
-    for (const { variant_id, quantity, title } of lines) {
+    for (const [i, { variant_id, quantity, title }] of lines.entries()) {
       try {
         ({ cart } = await medusa().store.cart.createLineItem(
           cartId,
@@ -205,7 +207,13 @@ export async function addWishlistToCart(
         ));
         added++;
       } catch (err) {
+        if (!added && isTryAgain(err)) throw err; // none of them sold out: "try again", not "none"
         console.error("wishlist line skipped", err);
+        if (isTryAgain(err)) {
+          // The next line would wait for the same answer.
+          skipped.push(...lines.slice(i).map((l) => l.title));
+          break;
+        }
         skipped.push(title);
       }
     }
@@ -299,6 +307,7 @@ async function addLines(
         added++;
       } catch (err) {
         console.error("bundle line skipped", err);
+        if (isTryAgain(err)) break; // the next line would wait for the same answer
       }
     }
     if (!cart) return { status: "error" };
