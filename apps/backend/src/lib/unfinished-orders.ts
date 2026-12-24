@@ -1,0 +1,171 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { LOST_HOLD, releaseHoldWorkflow } from "../workflows/stock/release-hold";
+import { recordAuditInTransaction, type AuditActor } from "./audit/record";
+import { PAYMENT_PROVIDERS as OFFLINE } from "./seed-store";
+
+// What an order that was not finished at the checkout can leave behind (issue 1976). Medusa undoes
+// such an order step by step and never repeats a step that fails. Repaired here: only what surely
+// belongs to nothing any more. An order that exists is never changed: staff call the customer.
+
+/** Younger than this it may still be under way: a checkout holds its cart for up to 2 minutes. */
+export const LEFT_AFTER_MS = 10 * 60 * 1000;
+/** Repairs of each kind per run; the rest waits for the next run. */
+export const REPAIR_BATCH = 50;
+/** As long as somebody may still finish a payment at a gateway (lib/payments/open-sessions.ts). */
+const PAYING_HOURS = 24;
+
+const SYSTEM: AuditActor = { user_id: null, role: null };
+
+type Raw = {
+  raw(sql: string, bindings?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+};
+type Pg = Raw & { transaction<T>(run: (trx: Raw) => Promise<T>): Promise<T> };
+const pgOf = (container: MedusaContainer) =>
+  container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+
+/**
+ * An order without any payment record. A finished order from a cart has one, cash on delivery and
+ * pay at showroom too. Not meant here: phone orders (made by staff, never from a cart; a removed
+ * link still counts, because undoing an order removes it) and orders of 0 taka, which need none.
+ */
+const UNFINISHED = `
+  o.status = 'pending' and o.is_draft_order = false and o.deleted_at is null
+  and exists (select 1 from order_cart oc where oc.order_id = o.id)
+  and exists (
+    select 1 from order_summary s
+     where s.order_id = o.id and s.deleted_at is null
+       and (s.totals->>'original_order_total')::numeric > 0)
+  and not exists (
+    select 1 from order_payment_collection opc
+      join payment p on p.payment_collection_id = opc.payment_collection_id
+     where opc.order_id = o.id and opc.deleted_at is null and p.deleted_at is null)`;
+
+/** Is this order unfinished? Not before LEFT_AFTER_MS: it may be a checkout under way. */
+export async function isUnfinished(container: MedusaContainer, orderId: string, now = new Date()) {
+  const { rows } = await pgOf(container).raw(
+    `select 1 from "order" o where o.id = ? and o.created_at < ? and ${UNFINISHED}`,
+    [orderId, new Date(now.getTime() - LEFT_AFTER_MS).toISOString()],
+  );
+  return rows.length > 0;
+}
+
+/** Unfinished orders placed in [since, until), newest first, at most `limit`; `count` is all. */
+export async function unfinishedBetween(
+  container: MedusaContainer,
+  since: string,
+  until: string,
+  limit: number,
+) {
+  const { rows } = await pgOf(container).raw(
+    `select o.id, o.display_id, o.created_at, count(*) over () as count
+       from "order" o
+      where o.created_at >= ? and o.created_at < ? and ${UNFINISHED}
+      order by o.created_at desc
+      limit ?`,
+    [since, until, limit],
+  );
+  return {
+    count: Number(rows[0]?.count ?? 0),
+    orders: rows as { id: string; display_id: number; created_at: Date | string }[],
+  };
+}
+
+/** A cart that points to an order that does not exist, and that nobody may be paying for. */
+const DEAD_LINK = `
+  oc.deleted_at is null
+  and not exists (select 1 from "order" o where o.id = oc.order_id)
+  and not exists (
+    select 1 from cart_payment_collection cpc
+      join payment_session ps on ps.payment_collection_id = cpc.payment_collection_id
+     where cpc.cart_id = oc.cart_id and cpc.deleted_at is null and ps.deleted_at is null
+       and ps.provider_id not in (?, ?)
+       and ps.status <> 'canceled'
+       and ps.created_at > now() - interval '${PAYING_HOURS} hours')`;
+
+/**
+ * Such a cart could never be ordered: Medusa answers with the order it points to. Takes the link
+ * away under the cart's lock (the one a checkout holds), together with its audit entry.
+ */
+async function removeDeadLinks(container: MedusaContainer, before: string) {
+  const pg = pgOf(container);
+  const { rows } = await pg.raw(
+    `select oc.cart_id from order_cart oc where oc.created_at < ? and ${DEAD_LINK}
+      order by oc.created_at limit ?`,
+    [before, ...OFFLINE, REPAIR_BATCH],
+  );
+  return each(container, rows as { cart_id: string }[], "cart", async ({ cart_id }) =>
+    container.resolve(Modules.LOCKING).execute(
+      cart_id,
+      () =>
+        pg.transaction(async (trx) => {
+          const { rows: gone } = await trx.raw(
+            `update order_cart oc set deleted_at = now(), updated_at = now()
+              where oc.cart_id = ? and oc.created_at < ? and ${DEAD_LINK}
+              returning oc.order_id`,
+            [cart_id, before, ...OFFLINE],
+          );
+          for (const { order_id } of gone) {
+            await recordAuditInTransaction(trx, {
+              actor: SYSTEM,
+              action: "cart.order_link_removed",
+              entity_type: "cart",
+              entity_id: cart_id,
+              before: { order_id },
+              source: "system",
+            });
+          }
+          return gone.length > 0;
+        }),
+      { timeout: 1 },
+    ),
+  );
+}
+
+async function releaseLostHolds(container: MedusaContainer, before: string) {
+  const { rows } = await pgOf(container).raw(
+    `select r.id, r.inventory_item_id from reservation_item r
+      where r.created_at < ? and ${LOST_HOLD}
+      order by r.created_at limit ?`,
+    [before, REPAIR_BATCH],
+  );
+  return each(
+    container,
+    rows as { id: string; inventory_item_id: string }[],
+    "stock",
+    async (hold) => {
+      const { result } = await releaseHoldWorkflow(container).run({
+        input: { ...hold, actor: SYSTEM },
+      });
+      return result.released;
+    },
+  );
+}
+
+/** One after another; one that fails (its cart or product is in use) waits for the next run. */
+async function each<T>(
+  container: MedusaContainer,
+  rows: T[],
+  what: string,
+  repair: (row: T) => Promise<boolean>,
+) {
+  let done = 0;
+  for (const row of rows) {
+    try {
+      if (await repair(row)) done++;
+    } catch (err) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .warn(`[unfinished orders] ${what} not tidied up, next run: ${(err as Error).name}`);
+    }
+  }
+  return done;
+}
+
+export async function tidyUpUnfinished(container: MedusaContainer, now = new Date()) {
+  const before = new Date(now.getTime() - LEFT_AFTER_MS).toISOString();
+  return {
+    carts: await removeDeadLinks(container, before),
+    holds: await releaseLostHolds(container, before),
+  };
+}

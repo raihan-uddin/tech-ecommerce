@@ -5,12 +5,15 @@ import type DemandModuleService from "../../modules/demand/service";
 import { renderLeadEmail, type LeadPackage } from "../builder-lead";
 import { renderContactEmail } from "../contact-message";
 import { adminAppUrl } from "../staff/invite-email";
-import { storeInfo, type ProductRequestsRef, type StaffEntryRef } from "./order-emails";
+import { storeInfo, type TimeWindowRef, type StaffEntryRef } from "./order-emails";
+import { unfinishedBetween } from "../unfinished-orders";
 import {
   renderProductRequests,
+  renderUnfinishedOrders,
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_UNFINISHED_ORDERS,
 } from "./templates";
 
 // Staff emails about what a customer asked for (issue 1831). The notification row stores the
@@ -23,7 +26,7 @@ export class NothingToTell extends Error {}
 /** Products named in one product request email; the rest is a number. */
 const MAX_LISTED = 10;
 
-type Data = Partial<StaffEntryRef & ProductRequestsRef>;
+type Data = Partial<StaffEntryRef & TimeWindowRef>;
 type Message = { subject: string; html: string; text: string };
 
 const demandOf = (container: MedusaContainer) =>
@@ -80,6 +83,26 @@ async function productRequests(container: MedusaContainer, data: Data): Promise<
   });
 }
 
+/** Read again at each try: an order staff cancelled or settled meanwhile is not named. */
+async function unfinishedOrders(container: MedusaContainer, data: Data): Promise<Message> {
+  if (!data.since || !data.until) throw new Error("Email has no time window");
+  const { count, orders } = await unfinishedBetween(container, data.since, data.until, MAX_LISTED);
+  if (!count) throw new NothingToTell();
+  return renderUnfinishedOrders({
+    store: await storeInfo(container, "en"),
+    count,
+    orders: orders.map((o) => ({
+      number: `#${o.display_id}`,
+      placed: new Date(o.created_at).toLocaleString("en-GB", {
+        timeZone: "Asia/Dhaka",
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+      url: adminAppUrl(process.env, `/orders/${o.id}`),
+    })),
+  });
+}
+
 export const STAFF_REQUEST_EMAILS: Record<
   string,
   (container: MedusaContainer, data: Data) => Promise<Message>
@@ -87,4 +110,5 @@ export const STAFF_REQUEST_EMAILS: Record<
   [STAFF_CONTACT_MESSAGE]: contactMessage,
   [STAFF_BUILDER_LEAD]: builderLead,
   [STAFF_PRODUCT_REQUESTS]: productRequests,
+  [STAFF_UNFINISHED_ORDERS]: unfinishedOrders,
 };

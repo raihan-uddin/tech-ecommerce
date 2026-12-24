@@ -35,6 +35,7 @@ import type {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_UNFINISHED_ORDERS,
   TemplateId,
 } from "./templates";
 
@@ -331,8 +332,8 @@ export type StockAlertRef = { stock_alert_id: string; locale: Locale };
 export type PriceAlertRef = { price_alert_id: string; locale: Locale };
 /** Staff email about one contact ticket or builder lead (issue 1831): its id. */
 export type StaffEntryRef = { entry_id: string };
-/** Staff email about the product requests made in [since, until), ISO times. */
-export type ProductRequestsRef = { since: string; until: string };
+/** Staff email about what came in during [since, until), ISO times. */
+export type TimeWindowRef = { since: string; until: string };
 
 export type QueuedEmail = {
   to: string;
@@ -344,7 +345,10 @@ export type QueuedEmail = {
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
   | { template: typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD; ref: StaffEntryRef }
-  | { template: typeof STAFF_PRODUCT_REQUESTS; ref: ProductRequestsRef }
+  | {
+      template: typeof STAFF_PRODUCT_REQUESTS | typeof STAFF_UNFINISHED_ORDERS;
+      ref: TimeWindowRef;
+    }
 );
 
 /**

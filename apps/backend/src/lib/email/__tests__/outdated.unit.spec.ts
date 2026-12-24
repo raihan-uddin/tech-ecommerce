@@ -8,6 +8,7 @@ import {
   STAFF_BUILDER_LEAD,
   STAFF_CONTACT_MESSAGE,
   STAFF_PRODUCT_REQUESTS,
+  STAFF_UNFINISHED_ORDERS,
   TEMPLATES,
 } from "../templates";
 
@@ -204,6 +205,7 @@ describe("retryDue", () => {
       STAFF_BUILDER_LEAD,
       STAFF_CONTACT_MESSAGE,
       STAFF_PRODUCT_REQUESTS,
+      STAFF_UNFINISHED_ORDERS,
     ])
       expect(id).not.toMatch(/reset|password|confirm|invite|sign-?in|login|otp|code|link/);
   });

@@ -76,6 +76,8 @@ export async function gatewayCart(api: Api, container: MedusaContainer, option =
 
   return {
     cartId,
+    variantId: product!.variants[0]!.id,
+    locationId: seeded.locationIds[0]!,
     /** "5060.00": what the gateway must be asked for. */
     total: Number(cart.total).toFixed(2),
     /** The codes of the payment methods the payment step shows. */

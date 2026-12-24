@@ -7,6 +7,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 - The change is merged to `main` and CI is green.
 - For production: the owner has approved this version, and it has been checked on staging.
 - Expect a few seconds of errors while containers restart. Deploy when the shop is quiet.
+- The backend first finishes what is running, for at most 45 seconds, and takes no new requests meanwhile. So a deploy can take up to 35 seconds longer than before; usually it is a second or two.
 
 ## Steps
 

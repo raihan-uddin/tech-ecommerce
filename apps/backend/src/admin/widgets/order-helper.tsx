@@ -90,6 +90,8 @@ type Loaded = {
   showroom: boolean;
   /** Payments whose refund staff send from the gateway's merchant panel. */
   refundsByHand: { gateway: string; reference: string }[];
+  /** The checkout did not finish it: no payment record (issue 1976). */
+  unfinished: boolean;
   me: string;
 };
 
@@ -97,9 +99,10 @@ const FIELDS =
   "id,metadata,*fulfillments,*fulfillments.items,*fulfillments.labels,*shipping_methods,*payment_collections.payment_sessions,*payment_collections.payments";
 
 async function load(id: string): Promise<Loaded> {
-  const [{ order }, { payments: refundsByHand }, { user }] = await Promise.all([
+  const [{ order }, { payments: refundsByHand }, { unfinished }, { user }] = await Promise.all([
     apiGet<{ order: OrderView }>(`/admin/orders/${id}`, { fields: FIELDS }),
     apiGet<{ payments: Loaded["refundsByHand"] }>(`/admin/orders/${id}/refunds-by-hand`),
+    apiGet<{ unfinished: boolean }>(`/admin/orders/${id}/unfinished`),
     apiGet<{ user: { email: string } }>("/admin/users/me"),
   ]);
   const optionIds = (order.shipping_methods ?? [])
@@ -121,6 +124,7 @@ async function load(id: string): Promise<Loaded> {
     cod: isCodOrder(providers),
     showroom: isShowroomOrder(providers),
     refundsByHand,
+    unfinished,
     me: user.email,
   };
 }
@@ -1116,6 +1120,22 @@ function PaymentFeeSection({ fee, percent }: { fee: number; percent: number }) {
   );
 }
 
+/** First in the widget: staff must see it before they pack. */
+function UnfinishedSection() {
+  const { lang, t } = useLang();
+  return (
+    <div role="alert" lang={lang} className="flex flex-col gap-y-1 px-6 py-4">
+      <Text weight="plus" className="text-ui-fg-error">
+        {t({ en: "This order was not finished", bn: "এই অর্ডারটি সম্পন্ন হয়নি" })}
+      </Text>
+      <Help
+        en="Call the customer before you pack it. They may have ordered again: look for a second order."
+        bn="প্যাক করার আগে গ্রাহককে ফোন করুন। তিনি আবার অর্ডার করে থাকতে পারেন: দ্বিতীয় কোনো অর্ডার আছে কি না দেখুন।"
+      />
+    </div>
+  );
+}
+
 /** Paid through a gateway whose refunds the shop does not send: always shown, before staff need it. */
 function RefundByHandSection({ payment }: { payment: Loaded["refundsByHand"][number] }) {
   const { lang, t } = useLang();
@@ -1196,6 +1216,7 @@ const OrderHelperWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) => {
           </Text>
         </div>
       )}
+      {d?.unfinished && <UnfinishedSection />}
       {cancelled && <CustomerCancelSection data={cancelled} />}
       {d?.refundsByHand.map((p) => (
         <RefundByHandSection key={p.reference} payment={p} />

@@ -23,6 +23,7 @@ Short step lists for running one client installation. Design and background: `in
 | [rotate-secrets.md](rotate-secrets.md) | Someone leaves, a secret may have leaked, or once a year |
 | [order-emails.md](order-emails.md) | Customers or staff say order emails do not arrive |
 | [half-cancelled-orders.md](half-cancelled-orders.md) | A cancel or refund ended with an error; once after deploying the fix for it (issue 230) |
+| [unfinished-orders.md](unfinished-orders.md) | Staff are told that an order was not finished (issue 1976) |
 | [products-without-shipping-profile.md](products-without-shipping-profile.md) | A product, and every cart with it, cannot be ordered; once after deploying the fix for it (issue 1866) |
 | [courier-api.md](courier-api.md) | Switching Pathao or Steadfast booking on or off; a booking fails |
 | [couriers-go-live.md](couriers-go-live.md) | A courier's merchant account is ready: keys to get, where to enter them, test checklist |

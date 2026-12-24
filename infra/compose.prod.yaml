@@ -164,6 +164,9 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     mem_limit: ${MEDUSA_SERVER_MEM_LIMIT:-1024m}
+    # Running requests and jobs finish before the container goes: a payment gateway may take 30 s to
+    # answer in the middle of an order (issue 1976). Docker's own limit is 10 s.
+    stop_grace_period: 45s
 
   medusa-worker:
     <<: [*service, *hardened]
@@ -176,6 +179,7 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     mem_limit: ${MEDUSA_WORKER_MEM_LIMIT:-768m}
+    stop_grace_period: 45s
     # The worker serves no HTTP; liveness is "the process is running" (restart: always).
     healthcheck:
       disable: true

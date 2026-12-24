@@ -461,13 +461,15 @@ export function CheckoutForm(p: CheckoutFormProps) {
         ? t("pickupOff")
         : state.status === "error"
           ? t("error")
-          : state.status === "gateway"
-            ? t("gateway")
-            : state.status === "empty"
-              ? t("empty")
-              : Object.keys(errors).length
-                ? t("formError")
-                : null;
+          : state.status === "unfinished"
+            ? t("unfinished")
+            : state.status === "gateway"
+              ? t("gateway")
+              : state.status === "empty"
+                ? t("empty")
+                : Object.keys(errors).length
+                  ? t("formError")
+                  : null;
   // The online-payment fee (issue 494) of the chosen method, on items + delivery, as the backend
   // charges it when the payment starts (same formula, `@technova/clients/payment-fee`). Free
   // delivery is already in `fee`, decided before the payment fee. Cash on delivery and pay at

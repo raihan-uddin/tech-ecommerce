@@ -42,6 +42,8 @@ export type PlaceOrderState =
   /** Store pickup was switched off after this page was rendered (issue 1462). */
   | { status: "pickupOff" }
   | { status: "error" }
+  /** Something of the order may be there (issue 1976): ordering again could make a second one. */
+  | { status: "unfinished" }
   /** The payment provider could not start the payment: nothing was charged. */
   | { status: "gateway" }
   /** Send the browser to the payment provider's page. */
@@ -146,6 +148,22 @@ const hasPendingGatewayPayment = (cart: {
     (s) => s.status === "pending" && onlinePaymentCode(s.provider_id),
   );
 
+/**
+ * This browser's cart is marked as ordered, but there is no order to show: a placed order takes
+ * the cart out of the browser.
+ */
+async function cartIsClosed(): Promise<boolean> {
+  try {
+    const id = await cartInBrowser();
+    // Paid at a gateway: its own message can place the order while this page is still open.
+    if (!id || (await cookies()).has(PAY_COOKIE)) return false;
+    const headers = await backendClientHeaders();
+    return !!(await medusa().store.cart.retrieve(id, {}, headers)).cart.completed_at;
+  } catch {
+    return false;
+  }
+}
+
 export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promise<PlaceOrderState> {
   const parsed = parseCheckout(form);
   if (!parsed.ok) return { status: "invalid", errors: parsed.errors };
@@ -195,7 +213,7 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
   let done: { order: Placed; pickup: boolean };
   try {
     const cart = await getCart();
-    if (!cart?.items?.length) return { status: "empty" };
+    if (!cart?.items?.length) return { status: (await cartIsClosed()) ? "unfinished" : "empty" };
     const sdk = medusa();
     const headers = await backendClientHeaders();
 
@@ -283,14 +301,14 @@ export async function placeOrder(_prev: PlaceOrderState, form: FormData): Promis
     if (result.type !== "order") {
       if (STOCK.test(result.error?.message ?? "")) return { status: "stock" };
       console.error("cart complete refused", result.error);
-      return { status: "error" };
+      return { status: (await cartIsClosed()) ? "unfinished" : "error" };
     }
     done = { order: placed(result), pickup: option.pickup };
   } catch (err) {
     if (isStockError(err)) return { status: "stock" };
     if (err instanceof FetchError && PICKUP_OFF.test(err.message)) return { status: "pickupOff" };
     console.error("place order failed", err);
-    return { status: "error" };
+    return { status: (await cartIsClosed()) ? "unfinished" : "error" };
   }
 
   return finish(done.order, done.pickup, v.locale);

@@ -747,6 +747,8 @@ export function renderLoginAddedNotice(
 export const STAFF_CONTACT_MESSAGE = "staff-contact-message";
 export const STAFF_BUILDER_LEAD = "staff-builder-lead";
 export const STAFF_PRODUCT_REQUESTS = "staff-product-requests";
+/** Orders that were not finished at the checkout (issue 1976). */
+export const STAFF_UNFINISHED_ORDERS = "staff-unfinished-orders";
 
 /** New product requests: how many, and which products. Never who asked (English: staff read it). */
 export function renderProductRequests(data: {
@@ -776,6 +778,37 @@ export function renderProductRequests(data: {
         ],
       },
       ...(url ? [{ link: { label: "Open the Demand page", href: url } }] : []),
+    ],
+    data.store,
+  );
+}
+
+/** Unfinished orders by number, never the customer (English: staff read it). */
+export function renderUnfinishedOrders(data: {
+  store: OrderEmailData["store"];
+  count: number;
+  orders: { number: string; placed: string; url: string | null }[];
+}): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const { count, orders } = data;
+  const subject = count === 1 ? "1 order was not finished" : `${count} orders were not finished`;
+  const more = count - orders.length;
+  return render(
+    "en",
+    subject,
+    [
+      { h: subject },
+      {
+        p: "Something went wrong while the customer was ordering, so there is no payment record. Call the customer before you pack: they may think that the order failed, or have ordered again.",
+      },
+      {
+        rows: [
+          ...orders.map((o): [string, string] => [o.number, o.placed]),
+          ...(more > 0 ? [[`and ${more} more`, ""] as [string, string]] : []),
+        ],
+      },
+      ...orders.flatMap((o) =>
+        o.url ? [{ link: { label: `Open order ${o.number}`, href: o.url } }] : [],
+      ),
     ],
     data.store,
   );
@@ -880,7 +913,13 @@ export const REVIEW_REQUEST = "review-request";
  * be sent" in Settings → System status as soon as it fails.
  */
 export const RETRIED: readonly (readonly string[])[] = [
-  [...TEMPLATES, STAFF_CONTACT_MESSAGE, STAFF_BUILDER_LEAD, STAFF_PRODUCT_REQUESTS],
+  [
+    ...TEMPLATES,
+    STAFF_CONTACT_MESSAGE,
+    STAFF_BUILDER_LEAD,
+    STAFF_PRODUCT_REQUESTS,
+    STAFF_UNFINISHED_ORDERS,
+  ],
   [BACK_IN_STOCK, PRICE_DROP],
   [REVIEW_REQUEST],
 ];
