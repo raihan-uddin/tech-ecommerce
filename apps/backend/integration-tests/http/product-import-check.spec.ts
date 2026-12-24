@@ -172,7 +172,17 @@ medusaIntegrationTestRunner({
               "variants.price_set.prices.currency_code",
             ],
           });
-        return data;
+        return data as unknown as {
+          handle: string;
+          title: string;
+          tags: { id: string }[];
+          variants: {
+            id: string;
+            title: string;
+            sku: string;
+            price_set: { prices: unknown[] };
+          }[];
+        }[];
       };
       const wait = async (done: () => Promise<boolean>) => {
         for (let i = 0; i < 300; i++) {
@@ -264,7 +274,7 @@ medusaIntegrationTestRunner({
           await locking.release("product-csv-import", { ownerId: "another" });
 
           const prices = async () =>
-            (await find("dome"))!.variants.map((v) => v!.price_set!.prices!.length);
+            (await find("dome"))!.variants.map((v) => v.price_set.prices.length);
           expect((await confirm(first.data.transaction_id, route)).status).toBe(202);
           await wait(async () => (await find("dome"))?.title === "Dome 2");
           expect(await prices()).toEqual([2, 2]);
@@ -625,8 +635,8 @@ medusaIntegrationTestRunner({
         );
         expect((await confirm(data.transaction_id)).status).toBe(202);
         await ended(data.transaction_id);
-        expect((await find("dome"))!.tags!.length).toBe(2);
-        expect((await find("dome"))!.tags!.map((t) => t!.id).sort()).toEqual(
+        expect((await find("dome"))!.tags.length).toBe(2);
+        expect((await find("dome"))!.tags.map((t) => t.id).sort()).toEqual(
           [sun!.id, rain!.id].sort(),
         );
         const [product] = await products.listProducts(
@@ -728,9 +738,9 @@ medusaIntegrationTestRunner({
         // Without the option columns.
         const three = (await find("dome"))!.variants.map((v) => ({
           ...domeRows()[0]!,
-          "Variant Id": v!.id,
-          "Variant Title": v!.title!,
-          "Variant Sku": v!.sku!,
+          "Variant Id": v.id,
+          "Variant Title": v.title,
+          "Variant Sku": v.sku,
         }));
         const bare = [
           ...three,
