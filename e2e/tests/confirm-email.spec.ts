@@ -324,6 +324,13 @@ for (const locale of ["en", "bn"] as const) {
     await expect(section).toContainText(s.alertEmailsOff);
     await section.getByRole("button", { name: s.alertEmailsTurnOn }).click();
     await expect(section).toContainText(s.alertEmailsOn);
+
+    // Review requests have their own switch (issue 1738).
+    await section.getByRole("button", { name: s.reviewEmailsTurnOff }).click();
+    await expect(section).toContainText(s.reviewEmailsOff);
+    await page.reload();
+    await expect(section).toContainText(s.reviewEmailsOff);
+    await expect(section).toContainText(s.alertEmailsOn);
   });
 }
 

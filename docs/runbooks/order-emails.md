@@ -13,6 +13,7 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 - A parcel status email (out for delivery, failed attempt) is lost if the server stops between saving the status and queueing the email. This is accepted.
 - The review request (one per delivered order, some days after delivery) is off until staff switch it on. It is queued by the hourly worker job `review-requests` (09:00 to 21:00 Asia/Dhaka, at most 20 a run and 50 in 24 hours, only orders delivered after it was switched on) and counts towards the same daily limit. Its switch and delay are in admin → Settings → Notifications → Review request.
 - Price and stock alerts: at most 3 emails per address in 24 hours, the rest wait for the next run after that. Whoever stopped them (the link in the email, or the switch under account → Profile & Security) gets none. If the stop list cannot be read (`Could not read whether these addresses stopped these emails`), no alert is sent and the job tries again; order emails are not affected.
+- A review request always ends with a "Stop review request emails" link, also with the shop's own text. Whoever stopped them is not asked again.
 - SMS and push have no sender yet. Before one is added, an email that is queued again must not reach the SMS and push step a second time.
 - Emails with a **link or code that expires** go straight to Brevo, are not stored and are **never** retried by this job: the person asks again, which makes a new link.
 

@@ -1,25 +1,34 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import { FetchError } from "@medusajs/js-sdk";
-import { Button, Container, Input, Label, toast } from "@medusajs/ui";
+import { Button, Checkbox, Container, Input, Label, toast } from "@medusajs/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Help, PageHeader } from "../components/notices";
-import { useLang } from "../lib/i18n";
+import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiPost, errorText } from "../lib/sdk";
 
+type Topic = "reviews" | "alerts";
+const TOPICS: { value: Topic; label: Pair }[] = [
+  { value: "reviews", label: { en: "Review requests", bn: "রিভিউ চেয়ে পাঠানো ইমেইল" } },
+  {
+    value: "alerts",
+    label: { en: "Price and back-in-stock alerts", bn: "দাম কমা ও স্টকে আসার অ্যালার্ট" },
+  },
+];
+
 /**
- * Stops price and stock alert emails for an address (issue 1718), under the customer list: the
+ * Stops review and alert emails for an address (issues 1738, 1718), under the customer list: the
  * person may have no account. `POST /admin/email-opt-outs` checks the role and writes the
- * activity log without the address. It takes review requests too; the choice comes here once
- * those emails carry their own link (issue 1738).
+ * activity log without the address.
  */
 const CustomerStopEmailsWidget = () => {
   const { lang, t } = useLang();
   const { can } = usePermissions();
   const [email, setEmail] = useState("");
+  const [topics, setTopics] = useState<Topic[]>(["reviews", "alerts"]);
   const stop = useMutation({
-    mutationFn: () => apiPost("/admin/email-opt-outs", { email: email.trim(), topics: ["alerts"] }),
+    mutationFn: () => apiPost("/admin/email-opt-outs", { email: email.trim(), topics }),
     onSuccess: () => {
       setEmail("");
       toast.success(t({ en: "These emails are stopped", bn: "এই ইমেইল বন্ধ করা হয়েছে" }));
@@ -39,10 +48,10 @@ const CustomerStopEmailsWidget = () => {
   return (
     <Container className="divide-y p-0">
       <PageHeader
-        title={{ en: "Stop alert emails", bn: "অ্যালার্টের ইমেইল বন্ধ করুন" }}
+        title={{ en: "Stop review and alert emails", bn: "রিভিউ ও অ্যালার্টের ইমেইল বন্ধ করুন" }}
         help={{
-          en: "For someone who asks the shop to stop price and back-in-stock alerts. Emails about orders and the account still go out. Only the person can turn them on again, in their account.",
-          bn: "কেউ দাম কমা ও স্টকে আসার অ্যালার্ট বন্ধ করতে বললে এখানে করুন। অর্ডার ও অ্যাকাউন্টের ইমেইল আগের মতোই যাবে। আবার চালু করতে পারবেন শুধু তিনি নিজে, তাঁর অ্যাকাউন্ট থেকে।",
+          en: "For someone who asks the shop to stop these emails. Emails about orders and the account still go out. Only the person can turn them on again, in their account.",
+          bn: "কেউ এই ইমেইল বন্ধ করতে বললে এখানে করুন। অর্ডার ও অ্যাকাউন্টের ইমেইল আগের মতোই যাবে। আবার চালু করতে পারবেন শুধু তিনি নিজে, তাঁর অ্যাকাউন্ট থেকে।",
         }}
         level="h2"
       />
@@ -73,16 +82,30 @@ const CustomerStopEmailsWidget = () => {
             en="Read the address back to the person."
             bn="ঠিকানাটি তাঁকে পড়ে শুনিয়ে মিলিয়ে নিন।"
           />
+        </div>
+        {TOPICS.map(({ value, label }) => (
+          <div key={value} className="flex items-center gap-x-2">
+            <Checkbox
+              id={`stop_emails_${value}`}
+              checked={topics.includes(value)}
+              onCheckedChange={(on) =>
+                setTopics((was) => [...was.filter((x) => x !== value), ...(on ? [value] : [])])
+              }
+            />
+            <Label htmlFor={`stop_emails_${value}`}>{t(label)}</Label>
+          </div>
+        ))}
+        {topics.includes("alerts") ? (
           <Help
             en="Stopping alerts also cancels alerts set without signing in; they cannot be brought back."
             bn="অ্যালার্ট বন্ধ করলে, লগইন না করে দেওয়া অ্যালার্টগুলোও বাতিল হবে; সেগুলো আর ফেরানো যাবে না।"
           />
-        </div>
+        ) : null}
         <Button
           type="submit"
           size="small"
           variant="secondary"
-          disabled={!email.trim()}
+          disabled={!email.trim() || !topics.length}
           isLoading={stop.isPending}
         >
           {t({ en: "Stop these emails", bn: "এই ইমেইল বন্ধ করুন" })}
