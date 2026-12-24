@@ -123,6 +123,7 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
+import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
@@ -500,6 +501,9 @@ const PUBLIC_LIMITS = {
   // The storefront's 404 page reports a missing address, once per page view; it passes the
   // visitor's IP on (internal route, issue 517).
   notFound: rateLimit({ name: "not-found", windowSec: 60, perIp: 30 }),
+  // The server copy of a Meta Pixel event (issue 558), passed on by the storefront with the
+  // visitor's IP (internal route): a shopper sends a few per visit.
+  metaEvents: rateLimit({ name: "meta-events", windowSec: 60, perIp: 30 }),
   filterPages: rateLimit({
     name: "filter-pages",
     windowSec: 60,
@@ -783,7 +787,9 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
-    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
+    // plainPathOnly stays first: auth and webhook paths must be plain.
+    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation] },
+    { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
@@ -904,6 +910,8 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [PUBLIC_LIMITS.notFound, validateAndTransformBody(NotFoundBody)],
     },
+    // The route checks the body itself, so every call gets the same empty answer.
+    { matcher: "/store/meta/events", methods: ["POST"], middlewares: [PUBLIC_LIMITS.metaEvents] },
     {
       matcher: "/admin/redirects/import",
       methods: ["POST"],

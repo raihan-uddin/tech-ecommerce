@@ -161,7 +161,11 @@ medusaIntegrationTestRunner({
             seo_verification: { google: "", bing: "" },
             // Every crawler allowed until the shop blocks one (issue 520).
             robots: { blocked: [] },
-            analytics: { ga4_measurement_id: null },
+            analytics: {
+              ga4_measurement_id: null,
+              meta_pixel_id: null,
+              meta_server_events: false,
+            },
             demand: { notify_me: true, product_requests: true },
             // Sold-out products after the rest until the shop changes it (issue 817).
             listing: { out_of_stock: "last" },
@@ -264,7 +268,32 @@ medusaIntegrationTestRunner({
         );
         expect(saved.status).toBe(200);
         const res = await api.get("/store/settings/storefront", { headers: store });
-        expect(res.data.storefront.analytics).toEqual({ ga4_measurement_id: "G-TEST000001" });
+        expect(res.data.storefront.analytics).toEqual({
+          ga4_measurement_id: "G-TEST000001",
+          meta_pixel_id: null,
+          meta_server_events: false,
+        });
+      });
+
+      it("store: the Meta pixel id reaches the storefront, the token never does (issue 558)", async () => {
+        const owner = await staffUser(getContainer(), "owner");
+        const save = (values: Record<string, string>) =>
+          api.post("/admin/integrations/meta", { values }, opts(owner.headers));
+        expect((await save({ pixel_id: "123456789012345" })).status).toBe(200);
+        const pixelOnly = await api.get("/store/settings/storefront", { headers: store });
+        expect(pixelOnly.data.storefront.analytics).toMatchObject({
+          meta_pixel_id: "123456789012345",
+          meta_server_events: false,
+        });
+
+        const token = `EAAB${"t".repeat(120)}`;
+        expect((await save({ access_token: token })).status).toBe(200);
+        const res = await api.get("/store/settings/storefront", { headers: store });
+        expect(res.data.storefront.analytics).toMatchObject({
+          meta_pixel_id: "123456789012345",
+          meta_server_events: true,
+        });
+        expect(JSON.stringify(res.data)).not.toContain(token);
       });
 
       it("admin: owner edits business (validated, audited); view/edit per matrix", async () => {
