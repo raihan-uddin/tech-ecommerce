@@ -250,6 +250,15 @@ medusaIntegrationTestRunner({
         expect(res.status).toBe(200);
         expect(res.headers["cache-control"]).toBe("no-store");
         expect(res.data).toEqual({ emails: { waiting: 2, failed: 2, failed_days: 7 } });
+
+        // One the retry job does not know is not "sent again by itself"; an erased customer's
+        // emails count nowhere.
+        await setTemplate("waits", "some-new-email");
+        await set("yesterday", `"to" = 'erased'`);
+        await set("cut off", `"to" = 'erased'`);
+        expect((await status()).data.emails).toMatchObject({ waiting: 0, failed: 2 });
+        await set("waits", "template = null");
+        expect((await status()).data.emails).toMatchObject({ waiting: 0, failed: 2 });
       });
     });
   },

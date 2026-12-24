@@ -8,7 +8,7 @@ import { apiGet, errorText } from "../../../lib/sdk";
 
 type Status = { emails: { waiting: number; failed: number; failed_days: number } };
 
-const TITLE: Pair = { en: "System status", bn: "সিস্টেমের অবস্থা" };
+const TITLE: Pair = { en: "System status", bn: "সিস্টেম স্ট্যাটাস" };
 
 function Count(props: { label: Pair; help: Pair; n: number; bad: "orange" | "red" }) {
   const { t } = useLang();
@@ -61,7 +61,7 @@ export default function SystemStatusPage() {
             label={{ en: "Emails waiting", bn: "অপেক্ষায় থাকা ইমেইল" }}
             help={{
               en: "The shop sends these again by itself, for up to 12 hours. If the number keeps growing, check Business & legal → Integrations → Transactional email.",
-              bn: "দোকান নিজে থেকেই এগুলো আবার পাঠাবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে Business & legal → Integrations → Transactional email দেখুন।",
+              bn: "এই ইমেইলগুলো নিজে থেকেই আবার পাঠানো হবে, সর্বোচ্চ 12 ঘণ্টা পর্যন্ত। সংখ্যা বাড়তে থাকলে সেটিংস → ব্যবসা ও আইনি তথ্য → ইন্টিগ্রেশন → Transactional email (Brevo) দেখুন।",
             }}
           />
           <Count
@@ -69,11 +69,11 @@ export default function SystemStatusPage() {
             bad="red"
             label={{
               en: `Emails not sent, last ${emails.failed_days} days`,
-              bn: `পাঠানো যায়নি এমন ইমেইল, গত ${emails.failed_days} দিন`,
+              bn: `যে ইমেইল পাঠানো যায়নি, গত ${emails.failed_days} দিনে`,
             }}
             help={{
               en: "These are not tried again. Look at the orders of those days and call the customers who need to know something.",
-              bn: "এগুলো আর পাঠানোর চেষ্টা হবে না। ওই দিনগুলোর অর্ডার দেখুন এবং যাঁদের কিছু জানানো দরকার তাঁদের ফোন করুন।",
+              bn: "এগুলো আর নিজে থেকে পাঠানো হবে না। ওই দিনগুলোর অর্ডার দেখুন এবং যে গ্রাহকদের কিছু জানানো দরকার, তাঁদের কল করুন।",
             }}
           />
         </>

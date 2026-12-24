@@ -19,6 +19,7 @@ function setup(demand: object | null, templates = [BACK_IN_STOCK, PRICE_DROP, "o
   const services: Record<string, unknown> = {
     notification: {
       listNotifications: jest.fn().mockResolvedValue(failed),
+      retrieveNotification: jest.fn(async (id: string) => failed.find((n) => n.id === id)),
       createNotifications,
       updateNotifications: jest.fn().mockResolvedValue({}),
     },
@@ -64,12 +65,12 @@ const many = (count: number, template: string, attempts: number, ageMin: number)
 /** Failed rows as stored, oldest first; answered page by page like the module. */
 function withRows(rows: ReturnType<typeof row>[]) {
   const { container } = setup(null, []);
-  const { listNotifications, createNotifications, updateNotifications } = container.resolve(
-    "notification",
-  ) as unknown as Record<string, jest.Mock>;
+  const { listNotifications, retrieveNotification, createNotifications, updateNotifications } =
+    container.resolve("notification") as unknown as Record<string, jest.Mock>;
   listNotifications!.mockImplementation((_f, { skip, take }) =>
     Promise.resolve(rows.slice(skip, skip + take)),
   );
+  retrieveNotification!.mockImplementation(async (id: string) => rows.find((n) => n.id === id));
   const sentTo = () => createNotifications!.mock.calls.map(([n]) => (n as { to: string }).to);
   return {
     container,
@@ -112,6 +113,30 @@ describe("retryFailedEmails: steps and turns", () => {
     ]);
     await retryFailedEmails(few.container, NOW);
     expect(few.sentTo()).toEqual(["order", "alert", "review"]);
+  });
+
+  it("reads each email again at its turn: sent or erased meanwhile, it is left alone", async () => {
+    const rows = ["first", "sent", "erased", "corrected"].map((to) =>
+      row("order-placed", to, 1, 20),
+    );
+    const { container, createNotifications, updateNotifications, sentTo } = withRows(rows);
+    const change = (id: string, over: object) => {
+      const i = rows.findIndex((n) => n.id === id);
+      rows[i] = { ...rows[i]!, ...over };
+    };
+    createNotifications.mockImplementationOnce(async () => {
+      change("sent", { status: "success" });
+      change("erased", { to: "erased" });
+      change("corrected", { to: "new address" });
+    });
+    await retryFailedEmails(container, NOW);
+    expect(sentTo()).toEqual(["first", "new address"]);
+    expect(updateNotifications.mock.calls.map(([n]) => (n as { id: string }).id)).toEqual([
+      "first",
+      "corrected",
+    ]);
+    await retryFailedEmails(container, NOW); // erased before the run
+    expect(sentTo()).not.toContain("erased");
   });
 
   it("leaves a template it does not know alone", async () => {

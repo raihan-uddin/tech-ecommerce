@@ -9,6 +9,8 @@ import type { TemplateId } from "./templates";
 
 type OrderNow = {
   status: string;
+  /** Set by a cancel, cleared when staff undo it. */
+  canceled_at?: unknown;
   customer_id?: string | null;
   /** Read for `staff-return-request` only. */
   open_change?: { change_type?: string | null; created_by?: string | null } | null;
@@ -24,7 +26,8 @@ type OrderNow = {
 /** Courier statuses after which a parcel is no longer on its way to the customer. */
 const OVER = ["delivered", "cancelled", "returning", "returned"];
 
-const cancelled = (o: OrderNow) => o.status === "canceled";
+/** `canceled_at` too: an order archived after its cancel has the status `archived`. */
+const cancelled = (o: OrderNow) => o.status === "canceled" || !!o.canceled_at;
 const active = (o: OrderNow) => (o.fulfillments ?? []).filter((f) => f && !f.canceled_at);
 const parcelOf = (o: OrderNow, ref: Partial<EmailRef>) =>
   active(o).find((x) => x!.id === ref.fulfillment_id);
@@ -116,6 +119,7 @@ export async function orderEmailOutdated(
     entity: "order",
     fields: [
       "status",
+      "canceled_at",
       "customer_id",
       "metadata",
       "fulfillments.id",

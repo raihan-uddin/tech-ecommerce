@@ -4,12 +4,14 @@ import { OUTDATED_ID } from "../interrupted";
 import { queuedAgain, queueEmail } from "../order-emails";
 
 describe("queueEmail when the email cannot be stored or sent", () => {
-  const queue = async (error: Error) => {
+  const queue = async (error: Error, stored: object[] = []) => {
+    const updateNotifications = jest.fn().mockResolvedValue({});
     const graph = jest.fn().mockResolvedValue({ data: [] });
     const logger = { info: jest.fn(), warn: jest.fn() };
     const services: Record<string, unknown> = {
       notification: {
-        listNotifications: jest.fn().mockResolvedValue([]),
+        listNotifications: jest.fn().mockResolvedValue(stored),
+        updateNotifications,
         createNotifications: jest.fn().mockRejectedValue(error),
       },
       shop_settings: { getSetting: jest.fn().mockResolvedValue(null) },
@@ -28,7 +30,12 @@ describe("queueEmail when the email cannot be stored or sent", () => {
       trigger: "test",
     });
     const lines = (fn: jest.Mock) => fn.mock.calls.map(([line]) => String(line));
-    return { info: lines(logger.info), warn: lines(logger.warn), sides: graph.mock.calls.length };
+    return {
+      info: lines(logger.info),
+      warn: lines(logger.warn),
+      sides: graph.mock.calls.length,
+      updated: updateNotifications.mock.calls.map(([row]) => row as object),
+    };
   };
 
   it("another run queued it at the same moment: says so, and leaves SMS and push to it", async () => {
@@ -38,9 +45,18 @@ describe("queueEmail when the email cannot be stored or sent", () => {
         "Notification with idempotency_key: order-shipped:ful_1, already exists.",
       ),
     );
-    expect(info).toEqual(["[email] order-shipped:ful_1: another run already has it"]);
+    expect(info).toEqual(["[email] order-shipped: another run already has it"]);
     expect(warn).toEqual([]);
     expect(sides).toBe(0);
+  });
+
+  it("queued again under its key: marked as being sent first; a warning names the row, not the key", async () => {
+    const stored = { id: "noti_1", status: "success", external_id: OUTDATED_ID, created_at: "" };
+    const { warn, updated } = await queue(new Error("Failed to send"), [stored]);
+    expect(updated).toEqual([
+      { id: "noti_1", status: "failure", data: { _attempts: 2, _sending: expect.any(String) } },
+    ]);
+    expect(warn[0]).toBe("[email] order-shipped noti_1 not sent yet, will retry: Failed to send");
   });
 
   it("the email service refused it: retried later, and SMS and push go on", async () => {

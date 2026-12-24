@@ -5,9 +5,10 @@ import { backInStockKey } from "../lib/email/back-in-stock";
 import { interrupted, type NotificationRows, type SendMarks } from "../lib/email/interrupted";
 import { EMAIL_RETRY_WINDOW_MS, MAX_EMAIL_ATTEMPTS, retryDue } from "../lib/email/order-emails";
 import { emailChannelOff, eventForQueuedTemplate } from "../lib/notifications/gate";
+import { ERASED_RECIPIENT } from "../lib/personal-data";
 import { revalidateWaitingCount } from "../lib/waiting-count";
 import { reviewRequestHour } from "../lib/email/review-request";
-import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../lib/email/templates";
+import { BACK_IN_STOCK, PRICE_DROP, RETRIED, REVIEW_REQUEST } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { availableQuantities, backInStockWorkflow } from "../workflows/demand/back-in-stock";
@@ -20,10 +21,9 @@ const WINDOW_MS = EMAIL_RETRY_WINDOW_MS;
 const PAGE = 100;
 /** Emails that follow the shop's Notify me switch (back in stock, price drop). */
 const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
-/** The emails this job may retry, by turn. Any other template (-1) is left alone. */
-const PRIORITY: string[][] = [[...TEMPLATES], NOTIFY_ME_TEMPLATES, [REVIEW_REQUEST]];
+/** Its turn in `RETRIED`. Any other template (-1) is left alone. */
 const priorityOf = (n: { template?: string | null }) =>
-  PRIORITY.findIndex((templates) => templates.includes(n.template ?? ""));
+  RETRIED.findIndex((templates) => templates.includes(n.template ?? ""));
 /** A run stops after this long (each email can wait 15 s for Brevo), before the next one starts. */
 const RUN_MS = 8 * 60 * 1000;
 
@@ -74,7 +74,9 @@ export async function retryFailedEmails(
     if (cut === "unknown" && n.template === REVIEW_REQUEST) return "give up";
     return retryDue(n.created_at, attemptsOf(n), at) ? "next" : "wait";
   };
-  const known = failed.filter((n) => n.idempotency_key && priorityOf(n) >= 0);
+  const known = failed.filter(
+    (n) => n.idempotency_key && priorityOf(n) >= 0 && n.to !== ERASED_RECIPIENT,
+  );
   const giveUp = (n: Row) =>
     notifications
       .updateNotifications({
@@ -100,9 +102,12 @@ export async function retryFailedEmails(
     .sort((a, b) => turn(a) - turn(b))
     .slice(0, PAGE);
   let retried = 0;
-  for (const n of batch) {
+  for (const { id } of batch) {
     // The rest is still due at the next run.
     if (Date.now() - started >= RUN_MS || signal?.aborted) break;
+    // Read again: sent, or its address erased, while the emails before it went out.
+    const n: Row | null = await notifications.retrieveNotification(id).catch(() => null);
+    if (!n || n.status === NotificationStatus.SUCCESS || n.to === ERASED_RECIPIENT) continue;
     const todo = plan(n, clock()); // this run may have taken minutes already
     if (todo === "give up") await giveUp(n);
     if (todo !== "repeat" && todo !== "next") continue;

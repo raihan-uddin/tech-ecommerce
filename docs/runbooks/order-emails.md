@@ -38,14 +38,14 @@ Source: `infra/email-dns.md`, `apps/backend/src/lib/email/order-emails.ts`, `app
 | Quotation, contact form and builder lead | never | |
 
 ## Checks, in order
-0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again.
+0. **How many?** Admin → Settings → System status shows how many emails wait for their next try, and how many of the last 7 days were not sent and will not be tried again. Emails of customers whose data was erased are not counted.
 1. **Is it one customer or everyone?** One: ask them to look in spam, and check the address on the order. Everyone: go on.
 2. **Is the worker running?** (helper `dc`: [README.md](README.md))
    ```sh
    dc ps medusa-worker
    dc logs --since 2h medusa-worker | grep '\[email\]'
    ```
-   `[email] … not sent yet, will retry: <reason>` gives Brevo's error code. `[email] retried N failed email(s)` shows the retry job is alive.
+   `[email] <template> <row id> not sent yet, will retry: <reason>` gives Brevo's error code (for a new email the row id is in the reason). `[email] retried N failed email(s)` shows the retry job is alive.
 3. **Mode.** In admin → Integrations → Transactional email, production must be **live**. In **sandbox**, Brevo accepts every email and delivers none, with no error. Staging stays in sandbox.
 4. **Key and sender.** Was the key deleted or replaced at Brevo? Is the sender address still verified? Paste a new key if in doubt ([rotate-secrets.md](rotate-secrets.md)).
 5. **Brevo dashboard** (client's account): transactional logs show each email as delivered, bounced or blocked; check the daily limit (300) has not been reached and the account is not suspended.

@@ -367,6 +367,9 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       .resolve(ContainerRegistrationKeys.LOGGER)
       .info(`[notifications] email ${event}: channel off, not sent`);
   } else {
+    // Logged instead of the key, which holds the address of a staff email. A new row's id is in
+    // Medusa's own message.
+    let row = "";
     try {
       const notifications = container.resolve(Modules.NOTIFICATION) as NotificationRows;
       const [stored] = await notifications.listNotifications(
@@ -377,12 +380,14 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
         { take: 1 },
       );
       const again = stored && queuedAgain(stored, new Date());
-      if (stored && again && stored.status !== NotificationStatus.FAILURE) {
-        // Medusa sends only a failed row again.
+      if (stored && again) {
+        row = stored.id;
+        // Medusa sends only a failed row again. Marked as being sent, so that the retry job does
+        // not take it in these seconds.
         await notifications.updateNotifications({
           id: stored.id,
           status: NotificationStatus.FAILURE,
-          data: again,
+          data: { ...again, _sending: new Date().toISOString() },
         });
       }
       if (!stored || again) {
@@ -406,13 +411,13 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
       if (type === MedusaError.Types.INVALID_DATA && /already exists/.test(message)) {
         container
           .resolve(ContainerRegistrationKeys.LOGGER)
-          .info(`[email] ${email.idempotency_key}: another run already has it`);
+          .info(`[email] ${email.template}: another run already has it`);
         return;
       }
       container
         .resolve(ContainerRegistrationKeys.LOGGER)
         .warn(
-          `[email] ${email.idempotency_key} not sent yet, will retry: ${(err as Error).message}`,
+          `[email] ${[email.template, row].filter(Boolean).join(" ")} not sent yet, will retry: ${(err as Error).message}`,
         );
     }
   }
