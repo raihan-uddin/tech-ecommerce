@@ -18,6 +18,7 @@ import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { placeOrder } from "../helpers/checkout";
 import { loadAllClients } from "../helpers/clients";
+import { eraseCustomer, readOpenPoints } from "../helpers/erase";
 import { staffUser } from "../helpers/staff";
 
 jest.setTimeout(300 * 1000);
@@ -481,7 +482,13 @@ medusaIntegrationTestRunner({
             [id, id],
           );
         expect((await noteRows()).map((r) => r.note).sort()).toEqual([NOTE, NOTE, NOTE_2]);
-        const erased = await post(`/admin/customers/${me.customerId}/erase`, { confirm: "ERASE" });
+        // No return is open any more, but the cash for the unit they kept is: the Owner confirms.
+        const unread = await eraseCustomer(api, me.customerId, staff.headers);
+        expect(unread.status).toBe(409);
+        expect(await noteRows()).toHaveLength(3);
+        const { points, tick } = await readOpenPoints(api, me.customerId, staff.headers);
+        expect([points.open_returns, points.unpaid.length]).toEqual([[], 1]);
+        const erased = await eraseCustomer(api, me.customerId, staff.headers, tick);
         expect(erased.status).toBe(200);
         expect(await noteRows()).toEqual([]);
       });
@@ -846,11 +853,10 @@ medusaIntegrationTestRunner({
             updated_at: expect.any(String),
           },
         ]);
-        const erased = await api.post(
-          `/admin/customers/${me.customerId}/erase`,
-          { confirm: "ERASE" },
-          opts(staff.headers),
-        );
+        // A declined request is not an open point; the unpaid cash order is.
+        const { points, tick } = await readOpenPoints(api, me.customerId, staff.headers);
+        expect([points.open_returns, points.unpaid.length]).toEqual([[], 1]);
+        const erased = await eraseCustomer(api, me.customerId, staff.headers, tick);
         expect(erased.data.erased.return_messages).toBe(1);
         expect(await rows("select message from return_notice", [])).toEqual([{ message: null }]);
       });
