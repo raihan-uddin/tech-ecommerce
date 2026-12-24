@@ -9,7 +9,7 @@ Mostly for the owner and the manager. Where: **Settings**.
 | Tab | What to set |
 |---|---|
 | Business details | Shop name, address (English **and Bangla**), phones, email, opening hours and map link if you have them, legal numbers when you have them |
-| Order alerts | The email addresses that get a "new order" email |
+| Order alerts | The email addresses that get an email about new orders, cancellations and return requests, contact messages, product requests and builder requests |
 | Stock | Low stock threshold, Notify me and Request switches |
 | VAT | VAT on or off and the rate |
 | Delivery | Fees (inside Dhaka and outside), free delivery above an amount (empty = off) |
