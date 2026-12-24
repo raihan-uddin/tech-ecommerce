@@ -7,6 +7,7 @@ import { AccountShell } from "../../../../../components/account/AccountShell.tsx
 import { CancelOrder } from "../../../../../components/account/CancelOrder.tsx";
 import { OrderStatusBadge } from "../../../../../components/account/OrderStatusBadge.tsx";
 import { TrackingTimeline } from "../../../../../components/account/TrackingTimeline.tsx";
+import { DropQueryParam } from "../../../../../components/DropQueryParam.tsx";
 import { FocusedAlert } from "../../../../../components/FocusedAlert.tsx";
 import { ReturnStates } from "../../../../../components/track/ReturnStates.tsx";
 import { CartThumb } from "../../../../../components/cart/CartThumb.tsx";
@@ -159,7 +160,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
       active="orders"
       crumbs={[{ label: t("orders"), href: ordersHref }, { label: t("orderNumber", { number }) }]}
     >
-      {query.invoice === "failed" ? <Alert variant="error">{t("invoiceFailed")}</Alert> : null}
+      {query.invoice === "failed" ? (
+        <>
+          <Alert variant="error">{t("invoiceFailed")}</Alert>
+          <DropQueryParam name="invoice" />
+        </>
+      ) : null}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-3">

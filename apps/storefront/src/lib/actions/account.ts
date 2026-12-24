@@ -88,16 +88,17 @@ export async function deleteAddress(form: FormData): Promise<void> {
   const locale = localeOf(form);
   const id = idOf(form);
   let moved = false;
-  try {
-    if (id) {
-      const headers = await backendClientHeaders();
+  if (id) {
+    const headers = await backendClientHeaders();
+    try {
       await medusa().store.customer.deleteAddress(id, headers);
-      moved = await keepDefaultAddress(headers);
+    } catch (err) {
+      if (status(err) === 401) toLogin(locale, routes.accountAddresses);
+      // Already deleted (a second click, another tab): the list shows the truth, and the
+      // default still moves if that deletion left none.
+      if (status(err) !== 404) throw err;
     }
-  } catch (err) {
-    if (status(err) === 401) toLogin(locale, routes.accountAddresses);
-    // Already deleted (a second click, another tab): the list shows the truth.
-    if (status(err) !== 404) throw err;
+    moved = await keepDefaultAddress(headers);
   }
   redirect(`${localePath(routes.accountAddresses, locale)}?removed=${moved ? "default" : "1"}`);
 }

@@ -215,6 +215,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
                 wishlist: messages.header.wishlist,
                 wishlistCountOne: messages.header.wishlistCountOne,
                 wishlistCountMany: messages.header.wishlistCountMany,
+                wishlistMergeFull: messages.header.wishlistMergeFull,
                 compare: messages.header.compare,
                 compareCountOne: messages.header.compareCountOne,
                 compareCountMany: messages.header.compareCountMany,

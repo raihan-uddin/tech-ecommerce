@@ -206,6 +206,7 @@
     "wishlist": "উইশলিস্ট",
     "wishlistCountOne": "উইশলিস্ট, {n}টি পণ্য",
     "wishlistCountMany": "উইশলিস্ট, {n}টি পণ্য",
+    "wishlistMergeFull": "উইশলিস্ট ভরে গেছে। লগইনের আগে রাখা {count, plural, one {{n}টি পণ্য} other {{n}টি পণ্য}} যোগ হয়নি। জায়গা করতে কয়েকটি পণ্য সরান, বাকিগুলো আমরা পরে যোগ করে দেব।",
     "compare": "তুলনা",
     "compareCountOne": "তুলনা, {n}টি পণ্য",
     "compareCountMany": "তুলনা, {n}টি পণ্য",

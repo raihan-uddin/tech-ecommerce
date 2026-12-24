@@ -826,7 +826,8 @@ test("address book: add, set default, edit and delete", async ({ page, request }
         .click({ noWaitAfter: true }),
     false,
   );
-  await expect(main.getByText("Address deleted.", { exact: true })).toBeVisible();
+  // A second deletion in a row moves the focus to its line as well.
+  await expect(main.getByText("Address deleted.", { exact: true })).toBeFocused();
   await expect(main.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
 });
 
@@ -1125,6 +1126,10 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
     "href",
     `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
   );
+  // Back from a download that failed: the page says so once, and the address is clean again.
+  await page.goto(`/account/orders/${order.id}?invoice=failed`);
+  await expect(page.locator("main").getByRole("alert")).toContainText("invoice");
+  await expect(page).toHaveURL((u) => !u.searchParams.has("invoice"));
   // Another customer's order has no PDF and no way back to a page of it.
   expect(
     (await page.request.get(`/api/account/orders/${othersOrder.id}/invoice?back=order`)).status(),

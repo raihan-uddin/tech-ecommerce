@@ -15,6 +15,7 @@ import { orderDiscount, timeline } from "../../../lib/orders.ts";
 import { routes } from "../../../lib/routes.ts";
 import { purchaseOnceKey, purchaseParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
+import { DropQueryParam } from "../../../components/DropQueryParam.tsx";
 
 // Reads the request (cookies or query), so it is never cached; see lib/static-params.ts (issue 1098).
 export const dynamic = "force-dynamic";
@@ -105,7 +106,10 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
     <main id="main" className="mx-auto flex max-w-page flex-col gap-6 px-gutter py-6 pb-12">
       {/* The invoice link came back without the PDF (issue 2113). */}
       {(await searchParams).invoice === "failed" ? (
-        <Alert variant="error">{tAccount("invoiceFailed")}</Alert>
+        <>
+          <Alert variant="error">{tAccount("invoiceFailed")}</Alert>
+          <DropQueryParam name="invoice" />
+        </>
       ) : null}
       {/* GA4 purchase (issue 552): from the order the backend just returned, once per order in
           this browser (a reload or a second visit sends nothing), and only with consent. */}

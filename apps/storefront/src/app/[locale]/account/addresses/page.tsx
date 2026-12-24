@@ -71,6 +71,8 @@ export default async function AddressesPage({ params, searchParams }: Props) {
 
       {removed ? (
         <FocusedStatus
+          // A new line per deletion: the second one takes the focus too.
+          key={addresses.length}
           className={cx("self-start rounded-xs text-body font-medium text-fg-primary", focus)}
         >
           {t(

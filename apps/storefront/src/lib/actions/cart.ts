@@ -116,13 +116,17 @@ export async function addToCart(_prev: AddToCartState, form: FormData): Promise<
   redirect(localePath(routes.checkout, form.get("locale") === "bn" ? "bn" : "en"));
 }
 
-/** The backend said no to this line (sold out, no longer sold, call for price): a 4xx, not a 429. */
+/**
+ * The backend said no to this line (sold out, no longer sold, call for price): a 4xx. Not a 401
+ * (the session), a 409 (the cart was busy) or a 429 (too many requests): those say nothing about
+ * the product, and the customer tries again.
+ */
 const isRefusal = (err: unknown) =>
   err instanceof FetchError &&
   err.status !== undefined &&
   err.status >= 400 &&
   err.status < 500 &&
-  err.status !== 429;
+  ![401, 409, 429].includes(err.status);
 
 /**
  * Put a delivered order's lines back in the cart and open the cart. A line the backend refuses

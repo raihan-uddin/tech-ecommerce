@@ -206,6 +206,7 @@
     "wishlist": "Wishlist",
     "wishlistCountOne": "Wishlist, {n} item",
     "wishlistCountMany": "Wishlist, {n} items",
+    "wishlistMergeFull": "Your wishlist is full. {count, plural, one {{n} product you saved before signing in was not added.} other {{n} products you saved before signing in were not added.}} Remove some products to make room, and we will add the rest later.",
     "compare": "Compare",
     "compareCountOne": "Compare, {n} product",
     "compareCountMany": "Compare, {n} products",

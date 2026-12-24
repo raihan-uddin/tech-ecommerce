@@ -82,8 +82,11 @@ describe("buy again", () => {
     // One failure is enough: nobody knows whether that product can be ordered.
     lines = [400, 503];
     expect(await to(buyAgain(order()))).toBe("/account/orders?again=error");
-    lines = [429, 429];
-    expect(await to(buyAgain(order()))).toBe("/account/orders?again=error");
+    // Too many requests, a busy cart and an ended session say nothing about the product either.
+    for (const status of [429, 409, 401]) {
+      lines = [status, status];
+      expect(await to(buyAgain(order()))).toBe("/account/orders?again=error");
+    }
   });
 
   it("the cart cannot be read: try again", async () => {

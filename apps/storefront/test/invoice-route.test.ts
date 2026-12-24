@@ -53,14 +53,25 @@ describe("invoice download", () => {
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(`/bn${page}?invoice=failed`);
     expect(res.headers.get("cache-control")).toContain("no-store");
-    // No answer at all, and a session that ended (the account's page then asks to sign in).
+    // No answer at all.
     upstream = () => Promise.reject(new Error("down"));
     expect((await ask(`locale=en&back=${back}`)).headers.get("location")).toBe(
       `${page}?invoice=failed`,
     );
-    session = undefined;
-    expect((await ask(`back=${back}`)).status).toBe(303);
   });
+
+  it.each(["order", "confirmed"])(
+    "a session that ended with back=%s: the account's order page, which asks to sign in",
+    async (back) => {
+      session = undefined;
+      const res = await ask(`locale=bn&back=${back}`);
+      expect([res.status, res.headers.get("location")]).toEqual([303, `/bn/account/orders/${ID}`]);
+      // The backend says so too (the token ran out).
+      session = "jwt-old";
+      upstream = () => new Response(null, { status: 401 });
+      expect((await ask(`back=${back}`)).headers.get("location")).toBe(`/account/orders/${ID}`);
+    },
+  );
 
   it("the way back is one of our two pages, never an address from the request", async () => {
     upstream = () => new Response(null, { status: 500 });

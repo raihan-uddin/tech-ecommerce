@@ -14,7 +14,8 @@ import { routes } from "../../../../../../lib/routes.ts";
 // Never cached: the PDF is personal.
 //
 // When the PDF cannot be had (issue 2113), the customer goes back to the page the link was on, which
-// then says so: `&back=order` is the account's order page, `&back=confirmed` the order
+// then says so (a session that ended goes to the account's order page, which asks to sign in):
+// `&back=order` is the account's order page, `&back=confirmed` the order
 // confirmation. Only these two pages, never an address from the request. Those links carry no
 // `download` attribute, which would save that page as a file; the PDF itself still downloads,
 // because it is sent as an attachment. A link without `back` gets the status and one sentence
@@ -42,10 +43,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const status = answered === 401 || answered === 404 ? answered : 502;
     // Not this customer's order: no page of ours to go back to with it.
     if (back && status !== 404) {
-      return new NextResponse(null, {
-        status: 303,
-        headers: { ...NO_STORE, Location: `${localePath(back, locale)}?invoice=failed` },
-      });
+      // A session that ended: the account's order page asks to sign in and then shows the order.
+      // The confirmation page would only say that the invoice failed.
+      const to =
+        status === 401
+          ? localePath(`${routes.accountOrders}/${id}`, locale)
+          : `${localePath(back, locale)}?invoice=failed`;
+      return new NextResponse(null, { status: 303, headers: { ...NO_STORE, Location: to } });
     }
     if (status !== 502) return new NextResponse(null, { status, headers: NO_STORE });
     const t = await getTranslations({ locale, namespace: "account" });

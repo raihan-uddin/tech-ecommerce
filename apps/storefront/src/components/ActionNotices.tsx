@@ -7,6 +7,7 @@ import { Link } from "../i18n/navigation.ts";
 import { routes } from "../lib/routes.ts";
 import { ACTION_NOTICE, wasReloaded, type ActionNotice } from "../lib/safe-action.ts";
 import { dropUnsent } from "../lib/unsent-checkout.ts";
+import { WISHLIST_LEFT } from "../lib/wishlist-store.ts";
 
 /** A toast keeps its message on one line; these must be read whole on a phone. */
 const Wrapped = ({ children }: { children: string }) => (
@@ -21,6 +22,7 @@ export function ActionNotices() {
   const toast = useOptionalToast();
   const t = useTranslations("error");
   const tCart = useTranslations("cart");
+  const tHeader = useTranslations("header");
   // This layout is not the checkout's: whatever the checkout kept for its own reload goes.
   useEffect(dropUnsent, []);
   useEffect(() => {
@@ -58,5 +60,19 @@ export function ActionNotices() {
     window.addEventListener(ACTION_NOTICE, show);
     return () => window.removeEventListener(ACTION_NOTICE, show);
   }, [toast, t, tCart]);
+  // Products saved before sign-in that found no room on the account's list (issue 2113).
+  useEffect(() => {
+    if (!toast) return;
+    const left = (e: Event) => {
+      const count = (e as CustomEvent<number>).detail;
+      toast({
+        variant: "info",
+        message: <Wrapped>{tHeader("wishlistMergeFull", { count, n: String(count) })}</Wrapped>,
+        duration: 10_000,
+      });
+    };
+    window.addEventListener(WISHLIST_LEFT, left);
+    return () => window.removeEventListener(WISHLIST_LEFT, left);
+  }, [toast, tHeader]);
   return null;
 }
