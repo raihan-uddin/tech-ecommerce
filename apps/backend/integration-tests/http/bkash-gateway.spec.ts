@@ -4,6 +4,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { ApiKeyType, ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { cancelOrderWorkflow, cancelOrderWorkflowId } from "@medusajs/medusa/core-flows";
 import { resetBkashTokens } from "../../src/lib/payments/bkash";
+import { whileNoRefundIsOpen } from "../../src/lib/payments/gateway-refunds";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, seedStore } from "../../src/lib/seed-store";
@@ -395,6 +396,91 @@ medusaIntegrationTestRunner({
           await save({ refund_api: "on" });
           expect((await refund(payment.id, 300)).status).toBe(200);
           expect(bk.only().refunds.map((r) => r.refundAmount)).toEqual(["500.00", "300.00"]);
+        });
+
+        it("an unknown refund stops recording any other amount by hand too, until it is settled", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          bk.state.failNext.set("/refund/payment/transaction", "drop");
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          await save({ refund_api: "off" });
+          const total = Number(payment.amount);
+          const asked = bk.requests.length;
+          const full = await refund(payment.id, total);
+          expect(full.status).toBeGreaterThanOrEqual(400);
+          expect(full.data.message).toContain("An earlier refund of 500.00 BDT");
+          expect(full.data.message).toContain("অন্য কোনো রিফান্ড পাঠানো বা রেকর্ড করা হচ্ছে না");
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(0);
+          // The one amount that settles it, then the rest.
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect((await refund(payment.id, total - 500)).status).toBe(200);
+          expect((await orderPayments(container, orderId))[0].refunds).toHaveLength(2);
+          expect(bk.requests).toHaveLength(asked);
+        });
+
+        it("the gateway's keys stay while a refund is unknown, and a refund and a key change wait for each other", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          const change = jest.fn(async () => "changed");
+          const keys = (slug = "bkash") => whileNoRefundIsOpen(slug, change);
+          expect(await keys()).toBe("changed");
+
+          // A refund that is being sent: the change waits, and is allowed once it is recorded.
+          const real = global.fetch;
+          let answer!: () => void;
+          let asked!: () => void;
+          const answering = new Promise<void>((resolve) => (answer = resolve));
+          const asking = new Promise<void>((resolve) => (asked = resolve));
+          global.fetch = async (url, init) => {
+            if (String(url).endsWith("/refund/payment/transaction")) {
+              asked();
+              await answering;
+            }
+            return real(url, init);
+          };
+          const running = refund(payment.id, 300);
+          await asking;
+          const waiting = keys();
+          await new Promise((r) => setTimeout(r, 1000));
+          expect(change).toHaveBeenCalledTimes(1);
+          answer();
+          expect((await running).status).toBe(200);
+          expect(await waiting).toBe("changed");
+          global.fetch = real;
+
+          // A change that is being saved: the refund waits for it.
+          let saved!: () => void;
+          let holding!: () => void;
+          const held = new Promise<void>((resolve) => (holding = resolve));
+          const slow = whileNoRefundIsOpen("bkash", () => {
+            holding();
+            return new Promise<void>((resolve) => (saved = resolve));
+          });
+          await held;
+          const sent = bk.requests.length;
+          bk.state.failNext.set("/refund/payment/transaction", "drop");
+          const late = refund(payment.id, 500);
+          await new Promise((r) => setTimeout(r, 1000));
+          expect(bk.requests).toHaveLength(sent);
+          saved();
+          await slow;
+          expect((await late).status).toBeGreaterThanOrEqual(400);
+
+          // That one is unknown now (its row is soft-deleted): no change to bKash's keys.
+          change.mockClear();
+          const { rows } = await (
+            container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+              raw: (q: string, b: string[]) => Promise<{ rows: { display_id: number }[] }>;
+            }
+          ).raw(`select display_id from "order" where id = ?`, [orderId]);
+          await expect(keys()).rejects.toThrow(
+            `The outcome of a refund of 500.00 BDT on order #${rows[0]!.display_id} is not known`,
+          );
+          expect(change).not.toHaveBeenCalled();
+          expect(await keys("sslcommerz")).toBe("changed");
+          await save({ refund_api: "off" });
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(await keys()).toBe("changed");
         });
 
         it("a refund bKash holds and the shop does not know stops another amount; staff are told in both languages", async () => {

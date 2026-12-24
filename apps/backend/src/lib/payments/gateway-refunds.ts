@@ -10,7 +10,14 @@ import type {
 } from "@medusajs/framework/http";
 import { gatewayConfig } from "./gateway-config";
 import { sessionIdOf } from "./gateway-provider";
-import { GATEWAYS, isGatewayProvider, panelReference, sameAmount } from "./gateways";
+import { ConnectorBusyError } from "../connector-lock";
+import {
+  GATEWAYS,
+  isGatewayProvider,
+  panelReference,
+  sameAmount,
+  type GatewaySlug,
+} from "./gateways";
 
 // What the shop knows about each refund it asked a gateway to send. No table of its own: the
 // record is Medusa's `refund` row (one per attempt; a failed attempt stays as a soft-deleted
@@ -123,12 +130,21 @@ const LOCK_WAIT = "20s";
 /**
  * Runs `fn` while holding this payment's refund lock (a Postgres advisory lock, held by one
  * connection for the length of `fn`, gateway call included). A second refund of the same
- * payment waits; if the first takes too long the second is refused, nothing sent.
+ * payment waits; if the first takes too long the second is refused, nothing sent. The gateway's
+ * keys stay as they are meanwhile (`whileNoRefundIsOpen`); refunds of other payments do not wait.
  */
-export async function withRefundLock<T>(reference: string, fn: () => Promise<T>): Promise<T> {
+export async function withRefundLock<T>(
+  slug: GatewaySlug,
+  reference: string,
+  fn: () => Promise<T>,
+): Promise<T> {
   return pg().transaction(async (trx) => {
     try {
       await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(
+        `select pg_advisory_xact_lock_shared(hashtext('technova.gateway_keys'), hashtext(?))`,
+        [slug],
+      );
       await trx.raw(
         `select pg_advisory_xact_lock(hashtext('technova.gateway_refund'), hashtext(?))`,
         [reference],
@@ -137,6 +153,46 @@ export async function withRefundLock<T>(reference: string, fn: () => Promise<T>)
       throw new RefundBusy();
     }
     return fn();
+  });
+}
+
+/** Shown to the owner in admin, in both languages. */
+export const refundOutcomeUnknown = (amount: string, order: number | null) =>
+  `The outcome of a refund of ${amount} BDT${order ? ` on order #${order}` : ""} is not known, so nothing was saved. ` +
+  `Check the merchant panel and answer it on the order queue page first. / ` +
+  `${order ? `অর্ডার #${order}-এর ` : ""}${amount} টাকার একটি রিফান্ডের ফলাফল জানা যায়নি, তাই কিছু সেভ হয়নি। ` +
+  `আগে মার্চেন্ট প্যানেল দেখে অর্ডার কিউ পেজে উত্তর দিন।`;
+
+/**
+ * Runs a change that takes a gateway's keys away or swaps them (sandbox and live), and only while
+ * no refund through it is being sent or has an unknown outcome: its keys are what the shop asks
+ * the gateway with. A refund that starts meanwhile waits for the change, and the change waits
+ * for one that runs. Call it under the connector's lock.
+ */
+export async function whileNoRefundIsOpen<T>(slug: string, change: () => Promise<T>): Promise<T> {
+  const gateway = GATEWAYS.find((g) => g.slug === slug);
+  if (!gateway) return change();
+  return pg().transaction(async (trx) => {
+    try {
+      await trx.raw(`set local lock_timeout = '${LOCK_WAIT}'`);
+      await trx.raw(
+        `select pg_advisory_xact_lock(hashtext('technova.gateway_keys'), hashtext(?))`,
+        [slug],
+      );
+    } catch {
+      throw new ConnectorBusyError();
+    }
+    // Nothing is being sent now, so one that still says so was cut off: it counts at any age.
+    const open = (await openRefundsOf(undefined, { anyAge: true })).find(
+      (r) => r.provider_id === gateway.provider_id,
+    );
+    if (open) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        refundOutcomeUnknown(open.amount, open.display_id),
+      );
+    }
+    return change();
   });
 }
 
@@ -253,9 +309,12 @@ export type OpenRefund = {
 /**
  * Refunds a gateway was asked to send and whose outcome nobody knows, oldest first: of one
  * payment, or of all. The full list leaves out one that may still be running; whoever asks about
- * one payment holds its lock, so nothing of it is running.
+ * one payment holds its lock, so nothing of it is running. `anyAge`: list those too.
  */
-export async function openRefundsOf(paymentId?: string): Promise<OpenRefund[]> {
+export async function openRefundsOf(
+  paymentId?: string,
+  { anyAge = false } = {},
+): Promise<OpenRefund[]> {
   const { rows } = await pg().raw(
     `select r.id, r.payment_id, p.provider_id, p.data, round(r.amount, 2)::text as amount,
             r.created_at as asked_at, r.deleted_at is null as live,
@@ -267,10 +326,10 @@ export async function openRefundsOf(paymentId?: string): Promise<OpenRefund[]> {
        left join "order" o on o.id = opc.order_id
       where r.metadata -> 'gateway' ->> 'state' in ('sending', 'unknown')
         and (r.payment_id = ?
-             or ?::text is null and (r.deleted_at is not null
+             or ?::text is null and (?::boolean or r.deleted_at is not null
                or r.updated_at < now() - ?::int * interval '1 millisecond'))
       order by r.created_at, r.id`,
-    [paymentId ?? null, paymentId ?? null, RUNNING_MS],
+    [paymentId ?? null, paymentId ?? null, anyAge, RUNNING_MS],
   );
   return (rows as OpenRefund[]).filter((r) => isGatewayProvider(r.provider_id));
 }

@@ -112,8 +112,8 @@ const NOT_EXACT =
   "কত টাকা রিফান্ড করবেন তা টাকা ও পুরো পয়সায় লিখুন (যেমন 100.50)। কিছু পাঠানো বা রেকর্ড করা হয়নি।";
 const refundBlocked = (unknown: string) =>
   `An earlier refund of ${unknown} BDT on this payment has an unknown outcome, so no other ` +
-  `refund is sent. Check the merchant panel, then answer it on the order queue page: it was sent, or it was not sent. / ` +
-  `এই পেমেন্টে আগের ${unknown} টাকার একটি রিফান্ডের ফলাফল অজানা, তাই অন্য কোনো রিফান্ড পাঠানো হচ্ছে না। ` +
+  `refund is sent or recorded. Check the merchant panel, then answer it on the order queue page: it was sent, or it was not sent. / ` +
+  `এই পেমেন্টে আগের ${unknown} টাকার একটি রিফান্ডের ফলাফল অজানা, তাই অন্য কোনো রিফান্ড পাঠানো বা রেকর্ড করা হচ্ছে না। ` +
   `মার্চেন্ট প্যানেল দেখুন, তারপর অর্ডার কিউ পেজে উত্তর দিন: পাঠানো হয়েছে, নাকি পাঠানো হয়নি।`;
 
 const refundUnrecorded = (sent: string) =>
@@ -312,15 +312,20 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
       await this.refundNeeded(data, amount);
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_APPROVED);
     }
-    if (this.refund && (await this.recordSent(ref, asked!.id, amount))) return { data };
-    const cfg = this.refund ? await gatewayConfig(this.slug) : null;
     const hook = this.refund?.bind(this);
-    if (!hook || !cfg || cfg.values.refund_api !== "on") {
-      if (hook) await this.settleByHand(ref, amount);
+    if (!hook) {
       this.refundByHand(data, amount);
       return { data };
     }
-    return withRefundLock(ref, async () => {
+    if (await this.recordSent(ref, asked!.id, amount)) return { data };
+    return withRefundLock(this.slug, ref, async () => {
+      // Read here: the keys cannot be removed or swapped before this refund has its outcome.
+      const cfg = await gatewayConfig(this.slug);
+      if (!cfg || cfg.values.refund_api !== "on") {
+        await this.settleByHand(ref, amount);
+        this.refundByHand(data, amount);
+        return { data };
+      }
       const refused = (reason: string) =>
         this.audit("payment.refund_failed", ref, { amount, reason });
       const rows = await refundRows(ref);
@@ -413,7 +418,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
    * `sent`, and Medusa dropped the row. The row `id` of this request takes the note over.
    */
   private recordSent(ref: string, id: string, amount: string): Promise<boolean> {
-    return withRefundLock(ref, async () => {
+    return withRefundLock(this.slug, ref, async () => {
       const rows = await refundRows(ref);
       const missed = rows.filter((r) => r.id !== id && r.deleted && r.gateway?.state === "sent");
       const same = missed.find((r) => sameAmount(r.amount, amount));
@@ -438,15 +443,20 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
 
   /**
    * Staff looked in the merchant panel and record a refund whose outcome was unknown by hand:
-   * that attempt is answered for, or it would be counted (and could be sent) a second time.
+   * that attempt is answered for, or it would be counted (and could be sent) a second time. Any
+   * other amount is refused until then: recording the whole payment as refunded would leave the
+   * unknown one without room to be recorded, and open for ever. The payment's lock is held.
    */
   private async settleByHand(ref: string, amount: string) {
-    await withRefundLock(ref, async () => {
-      for (const { id, gateway, amount: asked } of await refundRows(ref)) {
-        if (!isOpen(gateway) || !sameAmount(asked, amount)) continue;
-        await markRefund(id, { ...gateway, state: "settled", detail: "recorded by hand" });
-      }
-    });
+    const open = (await refundRows(ref)).filter((r) => isOpen(r.gateway));
+    const other = open.find((r) => !sameAmount(r.amount, amount));
+    if (other) {
+      await this.audit("payment.refund_blocked", ref, { amount, unknown: other.amount });
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refundBlocked(other.amount));
+    }
+    for (const { id, gateway } of open) {
+      await markRefund(id, { ...gateway!, state: "settled", detail: "recorded by hand" });
+    }
   }
 
   /** An audit entry that never stops a refund: a failure to write it is only logged. */
