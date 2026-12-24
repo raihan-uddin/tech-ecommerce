@@ -224,7 +224,7 @@ const ProductsOverviewPage = () => {
                   </Table.Cell>
                   <Table.Cell>{r.skus.join(", ") || "–"}</Table.Cell>
                   {showStock && (
-                    <Table.Cell className="whitespace-nowrap">
+                    <Table.Cell>
                       {r.stock_state && (
                         <Badge size="2xsmall" color={STOCK[r.stock_state].color}>
                           {t(STOCK[r.stock_state].label)}
@@ -234,7 +234,7 @@ const ProductsOverviewPage = () => {
                     </Table.Cell>
                   )}
                   <Table.Cell>
-                    <div className="flex flex-wrap gap-1 whitespace-nowrap">
+                    <div className="flex flex-wrap gap-1">
                       {r.content_status !== "missing" && (
                         <Badge size="2xsmall" color={CONTENT[r.content_status].color}>
                           {t(CONTENT[r.content_status].label)}
@@ -248,7 +248,7 @@ const ProductsOverviewPage = () => {
                     </div>
                     {r.check && (
                       <div className="mt-1 flex flex-col gap-y-1">
-                        <div className="flex flex-wrap gap-1 whitespace-nowrap">
+                        <div className="flex flex-wrap gap-1">
                           {r.check.reasons.map((code) => (
                             <Badge key={code} size="2xsmall" color="red">
                               {t(reasonLabel(code))}
@@ -278,7 +278,7 @@ const ProductsOverviewPage = () => {
                       </div>
                     )}
                   </Table.Cell>
-                  <Table.Cell className="whitespace-nowrap">
+                  <Table.Cell>
                     <Badge size="2xsmall" color={r.status === "published" ? "green" : "grey"}>
                       {r.status === "published"
                         ? t({ en: "Active", bn: "চালু" })
