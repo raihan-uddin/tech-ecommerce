@@ -55,8 +55,9 @@ longer asked about until the courier is switched on again.
   last status and leaves one log line, `[courier] unknown status`, with the courier, its parcel
   id and its wording: send that to the lead. "Delivered" marks the parcel delivered, which starts the Cash
   on Delivery money reminder.
-- Cash on Delivery: the unpaid amount goes on the first parcel of an order; later parcels of the
-  same order collect nothing. If the parcel that collects it was cancelled, returned or got no
+- Cash on Delivery: the unpaid amount goes on the first parcel of an order that is delivered; the
+  others collect nothing. Something packed without delivery (a service, a licence) never
+  collects it: an order with nothing to deliver says "Check". If the parcel that collects it was cancelled, returned or got no
   clear answer while money is due, the store refuses and asks you to book by hand with the right
   amount.
 - In sandbox mode the buttons say "(test)" and the customer gets no email or tracking number.

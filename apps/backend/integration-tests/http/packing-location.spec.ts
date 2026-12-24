@@ -294,6 +294,42 @@ medusaIntegrationTestRunner({
         expect(await levels("mount")).toEqual({ main: "1/1", branch: "0/0" });
       });
 
+      it("cash: a service handed over never has it, also while a set's parts are at two locations", async () => {
+        await stock("lens", main, 1);
+        await stock("mount", branch, 1);
+        const o = await order({ kit: 1, service: 1 });
+        const [service] = o.pick("service");
+        await getContainer()
+          .resolve(Modules.ORDER)
+          .updateOrderLineItems(service!.id, { requires_shipping: false });
+        const cash = async () =>
+          (await api.get(`/admin/orders/${o.id}/parcel-cash`, { headers: owner })).data as {
+            parcels: { id: string; cod_amount: number | null }[];
+            uncollected: number | null;
+          };
+        const amount = async (id: string) =>
+          (await cash()).parcels.find((x) => x.id === id)!.cod_amount;
+        const edit = (path: string, body: object) => api.post(path, body, { headers: owner });
+
+        expect((await pack(o.id, { items: o.pick("service") })).status).toBe(200);
+        const [handed] = await parcels(o.id);
+        expect(await amount(handed!.id)).toBe(0);
+        await edit(`/admin/orders/${o.id}/fulfillments/${handed!.id}/mark-as-delivered`, {});
+        expect((await pack(o.id, { items: o.pick("kit") })).data.code).toBe("split_set");
+        expect(await cash()).toMatchObject({ parcels: [{ cod_amount: 0 }], uncollected: 0 });
+
+        const [reservation] = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listReservationItems({ inventory_item_id: items.mount! });
+        await stock("mount", main, 1);
+        await edit(`/admin/reservations/${reservation!.id}`, { location_id: main });
+        expect((await pack(o.id, { items: o.pick("kit") })).status).toBe(200);
+        const set = (await parcels(o.id)).find((x) => x.id !== handed!.id)!;
+        expect(await amount(handed!.id)).toBe(0);
+        expect(await amount(set.id)).toBeGreaterThan(0);
+        expect((await cash()).uncollected).toBe(0);
+      });
+
       it("the plan leaves out the payment fee, keeps delivery kinds apart and names a deleted location", async () => {
         await stock("camera", branch, 5);
         const o = await order({ camera: 1, service: 1 });
