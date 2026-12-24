@@ -71,6 +71,7 @@ describe("public coupons on the offers hub (issue 243)", () => {
       { campaign: { starts_at: "2027-02-01T00:00:00Z" } },
       { campaign: { ends_at: "2027-01-01T00:00:00Z" } },
       { campaign: { budget: { limit: 100, used: 100 } } },
+      { limit: 100, used: 100 },
       // A customer-group condition: meant for some shoppers only.
       { rules: [{ attribute: "customer.groups.id", operator: "in", values: [{ value: "g" }] }] },
       // Delivery discounts are refused by the coupon route.
@@ -92,7 +93,7 @@ describe("public coupons on the offers hub (issue 243)", () => {
 describe("GET /store/offers/coupons list (issue 243)", () => {
   it("returns only codes staff published, with only the card's fields", async () => {
     const rows = [
-      promo({ code: "PUBLIC", metadata: { show_on_offers: true } }),
+      promo({ code: "PUBLIC", metadata: { show_on_offers: true }, limit: 100, used: 99 }),
       // Active, in date, a code, no conditions, but never published: not returned.
       promo({ code: "STAFFONLY", metadata: null }),
       promo({ code: "PARTNER", metadata: { partner: "x" } }),
