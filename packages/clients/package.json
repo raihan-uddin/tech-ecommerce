@@ -14,6 +14,7 @@
     "./staff-name": "./src/staff-name.ts",
     "./customer-name": "./src/customer-name.ts",
     "./bangla-search": "./src/bangla-search.ts",
+    "./safety-wording": "./src/safety-wording.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",
