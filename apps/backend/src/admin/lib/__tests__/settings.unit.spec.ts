@@ -28,6 +28,7 @@ import {
   deliveryErrors,
   freeOverValue,
   taxErrors,
+  testModeAtCheckout,
   thresholdHelp,
   timeInputValue,
   trackableCouriers,
@@ -266,6 +267,30 @@ describe("integrationLocked", () => {
     expect(integrationLocked(owner, { edit_requires: "staff.manage" })).toBe(false);
     expect(integrationLocked(dev, { edit_requires: null })).toBe(false);
     expect(integrationLocked(dev, {})).toBe(false);
+  });
+});
+
+describe("testModeAtCheckout", () => {
+  const card = (enabled: string | null, mode: string | null, over: object = {}) => ({
+    category: "payments",
+    configured: true,
+    fields: Object.entries({ enabled, mode }).map(([key, value]) => ({
+      key,
+      label: key,
+      secret: false,
+      required: false,
+      value,
+    })),
+    ...over,
+  });
+  it("is a payment gateway shown at checkout with sandbox saved", () => {
+    expect(testModeAtCheckout(card("on", "sandbox"))).toBe(true);
+    expect(testModeAtCheckout(card("on", "live"))).toBe(false);
+    expect(testModeAtCheckout(card("off", "sandbox"))).toBe(false);
+    expect(testModeAtCheckout(card(null, "sandbox"))).toBe(false);
+    // Without all its keys, checkout does not show it.
+    expect(testModeAtCheckout(card("on", "sandbox", { configured: false }))).toBe(false);
+    expect(testModeAtCheckout(card("on", "sandbox", { category: "couriers" }))).toBe(false);
   });
 });
 
