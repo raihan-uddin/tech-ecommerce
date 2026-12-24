@@ -173,12 +173,13 @@ See [chapter 2](02-stock.md).
 The steps below are for new products only, in a file of their own. Only the Owner and the Manager can do this (and our support). While an import is running, nobody edits products: tell your colleagues.
 
 1. Ask us for a file to start from. Do not use the template on the import page: it has price columns for euro and dollar, not for taka. Keep a copy of the file.
-2. In an empty Excel file, press **Data → From Text/CSV** and choose the file. As **File Origin** choose **65001: Unicode (UTF-8)**, and as **Data Type Detection** choose **Do not detect data types**. Then press **Load**. Do not open the file with a double click: Bangla letters, signs such as "°" and long barcodes can then be damaged.
-3. Fill in the products. Every product needs a **Handle** and a **SKU** that no other product has. Leave the columns with **Id** in the name as they are.
-4. Type prices only under **Variant Price BDT**.
-5. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
-6. **Products → Import**. Choose the file, but do not press **Import** yet. Wait until you see how many products will be created and how many updated. **"Updated" must be 0.** Is it not 0, or is another number wrong? Press **Cancel**. Is everything right? Press **Import**: the import then starts at once, without another question.
-7. Wait for the message under the bell. Then check a few products and their prices, and enter the stock (see "The first stock of a new product").
+2. In an empty Excel file, press **Data → From Text/CSV** and choose the file. As **File Origin** choose **65001: Unicode (UTF-8)**, and as **Data Type Detection** choose **Do not detect data types**. Then press **Transform Data**. Do not open the file with a double click: Bangla letters, signs such as "°" and long barcodes can then be damaged.
+3. A second window opens. Does the top row show "Column1" instead of the real column names? Press **Use First Row as Headers**, once. Is there a step **Changed Type** in the list on the right? Delete that step, because it can damage barcodes. Then press **Close & Load**.
+4. Fill in the products. Every product needs a **Handle** and a **SKU** that no other product has. Leave the columns with **Id** in the name as they are.
+5. Type prices only under **Variant Price BDT**.
+6. Save as **CSV UTF-8**, not as plain **CSV** and not as `.xlsx`. Do you see strange signs such as `â€“`, or a barcode such as `8.9E+12`? Do not import the file: start again from the copy.
+7. **Products → Import**. Choose the file, but do not press **Import** yet. Wait until you see how many products will be created and how many updated. **"Updated" must be 0.** Is it not 0, or is another number wrong? Press **Cancel**. Is everything right? Press **Import**: the import then starts at once, without another question.
+8. Wait for the message under the bell. Then check a few products and their prices, and enter the stock (see "The first stock of a new product").
 
 **If it goes wrong:**
 
