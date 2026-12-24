@@ -84,18 +84,26 @@ export async function signInLogWritten() {
   await lastWrite;
 }
 
-/** How long a stopping server waits for the log (Docker ends it 10 s after asking it to stop). */
+let answeredWork: Promise<unknown> = Promise.resolve();
+/** Work that goes on after its answer was sent: a stopping server waits for it. Must not fail. */
+export function afterAnswer(work: Promise<void>) {
+  answeredWork = Promise.all([answeredWork, work]);
+}
+/** Resolves when all work handed to `afterAnswer` so far is done (for tests). */
+export const answeredWorkDone = () => answeredWork;
+
+/** How long a stopping server waits for that work and the log (Docker ends it 10 s after asking it to stop). */
 const STOP_WAIT_MS = 5000;
 
 /**
- * Writes the waiting rows and numbers before the server stops (`staff_rbac` module hook; the
+ * Finishes the work after answers and writes the waiting rows and numbers before the server stops (`staff_rbac` module hook; the
  * server has answered its last request by then). A database that does not answer cannot hold the
  * stop up for long.
  */
 export async function signInLogBeforeStop(waitMs = STOP_WAIT_MS) {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<void>((done) => (timer = setTimeout(done, waitMs)));
-  await Promise.race([signInLogWritten(), late]);
+  await Promise.race([answeredWork.then(signInLogWritten), late]);
   clearTimeout(timer);
 }
 
@@ -182,11 +190,11 @@ const hourOf = (at: number) => new Date(at).toISOString().slice(0, 13); // UTC, 
 export function recordSignIn(
   req: MedusaRequest,
   action: SignInAction,
-  who: { userId: string | null; emailHash?: string | null; detail?: string | null },
+  who: { userId: string | null; emailHash?: string | null; detail?: string | null; at?: number },
 ): void {
   // Read now: the request may be over when the row is written.
   const { scope } = req;
-  const at = staffClock.now();
+  const at = who.at ?? staffClock.now();
   const row = [
     generateEntityId(undefined, "ssil"),
     action,

@@ -1,0 +1,68 @@
+import { randomUUID } from "node:crypto";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedStore } from "../../src/lib/seed-store";
+import { loadAllClients } from "../helpers/clients";
+
+jest.setTimeout(180 * 1000);
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+const SOME = randomUUID();
+const NUL = "\0";
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("odd characters in a public form get a plain answer", () => {
+      it("never a server error, never a word of a database statement", async () => {
+        resetRateLimits();
+        const seeded = await seedStore(getContainer(), client!);
+        const headers = { "x-publishable-api-key": seeded.publishableKey };
+        const email = `a${NUL}b@shop.test`;
+        const text = `odd${NUL}text`;
+        const phone = "01712345678";
+        const cart = await api.post("/store/carts", {}, { headers, ...ok });
+        expect(cart.status).toBe(200);
+        const cartId = cart.data.cart.id as string;
+
+        const posts: [string, object][] = [
+          ["/auth/user/emailpass", { email, password: SOME }],
+          ["/auth/user/emailpass/register", { email, password: SOME }],
+          ["/auth/user/emailpass/reset-password", { identifier: email }],
+          ["/auth/customer/phonepass", { identifier: email, password: SOME }],
+          ["/auth/customer/phonepass/register", { phone: text, password: SOME }],
+          ["/auth/customer/phonepass/reset-password", { identifier: email }],
+          ["/store/contact", { name: text, phone, message: `Hello ${text}` }],
+          ["/store/demand/alerts", { variant_id: text, email: "a@shop.test" }],
+          ["/store/demand/requests", { product_text: text, name: text, phone }],
+          ["/store/not-found", { path: `/${text}` }],
+          ["/store/email-opt-out", { token: text }],
+          ["/store/carts", { email }],
+          [`/store/carts/${cartId}`, { email }],
+          [`/store/carts/${cartId}`, { metadata: { note: text } }],
+          [`/store/carts/${cartId}`, { shipping_address: { first_name: text } }],
+          [`/store/carts/${cartId}/line-items`, { variant_id: text, quantity: 1 }],
+          [`/store/carts/${cartId}/promotions`, { promo_codes: [text] }],
+        ];
+        const gets = ["products?q=", "products?handle=", "categories?handle=", "orders?id="].map(
+          (q) => `/store/${q}odd%00text`,
+        );
+        const answers = [
+          ...(await Promise.all(gets.map(async (g) => [g, await api.get(g, { headers, ...ok })]))),
+        ] as [string, { status: number; data: unknown }][];
+        for (const [path, body] of posts) {
+          answers.push([path, await api.post(path, body, { headers, ...ok })]);
+        }
+        const bad = answers.filter(
+          ([, r]) =>
+            r.status >= 500 ||
+            /select\s|insert into|update\s.*set|byte sequence|escape sequence/i.test(
+              JSON.stringify(r.data),
+            ),
+        );
+        expect(bad.map(([path, r]) => [path, r.status, r.data])).toEqual([]);
+      });
+    });
+  },
+});

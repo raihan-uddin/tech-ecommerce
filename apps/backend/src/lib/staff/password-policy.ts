@@ -19,8 +19,8 @@ import {
   staffUserOf,
   storedLoginOf,
 } from "./login-lockout";
-import { beforeAnswer, staffLoginSettings } from "./login-settings";
-import { recordSignIn } from "./sign-in-log";
+import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
+import { afterAnswer, recordSignIn } from "./sign-in-log";
 
 /**
  * Staff password rules (issue 288): at least `password_min_length` (12) characters, not one of
@@ -165,15 +165,12 @@ function resetLinkEmail(req: MedusaRequest): string | null {
   return token?.purpose === "reset" && typeof token.entity_id === "string" ? token.entity_id : null;
 }
 
-let resetWork: Promise<unknown> = Promise.resolve();
-/** Resolves when the work of every "Forgot password" answered so far is done (for tests). */
-export const staffResetsDone = () => resetWork;
-
 /**
  * POST /auth/user/emailpass/reset-password ("Forgot password"), in place of core's route: every
  * address gets the same 201 at once, and the work follows it, so neither the answer nor its time
  * says anything about the address. The work: a row in the sign-in log (the user id, else the
- * keyed hash; never the link), then core's own workflow, which emails the link to an account.
+ * keyed hash; never the link), then core's own workflow, which emails the link to an account. A
+ * server that stops finishes this work first.
  */
 export function staffResetRequested(
   req: MedusaRequest,
@@ -187,6 +184,7 @@ export function staffResetRequested(
   const identifier = lookupAddress(body.data.identifier);
   const { scope } = req;
   const agent = req.get("user-agent");
+  const at = staffClock.now();
   // Read now: the connection may be closed when the work runs.
   const from = { scope, ip: req.ip, get: () => agent } as unknown as MedusaRequest;
   res.sendStatus(201);
@@ -196,6 +194,7 @@ export function staffResetRequested(
     recordSignIn(from, "auth.password_reset_requested", {
       userId,
       emailHash: accountKey(identifier),
+      at,
     });
     const { http } = scope.resolve(ContainerRegistrationKeys.CONFIG_MODULE).projectConfig;
     const { errors } = await generateResetPasswordTokenWorkflow(scope).run({
@@ -220,7 +219,7 @@ export function staffResetRequested(
       .resolve(ContainerRegistrationKeys.LOGGER)
       .error(`[staff login] password reset request failed: ${err?.name} ${err?.code ?? "-"}`);
   });
-  resetWork = Promise.allSettled([resetWork, done]);
+  afterAnswer(done);
 }
 
 /**
@@ -253,6 +252,10 @@ export const staffPasswordRules =
     const email = route === "update" ? resetLinkEmail(req) : body.email;
     // Core refuses these itself (no password, no email, no valid reset link).
     if (typeof password !== "string" || typeof email !== "string" || !email) return next();
+    if (email.includes("\0")) {
+      res.status(400).json({ type: "invalid_data", message: "Enter a valid email address" });
+      return;
+    }
     const settings = await staffLoginSettings(req.scope);
     let problem = passwordProblem(password, settings.password_min_length);
     if (

@@ -1,4 +1,5 @@
-import { hasValidPath } from "../plain-path";
+import { MedusaError } from "@medusajs/framework/utils";
+import { handleError, hasValidPath } from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
 
@@ -42,5 +43,56 @@ describe("request paths must be valid", () => {
     for (const target of ["*", "", "store/x", "http://shop.test/store/x", "?x=1"]) {
       expect([target, valid(target)]).toEqual([target, false]);
     }
+  });
+});
+
+describe("database errors in an answer", () => {
+  const answer = (err: unknown) => {
+    const logs: string[] = [];
+    const log = (m: unknown) => logs.push(m instanceof Error ? m.message : String(m));
+    const out: { status?: number; body?: { message?: string } } = {};
+    const res = {
+      status: (s: number) => ((out.status = s), res),
+      json: (b: object) => ((out.body = b), res),
+    };
+    const scope = { resolve: () => ({ info: log, error: log, warn: log }) };
+    const req = { method: "POST", originalUrl: "/auth/x?email=a", url: "/auth/x", scope };
+    handleError(err as never, req as never, res as never, () => undefined);
+    return { ...out, logs: logs.join("\n") };
+  };
+  const sql = `select "p"."id" from "public"."provider_identity" as "p" where "p"."entity_id" = 'who@shop.test'`;
+
+  it("a text that cannot be stored is a 400, whatever the error was wrapped in", () => {
+    for (const err of [
+      new MedusaError(
+        MedusaError.Types.UNAUTHORIZED,
+        `${sql} - invalid byte sequence for encoding "UTF8": 0x00`,
+      ),
+      Object.assign(new Error("x"), { code: "22P05" }),
+    ]) {
+      const r = answer(err);
+      expect(r.status).toBe(400);
+      expect(r.body!.message).toBe("The request has a character that is not allowed");
+      expect(r.logs).not.toContain("who@shop.test");
+    }
+  });
+
+  it("any other database statement is a plain 500; the log keeps the reason only", () => {
+    const r = answer(new MedusaError(MedusaError.Types.DB_ERROR, `${sql} - too many clients`));
+    expect(r.status).toBe(500);
+    expect(r.body!.message).toBe("An unknown error occurred.");
+    expect(r.logs).toContain("too many clients");
+    expect(r.logs).not.toMatch(/select|who@shop\.test/);
+  });
+
+  it("other errors keep Medusa's answer", () => {
+    const text = "Select a date from the list - it is needed";
+    const r = answer(
+      new MedusaError(MedusaError.Types.INVALID_DATA, "Update the cart - it is old"),
+    );
+    expect(r.status).toBe(400);
+    expect(r.body!.message).toBe("Update the cart - it is old");
+    expect(answer(new MedusaError(MedusaError.Types.NOT_FOUND, "No such cart")).status).toBe(404);
+    expect(answer(new MedusaError(MedusaError.Types.INVALID_DATA, text)).body!.message).toBe(text);
   });
 });

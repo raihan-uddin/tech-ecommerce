@@ -6,9 +6,10 @@ import { digest, resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { accountKey, equaliser, pgOf } from "../../src/lib/staff/login-lockout";
 import { staffClock } from "../../src/lib/staff/login-settings";
-import { staffResetsDone } from "../../src/lib/staff/password-policy";
 import { sendStaffPasswordReset } from "../../src/lib/staff/password-reset-email";
 import {
+  afterAnswer,
+  answeredWorkDone,
   LEFT_OUT,
   pruneSignInLog,
   recordSignIn,
@@ -103,7 +104,7 @@ medusaIntegrationTestRunner({
     };
     /** Rows of the staff sign-in log (its own table, kept 180 days), oldest first. */
     const signIns = async (action: string) => {
-      await staffResetsDone();
+      await answeredWorkDone();
       await signInLogWritten(); // the routes do not wait for their row
       return (await pg()("staff_sign_in_log")
         .where({ action })
@@ -128,7 +129,7 @@ medusaIntegrationTestRunner({
       realNow = staffClock.now;
     });
     afterEach(async () => {
-      await staffResetsDone();
+      await answeredWorkDone();
       await signInLogWritten();
       staffClock.now = realNow;
       jest.restoreAllMocks();
@@ -872,7 +873,7 @@ medusaIntegrationTestRunner({
         expect(known.status).toBe(201);
         expect(shape(unknown)).toEqual(shape(known));
         const rows = await signIns("auth.password_reset_requested");
-        expect(rows.map((r) => r.user_id).sort()).toEqual([user.id, null]);
+        expect(rows.map((r) => r.user_id)).toEqual([user.id, null]);
         for (const r of rows) {
           expect(r.ip).toMatch(/^192\.0\.2\./);
           expect(r.user_agent).toBeTruthy();
@@ -991,7 +992,7 @@ medusaIntegrationTestRunner({
           { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
         );
         expect(asked.status).toBe(201);
-        await staffResetsDone();
+        await answeredWorkDone();
         await signInLogWritten();
         staffClock.now = now;
         expect(await signIns("auth.login_failed")).toMatchObject([
@@ -1004,7 +1005,7 @@ medusaIntegrationTestRunner({
 
         // The link asked for is one for this login, whatever spelling was typed.
         const links = async () => {
-          await staffResetsDone();
+          await answeredWorkDone();
           return (
             await pg()("auth_password_reset_token").whereNull("deleted_at").select("entity_id")
           ).map((r) => r.entity_id);
@@ -1156,7 +1157,7 @@ medusaIntegrationTestRunner({
               { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
             );
             expect(asked.status).toBe(201);
-            await staffResetsDone();
+            await answeredWorkDone();
             const links = pg()("auth_password_reset_token").whereNull("deleted_at");
             expect((await links.select("entity_id")).map((r) => r.entity_id)).toEqual([email]);
           }
@@ -1247,6 +1248,25 @@ medusaIntegrationTestRunner({
           expect(shape(await login(typed, RIGHT))).toEqual(shape(unknown));
           expect((await ask(typed)).status).toBe(201);
         }
+        // A login is not made for one either.
+        const reg = await api.post(
+          "/auth/user/emailpass/register",
+          { email: "new\0nul@shop.test", password: RIGHT },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        expect(reg.status).toBe(400);
+        expect(reg.data.message).toBe("Enter a valid email address");
+        // The customer sign-in: the same answer as for an address nobody has.
+        const customer = (identifier: string) =>
+          api.post(
+            "/auth/customer/phonepass",
+            { identifier, password: WRONG },
+            { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+          ) as Promise<Answer>;
+        const nobody = await customer("nobody-nul@shop.test");
+        expect(nobody.status).toBe(401);
+        expect(shape(await customer("nobody\0nul@shop.test"))).toEqual(shape(nobody));
+
         const rows = [
           ...(await signIns("auth.login_failed")),
           ...(await signIns("auth.password_reset_requested")),
@@ -1286,15 +1306,27 @@ medusaIntegrationTestRunner({
         const at = Date.parse("2026-12-24T19:10:00Z");
         staffClock.now = () => at;
         const req = { scope: container, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
-        for (let i = 0; i < SIGN_IN_LOG_HOURLY_CAP + 4; i++) {
-          recordSignIn(req, "auth.login_failed", { userId: null, emailHash: "0".repeat(32) });
-        }
+        const outsiders = (n: number) => {
+          for (let i = 0; i < n; i++) {
+            recordSignIn(req, "auth.login_failed", { userId: null, emailHash: "0".repeat(32) });
+          }
+        };
+        outsiders(SIGN_IN_LOG_HOURLY_CAP);
+        await signInLogWritten();
+        outsiders(4);
+        // A reset link that is still being made: its rows come after its answer.
+        afterAnswer(
+          new Promise((done) => setTimeout(done, 200)).then(() =>
+            recordSignIn(req, "auth.password_reset_requested", { userId: "user_last" }),
+          ),
+        );
         recordSignIn(req, "auth.login", { userId: "user_last" });
         // What core calls on every module when the server is asked to stop.
         const { __hooks } = container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
         await __hooks.onApplicationPrepareShutdown();
         const rows = await pg()("staff_sign_in_log").select("action", "detail");
-        expect(rows).toHaveLength(SIGN_IN_LOG_HOURLY_CAP + 2);
+        expect(rows).toHaveLength(SIGN_IN_LOG_HOURLY_CAP + 3);
+        expect(rows).toContainEqual({ action: "auth.password_reset_requested", detail: null });
         expect(rows).toContainEqual({ action: "auth.login", detail: null });
         expect(rows).toContainEqual({ action: LEFT_OUT, detail: "no_staff_user 4" });
 

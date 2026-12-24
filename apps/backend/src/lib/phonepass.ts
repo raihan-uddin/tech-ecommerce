@@ -84,7 +84,8 @@ export async function findAccount(
   if (phone) return byPhone(phone);
 
   const email = identifier.trim().toLowerCase();
-  if (!email.includes("@")) return null;
+  // No account has a NUL character, and the database refuses to look for one.
+  if (!email.includes("@") || email.includes("\0")) return null;
   const [customer] = await scope
     .resolve(Modules.CUSTOMER)
     .listCustomers({ email, has_account: true }, { select: ["id", "phone"], take: 1 });
