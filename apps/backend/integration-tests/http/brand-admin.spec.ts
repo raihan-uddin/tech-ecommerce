@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { ProductStatus } from "@medusajs/framework/utils";
+import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { BAD_HANDLE } from "../../src/lib/category-handle";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -58,6 +58,28 @@ medusaIntegrationTestRunner({
         expect((await post(one, { handle: "a/b" })).status).toBe(400);
         expect((await post(one, { handle: "recorders" })).status).toBe(200);
         expect((await post("/admin/brands", { name: "A", handle: "a/b" })).status).toBe(400);
+      });
+
+      it("a category that already has an odd handle can still be edited in the admin's form", async () => {
+        const products = getContainer().resolve(Modules.PRODUCT);
+        const old = await products.createProductCategories({ name: "Old", handle: "old/one" });
+        const path = `/admin/product-categories/${old.id}`;
+        // The form sends every field, changed or not.
+        const form = {
+          name: "Old, renamed",
+          handle: "old/one",
+          description: "",
+          is_active: true,
+          is_internal: false,
+        };
+        const kept = await post(path, form);
+        expect([kept.status, kept.data.product_category]).toEqual([
+          200,
+          expect.objectContaining({ name: "Old, renamed", handle: "old/one" }),
+        ]);
+        const refused = await post(path, { ...form, handle: "old/two" });
+        expect([refused.status, refused.data.message]).toEqual([400, BAD_HANDLE]);
+        expect((await post(path, { ...form, handle: "old-one" })).status).toBe(200);
       });
 
       it("create, list with search and paging, read, update, delete; audited", async () => {
