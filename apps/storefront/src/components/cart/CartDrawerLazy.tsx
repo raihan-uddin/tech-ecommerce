@@ -2,7 +2,7 @@
 
 import { useOptionalToast } from "@technova/ui";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "../../i18n/navigation.ts";
 import { subscribeAdds, type AddedState } from "../../lib/cart-drawer-bus.ts";
 import { publishCart } from "../../lib/cart-summary.ts";
@@ -29,6 +29,10 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
   const [added, setAdded] = useState<AddedState | null>(null);
   const toast = useOptionalToast();
   const t = useTranslations("cart");
+  // The effect runs once: a refresh of the page gives `t` a new identity, and starting again would
+  // forget the add that is still waiting for the drawer.
+  const say = useRef({ toast, t });
+  say.current = { toast, t };
   useEffect(() => {
     let loaded = false;
     const fetchDrawer = () =>
@@ -58,6 +62,7 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
     let dismiss: (() => void) | undefined;
     let late: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribeAdds((next) => {
+      if (!next) return dismiss?.();
       // An answer that arrives out of order is ignored.
       if (next.at <= newest) return;
       newest = next.at;
@@ -71,6 +76,7 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
       const tell = () => {
         if (told || next.at !== newest) return;
         told = true;
+        const { toast, t } = say.current;
         dismiss = toast?.({
           variant: "success",
           tone: "dark",
@@ -99,6 +105,6 @@ export function CartDrawerLazy({ freeOver }: { freeOver: number | null }) {
       document.removeEventListener("submit", onSubmit, true);
       clearTimeout(late);
     };
-  }, [toast, t]);
+  }, []);
   return Drawer && added ? <Drawer added={added} freeOver={freeOver} /> : null;
 }

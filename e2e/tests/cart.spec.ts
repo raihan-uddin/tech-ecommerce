@@ -145,7 +145,7 @@ for (const [path, spoken] of [
   ["/cctv-camera", "Added to your cart"],
   ["/bn/cctv-camera", "কার্টে যোগ হয়েছে"],
 ] as const) {
-  test(`${path}: without the drawer's script a card's add is still counted and spoken`, async ({
+  test(`${path}: without the drawer's script a card's add is still counted, and spoken once`, async ({
     page,
   }) => {
     await page.goto(path, { waitUntil: "networkidle" });
@@ -156,15 +156,34 @@ for (const [path, spoken] of [
     });
     const card = page.locator("form:has(input[name=variant_id])").first();
     await card.getByRole("button").click();
-    await expect(card.getByRole("status")).toHaveText(spoken);
+    await expect(page.locator("[aria-live=polite]").getByText(spoken)).toHaveCount(1);
+    await expect(page.getByText(spoken)).toHaveCount(1);
     await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "1");
     expect(refused).toBeGreaterThan(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     // A second add counts too.
     await card.getByRole("button").click();
     await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "2");
+    await expect(page.getByTestId("toast")).toHaveCount(1);
   });
 }
+
+test("a refused add takes the message of the add before away", async ({ page }) => {
+  await page.goto("/cctv-camera", { waitUntil: "networkidle" });
+  await page.route(/\/_next\/static\/.+\.js/, (r) => r.fulfill({ status: 404, body: "" }));
+  // Two in stock (mock).
+  const card = page
+    .locator("form:has(input[name=variant_id])")
+    .filter({ has: page.getByRole("button", { name: /Uniview IPC2101-3MP/ }) });
+  for (const n of ["1", "2"]) {
+    await card.getByRole("button").click();
+    await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", n);
+    await expect(drawerToast(page)).toHaveCount(1);
+  }
+  await card.getByRole("button").click();
+  await expect(card.getByRole("alert")).not.toBeEmpty();
+  await expect(drawerToast(page)).toHaveCount(0);
+});
 
 // Issue 763: the drawer's lines are the cart page's controls.
 test("drawer: Added line, linked title, stepper, remove, Continue shopping", async ({
