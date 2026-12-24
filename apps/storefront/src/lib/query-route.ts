@@ -170,6 +170,53 @@ export function contentRoutePath(
 /** Edge only (`s-maxage`): browsers keep asking, so a purge or a new price shows on reload. */
 export const EDGE_CACHE = "public, s-maxage=60";
 
+/**
+ * For Cloudflare only (it removes this header): fresh for the same 60 s, then for 5 minutes the old
+ * copy answers at once while a new one is fetched, so a page is at most about 6 minutes old
+ * (issue 1098). A header of its own because `s-maxage` forbids stale answers, and Cloudflare
+ * reads this one INSTEAD OF `Cache-Control`: it must never be on a `no-store` answer.
+ */
+export const EDGE_STALE_HEADER = "Cloudflare-CDN-Cache-Control";
+export const EDGE_STALE = "public, max-age=60, stale-while-revalidate=300";
+
+const EDGE_PAGES = ["home", "category", "product", "brand", "price-list"] as const;
+export type EdgePage = (typeof EDGE_PAGES)[number];
+
+/**
+ * The page types in the `EDGE_STALE_PAGES` setting. Unset is none. Only for a shop behind
+ * infra/caddy/Caddyfile, which drops the header from answers that turned out not shareable, and
+ * with a purge that works (docs/runbooks/cache-purge.md).
+ */
+export function edgeStalePages(setting: string | undefined): ReadonlySet<EdgePage> {
+  const names = (setting ?? "").split(",").map((s) => s.trim());
+  return new Set(EDGE_PAGES.filter((p) => names.includes(p)));
+}
+
+/** Which page with an edge copy a path is, or null: any other page, or a path not known to exist. */
+export function edgePage(
+  pathname: string,
+  locales: readonly string[],
+  defaultLocale: string,
+  topCategories: ReadonlySet<string>,
+  categories: ReadonlySet<string> | null,
+  products: ReadonlySet<string> | null,
+): EdgePage | null {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments[0] && segments[0] !== defaultLocale && locales.includes(segments[0]))
+    segments.shift();
+  const [first, second, ...more] = segments;
+  if (!first) return "home";
+  if (more.length) return null;
+  if (second) {
+    if (topCategories.has(first)) return categories?.has(second) ? "category" : null;
+    if (first === "brand") return "brand";
+    return first === "price-list" && categories?.has(second) ? "price-list" : null;
+  }
+  if (own.has(first)) return null;
+  if (topCategories.has(first)) return "category";
+  return products?.has(first) ? "product" : null;
+}
+
 /** Guides are ISR for 10 minutes (issue 519). Longer than the catalogue's 60 s. */
 export const CMS_EDGE_CACHE = "public, s-maxage=600";
 
@@ -184,7 +231,7 @@ export const CMS_EDGE_CACHE = "public, s-maxage=600";
  */
 export function edgeCacheRules(locales: readonly string[], defaultLocale: string) {
   const handle = "[a-z0-9][a-z0-9-]*";
-  const reserved = [...OWN_ROUTES, ...locales, "api", "feeds", "sitemaps", "brand-icon"];
+  const reserved = [...OWN_ROUTES, ...locales, "api", "cms", "feeds", "sitemaps", "brand-icon"];
   const first = `(?!(?:${reserved.join("|")})(?![a-z0-9-]))${handle}`;
   const prefixes = ["", ...locales.filter((l) => l !== defaultLocale).map((l) => `/${l}`)];
   return prefixes

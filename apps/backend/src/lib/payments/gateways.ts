@@ -97,6 +97,10 @@ export function webhookUrl(providerId: string): string | undefined {
   return base ? `${base}/hooks/payment/${providerId.replace(/^pp_/, "")}` : undefined;
 }
 
+/** At most `max` characters that PostgreSQL can store: no half emoji after the cut, no NUL. */
+export const cutText = (value: string, max: number) =>
+  value.slice(0, max).replace(/\p{Cs}|\0/gu, "");
+
 /** A display string from the shopper for the gateway's page: trimmed, capped, never trusted. */
 export const text = (value: unknown, max: number, fallback: string) =>
-  (typeof value === "string" && value.trim() ? value.trim() : fallback).slice(0, max);
+  (typeof value === "string" && cutText(value.trim(), max)) || fallback.slice(0, max);

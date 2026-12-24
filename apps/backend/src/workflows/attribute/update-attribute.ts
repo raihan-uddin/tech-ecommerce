@@ -75,11 +75,18 @@ export function removedInUse(
     .map((o) => ({ value: o.value, products: used.get(o.value)! }));
 }
 
-/** JSON with object keys sorted, so the same value compares equal whatever its key order. */
+/**
+ * JSON with object keys sorted, so the same value compares equal whatever its key order. An empty
+ * Bangla label (a removed one is stored as "") equals none.
+ */
 const stable = (v: unknown): string =>
   JSON.stringify(v, (_, x) =>
     x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      ? Object.fromEntries(
+          Object.entries(x)
+            .filter(([k, value]) => !(k === "bn" && value === ""))
+            .sort(([a], [b]) => a.localeCompare(b)),
+        )
       : x,
   );
 

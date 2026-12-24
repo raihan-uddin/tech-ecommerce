@@ -75,7 +75,7 @@ import { mayBeProductHandle } from "../../lib/product-handles.ts";
 import { routes } from "../../lib/routes.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
-import { breadcrumbListJsonLd } from "../../lib/structured-data.ts";
+import { breadcrumbListJsonLd, businessName } from "../../lib/structured-data.ts";
 import { currentTheme } from "../../lib/theme-preview.ts";
 import { vatNote } from "../../lib/vat.ts";
 import { CardAdd } from "../listing/CardAdd.tsx";
@@ -577,7 +577,9 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
   );
 
   // Product FAQ (issue 327): the block and its FAQPage markup come from the same rows.
-  const faq = productFaq(faqQuestions, site.name);
+  // `shopName`: who answered when it was the shop, or a staff name that cannot be shown (issue 1736).
+  const shopName = businessName(business, site.name, locale);
+  const faq = productFaq(faqQuestions, shopName);
   const faqLd = productFaqJsonLd(faq);
 
   // Call for price: BreadcrumbList only (no Offer = no valid Product).
@@ -586,6 +588,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
     imageBase: origin,
     seller: site.name,
     reviews,
+    customer: tReviews("customer"),
     delivery: fees,
     returnDays: business?.support?.return_period_days ?? null,
   });
@@ -1301,21 +1304,19 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                 panel: (
                   <div className={`${panelCard} p-3.5`}>
                     <h2 className={panelTitle}>{t("warranty")}</h2>
-                    <div className="flex flex-col gap-2 text-body-lg text-fg-secondary">
-                      {p.warrantyMonths || !p.content.warrantyText ? (
-                        <p>
-                          {p.warrantyMonths
-                            ? t("warrantyMonths", { months: String(p.warrantyMonths) })
-                            : t("warrantyAsk")}
-                        </p>
-                      ) : null}
-                      {/* The terms in words (issue 303), printed as text. */}
-                      {p.content.warrantyText ? (
+                    {p.content.warrantyText ? (
+                      <div className="flex flex-col gap-2 text-body-lg text-fg-secondary">
+                        {warrantyText ? <p>{warrantyText}</p> : null}
+                        {/* The terms in words (issue 303), printed as text. */}
                         <p lang={p.content.warrantyTextLang} className="whitespace-pre-line">
                           {p.content.warrantyText}
                         </p>
-                      ) : null}
-                    </div>
+                      </div>
+                    ) : (
+                      <p className="text-body-lg text-fg-secondary">
+                        {warrantyText ?? t("warrantyAsk")}
+                      </p>
+                    )}
                   </div>
                 ),
               },
@@ -1332,7 +1333,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         <ReviewsPanel
                           productId={p.id}
                           reviews={reviews}
-                          store={site.name}
+                          store={shopName}
                           locale={locale}
                           messages={messages}
                         />
@@ -1351,7 +1352,7 @@ export async function ProductPage({ found, locale }: { found: Found; locale: Loc
                         <QuestionsPanel
                           productId={p.id}
                           questions={questions}
-                          store={site.name}
+                          store={shopName}
                           locale={locale}
                           messages={messages}
                         />

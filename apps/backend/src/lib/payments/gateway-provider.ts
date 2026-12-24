@@ -196,11 +196,14 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     // The keys are needed; the on/off switch is not: a payment already made is still honoured.
     const cfg = await gatewayConfig(this.slug);
     let verdict: Verdict = { state: "pending" };
+    /** Kept with an unpaid session: "not paid" and "nobody could tell us" are different things. */
+    let no_answer = true;
     if (!cfg) {
       this.logger.error(`[payments] ${this.slug}: keys are missing, a payment cannot be checked`);
     } else {
       try {
         verdict = await this.check(cfg, data, true);
+        no_answer = false;
       } catch (err) {
         if (!(err instanceof GatewayError)) throw err;
         this.logger.warn(`[payments] ${this.slug}: payment check failed: ${err.message}`);
@@ -213,7 +216,10 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
           `[payments] ${this.slug}: RISKY PAYMENT, check before shipping, reference ${this.reference(data)}`,
         );
       }
-      return { status: PaymentSessionStatus.CAPTURED, data: { ...data, ...verdict.data } };
+      return {
+        status: PaymentSessionStatus.CAPTURED,
+        data: { ...data, ...verdict.data, no_answer },
+      };
     }
     if (verdict.state === "mismatch") {
       this.logger.error(
@@ -224,7 +230,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
     return {
       status:
         verdict.state === "pending" ? PaymentSessionStatus.PENDING : PaymentSessionStatus.ERROR,
-      data,
+      data: { ...data, no_answer },
     };
   }
 

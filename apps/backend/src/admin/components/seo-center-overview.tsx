@@ -7,6 +7,7 @@ import { usePermissions } from "../lib/permissions";
 import { reportState } from "../lib/seo";
 import { apiGet, apiPost, errorText, isApiMissing } from "../lib/sdk";
 import { PageHeader } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 // SEO Center arrangement for Figma A09 (issue 529). The B · Modern shell is not this screen.
 // Indexed pages, average position, clicks, and AI citations stay "Not connected" until issue 587.
@@ -262,7 +263,7 @@ export function SeoIssuesCard() {
         </div>
       )}
       {data && (
-        <Table>
+        <ScrollTable label={{ en: "Issues to fix", bn: "ঠিক করার ইস্যু" }}>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Issue", bn: "ইস্যু" })}</Table.HeaderCell>
@@ -296,7 +297,7 @@ export function SeoIssuesCard() {
               );
             })}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       {data && data.rows.length > 0 && (
         <ul className="flex flex-col gap-y-1 px-6 py-4">
