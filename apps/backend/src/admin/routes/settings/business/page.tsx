@@ -55,6 +55,7 @@ import {
   PRICING_DEFAULT,
   type PricingSettings,
   taxErrors,
+  testModeAtCheckout,
   thresholdHelp,
   TIME_ERROR,
   timeInputValue,
@@ -1653,6 +1654,14 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {testModeAtCheckout(item) && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({
+            en: "Test mode is on at checkout: orders look paid, but no real money arrives. Before customers order, set “Mode” to “Live” and enter the live keys, or switch “Show at checkout” off.",
+            bn: "চেকআউটে টেস্ট মোড চালু আছে: অর্ডার পেইড দেখাবে, কিন্তু আসল টাকা আসবে না। গ্রাহক অর্ডার করার আগে “মোড” ঘরে “লাইভ” বেছে নিন এবং লাইভ কী দিন, অথবা “চেকআউটে দেখান” বন্ধ করুন।",
+          })}
+        </Text>
+      )}
       {canEdit && item.category === "payments" && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
