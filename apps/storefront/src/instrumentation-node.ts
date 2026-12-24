@@ -4,7 +4,7 @@ import { startCatalogMemory } from "./lib/data/catalog-memory.ts";
 import { walkProductsForSitemap } from "./lib/data/products.ts";
 import { assertSiteUrl } from "./lib/hosts.ts";
 import { site, siteUrl } from "./lib/site.ts";
-import { cmsAdminEnabled } from "./payload/enabled.ts";
+import { cmsAdminEnabled, cmsRunsJobs } from "./payload/enabled.ts";
 
 // Production start-up check: SITE_URL must be a client domain or a subdomain of one.
 if (process.env.NODE_ENV === "production") {
@@ -84,6 +84,8 @@ if (process.env.NEXT_PHASE !== "phase-production-build") {
 // queue check now, not at the first visit to the admin, so a restart at night does not hold a
 // morning publish back. A failure here is retried by the first admin request.
 if (process.env.NEXT_PHASE !== "phase-production-build" && cmsAdminEnabled()) {
+  // Only while upgrade-postgres.sh keeps the shop closed; this line shows when it stays so.
+  if (!cmsRunsJobs()) console.warn("CMS: PAYLOAD_JOBS=off, scheduled publishing does not run");
   void (async () => {
     const { getPayload } = await import("payload");
     const { default: config } = await import("@payload-config");
