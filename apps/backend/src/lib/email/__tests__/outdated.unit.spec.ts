@@ -1,7 +1,15 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
 import { orderEmailOutdated } from "../outdated";
-import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../templates";
+import {
+  BACK_IN_STOCK,
+  PRICE_DROP,
+  REVIEW_REQUEST,
+  STAFF_BUILDER_LEAD,
+  STAFF_CONTACT_MESSAGE,
+  STAFF_PRODUCT_REQUESTS,
+  TEMPLATES,
+} from "../templates";
 
 const ask = (order: object | null, template: string, ref: object = {}, changes: object[] = []) => {
   const container = {
@@ -136,7 +144,15 @@ describe("retryDue", () => {
   it("no email with a link that expires can be stored, so none is retried", () => {
     // They are sent straight to Brevo (docs/runbooks/order-emails.md). One that is added here
     // would be retried for 12 hours: give it a limit of its own first.
-    for (const id of [...TEMPLATES, BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST])
+    for (const id of [
+      ...TEMPLATES,
+      BACK_IN_STOCK,
+      PRICE_DROP,
+      REVIEW_REQUEST,
+      STAFF_BUILDER_LEAD,
+      STAFF_CONTACT_MESSAGE,
+      STAFF_PRODUCT_REQUESTS,
+    ])
       expect(id).not.toMatch(/reset|password|confirm|invite|sign-?in|login|otp|code|link/);
   });
 });

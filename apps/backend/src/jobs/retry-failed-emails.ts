@@ -6,7 +6,15 @@ import { MAX_EMAIL_ATTEMPTS, retryDue } from "../lib/email/order-emails";
 import { emailChannelOff, eventForQueuedTemplate } from "../lib/notifications/gate";
 import { revalidateWaitingCount } from "../lib/waiting-count";
 import { reviewRequestHour } from "../lib/email/review-request";
-import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../lib/email/templates";
+import {
+  BACK_IN_STOCK,
+  PRICE_DROP,
+  REVIEW_REQUEST,
+  STAFF_BUILDER_LEAD,
+  STAFF_CONTACT_MESSAGE,
+  STAFF_PRODUCT_REQUESTS,
+  TEMPLATES,
+} from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
 import type DemandModuleService from "../modules/demand/service";
 import { availableQuantities, backInStockWorkflow } from "../workflows/demand/back-in-stock";
@@ -20,7 +28,11 @@ const PAGE = 100;
 /** Emails that follow the shop's Notify me switch (back in stock, price drop). */
 const NOTIFY_ME_TEMPLATES: string[] = [BACK_IN_STOCK, PRICE_DROP];
 /** The emails this job may retry, by turn. Any other template (-1) is left alone. */
-const PRIORITY: string[][] = [[...TEMPLATES], NOTIFY_ME_TEMPLATES, [REVIEW_REQUEST]];
+const PRIORITY: string[][] = [
+  [...TEMPLATES, STAFF_CONTACT_MESSAGE, STAFF_BUILDER_LEAD, STAFF_PRODUCT_REQUESTS],
+  NOTIFY_ME_TEMPLATES,
+  [REVIEW_REQUEST],
+];
 const priorityOf = (n: { template?: string | null }) =>
   PRIORITY.findIndex((templates) => templates.includes(n.template ?? ""));
 /** A run stops after this long (each email can wait 15 s for Brevo), before the next one starts. */
@@ -65,7 +77,7 @@ export async function retryFailedEmails(container: MedusaContainer, now = new Da
       (n.template !== REVIEW_REQUEST || reviewRequestHour(now)),
   );
   const soldOut = await soldOutAlerts(container, due);
-  // At most PAGE a run: order emails, then stock and price alerts, then review requests; the
+  // At most PAGE a run: order and staff emails, then stock and price alerts, then review requests; the
   // oldest first in each (the sort keeps their order).
   const batch = due
     .filter((n) => !soldOut.has(n.id))

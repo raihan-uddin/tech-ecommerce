@@ -1,21 +1,17 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
 import { bdMobile } from "./bd-mobile-schema";
 import { engine, engineInput } from "./builder";
 import { reopenPicks } from "./builder/quote";
 import { EvaluateBody } from "./builder/validators";
-import { sendBrevoEmail, type BrevoConfig } from "./email/brevo";
+import { sendStaffEntry } from "./contact-message";
 import { formatPrice } from "./email/format";
-import { orderAlertRecipients } from "./email/order-emails";
-import { escapeHtml } from "./email/templates";
+import { escapeHtml, STAFF_BUILDER_LEAD } from "./email/templates";
 import { storedLines, type StoredLine } from "./quotation";
 import { DEMAND_MODULE } from "../modules/demand";
 import { LEAD_KINDS } from "../modules/demand/models/demand";
 import type DemandModuleService from "../modules/demand/service";
-import { INTEGRATIONS_MODULE } from "../modules/integrations";
-import type IntegrationsModuleService from "../modules/integrations/service";
 
 /**
  * Package Builder leads (issue 610, spec §7.2): "Book site survey" and "Talk to an engineer",
@@ -102,7 +98,7 @@ export function leadPackage(
 export async function saveBuilderLead(
   scope: MedusaContainer,
   body: BuilderLeadBody,
-): Promise<{ lead_number: string; package: LeadPackage | null }> {
+): Promise<{ id: string; lead_number: string }> {
   let pkg: LeadPackage | null = null;
   if (body.request) {
     const { catalogue, ctx } = await engineInput(scope);
@@ -110,7 +106,7 @@ export async function saveBuilderLead(
   }
   const demand = scope.resolve<DemandModuleService>(DEMAND_MODULE);
   const lead_number = await demand.nextLeadNumber();
-  await demand.createBuilderLeads({
+  const { id } = await demand.createBuilderLeads({
     lead_number,
     kind: body.kind,
     name: body.name,
@@ -122,7 +118,7 @@ export async function saveBuilderLead(
     package: pkg as unknown as Record<string, unknown> | null,
     locale: body.locale,
   });
-  return { lead_number, package: pkg };
+  return { id, lead_number };
 }
 
 /** One line: any run of whitespace (newlines included) becomes a space. Safe in a subject. */
@@ -134,7 +130,14 @@ const KIND_LABEL: Record<BuilderLeadBody["kind"], string> = {
 };
 
 /** The staff email for a lead (English: staff read it). */
-export function renderLeadEmail(b: BuilderLeadBody, leadNumber: string, pkg: LeadPackage | null) {
+export function renderLeadEmail(
+  b: Pick<BuilderLeadBody, "kind" | "name" | "phone" | "area" | "locale"> & {
+    preferred_date?: string | null;
+    note?: string | null;
+  },
+  leadNumber: string,
+  pkg: LeadPackage | null,
+) {
   const number = oneLine(leadNumber);
   const rows: [string, string][] = [
     ["Request", number],
@@ -171,29 +174,7 @@ export function renderLeadEmail(b: BuilderLeadBody, leadNumber: string, pkg: Lea
   };
 }
 
-/**
- * Emails a lead to the order-alert recipients through the `email` connector, like the contact
- * form. False when the connector or the recipients are not set up; throws when Brevo refuses.
- */
-export async function sendBuilderLead(
-  scope: MedusaContainer,
-  body: BuilderLeadBody,
-  leadNumber: string,
-  pkg: LeadPackage | null,
-): Promise<boolean> {
-  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER);
-  const [config, recipients] = await Promise.all([
-    scope.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE).getConfig("email"),
-    orderAlertRecipients(scope),
-  ]);
-  if (!config || !recipients.length) {
-    logger.warn("builder lead: no email connector or order-alert recipients; email not sent");
-    return false;
-  }
-  await sendBrevoEmail(config.values as unknown as BrevoConfig, {
-    to: recipients.map((email) => ({ email })),
-    ...renderLeadEmail(body, leadNumber, pkg),
-    tags: ["builder-lead"],
-  });
-  return true;
+/** Emails a stored lead to the order-alert recipients, like the contact form. Never throws. */
+export async function sendBuilderLead(scope: MedusaContainer, leadId: string) {
+  await sendStaffEntry(scope, STAFF_BUILDER_LEAD, leadId);
 }

@@ -24,6 +24,9 @@ import type {
   OrderEmailData,
   PRICE_DROP,
   REVIEW_REQUEST,
+  STAFF_BUILDER_LEAD,
+  STAFF_CONTACT_MESSAGE,
+  STAFF_PRODUCT_REQUESTS,
   TemplateId,
 } from "./templates";
 
@@ -315,6 +318,10 @@ export type EmailRef = {
 export type StockAlertRef = { stock_alert_id: string; locale: Locale };
 /** A price-drop email (issue 905) stores the price alert's id. */
 export type PriceAlertRef = { price_alert_id: string; locale: Locale };
+/** Staff email about one contact ticket or builder lead (issue 1831): its id. */
+export type StaffEntryRef = { entry_id: string };
+/** Staff email about the product requests made in [since, until), ISO times. */
+export type ProductRequestsRef = { since: string; until: string };
 
 export type QueuedEmail = {
   to: string;
@@ -325,6 +332,8 @@ export type QueuedEmail = {
   | { template: TemplateId | typeof REVIEW_REQUEST; ref: EmailRef }
   | { template: typeof BACK_IN_STOCK; ref: StockAlertRef }
   | { template: typeof PRICE_DROP; ref: PriceAlertRef }
+  | { template: typeof STAFF_CONTACT_MESSAGE | typeof STAFF_BUILDER_LEAD; ref: StaffEntryRef }
+  | { template: typeof STAFF_PRODUCT_REQUESTS; ref: ProductRequestsRef }
 );
 /** Queues one email. Never throws: a failure is stored on the notification and retried later. */
 export async function queueEmail(container: MedusaContainer, email: QueuedEmail) {
@@ -348,7 +357,15 @@ export async function queueEmail(container: MedusaContainer, email: QueuedEmail)
           ? { resource_id: email.ref.order_id, resource_type: "order" }
           : "stock_alert_id" in email.ref
             ? { resource_id: email.ref.stock_alert_id, resource_type: "stock_alert" }
-            : { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }),
+            : "price_alert_id" in email.ref
+              ? { resource_id: email.ref.price_alert_id, resource_type: "price_alert" }
+              : "entry_id" in email.ref
+                ? {
+                    resource_id: email.ref.entry_id,
+                    resource_type:
+                      email.template === "staff-builder-lead" ? "builder_lead" : "contact_ticket",
+                  }
+                : {}),
       });
     } catch (err) {
       // Two runs queued the same email at once: the other one has it, and its SMS and push too.
@@ -415,6 +432,7 @@ async function sideChannels(
     );
     return;
   }
+  if (!("price_alert_id" in email.ref)) return; // staff emails follow no event
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { priceDropData } = require("./price-drop") as typeof import("./price-drop");
   const data = await priceDropData(container, email.ref);

@@ -69,8 +69,8 @@ medusaIntegrationTestRunner({
         expect(res.data.ok).toBe(true);
         expect(res.data.ticket_number).toMatch(TICKET);
         expect(Object.keys(res.data).sort()).toEqual(["ok", "ticket_number"]);
-        // One Brevo call with every recipient; the mock records the first as `to`.
-        expect(brevo.sent).toHaveLength(1);
+        // One email per recipient, each with its own retries (issue 1831).
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([...alertEmails].sort());
         expect(brevo.sent[0]!.subject).toBe(
           `Website message ${res.data.ticket_number} from Rahim Uddin`,
         );
@@ -155,7 +155,7 @@ medusaIntegrationTestRunner({
         const statuses: number[] = [];
         for (let i = 0; i < 4; i++) statuses.push((await send(valid)).status);
         expect(statuses).toEqual([201, 201, 201, 429]);
-        expect(brevo.sent).toHaveLength(3);
+        expect(brevo.sent).toHaveLength(3 * alertEmails.length);
       });
 
       it("rate limit: 10 valid messages per IP per hour, then 429", async () => {
