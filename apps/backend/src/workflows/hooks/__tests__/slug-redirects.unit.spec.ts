@@ -1,4 +1,4 @@
-import { requireStepHandler } from "../slug-redirects";
+import { outdatedContentMarks, requireStepHandler } from "../slug-redirects";
 
 // Boot fails when Medusa's private step map no longer has the handler this hook wraps (issue 1042).
 // Importing the module also attaches the real handlers; a missing handler must throw instead.
@@ -21,5 +21,42 @@ describe("requireStepHandler (issue 1042)", () => {
     expect(() => requireStepHandler("update-products", "update-products", { handlers_ })).toThrow(
       /missing an invoke handler/,
     );
+  });
+});
+
+describe("outdatedContentMarks (issue 1739)", () => {
+  const prev = [
+    { id: "p1", description: "Old." },
+    { id: "p2", description: "Old." },
+    { id: "p3", description: "Old." },
+  ];
+  const next = [
+    { id: "p1", metadata: { content_status: "unique" } },
+    { id: "p2", metadata: { content_status: "distributor_copy" } },
+    { id: "p3", metadata: { note: "never marked" } },
+  ];
+
+  it("lists the products whose text changed, with the mark they had", () => {
+    const products = ["p1", "p2", "p3"].map((id) => ({ id, description: "New." }));
+    const marks = [
+      { id: "p1", mark: "unique" },
+      { id: "p2", mark: "distributor_copy" },
+    ];
+    expect(outdatedContentMarks({ products }, prev, next)).toEqual(marks);
+    // One update for a selector, on top of the payload or under `data`.
+    const update = { description: "New." };
+    expect(outdatedContentMarks({ selector: {}, update }, prev, next)).toEqual(marks);
+    expect(outdatedContentMarks({ data: { selector: {}, update } }, prev, next)).toEqual(marks);
+  });
+
+  it("leaves a mark the write sets, the same description and a write without one", () => {
+    const products = [
+      { id: "p1", description: "New.", metadata: { content_status: "unique" } },
+      { id: "p2", description: "Old." },
+      { id: "p3", title: "Renamed" },
+    ];
+    expect(outdatedContentMarks({ products }, prev, next)).toEqual([]);
+    const update = { title: "Renamed", metadata: { note: "x" } };
+    expect(outdatedContentMarks({ selector: {}, update }, [{ id: "p1" }], next)).toEqual([]);
   });
 });

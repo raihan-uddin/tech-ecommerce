@@ -13,6 +13,7 @@ import { Modules } from "@medusajs/framework/utils";
 import { StepResponse } from "@medusajs/framework/workflows-sdk";
 import { currentAuditActor } from "../../lib/audit/actor";
 import { listFilterPageViews } from "../../lib/filter-pages";
+import { descriptionOutdatesStatus } from "../../lib/product-text-guard";
 import {
   categoryIsPublic,
   categoryPublicPaths,
@@ -36,6 +37,8 @@ import {
 //   compensation payload (zero extra DB queries), then applies the redirect sync inside the
 //   `productsUpdated` workflow hook (composed with `product-brand.ts`, since Medusa allows one
 //   handler per hook name).
+// - The same wrapper compares the descriptions, and the hook clears an outdated `content_status`
+//   mark (issue 1739): `clearOutdatedContentMarks` below.
 // - Category updates: snapshots the category tree before `update-product-categories` runs whenever
 //   `handle`, `parent_category_id`, `is_active` or `is_internal` is touched, then applies redirects
 //   for the category, every moved child, and curated brand landing pages inside `categoriesUpdated`.
@@ -63,10 +66,13 @@ type StepArgs = {
   transaction?: { getFlow?: () => { runId?: string } };
 };
 
+/** A product whose `content_status` no longer describes its text, and the mark it had. */
+export type ContentMark = { id: string; mark: unknown };
 type PendingProductDiff = { moves: RedirectPair[]; livePaths: string[] };
 
 const WRAPPED = Symbol.for("technova.slugRedirects.wrapped");
 const pendingProductDiffs = new Map<string, PendingProductDiff>();
+const pendingContentMarks = new Map<string, ContentMark[]>();
 const pendingCategoryTrees = new Map<string, CategoryHandleRow[]>();
 
 function runKey(args: {
@@ -84,7 +90,13 @@ function runKey(args: {
   );
 }
 
-type ProductSnap = { id?: string; handle?: string | null; status?: string | null };
+type ProductSnap = {
+  id?: string;
+  handle?: string | null;
+  status?: string | null;
+  description?: string | null;
+  metadata?: Record<string, unknown> | null;
+};
 
 /**
  * The workflow step this hook wraps. Throws at boot when Medusa no longer exposes `handlers_`
@@ -126,15 +138,40 @@ function stepInput(payload: unknown): Record<string, unknown> | undefined {
   return obj as Record<string, unknown>;
 }
 
-function productUpdateTouchesStatus(payload: unknown): boolean {
+/** The product writes of an `update-products` call: one per product, or one for a selector. */
+function productWrites(payload: unknown): Record<string, unknown>[] {
   const input = stepInput(payload);
   const products = input?.products;
   const update = input?.update;
-  const rows = [
+  return [
     ...(Array.isArray(products) ? products : []),
     ...(update && typeof update === "object" ? [update] : []),
   ] as Record<string, unknown>[];
-  return rows.some((row) => row && "status" in row);
+}
+
+/**
+ * The products whose description this update changed without setting `content_status` itself,
+ * so the mark they still have is about the old text (issue 303). `prev` has the description
+ * only when the update sent one; the mark is read from `next`, the product after the update.
+ */
+export function outdatedContentMarks(
+  payload: unknown,
+  prev: ProductSnap[],
+  next: ProductSnap[],
+): ContentMark[] {
+  const writes = productWrites(payload).filter((w) => w && "description" in w);
+  if (!writes.length) return [];
+  const writeById = new Map(writes.map((w) => [w.id, w]));
+  const prevById = new Map(prev.map((p) => [p.id, p]));
+  return next.flatMap(({ id, metadata }) => {
+    // A selector update is one write without an id, for every product it matched.
+    const write = writeById.get(id) ?? writeById.get(undefined);
+    const old = prevById.get(id);
+    if (!id || !old) return [];
+    return descriptionOutdatesStatus({ description: old.description, metadata }, write)
+      ? [{ id, mark: metadata!.content_status }]
+      : [];
+  });
 }
 
 function productSnapshots(res: unknown): { prev: ProductSnap[]; next: ProductSnap[] } {
@@ -163,7 +200,7 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
   updateProductsHandler.invoke = async (args: StepArgs) => {
     const res = await origInvoke(args);
     const { prev, next } = productSnapshots(res);
-    const touchesStatus = productUpdateTouchesStatus(args.payload);
+    const touchesStatus = productWrites(args.payload).some((row) => row && "status" in row);
     const prevById = new Map(prev.filter((p) => p.id).map((p) => [p.id as string, p]));
     const moves: RedirectPair[] = [];
     const livePaths: string[] = [];
@@ -187,12 +224,15 @@ if (!(updateProductsHandler as Record<symbol, boolean>)[WRAPPED]) {
     const key = runKey(args);
     if (key && (moves.length || livePaths.length))
       pendingProductDiffs.set(key, { moves, livePaths });
+    const marks = outdatedContentMarks(args.payload, prev, next);
+    if (key && marks.length) pendingContentMarks.set(key, marks);
     return res;
   };
   if (updateProductsHandler.compensate) {
     const origCompensate = updateProductsHandler.compensate;
     updateProductsHandler.compensate = async (args: StepArgs) => {
       pendingProductDiffs.delete(runKey(args));
+      pendingContentMarks.delete(runKey(args));
       return origCompensate(args);
     };
   }
@@ -215,6 +255,38 @@ export async function applyPendingProductSlugRedirects(
     livePaths: diff.livePaths,
     actor: currentAuditActor(),
   });
+}
+
+/**
+ * Called from `updateProductsWorkflow.hooks.productsUpdated`, so every writer of a description
+ * follows one rule: the core product routes, the batch route, Medusa's CSV import and our own
+ * workflows. Clears the outdated marks with one update for all products (metadata is merged and
+ * `""` removes the key) and returns them for the undo; no outdated mark = no query.
+ */
+export async function clearOutdatedContentMarks(
+  container: MedusaContainer,
+  ctx: { runId?: string; transactionId?: string },
+): Promise<ContentMark[] | undefined> {
+  const key = runKey(ctx);
+  const marks = pendingContentMarks.get(key);
+  pendingContentMarks.delete(key);
+  if (!marks) return undefined;
+  await container
+    .resolve(Modules.PRODUCT)
+    .updateProducts({ id: marks.map((m) => m.id) }, { metadata: { content_status: "" } });
+  return marks;
+}
+
+/** Puts the marks back when the workflow fails after the hook. */
+export async function restoreContentMarks(container: MedusaContainer, marks: ContentMark[]) {
+  for (const mark of new Set(marks.map((m) => m.mark))) {
+    await container
+      .resolve(Modules.PRODUCT)
+      .updateProducts(
+        { id: marks.filter((m) => m.mark === mark).map((m) => m.id) },
+        { metadata: { content_status: mark } },
+      );
+  }
 }
 
 // 2. Product creates: a published product reuses an old path and removes that redirect.

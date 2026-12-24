@@ -1,6 +1,8 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { Modules } from "@medusajs/framework/utils";
+import { createStep, createWorkflow } from "@medusajs/framework/workflows-sdk";
+import { updateProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -221,6 +223,151 @@ medusaIntegrationTestRunner({
         expect(updated.metadata).toEqual(before);
         // Nothing guarded was in the file, so nothing is noted.
         expect(await stripAudits()).toHaveLength(0);
+      });
+
+      // Issue 1739: the mark says whose text the description is, so new text clears it.
+      it.each(Object.keys(routes))(
+        "%s clears the content mark only where the file changes the description",
+        async (path) => {
+          const manager = await staffUser(getContainer(), "manager");
+          const cell = (value: unknown) => jsonCell(value, path.endsWith("s") ? "" : "\u00a0");
+          const marked = { content_status: "unique", note: "before" };
+          const rows = {
+            changed: ["New words.", cell({ note: "after" })],
+            "changed-no-metadata": ["New words.", ""],
+            same: ["Old words.", cell({ note: "after" })],
+            "sets-mark": ["New words.", cell({ content_status: "distributor_copy" })],
+          };
+          const ids: Record<string, string> = {};
+          for (const handle of Object.keys(rows)) {
+            const [p] = await products().createProducts([
+              {
+                title: handle,
+                handle,
+                status: "published",
+                description: "Old words.",
+                metadata: marked,
+              },
+            ]);
+            ids[handle] = p!.id;
+          }
+          const upload = await routes[path]!(
+            api as Api,
+            manager.headers,
+            [
+              "Product Id,Product Handle,Product Title,Product Status,Product Description,Product Metadata,Variant Title,Variant Option 1 Name,Variant Option 1 Value",
+              ...Object.entries(rows).map(
+                ([h, [text, meta]]) =>
+                  `${ids[h]},${h},${h} new,published,${text},${meta},One,Size,One`,
+              ),
+              `,imported-marks,Imported,draft,Words.,,One,Size,One`,
+            ].join("\n"),
+            getContainer(),
+          );
+          expect(upload.status).toBe(202);
+          const confirm = await api.post(
+            `${path}/${upload.data.transaction_id}/confirm`,
+            {},
+            { headers: manager.headers, ...ok },
+          );
+          expect(confirm.status).toBe(202);
+          await imported("imported-marks", ids.changed!, "changed new");
+          const read = async (h: string) => {
+            const p = await products().retrieveProduct(ids[h]!);
+            return [p.description, p.metadata];
+          };
+          // The rows are written first and the marks cleared next, in the same background run.
+          for (let i = 0; i < 100; i++) {
+            const [, metadata] = await read("changed");
+            if (!(metadata as Record<string, unknown>).content_status) break;
+            await new Promise((r) => setTimeout(r, 200));
+          }
+          expect(await read("changed")).toEqual(["New words.", { note: "after" }]);
+          expect(await read("changed-no-metadata")).toEqual(["New words.", { note: "before" }]);
+          expect(await read("same")).toEqual(["Old words.", { ...marked, note: "after" }]);
+          expect(await read("sets-mark")).toEqual([
+            "New words.",
+            { note: "before", content_status: "distributor_copy" },
+          ]);
+        },
+      );
+
+      it("a write of hundreds of products clears their marks in one update, and none when no text changed", async () => {
+        const service = products();
+        const created = await service.createProducts(
+          Array.from({ length: 300 }, (_, i) => ({
+            title: `Bulk ${i}`,
+            handle: `bulk-${i}`,
+            description: "Old words.",
+            metadata: { content_status: "unique", note: i },
+          })),
+        );
+        const marks = async () => {
+          const all = await service.listProducts(
+            { id: created.map((p) => p.id) },
+            { select: ["id", "metadata"], take: 300 },
+          );
+          expect(all).toHaveLength(300);
+          return all.filter((p) => p.metadata?.content_status === "unique").length;
+        };
+        const update = (write: (id: string, i: number) => object) =>
+          updateProductsWorkflow(getContainer()).run({
+            input: { products: created.map((p, i) => ({ id: p.id, ...write(p.id, i) })) },
+          });
+        const calls = jest.spyOn(service, "updateProducts");
+        try {
+          // A price list or an export sent back: other fields, the same description.
+          await update((_id, i) => ({ title: `Renamed ${i}`, description: "Old words." }));
+          expect(await marks()).toBe(300);
+          expect(calls).not.toHaveBeenCalled();
+          await update((_id, i) => ({ description: i < 250 ? "New words." : "Old words." }));
+          expect(await marks()).toBe(50);
+          expect(calls).toHaveBeenCalledTimes(1);
+        } finally {
+          calls.mockRestore();
+        }
+      });
+
+      it("puts the marks back when the workflow fails after the update", async () => {
+        const [a, b] = await products().createProducts(
+          ["unique", "distributor_copy"].map((content_status, i) => ({
+            title: content_status,
+            handle: `undo-${i}`,
+            description: "Old words.",
+            metadata: { content_status, note: "before" },
+          })),
+        );
+        const cleared = jest.fn();
+        const fail = createStep(
+          "test-1739-fail",
+          async (_: { updated: unknown }, { container }) => {
+            const seen = await container
+              .resolve(Modules.PRODUCT)
+              .listProducts({ id: [a!.id, b!.id] });
+            cleared(seen.map((p) => p.metadata));
+            throw new Error("stop");
+          },
+        );
+        const failing = createWorkflow(
+          "test-1739-undo",
+          (input: { products: { id: string }[] }) => {
+            const updated = updateProductsWorkflow.runAsStep({ input });
+            fail({ updated });
+          },
+        );
+        const write = [a!, b!].map((p) => ({ id: p.id, description: "New words." }));
+        const { errors } = await failing(getContainer()).run({
+          input: { products: write },
+          throwOnError: false,
+        });
+        expect(errors.map((e) => (e.error as Error).message)).toEqual(["stop"]);
+        expect(cleared).toHaveBeenCalledWith([{ note: "before" }, { note: "before" }]);
+        for (const p of [a!, b!]) {
+          expect(await products().retrieveProduct(p.id)).toMatchObject({
+            description: "Old words.",
+            metadata: { content_status: p.title, note: "before" },
+          });
+        }
       });
     });
   },
