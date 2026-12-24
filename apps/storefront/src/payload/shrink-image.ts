@@ -23,8 +23,8 @@ const tooLarge = bilingual(
   `ছবিটি বেশি বড়: সর্বোচ্চ ${MAX_MEGAPIXELS} মেগাপিক্সেল। ছবির প্রস্থ ও উচ্চতা কমিয়ে আবার চেষ্টা করুন।`,
 );
 const avifTooLarge = bilingual(
-  `This AVIF image is too large: at most ${MAX_AVIF_MEGAPIXELS} megapixels. Save it as JPEG and try again.`,
-  `এই AVIF ছবিটি বেশি বড়: সর্বোচ্চ ${MAX_AVIF_MEGAPIXELS} মেগাপিক্সেল। JPEG হিসেবে সেভ করে আবার চেষ্টা করুন।`,
+  `This image is too large for an AVIF file: at most ${MAX_AVIF_MEGAPIXELS} megapixels. Save it as JPEG, or reduce its width and height, then try again.`,
+  `AVIF ফাইলের জন্য ছবিটি বেশি বড়: সর্বোচ্চ ${MAX_AVIF_MEGAPIXELS} মেগাপিক্সেল। ছবিটি JPEG হিসেবে সেভ করে, অথবা এর প্রস্থ ও উচ্চতা কমিয়ে আবার চেষ্টা করুন।`,
 );
 
 let last: Promise<unknown> = Promise.resolve();

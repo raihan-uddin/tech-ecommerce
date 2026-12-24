@@ -95,7 +95,7 @@ describe("CMS images are made smaller first", () => {
     );
     const avif = await plain(5000, 4000).avif({ effort: 0 }).toBuffer();
     await expect(upload(avif)).rejects.toThrow(
-      `This AVIF image is too large: at most ${MAX_AVIF_MEGAPIXELS} megapixels.`,
+      `This image is too large for an AVIF file: at most ${MAX_AVIF_MEGAPIXELS} megapixels.`,
     );
   }, 60_000);
 
