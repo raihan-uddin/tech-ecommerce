@@ -222,7 +222,7 @@ describe("bKash", () => {
     amount: "5060.00",
     currency: "BDT",
     trxId: "T1",
-    payerAccount: "01770618575",
+    payerAccount: "01700000001",
   };
 
   it("creates a sale for our amount and only redirects to bKash", async () => {

@@ -28,7 +28,7 @@ Everything below sits in the installation's own Postgres database (`medusa`; Pay
 
 ## 3. Demand: alerts, requests and contact tickets
 
-Stock alerts, price alerts and product requests hold contact details, are returned only by admin routes with `demand.view`, and never by a store route (`apps/backend/src/modules/demand/models/demand.ts`). A contact ticket is the same, plus one private file. A builder lead (issue 610) is the same, with the package the customer built (parts and prices, never a cost).
+Stock alerts, price alerts and product requests hold contact details, are returned only by admin routes with `demand.view`, and never by a store route (`apps/backend/src/modules/demand/models/demand.ts`). A contact ticket is the same, plus one private file. A builder lead (issue 610) is the same, with the package the customer built (parts and prices, never a cost). A door access package with a lock that is out of stock (issue 606) also makes a product request: name and mobile only, asked for in that case only, used to call the customer about that lock.
 
 | Data                                                                                 | Where             | Kept for                                       | Export / erase                                                                                                     |
 | ------------------------------------------------------------------------------------ | ----------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
