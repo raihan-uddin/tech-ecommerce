@@ -233,9 +233,6 @@ export function publicMetadata(p: ImportProduct, importStatus: ProductStatus, ru
   };
 }
 
-const statusOf = (p: ImportProduct) =>
-  p.published ? ProductStatus.PUBLISHED : ProductStatus.DRAFT;
-
 export type ImportResult = {
   dryRun: boolean;
   counts: Record<ImportAction, number> & {
@@ -390,6 +387,18 @@ export async function importCatalogue(
       research_confidence: p.research?.confidence ?? "",
       notes,
     });
+  };
+
+  /** Adds to a product's row; with `changed`, one that said "unchanged" is an update after all. */
+  const annotate = (p: ImportProduct, notes: string[], changed: boolean) => {
+    if (!notes.length) return;
+    const row = rows.find((x) => x.erp_id === p.erp_id)!;
+    row.notes = [row.notes, ...notes].filter(Boolean).join("; ");
+    if (changed && row.action === "unchanged") {
+      row.action = "update";
+      counts.unchanged--;
+      counts.update++;
+    }
   };
 
   // 1. Category tree (parents before children; existing categories are left as they are).
@@ -623,6 +632,10 @@ export async function importCatalogue(
     for (const p of found) existing.set(p.external_id!, { id: p.id, variantId: p.variants[0]!.id });
   }
 
+  // New products start as drafts and are published in step 10, when their specs and cost are
+  // written: a load that stops in between leaves no half-finished product in the shop, and the
+  // next one finds a draft of its own (step 5) and publishes it.
+  const toPublish: string[] = [];
   const creates = toImport.filter((p) => !existing.has(p.external_id));
   for (const batch of chunks(creates)) {
     if (dryRun) {
@@ -634,14 +647,14 @@ export async function importCatalogue(
         products: batch.map((p) => ({
           title: p.name,
           handle: p.handle,
-          status: statusOf(p),
+          status: ProductStatus.DRAFT,
           external_id: p.external_id,
           description: p.content?.short_description || undefined,
           category_ids: [categoryId.get(p.category.handle)!].filter(Boolean),
           sales_channels: [{ id: salesChannelId }],
           shipping_profile_id: shippingProfile.id,
           options: [{ title: "Default", values: ["Default"] }],
-          metadata: publicMetadata(p, statusOf(p), copyRule),
+          metadata: publicMetadata(p, ProductStatus.DRAFT, copyRule),
           variants: [
             {
               title: "Default",
@@ -659,6 +672,7 @@ export async function importCatalogue(
     for (const created of result) {
       const p = batch.find((b) => b.external_id === created.external_id)!;
       existing.set(p.external_id, { id: created.id, variantId: created.variants[0]!.id });
+      if (p.published) toPublish.push(created.id);
       report(p, "create", p.published ? "" : `draft (${p.status})`);
     }
   }
@@ -737,7 +751,6 @@ export async function importCatalogue(
       }
 
       const productUpdate: {
-        status?: ProductStatus;
         title?: string;
         description?: string | null;
         metadata?: Record<string, unknown>;
@@ -747,17 +760,14 @@ export async function importCatalogue(
         current.status === ProductStatus.DRAFT &&
         metadata.import_status === ProductStatus.DRAFT;
       if (promote) {
-        productUpdate.status = ProductStatus.PUBLISHED;
+        toPublish.push(id); // step 10
         notes.push("draft → published");
       }
       const stale = NON_PUBLIC_METADATA_KEYS.filter((k) => k in metadata);
-      if (promote || stale.length) {
+      if (stale.length) {
         // An empty string removes a key (Medusa's metadata merge).
-        productUpdate.metadata = {
-          ...Object.fromEntries(stale.map((k) => [k, ""])),
-          ...(promote ? { import_status: ProductStatus.PUBLISHED } : {}),
-        };
-        if (stale.length) notes.push(`removed metadata: ${stale.join(" ")}`);
+        productUpdate.metadata = Object.fromEntries(stale.map((k) => [k, ""]));
+        notes.push(`removed metadata: ${stale.join(" ")}`);
       }
       // Copy refresh: the file's name and text, while the product still has the text the loader
       // last wrote. No `import_copy` (staff saved the product's metadata, or it was created
@@ -916,19 +926,44 @@ export async function importCatalogue(
         (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
       );
       if (unknown.length) notes.push(`unknown attributes skipped: ${unknown.join(" ")}`);
-      if (!notes.length) continue;
-      const row = rows.find((x) => x.erp_id === p.erp_id)!;
-      row.notes = [row.notes, ...notes].filter(Boolean).join("; ");
-      if (specsChanged && row.action === "unchanged") {
-        row.action = "update";
-        counts.unchanged--;
-        counts.update++;
-      }
+      annotate(p, notes, specsChanged);
+    }
+  }
+
+  // 5d. What step 9 writes, planned here for the same reason. The report never has a cost amount.
+  const loaded = toImport.filter((p) => !dryRun || !isNew.has(p.external_id));
+  const all = loaded.map((p) => ({ p, ...existing.get(p.external_id)! }));
+  const pricePlans = [];
+  for (const batch of chunks(all)) {
+    const variantIds = batch.map((x) => x.variantId);
+    const [costs, infos] = await Promise.all([
+      pricing.listVariantCosts({ variant_id: variantIds }, { take: null }),
+      pricing.listVariantPriceInfos({ variant_id: variantIds }, { take: null }),
+    ]);
+    const costBy = new Map(costs.map((c) => [c.variant_id, c]));
+    const infoBy = new Map(infos.map((i) => [i.variant_id, i]));
+    const newCosts = batch.filter((x) => x.p.prices.cost != null && !costBy.has(x.variantId));
+    const changedCosts = batch.filter((x) => {
+      const c = costBy.get(x.variantId);
+      return c && x.p.prices.cost != null && Number(c.cost_amount) !== Math.round(x.p.prices.cost);
+    });
+    const newInfos = batch.filter((x) => !infoBy.has(x.variantId));
+    const changedInfos = batch.filter((x) => {
+      const i = infoBy.get(x.variantId);
+      return i && i.call_for_price !== x.p.call_for_price && !staffUnit.has(x.variantId);
+    });
+    pricePlans.push({ newCosts, changedCosts, costBy, newInfos, changedInfos, infoBy });
+    for (const x of batch) {
+      if (isNew.has(x.p.external_id)) continue;
+      const notes: string[] = [];
+      if (newCosts.includes(x)) notes.push("cost added");
+      if (changedCosts.includes(x)) notes.push("cost changed");
+      if (changedInfos.includes(x) || (newInfos.includes(x) && x.p.call_for_price))
+        notes.push(`call for price: ${x.p.call_for_price ? "no → yes" : "yes → no"}`);
+      annotate(x.p, notes, true);
     }
   }
   if (dryRun) return { dryRun, counts, rows, attributeOptions };
-
-  const all = toImport.map((p) => ({ p, ...existing.get(p.external_id)! }));
 
   // 6. Showroom inventory level (0 until the go-live count) for every variant.
   for (const batch of chunks(all)) {
@@ -1004,21 +1039,9 @@ export async function importCatalogue(
     await attributes.updateProductAttributeValues(batch);
   }
 
-  // 9. Cost (role-protected) and price info (call for price; no card price at launch).
-  for (const batch of chunks(all)) {
-    const variantIds = batch.map((x) => x.variantId);
-    const [costs, infos] = await Promise.all([
-      pricing.listVariantCosts({ variant_id: variantIds }, { take: null }),
-      pricing.listVariantPriceInfos({ variant_id: variantIds }, { take: null }),
-    ]);
-    const costBy = new Map(costs.map((c) => [c.variant_id, c]));
-    const infoBy = new Map(infos.map((i) => [i.variant_id, i]));
-
-    const newCosts = batch.filter((x) => x.p.prices.cost != null && !costBy.has(x.variantId));
-    const changedCosts = batch.filter((x) => {
-      const c = costBy.get(x.variantId);
-      return c && x.p.prices.cost != null && Number(c.cost_amount) !== Math.round(x.p.prices.cost);
-    });
+  // 9. Cost (role-protected) and price info (call for price; no card price at launch), as
+  //    planned in step 5d.
+  for (const { newCosts, changedCosts, costBy, newInfos, changedInfos, infoBy } of pricePlans) {
     if (newCosts.length) {
       await pricing.createVariantCosts(
         newCosts.map((x) => ({
@@ -1051,11 +1074,6 @@ export async function importCatalogue(
       });
     }
 
-    const newInfos = batch.filter((x) => !infoBy.has(x.variantId));
-    const changedInfos = batch.filter((x) => {
-      const i = infoBy.get(x.variantId);
-      return i && i.call_for_price !== x.p.call_for_price && !staffUnit.has(x.variantId);
-    });
     if (newInfos.length) {
       await pricing.createVariantPriceInfos(
         newInfos.map((x) => ({
@@ -1075,6 +1093,19 @@ export async function importCatalogue(
         })),
       );
     }
+  }
+
+  // 10. Publish: the new products, and the drafts step 5 promotes.
+  for (const ids of chunks(toPublish)) {
+    await updateProductsWorkflow(container).run({
+      input: {
+        selector: { id: ids },
+        update: {
+          status: ProductStatus.PUBLISHED,
+          metadata: { import_status: ProductStatus.PUBLISHED },
+        },
+      },
+    });
   }
 
   return { dryRun, counts, rows, attributeOptions };
