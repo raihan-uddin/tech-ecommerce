@@ -429,15 +429,18 @@ export async function importCatalogue(
     await attributes.createAttributes(
       missingAttrs.map((a) => ({
         ...a,
+        // No Bangla yet: left out, so step 3a adds it later ("" means staff removed it).
+        label: a.label.bn ? a.label : { en: a.label.en },
         options: (a.options ?? null) as Record<string, unknown> | null,
       })),
     );
   }
   // 3a. Bangla labels on attributes that already existed: fill a missing `bn`, never overwrite.
+  //     An empty one was removed by staff and stays empty.
   const missingAttrBn = existingAttrs.flatMap((e) => {
     const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
     const label = (e.label ?? {}) as { en?: string; bn?: string };
-    return bn && !label.bn ? [{ id: e.id, label: { ...label, bn } }] : [];
+    return bn && label.bn == null ? [{ id: e.id, label: { ...label, bn } }] : [];
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);

@@ -7,7 +7,12 @@ import {
   varsForPriceDrop,
   varsForReviewRequest,
 } from "../notifications/vars";
-import { parcelOf, type OrderRow as BookingOrder } from "../courier-api/booking";
+import {
+  PARCEL_COD_FIELDS,
+  parcelCod,
+  parcelOf,
+  type OrderRow as BookingOrder,
+} from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
 import { paymentFeeOf, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
@@ -479,30 +484,22 @@ export const hasUnpacked = (items: OrderLine[]) =>
         0,
   );
 
-/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelOf`). */
+/** Which of the order's parcels this is and the cash it collects, as its label says (`parcelCod`). */
 async function parcelData(container: MedusaContainer, orderId: string, fulfillmentId: string) {
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "order",
     fields: [
+      ...PARCEL_COD_FIELDS,
       "display_id",
       "items.quantity",
       "items.metadata",
       "items.detail.fulfilled_quantity",
       "items.detail.written_off_quantity",
-      "fulfillments.id",
-      "fulfillments.created_at",
-      "fulfillments.canceled_at",
-      "fulfillments.metadata",
-      "payment_collections.payments.amount",
-      "payment_collections.payments.provider_id",
-      "payment_collections.payments.captured_at",
-      "payment_collections.payments.canceled_at",
     ],
     filters: { id: orderId },
   });
-  const { n, count, cod_amount } = parcelOf(data[0] as unknown as BookingOrder, {
-    id: fulfillmentId,
-  });
-  const { items } = data[0] as unknown as { items?: OrderLine[] };
-  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(items ?? []) };
+  const order = data[0] as unknown as Omit<BookingOrder, "items"> & { items?: OrderLine[] };
+  const { n, count } = parcelOf(order, { id: fulfillmentId });
+  const cod_amount = parcelCod(order, { id: fulfillmentId });
+  return { n, count, cod_amount, partial: count === 1 && hasUnpacked(order.items ?? []) };
 }

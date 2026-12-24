@@ -130,7 +130,13 @@ export const Users: CollectionConfig = {
     beforeLogin: [
       async ({ req, user }) => {
         const now = await req.payload.findByID({ collection: "users", id: user.id, depth: 0, req });
-        if (now.disabled) throw new APIError("This account is switched off. Ask the owner.", 403);
+        if (now.disabled)
+          throw new APIError(
+            req.i18n?.language === "bn-BD"
+              ? "এই অ্যাকাউন্টটি বন্ধ করা আছে। মালিকের সাথে যোগাযোগ করুন।"
+              : "This account is switched off. Ask the owner.",
+            403,
+          );
       },
     ],
     afterChange: [

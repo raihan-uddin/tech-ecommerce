@@ -12,8 +12,18 @@ const TRIES = 3;
 const WAIT_MS = 3000;
 
 type Status = ConfirmPaymentState["status"] | "checking";
-const VARIANT = { pending: "warning", problem: "warning", none: "info" } as const;
-const TEXT = { pending: "payPending", problem: "payProblem", none: "payNone" } as const;
+const VARIANT = {
+  pending: "warning",
+  problem: "warning",
+  none: "info",
+  received: "success",
+} as const;
+const TEXT = {
+  pending: "payPending",
+  problem: "payProblem",
+  none: "payNone",
+  received: "payReceived",
+} as const;
 
 /**
  * The shopper is back from the payment gateway (F-19e 252:46370). Asks the server to confirm the
@@ -69,7 +79,7 @@ export function PaymentReturn({
         />
       ) : null}
       <h1 id="pay-title" className="text-center text-h2 text-fg-primary">
-        {t("payTitle")}
+        {t(status === "received" ? "payReceivedTitle" : "payTitle")}
       </h1>
       {status === "checking" ? (
         <p role="status" className="text-center text-body text-fg-secondary">
@@ -92,7 +102,7 @@ export function PaymentReturn({
             </Button>
           ) : null}
         </div>
-      ) : status === "none" ? (
+      ) : status === "none" || status === "received" ? (
         <ButtonLink
           href={localePath(routes.cart, locale)}
           size="lg"

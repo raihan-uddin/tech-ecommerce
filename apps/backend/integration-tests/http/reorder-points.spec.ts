@@ -6,7 +6,11 @@ import {
 } from "@medusajs/medusa/core-flows";
 import reorderReportJob from "../../src/jobs/reorder-report";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
-import { REORDER_REPORT_KEY, runReorderReport } from "../../src/lib/reorder-points";
+import {
+  REORDER_REPORT_KEY,
+  REORDER_REPORT_MAX,
+  runReorderReport,
+} from "../../src/lib/reorder-points";
 import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -449,6 +453,91 @@ medusaIntegrationTestRunner({
           generated_at: "2026-12-25T00:00:00.000Z",
           count: 1,
         });
+      });
+
+      it("a branch's list and count are its own, however long the others' lists are (issue 1736)", async () => {
+        const settings = getContainer().resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE);
+        const line = (location_id: string | null, n: number) => ({ location_id, sku: `S${n}` });
+        const others = Array.from({ length: REORDER_REPORT_MAX }, (_, n) => line(other, n));
+        const report = async (headers = owner) =>
+          (await api.get("/admin/reorder-points/report", { headers, ...ok })).data as {
+            count: number;
+            items: { sku: string }[];
+          };
+        const row = await settings.createShopSettings({
+          key: REORDER_REPORT_KEY,
+          value: {
+            generated_at: "2026-12-25T00:00:00.000Z",
+            count: 1300,
+            counts: { [other]: 700, [own]: 600 },
+            items: [...others, line(own, 900), line(own, 901)],
+          },
+        });
+        const mine = await report(scoped);
+        expect(mine.count).toBe(600);
+        expect(mine.items.map((i) => i.sku)).toEqual(["S900", "S901"]);
+        const all = await report();
+        expect(all.count).toBe(1300);
+        expect(all.items).toHaveLength(REORDER_REPORT_MAX);
+        expect(all).not.toHaveProperty("counts");
+
+        // A list the job stored before the counts existed still reads.
+        await settings.deleteShopSettings(row.id);
+        await settings.createShopSettings({
+          key: REORDER_REPORT_KEY,
+          value: {
+            generated_at: "2026-12-25T00:00:00.000Z",
+            count: 2,
+            items: [line(other, 1), line(own, 2)],
+          },
+        });
+        expect(await report(scoped)).toMatchObject({ count: 1, items: [{ sku: "S2" }] });
+        // The job's own counts add up.
+        await set("ROP-B", own, 0);
+        await runReorderReport(getContainer());
+        expect((await report(scoped)).count).toBe(1);
+      });
+
+      it("a variant removed through a product update loses its points at the next daily run (issue 1736)", async () => {
+        const container = getContainer();
+        const [profile] = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingProfiles({ type: "default" });
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Echo camera",
+                status: ProductStatus.PUBLISHED,
+                shipping_profile_id: profile!.id,
+                options: [{ title: "Lens", values: ["2.8", "4"] }],
+                variants: ["2.8", "4"].map((lens) => ({
+                  title: lens,
+                  sku: `ROP-E${lens}`,
+                  options: { Lens: lens },
+                  manage_inventory: true,
+                  prices: [{ currency_code: "bdt", amount: 2500 }],
+                })),
+              },
+            ],
+          },
+        });
+        const [keep, drop] = ["ROP-E2.8", "ROP-E4"].map(
+          (sku) => result[0]!.variants.find((v) => v.sku === sku)!.id,
+        );
+        variants = { keep: keep!, drop: drop! };
+        await set("keep", null, 5);
+        await set("drop", null, 4);
+        expect((await list()).count).toBe(2);
+        const removed = await api.post(
+          `/admin/products/${result[0]!.id}`,
+          { variants: [{ id: keep }] },
+          { headers: owner, ...ok },
+        );
+        expect(removed.status).toBe(200);
+        // Medusa sends no variant event for this: the daily job clears the point.
+        await reorderReportJob(container);
+        expect((await list()).reorder_points).toMatchObject([{ variant_id: keep }]);
       });
     });
   },

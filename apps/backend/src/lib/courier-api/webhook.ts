@@ -37,6 +37,20 @@ export function keptPayload(
 }
 
 /**
+ * The courier an address /hooks/couriers/<courier> names, looked up as the route does. Every
+ * other spelling is one "unknown", so writing the name differently never starts a new count.
+ */
+function calledCourier(url: string): string {
+  try {
+    const name = decodeURIComponent(url.split("?")[0]!.split("/")[3] ?? "");
+    if (Object.hasOwn(COURIER_WEBHOOKS, name)) return name;
+  } catch {
+    // Not a valid address: unknown.
+  }
+  return "unknown";
+}
+
+/**
  * The callback route's limits. Wrong or missing secrets (and couriers that are off) are counted
  * tightly, so guessing is held back and a courier's own traffic never is; every call, whatever
  * its answer, is also capped per courier and address, far above what a courier sends.
@@ -48,8 +62,7 @@ export const CALLBACK_RATE_LIMITS: RateLimit[] = [
     windowSec: 60,
     perIp: 600,
     perIdentifier: 300,
-    // /hooks/couriers/<courier>: the courier's name is read from the address as it arrived.
-    identifiers: (req) => [`${req.originalUrl.split("?")[0]!.split("/")[3] ?? ""}|${req.ip ?? ""}`],
+    identifiers: (req) => [`${calledCourier(req.originalUrl)}|${req.ip ?? ""}`],
   },
 ];
 
@@ -129,4 +142,14 @@ export async function receiveCourierWebhook(
         .catch((err: Error) => logger.warn(`[courier] callback outcome not saved: ${err.message}`));
     },
   };
+}
+
+/**
+ * Keeps a callback's query out of the request log. RedX's document puts the callback's
+ * credential in the address (`?token=…`), and Medusa's request log writes `originalUrl` when the
+ * answer is sent. `req.url` and `req.query` are untouched, so the route still reads the token.
+ */
+export function hideCallbackQuery(req: { originalUrl: string }, _res: unknown, next: () => void) {
+  req.originalUrl = req.originalUrl.split("?")[0]!;
+  next();
 }
