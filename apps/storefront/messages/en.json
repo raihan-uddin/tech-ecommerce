@@ -313,6 +313,7 @@
     "wishlistAdd": "Add to Wishlist",
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not update your wishlist. Try again.",
+    "wishlistSignIn": "Please sign in to change your wishlist.",
     "wishlistPriceDrop": "↓ {amount} since added",
     "wishlistSaveFor": "Save {title} to wishlist",
     "wishlistPriceAlert": "Alert me if the price drops",
@@ -927,7 +928,7 @@
   },
   "checkout": {
     "reloaded": "Your order has not been placed yet, because the shop was just updated. Your details are still filled in: please check them, then press “Place Order”.",
-    "noAnswer": "No answer came from the shop. Your order may already have been placed. You can press “Place Order” again: it will not make a second order.",
+    "noAnswer": "No answer from the shop. Your order may already have been placed. You can press “Place Order” again: it will not make a second order.",
     "title": "Checkout",
     "description": "Delivery and payment details for your order.",
     "secure": "Secure checkout",

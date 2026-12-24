@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Checkbox, cx, formatPrice, StockBadge } from "@technova/ui";
+import { useLocale } from "next-intl";
 import Image from "next/image";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { addBundleToCart, type BundleState } from "../../lib/actions/cart.ts";
@@ -47,6 +48,7 @@ export function BoughtTogether({
     () => new Set(items.filter((i) => !i.outOfStock).map((i) => i.id)),
   );
   const outId = useId();
+  const locale = useLocale();
   const [state, action, pending] = useActionState<BundleState, FormData>(safeAdd(addBundleToCart), {
     status: "idle",
   });
@@ -147,6 +149,7 @@ export function BoughtTogether({
         action={action}
         onSubmit={() => (sent.current = [own.variantId, ...chosen.map((i) => i.variantId)])}
       >
+        <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="variant_id" value={own.variantId} />
         {chosen.map((i) => (
           <input key={i.id} type="hidden" name="variant_id" value={i.variantId} />

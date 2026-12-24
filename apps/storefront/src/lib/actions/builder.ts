@@ -124,6 +124,7 @@ export async function addPackageToCart(
     | { kind: "quick"; req: QuickAnswers }
     | { kind: "full"; state: unknown }
     | { kind: "preset"; id: string },
+  locale: "en" | "bn",
 ): Promise<PackageState> {
   const preset = source?.kind === "preset" ? readyPackage(source.id) : null;
   const quick = source?.kind === "quick" ? quickRequest(source.req) : null;
@@ -152,9 +153,8 @@ export async function addPackageToCart(
       : parseState(source?.kind === "full" ? source.state : null).answers;
   // "Edit in builder" then Add: the cart package being edited is replaced (issue 594).
   const replace = source?.kind === "full" ? parseState(source.state).replace : undefined;
-  return addBuilderPackage({
-    answers,
-    picks: picksOf(got.result),
-    ...(replace ? { replace } : {}),
-  });
+  return addBuilderPackage(
+    { answers, picks: picksOf(got.result), ...(replace ? { replace } : {}) },
+    locale === "bn" ? "bn" : "en",
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@technova/ui";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { addPackageToCart } from "../../lib/actions/builder.ts";
 import type { PackageState } from "../../lib/actions/cart.ts";
@@ -31,6 +31,7 @@ export function AddPackage({
   totals?: { value: number; lines: number };
 }) {
   const t = useTranslations("builder");
+  const locale = useLocale() as "en" | "bn";
   const [pending, start] = useTransition();
   const [state, setState] = useState<PackageState>({ status: "idle" });
   return (
@@ -41,7 +42,7 @@ export function AddPackage({
         loading={pending}
         onClick={() =>
           start(async () => {
-            const next = await settleAdd<PackageState>(() => addPackageToCart(source));
+            const next = await settleAdd<PackageState>(() => addPackageToCart(source, locale));
             setState(next);
             if (next.status === "added" && totals)
               trackBuilderAddToCart(totals.value, totals.lines);
