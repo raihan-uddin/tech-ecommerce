@@ -269,7 +269,11 @@ describe("admin route table (#284)", () => {
   });
 
   it("courier price and area look-ups: every default role that packs orders, nobody else", () => {
-    for (const path of ["/admin/couriers/pathao/quote", "/admin/couriers/pathao/areas"]) {
+    for (const path of [
+      "/admin/couriers/pathao/quote",
+      "/admin/couriers/pathao/areas",
+      "/admin/delivery-people",
+    ]) {
       expect(findRule("GET", path)?.need).toEqual({ all: ["orders.fulfil"] });
     }
     const roles = Object.entries(MATRIX.roles)
@@ -654,6 +658,7 @@ describe("Builder rules (issue 566)", () => {
     for (const [m, p] of [
       ["GET", "/admin/builder/status"],
       ["POST", "/admin/builder/cctv/run"],
+      ["POST", "/admin/builder/security/run"],
     ] as const) {
       expect(await need(m, p)).toEqual({ any: ["settings.view", "builder.edit"] });
       expect(await can("manager", m, p)).toBe(true);
@@ -741,6 +746,7 @@ describe("Notifications (issue 368)", () => {
     expect(await can("warehouse_stock", "GET", "/admin/settings/notifications")).toBe(false);
     expect(await can("order_manager", "GET", "/admin/settings/notifications")).toBe(false);
     const scope = {} as MedusaContainer;
+    expect(await needFor("GET", "/admin/system-status")).toEqual({ all: ["settings.view"] });
     expect(await hiddenMenu(role("manager"), scope)).not.toContain("/settings/notifications");
     expect(await hiddenMenu(role("warehouse_stock"), scope)).toContain("/settings/notifications");
     expect(await hiddenMenu(role("order_manager"), scope)).toContain("/settings/notifications");

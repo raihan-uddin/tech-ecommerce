@@ -658,12 +658,10 @@ medusaIntegrationTestRunner({
           },
           {
             key: "power",
-            label: { en: "Power", bn: "পাওয়ার" },
+            // No Bangla, as stored since #1806 (issue 1818).
+            label: { en: "Power" },
             type: "enum",
-            options: [{ value: "poe", label: { en: "PoE", bn: "PoE" } }] as unknown as Record<
-              string,
-              unknown
-            >,
+            options: [{ value: "poe", label: { en: "PoE" } }] as unknown as Record<string, unknown>,
           },
           {
             key: "ip",
@@ -678,6 +676,7 @@ medusaIntegrationTestRunner({
             options: options(["."]),
           },
           { key: "audio", label: { en: "Audio", bn: "অডিও" }, type: "boolean" },
+          { key: "night_colour", label: { en: "Colour at night", bn: "" }, type: "boolean" },
         ]);
         const id = Object.fromEntries(created.map((a) => [a.key, a.id]));
         await attributes.createCategoryAttributes([
@@ -686,6 +685,7 @@ medusaIntegrationTestRunner({
           { category_id: cctv, attribute_id: id.ip!, rank: 3 },
           { category_id: cctv, attribute_id: id.dahua!, rank: 4 },
           { category_id: cctv, attribute_id: id.audio!, rank: 5, is_facet: false },
+          { category_id: cctv, attribute_id: id.night_colour!, rank: 6 },
         ]);
         const { result: products } = await createProductsWorkflow(container).run({
           input: {
@@ -711,6 +711,7 @@ medusaIntegrationTestRunner({
         await attributes.createProductAttributeValues([
           { product_id: products[0]!.id, attribute_id: id.resolution_mp!, value_number: 4 },
           { product_id: products[0]!.id, attribute_id: id.power!, value_text: "poe" },
+          { product_id: products[0]!.id, attribute_id: id.night_colour!, value_bool: true },
         ]);
 
         const facets = (await admin.get(`/admin/filter-pages?category_id=${cctv}`)).data.facets;
@@ -719,9 +720,42 @@ medusaIntegrationTestRunner({
           "power",
           "ip",
           "dahua",
+          "night_colour",
         ]);
+        // Yes/no (issue 1818): staff pick "yes", the page's heading has the filter's name.
+        const night = { category_id: cctv, attribute_id: id.night_colour, value: "true", intro };
+        const choices = async () =>
+          (await admin.get(`/admin/filter-pages?category_id=${cctv}`)).data.facets.at(-1)?.values;
+        expect(await choices()).toEqual([
+          {
+            value: "true",
+            label: { en: "Yes", bn: "হ্যাঁ" },
+            heading: { en: "Colour at night", bn: "কালার নাইট ভিশনসহ" },
+          },
+        ]);
+        const nightPage = (await admin.post("/admin/filter-pages", night)).data.filter_page;
+        const headings = async () =>
+          (await storePages()).map((p: { attribute: { value_label: unknown } }) => {
+            return p.attribute.value_label;
+          });
+        expect(await headings()).toEqual([{ en: "Colour at night", bn: "কালার নাইট ভিশনসহ" }]);
+        // "No" is not offered for a new page, also when a product has it.
+        const [value] = await attributes.listProductAttributeValues({
+          attribute_id: id.night_colour!,
+        });
+        await attributes.updateProductAttributeValues({ id: value!.id, value_bool: false });
+        const refused = await admin.post("/admin/filter-pages", { ...night, value: "false" });
+        expect(refused.data.message).toBe("That value is not on this category.");
+        // A page for "no" made before keeps working.
+        const filterPages = container.resolve<FilterPageModuleService>(FILTER_PAGE_MODULE);
+        await filterPages.updateFilterPages({ id: nightPage.id, attribute_value: "false" });
+        expect(await headings()).toEqual([
+          { en: "No Colour at night", bn: "কালার নাইট ভিশন ছাড়া" },
+        ]);
+        await filterPages.deleteFilterPages(nightPage.id);
+
         expect(facets.find((f: { key: string }) => f.key === "resolution_mp").values).toEqual([
-          { value: "4", label: { en: "4MP", bn: "4MP" } },
+          { value: "4", label: { en: "4MP", bn: "4MP" }, heading: { en: "4MP", bn: "4MP" } },
         ]);
 
         const blocked = await admin.post("/admin/filter-pages", {
@@ -876,7 +910,10 @@ medusaIntegrationTestRunner({
           path: "/cctv-camera/power-poe",
           slug: "power-poe",
           seo_title: null,
-          attribute: { value_label: { en: "PoE", bn: "PoE" } },
+          attribute: {
+            name: { en: "Power", bn: "পাওয়ার" },
+            value_label: { en: "PoE", bn: "PoE" },
+          },
         });
         expect(
           (
@@ -885,7 +922,7 @@ medusaIntegrationTestRunner({
             })
           ).data.message,
         ).toContain("Latin digits");
-        expect(await entries("filter_page.create")).toHaveLength(2);
+        expect(await entries("filter_page.create")).toHaveLength(3);
       });
 
       it("has_products: a published product with the brand or value in the category or under it (issue 859 review)", async () => {

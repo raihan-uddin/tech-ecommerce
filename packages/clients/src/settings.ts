@@ -172,7 +172,7 @@ export const checkoutSettingsSchema = z.strictObject({
  * method is offered at all still comes from the launch rule (COD with delivery, showroom with
  * pickup) and, for an online gateway, its switch and keys under Integrations.
  */
-export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash"] as const;
+export const PAYMENT_METHOD_CODES = ["cod", "showroom", "sslcommerz", "bkash", "nagad"] as const;
 export type PaymentMethodCode = (typeof PAYMENT_METHOD_CODES)[number];
 
 /**
@@ -190,7 +190,7 @@ export const uploadedImageSchema = z.strictObject({
 const districtId = z.string().regex(/^[a-z][a-z-]{1,30}$/, "district id");
 const taka = z.number().int().min(1).max(100_000_000);
 /** The online methods a fee can be set on (issue 494); cash on delivery and showroom never. */
-export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash"];
+export const FEE_METHOD_CODES: readonly PaymentMethodCode[] = ["sslcommerz", "bkash", "nagad"];
 /** Online-payment fee to the customer: 0–10 %, at most 2 decimals; 0 = no fee. */
 const feePercent = z
   .number()
@@ -266,6 +266,7 @@ export const PAYMENT_METHOD_NAMES: Record<PaymentMethodCode, { en: string; bn: s
     bn: "কার্ড, মোবাইল ব্যাংকিং বা নেট ব্যাংকিং",
   },
   bkash: { en: "bKash", bn: "bKash" },
+  nagad: { en: "Nagad", bn: "Nagad" },
 };
 
 /** Every method with its built-in name and no limits, in the launch order. */
@@ -315,6 +316,28 @@ export const deliverySettingsSchema = z.strictObject({
 export const orderAlertsSettingsSchema = z.strictObject({
   emails: z.array(z.email()).max(10),
 });
+
+/**
+ * Staff sign-in rules (issue 288). Every field has a default, so `{}` (or no saved value) means
+ * the defaults. Lockout: wrong passwords for one account from one network, and from all networks
+ * together, inside `lock_minutes`; the lock lasts `lock_minutes`. Sessions: idle and absolute
+ * limits (the absolute limit cannot pass the 10-hour session cookie). Passwords: minimum length
+ * and how many earlier passwords cannot be used again.
+ */
+export const staffLoginSettingsSchema = z
+  .strictObject({
+    lock_network_failures: z.number().int().min(3).max(20).default(5),
+    lock_account_failures: z.number().int().min(10).max(500).default(50),
+    lock_minutes: z.number().int().min(5).max(1440).default(15),
+    idle_minutes: z.number().int().min(5).max(600).default(30),
+    absolute_hours: z.number().int().min(1).max(10).default(10),
+    password_min_length: z.number().int().min(12).max(64).default(12),
+    password_history: z.number().int().min(0).max(10).default(5),
+  })
+  .refine((v) => v.lock_account_failures > v.lock_network_failures, {
+    path: ["lock_account_failures"],
+    message: "must be more than lock_network_failures",
+  });
 
 /** The Builder rules accessory slots (#1341: 7 with rack and monitor), from the defaults. */
 export const BUILDER_ACCESSORY_KEYS: readonly string[] = Object.keys(
@@ -367,6 +390,11 @@ export const FEATURE_FLAGS = {
     description: "CCTV Package Builder: its pages, links and Store API (off until it is ready)",
     areas: ["storefront", "backend"],
     seed: (c: Client) => c.features.packageBuilder,
+  },
+  security_builder: {
+    description: "Security Package Builder (door access): its Store API (off until it is ready)",
+    areas: ["backend"],
+    seed: () => false,
   },
   shopper_dark_mode: {
     description: "Light / dark switch for shoppers in the header",
@@ -515,6 +543,8 @@ export const themeSettingsSchema = z.strictObject({
     shopper_dark_mode: z.boolean(),
     /** Optional: a theme saved before the builder existed has none (client.json decides). */
     package_builder: z.boolean().optional(),
+    /** Optional and off when absent (issue 606). */
+    security_builder: z.boolean().optional(),
     /** Optional: a theme saved before this switch has none and keeps pickup on (issue 1434). */
     store_pickup: z.boolean().optional(),
     /** Optional: a theme saved before these switches keeps them on (DEFAULT_ON_FLAGS; 1426, 1427). */
@@ -544,6 +574,7 @@ export function defaultTheme(client: Client): ThemeSettings {
       installation: FEATURE_FLAGS.installation.seed(client),
       shopper_dark_mode: FEATURE_FLAGS.shopper_dark_mode.seed(client),
       package_builder: FEATURE_FLAGS.package_builder.seed(client),
+      security_builder: FEATURE_FLAGS.security_builder.seed(),
       store_pickup: FEATURE_FLAGS.store_pickup.seed(),
       wishlist: FEATURE_FLAGS.wishlist.seed(),
       compare: FEATURE_FLAGS.compare.seed(),
@@ -660,6 +691,8 @@ export const SETTINGS_SCHEMAS = {
   shop_by_need: shopByNeedSchema,
   /** Notification templates per event and channel (issue 368). {} = built-in emails, SMS and push off. */
   notifications: notificationsSettingsSchema,
+  /** Staff sign-in rules (issue 288). {} = the defaults. */
+  staff_login: staffLoginSettingsSchema,
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_SCHEMAS;
@@ -758,6 +791,7 @@ export function defaultSettings(client: Client): ShopSettings {
     }),
     shop_by_need: {},
     notifications: { templates: {} },
+    staff_login: staffLoginSettingsSchema.parse({}),
   };
 }
 

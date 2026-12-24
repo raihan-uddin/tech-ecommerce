@@ -5,11 +5,7 @@ import { articleJsonLd } from "../src/lib/cms/article.ts";
 import { Authors } from "../src/payload/collections/authors.ts";
 import { Media } from "../src/payload/collections/media.ts";
 import { Posts } from "../src/payload/collections/posts.ts";
-import {
-  changedPaths,
-  revalidateContent,
-  revalidateContentDelete,
-} from "../src/payload/revalidate-content.ts";
+import { revalidateContent, revalidateContentDelete } from "../src/payload/revalidate-content.ts";
 import { validateGuideSlug } from "../src/payload/text.ts";
 import { allowedMediaUrl } from "../src/lib/cms/media-url.ts";
 import { mapAuthor, mapPost } from "../src/lib/cms/map.ts";
@@ -215,8 +211,10 @@ describe("CMS stays off the shop (issue 519)", () => {
       expect(source, path).not.toMatch(/searchParams/);
     }
     const data = read("../src/lib/data/cms.ts");
-    expect(data).toContain('import("payload")');
-    expect(data).toContain("cmsEnabled()");
+    const reader = read("../src/lib/data/cms-read.ts");
+    expect(reader).toContain('import("payload")');
+    expect(reader).not.toMatch(/^import (?!type).*from "payload"/m);
+    expect(reader).toContain("cmsEnabled()");
     expect(data).toContain("overrideAccess: false");
     expect(Posts.hooks?.afterChange).toContain(revalidateContent);
     expect(Posts.hooks?.afterDelete).toContain(revalidateContentDelete);
@@ -224,20 +222,5 @@ describe("CMS stays off the shop (issue 519)", () => {
     expect(Media.hooks?.afterDelete).toContain(revalidateContentDelete);
     expect(read("../next.config.ts")).toContain("cmsEdgeCacheRules");
     expect(read("../src/app/sitemaps/[file]/route.ts")).toContain("guideSitemapEntries");
-  });
-});
-
-describe("publish refresh paths (review of 1392)", () => {
-  it("purges the saved article or author page, old and new slug", () => {
-    expect(changedPaths("posts", { slug: "night-vision" })).toEqual(["/guides/night-vision"]);
-    expect(changedPaths("posts", { slug: "new-name" }, { slug: "old-name" })).toEqual([
-      "/guides/new-name",
-      "/guides/old-name",
-    ]);
-    expect(changedPaths("authors", { slug: "staff" }, { slug: "staff" })).toEqual([
-      "/author/staff",
-    ]);
-    expect(changedPaths("media", { slug: "x" })).toEqual([]);
-    expect(changedPaths("posts", { title: "no slug" })).toEqual([]);
   });
 });

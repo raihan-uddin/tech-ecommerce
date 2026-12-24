@@ -1,3 +1,4 @@
+import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
 
@@ -39,6 +40,11 @@ export function isConflict(err: unknown): boolean {
   return err instanceof FetchError && err.status === 409;
 }
 
+/** The server said no (4xx), so nothing was done; anything else leaves that open. */
+export function isRefusal(err: unknown): boolean {
+  return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */
@@ -48,6 +54,10 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  "A courier may still have a booking for a parcel of this order. Check the courier portal and cancel it there if needed. Then confirm it here before your own team brings the parcel.":
+    "এই অর্ডারের একটি পার্সেলের বুকিং কুরিয়ারের কাছে এখনো থাকতে পারে। আগে কুরিয়ার পোর্টালে দেখুন, দরকার হলে সেখানে বাতিল করুন। তারপর এখানে নিশ্চিত করে নিজেদের টিম দিয়ে পাঠান।",
+  "A parcel your own team brings has no tracking number. Leave it out.":
+    "নিজেদের টিম যে পার্সেল নিয়ে যায় তার কোনো ট্র্যাকিং নম্বর নেই। ঘরটি ফাঁকা রাখুন।",
   // The courier messages of lib/courier-api/booking.ts (COD_UNSURE and the ones after it).
   "It is not certain how much cash this parcel must collect: another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, or the order's total or payment changed. Check with the office, then book this parcel by hand with the right amount.":
     "এই পার্সেলে কত টাকা ক্যাশ নিতে হবে তা নিশ্চিত নয়: এই অর্ডারের আরেকটি পার্সেল বাতিল হয়েছে, ফেরত এসেছে, টেস্ট মোডে বুক হয়েছে বা সেটি নিয়ে কুরিয়ারের স্পষ্ট উত্তর পাওয়া যায়নি, অথবা অর্ডারের মোট টাকা বা পেমেন্ট বদলেছে। অফিসে জেনে নিয়ে সঠিক টাকার অঙ্ক দিয়ে পার্সেলটি কুরিয়ারের ওয়েবসাইটে বুক করুন।",
@@ -71,6 +81,10 @@ const KNOWN_BN: Record<string, string> = {
     "এই কুরিয়ার এখান থেকে বুক করার জন্য সেট করা হয়নি। কুরিয়ারের ওয়েবসাইটে বুক করুন।",
   "This courier cannot cancel a parcel from here. Cancel it on its website.":
     "এই কুরিয়ারের পার্সেল এখান থেকে বাতিল করা যায় না। কুরিয়ারের ওয়েবসাইটে বাতিল করুন।",
+  "Fulfilment not found": "পার্সেলটি পাওয়া যায়নি। পেজটি রিফ্রেশ করে আবার দেখুন।",
+  // lib/courier-api/ecourier.ts
+  "eCourier's API books only parcels with an amount to collect. Book this one in the eCourier panel and enter its tracking number by hand.":
+    "এখান থেকে eCourier-এ শুধু সেই পার্সেল বুক করা যায় যেটিতে ক্যাশ নিতে হবে। এটি eCourier-এর ওয়েবসাইটে বুক করুন, তারপর অর্ডারের পেজে ট্র্যাকিং নম্বর দিন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
@@ -99,6 +113,11 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // src/lib/payments/open-sessions.ts
+  "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
+  "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
+    "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
   // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
   "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
     "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
@@ -114,6 +133,12 @@ const KNOWN_BN: Record<string, string> = {
   // src/lib/builder-settings.ts (issue 606)
   "A glass door needs a U-bracket, and this product's Bracket type is not set to U.":
     "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই পণ্যের ব্র্যাকেটের ধরন U দেওয়া নেই।",
+  // src/workflows/settings/update-shop-setting.ts (issue 606)
+  "Someone else changed these settings after you opened them. Press Cancel to load the new ones, then make your change again.":
+    "আপনি খোলার পরে অন্য কেউ এই সেটিংস বদলেছেন। নতুন সেটিংস দেখতে “বাতিল” বাটনে চাপুন, তারপর আপনার পরিবর্তনটি আবার করুন।",
+  // src/lib/builder/attribute-rules.ts (issue 606)
+  "Your role cannot change the door fields of a product. Ask the Owner if you need it.":
+    "আপনার রোলে পণ্যের দরজার ঘরগুলো বদলানো যায় না। দরকার হলে মালিককে বলুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -153,6 +178,17 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     (n) =>
       `কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বুক হয়েও থাকতে পারে: আবার বুক করার আগে কুরিয়ার পোর্টালে ${n} রেফারেন্সটি খুঁজুন।`,
   ],
+  // A courier's own refusal (lib/courier-api/<courier>.ts). After the unclear answer above, which
+  // can start with the same words.
+  [
+    /^(\S+) did not book the parcel\. ([\s\S]+)$/,
+    (courier, why) => `${courier} পার্সেলটি বুক করেনি। কারণ: ${why}`,
+  ],
+  [
+    /^(\S+) did not accept the saved (?:keys|token \(wrong or expired\))\. Check (?:them|it) under Settings → Integrations\.$/,
+    (courier) =>
+      `সেভ করা কী দিয়ে ${courier}-এ ঢোকা যাচ্ছে না। মালিককে সেটিংস → ইন্টিগ্রেশনে দেখতে বলুন।`,
+  ],
   [
     /^An earlier booking got no clear answer\. Check the courier portal for reference (.+) before booking again\.$/,
     (n) =>
@@ -172,6 +208,15 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
   ],
+  // src/lib/payments/open-sessions.ts
+  [
+    /^A customer may still be paying\. Try again after (\d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d)\.$/,
+    (time) => `কোনো গ্রাহক হয়তো এখনও পেমেন্ট করছেন। ${bnMonth(time)}-এর পরে আবার চেষ্টা করুন।`,
+  ],
+  [
+    /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
+    (n) => `এক ঘণ্টায় সর্বোচ্চ ${n}টি ঠিকানার ইমেইল বন্ধ করা যায়। পরে আবার চেষ্টা করুন।`,
+  ],
   [
     STOCK_CHANGED,
     (n) => `আপনি বদলানোর সময় এই স্টক বদলে গেছে: এখন ${n}টি আছে। সংখ্যাটি দেখে আবার সেভ করুন।`,
@@ -180,7 +225,12 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^Line (\d+): more than one location is called "(.+)"\. Nothing was read\./,
     (line, name) =>
-      `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। লোকেশনের ঘরে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটির পাতার ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
+      `লাইন ${line}: "${name}" নামে একাধিক লোকেশন আছে। ফাইলের কিছুই নেওয়া হয়নি। শিটের location কলামে লোকেশনের ID লিখুন (Settings → Locations & Shipping-এ লোকেশনটি খুললে পেজের ঠিকানার শেষ অংশ), অথবা লোকেশনগুলোর আলাদা নাম দিন।`,
+  ],
+  // src/lib/builder-settings.ts (issue 566)
+  [
+    /^(\S+): this product variant does not exist$/,
+    (place) => `${place}: এই পণ্যটি আর নেই। অন্য পণ্য বেছে নিন।`,
   ],
   // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
   [

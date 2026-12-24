@@ -173,6 +173,48 @@ test.describe("on", () => {
     });
   }
 
+  // The builder's add reloads the page's data (`refresh`), which must not start the wait again.
+  test.describe("the drawer's script is late or missing", () => {
+    const drawerToast = (page: Page) =>
+      page.getByTestId("toast").filter({ hasText: "Added to your cart" });
+    const openBuilder = async (page: Page) => {
+      await page.goto("/package-builder/quick-quote", { waitUntil: "networkidle" });
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      return summary.getByRole("button", { name: "Add package to cart" });
+    };
+
+    test("a late script: the message after two seconds, and no drawer later", async ({ page }) => {
+      const add = await openBuilder(page);
+      let arrived = 0;
+      await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await route.continue();
+        arrived++;
+      });
+      await add.click();
+      await expect(drawerToast(page)).toBeVisible();
+      expect(arrived).toBe(0);
+      await expect.poll(() => arrived, { timeout: 10_000 }).toBeGreaterThan(0);
+      await page.waitForTimeout(1000);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(drawerToast(page)).toHaveCount(1);
+    });
+
+    test("no script: one message, also after a second add", async ({ page }) => {
+      const add = await openBuilder(page);
+      await page.route(/\/_next\/static\/.+\.js/, (r) => r.fulfill({ status: 404, body: "" }));
+      await add.click();
+      await expect(drawerToast(page)).toHaveCount(1);
+      const count = page.getByTestId("cart-count").first();
+      const once = await count.getAttribute("data-count");
+      await add.click();
+      await expect(count).not.toHaveAttribute("data-count", once!);
+      await page.waitForTimeout(1000);
+      await expect(drawerToast(page)).toHaveCount(1);
+    });
+  });
+
   test("cart: the package is one group, edited in the builder, removed whole (P-09)", async ({
     page,
   }) => {

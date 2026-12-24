@@ -179,7 +179,10 @@ export default async function ProfilePage({ params, searchParams }: Props) {
             {t("emails")}
           </h2>
           {emails?.confirmed ? (
-            <EmailSwitch receive={emails.topics.alerts} />
+            <>
+              <EmailSwitch topic="alerts" receive={emails.topics.alerts} />
+              <EmailSwitch topic="reviews" receive={emails.topics.reviews} />
+            </>
           ) : (
             <p className="text-body text-fg-secondary">
               {t(emails ? "emails_confirm" : "emailsUnavailable")}
@@ -212,7 +215,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
                   {t("deletionOpen", { date: formatDate(requestedAt, locale) })}
                 </p>
                 <p className="text-body text-fg-secondary">
-                  {t(email ? "deletionNext" : "deletionNextNoEmail")}
+                  {t(emails?.confirmed ? "deletionNext" : "deletionNextNoEmail")}
                 </p>
                 <form action={withdrawAccountDeletion}>
                   <input type="hidden" name="locale" value={locale} />

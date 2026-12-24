@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { validateSetting } from "../settings/schemas";
-import { previewStockCount } from "../stock-count";
+import { AmbiguousLocationError, previewStockCount } from "../stock-count";
 import { SHOP_SETTINGS_MODULE } from "../../modules/shop-settings";
 import type ShopSettingsModuleService from "../../modules/shop-settings/service";
 
@@ -127,7 +127,8 @@ function resource(prefix: string, read: Need, write: Need): Rule[] {
 }
 
 /** The locations a request names (issue 1541); `unknown` when one cannot be read. */
-type Named = { ids: string[]; unknown: boolean };
+/** `invalid`: why the request cannot be right for anyone, for the answer instead of a refusal. */
+type Named = { ids: string[]; unknown: boolean; invalid?: string };
 
 /** Every `location_id` in a body, at any depth (batch `create` / `update`, `location_levels`). */
 function locationIdsIn(body: unknown, found: Named = { ids: [], unknown: false }): Named {
@@ -200,8 +201,8 @@ async function itemLocations(ctx: CheckContext): Promise<Named> {
 /** `need` at the locations `named` finds in the request (issue 1541). */
 const stockAt = (need: Need, named: (ctx: CheckContext) => Named | Promise<Named>): Need => ({
   check: async (ctx) => {
-    const { ids, unknown } = await named(ctx);
-    return { atLocations: [...new Set(ids)], unknown, need };
+    const { ids, unknown, invalid } = await named(ctx);
+    return { atLocations: [...new Set(ids)], unknown, ...(invalid && { invalid }), need };
   },
 });
 
@@ -211,9 +212,18 @@ async function countedLocations(ctx: CheckContext): Promise<Named> {
   if (typeof csv !== "string") return { ids: [], unknown: false }; // refused by the route's schema
   // Fails closed (security review of PR 1550): if the diff cannot be worked out, the locations are
   // unknown, so location-scoped staff are refused; others get the route's own error.
-  const preview = await previewStockCount(ctx.scope, csv).catch(() => null);
-  if (!preview) return { ids: [], unknown: true };
-  return { ids: preview.changes.map((c) => c.location_id), unknown: false };
+  // A location name that fits more than one location is a mistake in the file, not a try at another
+  // location: still refused, with the text that says what to change (issue 1813).
+  try {
+    const { changes } = await previewStockCount(ctx.scope, csv);
+    return { ids: changes.map((c) => c.location_id), unknown: false };
+  } catch (err) {
+    return {
+      ids: [],
+      unknown: true,
+      ...(err instanceof AmbiguousLocationError && { invalid: err.message }),
+    };
+  }
 }
 
 /**
@@ -466,6 +476,8 @@ const settingsWrite: Need = {
   check: async ({ params, body, scope }) => {
     const k = params.key?.toLowerCase();
     if (k === "tax") return OWNER;
+    // Staff sign-in rules (lockout, session limits, password length; issue 288): Owner only.
+    if (k === "staff_login") return OWNER;
     // The Package Builder rules have their own key (issue 566).
     if (k === "builder") return key("builder.edit");
     // A saved theme is live on the shop at once, so saving = publishing: both keys.
@@ -531,6 +543,7 @@ export const ROUTE_TABLE: Rule[] = [
   // accessory pickers list catalogue products, so they need catalogue.view too. "Test a build"
   // runs the engine with the screen's unsaved values and saves nothing: a reader may use it.
   { methods: ["GET"], path: "/admin/builder/status", need: BUILDER_READ },
+  { methods: ["GET"], path: "/admin/system-status", need: key("settings.view") },
   // Builder insights (issue 569): counts only, for whoever reads the rules.
   { methods: ["GET"], path: "/admin/builder/insights", need: BUILDER_READ },
   {
@@ -544,6 +557,7 @@ export const ROUTE_TABLE: Rule[] = [
     },
   },
   { methods: ["POST"], path: "/admin/builder/cctv/run", need: BUILDER_READ },
+  { methods: ["POST"], path: "/admin/builder/security/run", need: BUILDER_READ },
   { methods: ["POST"], path: "/admin/settings/:key", need: settingsWrite },
   // --- Our own routes (each listed exactly) ---
   { methods: ["GET"], path: "/admin/theme/options", need: key("theme.view") },
@@ -589,6 +603,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/users/:id/disable", need: key("staff.manage") },
   { methods: ["POST"], path: "/admin/users/:id/enable", need: key("staff.manage") },
+  // Clears a staff sign-in lock (issue 288).
+  { methods: ["POST"], path: "/admin/users/:id/unlock", need: key("staff.manage") },
   // Cost and margin are added only with cost.view (in the route and by the response filter).
   { methods: ["GET"], path: "/admin/variants/:id/pricing", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/variants/:id/pricing", need: key("prices.edit") },
@@ -631,10 +647,15 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/orders/:id/parcel-cash", need: key("orders.view") },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
+  // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
+  { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.
   { methods: ["GET"], path: "/admin/parcel-labels", need: key("orders.view") },
+  // Shipments (#492). The route leaves the phone out without customers.view and keeps
+  // location-limited staff to the parcels packed at their own location.
+  { methods: ["GET"], path: "/admin/shipments", need: key("orders.view") },
   // Order queue (#342). The CSV holds customers' names, phones and addresses: export key too.
   { methods: ["GET"], path: "/admin/order-queue", need: key("orders.view") },
   {
@@ -644,6 +665,9 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["GET"], path: "/admin/audit", need: key("audit.view") },
   { methods: ["GET"], path: "/admin/audit/export", need: key("audit.export") },
+  // The staff sign-in log (issue 288): client addresses and browsers, so Owner only, not
+  // everyone with audit.view. Its own table, kept 180 days.
+  { methods: ["GET"], path: "/admin/sign-in-log", need: key("staff.manage") },
   { methods: ["GET"], path: "/admin/integrations", need: key("integrations.keys.view_status") },
   {
     methods: ["GET"],
@@ -652,6 +676,11 @@ export const ROUTE_TABLE: Rule[] = [
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
   {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
+  {
     methods: ["POST"],
     path: "/admin/integrations/:slug/test",
     need: key("integrations.keys.edit"),
@@ -659,6 +688,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
   // A courier's own price and area lookups, for staff who book parcels: nothing of the shop's is
   // read. Not under /admin/integrations, whose courier connectors only the Owner may use.
+  // Names to choose from when the shop's own people bring a parcel (issue 483): names only.
+  { methods: ["GET"], path: "/admin/delivery-people", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/quote", need: key("orders.fulfil") },
   { methods: ["GET"], path: "/admin/couriers/:code/areas", need: key("orders.fulfil") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
@@ -1121,6 +1152,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/payments/:id/refund", need: key("refunds.create") },
   // Capturing a payment is marking it received, the same as mark-as-paid: payments.mark_paid.
   { methods: ["POST"], path: "/admin/payments/:id/capture", need: key("payments.mark_paid") },
+  // Cash on Delivery money of delivered parcels, several orders at once (issue 499).
+  { methods: ["GET", "POST"], path: "/admin/cod-cash", need: key("payments.mark_paid") },
   ...resource("/admin/payments", key("orders.view"), key("orders.edit")),
   {
     methods: ["POST"],
@@ -1186,6 +1219,12 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["POST"], path: "/admin/customers/:id/erase", need: OWNER },
   // Figures for the customer page (#334); the route leaves out what the role's keys do not open.
   { methods: ["GET"], path: "/admin/customers/:id/summary", need: key("customers.view") },
+  // Someone asked for no more review or alert emails (issues 1738, 1718): as editing a customer.
+  {
+    methods: ["POST"],
+    path: "/admin/email-opt-outs",
+    need: all("customers.view", "orders.create"),
+  },
   // Phone and showroom orders need a customer record.
   ...resource("/admin/customers", key("customers.view"), key("orders.create")),
   ...resource("/admin/customer-groups", key("customers.view"), OWNER),
@@ -1258,6 +1297,7 @@ export type ResolvedNeed = KeyNeed | ResolvedAtLocations;
 export interface ResolvedAtLocations {
   atLocations: string[];
   unknown?: boolean;
+  invalid?: string;
   need: ResolvedNeed;
 }
 

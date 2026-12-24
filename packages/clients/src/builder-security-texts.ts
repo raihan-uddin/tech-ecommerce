@@ -2,9 +2,10 @@ import type { L10n } from "./builder.ts";
 import { t } from "./builder-parts.ts";
 
 /**
- * DRAFT: every sentence of the Security builder about getting out of a door, fire doors and what a
- * lock does in a power cut (issue 606). The shop's owner approves them, in English and Bangla,
- * before a customer sees one. They never say that a door meets a fire or safety rule. Kept in one
+ * Every sentence of the Security builder about getting out of a door, fire doors and what a lock
+ * does in a power cut (issue 606), in English and Bangla: approved by the owner on 24 Dec 2026; a
+ * change needs a new approval. Only the sentences are approved, not looser rules: a fire or escape
+ * door still ends in "Ask an engineer". They never say that a door meets a fire or safety rule. Kept in one
  * list so none is missed; the option labels of the `lock_fail_mode` attribute go with it.
  */
 export const SAFETY_TEXTS = {

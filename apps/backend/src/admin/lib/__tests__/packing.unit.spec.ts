@@ -17,7 +17,9 @@ const digital = (id: string, ...location_ids: string[]) => ({
 });
 const data = (...lines: PackingLocations["lines"]): PackingLocations => ({
   lines,
-  locations: locations.filter((l) => lines.some((x) => x.location_ids.includes(l.id))),
+  locations: locations
+    .filter((l) => lines.some((x) => x.location_ids.includes(l.id)))
+    .map((l) => ({ ...l })),
   form_location_id: "a",
 });
 
@@ -34,6 +36,14 @@ describe("packingGroups (issue 1779)", () => {
       ["Branch", ["x", "service"]],
     ]);
     expect(found.blocked).toEqual([]);
+  });
+
+  it("marks a deleted location, in a group and in a split set", () => {
+    const shown = data(line("x", "b"), line("set", "a", "b"));
+    shown.locations.find((l) => l.id === "b")!.name = null;
+    const found = packingGroups(shown)!;
+    expect(found.groups.map((g) => [g.location.id, g.location.name])).toEqual([["b", null]]);
+    expect(found.blocked[0]!.names).toEqual(["Showroom", null]);
   });
 
   it("shows nothing when the form has no first location: Medusa's form asks for it", () => {

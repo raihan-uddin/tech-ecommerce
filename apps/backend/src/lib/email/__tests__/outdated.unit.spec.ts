@@ -3,12 +3,20 @@ import { MAX_EMAIL_ATTEMPTS, retryDue } from "../order-emails";
 import { orderEmailOutdated } from "../outdated";
 import { BACK_IN_STOCK, PRICE_DROP, REVIEW_REQUEST, TEMPLATES } from "../templates";
 
-const ask = (order: object | null, template: string, ref: object = {}, changes: object[] = []) => {
+const ask = (
+  order: object | null,
+  template: string,
+  ref: object = {},
+  changes: object[] = [],
+  settings: object | null = null,
+) => {
   const container = {
     resolve: () => ({
       graph: async () => ({ data: order ? [order] : [] }),
       listOrderChanges: async () => changes,
+      getSetting: async () => settings,
     }),
+    hasRegistration: () => true,
   } as unknown as MedusaContainer;
   return orderEmailOutdated(container, template, { order_id: "order_1", ...ref });
 };
@@ -23,6 +31,11 @@ describe("orderEmailOutdated", () => {
     }
     expect(await ask(cancelled, "order-canceled")).toBe(false);
     expect(await ask(open, "order-canceled")).toBe(true);
+    // Archived after the cancel. An undone cancel clears `canceled_at`.
+    const archived = { ...cancelled, status: "archived", canceled_at: "2026-12-24" };
+    expect(await ask(archived, "order-canceled")).toBe(false);
+    expect(await ask(archived, "order-placed")).toBe(true);
+    expect(await ask({ ...archived, canceled_at: null }, "order-canceled")).toBe(true);
     expect(await ask(null, "order-canceled")).toBe(false); // the send itself reports the error
     expect(await ask(cancelled, "order-delivered")).toBe(false);
     expect(await ask(null, "order-placed")).toBe(false); // the send itself reports the error
@@ -45,6 +58,9 @@ describe("orderEmailOutdated", () => {
       expect(await shipped({}, "canceled")).toBe(true);
       for (const status of ["delivered", "cancelled", "returning", "returned"])
         expect(await shipped({ metadata: { courier_booking: { status } } })).toBe(true);
+      // Cancelled at the courier, then brought by our own people (issue 483).
+      const own = { courier: "own_delivery", courier_booking: { status: "cancelled" } };
+      expect(await shipped({ metadata: own })).toBe(false);
       expect(await ask(open, template, { fulfillment_id: "ful_1" })).toBe(true);
     },
   );
@@ -52,30 +68,66 @@ describe("orderEmailOutdated", () => {
   it.each(["order-shipped", "order-out-for-delivery", "order-delivery-failed", "order-delivered"])(
     "%s: never for a parcel booked in a courier's test mode",
     async (template) => {
-      const parcel = (booking: object) =>
+      const parcel = (booking: object, courier?: string) =>
         ask(
-          { ...open, fulfillments: [{ id: "ful_1", metadata: { courier_booking: booking } }] },
+          {
+            ...open,
+            fulfillments: [{ id: "ful_1", metadata: { courier, courier_booking: booking } }],
+          },
           template,
           { fulfillment_id: "ful_1" },
         );
       expect(await parcel({ status: "packed", sandbox: true })).toBe(true);
       expect(await parcel({ status: "packed" })).toBe(false);
+      // Test booking cancelled, then brought by our own people: a real parcel.
+      expect(await parcel({ status: "cancelled", sandbox: true }, "own_delivery")).toBe(false);
     },
   );
 
   it("a parcel email is old news once a later one is true; never the other way round", async () => {
-    const at = (status: string, template: string) =>
-      ask(
-        { ...open, fulfillments: [{ id: "ful_1", metadata: { courier_booking: { status } } }] },
+    const at = (status: string, template: string, raw_status = "Delivery_Failed", off = "") => {
+      const metadata = { courier_booking: { status, raw_status } };
+      const email = { enabled: false, subject: { en: "", bn: "" }, body: { en: "", bn: "" } };
+      return ask(
+        { ...open, fulfillments: [{ id: "ful_1", metadata }] },
         template,
         { fulfillment_id: "ful_1" },
+        [],
+        off ? { templates: { [off]: { email } } } : null,
       );
+    };
     expect(await at("out_for_delivery", "order-shipped")).toBe(true);
     expect(await at("failed_attempt", "order-shipped")).toBe(true);
     expect(await at("failed_attempt", "order-out-for-delivery")).toBe(true);
     expect(await at("out_for_delivery", "order-delivery-failed")).toBe(true);
     expect(await at("out_for_delivery", "order-out-for-delivery")).toBe(false);
     expect(await at("failed_attempt", "order-delivery-failed")).toBe(false);
+
+    // Our own people bring it: whatever a courier says about it replaces nothing.
+    for (const status of ["out_for_delivery", "failed_attempt", "delivered"]) {
+      const metadata = {
+        courier: "own_delivery",
+        courier_booking: { status, raw_status: "Delivery_Failed" },
+      };
+      const own = { ...open, fulfillments: [{ id: "ful_1", metadata }] };
+      expect(await ask(own, "order-shipped", { fulfillment_id: "ful_1" })).toBe(false);
+    }
+
+    // A parcel on hold sends no email, so the late one is still news.
+    for (const raw of ["On_Hold", "hold", ""]) {
+      expect(await at("failed_attempt", "order-shipped", raw)).toBe(false);
+      expect(await at("failed_attempt", "order-out-for-delivery", raw)).toBe(false);
+    }
+
+    // The newer email is switched off in the shop: the late one is all the customer gets.
+    const [failed, out] = ["order_delivery_failed", "order_out_for_delivery"];
+    expect(await at("failed_attempt", "order-shipped", undefined, failed)).toBe(false);
+    expect(await at("failed_attempt", "order-shipped", undefined, out)).toBe(true);
+    expect(await at("out_for_delivery", "order-shipped", undefined, out)).toBe(false);
+    expect(await at("failed_attempt", "order-out-for-delivery", undefined, failed)).toBe(false);
+    expect(await at("out_for_delivery", "order-delivery-failed", undefined, out)).toBe(false);
+    // An email that would be wrong is skipped all the same.
+    expect(await at("delivered", "order-shipped", undefined, "order_delivered")).toBe(true);
   });
 
   it("shipped: old news once staff ticked out for delivery, but not for a parcel sent later", async () => {

@@ -69,12 +69,44 @@ describe("parcel label data (issue 495)", () => {
       parcel: { n: 1, count: 1 },
       cod_amount: 25060,
       courier: null,
+      own_delivery: false,
       tracking_number: null,
       code: "42",
     });
     expect(labelsOf(order([parcel("ful_1", "2026-12-04")]), business, "bn")[0]!.sender.name).toBe(
       "উদাহরণ শপ",
     );
+  });
+
+  it("own delivery (issue 483): says so, and never who carries it", () => {
+    const own = {
+      ...parcel("ful_1", "2026-12-04"),
+      shipped_at: "2026-12-06",
+      metadata: {
+        courier: "own_delivery",
+        carried_by: "Test Carrier",
+        // Cancelled at the courier before: its name and number are not printed.
+        courier_booking: {
+          courier: "pathao",
+          consignment_id: "C1",
+          tracking_number: "T1",
+          status: "cancelled",
+        },
+      },
+    };
+    const [label] = labelsOf(order([own]), business, "bn");
+    expect(label).toMatchObject({
+      courier: null,
+      own_delivery: true,
+      tracking_number: null,
+      code: "42",
+    });
+    expect(JSON.stringify(label)).not.toContain("Test Carrier");
+    // Our own people have the cash: it is not uncollected, and the next parcel collects nothing.
+    const sent = { ...own, metadata: { ...own.metadata, cod_amount: cod.amount } };
+    const both = order([sent, parcel("ful_2", "2026-12-05")]);
+    expect(uncollectedCod(order([sent]))).toBe(0);
+    expect(labelsOf(both, business, "en").map((l) => l.cod_amount)).toEqual([cod.amount, 0]);
   });
 
   describe("the cash to collect: one parcel has it all, a number only when it is certain", () => {
@@ -95,6 +127,11 @@ describe("parcel label data (issue 495)", () => {
         courier_booking: { courier: "pathao", consignment_id: "C1", tracking_number: "T1", status },
       },
     });
+    const test = (f: object, cod_amount: number) => {
+      const b = booked(f, cod_amount);
+      b.metadata.courier_booking = { ...b.metadata.courier_booking, sandbox: true } as never;
+      return b;
+    };
     const pending = (f: object) => ({
       ...f,
       metadata: { courier_booking_pending: { courier: "pathao", reference: "42", at: "" } },
@@ -105,6 +142,19 @@ describe("parcel label data (issue 495)", () => {
     const advance = { ...cod, captures: [{ amount: 5000 }] };
     const DUE = cod.amount;
     const REST = DUE - 5000;
+    /** A parcel Medusa packed without delivery (a service, a licence). */
+    const handed = (f: object) => ({ ...f, requires_shipping: false });
+    /** The order's lines: `[units, packed, delivered to the customer]`. */
+    const lines = (o: LabelOrder, ...of: [number, number, boolean][]): LabelOrder => ({
+      ...o,
+      items: of.map(([quantity, fulfilled_quantity, requires_shipping], i) => ({
+        id: `item_${i}`,
+        unit_price: 1,
+        quantity,
+        requires_shipping,
+        detail: { fulfilled_quantity },
+      })),
+    });
     const check = null; // "Check with the office"
 
     it.each<[string, LabelOrder, (number | null)[]]>([
@@ -152,6 +202,60 @@ describe("parcel label data (issue 495)", () => {
       ["two parcels, nothing saved", order([sent(one), sent(two)]), [check, check]],
       ["one left, nothing saved, one packed", order([sent(one), two]), [check, check]],
 
+      // The cash goes with a parcel that is delivered; a part without delivery next to it never has it.
+      [
+        "handed over, the delivered one still to pack",
+        lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
+        [0],
+      ],
+      [
+        "handed over, the other delivered too",
+        order([delivered(handed(one)), delivered(sent(two, DUE))]),
+        [0, check],
+      ],
+      ["the delivered one packed first and left", order([sent(one, DUE), handed(two)]), [DUE, 0]],
+      ["packed without delivery first", order([handed(one), two]), [0, DUE]],
+      ["packed with delivery first", order([one, handed(two)]), [DUE, 0]],
+      ["the first two without delivery", order([handed(one), handed(two), three]), [0, 0, DUE]],
+      ["handed over, the other packed", order([delivered(handed(one)), two]), [0, DUE]],
+      ["packed first and handed over later", order([one, delivered(handed(two))]), [DUE, 0]],
+      ["the only one, handed over", order([delivered(handed(one))]), [check]],
+      [
+        "handed over, the other left with nothing saved",
+        order([delivered(handed(one)), sent(two)]),
+        [0, check],
+      ],
+      ["handed over, the other left", order([delivered(handed(one)), sent(two, DUE)]), [0, DUE]],
+      ["delivery still to pack", lines(order([handed(one)]), [1, 1, false], [2, 1, true]), [0]],
+      ["delivery all packed", lines(order([handed(one)]), [1, 1, false], [1, 1, true]), [0]],
+      // Nothing to deliver by Medusa's flag: the first parcel in the order, as for any other order.
+      ["no delivery in the order", lines(order([handed(one)]), [2, 1, false]), [DUE]],
+      ["no delivery, two parcels", order([handed(one), handed(two)]), [DUE, 0]],
+      ["no delivery, both left", order([sent(handed(one), DUE), sent(handed(two), 0)]), [DUE, 0]],
+      ["no delivery, the first cancelled", order([cancelled(handed(one)), handed(two)]), [DUE]],
+      ["no delivery, booked", order([booked(handed(one), DUE), handed(two)]), [DUE, 0]],
+      ["the delivered one cancelled", order([handed(one), cancelled(two)]), [DUE]],
+      [
+        "the same, its products are to be packed again",
+        lines(order([handed(one), cancelled(two)]), [1, 1, false], [1, 0, true]),
+        [0],
+      ],
+      ["without delivery cancelled", order([cancelled(handed(one)), two]), [DUE]],
+      ["the first delivered one cancelled", order([cancelled(one), handed(two), three]), [0, DUE]],
+      [
+        "the delivered one is coming back",
+        order([handed(one), booked(two, DUE, "returning")]),
+        [0, DUE],
+      ],
+      ["the delivered one without an answer", order([handed(one), pending(two)]), [0, DUE]],
+      ["cancelled, maybe at the courier", order([handed(one), cancelled(pending(two))]), [0]],
+      ["it left with the cash before this rule", order([sent(handed(one), DUE), two]), [DUE, 0]],
+      ["it left, nothing saved", order([sent(handed(one)), two]), [check, check]],
+      ["the delivered one left, nothing saved", order([handed(one), sent(two)]), [0, check]],
+      ["the delivered one left with 0", order([handed(one), sent(two, 0)]), [0, 0]],
+      ["cash recorded, one without delivery", order([handed(one), two], [paid]), [0, 0]],
+      ["the order changed, one without", order([handed(one), two], [cod], DUE - 1), [check, check]],
+
       // Money: what is still open, never the full total.
       ["cash recorded", order([sent(one, DUE), sent(two, 0)], [paid]), [0, 0]],
       ["paid online", order([one], [{ ...paid, provider_id: "pp_online" }]), [0]],
@@ -192,14 +296,46 @@ describe("parcel label data (issue 495)", () => {
         0,
       ],
       ["the first is coming back", order([booked(one, DUE, "returning"), sent(two, 0)]), DUE],
+      ["a test booking is no real parcel", order([test(one, DUE)]), DUE],
+      ["a test booking, the other left with 0", order([test(one, DUE), sent(two, 0)]), DUE],
+      ["a test booking, the cash is on a real one", order([test(one, 0), sent(two, DUE)]), 0],
       ["the first is on its way", order([sent(one, DUE), sent(two, 0)]), 0],
       ["nothing is packed yet", order([]), 0],
+      [
+        "it is coming back, one without delivery was handed over",
+        order([booked(one, DUE, "returned"), delivered(handed(two))]),
+        DUE,
+      ],
+      [
+        "it is coming back, one without delivery is here",
+        order([booked(one, DUE, "returned"), handed(two)]),
+        DUE,
+      ],
+      ["the delivered one left with 0 before this rule", order([handed(one), sent(two, 0)]), DUE],
+      ["the same, handed over", order([delivered(handed(one)), sent(two, 0)]), DUE],
+      ["the delivered one left with it", order([handed(one), sent(two, DUE)]), 0],
+      ["the delivered one is packed", order([delivered(handed(one)), two]), 0],
+      [
+        "the delivered one is still to pack",
+        lines(order([delivered(handed(one))]), [1, 1, false], [1, 0, true]),
+        0,
+      ],
+      ["no delivery in the order", order([handed(one)]), 0],
+      ["no delivery, it left with less", order([sent(handed(one), 0)]), DUE],
+      ["it left with the cash before this rule", order([sent(handed(one), DUE), sent(two, 0)]), 0],
       ["the cash was recorded meanwhile", order([cancelled(one), sent(two, 0)], [paid]), 0],
       ["a parcel left with nothing saved", order([cancelled(one), sent(two)]), null],
       ["maybe still at the courier", order([cancelled(pending(one)), sent(two, 0)]), null],
       ["the order changed", order([cancelled(one), sent(two, 0)], [cod], DUE - 1000), null],
     ])("cash on no parcel: %s", (_name, o, amount) => {
       expect(uncollectedCod(o)).toBe(amount);
+    });
+
+    it("the payment fee and written-off units are nothing to deliver", () => {
+      const o = lines(order([handed(one)]), [1, 1, false], [1, 0, false], [1, 0, true]);
+      o.items![1]!.metadata = { payment_fee: { code: "sslcommerz", percent: 2 } };
+      o.items![2]!.detail = { fulfilled_quantity: 0, written_off_quantity: 1 };
+      expect(labelsOf(o, business, "en")[0]!.cod_amount).toBe(DUE);
     });
   });
 

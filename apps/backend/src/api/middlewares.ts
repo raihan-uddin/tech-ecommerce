@@ -9,6 +9,7 @@ import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
+import { StopEmailsBody } from "./admin/email-opt-outs/route";
 import { BlockReviewAuthorBody } from "./admin/review-blocks/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { BulkApproveReviewsBody } from "./admin/reviews/bulk/approve/route";
@@ -26,9 +27,12 @@ import { ShareBody } from "../lib/builder/share";
 import {
   builderOn,
   EvaluateBody,
+  packageBuilderOn,
   QuickQuoteBody,
   QuickQuotesBody,
+  securityBuilderOn,
 } from "../lib/builder/validators";
+import { SecurityEvaluateBody } from "../lib/builder/security";
 import { requireThemeFlag } from "../lib/theme-flags";
 import {
   AddPackageBody,
@@ -59,6 +63,7 @@ import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
 import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
 import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { categoryHandleGuard } from "../lib/category-handle";
 import { CALLBACK_RATE_LIMITS, hideCallbackQuery } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
@@ -72,8 +77,10 @@ import {
 } from "../lib/builder/account";
 import { CancelQuotationBody, CreateQuotationBody } from "../lib/quotation-staff";
 import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_id]/price-alert/route";
+import { ReceiveCodCashBody } from "./admin/cod-cash/validators";
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
+import { isOwnDelivery } from "../lib/couriers";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
@@ -84,10 +91,13 @@ import {
   orderInBody,
   orderInPath,
   orderOfPayment,
+  orderOfPaymentCollection,
   orderOfReturn,
+  refuseCancelWhileBooking,
   refuseOpenChange,
   refuseUnusedOrderRoute,
   refuseWhileBooking,
+  requireSessionOfOrder,
 } from "../lib/order-route-guards";
 import { checkStockEdit } from "../lib/stock-edit-check";
 import { holdStockLock } from "../lib/stock-lock-middleware";
@@ -136,7 +146,11 @@ import { ChangeEmailBody, ChangePasswordBody, ConfirmEmailBody } from "../lib/cu
 import { RequestEmailConfirmationBody } from "../lib/email-confirmation";
 import { EmailOptOutBody, EmailPreferenceBody } from "../lib/email-opt-out";
 import { refuseRevokedRefresh, rejectRevokedCustomerSession } from "../lib/session-revocation";
+import { staffLoginLockout } from "../lib/staff/login-lockout";
+import { staffPasswordRules, staffResetRequested } from "../lib/staff/password-policy";
 import { staffSessionRevocation } from "../lib/staff/session-revocation";
+import { staffSessions } from "../lib/staff/sessions";
+import { staffTwoFactorLog } from "../lib/staff/sign-in-log";
 import {
   attachLoginPhone,
   loginPhoneOf,
@@ -145,11 +159,18 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
-import { isGatewayProvider } from "../lib/payments/gateways";
+import { gatewayConfig } from "../lib/payments/gateway-config";
+import { GATEWAY_UNAVAILABLE, GATEWAYS } from "../lib/payments/gateways";
+import {
+  approveRefund,
+  oneRefundAtATime,
+  refuseCancelWithCapturedMoney,
+  refuseRefundOfCancelledOrder,
+} from "../lib/payments/gateway-refunds";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { sessionStartData } from "../lib/payments/session-data";
 import { handleError, plainPathOnly, validPathOnly } from "../lib/plain-path";
-import { networkKey, rateLimit } from "../lib/rate-limit";
+import { rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
@@ -159,6 +180,7 @@ import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
 import { addStoreSaleUnits } from "../lib/store-sale-unit";
 import { addStoreStock } from "../lib/store-stock";
+import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
@@ -253,16 +275,25 @@ export function guardServerOrderMetadata(
  * Manual courier (#624): a shipment needs the tracking number the courier gave. Core Medusa
  * accepts a shipment without labels, so it is refused here with a clear message. At least
  * TRACKING_NUMBER_MIN characters (issue 1619) and nothing the guest lookup refuses (issue 1710):
- * it matches on this number. Spaces at the ends are taken off before it is saved.
+ * it matches on this number. Spaces at the ends are taken off before it is saved. A parcel the
+ * shop's own people bring has no number at all (issue 483): a made-up one would be a dead link.
  */
 export function requireTrackingNumber(
   req: MedusaRequest,
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  if (!(req.body as { labels?: unknown[] } | undefined)?.labels?.length) {
-    return refuseTrackingNumber(res);
+  const body = req.body as
+    { labels?: unknown[]; additional_data?: { courier?: unknown } } | undefined;
+  if (isOwnDelivery(body?.additional_data?.courier)) {
+    if (!body?.labels?.length) return next();
+    res.status(400).json({
+      type: "invalid_data",
+      message: "A parcel your own team brings has no tracking number. Leave it out.",
+    });
+    return;
   }
+  if (!body?.labels?.length) return refuseTrackingNumber(res);
   checkLabels(req, res, next);
 }
 
@@ -359,6 +390,29 @@ noteTurnstileConfig();
 /** Counts every demand form POST per IP before any parsing or DB work. */
 const demandIpGuard = rateLimit({ name: "demand-any", windowSec: 600, perIp: 120 });
 
+type Contact = { email?: string; phone?: string };
+/** The contact a Security package sends with a requested lock (issue 606). */
+const packageContact = (body: unknown) =>
+  (body as { source?: { contact?: Contact } } | undefined)?.source?.contact;
+/** Product requests, from their own form and from a Security package: counted together. */
+const demandRequestLimit = rateLimit({
+  name: "demand-request",
+  windowSec: 600,
+  perIp: 20,
+  perIdentifier: 5,
+  identifiers: (req) => {
+    const b = packageContact(req.validatedBody) ?? (req.validatedBody as Contact);
+    return [b.email, b.phone];
+  },
+});
+/** Runs a guard only when the package comes with a contact. */
+const withContact =
+  (guard: (...args: Parameters<ReturnType<typeof rateLimit>>) => unknown) =>
+  async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    if (packageContact(req.body)) await guard(req, res, next);
+    else next();
+  };
+
 /** Wishlist writes (issue 196): plenty for a shopper tapping hearts, not for a script. */
 const wishlistOn = requireThemeFlag("wishlist");
 // Reviews and questions (issues 1428, 1429): 404 for shoppers while the shop has them off.
@@ -410,34 +464,13 @@ const staffSignInLimits = (route: string) => [
 export const staffEmailpassLimits = staffSignInLimits("emailpass");
 export const staffSessionLimits = staffSignInLimits("session");
 
-/** The email in the body together with the client's network (IPv4 /24, IPv6 /64). */
-const emailFromNetwork = (req: MedusaRequest) => {
-  const email = identifierKey((req.body as Record<string, unknown> | undefined)?.email);
-  return [email ? `${email}|${networkKey(req.ip)}` : null];
-};
-
 /**
- * Failed staff logins (security review L2; review of #1474, M2): 10 per IP and 5 per email from
- * one network in 15 minutes, so someone guessing from elsewhere cannot lock the owner out by
- * failing on purpose. Across all networks one account takes at most 50 failures in 15 minutes.
+ * Failed staff logins (security review L2): 10 per IP in 15 minutes, then 429. The lock per
+ * account and network, and per account over all networks, is `staffLoginLockout` (issue 288),
+ * which answers like a wrong password instead.
  */
 export const staffFailedLoginLimits = [
-  rateLimit({
-    name: "staff-login",
-    windowSec: 900,
-    perIp: 10,
-    perIdentifier: 5,
-    countStatuses: [401],
-    identifiers: emailFromNetwork,
-  }),
-  rateLimit({
-    name: "staff-login-account",
-    windowSec: 900,
-    perIp: Infinity,
-    perIdentifier: 50,
-    countStatuses: [401],
-    identifiers: bodyKey("email"),
-  }),
+  rateLimit({ name: "staff-login", windowSec: 900, perIp: 10, countStatuses: [401] }),
 ];
 
 /**
@@ -464,7 +497,11 @@ export const staffResetLimit = rateLimit({
   identifiers: bodyKey("identifier"),
 });
 /** Setting the new password from the emailed link, as for customers: room for a few mistakes. */
-const staffResetUpdateLimit = rateLimit({ name: "staff-reset-update", windowSec: 900, perIp: 10 });
+export const staffResetUpdateLimit = rateLimit({
+  name: "staff-reset-update",
+  windowSec: 900,
+  perIp: 10,
+});
 const perCustomer = (name: string, perIdentifier: number) =>
   rateLimit({
     name,
@@ -490,7 +527,18 @@ const gatewaySessionLimit = rateLimit({
 });
 function gatewaySessionGuard(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
   const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id;
-  return isGatewayProvider(provider) ? gatewaySessionLimit(req, res, next) : next();
+  const gateway = GATEWAYS.find((g) => g.provider_id === provider);
+  if (!gateway) return next();
+  return gatewaySessionLimit(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    // Switched off: refused before core opens a session, which would count as an unfinished
+    // payment (lib/payments/open-sessions.ts). gatewayConfig never throws.
+    void gatewayConfig(gateway.slug).then((cfg) =>
+      cfg?.enabled
+        ? next()
+        : next(new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE)),
+    );
+  });
 }
 
 /**
@@ -822,6 +870,17 @@ export default defineMiddlewares({
     // The insights counter (issue 569): the route checks the body and the switch itself, so every
     // call gets the same empty answer.
     { matcher: "/store/builder/metrics", methods: ["POST"], middlewares: [metricsLimit] },
+    // Security Package Builder (issue 606): 404 while the theme's `security_builder` is off.
+    {
+      matcher: "/store/builder/security/evaluate",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // "Book site survey" / "Talk to an engineer" (issue 610): a guest form like the contact form.
     {
       matcher: "/store/builder/leads",
@@ -853,8 +912,9 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
+    // … and one whose session is over; every staff token gets its session id (issue 288).
     // plainPathOnly stays first: auth and webhook paths must be plain.
-    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation] },
+    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation, staffSessions] },
     { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
@@ -875,7 +935,15 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create"), holdOrderLock(orderOfPayment), refuseOpenChange],
+      middlewares: [
+        requireKeys("refunds.create"),
+        oneRefundAtATime,
+        holdOrderLock(orderOfPayment),
+        refuseOpenChange,
+        refuseRefundOfCancelledOrder,
+        // Last: the handler, and nothing else, runs with this staff member's approval.
+        approveRefund,
+      ],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
@@ -947,6 +1015,17 @@ export default defineMiddlewares({
       matcher: "/admin/users/:id/role",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(AssignRoleBody)],
+    },
+    // Runs after core's own body check, so `validatedBody` is there.
+    {
+      matcher: "/admin/product-categories",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
+    },
+    {
+      matcher: "/admin/product-categories/:id",
+      methods: ["POST"],
+      middlewares: [categoryHandleGuard],
     },
     {
       matcher: "/admin/brands",
@@ -1181,23 +1260,16 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [checkLabels, dropServerParcelKeys],
     },
-    {
-      matcher: "/admin/fulfillments/:id/shipment",
-      methods: ["POST"],
+    ...["/admin/fulfillments/:id/shipment", "/admin/fulfillments/:id/cancel"].map((matcher) => ({
+      matcher,
+      methods: ["POST" as const],
       middlewares: [refuseUnusedOrderRoute],
-    },
+    })),
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/cancel",
       methods: ["POST"],
-      middlewares: [holdOrderLock(orderInPath)],
+      middlewares: [holdOrderLock(orderInPath), refuseCancelWhileBooking],
     },
-    // Core's cancel, and handing the order to a guest, write first and then fail while a change
-    // is open: refused before anything is written.
-    ...["/admin/orders/:id/cancel", "/admin/orders/:id/transfer/guest"].map((matcher) => ({
-      matcher,
-      methods: ["POST" as const],
-      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
-    })),
     // Packing takes stock at the location that holds the order's reservations (issue 1779). Runs
     // after the order lock above (same path, registered first).
     {
@@ -1205,12 +1277,42 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [packFromReservedLocation],
     },
+    // Core's cancel, and handing the order to a guest, write first and then fail while a change
+    // is open: refused before anything is written.
     {
-      // Core's cancel refunds what is captured: a capture must not land between the customer's or
-      // the pickup hold's last check and that cancel, or a refund would start with no staff.
+      // The order's lock once per request, then the checks that need it.
+      matcher: "/admin/orders/:id/cancel",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange, refuseCancelWithCapturedMoney],
+    },
+    {
+      matcher: "/admin/orders/:id/transfer/guest",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseOpenChange],
+    },
+    {
+      matcher: "/admin/payment-collections/:id/mark-as-paid",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderOfPaymentCollection)],
+    },
+    {
+      // A capture must not land between the customer's or the pickup hold's last check and the
+      // cancel: money taken then would be on a cancelled order.
       matcher: "/admin/payments/:id/capture",
       methods: ["POST"],
       middlewares: [holdOrderLock(orderOfPayment)],
+    },
+    {
+      // Several orders at once (issue 499): the route takes each order's lock itself, in turn.
+      matcher: "/admin/cod-cash",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ReceiveCodCashBody)],
+    },
+    {
+      // Can record a capture too, so the same lock; and only for a session of this order.
+      matcher: "/admin/orders/:id/payment-sessions/authorize",
+      methods: ["POST"],
+      middlewares: [requireSessionOfOrder, holdOrderLock(orderInPath)],
     },
     // Whatever begins an order change runs alone per order (security review of PR 1680).
     ...["/admin/order-edits", "/admin/returns", "/admin/claims", "/admin/exchanges"].map(
@@ -1338,6 +1440,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(BulkApproveReviewsBody)],
     },
     {
+      matcher: "/admin/email-opt-outs",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StopEmailsBody)],
+    },
+    {
       matcher: "/admin/review-blocks",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(BlockReviewAuthorBody)],
@@ -1422,7 +1529,8 @@ export default defineMiddlewares({
         rateLimit({
           name: "payment-ipn",
           windowSec: 900,
-          perIp: 60,
+          // A gateway may send every shop's notifications from a few addresses.
+          perIp: 300,
           perIdentifier: 5,
           identifiers: (req) => {
             const ref = (req.body as { tran_id?: unknown } | undefined)?.tran_id;
@@ -1673,16 +1781,7 @@ export default defineMiddlewares({
         turnstileGrantsReuse,
         authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
         validateAndTransformBody(StoreCreateRequest),
-        rateLimit({
-          name: "demand-request",
-          windowSec: 600,
-          perIp: 20,
-          perIdentifier: 5,
-          identifiers: (req) => {
-            const b = req.validatedBody as { email?: string; phone?: string };
-            return [b.email, b.phone];
-          },
-        }),
+        demandRequestLimit,
       ],
     },
     // Customer phone + password login (#213, src/lib/phonepass.ts). Windows of 15 min; per-IP
@@ -1922,7 +2021,7 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass",
       methods: ["POST"],
-      middlewares: [...staffEmailpassLimits, ...staffFailedLoginLimits],
+      middlewares: [...staffEmailpassLimits, ...staffFailedLoginLimits, staffLoginLockout],
     },
     {
       // As for customers: core would also log in on GET with a JSON body, past the limit.
@@ -1937,20 +2036,27 @@ export default defineMiddlewares({
     {
       matcher: "/auth/user/emailpass/reset-password",
       methods: ["POST"],
-      middlewares: [staffResetLimit],
-    },
-    {
-      matcher: "/auth/user/emailpass/update",
-      methods: ["POST"],
-      middlewares: [staffResetUpdateLimit],
+      middlewares: [staffResetLimit, staffResetRequested],
     },
     {
       matcher: "/auth/user/emailpass/register",
       methods: ["POST"],
-      middlewares: [staffRegisterLimit],
+      middlewares: [staffRegisterLimit, staffPasswordRules("register")],
+    },
+    // Setting a new password with the reset link: the staff password rules (issue 288) run
+    // before core uses the link up.
+    {
+      matcher: "/auth/user/emailpass/update",
+      methods: ["POST"],
+      middlewares: [staffResetUpdateLimit, staffPasswordRules("update")],
     },
     // Two-factor enrolment and sign-in (Medusa 2.23 core MFA; Caddy passes them on admin. only).
     { matcher: "/auth/mfa/*", methods: ["POST"], middlewares: staffMfaLimits },
+    {
+      matcher: "/auth/mfa/challenges/:id/verify",
+      methods: ["POST"],
+      middlewares: [staffTwoFactorLog],
+    },
     { matcher: "/auth/verification/*", methods: ["POST"], middlewares: [staffVerificationLimit] },
     {
       matcher: "/auth/customer/phonepass/reset-password",
@@ -2054,7 +2160,13 @@ export default defineMiddlewares({
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/shipments",
       methods: ["POST"],
-      additionalDataValidator: { courier: z.string().trim().max(60).optional() },
+      additionalDataValidator: {
+        courier: z.string().trim().max(60).optional(),
+        // Own delivery only: who carries it. Staff see it, customers never do.
+        carried_by: z.string().trim().max(60).optional(),
+        // Own delivery while a courier may still hold a parcel: staff looked on its portal.
+        checked: z.boolean().optional(),
+      },
     },
     // A registered customer's cart answers only that customer (src/lib/cart-owner.ts): every cart
     // route, and the payment and shipping-option routes that work on a cart.
@@ -2126,10 +2238,15 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/packages",
       methods: ["POST"],
       middlewares: [
-        builderOn,
+        packageBuilderOn,
         builderBurst,
         builderLimit,
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        // A contact makes a product request: the same limits and bot check as its own form.
+        withContact(demandIpGuard),
+        withContact(turnstile),
         validateAndTransformBody(AddPackageBody),
+        withContact(demandRequestLimit),
       ],
     },
     // Removing a package is NOT behind `builderOn` on purpose: once the builder is switched off,

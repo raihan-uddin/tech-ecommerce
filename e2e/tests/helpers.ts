@@ -54,14 +54,14 @@ const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 export const PASSWORD = `camera-${"pass"}1`;
 
 /** A customer ("Karim Ahmed") created straight on the mock Store API, and their session token. */
-export async function newCustomer(request: APIRequestContext, phone: string) {
+export async function newCustomer(request: APIRequestContext, phone: string, email?: string) {
   const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
     data: { phone, password: PASSWORD },
   });
   const { token: registration } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
     headers: { authorization: `Bearer ${registration}` },
-    data: { first_name: "Karim", last_name: "Ahmed" },
+    data: { first_name: "Karim", last_name: "Ahmed", email },
   });
   const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
     data: { identifier: phone, password: PASSWORD },
@@ -411,4 +411,37 @@ export async function expectedAround(
     timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00Z`));
   return locale === "bn" ? `${day} নাগাদ স্টকে আসতে পারে` : `Expected around ${day}`;
+}
+
+/**
+ * Texts inside `selector` below AA contrast, in the light and in the dark theme: for parts that
+ * use none of the muted, success and danger colours `axeViolations` leaves out.
+ */
+export async function lowContrast(page: Page, selector: string): Promise<string[]> {
+  await page.evaluate(axeSource);
+  const root = page.locator("html");
+  const before = await root.getAttribute("data-appearance");
+  const found: string[] = [];
+  for (const theme of ["light", "dark"]) {
+    await root.evaluate((el, value) => el.setAttribute("data-appearance", value), theme);
+    const nodes = await page.evaluate(async (within) => {
+      // Colours that fade in are measured once they have settled.
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)));
+      type Result = { nodes: { target: unknown[]; failureSummary?: string }[] };
+      const axe = (
+        window as unknown as {
+          axe: { run(c: string, o: object): Promise<{ violations: Result[] }> };
+        }
+      ).axe;
+      const { violations } = await axe.run(within, {
+        runOnly: { type: "rule", values: ["color-contrast"] },
+      });
+      return violations.flatMap((v) =>
+        v.nodes.map((n) => `${n.target.join(" ")}: ${n.failureSummary}`),
+      );
+    }, selector);
+    found.push(...nodes.map((n) => `${theme}: ${n}`));
+  }
+  await root.evaluate((el, value) => el.setAttribute("data-appearance", value!), before);
+  return found;
 }

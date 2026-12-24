@@ -23,6 +23,9 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     const { getPayload } = await import("payload");
     const { default: config } = await import("../src/payload.config.ts");
     payload = await getPayload({ config });
+    const { signalTimes } = await import("../src/payload/shop-signal.ts");
+    // A failed signal is dropped: a retry would hold up the signals of the tests after it.
+    Object.assign(signalTimes, { check: 20, checkLimit: 500, pause: 0, retry: [0], giveUp: 0 });
     await payload.db.migrate();
     delete process.env.PAYLOAD_SEED_PAGES;
   }, 120_000);
@@ -256,6 +259,85 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
     });
     expect(visitors.totalDocs).toBe(1);
   });
+
+  it("tells the shop about a change once other connections can read it, never when rolled back (issue 586)", async () => {
+    const live = { overrideAccess: false, locale: "en" } as const;
+    const where = { slug: { equals: `nvr-vs-xvr-${run}` } };
+    const { id, title: before } = (await payload.find({ collection: "posts", where, ...live }))
+      .docs[0]!;
+    // The shop: on each signal it reads what a visitor may see, on a connection of its own.
+    const signals: { tags: string[]; title?: string }[] = [];
+    vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.invalid");
+    vi.stubEnv("CMS_REVALIDATE_SECRET", randomBytes(32).toString("hex"));
+    vi.stubGlobal("fetch", async (_url: URL, init: { body: string }) => {
+      const { docs } = await payload.find({ collection: "posts", where, ...live });
+      signals.push({ ...JSON.parse(init.body), title: docs[0]?.title });
+      return new Response("{}");
+    });
+    const next = async () => {
+      await vi.waitFor(() => expect(signals).toHaveLength(1), 10_000);
+      return signals.pop();
+    };
+    const none = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect(signals).toEqual([]);
+    };
+    const publish = (title: string, req?: { transactionID: number | string }) =>
+      payload.update({
+        collection: "posts",
+        id,
+        locale: "en",
+        data: { title, _status: "published" },
+        ...(req && { req }),
+      });
+    const tags = ["cms:posts"];
+    const { signalTimes } = await import("../src/payload/shop-signal.ts");
+    try {
+      const transactionID = (await payload.db.beginTransaction())!;
+      await publish("Rolled back", { transactionID });
+      await payload.db.rollbackTransaction(transactionID);
+      await none();
+      // The short limit was for the save that never comes. The others get the live one: a save that
+      // a slow machine commits after more than half a second is not given up.
+      signalTimes.checkLimit = 30_000;
+
+      // A slow save: nothing is sent before its commit.
+      const slow = (await payload.db.beginTransaction())!;
+      await publish("Read by the shop at once", { transactionID: slow });
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(signals).toEqual([]);
+      await payload.db.commitTransaction(slow);
+      expect(await next()).toEqual({ tags, title: "Read by the shop at once" });
+
+      // Unpublished, then live again as it was.
+      await payload.update({ collection: "posts", id, data: { _status: "draft" } });
+      expect(await next()).toEqual({ tags, title: undefined });
+      await publish(before);
+      expect(await next()).toEqual({ tags, title: before });
+
+      // Created live, then deleted.
+      const made = await payload.create({
+        collection: "authors",
+        data: { name: "Short stay", slug: `short-stay-${run}`, role: "Editor" } as never,
+      });
+      expect((await next())?.tags).toEqual(tags);
+      await payload.delete({ collection: "authors", id: made.id });
+      expect((await next())?.tags).toEqual(tags);
+
+      // The menus: a publish does, a draft over the live menus does not.
+      await payload.updateGlobal({ slug: "menus", data: { _status: "published" } });
+      expect((await next())?.tags).toEqual(["cms:menus"]);
+      // The short limit again: this draft is never seen as saved, and under the long one its search
+      // would go on after this test and could signal in a later one.
+      signalTimes.checkLimit = 500;
+      await payload.updateGlobal({ slug: "menus", draft: true, data: { _status: "draft" } });
+      await none();
+    } finally {
+      signalTimes.checkLimit = 500;
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
 
   it("a writer cannot change, unpublish or restore the live article; a draft save keeps it live", async () => {
     const writer = await user(`writer-${run}@example.test`);
@@ -755,7 +837,7 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
 
     // The shop is told about the publish with the usual signed ping.
     process.env.STOREFRONT_INTERNAL_URL = "http://shop.invalid";
-    process.env.REVALIDATE_SECRET = randomBytes(32).toString("hex");
+    process.env.CMS_REVALIDATE_SECRET = randomBytes(32).toString("hex");
     const pings: string[] = [];
     vi.stubGlobal("fetch", (_url: URL, init: { body: string }) => {
       pings.push(init.body);
@@ -776,14 +858,14 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       // A writer cannot publish, so a job in a writer's name publishes nothing.
       expect(await live(writers.slug!)).toBe(0);
       await vi.waitFor(() => {
-        expect(pings.some((body) => body.includes(`/guides/${post.slug}`))).toBe(true);
-        expect(pings.some((body) => body.includes('"/refund"'))).toBe(true);
-      });
+        expect(pings.some((body) => body.includes("cms:posts"))).toBe(true);
+        expect(pings.some((body) => body.includes("cms:pages"))).toBe(true);
+      }, 10_000);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
       delete process.env.STOREFRONT_INTERNAL_URL;
-      delete process.env.REVALIDATE_SECRET;
+      delete process.env.CMS_REVALIDATE_SECRET;
     }
   }, 30_000);
 

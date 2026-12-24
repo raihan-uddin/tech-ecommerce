@@ -24,7 +24,8 @@ for (const locale of ["en", "bn"] as const) {
 
   test(`${locale}: asks with the password, sees the date, withdraws`, async ({ page, request }) => {
     const phone = newPhone();
-    await newCustomer(request, phone);
+    const email = `del${phone}@example.test`;
+    await newCustomer(request, phone, email);
     await signIn(page, phone, "/account/profile");
     await page.goto(path);
     const card = page.locator("#delete-account");
@@ -49,13 +50,16 @@ for (const locale of ["en", "bn"] as const) {
     const [before, after] = s.deletionOpen.split("{date}");
     await expect(card).toContainText(after!);
     if (before) await expect(card).toContainText(before);
+    // An email is promised only to a confirmed address.
     await expect(card).toContainText(s.deletionNextNoEmail);
     await expect(password).toHaveCount(0);
     await fits(page);
 
     // Another visit still shows the request, without the "just sent" line.
+    await request.post(`${MOCK}/__mock/confirm-email?email=${email}`);
     await page.goto(path);
     await expect(card).toContainText(after!);
+    await expect(card).toContainText(s.deletionNext);
     await expect(card.getByRole("status")).toHaveCount(0);
 
     await card.getByRole("button", { name: s.deletionWithdraw }).click();
