@@ -2,7 +2,7 @@ import type { Locale } from "next-intl";
 import type { Brand, FacetDefinition } from "../data/facets.ts";
 import { ATTR_PARAM } from "./filters.ts";
 import type { ListingFilters } from "./meili.ts";
-import { enumDisplay, localLabel } from "./product-detail.ts";
+import { attributeName, enumDisplay, localLabel } from "./product-detail.ts";
 
 // Facet groups for the filter sidebar (#156): labels from the brand list and the facet
 // definitions, counts from Meilisearch's facetDistribution. Values with no count are dropped
@@ -77,7 +77,7 @@ export function facetGroups(input: {
     };
     groups.push({
       param: ATTR_PARAM + def.key,
-      label: localLabel(def.label, locale) || def.key,
+      label: attributeName(def, locale),
       display: def.display === "chip" ? "chip" : "checkbox",
       options: options(facets[`attrs.${def.key}`], filters.attrs[def.key] ?? [], valueLabel),
     });
