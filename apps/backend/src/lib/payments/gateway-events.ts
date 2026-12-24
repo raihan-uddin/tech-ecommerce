@@ -103,11 +103,10 @@ export async function closeHandedOver(
  * - `taken`: captured, neither refunded nor cancelled, and no order: the server stopped between
  *   the two, and completing the cart again places the order.
  * - `ordered`: its cart has an order.
- * - `returned`: refunded, cancelled because the order could not be created, or left to staff to
- *   refund. Medusa asks for a refund when an order fails; ours is refused until staff approve it
- *   and its row stays, deleted. From then on staff may be sending the money back, so nothing may
- *   place an order with it: neither a notification nor the shopper's return (the cart's
- *   `validate` hook asks this too).
+ * - `returned`: refunded, cancelled because the order could not be created, or staff were told to
+ *   refund it (`tellRefundNeeded`), whether or not Medusa has a payment of it. They may have sent
+ *   the money back already, so nothing may place an order with it: neither a notification nor the
+ *   shopper's return (the cart's `validate` hook asks this too).
  * - `odd`: settled without an order in any other way.
  */
 export type PaymentStanding = "unknown" | "open" | "taken" | "ordered" | "returned" | "odd";
@@ -123,7 +122,10 @@ export async function paymentStanding(reference: string): Promise<PaymentStandin
             exists (select 1 from capture c
                      where c.payment_id = p.id and c.deleted_at is null) as captured,
             exists (select 1 from refund r
-                     where r.payment_id = p.id) as refunded,
+                     where r.payment_id = p.id and r.deleted_at is null) as refunded,
+            exists (select 1 from audit_entry e
+                     where e.entity_type = 'payment' and e.entity_id = ps.id
+                       and e.action = 'payment.refund_needed') as told,
             exists (select 1 from cart_payment_collection cpc
                       join order_cart oc on oc.cart_id = cpc.cart_id and oc.deleted_at is null
                      where cpc.payment_collection_id = ps.payment_collection_id
@@ -136,6 +138,7 @@ export async function paymentStanding(reference: string): Promise<PaymentStandin
   const [at] = rows;
   if (!at) return "unknown";
   if (at.ordered) return "ordered";
+  if (at.told) return "returned";
   if (!at.payment_id) {
     return at.status === "authorized" || at.status === "captured" ? "odd" : "open";
   }

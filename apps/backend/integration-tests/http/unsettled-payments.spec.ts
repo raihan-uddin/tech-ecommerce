@@ -274,6 +274,47 @@ medusaIntegrationTestRunner({
         expect(await list()).toEqual([]);
       });
 
+      it("staff were told to refund a payment that was never confirmed: no order from it any more", async () => {
+        const cart = await gatewayCart(api, container);
+        await cart.startPayment(PROVIDER);
+        const { ref, amount } = (await cart.session()).data as { ref: string; amount: string };
+        ssl.attempt(ref, { status: "VALID", amount });
+        const needed = { gateway: "sslcommerz" as const, ref, reference: ref, amount };
+        expect(await tellRefundNeeded(needed)).toBe(true);
+
+        const noOrder = async () => {
+          expect((await cart.complete()).type).toBe("refused");
+          expect((await notify(ref)).status).toBe(200);
+          await sleep(8_000);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+        };
+        await noOrder();
+        expect(await tellRefundNeeded(needed)).toBe(true);
+        expect(await audits("payment.refund_needed")).toHaveLength(1);
+        const notes = async () =>
+          (await api.get("/admin/unsettled-payments", { headers: owner })).data.notes;
+        const open = await notes();
+        expect(open).toMatchObject([{ kind: "payment_not_saved", reference: ref, order: null }]);
+
+        // Settled by staff: off the list, and the payment is still theirs.
+        const settled = await post(`/admin/unsettled-payments/notes/${open[0].id}/settle`, {
+          note: "Sent back from the panel",
+        });
+        expect(settled.status).toBe(200);
+        expect(await notes()).toEqual([]);
+        await noOrder();
+      });
+
+      it("a refund row that Medusa deleted again does not count as a refund", async () => {
+        const { cart, id, total } = await taken();
+        const payments = container.resolve(Modules.PAYMENT) as unknown as {
+          createRefunds: (data: object) => Promise<{ id: string }>;
+        };
+        const { id: refundId } = await payments.createRefunds({ payment: id, amount: total });
+        await sql(`update refund set deleted_at = now() where id = ?`, [refundId]);
+        expect((await cart.complete()).type).toBe("order");
+      });
+
       it("the refund is recorded while the shopper comes back: an order or a refund, never both", async () => {
         const { cart, id, total } = await taken();
         const [recorded, completed] = await Promise.all([sent(id, total), cart.complete()]);
