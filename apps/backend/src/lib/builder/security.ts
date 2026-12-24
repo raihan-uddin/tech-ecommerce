@@ -13,6 +13,7 @@ import type {
   SecurityAnswers,
   SecurityEvaluateRequest,
   SecurityResult,
+  TerminalOption,
 } from "@technova/clients/builder-security" with { "resolution-mode": "import" };
 import { DEMAND_MODULE } from "../../modules/demand";
 import type DemandModuleService from "../../modules/demand/service";
@@ -34,7 +35,12 @@ import { PLACES, SeenPricesBody } from "./validators";
 const engineSpecifier: string = "@technova/clients/builder-security-engine";
 const contractSpecifier: string = "@technova/clients/builder-security";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-export const { evaluateSecurity } = require(engineSpecifier) as {
+export const { evaluateSecurity, securityTerminals } = require(engineSpecifier) as {
+  securityTerminals(
+    req: SecurityEvaluateRequest,
+    catalogue: Part[],
+    ctx: EngineContext,
+  ): TerminalOption[];
   evaluateSecurity(
     req: SecurityEvaluateRequest,
     catalogue: Part[],

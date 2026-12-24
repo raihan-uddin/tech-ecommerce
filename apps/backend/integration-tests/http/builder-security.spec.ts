@@ -35,6 +35,7 @@ jest.mock("../../src/lib/client", () => {
 const [client] = loadAllClients();
 const ok = { validateStatus: () => true };
 const EVALUATE = "/store/builder/security/evaluate";
+const TERMINALS = "/store/builder/security/terminals";
 /** A wooden door: its lock is out of stock. A metal door: its lock is in stock. */
 const door = (type: string, count = 1) => ({
   answers: { place: "office", purpose: "access", doors: [{ type, count }], escape_door: false },
@@ -109,6 +110,7 @@ medusaIntegrationTestRunner({
         for (const value of [theme!.value, noFlag]) {
           await settings.updateShopSettings({ id: theme!.id, value: value as never });
           expect((await evaluate(door("metal"))).status).toBe(404);
+          expect((await api.post(TERMINALS, door("metal"), guest)).status).toBe(404);
           expect((await add(cartId, door("wooden"), { contact })).status).toBe(404);
         }
         expect(await requests()).toHaveLength(0);
@@ -152,6 +154,21 @@ medusaIntegrationTestRunner({
         expect(JSON.stringify(requested)).not.toMatch(/price|\b2500\b|\b5000\b/);
         expect(checks.map((c: { id: string }) => c.id)).toContain("price_changed");
         expect(JSON.stringify(res.data)).not.toMatch(/"cost/);
+      });
+
+      it("terminals: the shop's devices with the reason when one cannot be chosen, no cost", async () => {
+        const terminals = (body: object) => api.post(TERMINALS, body, guest);
+        const res = await terminals(door("wooden", 2));
+        expect(said(res)).toMatch(/^200 /);
+        const own = res.data.options.find(
+          (o: { variant_id: string }) => o.variant_id === variant.terminal,
+        );
+        expect(own).toMatchObject({ disabled: false, price_difference: 0 });
+        expect(own.functions).toContain("access");
+        expect(JSON.stringify(res.data)).not.toMatch(/cost|margin|sku/i);
+        // Nothing is offered while the door question is not answered.
+        const answers = { ...door("wooden").answers, escape_door: undefined };
+        expect((await terminals({ answers })).status).toBe(400);
       });
 
       it("evaluate: a bad body is a 400, and an escape door is an engineer's job", async () => {

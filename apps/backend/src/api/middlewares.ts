@@ -893,6 +893,16 @@ export default defineMiddlewares({
         validateAndTransformBody(SecurityEvaluateBody),
       ],
     },
+    {
+      matcher: "/store/builder/security/terminals",
+      methods: ["POST"],
+      middlewares: [
+        securityBuilderOn,
+        builderBurst,
+        builderLimit,
+        validateAndTransformBody(SecurityEvaluateBody),
+      ],
+    },
     // Its PDF quote and shared link (issue 609): the same caps as the CCTV ones.
     {
       matcher: "/store/builder/security/quote",

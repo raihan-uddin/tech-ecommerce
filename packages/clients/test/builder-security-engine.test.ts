@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_BUILDER_SETTINGS, type BuilderSettings } from "../src/builder.ts";
 import type { EngineContext, Part } from "../src/builder-parts.ts";
 import type { DoorType, SecurityAnswers, SecurityResult } from "../src/builder-security.ts";
-import { evaluateSecurity, requestedItem } from "../src/builder-security-engine.ts";
+import {
+  evaluateSecurity,
+  requestedItem,
+  securityTerminals,
+} from "../src/builder-security-engine.ts";
 import { SAFETY_TEXTS } from "../src/builder-security-texts.ts";
 
 // Security Package Builder rules (issue 606; spec §2.6).
@@ -519,4 +523,38 @@ it("every text has a Bangla version, with Latin digits", () => {
     expect(text.bn).toMatch(/[\u0980-\u09ff]/);
     expect(text.bn).not.toMatch(/[০-৯]/);
   }
+});
+
+describe("the terminals to choose from (issue 609)", () => {
+  const list = (answers: SecurityAnswers, parts = PARTS) =>
+    securityTerminals({ answers }, parts, context());
+
+  it("for a door: the ones known to drive a lock, cheapest first; the others say why not", () => {
+    const options = list(access(door("wooden", 2)));
+    expect(options.map((o) => [o.variant_id, o.disabled, o.price_difference])).toEqual([
+      ["terminal", false, 0],
+      ["terminal-dear", false, 6000],
+      ["terminal-unknown-relay", true, -12000],
+      ["clock", true, -10000],
+    ]);
+    expect(options[2]!.disabled_reason!.en).toContain("not known to drive a door lock");
+    expect(options[3]!.disabled_reason!.en).toContain("not known to do what you asked for");
+    // A lock, a cable or any product that does not say what it does is never offered.
+    expect(options).toHaveLength(4);
+  });
+
+  it("too few in stock or no price: shown, with the reason, not choosable", () => {
+    const answers = access(door("wooden", 2));
+    const parts = stock({ terminal: { available: 1 }, "terminal-dear": { price: null } });
+    const by = new Map(list(answers, parts).map((o) => [o.variant_id, o]));
+    expect(by.get("terminal")).toMatchObject({ disabled: true });
+    expect(by.get("terminal")!.disabled_reason!.en).toBe("Only 1 left");
+    expect(by.get("terminal-dear")).toMatchObject({ disabled: true, price_difference: null });
+  });
+
+  it("attendance only: one device, no door relay needed", () => {
+    const options = list({ purpose: "attendance", place: "shop" });
+    expect(options.every((o) => !o.disabled)).toBe(true);
+    expect(options[0]!.variant_id).toBe("terminal-unknown-relay");
+  });
 });
