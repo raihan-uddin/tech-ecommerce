@@ -9,7 +9,7 @@ The shop shows three stock states: **In stock**, **Low stock** and **Out of stoc
 Where: **Inventory → Stock count**. Only Owner, Manager and Warehouse / Stock can open this page.
 
 1. Press the button to **download the count sheet**. It is a CSV file with every product, its SKU and the stock the system believes. `[screenshot]`
-2. Open it in Excel. Type the number you really count on the shelf in the count column. Change only the count column and only rows you counted. **Do not count parcels that are already packed. They are already taken off the stock.**
+2. Open it in Excel. Type the number you really count on the shelf in the count column. Change only the count column and only rows you counted. **Do not count order parcels that are already packed.** They are already taken off the stock.
 3. Save as **CSV** (File → Save As → CSV). Not `.xlsx`.
 4. Upload the file on the Stock count page.
 5. **Read the preview.** It shows every change as old number, new number and difference. Check the big differences against the shelf. Rows with a problem (wrong SKU, a letter instead of a number, a negative number, more than 1,000,000) are named, and are not applied. If two stock locations have the same name, use the location's ID in the location column (the downloaded sheet already does), or give them different names. `[screenshot]`
@@ -27,7 +27,7 @@ Where: **Inventory → Stock by location**. It shows how many of each product ar
 3. Type the number that is really on the shelf and press **Save**.
 
 - "Reserved" under a number means: these units belong to orders that are not packed yet. Count them too, they are still on your shelf.
-- **Do not count parcels that are already packed.** They are already taken off the stock.
+- **Do not count order parcels that are already packed.** They are already taken off the stock.
 - Tick **Low, out or to reorder** to see only the products that need attention.
 - Does it say "The stock changed meanwhile"? Somebody packed or changed it just now. Check your number and save again.
 - A location marked "Not sold in the shop" does not count for the shop.
