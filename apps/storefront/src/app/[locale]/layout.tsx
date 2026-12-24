@@ -17,6 +17,7 @@ import { appearanceProps, withTheme } from "../../components/shell/ThemeCss.tsx"
 import { routing } from "../../i18n/routing.ts";
 import { CART_DRAWER_KEYS } from "../../lib/cart-drawer-keys.ts";
 import { href } from "../../lib/catalog/categories.ts";
+import { linkablePages } from "../../lib/data/cms-pages.ts";
 import { hasPublishedGuides } from "../../lib/data/cms.ts";
 import {
   addressLine,
@@ -126,6 +127,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     settings,
     theme,
   });
+  const linkable = await linkablePages(locale);
   const hotline = settings?.hotline;
   // Deals-first home layout (issue 362, Figma 140:4610): the sale bar above the header, on every
   // page while the shop has that layout and an offer runs. Imported only then.
@@ -224,7 +226,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               <ConsentPrepaint />
               <Consent
                 measurementId={ga4}
-                privacyHref={href(routes.privacy, locale)}
+                privacyHref={linkable("privacy") ? href(routes.privacy, locale) : undefined}
                 labels={{
                   label: tConsent("label"),
                   text: tConsent("text"),

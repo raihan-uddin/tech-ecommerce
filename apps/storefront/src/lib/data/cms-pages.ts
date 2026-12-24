@@ -11,7 +11,12 @@ import {
   type PagePresence,
   type ResolvedContent,
 } from "../cms/page-source.ts";
-import { getContentDoc, type ContentSlug } from "../content.ts";
+import {
+  deployedUnpublished,
+  getContentDoc,
+  hasContentPage,
+  type ContentSlug,
+} from "../content.ts";
 import { CmsUnreadable, cmsReader } from "./cms-read.ts";
 import { tags } from "./tags.ts";
 
@@ -69,17 +74,25 @@ export async function contentNav(
   });
 }
 
-/** Info pages that staff unpublished: header, menus and footer leave them out (issue 1893). None
- * while the CMS cannot be read: a link too many is better than a shop without a page frame. */
+/** Info pages that staff unpublished: header, menus and footer leave them out (issue 1893), links
+ * in texts too (issue 1981). While the shop does not read the CMS, the list of the last deploy.
+ * None while the CMS cannot be read: a link too many is better than a shop without a page frame. */
 export async function unpublishedPages(): Promise<readonly string[]> {
   const snap = await cmsPages().catch((err: unknown) => {
     if (err instanceof CmsUnreadable) return null;
     throw err;
   });
+  if (!snap) return deployedUnpublished();
   // /track-order always exists: it carries the guest order lookup (issue 710).
-  return Object.entries(snap?.status ?? {}).flatMap(([slug, status]) =>
+  return Object.entries(snap.status).flatMap(([slug, status]) =>
     status === "unpublished" && slug !== "track-order" ? [slug] : [],
   );
+}
+
+/** Whether to link to an info page in `locale`: the shop has it and staff did not unpublish it. */
+export async function linkablePages(locale: Locale): Promise<(slug: ContentSlug) => boolean> {
+  const hidden = await unpublishedPages();
+  return (slug) => hasContentPage(slug, locale) && !hidden.includes(slug);
 }
 
 /** For a page that only quotes an info page (the home page): it goes on without it. */
