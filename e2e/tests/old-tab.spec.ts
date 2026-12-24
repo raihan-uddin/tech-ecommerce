@@ -15,8 +15,9 @@ const newPhone = () => `017${String(Math.floor(Math.random() * 1e8)).padStart(8,
 /** The server does not know the page's actions; `until` a reload, or for good. */
 async function oldTab(page: Page, until: "reload" | "forever" = "reload") {
   let old = true;
-  if (until === "reload") page.on("framenavigated", () => (old = false));
   await page.route("**/*", async (route) => {
+    // Not `framenavigated`: Next's own address change when it starts on the page counts there too.
+    if (until === "reload" && route.request().isNavigationRequest()) old = false;
     const id = route.request().headers()["next-action"];
     if (!old || !id) return route.fallback();
     const unknown = id.slice(0, 2) + id.slice(2).replace(/./g, (c) => (c === "0" ? "1" : "0"));
@@ -495,33 +496,32 @@ test("checkout: details kept for a reload are gone once another page opens, or w
   isMobile,
 }) => {
   await addFromProductPage(page, PRODUCT, isMobile);
-  const keep = (age: number) =>
-    page.evaluate((at) => {
-      sessionStorage.setItem("tn-reloaded", "1");
-      sessionStorage.setItem(
-        "tn-checkout-unsent",
-        JSON.stringify({ at, details: { name: "Rahim Ahmed", phone: "", email: "" } }),
-      );
-    }, Date.now() - age);
+  // `?kept=<age in ms>`: kept before that page's own scripts run. Written on the page before it,
+  // they could be taken there, by a checkout that was still starting.
+  await page.addInitScript(() => {
+    const age = new URLSearchParams(location.search).get("kept");
+    if (age === null) return;
+    sessionStorage.setItem("tn-reloaded", "1");
+    sessionStorage.setItem(
+      "tn-checkout-unsent",
+      JSON.stringify({
+        at: Date.now() - Number(age),
+        details: { name: "Rahim Ahmed", phone: "", email: "" },
+      }),
+    );
+  });
   const kept = () => page.evaluate(() => sessionStorage.getItem("tn-checkout-unsent"));
   const name = page.locator("[name=name]");
 
-  await page.goto("/checkout");
-  // The page takes the details once, when its script starts: that may still be the first page's.
-  await expect(async () => {
-    await keep(0);
-    await page.goto("/checkout");
-    await expect(name).toHaveValue("Rahim Ahmed", { timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  await page.goto("/checkout?kept=0");
+  await expect(name).toHaveValue("Rahim Ahmed");
   expect(await kept()).toBeNull();
 
-  await keep(3 * 60_000);
-  await page.goto("/checkout");
+  await page.goto(`/checkout?kept=${3 * 60_000}`);
   await expect.poll(kept).toBeNull();
   await expect(name).toHaveValue("");
 
-  await keep(0);
-  await page.goto("/cart");
+  await page.goto("/cart?kept=0");
   await expect.poll(kept).toBeNull();
 });
 
