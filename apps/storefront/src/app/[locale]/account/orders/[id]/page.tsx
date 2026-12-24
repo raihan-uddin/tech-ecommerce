@@ -162,7 +162,9 @@ export default async function OrderPage({ params, searchParams }: Props) {
     >
       {query.invoice === "failed" ? (
         <>
-          <Alert variant="error">{t("invoiceFailed")}</Alert>
+          <Alert variant="error" live>
+            {t("invoiceFailed")}
+          </Alert>
           <DropQueryParam name="invoice" />
         </>
       ) : null}

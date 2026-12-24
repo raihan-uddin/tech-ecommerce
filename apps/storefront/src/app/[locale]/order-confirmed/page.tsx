@@ -107,7 +107,9 @@ export default async function OrderConfirmedPage({ params, searchParams }: Props
       {/* The invoice link came back without the PDF (issue 2113). */}
       {(await searchParams).invoice === "failed" ? (
         <>
-          <Alert variant="error">{tAccount("invoiceFailed")}</Alert>
+          <Alert variant="error" live>
+            {tAccount("invoiceFailed")}
+          </Alert>
           <DropQueryParam name="invoice" />
         </>
       ) : null}

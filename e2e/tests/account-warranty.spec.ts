@@ -131,7 +131,7 @@ test("signed out goes to login and back; a new customer sees the empty state", a
   await expect(main.getByText("No products under warranty yet")).toBeVisible();
   await expect(main.getByRole("link", { name: "New Service Request" })).toHaveAttribute(
     "href",
-    "/contact#contact-form-title",
+    "/contact?topic=warranty#contact-form-title",
   );
 });
 
@@ -205,7 +205,7 @@ test("/bn: Bangla labels with Latin digits", async ({ page, request }) => {
   await expect(states.nth(1)).toHaveText(/\(1[01] মাস বাকি\)$/);
   await expect(main.getByRole("link", { name: /ওয়ারেন্টি ক্লেইম$/ }).first()).toHaveAttribute(
     "href",
-    "/bn/contact#contact-form-title",
+    "/bn/contact?topic=warranty#contact-form-title",
   );
   await noOverflow(page);
 });
