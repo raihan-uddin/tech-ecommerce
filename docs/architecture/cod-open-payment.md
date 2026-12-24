@@ -233,6 +233,9 @@ to collect nothing. Now the server refuses both buttons until the delivery, and 
 advance on purpose ("Record an advance" on the order page, in the activity log as
 `payment.advance_received`).
 
+Both hold too when an online payment, received or cancelled, stands beside the cash one. An advance is
+then recorded on the open cash payment only if that is exactly what is owed; nothing is opened or closed.
+
 This **read-only** query lists the orders with money recorded before the delivery that is not such an
 advance. Nothing is changed by itself.
 

@@ -20,6 +20,7 @@ import {
   installFakeCourier,
 } from "../../src/lib/courier-api/__tests__/fake-connector";
 import { CourierError } from "../../src/lib/courier-api/provider";
+import { advanceState, recordAdvance as writeAdvance } from "../../src/lib/cash-advance";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { withOrderMetadataLock } from "../../src/lib/order-metadata";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
@@ -855,6 +856,24 @@ medusaIntegrationTestRunner({
         expect(await audit.listAuditEntries({ action: "courier.book" })).toHaveLength(
           results[0]!.status === 200 ? 1 : 0,
         );
+      });
+
+      it("an advance in the moment a parcel is booked: the courier collects the rest only", async () => {
+        const o = await packedOrder();
+        await configure(o.container, FAKE_VALUES);
+        const actor = { user_id: null, role: null };
+        const { open } = (await advanceState(o.container, o.order.id))!;
+        const [book] = await withOrderMetadataLock(o.container, o.order.id, async () => {
+          const started = api.post(o.base, { courier: FAKE_COURIER }, opts(o.manager.headers));
+          await new Promise((r) => setTimeout(r, 1500)); // it has read the order and waits
+          expect(courier.calls).toEqual([]);
+          expect(await writeAdvance(o.container, o.order.id, { amount: 1000, open }, actor)).toBe(
+            "recorded",
+          );
+          return [started];
+        });
+        expect((await book!).status).toBe(200);
+        expect((await o.fulfilment()).metadata?.cod_amount).toBe(open - 1000);
       });
 
       it("a saved booking that left meanwhile is not finished and not logged as booked", async () => {

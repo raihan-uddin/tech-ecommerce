@@ -3,7 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { formatPrice } from "./email/format";
 import { type AuditActor, recordAuditWithRetry } from "./audit/record";
-import { type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
+import { BY_HAND, type Cash, cashOutBefore, openExactly, readCash } from "./cash-payment";
 import { canHoldCash, cashMayBeOut, sentCod } from "./courier-api/booking";
 import { openAmount } from "./open-amount";
 import { COD_PROVIDER } from "./seed-store";
@@ -25,11 +25,18 @@ function deliveredAt({ order }: Cash): number | null {
     : null;
 }
 
-/** The money of a cash on delivery order that is not delivered; null for any other order. */
+/**
+ * The money of a cash on delivery order that is not delivered; null for any other order. Also when a
+ * payment of another method stands beside the cash one.
+ */
 async function beforeDelivery(container: MedusaContainer, orderId: string): Promise<Cash | null> {
-  const cash = await readCash(container, orderId);
+  const cash = await readCash(container, orderId, true);
   return cash?.provider === COD_PROVIDER && deliveredAt(cash) === null ? cash : null;
 }
+
+/** Beside another method nothing is opened or closed: the one open cash payment, if it fits. */
+const readyBeside = ({ open, owed }: Cash) =>
+  open.length === 1 && Math.round(openAmount(open[0]!)) === Math.round(owed) ? open[0] : undefined;
 
 const NOT_DELIVERED =
   "Nothing was recorded: this order is not delivered yet. If the customer paid before the delivery, use “Record an advance” under “Order handling” on this page. If the money is collected at the delivery, use “Cash received” after the delivery. / " +
@@ -38,7 +45,7 @@ const NOT_DELIVERED =
 /**
  * After `holdOrderLock` on Medusa's "Capture payment" and "Mark as paid": 409 for a cash on delivery
  * order that is not delivered, whatever the amount (Medusa sends the full one). Also for an order
- * that an edit left without its payment before issue 1845.
+ * that an edit left without its payment before issue 1845. A gateway's own payment is not cash.
  */
 export async function refuseBeforeDelivery(
   req: MedusaRequest,
@@ -46,7 +53,11 @@ export async function refuseBeforeDelivery(
   next: MedusaNextFunction,
 ) {
   const orderId = res.locals.lockedOrderId as string | undefined;
-  if (!orderId || !(await beforeDelivery(req.scope, orderId))) return next();
+  const cash = orderId ? await beforeDelivery(req.scope, orderId) : null;
+  const asked = (cash?.order.payment_collections ?? [])
+    .flatMap((c) => c.payments ?? [])
+    .find((p) => p.id === req.params.id);
+  if (!cash || (asked && !BY_HAND.includes(asked.provider_id))) return next();
   res.status(409).json({ type: "not_allowed", code: "not_delivered", message: NOT_DELIVERED });
 }
 
@@ -68,7 +79,7 @@ type Booked = { amount: unknown; created_at?: string | Date };
  * - `can`: an advance can be recorded: not delivered, and no parcel left (or may have) with the cash.
  */
 export async function advanceState(container: MedusaContainer, orderId: string) {
-  const cash = await readCash(container, orderId);
+  const cash = await readCash(container, orderId, true);
   if (cash?.provider !== COD_PROVIDER) return null;
   const { order } = cash;
   const delivered = deliveredAt(cash);
@@ -87,7 +98,7 @@ export async function advanceState(container: MedusaContainer, orderId: string) 
     ),
     packed: (order.fulfillments ?? []).some((f) => !f.canceled_at),
     delivered: delivered !== null,
-    can: delivered === null && !cashMayBeOut(order),
+    can: delivered === null && !cashMayBeOut(order) && (!cash.mixed || !!readyBeside(cash)),
   };
 }
 
@@ -110,7 +121,9 @@ export async function recordAdvance(
   }
   const owed = Math.round(cash.owed);
   if (open !== owed || amount > owed) return "changed";
-  const payment = (await openExactly(container, orderId, 0))?.open[0];
+  const payment = cash.mixed
+    ? readyBeside(cash)
+    : (await openExactly(container, orderId, 0))?.open[0];
   if (!payment) return "changed";
   await capturePaymentWorkflow(container).run({
     input: {

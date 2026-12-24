@@ -123,14 +123,20 @@ const FIELDS = [
   "payment_collections.payments.refunds.created_at",
 ];
 
-/** The money of an order paid by hand; null for any other (also paid in two ways, or no payment). */
-export async function readCash(container: MedusaContainer, orderId: string) {
+/**
+ * The money of an order paid by hand; null for any other (also paid in two ways, or no payment).
+ * `besideOthers`: with a cash on delivery payment that is not cancelled, also when payments of another
+ * method stand beside it. `open` is then the cash on delivery part only, and `mixed` is true.
+ */
+export async function readCash(container: MedusaContainer, orderId: string, besideOthers = false) {
   const { data } = await container
     .resolve(ContainerRegistrationKeys.QUERY)
     .graph({ entity: "order", fields: FIELDS, filters: { id: orderId } });
   const order = data[0] as unknown as Row | undefined;
   if (!order || order.is_draft_order || order.status === "canceled") return null;
-  const payments = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const all = (order.payment_collections ?? []).flatMap((c) => c.payments ?? []);
+  const cod = all.filter((p) => p.provider_id === COD_PROVIDER);
+  const payments = besideOthers && cod.some((p) => !p.canceled_at) ? cod : all;
   const [provider, other] = new Set(payments.map((p) => p.provider_id));
   if (!provider || other || !BY_HAND.includes(provider)) return null;
   const open = payments.filter((p) => !p.canceled_at && !p.captured_at);
@@ -140,6 +146,7 @@ export async function readCash(container: MedusaContainer, orderId: string) {
     open,
     openTotal: open.reduce((sum, p) => sum + openAmount(p), 0),
     owed: Math.max(0, Number(order.summary?.pending_difference)),
+    mixed: payments.length < all.length,
   };
 }
 export type Cash = NonNullable<Awaited<ReturnType<typeof readCash>>>;

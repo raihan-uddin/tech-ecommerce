@@ -66,6 +66,11 @@ Owner, Manager or Accounts:
 4. Compare the amount in the question, then press **Record an advance** again. This cannot be undone here.
 5. The box now says how much is left to collect at the delivery. Was the parcel packed already? Print its label again: the old one still shows the full amount. Did you already book it on the courier's own website? Correct the amount there too, otherwise the courier collects the full amount.
 
+**Typed the wrong amount?** Do not use a refund to undo it.
+
+- **Too little:** record the missing part as a second advance.
+- **Too much:** stop the parcel and tell the Owner at once. The order page and the label now show too little to collect. Write the right amount to collect in a note on the order, and tell it to the packers and the person who brings the parcel. If a courier brings it, book it on the courier's own website or app with the right amount, not from our admin. When the money is in the shop, press **Cash received** if the button is there, and write in a second note how much really came in.
+
 **Is the parcel already sent, or booked from our admin?** Then an advance cannot be recorded any more. Call the courier or the person who delivers it: only the rest is to be collected. After the delivery, when the shop has all the money, the advance and the rest, press **Cash received**.
 
 ## The morning routine
