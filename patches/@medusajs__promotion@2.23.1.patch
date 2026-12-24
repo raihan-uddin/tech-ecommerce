@@ -1,5 +1,5 @@
 diff --git a/dist/services/promotion-module.js b/dist/services/promotion-module.js
-index 4274d6053b1335fa07f3085c6eb27819a0e966ce..c75a4306bf9920be85751f249d47839b690bd811 100644
+index 4274d6053b1335fa07f3085c6eb27819a0e966ce..4ac4d13d8391d1d343f314c006c1f6ba3b0bfc34 100644
 --- a/dist/services/promotion-module.js
 +++ b/dist/services/promotion-module.js
 @@ -593,7 +593,10 @@ class PromotionModuleService extends (0, utils_1.MedusaService)({
@@ -26,7 +26,7 @@ index 4274d6053b1335fa07f3085c6eb27819a0e966ce..c75a4306bf9920be85751f249d47839b
 + * read get the whole amounts too. Lines with VAT or paisa in the price: Medusa's own amounts.
 + */
 +function inWholeTaka(actions, promotion, lines, applied, appliedBefore, allotted, allottedBefore, attributeUsage) {
-+    const { add, sub, lt, gt, convert } = utils_1.MathBN;
++    const { add, sub, gt, convert } = utils_1.MathBN;
 +    const [CEIL, FLOOR] = [2, 3]; // bignumber.js rounding modes
 +    const clean = (n) => convert(n, 6); // 100.00000000000001 is 100
 +    const total = (amounts) => amounts.reduce((sum, n) => add(sum, n), convert(0));
@@ -58,7 +58,7 @@ index 4274d6053b1335fa07f3085c6eb27819a0e966ce..c75a4306bf9920be85751f249d47839b
 +    let missing = sub(target, total(parts.map((part) => part.amount)));
 +    parts.sort((a, b) => b.rest.comparedTo(a.rest) || (a.id < b.id ? -1 : 1));
 +    for (const part of parts) {
-+        if (gt(missing, 0) && lt(part.amount, part.left)) {
++        if (gt(missing, 0) && !gt(add(part.amount, 1), part.left)) {
 +            part.amount = add(part.amount, 1);
 +            missing = sub(missing, 1);
 +        }

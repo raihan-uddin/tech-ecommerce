@@ -167,6 +167,25 @@ medusaIntegrationTestRunner({
         expect(await compute(["ALL"], { items: [line("a", 499.5)] })).toEqual([["a", 499.5]]);
       });
 
+      it("less than a taka left on a line: a second promotion does not take a whole one", async () => {
+        await promotion("P99", { value: 99.5 });
+        await promotion("ONCE25", {
+          value: 25,
+          target_type: "items",
+          allocation: "once",
+          max_quantity: 1,
+        });
+        const items = [
+          line("a", 56, { quantity: 4 }), // 4 x 14
+          line("b", 127.5, { quantity: 3 }), // 3 x 42.50: Medusa's own amounts, 55.72 off a
+        ];
+        const amounts = await compute(["P99", "ONCE25"], { items });
+        expect(amounts).toContainEqual(["a", 55.72]);
+        for (const { id, subtotal } of items) {
+          expect(sum(amounts.filter(([l]) => l === id))).toBeLessThanOrEqual(subtotal);
+        }
+      });
+
       it("a cart, its order and the cash to collect are whole; an edit of an older order keeps its paisa", async () => {
         resetRateLimits();
         const seeded = await seedStore(container, client!);
