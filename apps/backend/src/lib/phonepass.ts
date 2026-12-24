@@ -17,6 +17,7 @@ import {
 import { auditActor } from "./audit/actor";
 import { recordAuditWithRetry } from "./audit/record";
 import { normalizeBdMobile } from "./bd-mobile";
+import { loginPhoneOfCustomer } from "./customer-credentials";
 
 /**
  * Customer phone + password login (#213): body schemas, the identifier lookup and the
@@ -196,7 +197,7 @@ export async function customerPhoneGuard(
     if ((given && given !== login) || ("phone" in body && given === undefined)) {
       res.status(400).json({
         type: "invalid_data",
-        message: "The mobile number is your login. Ask the shop to change it.",
+        message: "The mobile number is your login and can't be changed.",
       });
       return;
     }
@@ -246,8 +247,10 @@ export async function customerPhoneGuard(
 }
 
 /**
- * POST /admin/customers/:id: staff cannot change or clear the phone of a customer who signs in
- * with it (issue 778). The login is the provider identity's `entity_id`; editing only the
+ * POST /admin/customers/:id. One account per mobile number: an account that signs in another way
+ * (Google) is not given a number that another account has (409 `PHONE_TAKEN`, issue 2000).
+ *
+ * Staff cannot change or clear the phone of a customer who signs in with it (issue 778). The login is the provider identity's `entity_id`; editing only the
  * customer row would leave the old number as the login and the new one on the account. Updating
  * both atomically would also move the identifier customers know and any reset token or rate
  * limit keyed on it, so the safer rule is to refuse with a clear message (the same rule the
@@ -263,25 +266,35 @@ export async function adminPhonepassPhoneGuard(
   const id = (req.params as { id?: string }).id;
   if (!id) return next();
 
-  const [customer] = await req.scope
-    .resolve(Modules.CUSTOMER)
-    .listCustomers({ id }, { select: ["id", "phone"], take: 1 });
-  const current = customer?.phone ? normalizeBdMobile(customer.phone) : null;
-  if (!current) return next();
-  const account = await findAccount(req.scope, current);
-  if (account?.customerId !== id) return next();
-
   const given = typeof body.phone === "string" ? normalizeBdMobile(body.phone) : null;
-  if (given === current) return next();
+  // The login itself, not the customer row: that one can be empty.
+  const login = await loginPhoneOfCustomer(req.scope, id);
+  if (login && given === login) return next();
 
   // Field names only: phone numbers are personal data and stay out of the log.
-  await recordAuditWithRetry(req.scope, {
-    actor: auditActor(req),
-    action: "customer.phone_edit_refused",
-    entity_type: "customer",
-    entity_id: id,
-    after: { reason: "phonepass_login", fields: ["phone"] },
-  });
+  const refused = (reason: string) =>
+    recordAuditWithRetry(req.scope, {
+      actor: auditActor(req),
+      action: "customer.phone_edit_refused",
+      entity_type: "customer",
+      entity_id: id,
+      after: { reason, fields: ["phone"] },
+    });
+
+  if (!login) {
+    if (!given) return next();
+    const [account] = await req.scope
+      .resolve(Modules.CUSTOMER)
+      .listCustomers({ id, has_account: true }, { select: ["id", "phone"], take: 1 });
+    // Guests have no sign-in, and a number that stays as it is changes nothing.
+    if (!account || account.phone === given) return next();
+    if (!(await phoneTaken(req.scope, given, id))) return next();
+    await refused(PHONE_TAKEN);
+    phoneTakenAnswer(res);
+    return;
+  }
+
+  await refused("phonepass_login");
   res.status(400).json({
     type: "invalid_data",
     code: PHONEPASS_LOGIN_PHONE,

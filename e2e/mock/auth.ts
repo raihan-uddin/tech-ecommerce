@@ -194,6 +194,16 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
     return (json(res, c ? 200 : 404, { ok: !!c }), true);
   }
 
+  // Test hook (issue 2000): the link the Owner starts for an account without an email.
+  if (path === "/__mock/email-recovery" && method === "POST") {
+    const c = [...customers.values()].find((x) => x.phone === url.searchParams.get("phone"));
+    if (!c) return (json(res, 404, { ok: false }), true);
+    const tok = `s.${linkToken()}`;
+    const newEmail = url.searchParams.get("email") ?? "";
+    emailChanges.set(tok, { customer: c.id, oldEmail: c.email, newEmail, locale: "en" });
+    return (json(res, 200, { token: tok }), true);
+  }
+
   // Test hook: create a Google-only customer with no password (issue 789).
   if (path === "/__mock/google-customer" && method === "POST") {
     return run((b) => {
@@ -456,7 +466,8 @@ export function handleAuth(req: IncomingMessage, res: ServerResponse, url: URL):
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
       }
       const c = [...customers.values()].find((x) => x.id === pending.customer);
-      if (!c || c.email !== pending.oldEmail) {
+      const wrongNumber = tok.startsWith("s.") && bdMobile(b.phone) !== c?.phone;
+      if (!c || c.email !== pending.oldEmail || wrongNumber) {
         return json(res, 400, { type: "not_allowed", code: "invalid_token", message: "Invalid" });
       }
       const existing = byEmail(pending.newEmail);

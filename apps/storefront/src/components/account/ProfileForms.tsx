@@ -12,18 +12,20 @@ import {
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  addEmailWithNumber,
   changePassword,
   confirmEmail,
   connectGoogleWithPassword,
   requestEmailChange,
   updateProfile,
+  type AddEmailState,
   type ConnectGoogleState,
   type EmailChangeState,
   type EmailConfirmState,
   type PasswordChangeState,
   type ProfileState,
 } from "../../lib/actions/account.ts";
-import { isEmailToken } from "../../lib/auth.ts";
+import { isEmailToken, isStaffEmailToken } from "../../lib/auth.ts";
 import { SendConfirmLink } from "./SendConfirmLink.tsx";
 
 /**
@@ -360,20 +362,11 @@ function ConfirmResult({
 }
 
 /**
- * The page both kinds of email link open, /account/confirm-email: an email change (issue 789) or
- * confirm your email (issue 1588). The link carries the token in the fragment (`#token=…`), which
- * no server, log or referrer sees; it is read here, taken out of the address bar, and sent only
- * when the customer presses the button (a POST), so link scanners and prefetching cannot use it
- * up. The page itself does not say which kind it is: only the backend knows, once it is used.
+ * The token in an email link's fragment, taken out of the address bar: null until it is read, ""
+ * when there is none.
  */
-export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
-  const t = useTranslations("account");
-  const tAuth = useTranslations("auth");
-  const tConfirm = useTranslations("confirmEmail");
+function useLinkToken() {
   const [token, setToken] = useState<string | null>(null);
-  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmail, {
-    status: "idle",
-  });
   useEffect(() => {
     const { hash, pathname, search } = window.location;
     setToken(new URLSearchParams(hash.slice(1)).get("token") ?? "");
@@ -392,6 +385,97 @@ export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+  return token;
+}
+
+/**
+ * /account/add-email, the link that staff started for an account without an email (issue 2000):
+ * the customer enters the mobile number they sign in with. The page tells nothing about the
+ * account.
+ */
+export function AddEmailForm({ forgotHref }: { forgotHref: string }) {
+  const t = useTranslations("confirmEmail");
+  const tAccount = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const token = useLinkToken();
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm<AddEmailState>(
+    addEmailWithNumber,
+    { status: "idle" },
+  );
+  if (state.status === "done") {
+    return (
+      <ConfirmResult
+        variant="success"
+        action={<ButtonLink href={forgotHref}>{t("addChoosePassword")}</ButtonLink>}
+      >
+        {t("addDone")}
+      </ConfirmResult>
+    );
+  }
+  if (token !== null && !isStaffEmailToken(token)) {
+    return (
+      <Alert variant="error" live>
+        {t("invalid")}
+      </Alert>
+    );
+  }
+  return (
+    <form
+      data-testid="add-email-form"
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
+      noValidate
+      className="flex flex-col gap-4"
+    >
+      <input type="hidden" name="token" value={token ?? ""} />
+      <PhoneInput
+        dial
+        label={tAuth("phone")}
+        name="phone"
+        required
+        invalidMessage={tAuth("phoneInvalid")}
+        error={errors.phone ? tAuth("phoneInvalid") : undefined}
+      />
+      {state.status === "refused" ? (
+        <Alert variant="error" live>
+          {t("addRefused")}
+        </Alert>
+      ) : state.status === "taken" ? (
+        <Alert variant="error" live>
+          {t("addTaken")}
+        </Alert>
+      ) : state.status === "rate" ? (
+        <Alert variant="warning" live>
+          {t("rate", { minutes: state.minutes })}
+        </Alert>
+      ) : state.status === "error" ? (
+        <Alert variant="error" live>
+          {tAccount("saveError")}
+        </Alert>
+      ) : null}
+      <Button type="submit" loading={pending} disabled={!token || pending} className="self-start">
+        {t("addButton")}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * The page both kinds of email link open, /account/confirm-email: an email change (issue 789) or
+ * confirm your email (issue 1588). The link carries the token in the fragment (`#token=…`), which
+ * no server, log or referrer sees; it is read here, taken out of the address bar, and sent only
+ * when the customer presses the button (a POST), so link scanners and prefetching cannot use it
+ * up. The page itself does not say which kind it is: only the backend knows, once it is used.
+ */
+export function ConfirmEmailForm({ profileHref }: { profileHref: string }) {
+  const t = useTranslations("account");
+  const tAuth = useTranslations("auth");
+  const tConfirm = useTranslations("confirmEmail");
+  const token = useLinkToken();
+  const [state, action, pending] = useActionState<EmailConfirmState, FormData>(confirmEmail, {
+    status: "idle",
+  });
 
   const toProfile = <ButtonLink href={profileHref}>{t("backToProfile")}</ButtonLink>;
   if (state.status === "changed" || state.status === "confirmed") {

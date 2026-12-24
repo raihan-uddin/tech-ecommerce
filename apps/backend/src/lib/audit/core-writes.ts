@@ -289,6 +289,7 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id/cancel",
   "/admin/expected-restocks/:id/receive",
   "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
+  "/admin/customers/:id/email-recovery", // customer.email_recovery_started, the same way
 ];
 
 /**

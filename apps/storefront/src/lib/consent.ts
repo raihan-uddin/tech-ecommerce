@@ -68,7 +68,7 @@ export function shouldLoadGa(
  * third-party script may run there. Any locale prefix.
  */
 export function isTagFreePath(pathname: string | null | undefined): boolean {
-  return /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email)|email-preferences)\/?$/.test(
+  return /^(?:\/[a-z]{2})?\/(?:account\/(?:reset-password|confirm-email|add-email)|email-preferences)\/?$/.test(
     pathname ?? "",
   );
 }

@@ -54,6 +54,20 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // The emailed link for an account without an email, and the guards on a customer's page (#2000).
+  "Another account uses this email address.": "অন্য একটি অ্যাকাউন্টে এই ইমেইল ঠিকানা আছে।",
+  "This account has an email. The customer can press “Forgot password?” on the login page of the shop.":
+    "এই অ্যাকাউন্টে ইমেইল আছে। গ্রাহক ওয়েবসাইটের লগইন পেজে “পাসওয়ার্ড ভুলে গেছেন?” চাপতে পারেন।",
+  "This account signs in with Google and has no password.":
+    "এই অ্যাকাউন্টে Google দিয়ে লগইন করা হয়, তাই কোনো পাসওয়ার্ড নেই।",
+  "The link was not sent. Try again later. If it happens again, tell the developer.":
+    "লিংকটি পাঠানো যায়নি। পরে আবার চেষ্টা করুন। আবারও এমন হলে ডেভেলপারকে জানান।",
+  "Too many numbers were tried for this account today. Try again tomorrow.":
+    "আজ এই অ্যাকাউন্টের জন্য অনেকবার নম্বর দেওয়া হয়েছে। আগামীকাল আবার চেষ্টা করুন।",
+  "This address has had its links for today. Try again tomorrow.":
+    "এই ঠিকানায় আজ আর লিংক পাঠানো যাবে না। আগামীকাল আবার চেষ্টা করুন।",
+  "You can send 5 of these links an hour. Try again later.":
+    "ঘণ্টায় এমন 5টি লিংক পাঠানো যায়। একটু পরে আবার চেষ্টা করুন।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":

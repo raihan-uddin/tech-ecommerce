@@ -102,6 +102,8 @@ const nextConfig: NextConfig = {
       { source: "/:locale/account/reset-password", headers: noReferrer },
       { source: "/account/confirm-email", headers: noReferrer },
       { source: "/:locale/account/confirm-email", headers: noReferrer },
+      { source: "/account/add-email", headers: noReferrer },
+      { source: "/:locale/account/add-email", headers: noReferrer },
       { source: "/email-preferences", headers: noReferrer },
       { source: "/:locale/email-preferences", headers: noReferrer },
       { source: "/api/email-opt-out", headers: noReferrer },

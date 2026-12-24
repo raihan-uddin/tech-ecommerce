@@ -44,7 +44,7 @@ const TEXT = {
 } as const;
 
 /** A customer with an unconfirmed email, made straight on the mock (one link is sent). */
-async function customer(request: APIRequestContext) {
+async function customer(request: APIRequestContext, withEmail = true) {
   const phone = newPhone();
   const email = `new${phone}@example.test`;
   const reg = await request.post(`${MOCK}/auth/customer/phonepass/register`, {
@@ -53,7 +53,7 @@ async function customer(request: APIRequestContext) {
   const { token: registration } = (await reg.json()) as { token: string };
   await request.post(`${MOCK}/store/customers`, {
     headers: { authorization: `Bearer ${registration}` },
-    data: { first_name: "Karim", last_name: "Ahmed", email },
+    data: { first_name: "Karim", last_name: "Ahmed", ...(withEmail && { email }) },
   });
   const login = await request.post(`${MOCK}/auth/customer/phonepass`, {
     data: { identifier: phone, password: PASSWORD },
@@ -90,6 +90,44 @@ const noOverflow = async (page: Page) =>
 for (const locale of ["en", "bn"] as const) {
   const s = TEXT[locale];
   const at = (path: string) => `${locale === "bn" ? "/bn" : ""}${path}`;
+
+  // Issue 2000: the link the Owner starts for an account without an email.
+  test(`${locale}: the link to add an email asks for the account's mobile number`, async ({
+    page,
+    request,
+  }) => {
+    const { confirmEmail: m, auth } = locale === "bn" ? bn : en;
+    const c = await customer(request, false);
+    const made = await request.post(
+      `${MOCK}/__mock/email-recovery?phone=${c.phone}&email=${encodeURIComponent(c.email)}`,
+    );
+    const { token } = (await made.json()) as { token: string };
+    await page.goto(at(`/account/add-email#token=${token}`));
+    await expect(page).toHaveURL((u) => u.pathname === at("/account/add-email") && !u.hash);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(m.addTitle);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
+    const main = page.locator("main");
+    // Nothing about the account.
+    await expect(main).not.toContainText(c.phone.slice(-4));
+    await expect(main).not.toContainText(c.email);
+    expect(await axeViolations(page)).toEqual([]);
+    await noOverflow(page);
+
+    const number = main.getByLabel(auth.phone);
+    const button = main.getByRole("button", { name: m.addButton });
+    await number.fill("0171");
+    await button.click();
+    await expect(main).toContainText(auth.phoneInvalid);
+    await number.fill(newPhone());
+    await button.click();
+    await expect(main.getByRole("alert")).toContainText(m.addRefused);
+    await number.fill(c.phone);
+    await button.click();
+    await expect(main.getByRole("status")).toContainText(m.addDone);
+    await main.getByRole("link", { name: m.addChoosePassword }).click();
+    await expect(page).toHaveURL((u) => u.pathname === at("/account/forgot-password"));
+  });
 
   test(`${locale}: the notice sends the link again, and says when to wait`, async ({
     page,

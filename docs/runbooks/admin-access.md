@@ -84,6 +84,14 @@ Sign-ins, wrong passwords, locks, reset links and ended sessions, kept for 180 d
 
 Same day: [../access/offboarding.md](../access/offboarding.md). In short, the Owner switches the account off in Roles & staff, which signs the person out everywhere.
 
+## A customer did not add the email on their account
+
+The Owner sent a link for an account without an email, the email shows on the customer's page, and on the phone the customer says it was not them (issue 2000). Do this at once:
+
+1. Copy the customer id (`cus_…`) from the address of the customer's page in the admin.
+2. On the server: `dc run --rm --no-deps medusa-server medusa exec ./src/scripts/remove-account-email.js cus_…` (`dc` as in the README of these runbooks). It takes the email, the password and a connected Google login off the account and signs out every device; the activity log gets `customer.email_removed`.
+3. Reload the customer's page: no email. The Owner then does both checks again and sends a new link, after reading the address back to the customer.
+
 ## Check after any change
 
 From a browser that is **not** signed in:

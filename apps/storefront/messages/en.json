@@ -1665,6 +1665,13 @@
     "emailsOrders": "Emails about your orders and your account always come."
   },
   "confirmEmail": {
+    "addTitle": "Add your email address",
+    "addIntro": "To add this email address to your account, enter the mobile number you sign in with.",
+    "addButton": "Add this email",
+    "addRefused": "The email was not added. The number is not right, or the link no longer works. Check the number and try again. After a few wrong numbers the link stops working; then contact us for a new one. Did you add the email earlier? Then press “Forgot password?” on the login page.",
+    "addTaken": "This email address is already used by another account, so it was not added. Contact us and give us a different address.",
+    "addDone": "The email address is now on your account. Next, choose a new password: enter this email address on the next page.",
+    "addChoosePassword": "Choose a new password",
     "noticeTitle": "Confirm your email address",
     "notice": "{email} is not confirmed yet. Open the link in the email we sent you. We email quotations and alerts only to a confirmed address; order emails are not affected.",
     "send": "Send me the link",
