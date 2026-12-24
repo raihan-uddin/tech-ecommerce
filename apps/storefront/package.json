@@ -27,7 +27,7 @@
     "@technova/ui": "workspace:*",
     "graphql": "16.12.0",
     "marked": "18.2.1",
-    "next": "16.5.0",
+    "next": "16.5.3",
     "next-intl": "4.16.2",
     "payload": "3.96.0",
     "react": "19.3.1",

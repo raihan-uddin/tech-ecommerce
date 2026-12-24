@@ -41,8 +41,8 @@ scp data/arvex/.out/catalogue_merged.json deploy@<host>:/srv/arvex-prod/import/
 
 Each installation gets the file built for **its own** client id. Never copy one installation's file to another: the catalogue owner's file holds its cost prices and its own SKU prefix.
 
-## 3. Seed the store (on the host, as the deploy user)
-With the `dc` helper from [README.md](README.md) (`P=arvex-prod`):
+## 3. The store is seeded (on the host, as the deploy user)
+`deploy.sh --first-install` has already done this (`infra/README.md` §2); go on with step 4. Only an installation made before that change needs it by hand. With the `dc` helper from [README.md](README.md) (`P=arvex-prod`):
 
 ```sh
 dc run --rm --no-deps medusa-server medusa exec ./src/scripts/seed-store.js
@@ -60,7 +60,7 @@ imp() { dc run --rm --no-deps -v /srv/$P/import:/import medusa-server \
 imp dry-run        # writes nothing in the database
 ```
 
-Read `/srv/arvex-prod/import/import-report-<date>-dry-run.csv`: one row per product (create / skip, notes). The log line must match step 1: `1232 products: 1221 create, 0 update, 0 unchanged, 11 skip; 33 new categories, … 100 new brands`. Arvex has no `filter-pages.json`, so `0 new filter landing pages` is right.
+Read `/srv/arvex-prod/import/import-report-<date>T<time>-dry-run.csv`: one row per product (create / skip, notes). The log line must match step 1: `1232 products: 1221 create, 0 update, 0 unchanged, 11 skip; 33 new categories, … 100 new brands`. Arvex has no `filter-pages.json`, so `0 new filter landing pages` is right.
 
 ```sh
 ~/tech-ecommerce/infra/scripts/backup.sh /srv/arvex-prod manual
