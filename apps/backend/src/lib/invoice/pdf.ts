@@ -37,6 +37,8 @@ const T = {
     coupon: (code: string) => `Coupon (${code})`,
     returned: "Returned",
     remaining: "Kept",
+    replacement: "Replacement",
+    toReturn: "To return",
     returnedItems: "Returned items",
     adjustment: "Adjustment",
     deliveryCharge: "Delivery charge",
@@ -69,6 +71,8 @@ const T = {
     coupon: (code: string) => `কুপন (${code})`,
     returned: "ফেরত দিয়েছেন",
     remaining: "রেখেছেন",
+    replacement: "রিপ্লেসমেন্ট পণ্য",
+    toReturn: "ফেরত দিতে হবে",
     returnedItems: "ফেরত দেওয়া পণ্য",
     adjustment: "সমন্বয়",
     deliveryCharge: "ডেলিভারি চার্জ",
@@ -285,6 +289,8 @@ function drawInvoice(doc: Doc, inv: InvoiceData, locale: Locale) {
       false,
       [
         ...(i.sku ? [`SKU: ${i.sku}`] : []),
+        ...(i.replacement ? [t.replacement] : []),
+        ...(i.to_return > 0 ? [`${t.toReturn}: ${i.to_return}`] : []),
         ...(i.returned > 0
           ? [`${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining}`]
           : []),

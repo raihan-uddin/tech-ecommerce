@@ -130,6 +130,8 @@ describe("invoice data", () => {
         total: 25000,
         returned: 0,
         remaining: 2,
+        replacement: false,
+        to_return: 0,
       },
     ]);
     expect(inv.address).toBe("বাসা 12, রোড 4, Dhaka");

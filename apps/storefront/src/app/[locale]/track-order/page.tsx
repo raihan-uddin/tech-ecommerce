@@ -38,6 +38,7 @@ export default async function TrackOrderPage({ params }: { params: Promise<{ loc
           track: messages.track,
           turnstile: messages.turnstile,
           cancelOrder: messages.cancelOrder,
+          exchange: messages.exchange,
           account: Object.fromEntries(
             TRACKING_MESSAGE_KEYS.map((k) => [k, messages.account[k]]),
           ) as unknown as typeof messages.account,

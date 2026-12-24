@@ -3,6 +3,7 @@ import { normalizeBdMobile, toLatinDigits } from "./bd-mobile";
 import { trackingTemplates } from "./couriers";
 import { fulfilmentType } from "./email/order-emails";
 import { cancelBlock } from "./order-cancel";
+import { onlyReplacements, type OrderExchange } from "./order-exchange";
 import { FULFILLMENT_FIELDS, shipmentView } from "./shipments";
 
 export type TrackingStatus =
@@ -61,6 +62,9 @@ export const TRACKING_FIELDS = [
   "metadata",
   "shipping_methods.shipping_option_id",
   ...FULFILLMENT_FIELDS.map((f) => `fulfillments.${f}`),
+  // Which parcels are a replacement's (issue 2098).
+  "fulfillments.items.line_item_id",
+  "fulfillments.items.quantity",
   // `can_cancel` (issue 1554, lib/order-cancel.ts CANCEL_FIELDS).
   "payment_collections.payments.captured_at",
   "payment_collections.payments.canceled_at",
@@ -73,7 +77,7 @@ export type TrackingOrderRow = {
   status: string;
   metadata: Record<string, unknown> | null;
   shipping_methods?: { shipping_option_id?: string | null }[];
-  fulfillments?: (Parameters<typeof shipmentView>[0] & { canceled_at?: unknown })[];
+  fulfillments?: Parameters<typeof onlyReplacements>[0][];
   payment_collections?: {
     payments?: { captured_at?: unknown; canceled_at?: unknown; captures?: unknown[] }[];
   }[];
@@ -85,12 +89,17 @@ export type TrackingOrderRow = {
  * (first that applies; issue 789 added packed and out_for_delivery, from staff milestones). The
  * milestones (`packed_at`, `out_for_delivery_at`, `eta`) are all null on an order without them.
  * `delivered_at` counts every fulfilment, shipped or not: a store pickup is never shipped, staff
- * mark it picked up (#796). `shipments` are only the fulfilments handed to a courier.
+ * mark it picked up (#796). `shipments` are only the fulfilments handed to a courier. The parcel of a
+ * replacement is not a step of the order's own delivery: `exchangeViews` has it (issue 2098).
  */
-export async function trackingView(container: MedusaContainer, order: TrackingOrderRow) {
+export async function trackingView(
+  container: MedusaContainer,
+  order: TrackingOrderRow,
+  exchanges: OrderExchange[] = [],
+) {
   const templates = await trackingTemplates(container);
   const views = (order.fulfillments ?? [])
-    .filter((f) => !f.canceled_at)
+    .filter((f) => !f.canceled_at && !onlyReplacements(f, exchanges))
     .map((f) => shipmentView(f, templates));
   const shipments = views.filter((s) => s.shipped_at);
   const delivered_at =

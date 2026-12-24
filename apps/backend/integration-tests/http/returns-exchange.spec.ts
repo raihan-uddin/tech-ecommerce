@@ -8,6 +8,8 @@ import {
 import { buildOrderEmailData } from "../../src/lib/email/order-emails";
 import { buildInvoices, type InvoiceData } from "../../src/lib/invoice/data";
 import { invoiceTotals } from "../../src/lib/invoice/pdf";
+import { exchangeViews, orderExchanges } from "../../src/lib/order-exchange";
+import { orderReturnStates } from "../../src/lib/order-return";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -36,6 +38,7 @@ medusaIntegrationTestRunner({
       let variantId: string;
       let inventoryItemId: string;
       let deliveryOptionId: string;
+      let publishableKey: string;
       let owner: Awaited<ReturnType<typeof staffUser>>;
       let orderManager: Awaited<ReturnType<typeof staffUser>>;
 
@@ -119,7 +122,15 @@ medusaIntegrationTestRunner({
         expect((await post(`${base}/mark-as-delivered`)).status).toBe(200);
         const paymentId = placed.payment_collections[0].payments[0].id as string;
         expect((await post(`/admin/payments/${paymentId}/capture`)).status).toBe(200);
-        return { id: order.id as string, itemId: items[0].id as string, paymentId };
+        const lookup = async () =>
+          (
+            await api.post(
+              "/store/orders/lookup",
+              { display_id: order.display_id, phone: "01700000000" },
+              { headers: { "x-publishable-api-key": publishableKey } },
+            )
+          ).data.order;
+        return { id: order.id as string, lookup, itemId: items[0].id as string, paymentId };
       };
 
       beforeEach(async () => {
@@ -134,6 +145,7 @@ medusaIntegrationTestRunner({
           provider: COD_PROVIDER,
         });
         shippedFrom = seeded.locationIds[0]!;
+        publishableKey = seeded.publishableKey;
         returnsTo = (
           await container
             .resolve(Modules.STOCK_LOCATION)
@@ -344,6 +356,9 @@ medusaIntegrationTestRunner({
         });
 
         // 3. The order now owes the customer one unit's price; record the refund.
+        expect(
+          (await orderReturnStates(container, { id: order.id, customer_id: null }))[0]!.state,
+        ).toBe("received");
         const owed = (await get(`/admin/orders/${order.id}?fields=id,*summary`)).data.order;
         expect(Number(owed.summary.pending_difference)).toBe(-PRICE);
         const refund = await post(`/admin/payments/${order.paymentId}/refund`, {
@@ -359,6 +374,10 @@ medusaIntegrationTestRunner({
         expect(settled.payment_status).toBe("partially_refunded");
         expect(Number(settled.summary.pending_difference)).toBe(0);
         expect(Number(settled.summary.refunded_total)).toBe(PRICE);
+        // The customer reads that a refund is recorded, without another click (issue 2098).
+        expect(await orderReturnStates(container, { id: order.id, customer_id: null })).toEqual([
+          { state: "refund_noted", begun_at: expect.any(String) },
+        ]);
 
         // Audit: one entry per write, who did it, field names only (no note text, no amounts).
         for (const action of [
@@ -410,8 +429,44 @@ medusaIntegrationTestRunner({
           custom_amount: 0,
         });
         expect(delivery.status).toBe(200);
+        // Not accepted yet: nothing for the customer (issue 2098).
+        expect((await order.lookup()).exchanges).toEqual([]);
         const confirmed = await post(`/admin/exchanges/${exchangeId}/request`);
         expect(confirmed.status).toBe(200);
+        // The guest reads quantities only; signed in and on the invoice the products are named.
+        const waiting = {
+          type: "exchange",
+          begun_at: expect.any(String),
+          replacement: [{ quantity: 1 }],
+          to_return: [{ quantity: 1, received: 0 }],
+          parcels: [],
+          waiting: 1,
+          pickup: false,
+          pickup_ready: false,
+        };
+        const looked = await order.lookup();
+        expect(looked).toMatchObject({ status: "delivered", exchanges: [waiting] });
+        const title = "Camera with counted stock";
+        const [named] = await exchangeViews(
+          container,
+          { metadata: null },
+          await orderExchanges(container, [order.id]),
+          true,
+        );
+        expect(named).toMatchObject({
+          replacement: [{ title, quantity: 1 }],
+          to_return: [{ item_id: order.itemId, title, quantity: 1 }],
+        });
+        const marks = async () =>
+          (await buildInvoices(container, [order.id], "en"))[0]!.items.map((i) => [
+            i.replacement,
+            i.to_return,
+            i.returned,
+          ]);
+        expect(await marks()).toEqual([
+          [false, 1, 0],
+          [true, 0, 0],
+        ]);
 
         // Same product, same price: nothing to pay or refund. The replacement is reserved.
         const exchange = (
@@ -452,6 +507,36 @@ medusaIntegrationTestRunner({
           returnsTo: { stocked: 1, reserved: 0 },
         });
         expect(Number(after.summary.pending_difference)).toBe(0);
+        expect(await marks()).toEqual([
+          [false, 0, 1],
+          [true, 0, 0],
+        ]);
+
+        // The replacement's own parcel; the order's timeline keeps its first delivery (issue 2098).
+        const { fulfillments } = (
+          await get(`/admin/orders/${order.id}?fields=id,*fulfillments,*fulfillments.items`)
+        ).data.order;
+        const parcel = fulfillments.find((f: { items: { line_item_id: string }[] }) =>
+          f.items.some((i) => i.line_item_id === replacement.id),
+        );
+        const shipped = await post(
+          `/admin/orders/${order.id}/fulfillments/${parcel.id}/shipments`,
+          {
+            items: [{ id: replacement.id, quantity: 1 }],
+            labels: [{ tracking_number: "RET-20002", tracking_url: "", label_url: "" }],
+          },
+        );
+        expect(shipped.status).toBe(200);
+        const now = await order.lookup();
+        expect(now.delivered_at).toBe(looked.delivered_at);
+        expect(now.shipments).toHaveLength(1);
+        expect(now.exchanges).toMatchObject([
+          {
+            to_return: [{ quantity: 1, received: 1 }],
+            parcels: [{ tracking_number: "RET-20002", delivered_at: null }],
+            waiting: 0,
+          },
+        ]);
 
         for (const action of ["exchanges.create", "exchanges.items", "exchanges.request"]) {
           expect(await auditEntry(action)).toMatchObject({

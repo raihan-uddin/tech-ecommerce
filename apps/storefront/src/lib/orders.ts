@@ -260,9 +260,53 @@ export interface Tracking {
   can_cancel?: boolean;
   /** How its returns stand, newest first (issue 230). */
   returns?: OrderReturn[];
+  /** Its accepted exchanges, newest first (issue 2098). */
+  exchanges?: Exchange[];
 }
 
-const RETURN_STATES = ["asked", "accepted", "received", "finished", "declined", "closed"] as const;
+/** One exchange of an order; `item_id` and `title` only for the signed-in customer. */
+export interface Exchange {
+  /** A claim: the shop replaces a faulty product. */
+  type: "exchange" | "claim";
+  begun_at: string;
+  replacement: { item_id?: string; title?: string; quantity: number }[];
+  to_return: { item_id?: string; title?: string; quantity: number; received: number }[];
+  /** The replacement's parcels on their way, delivered or collected. */
+  parcels: Shipment[];
+  /** Units that are in none of them yet. */
+  waiting: number;
+  pickup: boolean;
+  pickup_ready: boolean;
+}
+
+/** The text of a replacement's parcel, as a key under `exchange.parcel`. */
+export const parcelText = (p: Shipment) =>
+  p.delivered_at
+    ? p.shipped_at
+      ? "delivered"
+      : "collected"
+    : p.own_delivery
+      ? "ownDelivery"
+      : "courier";
+
+/** What an order line is in the order's exchanges: a replacement, or with units still to return. */
+export const lineInExchanges = (id: string, exchanges: Exchange[] = []) => ({
+  replacement: exchanges.some((e) => e.replacement.some((i) => i.item_id === id)),
+  toReturn: exchanges
+    .flatMap((e) => e.to_return)
+    .filter((i) => i.item_id === id)
+    .reduce((n, i) => n + Math.max(0, i.quantity - i.received), 0),
+});
+
+const RETURN_STATES = [
+  "asked",
+  "accepted",
+  "received",
+  "refund_noted",
+  "finished",
+  "declined",
+  "closed",
+] as const;
 
 /** One return of an order: its state and the day it was begun (docs/architecture/tracking-feed.md). */
 export interface OrderReturn {

@@ -62,6 +62,7 @@ inside `cancel`, while the order can still be cancelled.
 | `cancel`              | object or null       | Guest only: `{order_id, token}` for `POST /store/orders/:id/cancel` while `can_cancel`, else null |
 | `shipments`           | array                | One per parcel handed to a courier, cancelled parcels left out                                    |
 | `returns`             | array                | Newest first: `{state, begun_at, message?}` per return to show, see below (issues 230, 1835)      |
+| `exchanges`           | array                | Newest first: the accepted exchanges, see below (issue 2098)                                      |
 
 Each entry of `returns` (`returnStates` in `lib/order-return.ts`) has the day the return was begun
 and its `state`. It carries no id, item, note or reason: those are internal. A `declined` or `closed`
@@ -71,13 +72,23 @@ one also has `message` when staff wrote the customer why (plain text, at most 50
 - `asked`: the customer's request, not decided yet.
 - `accepted`: staff confirmed the return. It says nothing about a refund.
 - `received`: staff received products from it, all or some.
+- `refund_noted`: received, and a refund was recorded on the order after that (issue 2098). Medusa ties
+  a refund to the order, not to a return, and does not know whether the money was sent.
 - `finished`: staff marked their work on a received return as finished. It says nothing about a refund.
 - `declined`: staff cancelled the request instead of confirming it.
 - `closed`: staff cancelled the return after accepting it.
 
 A declined or closed one is only shown while it is the newest. Returns that staff began are shown
 once confirmed; their drafts, and the ones they cancelled, are not. The goods coming back in an
-exchange or a claim are never shown as a return.
+exchange or a claim are never shown as a return: `exchanges` has them.
+
+Each entry of `exchanges` (`lib/order-exchange.ts`) is an exchange staff confirmed, or a claim they answer
+with another product (`type`: `exchange` or `claim`); drafts and cancelled ones are left out. It has
+`begun_at`, `replacement` (`quantity`), `to_return` (`quantity`, `received`), `parcels` (as `shipments`; the
+ones that left, and a pickup handed over), `waiting` (units in none of them), `pickup` and `pickup_ready`.
+Signed in, each product also has `item_id` and `title`. The guest answer has neither: an order number and
+a phone number are not enough to read what somebody bought. A parcel with replacements only is not in
+`shipments`, and does not change `status` or `delivered_at`.
 
 Each shipment:
 

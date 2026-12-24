@@ -1,5 +1,6 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { exchangeViews, orderExchanges } from "../../../../../lib/order-exchange";
 import { orderReturnStates } from "../../../../../lib/order-return";
 import {
   TRACKING_FIELDS,
@@ -12,7 +13,8 @@ export type { TrackingStatus } from "../../../../../lib/order-tracking";
 /**
  * GET /store/orders/:id/tracking (#624, #341 launch part): status and courier tracking for the
  * signed-in customer's **own** order (anyone else gets 404, so order ids reveal nothing).
- * The body is built by `trackingView` (src/lib/order-tracking.ts), plus `returns` (issue 230).
+ * The body is built by `trackingView` (src/lib/order-tracking.ts), plus `returns` (issue 230)
+ * and `exchanges` (issue 2098).
  */
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const { data } = await req.scope.resolve(ContainerRegistrationKeys.QUERY).graph({
@@ -25,9 +27,11 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   if (!order || !order.customer_id || order.customer_id !== req.auth_context.actor_id) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found");
   }
-  const [view, returns] = await Promise.all([
-    trackingView(req.scope, order),
+  const accepted = await orderExchanges(req.scope, [order.id]);
+  const [view, returns, exchanges] = await Promise.all([
+    trackingView(req.scope, order, accepted),
     orderReturnStates(req.scope, order),
+    exchangeViews(req.scope, order, accepted, true),
   ]);
-  res.json({ order: { id: order.id, ...view, returns } });
+  res.json({ order: { id: order.id, ...view, returns, exchanges } });
 }
