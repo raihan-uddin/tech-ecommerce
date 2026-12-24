@@ -6,6 +6,7 @@ Source: `infra/README.md` §3, `infra/scripts/deploy.sh`. First install of a new
 
 - The change is merged to `main` and CI is green.
 - For production: the owner has approved this version, and it has been checked on staging.
+- `docker compose version` on the server says **5.0.2 or newer**. Older versions report a good release as failed (the worker has no health check), so `deploy.sh` stops before it changes anything. Update: `sudo apt-get update && sudo apt-get install docker-compose-plugin`.
 - Expect a few seconds of errors while containers restart. Deploy when the shop is quiet.
 
 ## Steps

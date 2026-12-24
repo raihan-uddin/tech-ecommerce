@@ -123,6 +123,18 @@ db_app_role() {
   echo "$role"
 }
 
+# `up --wait` and a container whose health check is switched off (medusa-worker): before Compose
+# 5.0.2 that is an error, and a good release would count as failed (issue 1897). Prints why the
+# deploy must not start and returns 1, else returns 0.
+compose_version_problem() { # <docker compose version --short>
+  local v=${1#v} major minor patch
+  IFS=. read -r major minor patch _ <<< "${v%%[-+]*}"
+  if [[ "$major.$minor.$patch" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    && [ $((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch)) -ge 5000002 ]; then return 0; fi
+  echo "this server has Docker Compose ${1:-(none found)}, the deploy needs 5.0.2 or newer: sudo apt-get update && sudo apt-get install docker-compose-plugin (docs/runbooks/deploy.md). Nothing was changed"
+  return 1
+}
+
 # --- The way in from the internet: Cloudflare -> cloudflared -> Caddy (issue 1846) ---
 
 _ip_int() {

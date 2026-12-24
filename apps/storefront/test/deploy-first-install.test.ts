@@ -1,0 +1,210 @@
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+
+// deploy.sh from start to end with docker, crontab and curl stubbed:
+// - compose_version_problem (issue 1897): an old Docker Compose stops the deploy before any change.
+// - --first-install (issue 1898): stops at the known point with the next command, never without the
+//   cron jobs, and a normal deploy still rolls back when the shop does not answer.
+
+const infra = new URL("../../../infra/", import.meta.url).pathname;
+const root = mkdtempSync(join(tmpdir(), "deploy-first-"));
+afterAll(() => rmSync(root, { recursive: true }));
+
+const lib = (script: string) =>
+  spawnSync("bash", ["-c", `set -euo pipefail\n. "$1/scripts/lib.sh"\n${script}`, "t", infra], {
+    encoding: "utf8",
+  });
+
+describe("compose_version_problem", () => {
+  it.each(["5.0.2", "v5.0.2", "5.8.1", "5.3.1-desktop.1", "5.10.0+ds1", "6.0.0", "10.0.0"])(
+    "goes ahead with %s",
+    (v) => {
+      expect(lib(`compose_version_problem ${v}`)).toMatchObject({ status: 0, stdout: "" });
+    },
+  );
+  it.each(["2.39.4", "2.40.3", "5.0.0", "v5.0.1", "1.29.2", "dev", ""])("stops with '%s'", (v) => {
+    const res = lib(`compose_version_problem "${v}"`);
+    expect(res.status).toBe(1);
+    expect(res.stdout).toContain(
+      `has Docker Compose ${v || "(none found)"}, the deploy needs 5.0.2`,
+    );
+    expect(res.stdout.trim().split("\n")).toHaveLength(1);
+  });
+});
+
+// Answers for docker as a new, empty server gives them. HOME is what the shop's home page answers.
+const DOCKER = `#!/usr/bin/env bash
+echo "docker $*" >> "$ROOT/calls"
+case "$*" in
+  "compose version --short") echo "\${COMPOSE:-5.8.1}" ;;
+  *'count(*) from public."user"'*) echo "\${USERS:-0}" ;;
+  *seed-store.js*) if [ -n "\${SEED_FAILS:-}" ]; then echo "no region"; exit 1; fi
+    echo "Publishable key (MEDUSA_PUBLISHABLE_KEY): pk_0a1b2c" ;;
+  *7700/keys*) cat > /dev/null; echo '{"key":"made-by-meilisearch"}' ;;
+  *" wget "*) case "$*" in
+      *api.shop.test*/health) s=200 ;; *admin.shop.test*) s=403 ;;
+      *"Host: shop.test http://127.0.0.1:8080/") s=$HOME_PAGE ;; *) s=404 ;; esac
+    echo "  HTTP/1.1 $s x" >&2 ;;
+esac
+exit 0
+`;
+
+type Shop = { dir: string; run: (env?: Record<string, string>, ...flags: string[]) => Run };
+type Run = { code: number | null; out: string; calls: string; cron: string; current: boolean };
+let n = 0;
+
+function shop(vars: Record<string, string>): Shop {
+  const dir = join(root, `shop-${++n}`);
+  const bin = join(dir, "bin");
+  mkdirSync(join(dir, "releases/v1"), { recursive: true });
+  mkdirSync(join(dir, "repo"));
+  mkdirSync(bin);
+  // The scripts from a copy, so backup.sh can be a stub; the release folder is ready to use.
+  cpSync(infra, join(dir, "repo/infra"), { recursive: true });
+  cpSync(infra, join(dir, "releases/v1/infra"), { recursive: true });
+  const stubs = {
+    docker: DOCKER,
+    crontab: `#!/usr/bin/env bash
+if [ "$1" = -l ]; then cat "$ROOT/cron" 2>/dev/null; else cat > "$ROOT/cron.new"; mv "$ROOT/cron.new" "$ROOT/cron"; fi
+`,
+    curl: "#!/usr/bin/env bash\nprintf 200\n",
+  };
+  for (const [name, text] of Object.entries(stubs)) {
+    writeFileSync(join(bin, name), text);
+    chmodSync(join(bin, name), 0o755);
+  }
+  writeFileSync(join(dir, "repo/infra/scripts/backup.sh"), "#!/usr/bin/env bash\n");
+  writeFileSync(join(dir, "cron"), "5 5 * * * /home/deploy/own-job.sh\n");
+  const env = {
+    COMPOSE_PROJECT_NAME: "shop",
+    DOMAIN: "shop.test",
+    DATABASE_URL: "postgres://medusa@postgres/medusa?sslmode=disable",
+    CF_ACCESS_TEAM_DOMAIN: "team.test",
+    CF_ACCESS_AUD: "a".repeat(32),
+    COMPOSE_PROFILES: "storefront",
+    MEILI_MASTER_KEY: randomUUID(),
+    ...vars,
+  };
+  const file = Object.entries(env).map(([k, v]) => `${k}=${v}\n`);
+  writeFileSync(join(dir, ".env"), file.join(""), { mode: 0o600 });
+  return {
+    dir,
+    run: (extra = {}, ...flags) => {
+      rmSync(join(dir, "calls"), { force: true });
+      const res = spawnSync(
+        "bash",
+        [join(dir, "repo/infra/scripts/deploy.sh"), dir, "v1", ...flags],
+        {
+          encoding: "utf8",
+          env: {
+            PATH: `${bin}:${process.env.PATH}`,
+            ROOT: dir,
+            HOME_PAGE: "200",
+            ...extra,
+          } as never,
+        },
+      );
+      const read = (f: string) =>
+        existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : "";
+      return {
+        code: res.status,
+        out: res.stdout + res.stderr,
+        calls: read("calls"),
+        cron: read("cron"),
+        current: existsSync(join(dir, "current-release")),
+      };
+    },
+  };
+}
+
+const JOBS = ["backup", "log-alerts", "backup-freshness", "disk-alert"];
+const jobsIn = (cron: string) => JOBS.map((j) => cron.split(`/${j}.sh `).length - 1);
+const BOOTSTRAP = {
+  BOOTSTRAP_ADMIN_EMAIL: "Owner@shop.test",
+  BOOTSTRAP_ADMIN_PASSWORD: randomUUID(),
+};
+const KEYS = { MEDUSA_PUBLISHABLE_KEY: "pk_0a1b2c", MEILI_SEARCH_KEY: "s1", MEILI_ADMIN_KEY: "a1" };
+const START = "--wait-timeout 300";
+
+describe("deploy.sh", () => {
+  it("changes nothing with an old Docker Compose", () => {
+    const res = shop(KEYS).run({ COMPOSE: "2.40.3" });
+    expect(res.code).toBe(1);
+    expect(res.out).toContain("has Docker Compose 2.40.3, the deploy needs 5.0.2 or newer");
+    expect(res.calls).toBe("docker compose version --short\n");
+  });
+
+  it("--first-install without keys: sets up, installs the jobs, prints the next command", () => {
+    const s = shop(BOOTSTRAP);
+    // The home page would answer 500: it is not even asked.
+    const res = s.run({ HOME_PAGE: "500" }, "--first-install");
+    expect(res.code).toBe(0);
+    expect(res.out).toContain("step 1 of 2 done");
+    expect(res.out).toContain("Set MEDUSA_PUBLISHABLE_KEY, MEILI_SEARCH_KEY, MEILI_ADMIN_KEY.");
+    expect(res.out).toContain("MEDUSA_PUBLISHABLE_KEY=pk_0a1b2c");
+    expect(res.out).toContain(`/scripts/deploy.sh ${s.dir} v1 --first-install\n`);
+    expect(res.out).not.toMatch(/✖|is live on/);
+    expect(res.calls).toContain("medusa user -e owner@shop.test");
+    expect(res.calls).not.toContain(START);
+    expect(res.current).toBe(false);
+    expect(jobsIn(res.cron)).toEqual([1, 1, 1, 1]);
+    expect(res.cron).toContain("own-job.sh");
+  });
+
+  it("--first-install with the keys: starts the shop; no second admin, seed, keys or jobs", () => {
+    const s = shop({ ...BOOTSTRAP, ...KEYS });
+    s.run({}, "--first-install");
+    const res = s.run({ USERS: "1" }, "--first-install");
+    expect(res.out).toContain("v1 is live on shop");
+    expect(res.code).toBe(0);
+    expect(res.calls).toContain(START);
+    expect(res.calls).not.toMatch(/medusa user|seed-store|7700\/keys/);
+    expect(res.current).toBe(true);
+    expect(jobsIn(res.cron)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("names only the keys that are missing", () => {
+    const res = shop({ ...KEYS, MEDUSA_PUBLISHABLE_KEY: "" }).run({}, "--first-install");
+    expect(res.out).toContain("Set MEDUSA_PUBLISHABLE_KEY.");
+    expect(res.calls).not.toContain("7700/keys");
+  });
+
+  it("a failed store set-up stops with its own message, the jobs are installed", () => {
+    const res = shop(BOOTSTRAP).run({ SEED_FAILS: "1" }, "--first-install");
+    expect(res.code).toBe(1);
+    expect(res.out).toContain("no region");
+    expect(res.out).toContain("the store set-up failed");
+    expect(res.out).not.toContain("step 1 of 2 done");
+    expect(jobsIn(res.cron)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("a shop that answers 500 still fails, in step 2 and in a normal deploy", () => {
+    for (const flags of [["--first-install"], []]) {
+      const res = shop(KEYS).run({ HOME_PAGE: "500" }, ...flags);
+      expect(res.code).toBe(1);
+      expect(res.out).toContain("shop.test/ → 500, expected 200");
+      expect(res.out).toContain("smoke test failed");
+      expect(res.current).toBe(false);
+    }
+  });
+
+  it("a normal deploy leaves the server's jobs and the store set-up alone", () => {
+    const res = shop(KEYS).run();
+    expect(res.code).toBe(0);
+    expect(jobsIn(res.cron)).toEqual([0, 0, 0, 0]);
+    expect(res.calls).not.toMatch(/seed-store|medusa user/);
+  });
+});
