@@ -7,7 +7,12 @@ import {
   createProductCategoriesWorkflow,
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows";
-import { flushPurge, PURGE_QUIET_MS, purgeTiming } from "../../src/lib/cloudflare-purge";
+import {
+  flushPurge,
+  PURGE_MAX_WAIT_MS,
+  PURGE_QUIET_MS,
+  purgeTiming,
+} from "../../src/lib/cloudflare-purge";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import {
   COD_PROVIDER,
@@ -32,6 +37,8 @@ const ZONE = "test-zone";
  * purge the way apps/storefront/src/lib/revalidate.ts builds them (EN at "/", Bangla at "/bn").
  */
 let origin = "";
+/** Every product handle the backend announced. */
+const announced = new Set<string>();
 const storefront = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
@@ -43,6 +50,7 @@ const storefront = http.createServer((req, res) => {
       return;
     }
     const { tags, paths = [] } = JSON.parse(body) as { tags: string[]; paths?: string[] };
+    for (const t of tags) if (t.startsWith("product:")) announced.add(t.slice(8));
     const pages = [
       ...tags.filter((t) => t.startsWith("product:")).map((t) => `/${t.slice(8)}`),
       ...(tags.includes("listing") ? ["/"] : []),
@@ -70,7 +78,10 @@ async function quietPurges(timeoutMs = 60_000) {
     if (purges.length !== seen) {
       seen = purges.length;
       stableSince = Date.now();
-    } else if (purges.length && Date.now() - stableSince > purgeTiming.quietMs + 3000) {
+    } else if (
+      purges.length &&
+      Date.now() - stableSince > purgeTiming.quietMs + purgeTiming.maxWaitMs + 1000
+    ) {
       return;
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -142,7 +153,7 @@ medusaIntegrationTestRunner({
       });
 
       afterEach(() => {
-        purgeTiming.quietMs = PURGE_QUIET_MS;
+        Object.assign(purgeTiming, { quietMs: PURGE_QUIET_MS, maxWaitMs: PURGE_MAX_WAIT_MS });
       });
 
       /** Creates products, then lets their own creation purges pass and forgets them. */
@@ -188,8 +199,7 @@ medusaIntegrationTestRunner({
       }
 
       it("a price change in admin purges the product page, home and its category pages, EN and /bn, within 60 s", async () => {
-        // The 500-row test below keeps the real quiet time, so it proves the 60 s with it.
-        purgeTiming.quietMs = 300;
+        // With the real times, right after another purge: the longest it can take.
         const [p] = await products(1);
         const started = Date.now();
         const res = await api.post(
@@ -224,6 +234,7 @@ medusaIntegrationTestRunner({
       });
 
       it("a brand's and a category's text purge their own pages (#1098)", async () => {
+        Object.assign(purgeTiming, { quietMs: 300, maxWaitMs: 300 });
         const text = { description: { en: "New text", bn: "নতুন লেখা" } };
         await products(1);
         const brand = await api.post(`/admin/brands/${brandId}/content`, text, { headers });
@@ -317,31 +328,33 @@ medusaIntegrationTestRunner({
         expect((await checkout(before.id)).item_total).toBe(2900);
       });
 
-      it("a 500-row stock count CSV makes at most 5 purge calls", async () => {
+      // One burst, one call. The purge waits until the test has seen all 500 products announced,
+      // so the machine's speed plays no part (issue 1823). How a slow burst is spread over time is
+      // in src/lib/__tests__/cloudflare-purge.unit.spec.ts.
+      it("a 500-row stock count CSV announces every product and purges the shop in one call", async () => {
         const list = await products(500);
+        Object.assign(purgeTiming, { quietMs: 3_600_000, maxWaitMs: 3_600_000 });
+        announced.clear();
         const csv = ["sku,quantity", ...list.map((p, i) => `${p.sku},${(i % 7) + 1}`)].join("\n");
         const preview = await api.post("/admin/stock-count/preview", { csv }, { headers });
         expect(preview.data.changes).toHaveLength(500);
-        const started = Date.now();
         const applied = await api.post(
           "/admin/stock-count/apply",
           { csv, token: preview.data.token },
           { headers },
         );
         expect(applied.data).toMatchObject({ updated: 500 });
-        await quietPurges(120_000);
-        console.log(
-          `[#23] 500-row stock count → ${purges.length} purge call(s): ${JSON.stringify(
-            purges.map((c) => ({
-              ms: c.at - started,
-              files: c.body.files?.length,
-              hosts: c.body.hosts,
-            })),
-          )}`,
-        );
-        expect(purges.length).toBeGreaterThan(0);
-        expect(purges.length).toBeLessThanOrEqual(5);
-        expect(purges.at(-1)!.at - started).toBeLessThan(60_000);
+        const end = Date.now() + 5 * 60_000;
+        while (announced.size < 500 && Date.now() < end) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        expect(announced.size).toBe(500);
+        // The storefront's last answer is on its way to the queue.
+        await flushRevalidation();
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(purges).toHaveLength(0);
+        expect(await flushPurge()).toBe(1);
+        expect(purges.map((c) => c.body)).toEqual([{ hosts: ["127.0.0.1"] }]);
       });
 
       it("without CF_ZONE_ID and CF_PURGE_TOKEN nothing is purged", async () => {

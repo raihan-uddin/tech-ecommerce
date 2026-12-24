@@ -52,7 +52,11 @@ export function TrackingTimeline({
             >
               {rows.map((s, i) => {
                 const line = [
-                  s.courier ? t("courier", { name: s.courier }) : null,
+                  s.own_delivery
+                    ? t("ownDelivery")
+                    : s.courier
+                      ? t("courier", { name: s.courier })
+                      : null,
                   s.tracking_number ? t("trackingNumber", { number: s.tracking_number }) : null,
                 ]
                   .filter(Boolean)
