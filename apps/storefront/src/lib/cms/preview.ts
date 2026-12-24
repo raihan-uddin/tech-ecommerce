@@ -5,7 +5,7 @@ import { cmsEnabled } from "../../payload/enabled.ts";
 import type { ArticleView } from "./article.ts";
 import type { MappedPage } from "./page-map.ts";
 import { CMS_PREVIEW_COOKIE, readPreview, type PreviewClaims } from "./preview-core.ts";
-import { draftArticle, draftPage } from "./preview-draft.ts";
+import { draftArticle, draftPage, mayPreview } from "./preview-draft.ts";
 import type { LocaleCode } from "./types.ts";
 
 // A staff member's draft preview (issue 580); the rules are in preview-core.ts. Nothing here is
@@ -13,19 +13,26 @@ import type { LocaleCode } from "./types.ts";
 
 /**
  * This request's preview session, or null: only in draft mode (every visitor and every cached
- * render: no, without reading a cookie) and only with a valid session token. Once per request.
+ * render: no, without reading a cookie), only with a valid session token, and only while the
+ * account it was made for may see drafts. Once per request.
  */
 export const cmsPreviewSession = cache(async (): Promise<PreviewClaims | null> => {
   if (!cmsEnabled()) return null;
   // Outside a request draftMode() throws: never a preview.
   const enabled = await (async () => (await draftMode()).isEnabled)().catch(() => false);
   if (!enabled) return null;
-  return readPreview(
+  const session = readPreview(
     (await cookies()).get(CMS_PREVIEW_COOKIE)?.value,
     "session",
     process.env.PAYLOAD_SECRET,
   );
+  return session && (await previewAllowed(session)) ? session : null;
 });
+
+/** The account a valid token was made for is still switched on and may see drafts. */
+export async function previewAllowed(claims: PreviewClaims): Promise<boolean> {
+  return mayPreview(await cms(), claims.by);
+}
 
 async function cms() {
   const { getPayload } = await import("payload");

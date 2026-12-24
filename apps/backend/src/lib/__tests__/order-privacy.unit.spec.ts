@@ -163,6 +163,25 @@ describe("store answers carry only customer-facing order fields", () => {
     });
   });
 
+  it("a credit line keeps its amount, without its references, on an order and on a cart", () => {
+    const line = { id: "cl1", amount: new BigNumber(100) };
+    const credit_lines = [{ ...line, reference: "x", reference_id: "x" }];
+    const shown = { credit_lines: [{ ...line, amount: 100 }] };
+    expect(
+      customerFacing({
+        cart: { credit_lines },
+        order: { credit_lines },
+        customer: { orders: [{ credit_lines }] },
+        items: [{ reference: "kept", reference_id: "kept" }],
+      }),
+    ).toEqual({
+      cart: shown,
+      order: shown,
+      customer: { orders: [shown] },
+      items: [{ reference: "kept", reference_id: "kept" }],
+    });
+  });
+
   it("changes nothing else: products, carts, customers, reviews, lists and settings", () => {
     const big = new BigNumber(5000);
     const answers = [

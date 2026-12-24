@@ -88,6 +88,9 @@ const KNOWN_BN: Record<string, string> = {
     "এই মুহূর্তে অন্য কেউ এই ইন্টিগ্রেশন পরিবর্তন করছেন। কিছু সেভ হয়নি। একটু পরে আবার চেষ্টা করুন।",
   "This integration was changed while the test ran. Test it again.":
     "টেস্ট চলার সময় এই ইন্টিগ্রেশনটি পরিবর্তন করা হয়েছে। আবার টেস্ট করুন।",
+  // src/lib/builder-settings.ts (issue 606)
+  "A glass door needs a U-bracket, and this product's Bracket type is not set to U.":
+    "কাচের দরজায় U-ব্র্যাকেট লাগে, কিন্তু এই পণ্যের ব্র্যাকেটের ধরন U দেওয়া নেই।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
@@ -106,8 +109,8 @@ const KNOWN_BN: Record<string, string> = {
     "আপনার রোলে শুধু নিজের লোকেশনের স্টক বদলানো যায়।",
 };
 
-/** Known server messages with a number in them (written as the server sends it). */
-const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
+/** Known server messages with a number or name in them (written as the server sends it). */
+const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^Only (\d+) can be moved from this location \(stocked minus reserved\)\.$/,
     (n) => `এই লোকেশন থেকে সর্বোচ্চ ${n}টি স্থানান্তর করা যাবে (মোট স্টক থেকে সংরক্ষিত বাদে)।`,
@@ -116,13 +119,27 @@ const KNOWN_BN_WITH_NUMBER: [RegExp, (n: string) => string][] = [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
   ],
+  // src/lib/builder-settings.ts (issue 606): the labels of the `door_part` attribute
+  [
+    /^(.+) is not marked as "(.+)"\. Set its "Part of a door" value first, or choose another product\.$/,
+    (title, part) =>
+      `${title}-এর "দরজার অংশ" ঘরে "${DOOR_PART_BN[part!] ?? part}" দেওয়া নেই। আগে সেটি ঠিক করুন, অথবা অন্য পণ্য বেছে নিন।`,
+  ],
 ];
+
+const DOOR_PART_BN: Record<string, string> = {
+  "Exit button": "এক্সিট বাটন",
+  Lock: "লক",
+  "Lock bracket": "লকের ব্র্যাকেট",
+  "Power supply": "পাওয়ার সাপ্লাই",
+  "Backup battery": "ব্যাকআপ ব্যাটারি",
+};
 
 function knownBn(en: string): string | undefined {
   if (KNOWN_BN[en]) return KNOWN_BN[en];
-  for (const [pattern, bn] of KNOWN_BN_WITH_NUMBER) {
-    const n = pattern.exec(en)?.[1];
-    if (n !== undefined) return bn(n);
+  for (const [pattern, bn] of KNOWN_BN_WITH_VALUES) {
+    const found = pattern.exec(en);
+    if (found) return bn(...found.slice(1));
   }
   return undefined;
 }

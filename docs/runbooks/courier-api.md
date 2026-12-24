@@ -59,6 +59,26 @@ longer asked about until the courier is switched on again.
 - Booking several parcels at once and the price and area lookups have no screen yet: they are
   admin API routes only.
 
+## Tracking numbers a customer cannot look up
+
+Track order finds a parcel by a number of 6 to 64 English letters, digits and signs, without
+spaces, on an order of the last 60 days. The admin refuses any other number. This read-only query
+lists parcels saved before that rule (`dc`: [README.md](README.md)):
+
+```sh
+dc exec -T postgres psql -U postgres -d medusa -c "
+  select o.display_id as order_no, l.tracking_number, l.created_at::date as saved
+    from fulfillment_label l
+    join fulfillment f on f.id = l.fulfillment_id and f.canceled_at is null
+    join order_fulfillment k on k.fulfillment_id = f.id and k.deleted_at is null
+    join \"order\" o on o.id = k.order_id
+   where l.deleted_at is null and o.created_at > now() - interval '60 days'
+     and not (l.tracking_number collate \"C\" ~ '^[\x21-\x7e]{6,64}\$')
+   order by o.display_id"
+```
+
+An empty list is good. A listed customer can still use the order number and the mobile number.
+
 ## API documents used
 
 - Pathao: <https://merchant.pathao.com/courier/developer-api>
