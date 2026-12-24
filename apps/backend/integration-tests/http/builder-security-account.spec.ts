@@ -52,6 +52,22 @@ jest.mock("../../src/lib/builder/quote-pdf", () => {
   };
 });
 
+// Something that happens while a package is being put into the cart, which then fails.
+const failAdd: { run?: () => Promise<unknown> } = {};
+jest.mock("../../src/lib/builder/cart-package", () => {
+  const actual = jest.requireActual("../../src/lib/builder/cart-package");
+  return {
+    ...actual,
+    addPackage: async (...args: unknown[]) => {
+      const { run } = failAdd;
+      if (!run) return actual.addPackage(...args);
+      failAdd.run = undefined;
+      await run();
+      throw new Error("stopped by the test");
+    },
+  };
+});
+
 // The next audit entry of this action fails, as when the request stops inside its transaction.
 const failAudit: { action?: string } = {};
 jest.mock("../../src/lib/audit/record", () => {
@@ -99,6 +115,7 @@ medusaIntegrationTestRunner({
         resetRateLimits();
         duringPdf.run = undefined;
         failAudit.action = undefined;
+        failAdd.run = undefined;
         const container = getContainer();
         const seeded = await seedStore(container, client!);
         guest = { headers: { "x-publishable-api-key": seeded.publishableKey }, ...ok };
@@ -336,6 +353,40 @@ medusaIntegrationTestRunner({
         expect(await svc().listQuotations({ saved_package_id: gone.id })).toEqual([]);
         expect(removed).toHaveBeenCalledTimes(2);
         removed.mockRestore();
+      });
+
+      it('"yes" while an accept is under way that then fails: the quotation is cancelled, not open again', async () => {
+        const me = await signUp("01711060917");
+        const cart = await cartOf(me);
+        const doors = await save(me, door("metal"));
+        const { quotation } = (await quote(me, doors.id, { escape_door: false })).data;
+        const row = async () => (await svc().listQuotations({ id: quotation.id }))[0]!;
+
+        // Without a "yes" the quotation is open again.
+        failAdd.run = async () => expect((await row()).status).toBe("accepted");
+        expect((await accept(me, quotation.id, cart)).status).toBe(500);
+        expect(await row()).toMatchObject({ status: "quoted", accepted_at: null, cart_id: null });
+        expect(await audits("quotation.cancel")).toHaveLength(0);
+
+        failAdd.run = async () => {
+          expect((await quote(me, doors.id, { escape_door: true })).status).toBe(409);
+          expect((await row()).status).toBe("accepted");
+        };
+        expect((await accept(me, quotation.id, cart)).status).toBe(500);
+        expect(await row()).toMatchObject({
+          status: "cancelled",
+          accepted_at: null,
+          cart_id: null,
+        });
+        const cancels = await audits("quotation.cancel");
+        expect(cancels).toHaveLength(1);
+        expect(cancels[0]).toMatchObject({
+          entity_id: quotation.id,
+          after: { status: "cancelled", reason: "escape_door" },
+        });
+        const again = await accept(me, quotation.id, cart);
+        expect([again.status, again.data.code]).toEqual([409, "quotation_cancelled"]);
+        expect(await audits("quotation.accept")).toHaveLength(0);
       });
 
       it("the same package quoted twice at once gives one quotation", async () => {

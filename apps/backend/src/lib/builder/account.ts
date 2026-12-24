@@ -800,12 +800,33 @@ export async function acceptQuotation(
     };
   }
 
-  // Undo the claim (only this claim: same cart and time). Logged, never thrown over the cause.
+  // Undo the claim (only this claim: same cart and time). A "yes" to the door question that came
+  // meanwhile left this quotation alone, as it was accepted: then it is cancelled here, with the
+  // package's row held first, as in `recordDoorAnswer`. Logged, never thrown over the cause.
   const unclaim = async () => {
     try {
-      await pg("quotation")
-        .where({ id: q.id, status: "accepted", cart_id: cart.id, accepted_at })
-        .update({ status: "quoted", accepted_at: null, cart_id: null, updated_at: new Date() });
+      await pgOf(scope).transaction(async (trx) => {
+        const pkg = (await trx("saved_package")
+          .where({ id: q.saved_package_id })
+          .forUpdate()
+          .first("builder", "request")) as Pick<SavedPackageRow, "builder" | "request"> | undefined;
+        const answers = pkg?.request.answers as { escape_door?: unknown } | undefined;
+        const escape =
+          !!pkg && hasDoorQuestion(pkg.builder, pkg.request) && answers?.escape_door === true;
+        const status = escape ? "cancelled" : "quoted";
+        const undone = await trx("quotation")
+          .where({ id: q.id, status: "accepted", cart_id: cart.id, accepted_at })
+          .update({ status, accepted_at: null, cart_id: null, updated_at: new Date() });
+        if (!undone || !escape) return;
+        await recordAuditInTransaction(trx, {
+          actor,
+          action: "quotation.cancel",
+          entity_type: "quotation",
+          entity_id: q.id,
+          before: { status: "quoted", number: q.number },
+          after: { status: "cancelled", reason: "escape_door" },
+        });
+      });
     } catch (e) {
       scope
         .resolve(ContainerRegistrationKeys.LOGGER)
