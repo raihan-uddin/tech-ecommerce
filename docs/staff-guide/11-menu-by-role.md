@@ -67,7 +67,7 @@ The roles: Owner, Manager, Order manager, Sales / Showroom, Warehouse / Stock, A
 | Home banners | `/home-banners` | The pictures and links on the home page. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
 | Campaign pages | `/campaign-pages` | Sale and campaign landing pages and the offers page. | Owner, Manager, Accounts, Content & SEO, Writer, Support (read-only), Developer / our support |
 | Shop by need | `/shop-by-need` | The "shop by need" tiles on the home page. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
-| Builder rules | `/builder-rules` | Rules and installation prices of the CCTV package builder. | Owner, Manager, Accounts, Developer / our support |
+| Builder rules | `/builder-rules` | Rules and installation prices of the CCTV package builder, and the locks and door parts of the Security builder. | Owner, Manager, Accounts, Developer / our support |
 | Redirects | `/redirects` | Send an old web address to a new one. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
 | SEO Center | `/seo` | Search engine checks: pages hidden from search, missing texts, sitemaps. | Owner, Manager, Content & SEO, Writer, Support (read-only), Developer / our support |
 
