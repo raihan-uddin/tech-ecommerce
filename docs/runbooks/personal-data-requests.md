@@ -4,6 +4,17 @@
 
 **Who:** the **Owner** only. The server refuses every other role (403), whatever the admin shows. Every run is in the Activity log: `customer.data_export` and `customer.erase`, with the staff member, time and customer id. The log entry holds no name, phone, email or address.
 
+## The customer's own request (issue 223)
+
+A signed-in customer can ask for the deletion under **Profile & Security**. They confirm it with their password (or with their Google login when the account has no password), so that request does come from the account. It is only a request: **nothing is ever deleted automatically.**
+
+- Staff see it in **Demand → Account deletion**, on the customer's page and in an email to the order-alert addresses. That email names nobody; it links to the customer's page.
+- The customer can withdraw it until the erase. They get an email when it is received and one when it is done.
+- The **Owner** finishes it on the customer's page: **Erase customer** (section 3), or **Close without deleting**, for example when the customer changed their mind on the phone. Closing sends no email: tell the customer yourself.
+- Only open requests are stored. The Activity log keeps the history: `customer.deletion_request`, `.withdraw`, `.close` and `customer.erase`.
+
+A request by phone or email is still possible. For that one, start with section 1.
+
 ## 1. Check who is asking
 
 Do this before either action. A wrong erase cannot be undone, and an export sent to the wrong person is a data leak.
@@ -21,6 +32,13 @@ Send the file to the customer by the channel you checked in step 1. Do not keep 
 
 **Erase customer**, type `ERASE`, confirm. It is refused while one of the customer's orders is neither delivered (or collected) nor cancelled: erasing the address would stop the delivery. Finish or cancel those orders first.
 
+The card lists what is still open. Read it before you erase:
+
+- **Open returns, products under warranty, amounts still to be paid, refunds to check** do not stop the erase, but you have to tick that you have read them. Settle them first where you can: after the erase you have no name or number to reach the customer.
+- **Other records with the same email or mobile**, for example a guest order's. Each one is erased on its own page.
+
+If the customer withdrew the request, or sent one after you opened the page, the erase is refused and nothing changes. Reload the page and look again.
+
 All of the following happens in one database transaction (all or nothing). Running it again is safe and changes nothing more.
 
 | Where | What happens | Kept, and why |
@@ -37,6 +55,7 @@ All of the following happens in one database transaction (all or nothing). Runni
 | Reviews and questions | The public name ("Rahim U.") removed: they show without a name ("Customer" in admin). Ones staff had deleted, and a block on the account, are removed completely | The text, rating and staff answers: product content other shoppers rely on, no longer linked to a name |
 | Stock alerts, price alerts | Email and phone replaced with `erased@erased.invalid`, waiting alerts cancelled | The rows, so the Demand board still counts how many people asked for a product |
 | Product requests | Name, phone, email, the customer's note and staff call notes removed | Product, quantity, date and status (demand counts) |
+| The customer's open deletion request | Deleted | The entry in the Activity log (customer id only) |
 | Contact tickets | Name set to `Erased`; phone, email, order number, message and staff note removed. The private file is deleted after the transaction | Ticket number, topic, status and date. The emailed copy in the shop inbox is a separate copy |
 | Builder leads | Name set to `Erased`; mobile, area, note and staff note removed | Request number, type, preferred date, the package, status and date. The emailed copy in the shop inbox is a separate copy |
 
@@ -51,4 +70,6 @@ All of the following happens in one database transaction (all or nothing). Runni
 
 ## 5. After the erase
 
-Reply to the customer that their data is deleted, and list what is kept and why (the "Kept" column above, in short: orders and amounts for the accounts, review text without their name).
+When the customer had sent a request from their account, the shop emails them that it is done, and the card says whether that email was sent. **If it says that the email was not confirmed as sent, or that there was no address, tell the customer by hand**: use the phone number or email you noted before the erase. The shop does not have it any more.
+
+After any other erase, reply to the customer that their data is deleted, and list what is kept and why (the "Kept" column above, in short: orders and amounts for the accounts, review text without their name).

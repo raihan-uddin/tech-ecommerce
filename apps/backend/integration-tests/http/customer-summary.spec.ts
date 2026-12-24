@@ -194,7 +194,12 @@ medusaIntegrationTestRunner({
             average_order_value: null,
             currency_code: "bdt",
           },
-          demand: { open_quotations: 0, open_leads: 0, active_alerts: 0 },
+          demand: {
+            open_quotations: 0,
+            open_leads: 0,
+            active_alerts: 0,
+            deletion_requested_at: null,
+          },
         });
       });
 

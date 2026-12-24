@@ -221,6 +221,8 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | locale | enum `en` \| `bn` | |
 | | status | enum `open` \| `called` \| `fulfilled` \| `closed` | |
 | | staff_note | text, null | call-back notes |
+| `account_deletion_request` | customer_id | text, **unique** | an open request to delete the account (issue 223); plain id, no link. Open requests only: withdrawing, closing and the erase delete the row, the audit log keeps the history. No contact details |
+| | locale | enum `en` \| `bn` | language of the emails about it |
 
 Unique active alert per `(variant_id, email)` for guests and per `(variant_id, customer_id)` for signed-in customers (partial unique indexes, issue 1095); guest rows are never attached to an account by email. One back-in-stock email goes to each address per variant. All of it is PII: only admin routes with `demand.view` return it.
 

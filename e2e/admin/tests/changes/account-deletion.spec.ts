@@ -1,0 +1,71 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import { ok, staffApi, storeApi, throwawaySecret } from "../../api.ts";
+import { staffState } from "../../staff.ts";
+
+// Requests to delete an account (issue 223): the list on the Demand page, the card on the
+// customer's page, closing a request, and an erase that says what became of the last email (no
+// email connector here, so it asks the Owner to tell the customer).
+
+test.use({ storageState: staffState("owner") });
+
+/** A customer with a password who has asked for the deletion; `ask` sends another request. */
+async function customerWhoAsked(store: APIRequestContext, name: string) {
+  const password = throwawaySecret();
+  const phone = `017${String(Date.now()).slice(-8)}`;
+  const { token } = await ok<{ token: string }>(
+    await store.post("/auth/customer/phonepass/register", { data: { phone, password } }),
+  );
+  const { customer } = await ok<{ customer: { id: string } }>(
+    await store.post("/store/customers", {
+      data: { email: `${name.toLowerCase()}-${phone}@e2e.invalid`, first_name: name },
+      headers: { authorization: `Bearer ${token}` },
+    }),
+  );
+  const login = await ok<{ token: string }>(
+    await store.post("/auth/customer/phonepass", { data: { identifier: phone, password } }),
+  );
+  const ask = async () =>
+    ok(
+      await store.post("/store/customers/me/deletion-request", {
+        data: { current_password: password },
+        headers: { authorization: `Bearer ${login.token}` },
+      }),
+    );
+  await ask();
+  return { id: customer.id, ask };
+}
+
+test("a deletion request: listed, closed without deleting, asked again and erased", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const name = `Del${Date.now()}`;
+  const { id, ask } = await customerWhoAsked(await storeApi(owner), name);
+
+  await page.goto("/app/demand", { waitUntil: "domcontentloaded" });
+  await page.getByRole("tab", { name: "Account deletion" }).click();
+  await page.getByTestId("deletion-request-row").getByRole("link", { name }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/customers/${id}$`));
+  await expect(page.getByTestId("customer-summary")).toContainText("asked to delete their account");
+
+  const card = page.getByTestId("personal-data");
+  await expect(card).toContainText("The customer asked to delete the account on");
+  await expect(card).toContainText("No open orders, returns, warranties or amounts.");
+  await card.getByRole("button", { name: "Close without deleting" }).click();
+  await page.getByRole("button", { name: "Close request" }).click();
+  await expect(card.getByText("The customer asked to delete the account on")).toHaveCount(0);
+
+  await ask();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(card).toContainText("The customer asked to delete the account on");
+  await card.getByRole("button", { name: "Erase customer" }).click();
+  await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();
+  await expect(card.getByRole("status")).toContainText("was not confirmed as sent", {
+    timeout: 20_000,
+  });
+  const { customer } = await ok<{ customer: { email: string | null } }>(
+    await owner.get(`/admin/customers/${id}?fields=email`),
+  );
+  expect(customer.email).toBeNull();
+});

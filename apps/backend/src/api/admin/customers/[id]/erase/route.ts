@@ -1,32 +1,55 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import { sendDeletionDone } from "../../../../../lib/account-deletion-request";
 import { auditActor } from "../../../../../lib/audit/actor";
-import { recordAudit } from "../../../../../lib/audit/record";
+import { customerOpenPoints, hasWarnings } from "../../../../../lib/customer-open-points";
 import { erasePersonalData } from "../../../../../lib/personal-data";
 
-/** Typed by the Owner in the admin, so a stray click erases nothing. */
-export const EraseCustomerBody = z.object({ confirm: z.literal("ERASE") }).strict();
+/**
+ * `confirm` is typed by the Owner in the admin, so a stray click erases nothing. `request_id` is
+ * the deletion request the Owner saw, `open_points_seen` the tick under the open points (issue 223).
+ */
+export const EraseCustomerBody = z
+  .object({
+    confirm: z.literal("ERASE"),
+    request_id: z.string().min(1).max(100).optional(),
+    open_points_seen: z.boolean().optional(),
+  })
+  .strict();
 
 /**
- * POST /admin/customers/:id/erase {confirm: "ERASE"} (Owner only, security review M2): removes
- * the customer's personal details from the customer, addresses, orders, deliveries, carts,
- * reviews, questions, alerts and requests, and their sign-in; keeps orders and amounts
- * (docs/runbooks/personal-data-requests.md). 400 while an order is still open.
- * 200 `{erased: {<what>: <rows>}}`. The audit entry (who, when; no personal data) is written
- * after the checks and before anything changes: if it cannot be written, nothing is erased.
+ * POST /admin/customers/:id/erase {confirm: "ERASE", request_id?, open_points_seen?} (Owner only,
+ * security review M2): removes the customer's personal details from the customer, addresses,
+ * orders, deliveries, carts, reviews, questions, alerts and requests, and their sign-in; keeps
+ * orders and amounts (docs/runbooks/personal-data-requests.md).
+ * - 400 while an order is still open.
+ * - 409 while a return, a warranty or an amount is open (lib/customer-open-points.ts) and
+ *   `open_points_seen` is not true; when `request_id` is not open any more (withdrawn or closed);
+ *   and when the customer has an open request that was not sent along.
+ * - 200 `{erased: {<what>: <rows>}, done_email}`: `done_email` is what became of the email to a
+ *   customer who asked for this (`sent`, `failed`, `no_address`), null without a request.
+ * The audit entry (who, when; no personal data) commits together with the erase.
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof EraseCustomerBody>>,
   res: MedusaResponse,
 ) {
   const id = req.params.id!;
-  const erased = await erasePersonalData(req.scope, id, () =>
-    recordAudit(req.scope, {
-      actor: auditActor(req),
-      action: "customer.erase",
-      entity_type: "customer",
-      entity_id: id,
-    }),
-  );
-  res.json({ erased });
+  const { request_id, open_points_seen } = req.validatedBody;
+  const points = await customerOpenPoints(req.scope, id);
+  if (!open_points_seen && !points.open_orders.length && hasWarnings(points)) {
+    throw new MedusaError(
+      MedusaError.Types.CONFLICT,
+      "This customer still has open returns, warranties or amounts. Read them and confirm first.",
+    );
+  }
+  const { erased, request } = await erasePersonalData(req.scope, id, {
+    actor: auditActor(req),
+    requestId: request_id,
+  });
+  res.json({
+    erased,
+    done_email: request ? await sendDeletionDone(req.scope, request.email, request.locale) : null,
+  });
 }

@@ -1,6 +1,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { normalizeBdMobile } from "./bd-mobile";
+import { recordAuditInTransaction, actorEmail, type AuditActor } from "./audit/record";
 import { emailHash } from "./email-opt-out";
 
 // A customer's personal data, for an access request ("send me what you hold") and an erasure
@@ -28,6 +29,10 @@ const pgOf = (container: MedusaContainer) =>
 
 const qOf = async (pg: Pg, sql: string, bindings: Record<string, unknown>) =>
   (await pg.raw(sql, bindings)).rows;
+
+/** The customer's id, email and phone for a personal-data action; 404 when there is none. */
+export const personalDataCustomer = (container: MedusaContainer, id: string): Promise<Who> =>
+  customerOf(pgOf(container), id);
 
 type Who = { id: string; email: string | null; phone: string | null };
 
@@ -216,6 +221,12 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     { id: customerId },
   );
 
+  const deletionRequest = await q(
+    `select locale, created_at from account_deletion_request
+      where customer_id = ? and deleted_at is null`,
+    [customerId],
+  );
+
   const { id, email, phone, first_name, last_name, company_name, has_account, created_at } =
     customer;
   return {
@@ -239,11 +250,13 @@ export async function exportPersonalData(container: MedusaContainer, customerId:
     email_confirmation: emailConfirmation,
     return_notes: returnNotes,
     email_opt_outs: emailOptOuts,
+    deletion_request: deletionRequest,
   };
 }
 
 /** Orders that are neither delivered (or collected) nor cancelled: erasing would stop them. */
-async function openOrders(pg: Pg, customerId: string) {
+export async function openOrders(container: MedusaContainer, customerId: string) {
+  const pg = pgOf(container);
   const { rows } = await pg.raw(
     `select o.display_id from "order" o
       where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
@@ -264,16 +277,23 @@ export type EraseResult = Record<string, number>;
  * Removes the customer's personal details everywhere, keeping the rows the shop must keep
  * (orders and their amounts, reviews' and questions' text, demand counts). Refused (400 not_allowed) while
  * an order is still open. Running it again changes nothing more.
+ *
+ * With the customer's own request (issue 223) the request is taken first: when it was withdrawn or
+ * closed meanwhile, nothing is erased (409). `request` in the answer is where and in which
+ * language to tell them. Without `requestId`, an open request the Owner has not seen refuses too.
+ * The audit entry commits with the erase.
  */
 export async function erasePersonalData(
   container: MedusaContainer,
   customerId: string,
-  /** Runs after the checks and before anything changes (the audit entry). */
-  beforeErase: () => Promise<unknown> = async () => {},
-): Promise<EraseResult> {
+  { actor, requestId }: { actor: AuditActor; requestId?: string },
+): Promise<{
+  erased: EraseResult;
+  request: { email: string | null; locale: "en" | "bn" } | null;
+}> {
   const pg = pgOf(container);
   const customer = await customerOf(pg, customerId);
-  const open = await openOrders(pg, customerId);
+  const open = await openOrders(container, customerId);
   if (open.length) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -281,7 +301,7 @@ export async function erasePersonalData(
         "Finish or cancel them first.",
     );
   }
-  await beforeErase();
+  const staffEmail = await actorEmail(container, actor.user_id);
   const who = named(customer);
   const at = new Date().toISOString();
   const ticketFiles = await qOf(
@@ -292,7 +312,37 @@ export async function erasePersonalData(
   );
 
   const quotationFiles: Record<string, unknown>[] = [];
+  let request: { email: string | null; locale: "en" | "bn" } | null = null;
   const out = await pg.transaction(async (trx) => {
+    if (requestId) {
+      const { rows } = await trx.raw(
+        `delete from account_deletion_request
+          where id = :request_id and customer_id = :id and deleted_at is null returning locale`,
+        { request_id: requestId, id: customerId },
+      );
+      if (!rows[0]) {
+        throw new MedusaError(
+          MedusaError.Types.CONFLICT,
+          "The customer withdrew the request, or it was closed. Nothing was erased.",
+        );
+      }
+      request = { email: customer.email, locale: rows[0].locale === "bn" ? "bn" : "en" };
+    }
+    // A new request waits for this lock and then finds the account erased
+    // (lib/account-deletion-request.ts), so none is left behind.
+    await trx.raw(`select 1 from customer where id = :id for update`, { id: customerId });
+    if (!requestId) {
+      const { rows } = await trx.raw(
+        `select 1 from account_deletion_request where customer_id = :id and deleted_at is null`,
+        { id: customerId },
+      );
+      if (rows.length) {
+        throw new MedusaError(
+          MedusaError.Types.CONFLICT,
+          "The customer has asked for this meanwhile. Reload the page and check the request.",
+        );
+      }
+    }
     const run = async (sql: string, bindings: Record<string, unknown>) =>
       (await trx.raw(sql, bindings)).rowCount ?? 0;
     const blankAddress = `first_name = null, last_name = null, company = null, phone = null,
@@ -436,6 +486,11 @@ export async function erasePersonalData(
         where id = :id`,
       { id: customerId, meta: JSON.stringify({ erased_at: at }) },
     );
+    await recordAuditInTransaction(
+      trx as never,
+      { actor, action: "customer.erase", entity_type: "customer", entity_id: customerId },
+      staffEmail,
+    );
     return out;
   });
 
@@ -457,5 +512,5 @@ export async function erasePersonalData(
       // The ticket no longer points at the file. A leftover private object is not public.
     }
   }
-  return out;
+  return { erased: out, request };
 }

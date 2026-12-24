@@ -42,6 +42,7 @@ export class GoogleCustomerError extends Error {
       | "email_not_verified"
       | "email_in_use"
       | "linked_elsewhere"
+      | "wrong_google"
       | "already_connected"
       | "not_connected"
       | "last_login",
@@ -216,6 +217,28 @@ export async function connectGoogle(
     after: { provider: GOOGLE },
   });
   return { connected: true };
+}
+
+/**
+ * Re-authentication with Google for an account without a password (issue 223): Google's answer
+ * must be good (401 `not_google`) and be the login of this customer (403 `wrong_google`).
+ */
+export async function confirmWithGoogle(
+  scope: MedusaContainer,
+  customerId: string,
+  callback: { query: Record<string, string>; url: string; headers: Record<string, unknown> },
+) {
+  const result = await scope.resolve(Modules.AUTH).validateCallback(GOOGLE, {
+    url: callback.url,
+    headers: callback.headers as Record<string, string>,
+    query: callback.query,
+    body: {},
+    protocol: "https",
+  });
+  if (!result.success || !result.authIdentity) throw new GoogleCustomerError("not_google", 401);
+  if (result.authIdentity.app_metadata?.customer_id !== customerId) {
+    throw new GoogleCustomerError("wrong_google", 403);
+  }
 }
 
 /**

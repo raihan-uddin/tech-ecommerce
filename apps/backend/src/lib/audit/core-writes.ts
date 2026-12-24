@@ -225,6 +225,7 @@ export const SELF_AUDITED = [
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
   "/admin/demand/leads/:id", // demand.lead.update in its workflow (issue 610)
+  "/admin/demand/deletion-requests/:id", // customer.deletion_request.close (issue 223)
   "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
   "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
   "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
@@ -283,7 +284,7 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id",
   "/admin/expected-restocks/:id/cancel",
   "/admin/expected-restocks/:id/receive",
-  "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
+  "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
 ];
 
 /**

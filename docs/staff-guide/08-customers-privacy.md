@@ -20,11 +20,13 @@ On a customer page, the card **Customer summary** (below the Medusa sections) sh
 
 A customer may ask for a copy of what the shop holds about them, or ask you to delete it. Your privacy page promises this, so answer every request. Only the **Owner** can do it. Full steps and what is kept: `docs/runbooks/personal-data-requests.md`.
 
+**A request from the customer's account.** Customers can ask for the deletion themselves under *Profile & Security*. You see it in **Demand → Account deletion**, and the customer's page says so too. Nothing is deleted by itself. They have confirmed it with their password or Google login, so you can skip step 1. To say no, or when they changed their mind, the Owner presses **Close without deleting** and tells the customer.
+
 1. **Check who is asking.** The request must come from the email or phone saved on the account (reply to that email, or call that number back). A shopper who also ordered as a guest may have more than one customer record: handle each one. Write down who asked, how and when.
 2. **Open the customer** (Customers, search by phone and email), find the card **Personal data**. `[screenshot]`
 3. **Copy request:** press **Export customer data (JSON)**. Send the downloaded file to the customer by the channel you checked in step 1. Do not keep extra copies.
-4. **Delete request:** press **Erase customer**, type `ERASE` and confirm. It cannot be undone. It is refused while an order is still open (not delivered and not cancelled): finish or cancel it first.
-5. **Reply** to the customer: their data is deleted, and what is kept and why (orders and amounts for the accounts, review text without their name).
+4. **Delete request:** press **Erase customer**, type `ERASE` and confirm. It cannot be undone. It is refused while an order is still open (not delivered and not cancelled): finish or cancel it first. The card also lists open returns, products under warranty, unpaid amounts and refunds to check: settle them if you can, then tick the box to go on. Note the customer's phone number before you erase.
+5. **Reply** to the customer (after a request from their account the shop emails them; do it by hand if the card says the email was not sent): their data is deleted, and what is kept and why (orders and amounts for the accounts, review text without their name).
 
 What the erase does not touch: the activity log, payment records at the payment company, old backups, emails already delivered, and the copy of a contact message in the shop's inbox. Delete that inbox copy by hand. The stored ticket and its private file are removed.
 

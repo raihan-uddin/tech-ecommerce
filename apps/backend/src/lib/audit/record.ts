@@ -123,7 +123,7 @@ function storable(v: unknown): Record<string, unknown> | null {
 }
 
 /** The staff member's email at write time; null for the system or a user that is gone. */
-async function actorEmail(container: MedusaContainer, userId: string | null) {
+export async function actorEmail(container: MedusaContainer, userId: string | null) {
   if (!userId) return null;
   const [user] = await container
     .resolve(Modules.USER)
@@ -156,14 +156,15 @@ export async function recordAudit(container: MedusaContainer, input: AuditInput)
 
 /**
  * Writes one entry inside the caller's database transaction (`trx` from the PG connection), so the
- * entry and the change it records commit or roll back together (issue 789). For actors with no
- * staff user (customers, the system): no email lookup. The chain trigger fills chain_seq and hash.
+ * entry and the change it records commit or roll back together (issue 789). No staff
+ * lookup here: for a staff actor, read `actorEmail()` before the transaction and pass it. The chain trigger fills chain_seq and hash.
  */
 export async function recordAuditInTransaction(
   trx: { raw(sql: string, bindings: unknown[]): Promise<unknown> },
   input: AuditInput,
+  email: string | null = null,
 ) {
-  const e = entryOf(input, null);
+  const e = entryOf(input, email);
   await trx.raw(
     `insert into audit_entry (id, actor_user_id, actor_email, actor_role, ip, user_agent, action,
        entity_type, entity_id, before, after, source)

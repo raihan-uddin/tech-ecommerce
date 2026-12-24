@@ -1,0 +1,125 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { openDeletionRequest, type DeletionRequest } from "./account-deletion-request";
+import { named, openOrders, personalDataCustomer } from "./personal-data";
+
+// What is still running with a customer, shown to the Owner before an erase (issue 223). Open
+// orders refuse the erase (lib/personal-data.ts); returns, warranties and amounts are a warning
+// the Owner has to confirm. Every query is bound to this customer's id and starts from
+// IDX_order_customer_id, except the search for other records of the same person.
+
+export type OpenPoints = {
+  /** The customer's open request to delete the account; its id goes with the erase. */
+  request: DeletionRequest | null;
+  /** Numbers of orders that are neither delivered nor cancelled: the erase is refused. */
+  open_orders: number[];
+  /** Orders with a return that staff have not finished or cancelled. */
+  open_returns: number[];
+  /** Delivered products still under warranty, the longest cover first. `until`: YYYY-MM-DD. */
+  warranty: { order: number; title: string; until: string }[];
+  /** Whole taka the customer still has to pay, per order (cancelled orders never). */
+  unpaid: { order: number; amount: number }[];
+  /** Whole taka the shop holds above the order's total, per order: a refund to check. */
+  owed: { order: number; amount: number }[];
+  /** Other customer records with the same email or mobile, e.g. a guest order's. */
+  other_records: { id: string; has_account: boolean }[];
+};
+
+type Pg = {
+  raw: (sql: string, bindings: unknown) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+
+/** Points that need the Owner's confirmation before an erase. */
+export const hasWarnings = (p: OpenPoints): boolean =>
+  !!(p.open_returns.length || p.warranty.length || p.unpaid.length || p.owed.length);
+
+/** 404 when there is no such customer. */
+export async function customerOpenPoints(
+  container: MedusaContainer,
+  customerId: string,
+): Promise<OpenPoints> {
+  const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+  const who = named(await personalDataCustomer(container, customerId));
+  const rows = async (sql: string, bindings: unknown) => (await pg.raw(sql, bindings)).rows;
+
+  const [request, open, returns, money, warranty, others] = await Promise.all([
+    openDeletionRequest(container, customerId),
+    openOrders(container, customerId),
+    rows(
+      `select distinct o.display_id from "return" r join "order" o on o.id = r.order_id
+        where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+          and r.deleted_at is null and r.canceled_at is null
+          and r.status in ('open', 'requested', 'partially_received')
+        order by o.display_id`,
+      [customerId],
+    ),
+    // A cancelled order has nothing left to pay, but may still hold the customer's money.
+    rows(
+      `select display_id, due from (
+         select o.display_id,
+                round((case when o.status = 'canceled' or o.canceled_at is not null then 0
+                       else coalesce((s.totals->>'current_order_total')::numeric, 0) end)
+                  - coalesce((s.totals->>'paid_total')::numeric, 0)
+                  + coalesce((s.totals->>'refunded_total')::numeric, 0)) as due
+           from "order" o
+           join order_summary s
+             on s.order_id = o.id and s.version = o.version and s.deleted_at is null
+          where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+       ) t where due <> 0 order by display_id`,
+      [customerId],
+    ),
+    // The storefront's rule (lib/warranty.ts): whole months from the first delivery, a Dhaka day.
+    // No months, or something that is not a number, gives no date.
+    rows(
+      `select display_id, title, to_char(until, 'YYYY-MM-DD') as until from (
+         select o.display_id, li.title,
+                (d.day + make_interval(months =>
+                  case when jsonb_typeof(p.metadata->'warranty') = 'number'
+                       then nullif(least((p.metadata->>'warranty')::numeric, 1200)::int, 0)
+                  end))::date as until
+           from "order" o
+           join lateral (
+             select (min(f.delivered_at) at time zone 'Asia/Dhaka')::date as day
+               from order_fulfillment ofl join fulfillment f on f.id = ofl.fulfillment_id
+              where ofl.order_id = o.id and ofl.deleted_at is null and f.deleted_at is null
+                and f.delivered_at is not null and f.canceled_at is null
+           ) d on d.day is not null
+           join order_item oi
+             on oi.order_id = o.id and oi.version = o.version and oi.deleted_at is null
+            and oi.delivered_quantity > oi.return_received_quantity
+           join order_line_item li on li.id = oi.item_id
+           join product p on p.id = li.product_id
+          where o.customer_id = ? and o.deleted_at is null and o.is_draft_order = false
+            and o.canceled_at is null
+       ) t
+        where until >= (now() at time zone 'Asia/Dhaka')::date
+        order by t.until desc, display_id, title`,
+      [customerId],
+    ),
+    // Mobiles are saved as 01…, but old records may hold +880… or 880….
+    rows(
+      `select id, has_account from customer
+        where id <> :id and deleted_at is null
+          and (lower(email) = lower(:email)
+               or (cast(:phone as text) is not null
+                   and phone in (:phone, '88' || :phone, '+88' || :phone)))
+        order by created_at, id`,
+      who,
+    ),
+  ]);
+
+  const amounts = money.map((r) => ({ order: Number(r.display_id), amount: Number(r.due) }));
+  return {
+    request,
+    open_orders: open,
+    open_returns: returns.map((r) => Number(r.display_id)),
+    warranty: warranty.map((r) => ({
+      order: Number(r.display_id),
+      title: String(r.title),
+      until: String(r.until),
+    })),
+    unpaid: amounts.filter((a) => a.amount > 0),
+    owed: amounts.filter((a) => a.amount < 0).map((a) => ({ ...a, amount: -a.amount })),
+    other_records: others.map((r) => ({ id: String(r.id), has_account: r.has_account === true })),
+  };
+}

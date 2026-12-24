@@ -99,6 +99,14 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // api/admin/customers/[id]/erase and lib/personal-data.ts (issue 223)
+  "This customer still has open returns, warranties or amounts. Read them and confirm first.":
+    "এই গ্রাহকের রিটার্ন, ওয়ারেন্টি বা টাকার হিসাব এখনো চলমান। আগে এগুলো দেখে নিশ্চিত করুন।",
+  "The customer withdrew the request, or it was closed. Nothing was erased.":
+    "গ্রাহক অনুরোধটি ফিরিয়ে নিয়েছেন, অথবা এটি বন্ধ করা হয়েছে। কিছুই মোছা হয়নি।",
+  "The customer has asked for this meanwhile. Reload the page and check the request.":
+    "এর মধ্যে গ্রাহক নিজেই অনুরোধ করেছেন। পেজটি রিলোড করে অনুরোধটি দেখুন।",
+  "This request is not open any more.": "এই অনুরোধটি আর চলমান নেই।",
   // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
   "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
     "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",

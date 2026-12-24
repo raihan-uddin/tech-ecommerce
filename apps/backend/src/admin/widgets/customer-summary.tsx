@@ -22,7 +22,12 @@ type Summary = {
     paid_total: number;
     average_order_value: number | null;
   } | null;
-  demand: { open_quotations: number; open_leads: number; active_alerts: number } | null;
+  demand: {
+    open_quotations: number;
+    open_leads: number;
+    active_alerts: number;
+    deletion_requested_at: string | null;
+  } | null;
 };
 
 /**
@@ -94,6 +99,14 @@ const CustomerSummaryWidget = ({ data: customer }: DetailWidgetProps<AdminCustom
           </Text>
         ) : (
           <>
+            {s.demand?.deletion_requested_at && (
+              <Text size="small" weight="plus" className="text-ui-fg-error">
+                {t({
+                  en: `This customer asked to delete their account (${shortDay(s.demand.deletion_requested_at, lang)}). The Owner handles it.`,
+                  bn: `এই গ্রাহক অ্যাকাউন্ট মুছে ফেলার অনুরোধ করেছেন (${shortDay(s.demand.deletion_requested_at, lang)})। মালিক এটি দেখবেন।`,
+                })}
+              </Text>
+            )}
             {s.orders?.count === 0 && (
               <Text size="small" className="text-ui-fg-subtle">
                 {t({

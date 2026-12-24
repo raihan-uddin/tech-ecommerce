@@ -29,6 +29,7 @@ Where: **Demand**.
 
 - **Notify me** sign-ups: customers waiting for an out of stock product. The page shows how many people are waiting for each product. Use it to decide what to reorder.
 - **Requests** ("Request this product" and quote requests): customers asking for something you do not list. Phone them, then change the **Status** to *Called back*, and so on.
+- **Account deletion**: customers who asked for their account to be deleted. Only the Owner can do it: see [Customers and privacy requests](08-customers-privacy.md).
 
 Price alerts (a customer waiting for a lower price) are sent by email automatically. They do not show in this board yet.
 

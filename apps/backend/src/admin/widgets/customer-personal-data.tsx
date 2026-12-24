@@ -1,13 +1,30 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminCustomer, DetailWidgetProps } from "@medusajs/framework/types";
-import { Button, Container, toast, usePrompt } from "@medusajs/ui";
-import { useQueryClient } from "@tanstack/react-query";
+import { Button, Checkbox, Container, Label, Text, toast, usePrompt } from "@medusajs/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { PageHeader } from "../components/notices";
-import { useLang } from "../lib/i18n";
+import { shortDay } from "../lib/dates";
+import { useLang, type Text as Pair } from "../lib/i18n";
+import { formatTaka } from "../lib/money";
 import { usePermissions } from "../lib/permissions";
-import { apiGet, apiPost, errorText } from "../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText } from "../lib/sdk";
 import { OWNER_ROLE } from "../lib/staff";
+
+/** `GET /admin/customers/:id/open-points` (lib/customer-open-points.ts). */
+type OpenPoints = {
+  request: { id: string; created_at: string } | null;
+  open_orders: number[];
+  open_returns: number[];
+  warranty: { order: number; title: string; until: string }[];
+  unpaid: { order: number; amount: number }[];
+  owed: { order: number; amount: number }[];
+  other_records: { id: string; has_account: boolean }[];
+};
+
+/** What became of the email to a customer who asked for the erase; null: there was no request. */
+type DoneEmail = "sent" | "failed" | "no_address" | null;
 
 /**
  * Personal data requests (security review M2, docs/runbooks/personal-data-requests.md): the
@@ -20,8 +37,41 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
   const prompt = usePrompt();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  if (me?.role !== OWNER_ROLE) return null;
+  /** The warnings the Owner ticked; a change in them takes the tick away. */
+  const [ticked, setTicked] = useState("");
+  const [doneEmail, setDoneEmail] = useState<DoneEmail>(null);
+  const owner = me?.role === OWNER_ROLE;
   const erased = !!(customer.metadata as { erased_at?: string } | null)?.erased_at;
+  const q = useQuery({
+    queryKey: ["customer-open-points", customer.id],
+    queryFn: () =>
+      apiGet<{ open_points: OpenPoints }>(`/admin/customers/${customer.id}/open-points`),
+    enabled: owner && !erased,
+  });
+  if (!owner) return null;
+
+  const points = q.data?.open_points;
+  const request = points?.request ?? null;
+  const orders = (numbers: number[]) => numbers.map((n) => `#${n}`).join(", ");
+  const amounts = (rows: { order: number; amount: number }[]) =>
+    rows.map((r) => `#${r.order}: ${formatTaka(r.amount)}`).join(", ");
+  const all: [Pair, string][] = points
+    ? [
+        [{ en: "Open returns", bn: "চলমান রিটার্ন" }, orders(points.open_returns)],
+        [{ en: "Still to be paid", bn: "বকেয়া টাকা" }, amounts(points.unpaid)],
+        [{ en: "Refund to check", bn: "ফেরতের টাকা যাচাই করুন" }, amounts(points.owed)],
+        [
+          { en: "Under warranty", bn: "ওয়ারেন্টি চলছে" },
+          points.warranty
+            .map((w) => `#${w.order}: ${w.title} (${shortDay(w.until, lang)})`)
+            .join(", "),
+        ],
+      ]
+    : [];
+  const warnings = all.filter(([, text]) => text);
+  const shown = warnings.map(([, text]) => text).join("\n");
+  const seen = warnings.length > 0 && ticked === shown;
+  const blocked = !points || points.open_orders.length > 0 || (warnings.length > 0 && !seen);
 
   const download = async () => {
     setBusy(true);
@@ -56,18 +106,53 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
     if (!ok) return;
     setBusy(true);
     try {
-      await apiPost(`/admin/customers/${customer.id}/erase`, { confirm: "ERASE" });
+      const res = await apiPost<{ done_email: DoneEmail }>(
+        `/admin/customers/${customer.id}/erase`,
+        {
+          confirm: "ERASE",
+          ...(request ? { request_id: request.id } : {}),
+          ...(warnings.length ? { open_points_seen: seen } : {}),
+        },
+      );
+      setDoneEmail(res.done_email);
       toast.success(t({ en: "Personal data erased", bn: "ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে" }));
       await queryClient.invalidateQueries();
     } catch (err) {
       toast.error(t(errorText(err)));
+      // The request or an open point may have changed: show what is true now.
+      setTicked("");
+      await q.refetch();
     } finally {
       setBusy(false);
     }
   };
 
+  const close = async () => {
+    if (!request) return;
+    const ok = await prompt({
+      title: t({ en: "Close this request without deleting?", bn: "কিছু না মুছে অনুরোধটি বন্ধ করবেন?" }),
+      description: t({
+        en: "Nothing is deleted. The customer is not emailed: tell them yourself. They can ask again.",
+        bn: "কিছুই মোছা হবে না। গ্রাহককে কোনো ইমেইল যাবে না: নিজে জানিয়ে দিন। গ্রাহক আবার অনুরোধ করতে পারবেন।",
+      }),
+      confirmText: t({ en: "Close request", bn: "অনুরোধ বন্ধ করুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await apiDelete(`/admin/demand/deletion-requests/${request.id}`);
+      toast.success(t({ en: "Request closed", bn: "অনুরোধ বন্ধ হয়েছে" }));
+    } catch (err) {
+      toast.error(t(errorText(err)));
+    } finally {
+      await queryClient.invalidateQueries();
+      setBusy(false);
+    }
+  };
+
   return (
-    <Container className="divide-y p-0">
+    <Container className="divide-y p-0" data-testid="personal-data">
       <PageHeader
         title={{ en: "Personal data", bn: "ব্যক্তিগত তথ্য" }}
         help={{
@@ -77,11 +162,122 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
         level="h2"
         langSwitch={false}
       />
+      {doneEmail ? (
+        <Text
+          size="small"
+          lang={lang}
+          role="status"
+          className={`px-6 py-4 ${doneEmail === "sent" ? "" : "text-ui-fg-error"}`}
+        >
+          {doneEmail === "sent"
+            ? t({
+                en: "We emailed the customer that their data is deleted.",
+                bn: "তথ্য মুছে ফেলার কথা গ্রাহককে ইমেইলে জানানো হয়েছে।",
+              })
+            : doneEmail === "failed"
+              ? t({
+                  en: "The email to the customer was not confirmed as sent. Tell them yourself.",
+                  bn: "গ্রাহকের ইমেইলটি গেছে কি না নিশ্চিত নয়। নিজে জানিয়ে দিন।",
+                })
+              : t({
+                  en: "The customer had no email address. Tell them yourself.",
+                  bn: "গ্রাহকের কোনো ইমেইল ঠিকানা ছিল না। নিজে জানিয়ে দিন।",
+                })}
+        </Text>
+      ) : null}
+      {erased ? null : (
+        <div lang={lang} className="flex flex-col gap-3 px-6 py-4">
+          {request ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Text size="small" weight="plus">
+                {t({
+                  en: `The customer asked to delete the account on ${shortDay(request.created_at, lang)}.`,
+                  bn: `গ্রাহক ${shortDay(request.created_at, lang)} তারিখে অ্যাকাউন্ট মুছে ফেলার অনুরোধ করেছেন।`,
+                })}
+              </Text>
+              <Button size="small" variant="secondary" disabled={busy} onClick={close}>
+                {t({ en: "Close without deleting", bn: "না মুছে বন্ধ করুন" })}
+              </Button>
+            </div>
+          ) : null}
+          {q.isError ? (
+            <Text size="small" className="text-ui-fg-error" role="alert">
+              {t(errorText(q.error))}
+            </Text>
+          ) : !points ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({ en: "Loading…", bn: "লোড হচ্ছে…" })}
+            </Text>
+          ) : null}
+          {points?.open_orders.length ? (
+            <Text size="small" className="text-ui-fg-error">
+              {t({
+                en: `Finish or cancel these orders before you erase: ${orders(points.open_orders)}`,
+                bn: `মোছার আগে এই অর্ডারগুলো শেষ করুন বা বাতিল করুন: ${orders(points.open_orders)}`,
+              })}
+            </Text>
+          ) : null}
+          {warnings.length ? (
+            <>
+              <dl className="flex flex-col gap-1">
+                {warnings.map(([label, text]) => (
+                  <div key={label.en} className="flex flex-wrap gap-x-2">
+                    <dt className="txt-small-plus">{t(label)}:</dt>
+                    <dd className="txt-small min-w-0 break-words text-ui-fg-subtle">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="open-points-seen"
+                  checked={seen}
+                  onCheckedChange={(v) => setTicked(v === true ? shown : "")}
+                />
+                <Label htmlFor="open-points-seen" size="small">
+                  {t({
+                    en: "I have read these points and want to erase anyway.",
+                    bn: "আমি এগুলো দেখেছি, তবু তথ্য মুছতে চাই।",
+                  })}
+                </Label>
+              </div>
+            </>
+          ) : points && !points.open_orders.length ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t({
+                en: "No open orders, returns, warranties or amounts.",
+                bn: "কোনো চলমান অর্ডার, রিটার্ন, ওয়ারেন্টি বা বকেয়া নেই।",
+              })}
+            </Text>
+          ) : null}
+          {points?.other_records.length ? (
+            <div className="txt-small text-ui-fg-subtle">
+              {t({
+                en: "Other records with the same email or mobile (erase each one):",
+                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড (প্রতিটি আলাদা করে মুছুন):",
+              })}{" "}
+              {points.other_records.map((r, i) => (
+                <span key={r.id}>
+                  {i ? ", " : ""}
+                  <Link
+                    to={`/customers/${r.id}`}
+                    className="text-ui-fg-interactive-hover hover:underline"
+                  >
+                    {r.has_account
+                      ? t({ en: "account", bn: "অ্যাকাউন্ট" })
+                      : t({ en: "guest", bn: "গেস্ট" })}{" "}
+                    {i + 1}
+                  </Link>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
       <div lang={lang} className="flex flex-wrap gap-2 px-6 py-4">
         <Button size="small" variant="secondary" disabled={busy} onClick={download}>
           {t({ en: "Export customer data (JSON)", bn: "গ্রাহকের তথ্য এক্সপোর্ট (JSON)" })}
         </Button>
-        <Button size="small" variant="danger" disabled={busy || erased} onClick={erase}>
+        <Button size="small" variant="danger" disabled={busy || erased || blocked} onClick={erase}>
           {erased
             ? t({ en: "Erased", bn: "মুছে ফেলা হয়েছে" })
             : t({ en: "Erase customer", bn: "গ্রাহকের তথ্য মুছুন" })}
