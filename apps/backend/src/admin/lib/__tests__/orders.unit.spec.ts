@@ -23,6 +23,7 @@ import {
   safeTrackingHref,
   shipmentBody,
   staffNotes,
+  trackingNumberError,
   trackingUrlError,
   waitingForCourier,
   withPickupReady,
@@ -106,6 +107,12 @@ describe("manual courier", () => {
     expect(trackingUrlError("")).toBeNull();
     expect(trackingUrlError("https://steadfast.com.bd/t/123")).toBeNull();
     expect(trackingUrlError("steadfast.com.bd/t/123")?.en).toMatch(/https/);
+  });
+  it("tracking number: at least 6 characters once typed (issue 1619)", () => {
+    expect(trackingNumberError("")).toBeNull();
+    expect(trackingNumberError(" PA1234 ")).toBeNull();
+    expect(trackingNumberError("NA")?.en).toMatch(/at least 6/);
+    expect(trackingNumberError(" PA123 ")?.bn).toMatch(/৬/);
   });
   it("makes a link only of an http(s) tracking URL (security review L1)", () => {
     expect(safeTrackingHref(" https://steadfast.com.bd/t/123 ")).toBe(

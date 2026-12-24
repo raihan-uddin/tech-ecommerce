@@ -77,6 +77,9 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // src/lib/stock-lock.ts (issue 1622)
+  "Someone else is changing this stock right now. Try again in a moment.":
+    "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",
 };
 
 /**

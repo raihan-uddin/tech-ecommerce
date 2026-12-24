@@ -1,0 +1,125 @@
+// #76, #77: draft copy stays a draft, is sourced, and is not another shop's wording.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  DRAFT_COLUMNS,
+  MAX_FIVE_GRAM_SHARE,
+  draftRowProblems,
+  textOverlap,
+} from "../src/copy-drafts.ts";
+import { parseCsv } from "../src/csv.ts";
+
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const importDirs = readdirSync(join(repoRoot, "clients"), { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .map((d) => join(repoRoot, "clients", d.name, "import"));
+const read = (file: string) => parseCsv(readFileSync(file, "utf8"));
+
+const good = {
+  erp_id: "7",
+  brand: "Acme",
+  model_number: "X-1",
+  short_description: "A 2MP camera for coaxial recorders.",
+  key_specs: "Resolution: 2 MP; Power: 12 V DC",
+  features: "Smart IR; Switchable output",
+  best_for: "Shops",
+  cons: "",
+  in_box: "",
+  summary_bn: "কোএক্সিয়াল রেকর্ডারের জন্য 2MP ক্যামেরা।",
+  source_url: "https://maker.example/products/x-1",
+  retrieved_on: "2026-12-24",
+  status: "draft",
+  approved: "",
+};
+const ids = new Set([7]);
+
+describe("draftRowProblems", () => {
+  it("passes a sourced, unapproved draft", () => {
+    expect(draftRowProblems(good, ids)).toEqual([]);
+  });
+
+  it.each([
+    [{ erp_id: "8" }, "unknown"],
+    [{ status: "approved" }, "status"],
+    [{ approved: "2026-12-24" }, "approved"],
+    [{ source_url: "http://maker.example/x-1" }, "https"],
+    [{ source_url: "https://assets.blocked.example/x-1" }, "never-fetch"],
+    [{ summary_bn: "A camera." }, "no Bangla"],
+    [{ summary_bn: "২MP ক্যামেরা।" }, "Bangla digits"],
+    [{ key_specs: "2 MP" }, "Label: value"],
+    [{ short_description: "The best camera for shops." }, "unbacked"],
+    [{ features: "1 year warranty" }, "warranty"],
+    [{ summary_bn: "দাম ৳5,000 টাকা।" }, "price"],
+    [{ cons: "Lens not stated" }, "internal wording"],
+  ])("refuses %j", (change, reason) => {
+    const problems = draftRowProblems({ ...good, ...change }, ids, ["blocked.example"]);
+    expect(problems.join(" | ")).toContain(reason);
+  });
+});
+
+describe("textOverlap", () => {
+  const theirs =
+    "The X-1 is a 2MP bullet camera with 30 m infrared. It has a built-in microphone and PoE.";
+
+  it("counts a repeated sentence whatever its case or punctuation", () => {
+    const o = textOverlap("Outdoor use. it has a built-in microphone, and PoE!", theirs);
+    expect(o.sharedSentences).toBe(1);
+  });
+
+  it("gives the share of five-word sequences found in the other text", () => {
+    expect(textOverlap(theirs, theirs).fiveGramShare).toBe(1);
+    const own = "Mounted at a gate, this camera lights 30 m in infrared and records sound.";
+    expect(textOverlap(own, theirs)).toEqual({ sharedSentences: 0, fiveGramShare: 0 });
+  });
+
+  it("keeps decimals whole, so 2.8 mm is not 2 and 8", () => {
+    expect(textOverlap("a 2.8 mm lens sees wide", "a 2 8 mm lens sees wide").fiveGramShare).toBe(0);
+  });
+});
+
+describe.each(importDirs.filter((d) => existsSync(join(d, "copy-drafts.csv"))))(
+  "%s/copy-drafts.csv",
+  (dir) => {
+    const drafts = read(join(dir, "copy-drafts.csv"));
+    const cfg = JSON.parse(readFileSync(join(dir, "import.json"), "utf8")) as {
+      research: string;
+      neverFetchHosts?: string[];
+    };
+    const erpIds = new Set(
+      (JSON.parse(readFileSync(join(repoRoot, cfg.research), "utf8")) as { id: number }[]).map(
+        (p) => p.id,
+      ),
+    );
+    // The same catalogue's approved text in every other shop (clients/<other>/import/copy.csv).
+    const others = importDirs
+      .filter((d) => d !== dir && existsSync(join(d, "copy.csv")))
+      .flatMap((d) => read(join(d, "copy.csv")));
+
+    it("has the documented columns and one row per product", () => {
+      expect(Object.keys(drafts[0] ?? {})).toEqual([...DRAFT_COLUMNS]);
+      expect(new Set(drafts.map((r) => r.erp_id)).size).toBe(drafts.length);
+    });
+
+    it("every row is an unapproved, sourced draft with no prices or promises", () => {
+      const bad = drafts.flatMap((r) =>
+        draftRowProblems(r, erpIds, cfg.neverFetchHosts).map((p) => `ERP ${r.erp_id}: ${p}`),
+      );
+      expect(bad).toEqual([]);
+    });
+
+    it("no description repeats another shop's text for the same product", () => {
+      const bad = drafts.flatMap((r) =>
+        others
+          .filter((o) => o.erp_id === r.erp_id)
+          .map((o) => ({
+            erp_id: r.erp_id,
+            ...textOverlap(r.short_description ?? "", o.short_description ?? ""),
+          }))
+          .filter((o) => o.sharedSentences > 0 || o.fiveGramShare > MAX_FIVE_GRAM_SHARE),
+      );
+      expect(bad).toEqual([]);
+    });
+  },
+);

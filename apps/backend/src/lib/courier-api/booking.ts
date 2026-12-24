@@ -109,7 +109,7 @@ export async function courierInfo(
   return info;
 }
 
-type FulfilmentRow = {
+export type FulfilmentRow = {
   id: string;
   created_at: string | Date;
   shipped_at?: unknown;
@@ -117,7 +117,7 @@ type FulfilmentRow = {
   metadata?: Record<string, unknown> | null;
   items?: { line_item_id?: string | null; quantity: number; title?: string | null }[];
 };
-type OrderRow = {
+export type OrderRow = {
   id: string;
   display_id: number;
   shipping_address?: Record<string, string | null> | null;
@@ -199,27 +199,40 @@ export const COD_UNSURE =
   "Another parcel of this order was cancelled, returned, booked in test mode or got no clear answer, so the Cash on Delivery amount for this one is not certain. Book this parcel by hand with the right amount to collect.";
 
 /**
- * The parcel for one fulfilment, from the order's delivery address. Cash on Delivery money not
- * yet recorded goes on the first parcel booked; later parcels of the same order collect nothing.
- * When it cannot be known whether another parcel collects that money, this one is refused: a
- * wrong amount would be collected twice or not at all.
+ * Where a fulfilment stands among the order's parcels and what its courier collects: `n` of
+ * `count` (cancelled ones left out, oldest first), the reference the courier gets, and the Cash
+ * on Delivery amount. Money not yet recorded (`due`) goes on the first parcel booked; later
+ * parcels of the same order collect nothing. The booking and the printed label (issue 495) both
+ * read this.
  */
-export function parcelFor(order: OrderRow, f: FulfilmentRow, sandbox = false): Parcel {
-  const a = order.shipping_address ?? {};
-  const phone = normalizeBdMobile(a.phone ?? "");
-  if (!phone) {
-    throw invalid("The delivery address has no valid mobile number. Book this parcel by hand.");
-  }
+export function parcelOf(order: OrderRow, f: { id: string }) {
   const parcels = (order.fulfillments ?? [])
     .filter((x) => !x.canceled_at)
     .sort((x, y) => +new Date(x.created_at) - +new Date(y.created_at));
   const n = parcels.findIndex((x) => x.id === f.id) + 1;
-  const due = (order.payment_collections ?? [])
-    .flatMap((c) => c.payments ?? [])
-    .filter((p) => p.provider_id === COD_PROVIDER && !p.captured_at && !p.canceled_at)
-    .reduce((sum, p) => sum + Number(p.amount), 0);
-  // Cancelled fulfilments count here: the courier may still hold a parcel booked for one.
-  const unsure = (order.fulfillments ?? []).some((x) => {
+  const due = Math.round(
+    (order.payment_collections ?? [])
+      .flatMap((c) => c.payments ?? [])
+      .filter((p) => p.provider_id === COD_PROVIDER && !p.captured_at && !p.canceled_at)
+      .reduce((sum, p) => sum + Number(p.amount), 0),
+  );
+  const othersBooked = parcels.some((x) => x.id !== f.id && bookingOf(x));
+  return {
+    n,
+    count: parcels.length,
+    reference: n > 1 ? `${order.display_id}-${n}` : String(order.display_id),
+    due,
+    cod_amount: othersBooked ? 0 : due,
+  };
+}
+
+/**
+ * Whether another parcel of the order leaves it open which one collects the cash: it got no
+ * clear answer, is cancelled or coming back, or was booked in the other mode. Cancelled
+ * fulfilments count too: the courier may still hold a parcel booked for one.
+ */
+function codUnsure(order: OrderRow, f: { id: string }, sandbox: boolean): boolean {
+  return (order.fulfillments ?? []).some((x) => {
     if (x.id === f.id) return false;
     const b = bookingOf(x);
     return (
@@ -230,17 +243,29 @@ export function parcelFor(order: OrderRow, f: FulfilmentRow, sandbox = false): P
           !!b.sandbox !== sandbox))
     );
   });
-  if (Math.round(due) > 0 && unsure) throw invalid(COD_UNSURE);
-  const othersBooked = parcels.some((x) => x.id !== f.id && bookingOf(x));
+}
+
+/**
+ * The parcel for one fulfilment, from the order's delivery address. Refused while cash is due and
+ * it is not certain which parcel collects it: a wrong amount would be collected twice or not at all.
+ */
+export function parcelFor(order: OrderRow, f: FulfilmentRow, sandbox = false): Parcel {
+  const a = order.shipping_address ?? {};
+  const phone = normalizeBdMobile(a.phone ?? "");
+  if (!phone) {
+    throw invalid("The delivery address has no valid mobile number. Book this parcel by hand.");
+  }
+  const { reference, due, cod_amount } = parcelOf(order, f);
+  if (due > 0 && codUnsure(order, f, sandbox)) throw invalid(COD_UNSURE);
   const items = f.items ?? [];
   return {
-    reference: n > 1 ? `${order.display_id}-${n}` : String(order.display_id),
+    reference,
     recipient_name: [a.first_name, a.last_name].filter(Boolean).join(" ").trim(),
     recipient_phone: phone,
     recipient_address: [a.address_1, a.address_2, a.city, a.province, a.postal_code]
       .filter(Boolean)
       .join(", "),
-    cod_amount: othersBooked ? 0 : Math.round(due),
+    cod_amount,
     item_quantity: items.reduce((sum, i) => sum + Number(i.quantity), 0) || 1,
     item_description: items.map((i) => `${i.quantity} × ${i.title ?? "item"}`).join(", "),
   };

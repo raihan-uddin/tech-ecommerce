@@ -19,10 +19,17 @@ jobs:
           cat changed.txt
           [ -s changed.txt ] || exit 0
           tr '\n' '\0' < changed.txt | xargs -0 bash tools/guardrails/check-files.sh
+      # Stand-in df, docker and curl: nothing is measured and nothing is sent (issues 31, 25).
+      - name: Server alert scripts (disk-alert.sh, log-alerts.sh)
+        run: bash infra/scripts/test-disk-alert.sh && bash infra/scripts/test-log-alerts.sh
       - name: No test-only E2E_* switches in production code or config
         run: bash tools/guardrails/check-test-switches.sh
       - name: No client id or brand name in app or package source
         run: bash tools/guardrails/test-check-client-names.sh && bash tools/guardrails/check-client-names.sh
+      # Shell self-tests (a few seconds, no network): the missing-backup alert and its mail path
+      # (issue 27), and the release-time image check against deliberately bad images (issue 124).
+      - name: Infra script self-tests
+        run: bash infra/scripts/test-alerts.sh && bash tools/guardrails/test-check-image-secrets.sh
       - name: Secret scan (gitleaks CLI, free and open source)
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks
@@ -32,5 +39,5 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
           HEAD: ${{ github.head_ref }}
         run: |
-          echo "$HEAD" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci)/' || { echo "Branch must be type/<issue#>-<slug>"; exit 1; }
+          echo "$HEAD" | grep -Eq '^(feat|fix|chore|docs|design|test|refactor|perf|ci|dependabot)/' || { echo "Branch must be type/<issue#>-<slug>"; exit 1; }
           echo "$BODY" | grep -Eiq '(closes|fixes|resolves|refs|issue:?) *#[0-9]+' || echo "::warning::PR body should reference an issue (Closes #n)"

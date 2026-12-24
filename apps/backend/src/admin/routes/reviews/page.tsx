@@ -1,27 +1,41 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk";
 import { ChatBubbleLeftRight } from "@medusajs/icons";
-import { Badge, Button, Container, Select, Table, Tabs, Text, Textarea, toast } from "@medusajs/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Container,
+  Label,
+  Select,
+  Table,
+  Tabs,
+  Text,
+  Textarea,
+  toast,
+  usePrompt,
+} from "@medusajs/ui";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { shortDate } from "../../lib/dates";
 import { productHref } from "../../lib/demand";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText } from "../../lib/sdk";
 
 // Reviews and questions moderation (issue 903). Customer text is printed as plain text (React
-// escapes it); nothing here renders HTML or turns a link clickable.
+// escapes it); nothing here renders HTML or turns a link clickable. Issue 326 adds the bulk
+// approve bar, Hide, Delete, Block customer and the blocked customers tab.
 
-type Product = { product_id: string; product_title: string | null };
+type Product = { product_id: string; product_title: string | null; author_blocked?: boolean };
 type Review = Product & {
   id: string;
   author_name: string | null;
   rating: number;
   title: string | null;
   text: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "hidden";
   reply: string | null;
   created_at: string;
 };
@@ -29,21 +43,26 @@ type Question = Product & {
   id: string;
   author_name: string | null;
   question: string;
-  status: "pending" | "published" | "rejected";
+  status: "pending" | "published" | "rejected" | "hidden";
   answer: string | null;
   created_at: string;
 };
 
+type Block = { id: string; customer_id: string; customer_name: string | null; created_at: string };
+
 const PAGE = 20;
+/** Reviews approved in one go (the backend's limit). */
+const BULK_MAX = 10;
 const STAFF_TEXT_MAX = 2000;
 // 13 px links need 4.5:1 (#738).
 const LINK = "text-ui-fg-interactive-hover hover:underline";
 
-const STATUS: Record<string, { label: Pair; color: "orange" | "green" | "red" }> = {
+const STATUS: Record<string, { label: Pair; color: "orange" | "green" | "red" | "grey" }> = {
   pending: { label: { en: "Waiting", bn: "অপেক্ষমাণ" }, color: "orange" },
   approved: { label: { en: "Approved", bn: "অনুমোদিত" }, color: "green" },
   published: { label: { en: "Answered", bn: "উত্তর দেওয়া হয়েছে" }, color: "green" },
   rejected: { label: { en: "Rejected", bn: "বাতিল" }, color: "red" },
+  hidden: { label: { en: "Hidden", bn: "লুকানো" }, color: "grey" },
 };
 
 function Filters(props: {
@@ -107,10 +126,26 @@ function Row(props: {
   /** The status the green button sets. */
   accept: { status: string; label: Pair; needsText: boolean };
   save: (body: Record<string, unknown>) => void;
+  /** Deletes for good; absent for a role that may not. */
+  remove?: () => void;
+  /** Blocks the author; absent for a role that may not. */
+  block?: () => void;
+  /** The bulk-approve tick box; absent when the row cannot be ticked. */
+  select?: { checked: boolean; disabled: boolean; toggle: (on: boolean) => void };
   saving: boolean;
 }) {
   const { lang, t } = useLang();
+  const prompt = usePrompt();
   const { row, accept } = props;
+  const confirm = async (title: Pair, description: Pair, confirmText: Pair, run: () => void) => {
+    const ok = await prompt({
+      title: t(title),
+      description: t(description),
+      confirmText: t(confirmText),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) run();
+  };
   const [draft, setDraft] = useState(props.staffText ?? "");
   const text = draft.trim();
   const changed = text !== (props.staffText ?? "");
@@ -120,6 +155,14 @@ function Row(props: {
   return (
     <div className="flex flex-col gap-2 px-6 py-4" data-testid="moderation-row">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {props.select ? (
+          <Checkbox
+            aria-label={t({ en: "Select this review", bn: "এই রিভিউ নির্বাচন করুন" })}
+            checked={props.select.checked}
+            disabled={props.select.disabled}
+            onCheckedChange={(v) => props.select!.toggle(v === true)}
+          />
+        ) : null}
         {href ? (
           <Link to={href} className={LINK}>
             {row.product_title ?? row.product_id}
@@ -132,6 +175,11 @@ function Row(props: {
         <Badge size="2xsmall" color={status.color}>
           {t(status.label)}
         </Badge>
+        {row.author_blocked ? (
+          <Badge size="2xsmall" color="red">
+            {t({ en: "Customer blocked", bn: "গ্রাহক ব্লক করা" })}
+          </Badge>
+        ) : null}
       </div>
       {props.heading ? (
         <Text size="small" weight="plus">
@@ -158,7 +206,7 @@ function Row(props: {
               props.save({ status: accept.status, ...(changed ? { [field]: text || null } : {}) })
             }
           >
-            {t(accept.label)}
+            {t(row.status === "hidden" ? { en: "Show again", bn: "আবার দেখান" } : accept.label)}
           </Button>
         ) : null}
         {row.status === accept.status || !accept.needsText ? (
@@ -171,7 +219,17 @@ function Row(props: {
             {t({ en: "Save text", bn: "লেখা সেভ করুন" })}
           </Button>
         ) : null}
-        {row.status !== "rejected" ? (
+        {row.status === accept.status ? (
+          <Button
+            size="small"
+            variant="secondary"
+            disabled={props.saving}
+            onClick={() => props.save({ status: "hidden" })}
+          >
+            {t({ en: "Hide", bn: "লুকান" })}
+          </Button>
+        ) : null}
+        {row.status === "pending" || row.status === accept.status ? (
           <Button
             size="small"
             variant="danger"
@@ -181,6 +239,46 @@ function Row(props: {
             {t({ en: "Reject", bn: "বাতিল করুন" })}
           </Button>
         ) : null}
+        {props.remove ? (
+          <Button
+            size="small"
+            variant="danger"
+            disabled={props.saving}
+            onClick={() =>
+              confirm(
+                { en: "Delete this for good?", bn: "এটি স্থায়ীভাবে মুছে ফেলবেন?" },
+                {
+                  en: "It leaves the shop and this list, and cannot be brought back. To take it off the page and keep it, use Hide.",
+                  bn: "এটি শপ ও এই তালিকা থেকে চলে যাবে, আর ফেরানো যাবে না। পেজ থেকে সরিয়ে রেখে দিতে চাইলে “লুকান” ব্যবহার করুন।",
+                },
+                { en: "Delete", bn: "মুছে ফেলুন" },
+                props.remove!,
+              )
+            }
+          >
+            {t({ en: "Delete", bn: "মুছে ফেলুন" })}
+          </Button>
+        ) : null}
+        {props.block && !row.author_blocked ? (
+          <Button
+            size="small"
+            variant="transparent"
+            disabled={props.saving}
+            onClick={() =>
+              confirm(
+                { en: "Block this customer?", bn: "এই গ্রাহককে ব্লক করবেন?" },
+                {
+                  en: "They can no longer write reviews or ask questions. What they already sent stays here. You can unblock them under Blocked customers.",
+                  bn: "তিনি আর রিভিউ লিখতে বা প্রশ্ন করতে পারবেন না। আগে যা পাঠিয়েছেন তা এখানে থাকবে। “ব্লক করা গ্রাহক” থেকে ব্লক তুলে নেওয়া যায়।",
+                },
+                { en: "Block", bn: "ব্লক করুন" },
+                props.block!,
+              )
+            }
+          >
+            {t({ en: "Block customer", bn: "গ্রাহককে ব্লক করুন" })}
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -188,6 +286,7 @@ function Row(props: {
 
 function useList<T>(kind: "reviews" | "questions") {
   const { t } = useLang();
+  const { can } = usePermissions();
   const qc = useQueryClient();
   const [status, setStatusValue] = useState("pending");
   const [search, setSearchValue] = useState("");
@@ -211,10 +310,32 @@ function useList<T>(kind: "reviews" | "questions") {
     },
     onError: (e) => toast.error(t(errorText(e))),
   });
+  const remove = useMutation({
+    mutationFn: (id: string) => apiDelete(`/admin/${kind}/${id}`),
+    onSuccess: () => {
+      toast.success(t({ en: "Deleted", bn: "মুছে ফেলা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["moderation", kind] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  // A block shows on the customer's reviews and questions alike, and in the blocked tab.
+  const block = useMutation({
+    mutationFn: (id: string) =>
+      apiPost("/admin/review-blocks", { [kind === "reviews" ? "review_id" : "question_id"]: id }),
+    onSuccess: () => {
+      toast.success(t({ en: "Customer blocked", bn: "গ্রাহককে ব্লক করা হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["moderation"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
   return {
     q,
     rows: q.data?.[kind] ?? [],
     update,
+    saving: update.isPending || remove.isPending || block.isPending,
+    // The server decides (route table); these only hide what a role cannot do.
+    remove: can("content.publish") ? (id: string) => remove.mutate(id) : undefined,
+    block: can("customers.view") ? (id: string) => block.mutate(id) : undefined,
     offset,
     setOffset,
     filters: {
@@ -243,10 +364,70 @@ function Empty({ show }: { show: boolean }) {
 
 function ReviewList() {
   const { t } = useLang();
+  const qc = useQueryClient();
   const list = useList<Review>("reviews");
+  // Ticked reviews, of the ones on screen that are not approved yet (at most 10).
+  const [ticked, setTicked] = useState<string[]>([]);
+  const open = list.rows.filter((r) => r.status !== "approved").map((r) => r.id);
+  const selected = ticked.filter((id) => open.includes(id));
+  const firstOpen = open.slice(0, BULK_MAX);
+  const allTicked = firstOpen.length > 0 && firstOpen.every((id) => selected.includes(id));
+  const approve = useMutation({
+    mutationFn: (ids: string[]) =>
+      apiPost<{ approved: number; results: { id: string; ok: boolean }[] }>(
+        "/admin/reviews/bulk/approve",
+        { ids },
+      ),
+    onSuccess: ({ approved, results }) => {
+      const failed = results.length - approved;
+      if (approved) {
+        toast.success(
+          t({ en: `${approved} approved`, bn: `${approved.toLocaleString("bn")}টি অনুমোদিত` }),
+        );
+      }
+      if (failed) {
+        toast.error(
+          t({
+            en: `${failed} could not be approved. They are still ticked: try again.`,
+            bn: `${failed.toLocaleString("bn")}টি অনুমোদন করা যায়নি। সেগুলো নির্বাচিত আছে: আবার চেষ্টা করুন।`,
+          }),
+        );
+      }
+      setTicked(results.filter((r) => !r.ok).map((r) => r.id));
+      qc.invalidateQueries({ queryKey: ["moderation", "reviews"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const busy = list.saving || approve.isPending;
   return (
     <>
-      <Filters statuses={["pending", "approved", "rejected"]} {...list.filters} />
+      <Filters statuses={["pending", "approved", "rejected", "hidden"]} {...list.filters} />
+      {open.length ? (
+        <div className="flex flex-wrap items-center gap-3 px-6 pb-3" data-testid="bulk-bar">
+          <Checkbox
+            id="reviews-select-all"
+            checked={allTicked}
+            disabled={busy}
+            onCheckedChange={(v) => setTicked(v === true ? firstOpen : [])}
+          />
+          <Label htmlFor="reviews-select-all" size="small">
+            {t({
+              en: `Select the reviews on this page (up to ${BULK_MAX})`,
+              bn: "এই পেজের রিভিউগুলো নির্বাচন করুন (সর্বোচ্চ ১০টি)",
+            })}
+          </Label>
+          <Button
+            size="small"
+            disabled={busy || !selected.length}
+            onClick={() => approve.mutate(selected)}
+          >
+            {t({
+              en: `Approve selected (${selected.length})`,
+              bn: `নির্বাচিতগুলো অনুমোদন করুন (${selected.length.toLocaleString("bn")})`,
+            })}
+          </Button>
+        </div>
+      ) : null}
       {list.q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(list.q.error))}</Text>
       ) : (
@@ -267,8 +448,20 @@ function ReviewList() {
                 label: { en: "Approve", bn: "অনুমোদন করুন" },
                 needsText: false,
               }}
-              saving={list.update.isPending}
+              saving={busy}
               save={(body) => list.update.mutate({ id: r.id, body })}
+              remove={list.remove && (() => list.remove!(r.id))}
+              block={list.block && (() => list.block!(r.id))}
+              select={
+                r.status === "approved"
+                  ? undefined
+                  : {
+                      checked: selected.includes(r.id),
+                      disabled: busy || (!selected.includes(r.id) && selected.length >= BULK_MAX),
+                      toggle: (on) =>
+                        setTicked(on ? [...selected, r.id] : selected.filter((id) => id !== r.id)),
+                    }
+              }
             />
           ))}
           <Empty show={list.q.isSuccess && !list.rows.length} />
@@ -284,7 +477,7 @@ function QuestionList() {
   const list = useList<Question>("questions");
   return (
     <>
-      <Filters statuses={["pending", "published", "rejected"]} {...list.filters} />
+      <Filters statuses={["pending", "published", "rejected", "hidden"]} {...list.filters} />
       {list.q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(list.q.error))}</Text>
       ) : (
@@ -301,8 +494,10 @@ function QuestionList() {
                 label: { en: "Answer and publish", bn: "উত্তর দিয়ে প্রকাশ করুন" },
                 needsText: true,
               }}
-              saving={list.update.isPending}
+              saving={list.saving}
               save={(body) => list.update.mutate({ id: r.id, body })}
+              remove={list.remove && (() => list.remove!(r.id))}
+              block={list.block && (() => list.block!(r.id))}
             />
           ))}
           <Empty show={list.q.isSuccess && !list.rows.length} />
@@ -313,25 +508,105 @@ function QuestionList() {
   );
 }
 
+/** Customers who may not write reviews or questions (issue 326), with Unblock. */
+function BlockedList() {
+  const { lang, t } = useLang();
+  const qc = useQueryClient();
+  const prompt = usePrompt();
+  const [offset, setOffset] = useState(0);
+  const q = useQuery({
+    queryKey: ["moderation", "blocks", offset],
+    queryFn: () =>
+      apiGet<{ blocks: Block[]; count: number }>("/admin/review-blocks", { limit: PAGE, offset }),
+    placeholderData: keepPreviousData,
+  });
+  const unblock = useMutation({
+    mutationFn: (id: string) => apiDelete(`/admin/review-blocks/${id}`),
+    onSuccess: () => {
+      toast.success(t({ en: "Unblocked", bn: "ব্লক তুলে নেওয়া হয়েছে" }));
+      qc.invalidateQueries({ queryKey: ["moderation"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const confirmUnblock = async (b: Block) => {
+    const ok = await prompt({
+      title: t({ en: "Unblock this customer?", bn: "এই গ্রাহকের ব্লক তুলে নেবেন?" }),
+      description: t({
+        en: "They can write reviews and ask questions again.",
+        bn: "তিনি আবার রিভিউ লিখতে ও প্রশ্ন করতে পারবেন।",
+      }),
+      confirmText: t({ en: "Unblock", bn: "ব্লক তুলে নিন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) unblock.mutate(b.id);
+  };
+  const blocks = q.data?.blocks ?? [];
+  const count = q.data?.count ?? 0;
+  // The last row of a later page was unblocked: go back to a page that has rows.
+  useEffect(() => {
+    if (q.isSuccess && offset > 0 && offset >= count) {
+      setOffset(Math.max(0, (Math.ceil(count / PAGE) - 1) * PAGE));
+    }
+  }, [q.isSuccess, offset, count]);
+  if (q.isError) return <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>;
+  return (
+    <div className="divide-y" data-testid="blocked-customers">
+      <Text size="small" className="text-ui-fg-subtle px-6 py-3">
+        {t({
+          en: "These customers cannot write reviews or ask questions. They are not told why. What they sent before stays in the lists.",
+          bn: "এই গ্রাহকরা রিভিউ লিখতে বা প্রশ্ন করতে পারেন না। কারণ তাঁদের জানানো হয় না। আগে যা পাঠিয়েছেন তা তালিকায় থাকে।",
+        })}
+      </Text>
+      {blocks.map((b) => (
+        <div key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-6 py-3">
+          <Link to={`/customers/${b.customer_id}`} className={LINK}>
+            {b.customer_name ?? t({ en: "Customer", bn: "গ্রাহক" })}
+          </Link>
+          <Text size="small" className="text-ui-fg-subtle">
+            {t({ en: "Blocked", bn: "ব্লক করা হয়েছে" })} · {shortDate(b.created_at, lang)}
+          </Text>
+          <Button
+            size="small"
+            variant="secondary"
+            className="ml-auto"
+            disabled={unblock.isPending}
+            onClick={() => confirmUnblock(b)}
+          >
+            {t({ en: "Unblock", bn: "ব্লক তুলে নিন" })}
+          </Button>
+        </div>
+      ))}
+      <Empty show={q.isSuccess && !blocks.length} />
+      <Pager count={count} offset={offset} setOffset={setOffset} />
+    </div>
+  );
+}
+
 /** Reviews & questions: approve, reject and reply to reviews; answer customer questions. */
 const ReviewsPage = () => {
   const { t } = useLang();
   const { can, isLoading } = usePermissions();
   if (isLoading) return null;
   if (!can("reviews.moderate")) return <NoAccess />;
+  const seesBlocked = can("customers.view");
   return (
     <Container className="divide-y p-0">
       <PageHeader
         title={{ en: "Reviews & questions", bn: "রিভিউ ও প্রশ্ন" }}
         help={{
-          en: "New reviews and questions wait here. A review shows on the product page after you approve it; a question shows once you answer it.",
-          bn: "নতুন রিভিউ ও প্রশ্ন এখানে জমা হয়। অনুমোদন করলে রিভিউ পণ্যের পেজে দেখায়; উত্তর দিলে প্রশ্ন দেখায়।",
+          en: "New reviews and questions wait here. A review shows on the product page after you approve it; a question shows once you answer it. Hide takes one off the page and keeps it; Delete removes it for good.",
+          bn: "নতুন রিভিউ ও প্রশ্ন এখানে জমা হয়। অনুমোদন করলে রিভিউ পণ্যের পেজে দেখায়; উত্তর দিলে প্রশ্ন দেখায়। “লুকান” পেজ থেকে সরিয়ে রেখে দেয়; “মুছে ফেলুন” স্থায়ীভাবে মুছে দেয়।",
         }}
       />
       <Tabs defaultValue="reviews">
         <Tabs.List className="px-6 pt-3">
           <Tabs.Trigger value="reviews">{t({ en: "Reviews", bn: "রিভিউ" })}</Tabs.Trigger>
           <Tabs.Trigger value="questions">{t({ en: "Questions", bn: "প্রশ্ন" })}</Tabs.Trigger>
+          {seesBlocked ? (
+            <Tabs.Trigger value="blocked">
+              {t({ en: "Blocked customers", bn: "ব্লক করা গ্রাহক" })}
+            </Tabs.Trigger>
+          ) : null}
         </Tabs.List>
         <Tabs.Content value="reviews">
           <ReviewList />
@@ -339,6 +614,11 @@ const ReviewsPage = () => {
         <Tabs.Content value="questions">
           <QuestionList />
         </Tabs.Content>
+        {seesBlocked ? (
+          <Tabs.Content value="blocked">
+            <BlockedList />
+          </Tabs.Content>
+        ) : null}
       </Tabs>
     </Container>
   );

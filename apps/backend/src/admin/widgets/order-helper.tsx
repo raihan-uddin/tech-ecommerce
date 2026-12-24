@@ -53,6 +53,7 @@ import {
   STAFF_NOTE_MAX,
   staffNotes,
   timelineClosed,
+  trackingNumberError,
   trackingUrlError,
   waitingForCourier,
   withPickupReady,
@@ -301,6 +302,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
   const label = courier && courierLabel(courier);
   const name = courierToSave(courier, otherName);
   const urlError = trackingUrlError(url);
+  const numberError = trackingNumberError(tracking);
   const pending = pendingBooking(f);
   const done = () => {
     toast.success(t({ en: "Marked as shipped", bn: "কুরিয়ারে দেওয়া হয়েছে" }));
@@ -416,6 +418,11 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
       <div className="flex flex-col gap-y-1">
         <Label htmlFor={`trk-${f.id}`}>{t({ en: "Tracking number", bn: "ট্র্যাকিং নম্বর" })}</Label>
         <Input id={`trk-${f.id}`} value={tracking} onChange={(e) => setTracking(e.target.value)} />
+        {numberError && (
+          <Text size="xsmall" className="text-ui-fg-error">
+            {t(numberError)}
+          </Text>
+        )}
       </div>
       <div className="flex flex-col gap-y-1">
         <Label htmlFor={`url-${f.id}`}>
@@ -438,7 +445,7 @@ function CourierForm({ data, f, couriers }: { data: Loaded; f: Fulfillment; cour
         <Button
           size="small"
           data-courier-ship
-          disabled={!name || !tracking.trim() || !!urlError || book.isPending}
+          disabled={!name || !tracking.trim() || !!numberError || !!urlError || book.isPending}
           isLoading={ship.isPending}
           onClick={() => ship.mutate()}
         >

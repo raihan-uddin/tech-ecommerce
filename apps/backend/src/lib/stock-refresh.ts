@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
+import { catalogueChanged } from "./builder/catalogue-version";
 import { meiliConfig } from "./search/meili";
 import { reindexSearch } from "./search/sync";
 import { revalidateProducts } from "./storefront-revalidate";
@@ -11,6 +12,7 @@ import { revalidateProducts } from "./storefront-revalidate";
  * repair a miss.
  */
 export async function refreshStockStates(container: MedusaContainer) {
+  catalogueChanged(); // Package Builder parts carry the stock state too (issue 1582)
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
   try {
     if (meiliConfig()) await reindexSearch(container);
