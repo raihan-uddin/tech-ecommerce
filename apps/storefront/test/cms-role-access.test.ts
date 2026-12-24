@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import type { Payload } from "payload";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_ROLES, type RoleKey } from "@technova/permissions";
 import { INFO_PAGES } from "../src/lib/cms/info-pages";
 import { CMS_ROLES } from "../src/payload/access";
@@ -236,6 +238,195 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(await draftPage(payload, "999999")).toBeNull();
     expect((await draftArticle(payload, "999999", "en")).kind).toBe("missing");
   });
+
+  it("scheduled publish (issue 580): hidden until its time, then live once with one ping of each kind, even with two runners; unscheduling; a scheduled unpublish", async () => {
+    const { getPayload, createLocalReq } = await import("payload");
+    const { default: config } = await import("../src/payload.config.ts");
+    const { mapCatalogue } = await import("../src/lib/cms/map.ts");
+    const { guideSitemapEntries } = await import("../src/lib/cms/sitemap-entries.ts");
+    const { draftArticle } = await import("../src/lib/cms/preview-draft.ts");
+    // The server functions behind the admin's "Schedule publish" drawer.
+    const fromNext = createRequire(
+      createRequire(import.meta.url).resolve("@payloadcms/next/routes"),
+    );
+    const drawer = (await import(
+      pathToFileURL(fromNext.resolve("@payloadcms/ui/utilities/schedulePublishHandler")).href
+    )) as {
+      schedulePublishHandler: (args: object) => Promise<{ message?: string; error?: string }>;
+      getUpcomingScheduledPublishHandler: (args: object) => Promise<{ id: number }[]>;
+    };
+    const reqAs = (role: string) =>
+      createLocalReq({ user: { ...users[role]!, collection: "users" } as never }, payload);
+    const doc = (id: number) => ({ relationTo: "posts", value: String(id) });
+    const schedule = async (role: string, id: number, type = "publish") =>
+      drawer.schedulePublishHandler({
+        type,
+        doc: doc(id),
+        date: new Date(Date.now() + 60 * 60_000),
+        req: await reqAs(role),
+      });
+    const upcoming = async (id: number) =>
+      drawer.getUpcomingScheduledPublishHandler({
+        id,
+        collectionSlug: "posts",
+        req: await reqAs("content_seo"),
+      });
+    const pool = (payload.db as unknown as { pool: { query(q: string): Promise<unknown> } }).pool;
+    const makeDue = () =>
+      pool.query(
+        "UPDATE payload_jobs SET wait_until = now() - interval '1 second' WHERE completed_at IS NULL",
+      );
+    // As the shop reads guides (lib/data/cms.ts), and the sitemap made from them.
+    const shop = async () => {
+      const read = { overrideAccess: false, locale: "all", pagination: false } as const;
+      const [posts, authors] = await Promise.all([
+        payload.find({ collection: "posts", depth: 2, draft: false, ...read }),
+        payload.find({ collection: "authors", depth: 1, ...read }),
+      ]);
+      const catalogue = mapCatalogue(posts.docs, authors.docs);
+      const sitemap = guideSitemapEntries(catalogue, "https://shop.example.test", ["en", "bn"]);
+      return JSON.stringify([catalogue, sitemap]);
+    };
+
+    const domain = (JSON.parse(process.env.TN_SITE ?? "{}") as { domains: string[] }).domains[0]!;
+    const pings: { to: "indexnow" | "shop"; body: { urlList?: string[]; paths?: string[] } }[] = [];
+    vi.stubGlobal("fetch", (url: string | URL, init: { body: string }) => {
+      const to = String(url).startsWith("https://api.indexnow.org") ? "indexnow" : "shop";
+      pings.push({ to, body: JSON.parse(init.body) });
+      return Promise.resolve(new Response("{}"));
+    });
+    vi.stubEnv("INDEXNOW_KEY", "indexnow-test-key");
+    vi.stubEnv("SITE_URL", `https://${domain}`);
+    vi.stubEnv("STOREFRONT_INTERNAL_URL", "http://shop.invalid");
+    vi.stubEnv("REVALIDATE_SECRET", randomBytes(32).toString("hex"));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+    try {
+      const make = async (slug: string) => {
+        const as = { user: users.writer, overrideAccess: false } as const;
+        const { id } = await payload.create({
+          collection: "posts",
+          locale: "en",
+          draft: true,
+          data: {
+            title: `Title ${slug}`,
+            slug,
+            type: "how-to",
+            author: authorId,
+            contentUpdatedAt: "2026-12-24T00:00:00.000Z",
+            body: body as never,
+          },
+          ...as,
+        });
+        const bn = { title: "নির্ধারিত লেখা", body: body as never };
+        await payload.update({
+          collection: "posts",
+          id,
+          locale: "bn",
+          draft: true,
+          data: bn,
+          ...as,
+        });
+        return id;
+      };
+      const slug = `timed-${run}`;
+      const id = await make(slug);
+      const dropped = await make(`dropped-${run}`);
+      await expect(schedule("writer", id)).rejects.toThrow(/not allowed/i);
+      for (const each of [id, dropped])
+        expect((await schedule("content_seo", each)).message).toBeTruthy();
+
+      // Before its time: no visitor query shows it, not even one asking for drafts.
+      const visitor = { overrideAccess: false } as const;
+      const hidden = async () => {
+        const where = { slug: { equals: slug } };
+        for (const draft of [false, true]) {
+          const found = await payload.find({ collection: "posts", where, draft, ...visitor });
+          expect(found.docs).toEqual([]);
+          await expect(
+            payload.findByID({ collection: "posts", id, draft, ...visitor }),
+          ).rejects.toThrow();
+        }
+        expect(await shop()).not.toContain(slug);
+      };
+      await payload.jobs.run({ silent: true });
+      await hidden();
+      await expect(payload.findVersions({ collection: "posts", ...visitor })).rejects.toThrow(
+        /not allowed/i,
+      );
+      // The queue itself (document ids and times) is nobody's to read or write, staff included.
+      for (const user of [undefined, users.writer, users.owner]) {
+        const as = { collection: "payload-jobs", user, ...visitor } as const;
+        await expect(payload.find(as)).rejects.toThrow(/not allowed/i);
+        const data = { taskSlug: "schedulePublish", input: { doc: doc(id) } } as const;
+        await expect(payload.create({ ...as, data })).rejects.toThrow(/not allowed/i);
+      }
+      // Staff can still preview it, and saving and scheduling told nobody.
+      const preview = await draftArticle(payload, String(id), "en");
+      expect(preview.kind === "article" && preview.card.title).toBe(`Title ${slug}`);
+      await settle();
+      expect(pings).toEqual([]);
+
+      // Unscheduled: gone from the drawer, and it never goes live.
+      const [event] = await upcoming(dropped);
+      await drawer.schedulePublishHandler({ deleteID: event!.id, req: await reqAs("content_seo") });
+      expect(await upcoming(dropped)).toEqual([]);
+      expect(await upcoming(id)).toHaveLength(1);
+
+      // Its time comes while two CMS processes check the queue at the same moment.
+      const second = await getPayload({ config, key: `second-${run}` });
+      expect(second).not.toBe(payload);
+      await makeDue();
+      const before = Date.now();
+      try {
+        await Promise.all(
+          [payload, second, payload, second].map((p) => p.jobs.run({ silent: true })),
+        );
+      } finally {
+        await second.destroy();
+      }
+      const live = await payload.findByID({ collection: "posts", id, ...visitor });
+      expect(live._status).toBe("published");
+      expect(Date.parse(live.publishedAt!)).toBeGreaterThanOrEqual(before);
+      expect(await shop()).toContain(`https://shop.example.test/bn/guides/${slug}`);
+      expect(await shop()).not.toContain(`dropped-${run}`);
+      await payload.jobs.run({ silent: true });
+      await settle();
+      const path = `/guides/${slug}`;
+      expect(pings.filter((p) => p.to === "indexnow").map((p) => p.body.urlList)).toEqual([
+        [`https://${domain}${path}`, `https://${domain}/bn${path}`],
+      ]);
+      expect(pings.filter((p) => p.to === "shop").map((p) => p.body.paths)).toEqual([
+        ["/guides", path],
+      ]);
+      const published = await payload.findVersions({
+        collection: "posts",
+        where: { parent: { equals: id }, "version._status": { equals: "published" } },
+      });
+      expect(published.totalDocs).toBe(1);
+
+      // The next edit waits as a draft: visitors keep the live text, and nobody is told.
+      pings.length = 0;
+      const data = { title: `Next title ${run}` };
+      await payload.update({ collection: "posts", id, locale: "en", draft: true, data });
+      const seen = await payload.findByID({ collection: "posts", id, ...visitor });
+      expect(seen.title).toBe(`Title ${slug}`);
+      const asked = await payload.find({ collection: "posts", draft: true, ...visitor });
+      expect(JSON.stringify([asked.docs, await shop()])).not.toContain(data.title);
+      await settle();
+      expect(pings).toEqual([]);
+
+      // A scheduled unpublish drops it from the shop's cache too, although a newer draft exists.
+      expect((await schedule("content_seo", id, "unpublish")).message).toBeTruthy();
+      await makeDue();
+      await payload.jobs.run({ silent: true });
+      await hidden();
+      await settle();
+      expect(pings.map((p) => [p.to, p.body.paths])).toEqual([["shop", ["/guides", path]]]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }, 60_000);
 
   for (const role of CMS_ROLES) {
     const rights = rightsOf(role);
