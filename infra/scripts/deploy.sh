@@ -6,8 +6,9 @@
 #
 # <env-dir> holds the env file (.env), and receives releases/<version>/ (the infra/ folder of
 # that tag) and deploy.log. Images come from GHCR (built by .github/workflows/release.yml).
-# Steps: pre-deploy backup -> pull -> migrate -> audit log owner role -> up --wait -> smoke test; on failure the
-# previous release is started again (database rollback = restore the pre-deploy dump, README).
+# Steps: tunnel check -> pre-deploy backup -> pull -> migrate -> audit log owner role -> up --wait
+# -> smoke test -> the API from outside; on failure the previous release is started again (database
+# rollback = restore the pre-deploy dump, README).
 # Production needs the owner's approval before this runs.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -211,9 +212,32 @@ audit_chain_head() { # <version>
     psql -U postgres -d medusa -v ON_ERROR_STOP=1 -Atq -c "select coalesce((select 'seq=' || a.chain_seq || ' hash=' || a.hash from public.audit_entry a where a.chain_seq is not null order by a.chain_seq desc limit 1), 'none')"
 }
 
+# cloudflared and Caddy have a small network of their own (issue 1846). Checked before anything
+# changes: its range is free, and the tunnel sends every hostname to Caddy. Not for a release from
+# before that network.
+check_tunnel() { # <version>
+  local v=$1 nets problem targets found=0
+  grep -q TUNNEL_NET "$(release_dir "$v")/infra/compose.prod.yaml" || return 0
+  nets=$(
+    docker network ls -q | xargs -r docker network inspect \
+      -f '{{$n := .Name}}{{range .IPAM.Config}}{{$n}} {{.Subnet}}{{"\n"}}{{end}}' || true
+    { ip -4 route show 2>/dev/null || true; } | awk '$1 ~ /^[0-9]/ { print "route", $1 }'
+  )
+  problem=$(tunnel_net_problem "${COMPOSE_PROJECT_NAME}_tunnel" <<< "$nets") || die "$problem"
+  targets=$({ compose "$v" logs --no-log-prefix --no-color cloudflared 2>/dev/null || true; } \
+    | tunnel_other_targets) || found=$?
+  case $found in
+    0) log "  ✔ every public hostname of the tunnel goes to http://caddy:8080" ;;
+    1) die "the tunnel sends a public hostname to: ${targets//$'\n'/, }. In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, set every one to http://caddy:8080, then deploy again (infra/README.md §2). Already changed? Start cloudflared first: its log then shows the new list" ;;
+    *) log "  ⚠⚠⚠ MANUAL CHECK NEEDED: cloudflared's log does not show the tunnel's hostnames."
+       log "  ⚠⚠⚠ In Cloudflare → Zero Trust → Networks → Tunnels → Public hostnames, every one must go to http://caddy:8080." ;;
+  esac
+}
+
 fetch_release "$VERSION"
 check_access_env
 compose "$VERSION" config --quiet
+check_tunnel "$VERSION"
 compose "$VERSION" pull --quiet
 
 # Data services first (no-op when already running).
@@ -276,9 +300,11 @@ rollback() {
   exit 1
 }
 
+outside_before=$(outside_status)
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans || rollback "containers not healthy"
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
+check_outside "$outside_before" || rollback "not reachable from outside any more"
 warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
