@@ -55,7 +55,18 @@ describe("outdatedContentMarks (issue 1739)", () => {
       { id: "p2", description: "Old." },
       { id: "p3", title: "Renamed" },
     ];
-    expect(outdatedContentMarks({ products }, prev, next)).toEqual([]);
+    const before = (metadata: Record<string, unknown> | null) => [
+      { id: "p1", description: "Old.", metadata },
+      ...prev.slice(1),
+    ];
+    // Another mark or none was stored.
+    for (const stored of [{ content_status: "distributor_copy" }, { content_status: "" }, null]) {
+      expect(outdatedContentMarks({ products }, before(stored), next)).toEqual([]);
+    }
+    // The stored mark sent back with new words: cleared.
+    expect(outdatedContentMarks({ products }, before({ content_status: "unique" }), next)).toEqual([
+      { id: "p1", mark: "unique" },
+    ]);
     const update = { title: "Renamed", metadata: { note: "x" } };
     expect(outdatedContentMarks({ selector: {}, update }, [{ id: "p1" }], next)).toEqual([]);
   });

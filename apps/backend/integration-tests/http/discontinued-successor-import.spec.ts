@@ -236,6 +236,9 @@ medusaIntegrationTestRunner({
             changed: ["New words.", cell({ note: "after" })],
             "changed-no-metadata": ["New words.", ""],
             same: ["Old words.", cell({ note: "after" })],
+            // An exported file sent back: every row carries the stored mark.
+            "mark-sent-back": ["New words.", cell(marked)],
+            "same-sent-back": ["Old words.", cell(marked)],
             "sets-mark": ["New words.", cell({ content_status: "distributor_copy" })],
           };
           const ids: Record<string, string> = {};
@@ -285,6 +288,8 @@ medusaIntegrationTestRunner({
           expect(await read("changed")).toEqual(["New words.", { note: "after" }]);
           expect(await read("changed-no-metadata")).toEqual(["New words.", { note: "before" }]);
           expect(await read("same")).toEqual(["Old words.", { ...marked, note: "after" }]);
+          expect(await read("mark-sent-back")).toEqual(["New words.", { note: "before" }]);
+          expect(await read("same-sent-back")).toEqual(["Old words.", marked]);
           expect(await read("sets-mark")).toEqual([
             "New words.",
             { note: "before", content_status: "distributor_copy" },

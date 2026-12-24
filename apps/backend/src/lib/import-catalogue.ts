@@ -769,7 +769,13 @@ export async function importCatalogue(
       }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({
-          input: { selector: { id }, update: productUpdate },
+          input: {
+            selector: { id },
+            update: productUpdate,
+            // Approved text replacing text already marked "unique" is still the shop's own: the
+            // hook would take the unchanged mark for a leftover of the old text (issue 1739).
+            additional_data: { description_approved: ownText(p, copyRule) },
+          },
         });
       }
 

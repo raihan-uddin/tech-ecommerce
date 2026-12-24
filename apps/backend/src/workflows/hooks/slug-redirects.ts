@@ -150,9 +150,9 @@ function productWrites(payload: unknown): Record<string, unknown>[] {
 }
 
 /**
- * The products whose description this update changed without setting `content_status` itself,
- * so the mark they still have is about the old text (issue 303). `prev` has the description
- * only when the update sent one; the mark is read from `next`, the product after the update.
+ * The products whose mark is about the text this update replaced (`descriptionOutdatesStatus`).
+ * `prev` has only the fields the update sent: without metadata in it, the stored mark is the one
+ * in `next`, the product after the update.
  */
 export function outdatedContentMarks(
   payload: unknown,
@@ -168,8 +168,9 @@ export function outdatedContentMarks(
     const write = writeById.get(id) ?? writeById.get(undefined);
     const old = prevById.get(id);
     if (!id || !old) return [];
-    return descriptionOutdatesStatus({ description: old.description, metadata }, write)
-      ? [{ id, mark: metadata!.content_status }]
+    const stored = "metadata" in old ? old.metadata : metadata;
+    return descriptionOutdatesStatus({ description: old.description, metadata: stored }, write)
+      ? [{ id, mark: stored!.content_status }]
       : [];
   });
 }
@@ -262,15 +263,17 @@ export async function applyPendingProductSlugRedirects(
  * follows one rule: the core product routes, the batch route, Medusa's CSV import and our own
  * workflows. Clears the outdated marks with one update for all products (metadata is merged and
  * `""` removes the key) and returns them for the undo; no outdated mark = no query.
+ * `approved`: the caller knows the new text was approved, so the mark it sends counts.
  */
 export async function clearOutdatedContentMarks(
   container: MedusaContainer,
   ctx: { runId?: string; transactionId?: string },
+  approved = false,
 ): Promise<ContentMark[] | undefined> {
   const key = runKey(ctx);
   const marks = pendingContentMarks.get(key);
   pendingContentMarks.delete(key);
-  if (!marks) return undefined;
+  if (!marks || approved) return undefined;
   await container
     .resolve(Modules.PRODUCT)
     .updateProducts({ id: marks.map((m) => m.id) }, { metadata: { content_status: "" } });

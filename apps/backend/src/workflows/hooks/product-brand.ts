@@ -24,13 +24,18 @@ type BrandUndo = {
  *   `brand_id: null` removes it; no `brand_id` leaves it alone.
  * - Any product handle change records a one-hop 301 redirect and removes stale redirects on the
  *   new path.
- * - A changed description clears the `content_status` mark of the old text (issue 1739).
+ * - A changed description clears the `content_status` mark of the old text (issue 1739), unless
+ *   the update comes with `additional_data: {description_approved: true}`: the catalogue loader
+ *   says so for text the owner approved. Not accepted from the admin API.
  */
 updateProductsWorkflow.hooks.productsUpdated(
   async ({ products, additional_data }, ctx) => {
     const { container } = ctx;
     let brandUndo: BrandUndo | undefined;
-    const data = (additional_data ?? {}) as { brand_id?: string | null };
+    const data = (additional_data ?? {}) as {
+      brand_id?: string | null;
+      description_approved?: boolean;
+    };
     if ("brand_id" in data && data.brand_id !== undefined) {
       const brandId = data.brand_id;
       if (brandId) {
@@ -72,7 +77,11 @@ updateProductsWorkflow.hooks.productsUpdated(
       container,
       run,
     );
-    const contentMarks = await clearOutdatedContentMarks(container, run);
+    const contentMarks = await clearOutdatedContentMarks(
+      container,
+      run,
+      data.description_approved === true,
+    );
 
     if (!brandUndo && !redirectUndo && !contentMarks) return new StepResponse(undefined);
     return new StepResponse(undefined, { brandUndo, redirectUndo, contentMarks });

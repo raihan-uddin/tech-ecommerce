@@ -760,9 +760,12 @@ medusaIntegrationTestRunner({
               expect(now.metadata).toEqual({ ...untouched, title_bn: "ক\u09cbড নাম" });
             }
           }
+          // A mark that was not stored counts; the stored one sent back with new words does not.
           const both = { description: "Ours again.", metadata: { content_status: "unique" } };
           expect((await update(both)).status).toBe(200);
           expect((await product()).metadata.content_status).toBe("unique");
+          expect((await update({ ...both, description: "Other words." })).status).toBe(200);
+          expect((await product()).metadata).not.toHaveProperty("content_status");
         });
 
         it("refuses what the product page would not show, and saves nothing", async () => {
