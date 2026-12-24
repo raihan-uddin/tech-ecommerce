@@ -2,6 +2,13 @@
 
 **Status:** built and **switched off** (#491). Until a gateway is switched on, checkout offers cash on delivery and pay at showroom only, exactly as before.
 
+## Switch a gateway off or change its keys
+
+- **Off:** set the switch to off and save. Payments already started are still confirmed.
+- **A new key** can be saved over the old one at any time (for example when a key leaked). It must belong to the same merchant account.
+- **Removing a key, emptying the store ID or username, or swapping sandbox and live** needs the gateway switched off and saved first.
+- **Those three are also refused for 24 hours after the last unfinished payment.** The message says from when it is possible. Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen by this rule.
+
 ## Switch a gateway on
 
 Who: the Owner only. Every save is in the activity log, with field names only, never the keys.
@@ -52,7 +59,7 @@ The shopper sees a "Payment fee (2%)" line in the checkout summary as soon as th
    If the gateway says the payment failed or was cancelled, no order is placed: the shopper is back at checkout with a "Payment failed" card, the cart kept, and their contact details, address, delivery choice and the refused method filled in again. "Retry Payment" places the order with the method chosen in the payment step (the terms box must be ticked again); "Change Payment Method" goes to that step.
 4. If the shopper closes the browser after paying, SSLCOMMERZ's notification does step 3 a few seconds later. bKash only takes the money in step 3, so there is nothing to recover.
 
-Nothing in the return address or in the notification is trusted. They only tell the server to go and ask.
+Nothing in the return address or in the notification is trusted. They only tell the server to go and ask. SSLCOMMERZ's notification must also carry its signature for our store; one without it is dropped (log line `payment notification without a valid signature was dropped`, at most once a minute with a count). A signed one is kept once in `webhook_event` for 90 days, and one for a payment that is already confirmed stops there: `docs/runbooks/payments-go-live.md`.
 
 ## When something goes wrong
 
