@@ -9,6 +9,7 @@ import { UpdateRequestBody } from "./admin/demand/requests/[id]/route";
 import { UpdateTicketBody } from "./admin/demand/tickets/[id]/route";
 import { UpdateLeadBody } from "./admin/demand/leads/[id]/route";
 import { AnswerQuestionBody } from "./admin/questions/[id]/route";
+import { StopEmailsBody } from "./admin/email-opt-outs/route";
 import { BlockReviewAuthorBody } from "./admin/review-blocks/route";
 import { ModerateReviewBody } from "./admin/reviews/[id]/route";
 import { BulkApproveReviewsBody } from "./admin/reviews/bulk/approve/route";
@@ -1399,6 +1400,11 @@ export default defineMiddlewares({
       matcher: "/admin/reviews/bulk/approve",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(BulkApproveReviewsBody)],
+    },
+    {
+      matcher: "/admin/email-opt-outs",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(StopEmailsBody)],
     },
     {
       matcher: "/admin/review-blocks",
