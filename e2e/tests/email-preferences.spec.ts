@@ -26,7 +26,7 @@ for (const locale of ["en", "bn"] as const) {
   const s = (locale === "bn" ? bn : en).emailStop;
   const at = (path: string) => `${locale === "bn" ? "/bn" : ""}${path}`;
 
-  test(`${locale}: opening changes nothing; the button stops, and the same page turns on again`, async ({
+  test(`${locale}: opening changes nothing; the button stops, and undo takes it back`, async ({
     page,
     request,
   }) => {
@@ -61,11 +61,15 @@ for (const locale of ["en", "bn"] as const) {
     expect(await axeViolations(page)).toEqual([]);
     await noOverflow(page);
 
-    await page.getByRole("button", { name: s.startButton }).click();
-    await expect(answer).toContainText(s.started.alerts);
+    await expect(main).toContainText(s.undoNote);
+    await page.getByRole("button", { name: s.undoButton }).click();
+    await expect(answer).toContainText(s.undone.alerts);
     expect(await answer.evaluate((el) => el.parentElement === document.activeElement)).toBe(true);
-    expect(await askedFor(request, token)).toEqual({ action: "start", times: 2 });
-    await expect(stop).toBeVisible();
+    expect(await askedFor(request, token)).toEqual({ action: "undo", times: 2 });
+    // The link cannot be used to start anything: no button is left.
+    await expect(main.locator("form")).toHaveCount(0);
+    expect(await axeViolations(page)).toEqual([]);
+    await noOverflow(page);
 
     // The token was in the buttons' own request bodies only.
     expect(seen.filter((r) => r.url.includes(token) || r.referer.includes(token))).toEqual([]);
@@ -84,7 +88,6 @@ for (const locale of ["en", "bn"] as const) {
     await page.getByRole("button", { name: s.stopButton }).click();
     const alert = page.locator("main").getByRole("alert");
     await expect(alert).toContainText(s.dead);
-    await expect(page.getByText(s.deadGuest)).toBeVisible();
     await expect(page.getByRole("link", { name: s.toAccount })).toHaveAttribute(
       "href",
       at("/account/profile"),
@@ -103,6 +106,14 @@ for (const locale of ["en", "bn"] as const) {
     }
   });
 
+  test(`${locale}: undo after the 15 minutes points to the account`, async ({ page }) => {
+    await page.goto(at(`${PATH}#token=${newToken("s", "late")}`));
+    await page.getByRole("button", { name: s.stopButton }).click();
+    await page.getByRole("button", { name: s.undoButton }).click();
+    await expect(page.locator("main").getByRole("status")).toContainText(s.late);
+    await expect(page.getByRole("link", { name: s.toAccount })).toBeVisible();
+  });
+
   test(`${locale}: a limit and a failure keep the button`, async ({ page }) => {
     const alert = page.locator("main").getByRole("alert");
     const said = page.locator("main").locator('[role="alert"], [role="status"]');
@@ -116,3 +127,18 @@ for (const locale of ["en", "bn"] as const) {
     await expect(stop).toBeEnabled();
   });
 }
+
+test("a mail app's one-click unsubscribe: no cookie, no Origin, no redirect; a GET changes nothing", async ({
+  request,
+}) => {
+  const token = newToken("s");
+  const url = `/api/email-opt-out?token=${token}`;
+  expect((await request.get(url, { maxRedirects: 0 })).status()).toBe(405);
+  expect((await askedFor(request, token)).times).toBe(0);
+  const res = await request.post(url, {
+    form: { "List-Unsubscribe": "One-Click" },
+    maxRedirects: 0,
+  });
+  expect([res.status(), await res.text()]).toEqual([200, ""]);
+  expect(await askedFor(request, token)).toEqual({ action: "stop", times: 1 });
+});

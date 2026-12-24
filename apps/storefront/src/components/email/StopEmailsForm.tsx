@@ -9,7 +9,8 @@ import { isStopToken, type StopState } from "../../lib/email-opt-out.ts";
 /**
  * The page a "stop these emails" link opens (issues 1738, 1718). The token is in the fragment, so
  * it reaches no server log or referrer, and only a button sends it: opening the page (what a mail
- * scanner does) changes nothing. The answer keeps a button for the opposite choice.
+ * scanner does) changes nothing. The link can only stop; the answer has an undo button for that
+ * very stop. Turning the emails on later is done in the account.
  */
 export function StopEmailsForm({
   accountHref,
@@ -44,43 +45,45 @@ export function StopEmailsForm({
   if (state.status === "incomplete" || (token !== null && !isStopToken(token))) {
     return <Answer variant="error">{t("incomplete")}</Answer>;
   }
-  if (state.status === "dead") {
+  const ways = (
+    <div className="flex flex-wrap gap-3">
+      <ButtonLink href={accountHref}>{t("toAccount")}</ButtonLink>
+      <ButtonLink href={contactHref} variant="secondary">
+        {t("toContact")}
+      </ButtonLink>
+    </div>
+  );
+  if (state.status === "dead" || state.status === "late") {
     return (
-      <Answer
-        variant="error"
-        more={
-          <>
-            <p className="text-body text-fg-secondary">{t("deadAccount")}</p>
-            <p className="text-body text-fg-secondary">{t("deadGuest")}</p>
-            <div className="flex flex-wrap gap-3">
-              <ButtonLink href={accountHref}>{t("toAccount")}</ButtonLink>
-              <ButtonLink href={contactHref} variant="secondary">
-                {t("toContact")}
-              </ButtonLink>
-            </div>
-          </>
-        }
-      >
-        {t("dead")}
+      <Answer variant={state.status === "dead" ? "error" : "info"} more={ways}>
+        {t(state.status)}
+      </Answer>
+    );
+  }
+  if (state.status === "undone") {
+    return (
+      <Answer variant="success" more={ways}>
+        {t(`undone.${state.topic}`)}
       </Answer>
     );
   }
 
-  const stopped = state.status === "stopped";
-  const answered = stopped || state.status === "started";
+  const stopped =
+    state.status === "stopped"
+      ? state
+      : state.status === "error" || state.status === "rate"
+        ? state.stopped
+        : undefined;
   return (
     <form action={action} className="flex flex-col items-start gap-4">
       <input type="hidden" name="token" value={token ?? ""} />
-      <input type="hidden" name="action" value={stopped ? "start" : "stop"} />
-      {answered ? (
-        // A new key per answer: the second one takes the focus and is read out too.
-        <Answer key={state.status} variant="success">
-          {t(`${state.status}.${state.topic}`)}
-        </Answer>
+      {stopped ? (
+        <Answer variant="success">{t(`stopped.${stopped.topic}`)}</Answer>
       ) : (
         <p className="text-body text-fg-secondary">{t("ready")}</p>
       )}
       <p className="text-body text-fg-secondary">{t("orders")}</p>
+      {stopped ? <p className="text-body text-fg-secondary">{t("undoNote")}</p> : null}
       {state.status === "rate" ? (
         <Alert variant="warning" live>
           {t("rate", { minutes: state.minutes })}
@@ -92,11 +95,11 @@ export function StopEmailsForm({
       ) : null}
       <Button
         type="submit"
-        variant={answered ? "secondary" : "primary"}
+        variant={stopped ? "secondary" : "primary"}
         loading={pending}
         disabled={!token}
       >
-        {stopped ? t("startButton") : t("stopButton")}
+        {stopped ? t("undoButton") : t("stopButton")}
       </Button>
     </form>
   );
@@ -108,7 +111,7 @@ function Answer({
   children,
   more,
 }: {
-  variant: "success" | "error";
+  variant: "success" | "error" | "info";
   children: ReactNode;
   more?: ReactNode;
 }) {

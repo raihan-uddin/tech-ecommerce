@@ -2126,19 +2126,19 @@
     "ready": "Press the button and we will stop sending this kind of email to your address.",
     "orders": "Emails about your orders and your account still arrive.",
     "stopButton": "Stop these emails",
-    "startButton": "Turn them on again",
     "stopped": {
       "reviews": "Done. We will not email you to ask for reviews.",
       "alerts": "Done. We will not email you price or back-in-stock alerts. Alerts set without signing in are cancelled."
     },
-    "started": {
-      "reviews": "These emails are on again. We may email you to ask for a review after an order.",
-      "alerts": "These emails are on again. Alerts that were cancelled do not come back: set them again on the product page."
+    "undoNote": "Pressed by mistake? You can undo this for 15 minutes.",
+    "undoButton": "Undo",
+    "undone": {
+      "reviews": "Undone. If you had stopped these emails before, they are still off: you can turn them on in your account.",
+      "alerts": "Undone. If you had stopped these emails before, they are still off: you can turn them on in your account. Alerts that were cancelled do not come back: set them again on the product page."
     },
+    "late": "The 15 minutes to undo are over. You can turn these emails on again in your account, once its email address is confirmed.",
     "incomplete": "This link is not complete. Open it again from the email, or copy the whole link.",
-    "dead": "This link does not work any more.",
-    "deadAccount": "Do you have an account with this email address? Sign in and confirm the address. You can then stop these emails or turn them on again there.",
-    "deadGuest": "No account? Contact us if you want the emails to stop.",
+    "dead": "This link no longer works. Turn these emails off in your account, or contact us and we will do it.",
     "toAccount": "Go to my account",
     "toContact": "Contact us",
     "toShop": "Go to the shop",

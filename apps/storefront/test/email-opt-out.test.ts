@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StopState } from "../src/lib/email-opt-out.ts";
 
-// The buttons on /email-preferences (issues 1738, 1718): what is sent, and each answer.
+// The button on /email-preferences and the mail app's one-click unsubscribe (issues 1738, 1718):
+// what is sent to the backend, and each answer.
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.9" }),
@@ -9,6 +11,8 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+const TOKEN = `s.salert_1.${"a".repeat(43)}`;
+const UNDO = `emout_1.1800000000.${"b".repeat(43)}`;
 let calls: { url: string; init: RequestInit }[] = [];
 let answer: () => Response;
 const json = (status: number, body: unknown, headers = {}) =>
@@ -20,7 +24,7 @@ const json = (status: number, body: unknown, headers = {}) =>
 beforeEach(() => {
   process.env.MEDUSA_BACKEND_URL = "http://backend.test";
   calls = [];
-  answer = () => json(200, { ok: true, topic: "alerts" });
+  answer = () => json(200, { ok: true, topic: "alerts", undo: UNDO });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     calls.push({ url, init });
     return answer();
@@ -33,18 +37,20 @@ afterEach(() => {
 
 const { setEmails } = await import("../src/lib/actions/email-opt-out.ts");
 
-const TOKEN = `s.salert_1.${"a".repeat(43)}`;
-const press = (fields: Record<string, string>) => {
+const { POST } = await import("../src/app/api/email-opt-out/route.ts");
+
+const press = (fields: Record<string, string>, prev: StopState = { status: "idle" }) => {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  return setEmails({ status: "idle" }, form);
+  return setEmails(prev, form);
 };
 
 describe("stop these emails", () => {
   it("sends the token in the body with the shopper's IP, and never their session", async () => {
-    expect(await press({ token: TOKEN, action: "stop" })).toEqual({
+    expect(await press({ token: TOKEN })).toEqual({
       status: "stopped",
       topic: "alerts",
+      undo: UNDO,
     });
     const [{ url, init }] = calls as [(typeof calls)[number]];
     expect(url).toBe("http://backend.test/store/email-opt-out");
@@ -54,13 +60,18 @@ describe("stop these emails", () => {
     expect(headers.authorization).toBeUndefined();
   });
 
-  it("turns them on again; anything but start means stop", async () => {
-    answer = () => json(200, { ok: true, topic: "reviews" });
-    expect(await press({ token: TOKEN, action: "start" })).toEqual({
-      status: "started",
-      topic: "reviews",
-    });
-    expect(await press({ token: TOKEN, action: "x" })).toMatchObject({ status: "stopped" });
+  it("undo sends the undo token of that stop, never the link, also after a failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const stopped = { topic: "alerts", undo: UNDO } as const;
+    const sent = () => JSON.parse(String(calls.at(-1)!.init.body));
+    answer = () => json(503, {});
+    const failed = await press({ token: TOKEN }, { status: "stopped", ...stopped });
+    expect(failed).toEqual({ status: "error", stopped });
+    answer = () => json(200, { ok: true });
+    expect(await press({ token: TOKEN }, failed)).toEqual({ status: "undone", topic: "alerts" });
+    expect(sent()).toEqual({ token: UNDO, action: "undo" });
+    answer = () => json(400, { code: "invalid_token" });
+    expect(await press({ token: TOKEN }, failed)).toEqual({ status: "late" });
   });
 
   it("a cut-off or missing token is never sent", async () => {
@@ -74,13 +85,58 @@ describe("stop these emails", () => {
     answer = () => json(400, { type: "not_allowed", code: "invalid_token" });
     expect(await press({ token: TOKEN })).toEqual({ status: "dead" });
     answer = () => json(429, {}, { "retry-after": "120" });
-    expect(await press({ token: TOKEN })).toEqual({ status: "rate", minutes: 2 });
+    expect(await press({ token: TOKEN })).toMatchObject({ status: "rate", minutes: 2 });
     answer = () => json(503, {});
-    expect(await press({ token: TOKEN })).toEqual({ status: "error" });
+    expect(await press({ token: TOKEN })).toMatchObject({ status: "error" });
     answer = () => {
       throw new Error(`no answer for ${TOKEN}`);
     };
-    expect(await press({ token: TOKEN })).toEqual({ status: "error" });
+    expect(await press({ token: TOKEN })).toMatchObject({ status: "error" });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("salert_1");
+  });
+});
+
+describe("POST /api/email-opt-out (one-click unsubscribe, RFC 8058)", () => {
+  /** As a mail provider sends it: form body, no cookie, no Origin. */
+  const oneClick = (query: string) =>
+    POST(
+      new Request(`https://shop.example.test/api/email-opt-out${query}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "cf-connecting-ip": "198.51.100.7",
+        },
+        body: "List-Unsubscribe=One-Click",
+      }),
+    );
+
+  it("stops, whatever else is asked, and keeps the undo token to itself", async () => {
+    const res = await oneClick(`?token=${TOKEN}&action=undo`);
+    expect([res.status, await res.text()]).toEqual([200, ""]);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ token: TOKEN, action: "stop" });
+    expect((calls[0]!.init.headers as Record<string, string>)["x-forwarded-for"]).toBe(
+      "198.51.100.7",
+    );
+  });
+
+  it("no or a cut-off token is 400 and not sent; never a redirect", async () => {
+    for (const query of ["", "?token=", "?token=s.cut"])
+      expect((await oneClick(query)).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it("passes on a refused link and a limit; anything else is a 503, so the provider tries again", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const [backend, status] of [
+      [400, 400],
+      [429, 429],
+      [500, 503],
+      [401, 503],
+    ] as const) {
+      answer = () => json(backend, {});
+      expect((await oneClick(`?token=${TOKEN}`)).status).toBe(status);
+    }
     expect(JSON.stringify(log.mock.calls)).not.toContain("salert_1");
   });
 });
