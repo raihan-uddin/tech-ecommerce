@@ -27,6 +27,7 @@ seed refuses to run when `NODE_ENV` is `production`, when the database name does
   `tests/changes/product-content.spec.ts`: as the Writer, the product notes widget's Bangla name
   and description and the "whose text" mark, the warranty terms a Writer cannot change, the
   overview's "Distributor's copy" filter and count, and the Bangla labels (issue 303).
+  `tests/changes/stop-emails.spec.ts`: the form under the customer list starts with nothing ticked.
 
 CI runs it in the `admin e2e` job (`.github/workflows/ci.yml`), with generated credentials.
 

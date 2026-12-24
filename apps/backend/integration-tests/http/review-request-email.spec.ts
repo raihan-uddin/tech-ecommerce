@@ -13,13 +13,14 @@ import {
 import { stopToken } from "../../src/lib/email-opt-out";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { replaceSettingValue } from "../../src/lib/shop-setting-value";
-import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
+import { COD_PROVIDER, DELIVERY_DHAKA, type SeedClient } from "../../src/lib/seed-store";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { REVIEWS_MODULE } from "../../src/modules/reviews";
 import type ReviewsModuleService from "../../src/modules/reviews/service";
 import { updateConnectorWorkflow } from "../../src/workflows/integrations/update-connector";
 import { placeOrder } from "../helpers/checkout";
+import { loadAllClients } from "../helpers/clients";
 import { stopEmails } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
@@ -158,6 +159,7 @@ medusaIntegrationTestRunner({
         email?: string | null;
         locale?: string;
         deliveredDaysAgo?: number;
+        seed?: SeedClient;
       }) {
         const container = getContainer();
         const placed = await placeOrder(api, container, {
@@ -166,6 +168,7 @@ medusaIntegrationTestRunner({
           locale: input.locale,
           authorization: input.customer?.authorization,
           email: input.customer ? input.customer.email : input.email,
+          ...(input.seed && { seed: input.seed }),
         });
         const query = container.resolve(ContainerRegistrationKeys.QUERY);
         const { data } = await query.graph({
@@ -334,57 +337,60 @@ medusaIntegrationTestRunner({
         expect(requests()).toHaveLength(1);
       });
 
-      it("carries a link that stops these emails, also in the shop's own template (issue 1738)", async () => {
-        const { pk } = await order({});
-        const buyer = await account(pk, "buyer@example.test");
-        const first = await order({ customer: buyer, deliveredDaysAgo: 5 });
-        const own = { en: "Please review: {review_url}", bn: "" };
-        const before = process.env.STOREFRONT_URL;
-        process.env.STOREFRONT_URL = "https://shop.example.test";
-        try {
-          await saveSetting("notifications", switchedOn());
-          expect(await run()).toBe(1);
-          await order({ customer: buyer, deliveredDaysAgo: 4 });
-          await saveSetting(
-            "notifications",
-            switchedOn({
-              templates: {
-                review_request: { email: { enabled: true, subject: blank, body: own } },
-              },
-            }),
-          );
-          expect(await run()).toBe(1);
-        } finally {
-          if (before === undefined) delete process.env.STOREFRONT_URL;
-          else process.env.STOREFRONT_URL = before;
-        }
-        expect(requests()).toHaveLength(2);
-        const [builtin, custom] = requests() as [Sent, Sent];
-        const token = stopToken("o", first.id, "buyer@example.test");
-        const link = `https://shop.example.test/email-preferences#token=${token}`;
-        expect(builtin.text).toContain(`Stop review request emails: ${link}`);
-        expect(builtin.html).toContain(`href="${link}"`);
-        expect(requests()[0]!.headers).toEqual({
-          "List-Unsubscribe": `<https://shop.example.test/api/email-opt-out?token=${token}>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        });
-        expect(custom.text).toMatch(/^Please review: /);
-        for (const part of [custom.text, custom.html])
-          expect(part).toContain("https://shop.example.test/email-preferences#token=o.order_");
-        // The token is in the email only, not in the notification table.
-        expect(JSON.stringify(await rows())).not.toContain(token.split(".")[2]);
+      it.each(loadAllClients().map((seed) => [seed.id, seed] as const))(
+        "%s: carries a link that stops these emails, also in the shop's own template (issue 1738)",
+        async (_id, seed) => {
+          const { pk } = await order({ seed });
+          const buyer = await account(pk, "buyer@example.test");
+          const first = await order({ seed, customer: buyer, deliveredDaysAgo: 5 });
+          const own = { en: "Please review: {review_url}", bn: "" };
+          const before = process.env.STOREFRONT_URL;
+          process.env.STOREFRONT_URL = "https://shop.example.test";
+          try {
+            await saveSetting("notifications", switchedOn());
+            expect(await run()).toBe(1);
+            await order({ seed, customer: buyer, deliveredDaysAgo: 4 });
+            await saveSetting(
+              "notifications",
+              switchedOn({
+                templates: {
+                  review_request: { email: { enabled: true, subject: blank, body: own } },
+                },
+              }),
+            );
+            expect(await run()).toBe(1);
+          } finally {
+            if (before === undefined) delete process.env.STOREFRONT_URL;
+            else process.env.STOREFRONT_URL = before;
+          }
+          expect(requests()).toHaveLength(2);
+          const [builtin, custom] = requests() as [Sent, Sent];
+          const token = stopToken("o", first.id, "buyer@example.test");
+          const link = `https://shop.example.test/email-preferences#token=${token}`;
+          expect(builtin.text).toContain(`Stop review request emails: ${link}`);
+          expect(builtin.html).toContain(`href="${link}"`);
+          expect(requests()[0]!.headers).toEqual({
+            "List-Unsubscribe": `<https://shop.example.test/api/email-opt-out?token=${token}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          });
+          expect(custom.text).toMatch(/^Please review: /);
+          for (const part of [custom.text, custom.html])
+            expect(part).toContain("https://shop.example.test/email-preferences#token=o.order_");
+          // The token is in the email only, not in the notification table.
+          expect(JSON.stringify(await rows())).not.toContain(token.split(".")[2]);
 
-        // The link works: no more requests for this address, for any order.
-        const stopped = await api.post(
-          "/store/email-opt-out",
-          { token, action: "stop" },
-          opts({ "x-publishable-api-key": pk }),
-        );
-        expect([stopped.status, stopped.data.topic]).toEqual([200, "reviews"]);
-        await order({ customer: buyer, deliveredDaysAgo: 4 });
-        expect(await run()).toBe(0);
-        expect(await rows()).toHaveLength(2);
-      });
+          // The link works: no more requests for this address, for any order.
+          const stopped = await api.post(
+            "/store/email-opt-out",
+            { token, action: "stop" },
+            opts({ "x-publishable-api-key": pk }),
+          );
+          expect([stopped.status, stopped.data.topic]).toEqual([200, "reviews"]);
+          await order({ seed, customer: buyer, deliveredDaysAgo: 4 });
+          expect(await run()).toBe(0);
+          expect(await rows()).toHaveLength(2);
+        },
+      );
 
       it("asks again right before sending: stopped, or another address, sends nothing (issue 1738)", async () => {
         const container = getContainer();

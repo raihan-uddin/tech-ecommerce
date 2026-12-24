@@ -26,11 +26,12 @@ const CustomerStopEmailsWidget = () => {
   const { lang, t } = useLang();
   const { can } = usePermissions();
   const [email, setEmail] = useState("");
-  const [topics, setTopics] = useState<Topic[]>(["reviews", "alerts"]);
+  const [topics, setTopics] = useState<Topic[]>([]);
   const stop = useMutation({
     mutationFn: () => apiPost("/admin/email-opt-outs", { email: email.trim(), topics }),
     onSuccess: () => {
       setEmail("");
+      setTopics([]);
       toast.success(t({ en: "These emails are stopped", bn: "এই ইমেইল বন্ধ করা হয়েছে" }));
     },
     onError: (err) =>
@@ -50,8 +51,8 @@ const CustomerStopEmailsWidget = () => {
       <PageHeader
         title={{ en: "Stop review and alert emails", bn: "রিভিউ ও অ্যালার্টের ইমেইল বন্ধ করুন" }}
         help={{
-          en: "For someone who asks the shop to stop these emails. Emails about orders and the account still go out. Only the person can turn them on again, in their account.",
-          bn: "কেউ এই ইমেইল বন্ধ করতে বললে এখানে করুন। অর্ডার ও অ্যাকাউন্টের ইমেইল আগের মতোই যাবে। আবার চালু করতে পারবেন শুধু তিনি নিজে, তাঁর অ্যাকাউন্ট থেকে।",
+          en: "For someone who asks the shop to stop these emails. Tick only the kinds they asked for. Emails about orders and the account still go out. Only the person can turn them on again, in their account.",
+          bn: "কেউ এই ইমেইলগুলো বন্ধ করতে বললে এখানে করুন। তিনি যেগুলো বন্ধ করতে বলেছেন, শুধু সেগুলোতেই টিক দিন। অর্ডার ও অ্যাকাউন্টের ইমেইল আগের মতোই যাবে। আবার চালু করতে পারবেন শুধু তিনি নিজে, তাঁর অ্যাকাউন্ট থেকে।",
         }}
         level="h2"
       />

@@ -1639,7 +1639,7 @@
     "turnOff": "Turn off",
     "turnOn": "Turn on",
     "emails_saved": "Saved.",
-    "emails_confirm": "Confirm your account's email address first. Then you can turn these emails on or off here.",
+    "emails_confirm": "Confirm your account's email address first. Then you can turn alert emails and review requests on or off here.",
     "emails_error": "We couldn't save this. Please try again.",
     "emailsUnavailable": "We can't show this right now. Please try again later.",
     "emailsOrders": "Emails about your orders and your account always come."

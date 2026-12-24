@@ -22,7 +22,7 @@ Every review request and every price or back-in-stock alert email has a link tha
 
 1. Open **Customers** and go to **Stop review and alert emails** below the list.
 2. Type the email address exactly as it stands in the "To" line of the email they got, including any "+" part (`name+shop@…` and `name@…` are two different addresses here). The person does not need an account. Read it back to them: a wrong address stops the emails of someone else.
-3. Choose which emails to stop. Stopping alerts also cancels alerts set without signing in; they cannot be brought back. Tell the person this first.
+3. Tick only the kinds of email they asked to stop. Stopping alerts also cancels alerts set without signing in; they cannot be brought back. Tell the person this first.
 4. Press **Stop these emails**.
 
 Emails about orders, parcels, passwords and quotations still go out. You cannot turn the emails on again: the person does that in their account, once its email is confirmed. The Activity log shows that you did it, without the address. You can do this for 30 addresses an hour; if someone goes over that, the owner gets an email. Your role needs *View customers* and *Create phone and showroom orders*.
