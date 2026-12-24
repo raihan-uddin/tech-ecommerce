@@ -87,18 +87,19 @@ export async function signInLogWritten() {
 let answeredWork: Promise<unknown> = Promise.resolve();
 /** Work that goes on after its answer was sent: a stopping server waits for it. Must not fail. */
 export function afterAnswer(work: Promise<void>) {
-  answeredWork = Promise.all([answeredWork, work]);
+  // The results are dropped: they would pile up for as long as the server runs.
+  answeredWork = Promise.all([answeredWork, work]).then(() => undefined);
 }
 /** Resolves when all work handed to `afterAnswer` so far is done (for tests). */
 export const answeredWorkDone = () => answeredWork;
 
-/** How long a stopping server waits for that work and the log (Docker ends it 10 s after asking it to stop). */
+/** How long a stopping server waits for both (Docker ends it 10 s after asking it to stop). */
 const STOP_WAIT_MS = 5000;
 
 /**
- * Finishes the work after answers and writes the waiting rows and numbers before the server stops (`staff_rbac` module hook; the
- * server has answered its last request by then). A database that does not answer cannot hold the
- * stop up for long.
+ * Finishes the work after answers and writes the waiting rows and numbers before the server
+ * stops (`staff_rbac` module hook; the server has answered its last request by then). A database
+ * that does not answer cannot hold the stop up for long.
  */
 export async function signInLogBeforeStop(waitMs = STOP_WAIT_MS) {
   let timer: NodeJS.Timeout | undefined;
