@@ -4,6 +4,7 @@ import { Button, formatPrice } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import { useId, useState, useTransition } from "react";
 import { applyCoupon, removeCoupon, type CouponState } from "../../lib/actions/cart.ts";
+import { settle } from "../../lib/safe-action.ts";
 import { useCartPending } from "./CartPending.tsx";
 
 export interface CouponLabels {
@@ -18,6 +19,10 @@ export interface CouponLabels {
   /** With `{amount}` where the minimum order goes. */
   minimum: string;
   notApplicable: string;
+  /** Limited per customer: the shopper is not logged in. */
+  login: string;
+  /** The cart holds only products from an accepted quotation (issue 2054). */
+  quotation: string;
   rate: string;
   failed: string;
 }
@@ -47,7 +52,11 @@ export function CouponField({
 
   const run = (call: () => Promise<CouponState>) =>
     start(async () => {
-      const next = await call();
+      const next = await settle<CouponState>(call, () => ({
+        status: "error",
+        reason: "failed",
+        at: Date.now(),
+      }));
       setState(next);
       if (next.status === "idle") setCode("");
     });

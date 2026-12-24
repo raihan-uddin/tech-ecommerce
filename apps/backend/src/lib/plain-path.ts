@@ -1,5 +1,6 @@
 import {
   errorHandler,
+  getHttpResponseFromError,
   type MedusaNextFunction,
   type MedusaRequest,
   type MedusaResponse,
@@ -109,10 +110,25 @@ function answerDatabaseError(err: unknown, req: MedusaRequest, res: MedusaRespon
 }
 
 /**
- * Medusa's error handler, with two additions. Database errors: see `answerDatabaseError`. And
- * Medusa looks the route up before our first
- * middleware runs, and fails on a path that does not decode: that is the caller's mistake, so it
- * gets the same 400 and is not logged as a server error.
+ * What staff read on a 409 with Medusa's own general text (issue 2031). The work may already have gone
+ * through (a refund, a stock move), so they look first. Bangla: `KNOWN_BN` in admin/lib/sdk.ts.
+ */
+export const ALREADY_WORKING =
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.";
+
+/** The `code` Medusa sets only where it replaces the message of a conflict by its general text. */
+const GENERAL_TEXT = "invalid_state_error";
+
+/**
+ * Medusa's error handler, with three additions.
+ * - Database errors: see `answerDatabaseError`.
+ * - On `/admin` a conflict gets `ALREADY_WORKING` as its message: `type` and `code` stay, and the
+ *   original text is logged. Our own 409 sentences stay: a route sends the answer itself, or
+ *   throws an error with `status`, `statusCode` and `expose` (StockBusyError in stock-lock.ts). A
+ *   MedusaError CONFLICT does not keep its text.
+ * - Medusa looks the route up before our first middleware runs, and fails on a path that does not
+ *   decode: that is the caller's mistake, so it gets the same 400 and is not logged as a server
+ *   error.
  */
 export function handleError(
   err: Parameters<typeof coreErrorHandler>[0],
@@ -121,5 +137,15 @@ export function handleError(
   next: MedusaNextFunction,
 ) {
   if (!hasValidPath(req)) return refuse(res);
+  if (/^\/admin\//.test(req.originalUrl ?? req.url)) {
+    const { statusCode, body } = getHttpResponseFromError(err);
+    if (statusCode === 409 && body.code === GENERAL_TEXT) {
+      req.scope
+        ?.resolve(ContainerRegistrationKeys.LOGGER)
+        .info(`Error 409 at ${req.path}: ${(err as Error).message}`);
+      res.status(409).json({ ...body, message: ALREADY_WORKING });
+      return;
+    }
+  }
   if (!answerDatabaseError(err, req, res)) coreErrorHandler(err, req, res, next);
 }

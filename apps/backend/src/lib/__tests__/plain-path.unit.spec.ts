@@ -1,5 +1,8 @@
 import { MedusaError } from "@medusajs/framework/utils";
-import { handleError, hasValidPath } from "../plain-path";
+import { ConnectorBusyError } from "../connector-lock";
+import { StockChangedError } from "../stock-edit-check";
+import { StockBusyError } from "../stock-lock";
+import { ALREADY_WORKING, handleError, hasValidPath } from "../plain-path";
 
 const valid = (originalUrl: string) => hasValidPath({ originalUrl, url: originalUrl } as never);
 
@@ -138,5 +141,47 @@ describe("database errors in an answer", () => {
     expect(r.body!.message).toBe("Update the cart - it is old");
     expect(answer(new MedusaError(MedusaError.Types.NOT_FOUND, "No such cart")).status).toBe(404);
     expect(answer(new MedusaError(MedusaError.Types.INVALID_DATA, text)).body!.message).toBe(text);
+  });
+});
+
+describe("a conflict that Medusa answers (issue 2031)", () => {
+  const logger = { info: jest.fn(), error: jest.fn() };
+  const answer = (originalUrl: string, err: unknown) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const req = {
+      originalUrl,
+      url: originalUrl,
+      path: originalUrl,
+      scope: { resolve: () => logger },
+    };
+    handleError(err as never, req as never, res as never, jest.fn());
+    return [res.status.mock.calls[0][0], res.json.mock.calls[0][0]];
+  };
+  const conflict = () => new MedusaError(MedusaError.Types.CONFLICT, "Timed-out acquiring lock.");
+  beforeEach(() => logger.info.mockClear());
+
+  it("staff read what to do; type and code stay, the original text is logged", () => {
+    const [status, body] = answer("/admin/orders/order_1/fulfillments?fields=id", conflict());
+    const [, core] = answer("/store/carts/cart_1", conflict());
+    expect([status, body]).toEqual([409, { ...core, message: ALREADY_WORKING }]);
+    expect(body).toMatchObject({ type: "conflict", code: "invalid_state_error" });
+    expect(logger.info.mock.calls[0][0]).toContain("Timed-out acquiring lock.");
+  });
+
+  it("our own sentences for a 409 stay", () => {
+    for (const err of [new StockBusyError(), new StockChangedError(7), new ConnectorBusyError()]) {
+      const [status, body] = answer("/admin/inventory-items/iitem_1", err);
+      expect([status, body.message]).toEqual([409, err.message]);
+    }
+  });
+
+  it("the shop's answers and every other error stay as they are", () => {
+    expect(answer("/store/carts/cart_1", conflict())[1].message).not.toBe(ALREADY_WORKING);
+    expect(answer("/administration", conflict())[1].message).not.toBe(ALREADY_WORKING);
+    const taken = new MedusaError(MedusaError.Types.DUPLICATE_ERROR, "Handle a already exists.");
+    expect(answer("/admin/products", taken)).toEqual([
+      422,
+      expect.objectContaining({ message: "Handle a already exists." }),
+    ]);
   });
 });

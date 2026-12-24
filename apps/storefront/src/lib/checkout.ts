@@ -37,9 +37,11 @@ export const isPaymentCode = (code: string): code is PaymentCode =>
  * A gateway's payment page the shopper may be sent to: https only. The one exception is
  * Nagad's test system, whose page is plain HTTP; the backend returns it in sandbox mode only.
  */
-export const isGatewayPage = (url: unknown): url is string =>
-  typeof url === "string" &&
-  (url.startsWith("https://") || url.startsWith("http://sandbox.mynagad.com:"));
+export function isGatewayPage(url: unknown): url is string {
+  if (typeof url !== "string" || !URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  return protocol === "https:" || (protocol === "http:" && hostname === "sandbox.mynagad.com");
+}
 export const onlinePaymentCode = (providerId: string): OnlinePaymentCode | undefined =>
   Object.hasOwn(ONLINE_PAYMENTS, providerId)
     ? ONLINE_PAYMENTS[providerId as keyof typeof ONLINE_PAYMENTS]
@@ -168,6 +170,13 @@ export type CheckoutField =
  * language instead (issue 1462).
  */
 export const PICKUP_OFF = /store pickup is not available/i;
+
+/**
+ * The answer to an earlier Place Order was lost, so that press may still make the order. `lost`
+ * keeps it known while the shopper corrects a field (issue 1847).
+ */
+export const answerLost = (state: { status: string; lost?: boolean }) =>
+  state.status === "noAnswer" || !!state.lost;
 
 export type CheckoutErrors = Partial<Record<CheckoutField, "required" | "invalid">>;
 

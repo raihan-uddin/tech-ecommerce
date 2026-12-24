@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { openDeletionRequest } from "./account-deletion-request";
 import { named } from "./personal-data";
 import { CURRENCY } from "./seed-store";
 
@@ -46,6 +47,8 @@ export type CustomerSummary = {
     open_leads: number;
     /** Active "notify me" and price alerts. */
     active_alerts: number;
+    /** When the customer asked to delete the account, while that is open (issue 223). */
+    deletion_requested_at: string | null;
   } | null;
 };
 
@@ -71,7 +74,7 @@ export async function customerSummary(
   // Leads store a mobile as 01XXXXXXXXX (lib/personal-data).
   const phone = named(customer).phone;
 
-  const [counts, orders, demand] = await Promise.all([
+  const [counts, orders, demand, deletion] = await Promise.all([
     one(
       `select
          (select count(*) from product_review
@@ -122,6 +125,7 @@ export async function customerSummary(
           [customerId, phone, phone, customerId, customerId],
         )
       : null,
+    see.demand ? openDeletionRequest(container, customerId) : null,
   ]);
 
   const live = orders ? num(orders.placed) - num(orders.cancelled) : 0;
@@ -145,6 +149,7 @@ export async function customerSummary(
       open_quotations: num(demand.quotations),
       open_leads: num(demand.leads),
       active_alerts: num(demand.alerts),
+      deletion_requested_at: deletion?.created_at ?? null,
     },
   };
 }

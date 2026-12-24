@@ -398,6 +398,75 @@ medusaIntegrationTestRunner({
         expect(levels).toHaveLength(3);
       });
 
+      it("issue 1910: the dry run and the report say that cost or call for price changes, without the amounts", async () => {
+        const container = getContainer();
+        await importCatalogue(container, { categories, products: fixture });
+        const changed = fixture.map((p) =>
+          p.erp_id === 1
+            ? { ...p, prices: { ...p.prices, cost: 4321 } }
+            : p.erp_id === 2
+              ? { ...p, call_for_price: false, prices: { ...p.prices, cost: 1234 } }
+              : p,
+        );
+        for (const dryRun of [true, false]) {
+          const { counts, rows } = await importCatalogue(
+            container,
+            { categories, products: changed },
+            { dryRun },
+          );
+          expect(counts).toMatchObject({ update: 2, unchanged: 1 });
+          expect(rows.slice(0, 3).map((r) => [r.erp_id, r.action, r.notes])).toEqual(
+            expect.arrayContaining([
+              [1, "update", "cost changed"],
+              [2, "update", "cost added; call for price: yes → no"],
+            ]),
+          );
+          expect(reportCsv(rows)).not.toMatch(/4321|1234|4200/);
+        }
+        const again = await importCatalogue(container, { categories, products: changed });
+        expect(again.counts).toMatchObject({ update: 0, unchanged: 3 });
+        // The old call for price stays in the activity log.
+        const log = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ source: "system", action: "price.update" });
+        const variantId = (await productRows(container)).get("2")!.variants[0]!.id;
+        expect(log.map((e) => [e.entity_id, e.before, e.after])).toEqual([
+          [variantId, { call_for_price: true }, { call_for_price: false }],
+        ]);
+      });
+
+      it("issue 1910: a load that stops leaves its new products as drafts; the next one completes and publishes them", async () => {
+        const container = getContainer();
+        const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const stop = jest
+          .spyOn(Object.getPrototypeOf(attributes), "createProductAttributeValues")
+          .mockRejectedValueOnce(new Error("stopped"));
+        await expect(importCatalogue(container, { categories, products: fixture })).rejects.toThrow(
+          "stopped",
+        );
+        stop.mockRestore();
+        const half = await productRows(container);
+        expect([1, 2, 3].map((n) => half.get(String(n))!.status)).toEqual([
+          "draft",
+          "draft",
+          "draft",
+        ]);
+
+        const next = await importCatalogue(container, { categories, products: fixture });
+        expect(next.counts).toMatchObject({ create: 0, update: 3 });
+        const after = await productRows(container);
+        // 3 is a draft in the file.
+        expect([1, 2, 3].map((n) => after.get(String(n))!.status)).toEqual([
+          "published",
+          "published",
+          "draft",
+        ]);
+        expect(after.get("1")!.attribute_values).toHaveLength(2);
+        expect(
+          (await importCatalogue(container, { categories, products: fixture })).counts,
+        ).toMatchObject({ update: 0, unchanged: 3 });
+      });
+
       it("issue 840: a variant whose Sold by staff set keeps its price and call for price", async () => {
         const container = getContainer();
         await importCatalogue(container, { categories, products: fixture });
@@ -966,7 +1035,13 @@ medusaIntegrationTestRunner({
           input: { category_id: cat!.id, attribute_id: lens!.id, op: "remove", actor },
         });
         await updateAttributeWorkflow(container).run({
-          input: { id: lens!.id, label: { en: "Lens size", bn: "লেন্সের মাপ" }, unit: "mm", actor },
+          input: {
+            id: lens!.id,
+            label: { en: "Lens size", bn: "লেন্সের মাপ" },
+            unit: "mm",
+            actor,
+            may_edit_door_facts: false,
+          },
         });
         const facetKeys = async () =>
           (
@@ -1009,6 +1084,7 @@ medusaIntegrationTestRunner({
             id: resolution!.id,
             label: { en: "Resolution" },
             actor: { user_id: "user_1", role: "manager", ip: null },
+            may_edit_door_facts: false,
           },
         });
         expect(
@@ -1033,7 +1109,9 @@ medusaIntegrationTestRunner({
         const attrs = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
         const actor = { user_id: "user_1", role: "manager", ip: null };
         const edit = (id: string, input: Record<string, unknown>) =>
-          updateAttributeWorkflow(container).run({ input: { id, actor, ...input } });
+          updateAttributeWorkflow(container).run({
+            input: { id, actor, may_edit_door_facts: false, ...input },
+          });
         const get = async (key: string) => (await attrs.listAttributes({ key }))[0]!;
         const stored = (list: unknown) => list as Record<string, unknown>;
 

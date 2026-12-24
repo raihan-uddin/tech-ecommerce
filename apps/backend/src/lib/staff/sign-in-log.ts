@@ -9,6 +9,7 @@ import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/
 import { hit } from "../rate-limit";
 import { pgOf, type Pg } from "./login-lockout";
 import { beforeAnswer, staffClock } from "./login-settings";
+import { isSwitchedOff } from "./switched-off";
 
 /**
  * The staff sign-in log (issue 288), table `staff_sign_in_log`: `auth.login`,
@@ -235,7 +236,8 @@ export function recordSignIn(
 /**
  * POST /auth/mfa/challenges/:id/verify, the second step of a staff sign-in. A code that worked is
  * logged as `auth.login`, a refused one (wrong, or too late) as `auth.login_failed`, both with
- * the detail `two_factor`. Never the code. Customers are not logged.
+ * the detail `two_factor`; a code that worked for a switched-off account (the Developer role is
+ * given that way) with `switched_off`. Never the code. Customers are not logged.
  */
 export function staffTwoFactorLog(
   req: MedusaRequest,
@@ -255,7 +257,7 @@ export function staffTwoFactorLog(
     if (typeof userId === "string") {
       recordSignIn(req, worked ? "auth.login" : "auth.login_failed", {
         userId,
-        detail: "two_factor",
+        detail: worked && (await isSwitchedOff(req.scope, userId)) ? "switched_off" : "two_factor",
       });
     }
     return body;
