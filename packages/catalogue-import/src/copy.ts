@@ -1,6 +1,6 @@
 import { internalWording } from "./internal-wording.ts";
 import { NAME_MAX } from "./overrides.ts";
-import { safetyWording } from "./safety-wording.ts";
+import { safetyProblem } from "./safety-wording.ts";
 
 /**
  * One product's own approved text (`clients/<id>/import/copy.csv`), for a shop that sells another
@@ -80,9 +80,8 @@ export function loadOwnCopy(
     for (const field of ["name", "short_description", "key_specs", "features"] as const) {
       const bad = internalWording(row[field] ?? "");
       if (bad) throw new CopyError(`${where}: ${field} has internal wording ("${bad}"), see #112`);
-      const promise = safetyWording(row[field] ?? "");
-      if (promise)
-        throw new CopyError(`${where}: ${field} has a safety promise ("${promise}"), see #1874`);
+      const promise = safetyProblem(field, row[field] ?? "");
+      if (promise) throw new CopyError(`${where}: ${promise}`);
     }
     out.set(id, {
       ...(name ? { name } : {}),
