@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow,
   createRegionsWorkflow,
+  createReturnReasonsWorkflow,
   createSalesChannelsWorkflow,
   createShippingOptionsWorkflow,
   createShippingProfilesWorkflow,
@@ -53,6 +54,19 @@ export const STORE_PICKUP = "store-pickup";
 const FULFILLMENT_PROVIDER = "manual_manual";
 const DELIVERY_SET_KEY = "delivery";
 const PUBLISHABLE_KEY_TITLE = "Web storefront";
+
+/**
+ * Return reasons staff and customers pick from (issue 348). Medusa's return reason has one
+ * `label`, so the Bangla label is `metadata.label_bn`. "Changed mind" is left out: neither
+ * client's policy takes change-of-mind returns (HANDOFF, 18 Dec 2026); staff can add it under
+ * Settings → Return reasons.
+ */
+export const RETURN_REASONS = [
+  { value: "dead_on_arrival", label: "Dead on arrival", label_bn: "হাতে পাওয়ার সময় থেকেই অচল" },
+  { value: "wrong_item", label: "Wrong item received", label_bn: "ভুল পণ্য এসেছে" },
+  { value: "damaged_in_delivery", label: "Damaged in delivery", label_bn: "ডেলিভারিতে ক্ষতিগ্রস্ত" },
+  { value: "not_as_described", label: "Not as described", label_bn: "বিবরণের সাথে মেলে না" },
+];
 
 export type SeedStoreResult = {
   created: string[];
@@ -312,6 +326,25 @@ export async function seedStore(
       locationIds[i]!,
       [{ name: `Store pickup: ${showroom.name}`, code: STORE_PICKUP, amount: 0 }],
     );
+  }
+
+  // Return reasons: a reason staff renamed or deleted is not created again.
+  const orders = container.resolve(Modules.ORDER);
+  const reasons = await orders.listReturnReasons({}, { withDeleted: true });
+  const missingReasons = RETURN_REASONS.filter(
+    (r) => !reasons.some((x) => x.value === r.value || hasKey(`return_reason:${r.value}`)(x)),
+  );
+  if (missingReasons.length) {
+    await createReturnReasonsWorkflow(container).run({
+      input: {
+        data: missingReasons.map(({ value, label, label_bn }) => ({
+          value,
+          label,
+          metadata: { seed_key: `return_reason:${value}`, label_bn },
+        })),
+      },
+    });
+    created.push(...missingReasons.map((r) => `return_reason:${r.value}`));
   }
 
   // Publishable API key for the storefront: whichever active key is linked to Web (so a

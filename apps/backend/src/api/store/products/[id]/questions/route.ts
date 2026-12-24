@@ -5,6 +5,7 @@ import type {
 } from "@medusajs/framework/http";
 import type { z } from "@medusajs/framework/zod";
 import {
+  assertNotBlocked,
   assertPublishedProduct,
   customerPublicName,
   pageParams,
@@ -31,7 +32,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 /**
  * POST /store/products/:id/questions {question}: a signed-in customer asks about a published
  * product. Guests cannot ask: an account keeps spam out and no unverified contact is stored
- * (issue 903). The question shows on the page once staff answered it.
+ * (issue 903). The question shows on the page once staff answered it. A customer staff blocked
+ * gets a plain 400 (issue 326).
  */
 export async function POST(
   req: AuthenticatedMedusaRequest<z.infer<typeof StoreQuestionBody>>,
@@ -40,6 +42,7 @@ export async function POST(
   const product_id = req.params.id!;
   const customer_id = req.auth_context.actor_id;
   await assertPublishedProduct(req.scope, product_id);
+  await assertNotBlocked(req.scope, customer_id);
   await reviewsService(req.scope).createProductQuestions({
     product_id,
     customer_id,

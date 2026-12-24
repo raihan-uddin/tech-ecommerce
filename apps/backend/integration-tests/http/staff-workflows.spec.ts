@@ -3,9 +3,8 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createInventoryLevelsWorkflow, createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA, seedStore } from "../../src/lib/seed-store";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
-import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { getStoreStatus } from "../../src/lib/order-status";
+import { waitForAuditEntries } from "../helpers/audit";
 import { loadAllClients } from "../helpers/clients";
 import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
@@ -104,8 +103,14 @@ medusaIntegrationTestRunner({
         expect(getStoreStatus(settled)).toBe("delivered");
 
         // Order status changes land in the audit log.
-        const audit = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
-        expect((await audit.listAuditEntries({})).length).toBeGreaterThan(0);
+        expect(
+          (
+            await waitForAuditEntries(container, {
+              action: "payment.capture",
+              entity_id: paymentId,
+            })
+          ).length,
+        ).toBeGreaterThan(0);
       });
 
       it("warehouse: counts stock at a location; sales and content staff cannot change it", async () => {

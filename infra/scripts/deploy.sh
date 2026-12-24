@@ -66,14 +66,15 @@ expect() { # <version> <expected status, or several as 200|302> <host> <path> [e
   if [[ -n $got && "|$want|" == *"|$got|"* ]]; then log "  ✔ $host$path → $got"; else log "  ✖ $host$path → ${got:-no answer}, expected $want"; return 1; fi
 }
 
-# True when Caddy passed the request to an upstream (reverse_proxy adds "Via: … Caddy"),
-# whatever status the upstream answered; Caddy's own `respond 404` has no Via header.
+# True when Caddy passed the request to the storefront, whatever status it answered: the
+# storefront sends a Content-Security-Policy on every response, its 404 included, and Caddy's own
+# `respond 404` on the shop host has none. (Caddy's Via header is stripped, so it cannot tell.)
 # Asked from medusa-server with Node: busybox wget in the Caddy image prints no headers when the
 # answer is an error status, and the storefront answers this check with its own 404.
 proxied() { # <version> <host> <path>
   compose "$1" exec -T medusa-server node -e "require('node:http').get(
     { host: 'caddy', port: 8080, path: process.argv[2], headers: { host: process.argv[1] } },
-    (r) => process.exit(/caddy/i.test(r.headers.via || '') ? 0 : 1),
+    (r) => process.exit(r.headers['content-security-policy'] ? 0 : 1),
   ).on('error', () => process.exit(1))" "$2" "$3"
 }
 
@@ -274,15 +275,26 @@ echo "$VERSION" > "$ENV_DIR/current-release"
 [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$VERSION" ] && echo "$PREVIOUS" > "$ENV_DIR/previous-release"
 
 if [ "$FIRST_INSTALL" = true ]; then
-  # Nightly backup at 02:00 server time (Asia/Dhaka) and the 5-minute log watch (#29).
+  # Nightly backup at 02:00 server time (Asia/Dhaka), the 5-minute log watch (#29) and the hourly
+  # missing-backup check (#27).
   # Installed once per installation, idempotent (existing lines for this env dir are replaced).
   backup="0 2 * * * $SCRIPTS/backup.sh $ENV_DIR nightly >> $ENV_DIR/backup.log 2>&1"
   alerts="*/5 * * * * $SCRIPTS/log-alerts.sh $ENV_DIR >> $ENV_DIR/log-alerts.log 2>&1"
+  fresh="30 * * * * $SCRIPTS/backup-freshness.sh $ENV_DIR >> $ENV_DIR/backup-freshness.log 2>&1"
   # (|| true: with no crontab yet, or nothing left after filtering, grep exits 1.)
   ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/backup.sh $ENV_DIR " \
-      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR "; } || true
-    echo "$backup"; echo "$alerts" ) | crontab -
-  log "cron installed: nightly backup, log alerts every 5 minutes"
+      | grep -vF "$SCRIPTS/log-alerts.sh $ENV_DIR " \
+      | grep -vF "$SCRIPTS/backup-freshness.sh $ENV_DIR "; } || true
+    echo "$backup"; echo "$alerts"; echo "$fresh" ) | crontab -
+  log "cron installed: nightly backup, log alerts every 5 minutes, missing-backup check every hour"
+fi
+
+if [ "$FIRST_INSTALL" = true ]; then
+  # The 15-minute disk watch (#31), which also keeps the cron logs to 7 days. Same rules as above.
+  disk="*/15 * * * * $SCRIPTS/disk-alert.sh $ENV_DIR >> $ENV_DIR/disk-alert.log 2>&1"
+  ( { crontab -l 2>/dev/null | grep -vF "$SCRIPTS/disk-alert.sh $ENV_DIR "; } || true
+    echo "$disk" ) | crontab -
+  log "cron installed: disk watch every 15 minutes"
 fi
 
 log "✔ $VERSION is live on $COMPOSE_PROJECT_NAME"

@@ -7,6 +7,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { catalogueChanged } from "../../lib/builder/catalogue-version";
 import { PRICING_EXTRAS_MODULE } from "../../modules/pricing-extras";
 import type PricingExtrasModuleService from "../../modules/pricing-extras/service";
 
@@ -48,6 +49,7 @@ const setCostStep = createStep(
         updated_by: actor.user_id,
       });
     }
+    catalogueChanged(); // the Package Builder's margin guard reads the cost (issue 1582)
     return new StepResponse({ variant_id, cost_amount, previous }, { variant_id, previous });
   },
   async (undo, { container }) => {
@@ -60,6 +62,7 @@ const setCostStep = createStep(
     } else {
       await pricing.deleteVariantCosts(row.id);
     }
+    catalogueChanged();
   },
 );
 
