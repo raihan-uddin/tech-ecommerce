@@ -22,7 +22,11 @@ type OpenPayment = {
   amount: number;
   currency_code: string;
   canceled_at: string | null;
+  captures?: { id: string }[];
+  payment_session?: { metadata?: Record<string, unknown> | null } | null;
 };
+
+type Collection = { id: string; status: string; created_at: string; payments?: OpenPayment[] };
 
 type Undo = { order_id: string; display_id: number; open: OpenPayment[]; not_paid: string[] };
 
@@ -39,9 +43,11 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
     const { amount, currency_code } = p;
     const { payments = [], payment_sessions = [] } = await module.retrievePaymentCollection(
       p.payment_collection_id,
-      { relations: ["payments", "payment_sessions"] },
+      { relations: ["payments.captures", "payment_sessions"] },
     );
-    if (!payments.find((x) => x.id === p.id)?.canceled_at) continue; // never closed
+    const now = payments.find((x) => x.id === p.id);
+    // Never closed, or its money arrived while the cancel ran: never ask for it twice.
+    if (!now?.canceled_at || now.captures?.length) continue;
     // The closed session would still count in the collection's authorised amount.
     await module.updatePaymentSession({
       id: p.payment_session_id,
@@ -62,9 +68,18 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
       }));
     await module.authorizePaymentSession(session.id, {});
   }
-  if (undo.not_paid.length) {
+  if (!undo.not_paid.length) return;
+  const due = await module.listPaymentCollections(
+    { id: undo.not_paid },
+    { relations: ["payments.captures"] },
+  );
+  const unpaid = due.filter(
+    (c) =>
+      c.status === PaymentCollectionStatus.CANCELED && !c.payments?.some((p) => p.captures?.length),
+  );
+  if (unpaid.length) {
     await module.updatePaymentCollections(
-      { id: undo.not_paid },
+      { id: unpaid.map((c) => c.id) },
       { status: PaymentCollectionStatus.NOT_PAID },
     );
   }
@@ -76,8 +91,9 @@ async function makePayable(container: MedusaContainer, undo: Undo) {
  * the money (issue 1708). As this step comes before the cancel, its undo runs after all of Medusa's
  * own. It replaces each payment that cancel closed with a new uncaptured one, same provider and
  * amount, and sets the collections still to be paid (an order staff edited) back to "not paid".
- * Cash on delivery and showroom payments only. Medusa's cancel never closes a captured payment, so
- * those are left alone, and this never captures or refunds.
+ * Cash on delivery and showroom payments only. A payment with money taken is left alone, also when
+ * the money arrived during the cancel (Medusa closes that one too); this never captures or refunds.
+ * What an earlier repair could not open again is tried again here.
  */
 const keepPayableStep = createStep(
   "keep-order-payable",
@@ -87,26 +103,49 @@ const keepPayableStep = createStep(
       fields: [
         "display_id",
         "payment_collections.id",
+        "summary.*",
         "payment_collections.status",
+        "payment_collections.created_at",
         "payment_collections.payments.*",
+        "payment_collections.payments.captures.id",
+        "payment_collections.payments.payment_session.metadata",
       ],
       filters: { id: order_id },
     });
     const row = data[0] as unknown as
       | {
           display_id: number;
-          payment_collections?: { id: string; status: string; payments?: OpenPayment[] }[];
+          summary?: { pending_difference?: number };
+          payment_collections?: Collection[];
         }
       | undefined;
     const collections = row?.payment_collections ?? [];
+    const payments = collections.flatMap((c) => c.payments ?? []);
+    const replaced = payments.map((p) => p.payment_session?.metadata?.replaces);
+    // Closed by an earlier cancel whose repair failed: only in the newest collection, as an edit
+    // closes the older ones for good, and only while the order still owes money.
+    const newest = collections.reduce<Collection | undefined>(
+      (a, c) => (a && new Date(a.created_at) > new Date(c.created_at) ? a : c),
+      undefined,
+    );
+    const leftClosed = Number(row?.summary?.pending_difference ?? 0) > 0 ? newest?.id : undefined;
     return new StepResponse(undefined, {
       order_id,
       display_id: row?.display_id ?? 0,
-      open: collections
-        .flatMap((c) => c.payments ?? [])
-        .filter((p) => !p.canceled_at && BY_HAND.includes(p.provider_id)),
+      open: payments.filter(
+        (p) =>
+          BY_HAND.includes(p.provider_id) &&
+          !p.captures?.length &&
+          (!p.canceled_at || (p.payment_collection_id === leftClosed && !replaced.includes(p.id))),
+      ),
       not_paid: collections
-        .filter((c) => c.status === PaymentCollectionStatus.NOT_PAID)
+        .filter(
+          (c) =>
+            c.status === PaymentCollectionStatus.NOT_PAID ||
+            (c.id === leftClosed &&
+              c.status === PaymentCollectionStatus.CANCELED &&
+              !c.payments?.length),
+        )
         .map((c) => c.id),
     } satisfies Undo);
   },
