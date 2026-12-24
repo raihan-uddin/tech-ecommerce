@@ -13,7 +13,7 @@ The Owner or a Manager sends you an invite by email.
 
 Most shops have two doors in front of the admin. Some shops use only the second one.
 
-1. **Door one: Cloudflare Access.** Open `{ADMIN}`. Type your own email address. A code arrives by email. Type the code. `[screenshot]`
+1. **Door one: Cloudflare Access.** Open `{ADMIN}`. Type your own email address. A code arrives by email. Type the code.
 2. **Door two: your admin login.** Type your admin email and password.
 
    ![The admin sign-in page with the fields Email and Password](img/00-login.webp)
