@@ -98,6 +98,15 @@ test("the Owner ends and gives support access on Roles & staff, and the log mark
   await api.storageState({ path: staffState("developer") });
   const ours = await browser.newPage({ storageState: staffState("developer") });
   await ours.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
-  await expect(ours.getByText(/Support access until .+ Your changes are recorded\./)).toBeVisible();
+  const notice = ours
+    .getByRole("status")
+    .filter({ hasText: /Support access until .+ Your changes are recorded\./ });
+  await expect(notice).toBeVisible();
+  // On a phone it has its own line below the page and covers no button.
+  await ours.setViewportSize({ width: 390, height: 800 });
+  await openScreen(ours, "/settings/business");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  const main = (await ours.locator("main").boundingBox())!;
+  expect((await notice.boundingBox())!.y).toBeGreaterThanOrEqual(main.y + main.height);
   await ours.close();
 });
