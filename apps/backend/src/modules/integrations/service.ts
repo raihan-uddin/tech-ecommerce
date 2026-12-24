@@ -2,7 +2,7 @@ import type { Context } from "@medusajs/framework/types";
 import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
-import { connectorDef, CONNECTORS, type ConnectorDef } from "./catalog";
+import { connectorDef, CONNECTORS, type ConnectorDef, type FieldDef } from "./catalog";
 import { IntegrationConnector } from "./models/integration-connector";
 
 export type Values = Record<string, string>;
@@ -83,6 +83,28 @@ export function prepareValues(slug: string, def: ConnectorDef, values: Values) {
   return { settings, secrets, errors };
 }
 
+/**
+ * Whether a saved key can be removed now; null when none is saved. An optional key can always go:
+ * the connector falls back to what the field's label says. A key the connector needs can go only
+ * when nothing depends on it, so one click never leaves checkout, booking, email or the admin
+ * sign-in half working:
+ * - a connector with an off switch must be off first (`switch_off`);
+ * - one without a switch must not be fully set up (`in_use`); search metrics may stop at once.
+ */
+export function keyRemoval(
+  def: ConnectorDef,
+  values: Values,
+  field: FieldDef,
+): "ok" | "switch_off" | "in_use" | null {
+  if (!values[field.key]) return null;
+  if (!field.required || def.category === "analytics") return "ok";
+  const offSwitch = def.fields.find(
+    (f) => f.schema instanceof z.ZodEnum && (f.schema.options as string[]).includes("off"),
+  );
+  if (offSwitch) return (values[offSwitch.key] ?? "off") === "off" ? "ok" : "switch_off";
+  return isConfigured(def, values) ? "in_use" : "ok";
+}
+
 /** The admin view of a connector: secrets only ever masked. */
 export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | null) {
   const values = allValues(row);
@@ -98,6 +120,7 @@ export function publicView(slug: string, def: ConnectorDef, row: ConnectorRow | 
       secret: !!f.secret,
       required: !!f.required,
       value: f.secret ? maskSecret(values[f.key]) : (values[f.key] ?? null),
+      removal: f.secret ? keyRemoval(def, values, f) : null,
       // The allowed values of a fixed-list field, so the admin shows a select, not a text box.
       options: f.schema instanceof z.ZodEnum ? (f.schema.options as string[]) : null,
     })),

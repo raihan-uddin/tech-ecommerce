@@ -72,6 +72,11 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
+  "Switch this connection off and save first, then remove the key.":
+    "আগে এই সংযোগটি বন্ধ করে সেভ করুন, তারপর কী মুছুন।",
+  "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
+    "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
   // src/lib/stock-lock.ts (issue 1622)
   "Someone else is changing this stock right now. Try again in a moment.":
     "এই মুহূর্তে অন্য কেউ এই স্টক পরিবর্তন করছেন। একটু পরে আবার চেষ্টা করুন।",

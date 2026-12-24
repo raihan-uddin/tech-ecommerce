@@ -342,7 +342,59 @@ export type IntegrationField = {
   value: string | null; // secrets arrive masked (••••1234)
   /** The allowed values when the server accepts only a fixed list (shown as a select). */
   options?: string[] | null;
+  /** Whether a saved key can be removed now (the server decides); null when none is saved. */
+  removal?: "ok" | "switch_off" | "in_use" | null;
 };
+
+/** What stops when a key the connection needs is removed, by kind of connection. */
+const REMOVAL_STOPS: Record<string, Text> = {
+  payments: {
+    en: "Payments already started with this gateway can no longer be confirmed, and refunds can no longer be sent through it, until a new key is saved. Wait until no payment is still open.",
+    bn: "নতুন কী সেভ না করা পর্যন্ত এই গেটওয়েতে শুরু হওয়া পেমেন্ট আর নিশ্চিত করা যাবে না এবং এর মাধ্যমে রিফান্ড পাঠানো যাবে না। কোনো পেমেন্ট চলমান থাকলে শেষ হওয়া পর্যন্ত অপেক্ষা করুন।",
+  },
+  couriers: {
+    en: "Booking and parcel updates through this courier stop until a new key is saved. Booking by hand still works.",
+    bn: "নতুন কী সেভ না করা পর্যন্ত এই কুরিয়ারে বুকিং ও পার্সেলের আপডেট বন্ধ থাকবে। হাতে বুকিং করা যাবে।",
+  },
+  messaging: {
+    en: "The shop sends no email, password resets included, until a new key is saved.",
+    bn: "নতুন কী সেভ না করা পর্যন্ত দোকান থেকে কোনো ইমেইল যাবে না, পাসওয়ার্ড রিসেটও না।",
+  },
+  security: {
+    en: "New staff are no longer let through to the admin automatically, and people who leave are no longer taken out, until a new key is saved.",
+    bn: "নতুন কী সেভ না করা পর্যন্ত নতুন স্টাফ নিজে থেকে অ্যাডমিনে ঢোকার অনুমতি পাবেন না, আর যারা চলে যান তাদের অনুমতিও নিজে থেকে বাতিল হবে না।",
+  },
+  analytics: {
+    en: "Its numbers are no longer updated until a new key is saved.",
+    bn: "নতুন কী সেভ না করা পর্যন্ত এর সংখ্যাগুলো আর আপডেট হবে না।",
+  },
+};
+
+/** The confirm box for removing a key: which key, what stops working, and what to do outside. */
+export function keyRemovalText(
+  item: { name: string; category?: string },
+  field: IntegrationField,
+): { title: Text; description: Text } {
+  const stops: Text = field.required
+    ? (REMOVAL_STOPS[item.category ?? ""] ?? {
+        en: "This connection stops working until a new key is saved.",
+        bn: "নতুন কী সেভ না করা পর্যন্ত এই সংযোগ কাজ করবে না।",
+      })
+    : {
+        en: "This key is optional: the connection keeps working without it, as the label of the box says.",
+        bn: "এই কী আবশ্যক নয়: ঘরের লেবেলে যেমন লেখা আছে, এটি ছাড়াও সংযোগটি কাজ করবে।",
+      };
+  return {
+    title: {
+      en: `${item.name}: remove "${field.label}"?`,
+      bn: `${item.name}: "${field.label_bn ?? field.label}" মুছবেন?`,
+    },
+    description: {
+      en: `${stops.en} The saved key is deleted here and cannot be brought back. Cancel the key at the provider too: there it stays valid until you do.`,
+      bn: `${stops.bn} সেভ করা কী এখান থেকে মুছে যাবে, আর ফেরত আনা যাবে না। প্রোভাইডারের কাছেও কী-টি বাতিল করুন: না করলে সেখানে এটি চালু থাকবে।`,
+    },
+  };
+}
 
 /**
  * Body for POST /admin/integrations/:slug: changed fields only. A secret left blank is not sent,

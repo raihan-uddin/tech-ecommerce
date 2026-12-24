@@ -607,6 +607,11 @@ export const ROUTE_TABLE: Rule[] = [
     need: key("integrations.keys.view_status"),
   },
   { methods: ["POST"], path: "/admin/integrations/:slug", need: key("integrations.keys.edit") },
+  {
+    methods: ["DELETE"],
+    path: "/admin/integrations/:slug/secrets/:field",
+    need: key("integrations.keys.edit"),
+  },
   { methods: ["GET"], path: "/admin/couriers", need: any("orders.view", "settings.view") },
   // Brands (#299). The product's brand is set through core POST /admin/products/:id.
   { methods: ["GET"], path: "/admin/brands", need: key("catalogue.view") },

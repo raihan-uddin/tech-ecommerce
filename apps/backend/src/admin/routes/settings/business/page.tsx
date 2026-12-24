@@ -30,12 +30,13 @@ import { PaymentsSection } from "../../../components/payments-section";
 import type { OutOfStockListing } from "@technova/clients/settings";
 import { useLang, type Text as Pair } from "../../../lib/i18n";
 import { usePermissions } from "../../../lib/permissions";
-import { apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
+import { apiDelete, apiGet, apiPost, errorText, isApiMissing } from "../../../lib/sdk";
 import {
   businessErrors,
   businessToSave,
   fullWeek,
   integrationBody,
+  keyRemovalText,
   optionName,
   orderAlertErrors,
   parseEmails,
@@ -1434,6 +1435,28 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
   const [edits, setEdits] = useState<Record<string, string>>({});
   const body = integrationBody(item.fields, edits);
   useUnsaved(`integration.${item.slug}`, !!body);
+  const prompt = usePrompt();
+  const removeKey = useMutation({
+    mutationFn: (f: IntegrationField) =>
+      apiDelete(`/admin/integrations/${item.slug}/secrets/${f.key}`),
+    onSuccess: (_res, f) => {
+      toast.success(
+        t({ en: `${f.label}: removed`, bn: `${f.label_bn ?? f.label}: মুছে ফেলা হয়েছে` }),
+      );
+      qc.invalidateQueries({ queryKey: ["integrations"] });
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
+  const confirmRemoveKey = async (f: IntegrationField) => {
+    const text = keyRemovalText(item, f);
+    const ok = await prompt({
+      title: t(text.title),
+      description: t(text.description),
+      confirmText: t({ en: "Remove key", bn: "কী মুছুন" }),
+      cancelText: t({ en: "Cancel", bn: "বাতিল" }),
+    });
+    if (ok) removeKey.mutate(f);
+  };
   const save = useMutation({
     mutationFn: () =>
       apiPost<{ access_sync?: "not_configured" | "unchanged" | "updated" | "failed" }>(
@@ -1525,6 +1548,34 @@ function IntegrationCard({ item, canEdit }: { item: Integration; canEdit: boolea
                 value={edits[f.key] ?? (f.secret ? "" : (f.value ?? ""))}
                 onChange={(e) => setEdits({ ...edits, [f.key]: e.target.value })}
               />
+            )}
+            {canEdit && f.removal === "ok" && (
+              <Button
+                size="small"
+                variant="transparent"
+                className="text-ui-fg-error self-start"
+                aria-label={t({
+                  en: `Remove key: ${f.label}`,
+                  bn: `কী মুছুন: ${f.label_bn ?? f.label}`,
+                })}
+                disabled={removeKey.isPending || save.isPending}
+                onClick={() => void confirmRemoveKey(f)}
+              >
+                {t({ en: "Remove key", bn: "কী মুছুন" })}
+              </Button>
+            )}
+            {canEdit && (f.removal === "switch_off" || f.removal === "in_use") && (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {f.removal === "switch_off"
+                  ? t({
+                      en: "To remove this key, first switch this connection off and save.",
+                      bn: "এই কী মুছতে আগে সংযোগটি বন্ধ করে সেভ করুন।",
+                    })
+                  : t({
+                      en: "In use: save a new key to replace it. To remove it, first empty another required (*) text box and save; the connection then stops.",
+                      bn: "এই কী ব্যবহার হচ্ছে: বদলাতে নতুন কী সেভ করুন। মুছতে হলে আগে অন্য একটি আবশ্যক (*) লেখার ঘর ফাঁকা করে সেভ করুন; তখন সংযোগটি বন্ধ হয়ে যাবে।",
+                    })}
+              </Text>
             )}
           </div>
         ))}

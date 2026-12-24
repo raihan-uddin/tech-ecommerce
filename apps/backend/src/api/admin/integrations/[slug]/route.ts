@@ -1,12 +1,14 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { MedusaError } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
 import { auditActor } from "../../../../lib/audit/actor";
-import { revalidateStorefront } from "../../../../lib/settings/revalidate";
-import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
+import {
+  connectorView,
+  lockConnector,
+  refreshStorefront,
+} from "../../../../lib/integrations/admin";
 import { connectorDef } from "../../../../modules/integrations/catalog";
-import type IntegrationsModuleService from "../../../../modules/integrations/service";
 import { prepareValues } from "../../../../modules/integrations/service";
 import { updateConnectorWorkflow } from "../../../../workflows/integrations/update-connector";
 
@@ -20,17 +22,9 @@ export const UpdateConnectorBody = z
   })
   .strict();
 
-async function view(req: MedusaRequest) {
-  const v = await req.scope
-    .resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE)
-    .view(req.params.slug!);
-  if (!v) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown integration");
-  return v;
-}
-
 /** GET /admin/integrations/:slug (`integrations.keys.view_status`): secrets masked `••••1234`. */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  res.json({ integration: await view(req) });
+  res.json({ integration: await connectorView(req.scope, req.params.slug!) });
 }
 
 /**
@@ -48,18 +42,19 @@ export async function POST(
   const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
   if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
 
-  await updateConnectorWorkflow(req.scope).run({
-    input: { slug, settings, secrets, actor: auditActor(req) },
-  });
-  // The storefront reads the GA4 id and the payment marks of the gateways switched on (issue 945)
-  // via GET /store/settings/storefront (cache tag `settings`).
-  if (def.category === "analytics" || def.category === "payments") {
-    void revalidateStorefront(["settings"], req.scope.resolve(ContainerRegistrationKeys.LOGGER));
-  }
+  await lockConnector(req.scope, slug, () =>
+    updateConnectorWorkflow(req.scope).run({
+      input: { slug, settings, secrets, actor: auditActor(req) },
+    }),
+  );
+  refreshStorefront(req.scope, slug);
   // Cloudflare Access staff sync: run it now, so staff see at once whether the token works.
   const access_sync =
     slug === "cloudflare_access"
       ? await syncAccessGroup(req.scope, { actor: auditActor(req) })
       : undefined;
-  res.json({ integration: await view(req), ...(access_sync ? { access_sync } : {}) });
+  res.json({
+    integration: await connectorView(req.scope, slug),
+    ...(access_sync ? { access_sync } : {}),
+  });
 }

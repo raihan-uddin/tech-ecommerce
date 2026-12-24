@@ -1,0 +1,40 @@
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
+import { MedusaError } from "@medusajs/framework/utils";
+import { auditActor } from "../../../../../../lib/audit/actor";
+import {
+  connectorView,
+  lockConnector,
+  refreshStorefront,
+} from "../../../../../../lib/integrations/admin";
+import { removeConnectorKeyWorkflow } from "../../../../../../workflows/integrations/remove-connector-key";
+
+/** Shown in the admin (Bangla: admin/lib/sdk.ts). */
+const BLOCKED = {
+  switch_off: "Switch this connection off and save first, then remove the key.",
+  in_use:
+    "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.",
+};
+
+/**
+ * DELETE /admin/integrations/:slug/secrets/:field (same permission as changing the connector):
+ * removes one saved key. Refused while the connection needs it (`keyRemoval`). Audited by the
+ * workflow with the field's name only; removing a key that is already gone changes nothing.
+ */
+export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
+  const { slug, field } = req.params as { slug: string; field: string };
+  await lockConnector(req.scope, slug, async () => {
+    const saved = (await connectorView(req.scope, slug)).fields.find(
+      (f) => f.key === field && f.secret,
+    );
+    if (!saved) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Unknown key");
+    if (!saved.removal) return;
+    if (saved.removal !== "ok") {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, BLOCKED[saved.removal]);
+    }
+    await removeConnectorKeyWorkflow(req.scope).run({
+      input: { slug, field, actor: auditActor(req) },
+    });
+    refreshStorefront(req.scope, slug);
+  });
+  res.json({ integration: await connectorView(req.scope, slug) });
+}
