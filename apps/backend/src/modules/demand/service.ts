@@ -3,9 +3,11 @@ import { InjectManager, MedusaContext, MedusaService } from "@medusajs/framework
 import type { EntityManager } from "@medusajs/framework/mikro-orm/knex";
 import { formatLeadNumber, formatTicketNumber } from "../../lib/ticket-number";
 import {
+  AccountDeletionRequest,
   BuilderLead,
   ContactTicket,
   PriceAlert,
+  PrivateFileDeletion,
   ProductRequest,
   StockAlert,
 } from "./models/demand";
@@ -24,6 +26,8 @@ class DemandModuleService extends MedusaService({
   PriceAlert,
   ContactTicket,
   BuilderLead,
+  AccountDeletionRequest,
+  PrivateFileDeletion,
 }) {
   /**
    * The next contact ticket number (`C-YYYY-NNNNN`, #851). The sequence is global; the year is
@@ -99,7 +103,10 @@ class DemandModuleService extends MedusaService({
     return Number(row!.n);
   }
 
-  /** Demand board KPIs (#322). */
+  /**
+   * Demand board KPIs (#322). An alert that moved to its account's new address (lib/alert-emails.ts)
+   * has a second row with the same `created_at`: one sign-up.
+   */
   @InjectManager()
   async summary(
     @MedusaContext() sharedContext: Context<EntityManager> = {},
@@ -109,7 +116,8 @@ class DemandModuleService extends MedusaService({
         (select count(*) from stock_alert where deleted_at is null and status = 'active') as alerts_active,
         (select count(*) from product_request where deleted_at is null and status = 'open') as requests_open,
         (select count(*) from product_request where deleted_at is null and status = 'called') as requests_called,
-        (select count(*) from stock_alert where deleted_at is null and created_at > now() - interval '7 days')
+        (select count(distinct (coalesce(customer_id, id), variant_id, created_at))
+           from stock_alert where deleted_at is null and created_at > now() - interval '7 days')
           + (select count(*) from product_request where deleted_at is null and created_at > now() - interval '7 days')
           as created_last_7d`,
     );

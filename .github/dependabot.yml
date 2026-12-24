@@ -55,3 +55,8 @@ updates:
       service-images:
         patterns: ["*"]
         update-types: [minor, patch]
+    # Meilisearch opens only files of exactly its own version, so even a patch release stops the
+    # search until its data is moved. Look for new versions by hand (security notes too).
+    ignore:
+      - dependency-name: "getmeili/meilisearch"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]

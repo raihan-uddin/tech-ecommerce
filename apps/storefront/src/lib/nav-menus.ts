@@ -10,6 +10,7 @@ import { hasContentPage, type ContentSlug } from "./content.ts";
 import { catalogProducts, memoryProductsWithin } from "./data/catalog-memory.ts";
 import { listCategories } from "./data/categories.ts";
 import { cmsNavigation } from "./data/cms-menus.ts";
+import { unpublishedPages } from "./data/cms-pages.ts";
 import { listBrands } from "./data/facets.ts";
 import { getFilterPages } from "./data/filter-pages.ts";
 import { getCachedRedirectRules } from "./data/redirects.ts";
@@ -110,7 +111,10 @@ export async function buildNavMenus(input: {
   theme: SiteTheme;
 }) {
   const { locale, categories, menuCatalog, settings, theme } = input;
-  const tHeader = await getTranslations({ locale, namespace: "header" });
+  const [tHeader, hiddenPages] = await Promise.all([
+    getTranslations({ locale, namespace: "header" }),
+    unpublishedPages(),
+  ]);
   const tree = buildCategoryTree(categories, locale);
   const helpCandidates: [ContentSlug, string, string][] = [
     ["how-to-buy", routes.howToBuy, tHeader("megaHowToBuy")],
@@ -120,7 +124,7 @@ export async function buildNavMenus(input: {
   ];
   const helpLinks: MegaMenuLink[] = [
     ...helpCandidates
-      .filter(([slug]) => hasContentPage(slug, locale))
+      .filter(([slug]) => hasContentPage(slug, locale) && !hiddenPages.includes(slug))
       .map(([, path, label]) => ({ label, href: href(path, locale) })),
     ...(theme.flags.package_builder
       ? [{ label: tHeader("builder"), href: href(routes.builder, locale) }]
@@ -170,5 +174,7 @@ export async function buildNavMenus(input: {
     navCategories: cmsNav?.nav?.categories ?? tree,
     navMenus: cmsNav?.nav?.megaMenus ?? megaMenus,
     footerColumns: cmsNav?.footer ?? undefined,
+    /** For the header's and footer's own links to info pages (issue 1893). */
+    hiddenPages,
   };
 }
