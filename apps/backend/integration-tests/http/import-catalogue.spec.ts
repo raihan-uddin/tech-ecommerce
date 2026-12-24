@@ -425,6 +425,14 @@ medusaIntegrationTestRunner({
         }
         const again = await importCatalogue(container, { categories, products: changed });
         expect(again.counts).toMatchObject({ update: 0, unchanged: 3 });
+        // The old call for price stays in the activity log.
+        const log = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ source: "system", action: "price.update" });
+        const variantId = (await productRows(container)).get("2")!.variants[0]!.id;
+        expect(log.map((e) => [e.entity_id, e.before, e.after])).toEqual([
+          [variantId, { call_for_price: true }, { call_for_price: false }],
+        ]);
       });
 
       it("issue 1910: a load that stops leaves its new products as drafts; the next one completes and publishes them", async () => {

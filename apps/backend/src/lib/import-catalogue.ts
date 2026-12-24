@@ -1092,6 +1092,17 @@ export async function importCatalogue(
           price_updated_at: now,
         })),
       );
+      // Under the action a staff change of it has (workflows/pricing/update-variant-price-info.ts).
+      for (const x of changedInfos) {
+        await recordAudit(container, {
+          ...SYSTEM_IMPORT,
+          action: "price.update",
+          entity_type: "product_variant",
+          entity_id: x.variantId,
+          before: { call_for_price: !x.p.call_for_price },
+          after: { call_for_price: x.p.call_for_price },
+        });
+      }
     }
   }
 
