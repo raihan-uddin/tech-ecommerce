@@ -55,6 +55,18 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Translation | translations for product, category and custom models | Not used for product or category text: Bangla product titles and descriptions and category names are product and category `metadata` keys (ADR 0008 §6, amended 24 Dec 2026; "Product text keys" below). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
+Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel. No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
+```
+metadata.gateway: {
+  state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
+  request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
+  detail?: "why it is unknown, refused or settled",
+  refund_trx_id?: "…",                               // bKash's reference of a sent refund
+  refund_ref_id?: "…"                                // SSLCOMMERZ's
+}
+```
+The amount is `refund.amount`, and `payment.data` holds nothing about refunds: neither is repeated.
+
 Product `metadata` holds data we only display and never filter on (#58):
 ```
 metadata: {
@@ -81,6 +93,8 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
 Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
+
+Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
 
 ## 2. Custom modules
 

@@ -6,6 +6,7 @@ import { currentCustomer } from "./account.ts";
 import { backendClientHeaders } from "./backend-headers.ts";
 import { onlinePaymentCode, type OnlinePaymentCode } from "./checkout.ts";
 import { medusa } from "./medusa.ts";
+import { isId } from "./id.ts";
 
 // The order just placed, for the confirmation page (#233). Guests have no account at launch, so
 // the order id travels in an httpOnly cookie set by placeOrder, never in the URL: nobody can open
@@ -34,7 +35,7 @@ export function parseOrderCookie(raw: string | undefined) {
   const m = raw
     ? /^([\w-]+):(delivery|pickup)(?::([0-9a-f]{32}))?(?::(account|returned))?$/.exec(raw)
     : null;
-  return m
+  return m && isId(m[1])
     ? {
         orderId: m[1]!,
         pickup: m[2] === "pickup",

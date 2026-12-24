@@ -94,20 +94,29 @@ export function listingSeo(s: ListingState): { canonicalQuery: string; noindex: 
   return { canonicalQuery: s.page > 1 ? `page=${s.page}` : "", noindex: s.inStock };
 }
 
+/** One text and its shorter forms, longest first (lib/seo-fit.ts). */
+export type SeoTexts = readonly [string, ...string[]];
+
 /**
  * Title and description of a paginated listing (seo-research §4.7, issue 547): page 1 as is;
  * from page 2 on "… – Page n" and "… (Page n)", so every self-canonical `?page=n` URL has its own
  * title and description. `label` is the page word in the page's language; digits stay Latin.
+ * Each comes as its full text and the shorter ones after it (lib/seo-fit.ts): the page number is
+ * on all of them, so it is never the part that is left out.
  */
 export function pagedSeo(
-  text: { title: string; description: string },
+  text: { titles: SeoTexts; descriptions: SeoTexts },
   page: number,
   label: string,
-): { title: string; description: string } {
+): { titles: SeoTexts; descriptions: SeoTexts } {
   if (page <= 1) return text;
+  const each = (texts: SeoTexts, add: (text: string) => string): SeoTexts => [
+    add(texts[0]),
+    ...texts.slice(1).map(add),
+  ];
   return {
-    title: `${text.title} – ${label} ${page}`,
-    description: `${text.description} (${label} ${page})`,
+    titles: each(text.titles, (title) => `${title} – ${label} ${page}`),
+    descriptions: each(text.descriptions, (d) => `${d} (${label} ${page})`),
   };
 }
 

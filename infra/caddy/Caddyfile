@@ -15,11 +15,13 @@
 	# (issue 1613). Same uri mask as the access log (the two lines must stay identical), and no
 	# Referer: a page opened from a /_staff/ link sends that link as the Referer of what it loads.
 	# The message, host, status and duration stay; Caddy itself writes Cookie and Authorization as
-	# REDACTED. A line without these fields is written unchanged.
+	# REDACTED. The signature of a cache signal (:8081 below) goes too. A line without these fields
+	# is written unchanged.
 	log {
 		format filter {
 			request>uri regexp (\?|^/_staff/|^(/bn)?/b/).*$ ${1}…
 			request>headers>Referer delete
+			request>headers>X-Revalidate-Signature delete
 		}
 	}
 }
@@ -329,6 +331,32 @@ http://admin.{$DOMAIN}:8080 {
 	}
 	handle {
 		import medusa_headers
+		respond 404
+	}
+}
+
+# Inside the Docker network only (issue 586): the CMS container shares no network with the shop, so
+# it tells the shop through this port that published content changed. The shop checks the signature
+# and takes nothing but the CMS's cache tags. Never point a tunnel hostname here; a request that
+# came through Cloudflare (Cf- headers, another Host) is refused all the same. Not behind the
+# maintenance page: a change made meanwhile must be there when the shop opens again.
+http://:8081 {
+	import common
+	@cms_signal {
+		method POST
+		# The address exactly as sent: no other spelling, no query.
+		expression `{http.request.orig_uri} == "/api/revalidate"`
+		header Host caddy:8081
+		not header Cf-Ray *
+		not header Cf-Connecting-Ip *
+	}
+	handle @cms_signal {
+		request_body {
+			max_size 16KB
+		}
+		import upstream storefront:3000
+	}
+	handle {
 		respond 404
 	}
 }

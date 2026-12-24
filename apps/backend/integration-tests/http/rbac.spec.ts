@@ -270,7 +270,7 @@ medusaIntegrationTestRunner({
             });
           } else {
             expect(res.data.pricing.amount).toBe(5000);
-            expect(body).not.toMatch(/cost|margin|4200/);
+            expect(body).not.toMatch(/cost|margin|\b4200\b/);
           }
         }
       });

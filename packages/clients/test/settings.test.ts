@@ -139,6 +139,7 @@ describe("shop settings schemas (#367)", () => {
         installation: client.features.installation,
         shopper_dark_mode: false,
         package_builder: client.features.packageBuilder,
+        security_builder: false,
         store_pickup: true,
         wishlist: true,
         compare: true,

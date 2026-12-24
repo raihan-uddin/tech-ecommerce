@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { isOwnDelivery } from "../couriers";
 import { customerCancelOf } from "../order-cancel";
 import { openOrderChange } from "../order-return";
 import { milestonesOf } from "../order-tracking";
@@ -42,7 +43,9 @@ const parcelPast =
   (...newer: string[]) =>
   (o: OrderNow, ref: Partial<EmailRef>) => {
     const f = parcelOf(o, ref);
-    const booking = f?.metadata?.courier_booking as { status?: unknown } | null | undefined;
+    // A booking left on an own delivery was cancelled at the courier: not this parcel's status.
+    const booking = (isOwnDelivery(f?.metadata?.courier) ? null : f?.metadata?.courier_booking) as
+      { status?: unknown } | null | undefined;
     const past = [...OVER, ...newer].includes(String(booking?.status));
     return cancelled(o) || !f || !!f.delivered_at || past || testParcel(o, ref);
   };

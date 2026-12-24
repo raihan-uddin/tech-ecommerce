@@ -280,6 +280,22 @@ describe("priceListUrls", () => {
       bn: "https://shop.test/bn/price-list/cctv-camera",
       "x-default": "https://shop.test/price-list/cctv-camera",
     });
+    expect(urls.some((u) => "lastmod" in u)).toBe(false);
+  });
+
+  it("carries the category's last price change, and no date where none is known", () => {
+    const tree = [node("c1", "cctv-camera", "/cctv-camera"), node("c3", "storage", "/storage")];
+    const urls = priceListUrls(
+      tree,
+      "https://shop.test",
+      ["en"],
+      new Set(["c1", "c3"]),
+      (handle) => (handle === "storage" ? "2026-12-20T05:00:00.000Z" : undefined),
+    );
+    expect(urls).toEqual([
+      { loc: "https://shop.test/price-list/cctv-camera" },
+      { loc: "https://shop.test/price-list/storage", lastmod: "2026-12-20T05:00:00.000Z" },
+    ]);
   });
 });
 
