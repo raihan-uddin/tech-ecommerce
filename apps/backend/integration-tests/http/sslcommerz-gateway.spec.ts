@@ -318,6 +318,63 @@ medusaIntegrationTestRunner({
           expect(payments[0].captures).toHaveLength(1);
         });
 
+        it("once staff were told to refund it, neither a repeated IPN nor the shopper's return places the order", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          // Taken, and the server stopped before the order was made.
+          await container
+            .resolve(Modules.PAYMENT)
+            .authorizePaymentSession(`payses_${ref}`, {} as never);
+          const broken = jest
+            .spyOn(container.resolve(Modules.ORDER), "createOrders" as never)
+            .mockRejectedValue(new Error("order could not be created") as never);
+          const told = () => logged().match(/REFUND NEEDED BY HAND/g)?.length ?? 0;
+          const notified = async (deliveries: number) => {
+            await postIpn(ssl.ipn(ref, "VALID"));
+            for (let i = 0; i < 40; i++) {
+              const [event] = await events(ref);
+              if (event?.deliveries === deliveries && event.outcome) break;
+              await sleep(500);
+            }
+            await sleep(3_000);
+          };
+          await notified(1);
+          expect(broken).toHaveBeenCalled();
+          expect(told()).toBe(1);
+          await notified(2);
+          expect((await cart.complete()).type).toBe("refused");
+
+          // The shop works again: the money is on its way back, so there is still no order.
+          broken.mockRestore();
+          const asked = queries();
+          await notified(3);
+          for (let i = 0; i < 2; i++) expect((await cart.complete()).type).toBe("refused");
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          expect(told()).toBe(1);
+          expect(queries()).toBe(asked);
+
+          // Staff see it once, as a payment without an order.
+          const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+            raw: (sql: string, bindings: unknown[]) => Promise<{ rows: unknown[] }>;
+          };
+          const audit = await pg.raw(
+            `select after ->> 'amount' as amount from audit_entry
+              where action = 'payment.refund_needed' and entity_id = ?`,
+            [`payses_${ref}`],
+          );
+          expect(audit.rows).toEqual([{ amount: cart.total }]);
+          await pg.raw(
+            `update payment set captured_at = now() - interval '20 minutes' where payment_session_id = ?`,
+            [`payses_${ref}`],
+          );
+          const { data } = await api.get("/admin/unsettled-payments", { headers: owner });
+          expect(data.payments).toMatchObject([
+            { reference: ref, amount: Number(cart.total), order: null },
+          ]);
+          expect(data.notes).toEqual([]);
+        });
+
         it("a payment that was given back gets no order from a late IPN", async () => {
           await switchOn();
           const { cart, ref } = await startedCart();
