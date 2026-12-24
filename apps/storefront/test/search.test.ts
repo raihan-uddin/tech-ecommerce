@@ -46,6 +46,54 @@ describe("index name (MEILISEARCH_INDEX)", () => {
   });
 });
 
+// Issue 1582: the home page read a full product list per category for one photo and one price.
+describe("indexHeroPicks", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  async function picks(answer: () => Response, handles: string[]) {
+    vi.stubEnv("MEILISEARCH_HOST", "http://meili.test:7700");
+    vi.stubEnv("MEILISEARCH_SEARCH_KEY", "search-only-key");
+    const fetchMock = vi.fn(async () => answer());
+    vi.stubGlobal("fetch", fetchMock);
+    const { indexHeroPicks } = await import("../src/lib/search.ts");
+    return { fetchMock, result: await indexHeroPicks(handles) };
+  }
+
+  it("asks once for all categories and gives each its own pick", async () => {
+    const hits = (...h: object[]) => ({ hits: h });
+    const { fetchMock, result } = await picks(
+      () =>
+        Response.json({
+          results: [
+            hits({ price: 900, thumbnail: "/a.webp" }),
+            hits({ thumbnail: "/a2.webp" }),
+            hits({ price: 500, thumbnail: null }),
+            hits({ thumbnail: "/b.webp" }),
+          ],
+        }),
+      ["a", "b"],
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual(
+      new Map([
+        ["a", { from: 900, photo: "/a.webp" }],
+        ["b", { from: 500, photo: "/b.webp" }],
+      ]),
+    );
+  });
+
+  it("null when the index fails, so the page scans the Store API", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = await picks(() => new Response("down", { status: 503 }), ["a"]);
+    expect(result).toBeNull();
+  });
+});
+
 // Issue 1306: pages of 200 full products are over the data cache's 2 MB limit, so the price list
 // read the whole category from the backend on every render. The pages are read past the data
 // cache and only the slim cards are cached, under `listing`.
