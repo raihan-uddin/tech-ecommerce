@@ -131,7 +131,7 @@ services:
 
   meilisearch:
     <<: *service
-    image: getmeili/meilisearch:v1.59.0@sha256:159db8c7967f7443f7f4b73fe0382e31cbdc27727641d9867d246c71685ad0e5
+    image: getmeili/meilisearch:v1.60.2@sha256:b157ba34b1b66bd0a9bfe88a67b50bcd75048a33eea23d5b3a421b42de9fcc64
     environment:
       MEILI_ENV: production
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?}
@@ -284,7 +284,7 @@ services:
   # build and no dependencies. Fail closed: unset, unreachable or refusing = no admin access.
   access-verify:
     <<: [*service, *hardened]
-    image: node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+    image: node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
     user: "65534:65534"
     read_only: true
     command: ["node", "/app/server.mjs"]
@@ -340,7 +340,7 @@ services:
 
   cloudflared:
     <<: [*service, *hardened]
-    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     # HTTP/2 over TCP 7844, not QUIC (UDP): on arvex-prod the QUIC connections kept timing out
     # ("failed to dial to edge with quic: timeout: no recent network activity", 233 warnings on
     # 22 Dec, two of four connections down for ~2.5 h) and cloudflared never falls back (issue 1582).
