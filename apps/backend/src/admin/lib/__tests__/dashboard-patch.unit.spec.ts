@@ -52,6 +52,14 @@ describe("after a confirmed or cancelled change the page may not begin another o
     expect(app).toMatch(closed);
   });
 
+  it.each(Object.entries(CANCELS))("%s asks before it cancels", (page, cancel) => {
+    const asks = new RegExp(
+      `if \\(isSubmitSuccessful === undefined && form\\.formState\\.isDirty\\) return;\\n[\\s\\S]{0,300}?${cancel}\\(`,
+    );
+    expect(read(files.find((f) => f.startsWith(`${page}-`) && f.endsWith(".mjs"))!)).toMatch(asks);
+    expect(app).toMatch(asks);
+  });
+
   it("no other page begins a change this way", () => {
     const begins = files.filter(
       (f) => f.endsWith(".mjs") && read(f).includes("IS_REQUEST_RUNNING"),

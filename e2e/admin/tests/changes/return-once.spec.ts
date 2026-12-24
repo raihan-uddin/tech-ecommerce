@@ -27,10 +27,8 @@ function changes(page: Page) {
   return sent;
 }
 
-test("confirms, receives and closes a return by clicking; no change stays open", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
+/** A delivered order of one product, and what a test asks about it. */
+async function deliveredOrder() {
   const owner = await staffApi("owner");
   const sku = `E2E-RETURN-${Date.now()}`;
   const location = await firstLocation(owner);
@@ -49,36 +47,71 @@ test("confirms, receives and closes a return by clicking; no change stays open",
     await owner.post(`${parcel}/shipments`, { data: { items, labels: [], additional_data } }),
   );
   await ok(await owner.post(`${parcel}/mark-as-delivered`, { data: {} }));
-  const openChange = async () =>
-    (await ok<{ order: { order_change: unknown } }>(await owner.get(`${url}/preview`))).order
-      .order_change ?? null;
+  return {
+    id,
+    openChange: async () =>
+      (await ok<{ order: { order_change: unknown } }>(await owner.get(`${url}/preview`))).order
+        .order_change ?? null,
+    /** Opens the return form, which begins a return, and puts the product into it. */
+    beginReturn: async (page: Page) => {
+      const begun = page.waitForResponse(
+        (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/admin/returns",
+      );
+      await page.goto(`/app/orders/${id}/returns`, { waitUntil: "domcontentloaded" });
+      const { return: made } = (await (await begun).json()) as { return: { id: string } };
+      const data = { location_id: location.id };
+      await ok(await owner.post(`/admin/returns/${made.id}`, { data }));
+      await ok(await owner.post(`/admin/returns/${made.id}/request-items`, { data: { items } }));
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await loaded(page, "the return form");
+      return made.id;
+    },
+  };
+}
 
-  // The page begins the return itself; the product is added here.
-  const sent = changes(page);
-  const begun = page.waitForResponse(
-    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/admin/returns",
-  );
-  await page.goto(`/app/orders/${id}/returns`, { waitUntil: "domcontentloaded" });
-  const { return: made } = (await (await begun).json()) as { return: { id: string } };
-  await ok(await owner.post(`/admin/returns/${made.id}`, { data: { location_id: location.id } }));
-  await ok(await owner.post(`/admin/returns/${made.id}/request-items`, { data: { items } }));
-  await page.reload({ waitUntil: "domcontentloaded" });
-  expect(sent).toEqual(["POST /admin/returns"]);
-
+async function confirmReturn(page: Page) {
   await page.getByRole("button", { name: "Confirm Return" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+}
+
+const BEGUN = "POST /admin/returns";
+const CANCELLED = "DELETE /admin/returns/:id/request";
+const CONFIRMED = "POST /admin/returns/:id/request";
+
+test("confirms, receives and closes a return by clicking; no change stays open", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { id, openChange, beginReturn } = await deliveredOrder();
+
+  const sent = changes(page);
+  const returnId = await beginReturn(page);
+  expect(sent).toEqual([BEGUN]);
+  await confirmReturn(page);
   await page.waitForURL(`**/app/orders/${id}`);
   await loaded(page, "after the confirmation");
-  expect(sent.slice(1)).toEqual(["POST /admin/returns/:id/request"]);
+  expect(sent).toEqual([BEGUN, CONFIRMED]);
   expect(await openChange()).toBeNull();
 
-  sent.length = 0;
-  await page.goto(`/app/orders/${id}/returns/${made.id}/receive`, {
-    waitUntil: "domcontentloaded",
-  });
+  // Close the receive form (Medusa always asks here), then open it again and receive.
   const receive = ["POST /admin/returns/:id/receive", "POST /admin/returns/:id/receive-items"];
-  await expect.poll(() => sent).toEqual(receive);
-  await loaded(page, "the receive form");
+  const openReceive = async () => {
+    sent.length = 0;
+    await page.goto(`/app/orders/${id}/returns/${returnId}/receive`, {
+      waitUntil: "domcontentloaded",
+    });
+    await expect.poll(() => sent).toEqual(receive);
+    await loaded(page, "the receive form");
+  };
+  await openReceive();
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`**/app/orders/${id}`);
+  await loaded(page, "after closing the receive form");
+  expect(sent).toEqual([...receive, "DELETE /admin/returns/:id/receive"]);
+  expect(await openChange()).toBeNull();
+
+  await openReceive();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.waitForURL(`**/app/orders/${id}`);
   await loaded(page, "after receiving");
@@ -89,12 +122,48 @@ test("confirms, receives and closes a return by clicking; no change stays open",
   for (let i = 0; i < 3; i++) {
     sent.length = 0;
     await page.goto(`/app/orders/${id}/returns`, { waitUntil: "domcontentloaded" });
-    await expect.poll(() => sent).toEqual(["POST /admin/returns"]);
+    await expect.poll(() => sent).toEqual([BEGUN]);
     await loaded(page, "the return form");
     await page.keyboard.press("Escape");
     await page.waitForURL(`**/app/orders/${id}`);
     await loaded(page, "after closing the form");
-    expect(sent).toEqual(["POST /admin/returns", "DELETE /admin/returns/:id/request"]);
+    expect(sent).toEqual([BEGUN, CANCELLED]);
     expect(await openChange()).toBeNull();
   }
+});
+
+test("asks about unsaved changes before it cancels the return", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { id, openChange, beginReturn } = await deliveredOrder();
+  const sent = changes(page);
+  const question = page.getByRole("alertdialog");
+  const changeAndClose = async () => {
+    await page.getByRole("dialog").getByRole("switch").last().click();
+    await page.keyboard.press("Escape");
+    await expect(question).toBeVisible();
+    await loaded(page, "the question");
+    expect(sent).toEqual([BEGUN]);
+  };
+
+  // Leave: one cancel.
+  await beginReturn(page);
+  await changeAndClose();
+  await question.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(`**/app/orders/${id}`);
+  await loaded(page, "after leaving");
+  expect(sent).toEqual([BEGUN, CANCELLED]);
+  expect(await openChange()).toBeNull();
+
+  // Stay: the form still works.
+  sent.length = 0;
+  await beginReturn(page);
+  await changeAndClose();
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toBeHidden();
+  expect(await openChange()).not.toBeNull();
+  await confirmReturn(page);
+  await page.waitForURL(`**/app/orders/${id}`);
+  await loaded(page, "after the confirmation");
+  expect(sent).toEqual([BEGUN, CONFIRMED]);
+  expect(await openChange()).toBeNull();
 });

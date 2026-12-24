@@ -1,5 +1,5 @@
 diff --git a/dist/app.js b/dist/app.js
-index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f56cc6582 100644
+index 64b45e9f496c4075631a8670211189aaf7d29bce..a251668eabaa4c05fed4cb3cd3c900d1174657a0 100644
 --- a/dist/app.js
 +++ b/dist/app.js
 @@ -151299,12 +151299,7 @@ var init_hooks = __esm({
@@ -53,8 +53,12 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
        handleSuccess(`/orders/${order.id}`);
        import_ui211.toast.success(t5("general.success"), {
          description: t5("orders.returns.receive.toast.success")
-@@ -197826,6 +197813,8 @@ function OrderReceiveReturnForm({
+@@ -197824,8 +197811,12 @@ function OrderReceiveReturnForm({
+     }
+   };
    const onFormClose = async (isSubmitSuccessful) => {
++    // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++    if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
      try {
        if (!isSubmitSuccessful) {
 +        // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
@@ -62,7 +66,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
          await cancelReceiveReturn();
        }
      } catch (e) {
-@@ -198027,10 +198016,13 @@ function OrderReceiveReturn() {
+@@ -198027,10 +198018,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id2 ?? ""
    );
@@ -77,7 +81,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
          return;
        }
        if (preview.order_change) {
-@@ -198073,7 +198065,7 @@ function OrderReceiveReturn() {
+@@ -198073,7 +198067,7 @@ function OrderReceiveReturn() {
      )
    ] });
  }
@@ -86,7 +90,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
  var init_order_receive_return = __esm({
    "src/routes/orders/order-receive-return/order-receive-return.tsx"() {
      "use strict";
-@@ -199894,6 +199886,8 @@ var init_return_create_form = __esm({
+@@ -199894,6 +199888,8 @@ var init_return_create_form = __esm({
              return;
            }
            await confirmReturnRequest({ no_notification: !data.send_notification });
@@ -95,16 +99,19 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
            handleSuccess();
          } catch (e) {
            import_ui218.toast.error(t5("general.error"), {
-@@ -199998,6 +199992,8 @@ var init_return_create_form = __esm({
+@@ -199997,7 +199993,11 @@ var init_return_create_form = __esm({
+         {
            form,
            onClose: (isSubmitSuccessful) => {
++            // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++            if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
              if (!isSubmitSuccessful) {
 +              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
 +              CHANGE_ENDED2 = true;
                cancelReturnRequest();
              }
            },
-@@ -200308,7 +200304,7 @@ var init_return_create_form2 = __esm({
+@@ -200308,7 +200308,7 @@ var init_return_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-return/return-create.tsx
@@ -113,7 +120,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
  var init_return_create = __esm({
    "src/routes/orders/order-create-return/return-create.tsx"() {
      "use strict";
-@@ -200336,9 +200332,12 @@ var init_return_create = __esm({
+@@ -200336,9 +200336,12 @@ var init_return_create = __esm({
        const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
          enabled: !!activeReturnId
        });
@@ -127,7 +134,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
              return;
            }
            if (preview.order_change) {
-@@ -202012,6 +202011,8 @@ var init_claim_create_form = __esm({
+@@ -202012,6 +202015,8 @@ var init_claim_create_form = __esm({
            {
              onSuccess: () => {
                import_ui225.toast.success(t5("orders.claims.toast.confirmedSuccessfully"));
@@ -136,7 +143,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
                handleSuccess();
              },
              onError: (error) => {
-@@ -202609,7 +202610,7 @@ var init_claim_create_form2 = __esm({
+@@ -202609,7 +202614,7 @@ var init_claim_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-claim/claim-create.tsx
@@ -145,7 +152,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
  var init_claim_create = __esm({
    "src/routes/orders/order-create-claim/claim-create.tsx"() {
      "use strict";
-@@ -202641,9 +202642,12 @@ var init_claim_create = __esm({
+@@ -202641,9 +202646,12 @@ var init_claim_create = __esm({
        const { return: orderReturn } = useReturn(claim?.return_id, void 0, {
          enabled: !!claim?.return_id
        });
@@ -159,7 +166,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
              return;
            }
            if (preview.order_change) {
-@@ -204469,6 +204473,8 @@ var init_exchange_create_form = __esm({
+@@ -204469,6 +204477,8 @@ var init_exchange_create_form = __esm({
              return;
            }
            await confirmExchangeRequest({ no_notification: !data.send_notification });
@@ -168,7 +175,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
            handleSuccess();
          } catch (e) {
            import_ui233.toast.error(t5("general.error"), {
-@@ -204798,7 +204804,7 @@ var init_exchange_create_form2 = __esm({
+@@ -204798,7 +204808,7 @@ var init_exchange_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-exchange/exchange-create.tsx
@@ -177,7 +184,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
  var init_exchange_create = __esm({
    "src/routes/orders/order-create-exchange/exchange-create.tsx"() {
      "use strict";
-@@ -204830,9 +204836,12 @@ var init_exchange_create = __esm({
+@@ -204830,9 +204840,12 @@ var init_exchange_create = __esm({
        const { return: orderReturn } = useReturn(exchange?.return_id, void 0, {
          enabled: !!exchange?.return_id
        });
@@ -191,7 +198,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
              return;
            }
            if (preview.order_change) {
-@@ -205489,6 +205498,8 @@ var init_order_edit_create_form = __esm({
+@@ -205489,6 +205502,8 @@ var init_order_edit_create_form = __esm({
              await updateOrderChange({ internal_note: data.note });
            }
            await requestOrderEdit({ no_notification: !data.send_notification });
@@ -200,16 +207,19 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
            import_ui238.toast.success(t5("orders.edits.createSuccessToast"));
            handleSuccess();
          } catch (e) {
-@@ -205503,6 +205514,8 @@ var init_order_edit_create_form = __esm({
+@@ -205502,7 +205517,11 @@ var init_order_edit_create_form = __esm({
+         {
            form,
            onClose: (isSubmitSuccessful) => {
++            // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++            if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
              if (!isSubmitSuccessful) {
 +              // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
 +              CHANGE_ENDED5 = true;
                cancelOrderEditRequest(void 0, {
                  onSuccess: () => {
                    import_ui238.toast.success(t5("orders.edits.cancelSuccessToast"));
-@@ -205612,7 +205625,7 @@ var init_order_edit_create_form2 = __esm({
+@@ -205612,7 +205631,7 @@ var init_order_edit_create_form2 = __esm({
  });
  
  // src/routes/orders/order-create-edit/order-edit-create.tsx
@@ -218,7 +228,7 @@ index 64b45e9f496c4075631a8670211189aaf7d29bce..4c31261562758a33005668fab100699f
  var init_order_edit_create = __esm({
    "src/routes/orders/order-create-edit/order-edit-create.tsx"() {
      "use strict";
-@@ -205636,9 +205649,12 @@ var init_order_edit_create = __esm({
+@@ -205636,9 +205655,12 @@ var init_order_edit_create = __esm({
        });
        const { order: preview } = useOrderPreview(id2);
        const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
@@ -314,7 +324,7 @@ index b07b6ba3de7c2a2af2ad495f5fd81f46f953da77..1142ce6b116d9d1028e782ba25dfa807
        }
        if (preview.order_change) {
 diff --git a/dist/order-create-edit-6KGBZOAV.mjs b/dist/order-create-edit-6KGBZOAV.mjs
-index 06482f9c8abbb0847d54c3a04dc922301076cdf3..1f3198ef1661e8f0bdf98f42833ef385482c2e76 100644
+index 06482f9c8abbb0847d54c3a04dc922301076cdf3..6830946850eb9bef718a30b689992b11be722893 100644
 --- a/dist/order-create-edit-6KGBZOAV.mjs
 +++ b/dist/order-create-edit-6KGBZOAV.mjs
 @@ -653,6 +653,8 @@ var OrderEditCreateForm = ({
@@ -326,16 +336,19 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..1f3198ef1661e8f0bdf98f42833ef385
        toast3.success(t("orders.edits.createSuccessToast"));
        handleSuccess();
      } catch (e) {
-@@ -667,6 +669,8 @@ var OrderEditCreateForm = ({
+@@ -666,7 +668,11 @@ var OrderEditCreateForm = ({
+     {
        form,
        onClose: (isSubmitSuccessful) => {
++        // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++        if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
          if (!isSubmitSuccessful) {
 +          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
 +          CHANGE_ENDED = true;
            cancelOrderEditRequest(void 0, {
              onSuccess: () => {
                toast3.success(t("orders.edits.cancelSuccessToast"));
-@@ -768,6 +772,7 @@ var OrderEditCreateForm = ({
+@@ -768,6 +774,7 @@ var OrderEditCreateForm = ({
  // src/routes/orders/order-create-edit/order-edit-create.tsx
  import { jsx as jsx6 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -343,7 +356,7 @@ index 06482f9c8abbb0847d54c3a04dc922301076cdf3..1f3198ef1661e8f0bdf98f42833ef385
  var OrderEditCreate = () => {
    const { id } = useParams();
    const navigate = useNavigate();
-@@ -777,9 +782,12 @@ var OrderEditCreate = () => {
+@@ -777,9 +784,12 @@ var OrderEditCreate = () => {
    });
    const { order: preview } = useOrderPreview(id);
    const { mutateAsync: createOrderEdit } = useCreateOrderEdit(order?.id ?? "");
@@ -393,7 +406,7 @@ index a88f27f17e2d2076f3af9e142d55f3f592546d63..6003872ca3aa4a77df59ac4ea9ff5823
        }
        if (preview.order_change) {
 diff --git a/dist/order-create-return-RWZLRVKI.mjs b/dist/order-create-return-RWZLRVKI.mjs
-index 677c81d45cf0475e073b1e0f08cad5511177b760..60fdf954ba52c55a95b9243aac1a38e6df1ae281 100644
+index 677c81d45cf0475e073b1e0f08cad5511177b760..932815fd65ba55062cbe50bb4d94512f49d255c1 100644
 --- a/dist/order-create-return-RWZLRVKI.mjs
 +++ b/dist/order-create-return-RWZLRVKI.mjs
 @@ -848,6 +848,8 @@ var ReturnCreateForm = ({
@@ -405,16 +418,19 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..60fdf954ba52c55a95b9243aac1a38e6
        handleSuccess();
      } catch (e) {
        toast.error(t("general.error"), {
-@@ -952,6 +954,8 @@ var ReturnCreateForm = ({
+@@ -951,7 +953,11 @@ var ReturnCreateForm = ({
+     {
        form,
        onClose: (isSubmitSuccessful) => {
++        // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++        if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
          if (!isSubmitSuccessful) {
 +          // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
 +          CHANGE_ENDED = true;
            cancelReturnRequest();
          }
        },
-@@ -1254,6 +1258,7 @@ var ReturnCreateForm = ({
+@@ -1254,6 +1260,7 @@ var ReturnCreateForm = ({
  // src/routes/orders/order-create-return/return-create.tsx
  import { jsx as jsx5 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -422,7 +438,7 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..60fdf954ba52c55a95b9243aac1a38e6
  var ReturnCreate = () => {
    const { id } = useParams();
    const navigate = useNavigate();
-@@ -1267,9 +1272,12 @@ var ReturnCreate = () => {
+@@ -1267,9 +1274,12 @@ var ReturnCreate = () => {
    const { return: activeReturn } = useReturn(activeReturnId ?? "", void 0, {
      enabled: !!activeReturnId
    });
@@ -437,7 +453,7 @@ index 677c81d45cf0475e073b1e0f08cad5511177b760..60fdf954ba52c55a95b9243aac1a38e6
        }
        if (preview.order_change) {
 diff --git a/dist/order-receive-return-Q6I2BXZ2.mjs b/dist/order-receive-return-Q6I2BXZ2.mjs
-index 01545d447729ea6447ce5862e286215711acdd31..cb9615d9a35e875327c879bce3dd800731927e45 100644
+index 01545d447729ea6447ce5862e286215711acdd31..76f41dd1571cbf494a318be0c56bb2975f0bbd77 100644
 --- a/dist/order-receive-return-Q6I2BXZ2.mjs
 +++ b/dist/order-receive-return-Q6I2BXZ2.mjs
 @@ -298,6 +298,8 @@ function OrderReceiveReturnForm({
@@ -449,8 +465,12 @@ index 01545d447729ea6447ce5862e286215711acdd31..cb9615d9a35e875327c879bce3dd8007
        handleSuccess(`/orders/${order.id}`);
        toast2.success(t("general.success"), {
          description: t("orders.returns.receive.toast.success")
-@@ -352,6 +354,8 @@ function OrderReceiveReturnForm({
+@@ -350,8 +352,12 @@ function OrderReceiveReturnForm({
+     }
+   };
    const onFormClose = async (isSubmitSuccessful) => {
++    // technova patch (issue 1941): "unsaved changes?" comes first. Medusa calls this again, with false, when staff leave.
++    if (isSubmitSuccessful === undefined && form.formState.isDirty) return;
      try {
        if (!isSubmitSuccessful) {
 +        // technova patch (issue 1941): confirmed or cancelled, so the page may not start another change.
@@ -458,7 +478,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..cb9615d9a35e875327c879bce3dd8007
          await cancelReceiveReturn();
        }
      } catch (e) {
-@@ -507,6 +511,7 @@ function OrderReceiveReturnForm({
+@@ -507,6 +513,7 @@ function OrderReceiveReturnForm({
  // src/routes/orders/order-receive-return/order-receive-return.tsx
  import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
  var IS_REQUEST_RUNNING = false;
@@ -466,7 +486,7 @@ index 01545d447729ea6447ce5862e286215711acdd31..cb9615d9a35e875327c879bce3dd8007
  function OrderReceiveReturn() {
    const { id, return_id } = useParams();
    const { t } = useTranslation3();
-@@ -524,10 +529,13 @@ function OrderReceiveReturn() {
+@@ -524,10 +531,13 @@ function OrderReceiveReturn() {
      return_id ?? "",
      id ?? ""
    );
