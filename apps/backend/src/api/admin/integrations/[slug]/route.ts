@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "@medusajs/framework/zod";
 import { syncAccessGroup } from "../../../../lib/staff/cf-access";
 import { auditActor } from "../../../../lib/audit/actor";
+import { withConnectorLock } from "../../../../lib/connector-lock";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
 import { INTEGRATIONS_MODULE } from "../../../../modules/integrations";
 import { connectorDef } from "../../../../modules/integrations/catalog";
@@ -36,7 +37,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 /**
  * POST /admin/integrations/:slug {values} (`integrations.keys.edit`). A blank secret keeps the
  * stored value; a blank non-secret field clears it. Secrets are encrypted here, before the
- * workflow. Audited by the workflow with field names only (self-audited: core-writes skips it).
+ * workflow. One save of a connector at a time; 409 "try again" when another one keeps it busy.
+ * Audited by the workflow with field names only (self-audited: core-writes skips it).
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof UpdateConnectorBody>>,
@@ -48,9 +50,11 @@ export async function POST(
   const { settings, secrets, errors } = prepareValues(slug, def, req.validatedBody.values);
   if (errors.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, errors.join("; "));
 
-  await updateConnectorWorkflow(req.scope).run({
-    input: { slug, settings, secrets, actor: auditActor(req) },
-  });
+  await withConnectorLock(req.scope, slug, () =>
+    updateConnectorWorkflow(req.scope).run({
+      input: { slug, settings, secrets, actor: auditActor(req) },
+    }),
+  );
   // The storefront reads the GA4 id and the payment marks of the gateways switched on (issue 945)
   // via GET /store/settings/storefront (cache tag `settings`).
   if (def.category === "analytics" || def.category === "payments") {

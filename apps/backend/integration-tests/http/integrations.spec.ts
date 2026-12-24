@@ -1,3 +1,4 @@
+import { Modules } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -154,6 +155,73 @@ medusaIntegrationTestRunner({
         const after = (await service.getRow("pathao"))!;
         expect(after.settings).toEqual(before.settings);
         expect(after.credentials).toEqual(before.credentials);
+      });
+
+      describe("two saves at the same moment", () => {
+        const PATH = "/admin/integrations/email";
+        const store = () => getContainer().resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+
+        it("both are kept: a new key and a changed field", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", PATH, headers, { values: VALUES });
+          for (let i = 1; i <= 8; i++) {
+            const key = `${API_KEY}-${i}`;
+            const res = await Promise.all([
+              call("post", PATH, headers, { values: { api_key: key } }),
+              call("post", PATH, headers, { values: { from_name: `Shop ${i}` } }),
+            ]);
+            expect(res.map((r) => r.status)).toEqual([200, 200]);
+            expect((await store().getConfig("email"))!.values).toMatchObject({
+              api_key: key,
+              from_name: `Shop ${i}`,
+            });
+          }
+        });
+
+        it("both are kept when neither was saved before", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          const { api_key, ...plain } = VALUES;
+          const res = await Promise.all([
+            call("post", PATH, headers, { values: { api_key } }),
+            call("post", PATH, headers, { values: plain }),
+          ]);
+          expect(res.map((r) => r.status)).toEqual([200, 200]);
+          expect(await store().listIntegrationConnectors({ slug: "email" })).toHaveLength(1);
+          expect((await store().getConfig("email"))!.values).toEqual(VALUES);
+        });
+
+        it("one that is undone does not undo the other", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", PATH, headers, { values: VALUES });
+          const spy = jest
+            .spyOn(
+              getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE),
+              "createAuditEntries",
+            )
+            .mockRejectedValueOnce(new Error("down"));
+          const [key, name] = await Promise.all([
+            call("post", PATH, headers, { values: { api_key: `${API_KEY}-2` } }),
+            call("post", PATH, headers, { values: { from_name: "Shop 2" } }),
+          ]);
+          spy.mockRestore();
+          expect([key.status, name.status].filter((s) => s === 200)).toHaveLength(1);
+          expect((await store().getConfig("email"))!.values).toMatchObject({
+            api_key: key.status === 200 ? `${API_KEY}-2` : API_KEY,
+            from_name: name.status === 200 ? "Shop 2" : "Shop",
+          });
+        });
+
+        it("409 try again, nothing saved, while the connector stays busy", async () => {
+          const { headers } = await staffUser(getContainer(), "owner");
+          await call("post", PATH, headers, { values: VALUES });
+          const locking = getContainer().resolve(Modules.LOCKING);
+          await locking.acquire("integration:email", { ownerId: "test" });
+          const res = await call("post", PATH, headers, { values: { from_name: "Late" } });
+          await locking.release("integration:email", { ownerId: "test" });
+          expect(res.status).toBe(409);
+          expect(res.data.message).toMatch(/Try again in a moment/);
+          expect((await store().getConfig("email"))!.values.from_name).toBe("Shop");
+        });
       });
 
       it("refuses bad input without saving anything", async () => {
