@@ -373,6 +373,7 @@ medusaIntegrationTestRunner({
         expect(emails()[0]).toMatchObject({
           to: "rahim@example.test",
           subject: "Your account was deleted",
+          text: expect.stringContaining("Did you also order or write to us without signing in?"),
         });
         expect((await requests()).map((r) => r.customer_id)).toEqual([other.id]);
         expect(await audit("customer.erase")).toEqual([

@@ -10,6 +10,7 @@ import {
   keptForOthers,
   named,
   openOrders,
+  ORDERS_WITH_PHONE,
   personalDataCustomer,
   SAME_EMAIL,
   SAME_PHONE,
@@ -45,9 +46,9 @@ export type OpenPoints = {
   owed: { order: number; amount: number }[];
   /** Names exactly the returns, warranties and amounts above; null when there are none. */
   fingerprint: string | null;
-  /** Other customer records with the same email or mobile, e.g. a guest order's. */
+  /** Other customer records with the same email or mobile, also when only their order has it. */
   other_records: OtherRecord[];
-  /** What the erase leaves because another customer has the same email or mobile. */
+  /** What the erase leaves because another record or order has the same email or mobile. */
   kept: KeptForOthers;
   /** False: the "your data is deleted" email can't be sent, so staff tell the customer. */
   can_email: boolean;
@@ -146,7 +147,8 @@ export async function customerOpenPoints(
               end as order_id
          from customer
         where id <> :id
-          and (${SAME_EMAIL} or ${SAME_PHONE})
+          and (${SAME_EMAIL} or ${SAME_PHONE}
+               or id in (select customer_id from ${ORDERS_WITH_PHONE} theirs))
         order by created_at, id`,
       who,
     ),

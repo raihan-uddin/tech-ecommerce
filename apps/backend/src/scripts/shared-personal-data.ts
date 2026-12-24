@@ -4,8 +4,8 @@ import { listKeptForOthers, personalDataCustomer } from "../lib/personal-data";
 /**
  * `medusa exec ./src/scripts/shared-personal-data.ts <customer id>` (issue 2010)
  *
- * Lists the guest entries that an erase of this customer leaves, because another customer has the
- * same email or mobile: kind, id, date and a number or type, never what somebody wrote or their
+ * Lists the guest entries that an erase of this customer leaves, because another customer or
+ * order has the same email or mobile: kind, id, date and a number or type, never what somebody wrote or their
  * details. Only lists. It writes to the terminal and not to the log, because the list stays with
  * whoever runs it. Steps: docs/runbooks/personal-data-requests.md, section 3.
  */

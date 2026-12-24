@@ -32,7 +32,7 @@ async function customerWhoAsked(store: APIRequestContext, name: string) {
       }),
     );
   await ask();
-  return { id: customer.id, ask };
+  return { id: customer.id, phone, ask };
 }
 
 test("a deletion request: listed, closed without deleting, asked again and erased", async ({
@@ -40,7 +40,17 @@ test("a deletion request: listed, closed without deleting, asked again and erase
 }) => {
   const owner = await staffApi("owner");
   const name = `Del${Date.now()}`;
-  const { id, ask } = await customerWhoAsked(await storeApi(owner), name);
+  const store = await storeApi(owner);
+  const { id, phone, ask } = await customerWhoAsked(store, name);
+  // Somebody else with the same mobile: a message sent with only that mobile stays after the erase.
+  await ok(
+    await owner.post("/admin/customers", { data: { email: `other-${phone}@e2e.invalid`, phone } }),
+  );
+  await ok(
+    await store.post("/store/contact", {
+      data: { name: "Guest", phone, message: "Please call me" },
+    }),
+  );
 
   await page.goto("/app/demand", { waitUntil: "domcontentloaded" });
   await page.getByRole("tab", { name: "Account deletion" }).click();
@@ -60,8 +70,13 @@ test("a deletion request: listed, closed without deleting, asked again and erase
   await expect(card).toContainText("The customer asked to delete the account on");
   // The address of this account was never confirmed, so nothing is sent to it.
   await expect(card).toContainText("Note the customer's mobile number first");
-  await card.getByRole("button", { name: "Erase customer" }).click();
+  await expect(card).toContainText("These stay after the erase: contact messages (1).");
+  const eraseButton = card.getByRole("button", { name: "Erase customer" });
+  await expect(eraseButton).toBeDisabled();
+  await card.getByLabel("I have told support about the entries that stay").click();
+  await eraseButton.click();
   await expect(page.getByRole("alertdialog")).toContainText("Tell them before you erase");
+  await expect(page.getByRole("alertdialog")).toContainText("contact messages (1)");
   await page.getByRole("alertdialog").getByRole("textbox").fill("ERASE");
   await page.getByRole("alertdialog").getByRole("button", { name: "Erase", exact: true }).click();
   await expect(card.getByRole("status")).toContainText("was not confirmed, so no email was sent", {

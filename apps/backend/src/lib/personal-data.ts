@@ -84,13 +84,27 @@ const PHONE_IS = (column: string, binding: string) =>
 /** A customer record with this customer's email or mobile. */
 export const SAME_EMAIL = `lower(email) = lower(:email)`;
 export const SAME_PHONE = PHONE_IS("phone", "phone");
+/**
+ * The `customer_id` of every order with this customer's mobile on its delivery or billing address,
+ * null for an order without a customer. Often the only place with a guest's mobile: the record the
+ * checkout makes for them has none. An erase empties these addresses.
+ */
+export const ORDERS_WITH_PHONE = `(${["shipping", "billing"]
+  .map(
+    (
+      kind,
+    ) => `select o.customer_id from "order" o join order_address oa on oa.id = o.${kind}_address_id
+      where o.deleted_at is null and ${PHONE_IS("oa.phone", "phone")}`,
+  )
+  .join(" union all ")})`;
 
 /**
  * Whose is a row? One rule for the export, the erase and the count of what stays:
  * - A row with a customer id is that customer's only.
  * - A row without one (guest alerts, tickets, leads, sent emails) is this customer's by its email,
  *   when no other customer who is not deleted has that email too.
- * - By its phone, when nobody else has the phone, and only if the row's email is not another
+ * - By its phone, when nobody else has the phone (also not on the address of an order that is not
+ *   this customer's), and only if the row's email is not another
  *   customer's: then the email says whose it is.
  *
  * "own" asks that. "any" asks for the same email or phone, whoever else has it: what is "any" but
@@ -183,14 +197,19 @@ export const named = (who: Who) => ({
 
 type Matched = ReturnType<typeof named> & { own_email: string | null; own_phone: string | null };
 
-/** `named`, and which of the two no other customer has who is not deleted. */
+/**
+ * `named`, and which of the two are nobody else's: no other customer who is not deleted has it, and
+ * for the phone, no order of anybody else.
+ */
 async function matched(pg: Pick<Pg, "raw">, customer: Who): Promise<Matched> {
   const who = named(customer);
   const { rows } = await pg.raw(
     `select exists (select 1 from customer
                      where id <> :id and deleted_at is null and ${SAME_EMAIL}) as email,
             exists (select 1 from customer
-                     where id <> :id and deleted_at is null and ${SAME_PHONE}) as phone`,
+                     where id <> :id and deleted_at is null and ${SAME_PHONE})
+              or exists (select 1 from ${ORDERS_WITH_PHONE} theirs
+                          where theirs.customer_id is distinct from :id) as phone`,
     who,
   );
   return {
@@ -202,12 +221,12 @@ async function matched(pg: Pick<Pg, "raw">, customer: Who): Promise<Matched> {
 
 const KEPT_KINDS = ["tickets", "leads", "requests", "alerts", "emails", "addresses"] as const;
 type KeptKind = (typeof KEPT_KINDS)[number];
-/** Rows that stay because another customer has the same email or phone, per kind. */
+/** Rows that stay because somebody else has the same email or phone, per kind. */
 export type KeptForOthers = Record<KeptKind, number>;
 type KeptRow = { kind: KeptKind; id: string; label: string; created_at: Date };
 
 /**
- * What an erase of this customer leaves because another customer has the same email or phone; read
+ * What an erase of this customer leaves because somebody else has the same email or phone; read
  * before the erase. `label` tells rows of a kind apart without what somebody wrote.
  */
 export async function listKeptForOthers(
@@ -587,17 +606,23 @@ export async function erasePersonalData(
     // An address typed again at checkout makes a new row and leaves the old one without a cart.
     // Nothing names its customer, so the versions are followed one by one: each has the mobile, or
     // the name and street, of one already found. Only rows without a cart are removed, and none with
-    // the mobile of another customer.
+    // the mobile of another customer or of an order that is not this customer's.
     out.old_cart_addresses = await run(
-      `with recursive loose as (
+      `with recursive others as materialized (
+         select ${MOBILE("phone")} as phone from customer where id <> :id and deleted_at is null
+         union
+         select ${MOBILE("oa.phone")} from "order" o join order_address oa on oa.id = o.shipping_address_id
+          where o.customer_id is distinct from :id and o.deleted_at is null
+         union
+         select ${MOBILE("oa.phone")} from "order" o join order_address oa on oa.id = o.billing_address_id
+          where o.customer_id is distinct from :id and o.deleted_at is null
+       ), loose as (
          select a.id, ${MOBILE("a.phone")} as phone, lower(nullif(a.first_name, '')) as name,
                 lower(nullif(a.address_1, '')) as street
            from cart_address a
           where ${LOOSE}
             and (a.customer_id is null or a.customer_id = :id)
-            and not exists (select 1 from customer c
-                             where c.id <> :id and c.deleted_at is null
-                               and ${MOBILE("c.phone")} = ${MOBILE("a.phone")})
+            and not exists (select 1 from others where others.phone = ${MOBILE("a.phone")})
        ), own as (
          select '' as id, ${MOBILE("cast(:own_phone as text)")} as phone, null as name, null as street
          union

@@ -10,8 +10,7 @@ import { usePermissions } from "../lib/permissions";
 import { apiDelete, apiGet, apiPost, errorText } from "../lib/sdk";
 import { OWNER_ROLE } from "../lib/staff";
 
-/** `GET /admin/customers/:id/open-points` (lib/customer-open-points.ts). */
-/** What the erase leaves because another customer has the same email or mobile. */
+/** What the erase leaves because another record or order has the same email or mobile. */
 const KEPT = {
   tickets: { en: "contact messages", bn: "যোগাযোগের মেসেজ" },
   leads: { en: "builder requests", bn: "বিল্ডার অনুরোধ" },
@@ -21,6 +20,7 @@ const KEPT = {
   addresses: { en: "old checkout addresses", bn: "চেকআউটের পুরোনো ঠিকানা" },
 } satisfies Record<string, Pair>;
 
+/** `GET /admin/customers/:id/open-points` (lib/customer-open-points.ts). */
 export type OpenPoints = {
   deleted: boolean;
   last_order_id: string | null;
@@ -62,6 +62,8 @@ export function PersonalDataCard({
   const [busy, setBusy] = useState(false);
   /** The fingerprint of the points the Owner ticked; a change in them takes the tick away. */
   const [ticked, setTicked] = useState<string | null>(null);
+  /** What stays, as it was when the Owner ticked that support knows; a change takes the tick away. */
+  const [told, setTold] = useState<string | null>(null);
   const [doneEmail, setDoneEmail] = useState<DoneEmail>(null);
   const owner = me?.role === OWNER_ROLE;
   const { erased } = customer;
@@ -99,7 +101,13 @@ export function PersonalDataCard({
     .join(", ");
   const warnings = all.filter(([, text]) => text);
   const seen = !!points?.fingerprint && ticked === points.fingerprint;
-  const blocked = !points || points.open_orders.length > 0 || (warnings.length > 0 && !seen);
+  const staying = kept ? JSON.stringify(points?.kept) : null;
+  const supportKnows = !!staying && told === staying;
+  const blocked =
+    !points ||
+    points.open_orders.length > 0 ||
+    (warnings.length > 0 && !seen) ||
+    (!!staying && !supportKnows);
 
   const download = async () => {
     setBusy(true);
@@ -135,8 +143,8 @@ export function PersonalDataCard({
         }),
         kept &&
           t({
-            en: `But these stay, because another record has the same email or mobile: ${kept}.`,
-            bn: `তবে এগুলো থেকে যাবে, কারণ অন্য একটি রেকর্ডে একই ইমেইল বা মোবাইল আছে: ${kept}।`,
+            en: `But these stay, because another record or order has the same email or mobile: ${kept}.`,
+            bn: `তবে এগুলো থেকে যাবে, কারণ অন্য একটি রেকর্ডে বা অর্ডারে একই ইমেইল বা মোবাইল আছে: ${kept}।`,
           }),
       ]
         .filter(Boolean)
@@ -158,12 +166,14 @@ export function PersonalDataCard({
       );
       setDoneEmail(res.done_email);
       setTicked(null);
+      setTold(null);
       toast.success(t({ en: "Personal data erased", bn: "ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে" }));
       await queryClient.invalidateQueries();
     } catch (err) {
       toast.error(t(errorText(err)));
       // The request or an open point may have changed: show what is true now.
       setTicked(null);
+      setTold(null);
       await q.refetch();
     } finally {
       setBusy(false);
@@ -214,8 +224,8 @@ export function PersonalDataCard({
         >
           {doneEmail === "sent"
             ? t({
-                en: "We emailed the customer that their data is deleted.",
-                bn: "তথ্য মুছে ফেলার কথা গ্রাহককে ইমেইলে জানানো হয়েছে।",
+                en: "We emailed the customer that their account is deleted.",
+                bn: "অ্যাকাউন্ট মুছে ফেলার কথা গ্রাহককে ইমেইলে জানানো হয়েছে।",
               })
             : doneEmail === "failed"
               ? t({
@@ -246,7 +256,7 @@ export function PersonalDataCard({
           })}
         </Text>
       ) : null}
-      {erased && points && !warnings.length && !points.open_orders.length ? null : (
+      {erased && points && !warnings.length && !points.open_orders.length && !kept ? null : (
         <div lang={lang} className="flex flex-col gap-3 px-6 py-4">
           {request ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -315,8 +325,8 @@ export function PersonalDataCard({
           {points?.other_records.length ? (
             <div className="txt-small text-ui-fg-subtle">
               {t({
-                en: "Other records with the same email or mobile. They may be someone else's, such as a family member's. Only if you know for certain that one belongs to the same person, erase it too, on its own page:",
-                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড। এগুলো অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। শুধু যদি নিশ্চিত জানেন যে কোনোটি একই গ্রাহকের, তাহলে তার নিজের পেজ থেকে সেটিও মুছুন:",
+                en: "Other records with the same email or mobile. They may be someone else's, such as a family member's. Only if you know for certain that one belongs to the same person, erase that one first, on its own page, and this one last, because this list is gone afterwards:",
+                bn: "একই ইমেইল বা মোবাইলের অন্য রেকর্ড। এগুলো অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। শুধু যদি নিশ্চিত জানেন যে কোনোটি একই গ্রাহকের, তাহলে আগে তার নিজের পেজ থেকে সেটি মুছুন, আর এই পেজেরটি সবার শেষে, কারণ এরপর এই তালিকা আর দেখা যাবে না:",
               })}{" "}
               {points.other_records.map((r, i) => (
                 <span key={r.id}>
@@ -346,12 +356,27 @@ export function PersonalDataCard({
             </div>
           ) : null}
           {kept ? (
-            <Text size="small">
-              {t({
-                en: `These stay after the erase: ${kept}. Another record has the same email or mobile, and it may be someone else's, such as a family member's. Tell our support before you erase. Only if you know for certain that both records belong to the same person, erase the other one too: then these are deleted as well.`,
-                bn: `তথ্য মোছার পরেও এগুলো থেকে যাবে: ${kept}। অন্য একটি রেকর্ডে একই ইমেইল বা মোবাইল আছে, আর সেটি অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। মোছার আগে আমাদের সাপোর্টকে জানান। শুধু যদি নিশ্চিত জানেন যে দুটি রেকর্ডই একই গ্রাহকের, তাহলে অন্যটিও মুছুন: তখন এগুলোও মুছে যাবে।`,
-              })}
-            </Text>
+            <>
+              <Text size="small">
+                {t({
+                  en: `These stay after the erase: ${kept}. Another record or order has the same email or mobile, and it may be someone else's, such as a family member's. Tell our support before you erase. Only if you know for certain that both records belong to the same person, erase the other one first: then these are deleted together with this one.`,
+                  bn: `তথ্য মোছার পরেও এগুলো থেকে যাবে: ${kept}। অন্য একটি রেকর্ডে বা অর্ডারে একই ইমেইল বা মোবাইল আছে, আর সেটি অন্য কারও হতে পারে, যেমন পরিবারের কোনো সদস্যের। মোছার আগে আমাদের সাপোর্টকে জানান। শুধু যদি নিশ্চিত জানেন যে দুটি রেকর্ডই একই গ্রাহকের, তাহলে আগে অন্যটি মুছুন: তখন এই রেকর্ডের সাথে এগুলোও মুছে যাবে।`,
+                })}
+              </Text>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="support-knows"
+                  checked={supportKnows}
+                  onCheckedChange={(v) => setTold(v === true ? staying : null)}
+                />
+                <Label htmlFor="support-knows" size="small">
+                  {t({
+                    en: "I have told support about the entries that stay, and support has saved the list.",
+                    bn: "যেসব তথ্য থেকে যাবে, তা আমি সাপোর্টকে জানিয়েছি, আর সাপোর্ট তালিকাটি সেভ করেছে।",
+                  })}
+                </Label>
+              </div>
+            </>
           ) : null}
           {request && points && !points.can_email ? (
             <Text size="small" weight="plus">
