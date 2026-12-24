@@ -517,7 +517,19 @@ medusaIntegrationTestRunner({
           expect(await denials()).toHaveLength(0);
         });
 
-        it("leaves the other connectors open to the Developer", async () => {
+        it("the Developer changes no connector at all without that extra", async () => {
+          const { headers } = await staffUser(getContainer(), "developer");
+          for (const slug of ["ga4", "email", "bkash", "cloudflare_access"]) {
+            const path = `/admin/integrations/${slug}`;
+            const save = await call("post", path, headers, { values: {} });
+            expect([slug, save.status]).toEqual([slug, 403]);
+            expect(save.data.required).toEqual(["integrations.keys.edit"]);
+            expect((await call("delete", `${path}/secrets/api_key`, headers)).status).toBe(403);
+            expect((await call("get", path, headers)).status).toBe(200);
+          }
+        });
+
+        it("leaves the other connectors open to the Developer with the extra", async () => {
           const { headers } = await developerWithKeys();
           const ga4 = await call("post", "/admin/integrations/ga4", headers, {
             values: { measurement_id: "G-ABC123XYZ9" },
