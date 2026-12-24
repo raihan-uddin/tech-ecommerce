@@ -249,7 +249,9 @@ check_data_versions() { # <version>
   meili=$(sed -nE 's/^ +image: getmeili\/meilisearch:v([0-9.]+).*/\1/p' "$file")
   # A volume that does not exist yet must not be made by looking at it.
   read_volume() { # <volume> <file>
-    [ -n "$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_$1\$")" ] || return 0
+    local found
+    found=$(docker volume ls -q -f "name=^${COMPOSE_PROJECT_NAME}_$1\$") || return 1
+    [ -n "$found" ] || return 0
     docker run --rm --network none -v "${COMPOSE_PROJECT_NAME}_$1:/files:ro" --entrypoint sh "$pg" \
       -c 'if [ -e "/files/$1" ]; then cat "/files/$1"; fi' sh "$2"
   }

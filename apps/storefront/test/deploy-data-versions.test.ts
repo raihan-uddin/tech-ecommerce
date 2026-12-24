@@ -17,7 +17,7 @@ const pgNow = /image: postgres:(\d+)/.exec(compose)![1]!;
 const meiliNow = /image: getmeili\/meilisearch:v([\d.]+)/.exec(compose)![1]!;
 
 /** Runs check_data_versions with the real compose file; `files`: what the volumes hold. */
-function check(files: { pg?: string; meili?: string }, unreadable = false) {
+function check(files: { pg?: string; meili?: string }, unreadable = false, dockerDown = "") {
   mkdirSync(join(dir, "infra"), { recursive: true });
   writeFileSync(join(dir, "infra/compose.prod.yaml"), compose);
   // A `docker` on the PATH answers for the server; it notes every call.
@@ -27,6 +27,7 @@ function check(files: { pg?: string; meili?: string }, unreadable = false) {
     `#!/usr/bin/env bash
 echo "$*" >> "${dir}/calls"
 case "$*" in
+  "volume ls"*${dockerDown || "nothing"}*) exit 1 ;;
   "volume ls"*postgres-data*) ${files.pg === undefined ? ":" : "echo shop_postgres-data"} ;;
   "volume ls"*meili-data*) ${files.meili === undefined ? ":" : "echo shop_meili-data"} ;;
   run*shop_postgres-data:/files:ro*PG_VERSION) ${unreadable ? "exit 1" : `printf '%s' "${files.pg}"`} ;;
@@ -93,6 +94,14 @@ describe("check_data_versions (deploy.sh)", () => {
     const res = check({ pg: pgNow, meili: meiliNow }, true);
     expect(res).toMatchObject({ code: 1, out: "" });
     expect(res.err).toContain("could not read");
+  });
+
+  it("stops when Docker does not list the volumes: that is not a first install", () => {
+    for (const volume of ["postgres-data", "meili-data"]) {
+      const res = check({}, false, volume);
+      expect(res).toMatchObject({ code: 1, out: "" });
+      expect(res.err).toContain("could not read");
+    }
   });
 
   it("only reads: every container it starts has no network and a read-only volume", () => {
