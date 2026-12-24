@@ -36,6 +36,8 @@ Kept: handles, a status staff changed, a brand staff changed, staff-uploaded pho
 
 So the order on the launch timeline is: **final re-import → tell staff the admin is now the source → staff edit prices and specs → stock count → launch.** After that point the ERP and the shop are independent (HANDOFF §2): a later re-import would undo staff price changes, and spec changes where the file has another value. If one is ever needed, take a backup first ([restore.md](restore.md)) and read the dry-run report line by line.
 
+**While the import runs, nobody edits specs or products in the admin**; tell staff before you start. If it stops with "already exists" or "not found", something was changed under it: run it again, what was already loaded comes out as unchanged.
+
 ## Steps
 All commands run from a checkout of the repo, with Homebrew Node (`export PATH=/opt/homebrew/bin:$PATH`). The files under `data/<id>/` are git-ignored: they hold prices and cost. Never commit them.
 
@@ -49,12 +51,14 @@ All commands run from a checkout of the repo, with Homebrew Node (`export PATH=/
    pnpm --filter @technova/catalogue-import run import --client tmebd --dry-run   # plan
    pnpm --filter @technova/catalogue-import run import --client tmebd             # writes catalogue_merged.json
    ```
-3. **Dry-run the load** against the target database. It writes nothing and produces the report:
+3. **Take a manual backup** of the target installation: `infra/scripts/backup.sh /srv/<project> manual`.
+4. **Dry-run the load** against the target database. It writes nothing in the database and produces the report:
    ```sh
    CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run
    ```
-   Read `data/tmebd/.out/import-report-<date>.csv`: every row says create / update / unchanged / skip, with notes such as `price 4500 → 4700`. Stop if products would lose their price unexpectedly.
-4. **Take a manual backup** of the target installation: `infra/scripts/backup.sh /srv/<project> manual`.
+   Read `data/tmebd/.out/import-report-<date>T<time>-dry-run.csv` (UTC): every row says create / update / unchanged / skip, with notes such as `price 4500 → 4700`. Stop if products would lose their price unexpectedly. **Read every `spec changed` line**: is the new value right, or did staff correct the old one? Then correct the file and start again.
+
+   **Keep this report**: it has the old price and the old specs next to the new ones. It holds prices and cost: never commit or send it. On a server it is in `/srv/<project>/import`; copy it to your machine before that folder is removed. Every run writes a file of its own.
 5. **Load:**
    ```sh
    CLIENT=tmebd pnpm --filter @technova/backend import:catalogue
