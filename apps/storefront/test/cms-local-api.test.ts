@@ -1051,6 +1051,8 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         data: { disabled },
         ...(by ? { user: by, overrideAccess: false } : {}),
       });
+    const pool = () =>
+      (payload.db as unknown as { pool: { query(q: string): Promise<unknown> } }).pool;
     let leaver: { id: number };
 
     it("a switched-off account is signed out at once and cannot sign in; the account stays", async () => {
@@ -1201,6 +1203,169 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         user: owner,
         overrideAccess: false,
       });
+    });
+
+    // Payload writes the whole account back from an earlier read at sign-in and at a self-save.
+    // Without the users_keep_access trigger these undo a switch-off made in between.
+    const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    it("a sign-in that is under way does not switch the account back on, and gets no rights", async () => {
+      const owner = await user(mail("owner"));
+      const { mayPreview } = await import("../src/lib/cms/preview-draft.ts");
+      for (const delay of [0, 10, 20, 30, 40, 50]) {
+        await setDisabled(leaver.id, false, owner);
+        const signingIn = signIn(mail("leaver")).catch(() => null);
+        await later(delay);
+        await setDisabled(leaver.id, true, owner);
+        await signingIn;
+        expect([delay, (await user(mail("leaver"))).disabled]).toEqual([delay, true]);
+        expect(await mayPreview(payload, String(leaver.id))).toBe(false);
+        await expect(signIn(mail("leaver"))).rejects.toThrow(/switched off/);
+      }
+      // Switched on again: a session that slipped in during the switch-off does not come back.
+      await setDisabled(leaver.id, false, owner);
+      expect(
+        (await payload.findByID({ collection: "users", id: leaver.id, showHiddenFields: true }))
+          .sessions ?? [],
+      ).toHaveLength(0);
+    }, 60_000);
+
+    it("saving one's own name over and over does not undo a switch-off or a role change", async () => {
+      const owner = await user(mail("owner"));
+      const change = async (data: { disabled?: boolean; role?: "writer" | "content_seo" }) =>
+        payload.update({
+          collection: "users",
+          id: leaver.id,
+          data,
+          user: owner,
+          overrideAccess: false,
+        });
+      for (const data of [{ disabled: true }, { role: "writer" as const }]) {
+        for (let i = 0; i < 4; i++) {
+          await change({ disabled: false, role: "content_seo" });
+          const self = await user(mail("leaver"));
+          let stop = false;
+          const saving = Promise.all(
+            [1, 2, 3].map(async (n) => {
+              while (!stop) {
+                await payload
+                  .update({
+                    collection: "users",
+                    id: self.id,
+                    data: { name: `Leaver ${n}` },
+                    user: self,
+                    overrideAccess: false,
+                  })
+                  .catch(() => null);
+              }
+            }),
+          );
+          await later(20);
+          await change(data);
+          await later(40);
+          stop = true;
+          await saving;
+          expect(await user(mail("leaver"))).toMatchObject(data);
+        }
+      }
+      await setDisabled(leaver.id, true, owner);
+    }, 60_000);
+
+    it("two owners at the same moment, or a bulk edit, never leave the CMS without one", async () => {
+      const owner = await user(mail("owner"));
+      const addOther = () =>
+        payload.create({
+          collection: "users",
+          data: { email: mail("owner3"), password: pw, name: "Third owner", role: "owner" },
+        });
+      let other = await addOther();
+      const isOwner = { role: { equals: "owner" } } as const;
+      const working = async () =>
+        (
+          await payload.count({
+            collection: "users",
+            where: { and: [isOwner, { disabled: { not_equals: true } }] },
+          })
+        ).totalDocs;
+      const restore = async () => {
+        for (const { id } of [owner, other])
+          await payload.update({
+            collection: "users",
+            id,
+            data: { role: "owner", disabled: false },
+          });
+        expect(await working()).toBe(2);
+      };
+      const as = (by: { id: number }) => ({ user: by as never, overrideAccess: false }) as const;
+      const onlyOneRefused = async (answers: PromiseSettledResult<unknown>[]) => {
+        const refused = answers.filter((a) => a.status === "rejected");
+        expect(refused).toHaveLength(1);
+        expect(String(refused[0]!.reason)).toContain("Keep at least one owner");
+        expect(await working()).toBe(1);
+      };
+      for (const data of [{ disabled: true }, { role: "writer" as const }]) {
+        for (let i = 0; i < 4; i++) {
+          await onlyOneRefused(
+            await Promise.allSettled([
+              payload.update({ collection: "users", id: other.id, data, ...as(owner) }),
+              payload.update({ collection: "users", id: owner.id, data, ...as(other) }),
+            ]),
+          );
+          await restore();
+        }
+      }
+      // One removes the other while being demoted.
+      const demoted = { role: "writer" as const };
+      await onlyOneRefused(
+        await Promise.allSettled([
+          payload.delete({ collection: "users", id: other.id, ...as(owner) }),
+          payload.update({ collection: "users", id: owner.id, data: demoted, ...as(other) }),
+        ]),
+      );
+      const left = await payload.count({
+        collection: "users",
+        where: { id: { equals: other.id } },
+      });
+      if (!left.totalDocs) other = await addOther();
+      await restore();
+
+      // Every owner in one bulk edit or removal, handled side by side in one transaction.
+      const refusals = [
+        await payload.update({
+          collection: "users",
+          where: isOwner,
+          data: demoted,
+          ...as(await user(mail("owner"))),
+        }),
+        await payload.update({ collection: "users", where: isOwner, data: { disabled: true } }),
+        await payload.delete({ collection: "users", where: isOwner }),
+      ];
+      for (const { errors } of refusals) {
+        expect(errors.length).toBeGreaterThan(0);
+        for (const error of errors) expect(error.message).toContain("Keep at least one owner");
+      }
+      expect(await working()).toBe(2);
+      // The database refuses it too, whatever writes there.
+      await expect(pool().query("DELETE FROM users WHERE role = 'owner'")).rejects.toThrow(
+        /Keep at least one owner/,
+      );
+      await payload.delete({ collection: "users", id: other.id });
+      expect(await working()).toBe(1);
+    }, 60_000);
+
+    it("the migration goes down and up again", async () => {
+      const migration = await import("../src/payload/migrations/20261223_211125_user_disabled.ts");
+      const { drizzle } = payload.db as unknown as {
+        drizzle: { transaction(run: (db: never) => Promise<void>): Promise<void> };
+      };
+      await expect(
+        drizzle.transaction(async (db) => {
+          await migration.down({ db } as never);
+          await migration.up({ db } as never);
+          throw new Error("undo");
+        }),
+      ).rejects.toThrow("undo");
+      expect((await user(mail("leaver"))).disabled).toBe(true);
     });
 
     it("switched on again by the owner: a new sign-in works, the old sessions stay ended", async () => {
