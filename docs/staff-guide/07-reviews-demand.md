@@ -27,7 +27,7 @@ More actions on each card:
 
 ## Demand: who is waiting for an answer
 
-Where: **Demand**. It has five tabs. Look at **Product requests**, **Tickets** and **Builder requests** every day: customers there wait for your call. Owner, Manager, Order manager and Sales / Showroom can change the status.
+Where: **Demand**. It has six tabs. Look at **Product requests**, **Tickets** and **Builder requests** every day: customers there wait for your call. Owner, Manager, Order manager and Sales / Showroom can change the status.
 
 **Can't find a request?** The lists open with only the **New** or **Open** ones. When you change the status, the request leaves that list. To see it again, choose another status at the top, such as **Called back** or **In progress**. Save your note before you change the status.
 
@@ -36,14 +36,14 @@ Where: **Demand**. It has five tabs. Look at **Product requests**, **Tickets** a
 - Each new ticket and each new builder request sends its own email at once, with the customer's name, contact and message.
 - New product requests come together: at most one email every 30 minutes, with the number of requests and the products. The name and mobile are only in the admin.
 
-**The five tabs:**
+**The six tabs:**
 
 - **Notify me** sign-ups: customers waiting for an out of stock product. The page shows how many people are waiting for each product. Use it to decide what to reorder.
 - **Product requests** ("Request this product" and quote requests): customers asking for something you do not list. Phone them, then change the **Status** to *Called back*, and to *Done* when it is finished. A request whose note starts with "Door access package" comes from the Security builder: the customer may have that package in the cart, but the lock is out of stock and not charged.
 - **Tickets**: messages from the contact form, with a ticket number, a topic and sometimes a file. Answer the customer by phone or email. Write what you did in **Staff note** and press **Save note**. Then change the status from **Open** to **In progress** or **Closed**. Customers do not see your note.
 - **Builder requests**: customers who made a package in the package builder and want a site survey or a talk with an engineer. You see the package and the day they prefer. Call them, write a staff note, and change the status from **New** to **In progress** or **Done**. "Has a problem" or "Incomplete" beside the package means that parts do not fit together or are missing: let an engineer look before you give a price.
 - **Account deletion**: customers who asked for their account to be deleted. You see this tab only if your role can open Customers. Only the Owner can do it: see [chapter 8](08-customers-privacy.md).
-- **Quotations**: every quotation, newest first, with its **share link** (only quotations from the package builder have one; the QR code on the PDF opens it). **Withdraw link** stops the link at once and for good; the PDFs already sent then have a dead QR code, but the quotation itself does not change. **Make a new link** gives a different link to send to the customer. Withdrawing needs the permission to change requests on this page. A PDF that a shopper downloads or gets by email directly in the package builder has a link of its own: you do not see it here and cannot withdraw it, and it holds no customer details. An older link can belong to several quotations; then the question before you withdraw it says so.
+- **Quotations**: every quotation, newest first, with its **share link** (only quotations from the package builder have one; the QR code on the PDF opens it). **Withdraw link** stops the link at once and for good; the PDFs already sent then have a dead QR code, but the quotation itself does not change. **Make a new link** gives a different link to send to the customer. Withdrawing needs the permission to change requests on this page. When a shopper downloads a PDF in the package builder, or has it emailed from there, that PDF has its own link. You do not see that link here and cannot withdraw it; it shows no customer details. An older link can belong to several quotations: the window that opens when you press **Withdraw link** tells you so.
 
 Price alerts (a customer waiting for a lower price) are sent by email automatically. They do not show in this board yet.
 

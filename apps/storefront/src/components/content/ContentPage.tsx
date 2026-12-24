@@ -21,7 +21,7 @@ import {
   renderFaq,
   type ContentSlug,
 } from "../../lib/content.ts";
-import { contentNav, resolveContentPage } from "../../lib/data/cms-pages.ts";
+import { contentNav, resolveContentPage, unpublishedPages } from "../../lib/data/cms-pages.ts";
 import { fitTitle } from "../../lib/seo-fit.ts";
 import { socialMetadata } from "../../lib/seo-metadata.ts";
 import { site, siteUrl } from "../../lib/site.ts";
@@ -134,6 +134,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
     const doc = resolved.outcome === "markdown" ? resolved.doc : undefined;
     const cms = resolved.outcome === "cms" ? resolved.view : undefined;
     setRequestLocale(locale);
+    const hidden = await unpublishedPages();
     const [{ values, settings }, t, messages] = await Promise.all([
       contentValues(locale),
       getTranslations({ locale, namespace: "content" }),
@@ -144,7 +145,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
       cms?.pageType === "faq" ? { title: cms.title, status: "approved", body: cms.body } : doc;
     const faq =
       (slug === "faq" || cms?.pageType === "faq") && faqDoc?.body
-        ? renderFaq(faqDoc, values)
+        ? renderFaq(faqDoc, values, hidden)
         : undefined;
     // Policy template (252:59655): caption, "In short", then numbered sections.
     const policy = doc && !faq ? splitPolicy(doc.body) : undefined;
@@ -291,6 +292,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
                         __html: renderContent(
                           { title, status: "approved", body: sectionMd },
                           values,
+                          hidden,
                         ),
                       }}
                     />
@@ -307,6 +309,7 @@ export function contentRoute(slug: ContentSlug, resolve = resolveContentPage) {
                         body: cms?.body || doc?.body || "",
                       },
                       values,
+                      hidden,
                     ),
                   }}
                 />
