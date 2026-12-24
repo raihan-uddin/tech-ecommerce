@@ -10,6 +10,13 @@ export class MedusaUnavailableError extends Error {
 }
 
 /**
+ * Whether a backend read failed and none has answered since (data/last-good.ts, issue 1940): a
+ * page made now may show old prices. Here for the proxy, whose bundle cannot take that file.
+ */
+export const madeFromOldAnswers = (): boolean =>
+  !!(globalThis as { __tnLastGood?: { failed: { size: number } } }).__tnLastGood?.failed.size;
+
+/**
  * Whether an error page is shown because the backend is away (issue 1940). A cached page that asks
  * to be rendered per request instead of caching a degraded one (`connection()`) ends in Next's own
  * DYNAMIC_SERVER_USAGE.
