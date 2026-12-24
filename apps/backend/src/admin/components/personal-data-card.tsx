@@ -14,7 +14,7 @@ import { OWNER_ROLE } from "../lib/staff";
 /** What the erase leaves because another customer has the same email or mobile. */
 const KEPT = {
   tickets: { en: "contact messages", bn: "যোগাযোগের মেসেজ" },
-  leads: { en: "builder requests", bn: "বিল্ডারের অনুরোধ" },
+  leads: { en: "builder requests", bn: "বিল্ডার অনুরোধ" },
   requests: { en: "product requests", bn: "পণ্যের অনুরোধ" },
   alerts: { en: "alerts", bn: "অ্যালার্ট" },
   emails: { en: "log of sent emails", bn: "পাঠানো ইমেইলের তালিকা" },
