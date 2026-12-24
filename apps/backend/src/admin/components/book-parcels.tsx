@@ -145,7 +145,7 @@ export function BookParcels({
             <div>
               <Help
                 en="Each parcel is booked and marked as handed to the courier; the customer gets the tracking details. Tick only parcels that are packed and ready."
-                bn="প্রতিটি পার্সেল বুক হবে এবং কুরিয়ারে দেওয়া হয়েছে বলে মার্ক হবে; গ্রাহক ট্র্যাকিং তথ্য পাবেন। শুধু প্যাক করা ও তৈরি পার্সেলেই টিক দিন।"
+                bn="প্রতিটি পার্সেল বুক হবে এবং কুরিয়ারে দেওয়া হয়েছে বলে মার্ক হবে; গ্রাহক ট্র্যাকিং তথ্য পাবেন। যে পার্সেল প্যাক করে পাঠানোর জন্য তৈরি, শুধু সেগুলোতেই টিক দিন।"
               />
             </div>
           </Drawer.Description>
@@ -209,7 +209,8 @@ export function BookParcels({
                   )}
                   {outcome && !outcome.ok && (
                     <Text size="small" className="text-ui-fg-error">
-                      {t({ en: "Not booked", bn: "বুক হয়নি" })}: {t(outcome.why)}
+                      {/* Not "Not booked": after an unclear answer the parcel may be booked. */}
+                      {t({ en: "Problem", bn: "সমস্যা" })}: {t(outcome.why)}
                     </Text>
                   )}
                 </li>
@@ -218,16 +219,24 @@ export function BookParcels({
           </ul>
         </Drawer.Body>
         <Drawer.Footer className="flex-wrap">
+          {running && (
+            <Text size="small" weight="plus" className="w-full">
+              {t({
+                en: "Booking is running. Keep this page open until it is finished.",
+                bn: "বুকিং চলছে। শেষ না হওয়া পর্যন্ত এই পেজ খোলা রাখুন।",
+              })}
+            </Text>
+          )}
           <Text size="small" className="text-ui-fg-subtle" role="status">
             {done.length > 0
               ? t({
-                  en: `${booked} booked, ${done.length - booked} not booked, ${parcels.length - done.length} to go`,
-                  bn: `${booked}টি বুক হয়েছে, ${done.length - booked}টি হয়নি, ${parcels.length - done.length}টি বাকি`,
+                  en: `${booked} booked, ${done.length - booked} with a problem, ${parcels.length - done.length} to go`,
+                  bn: `${booked}টি বুক হয়েছে, ${done.length - booked}টিতে সমস্যা, ${parcels.length - done.length}টি বাকি`,
                 })
               : incomplete > 0 &&
                 t({
                   en: `Choose the destination of every parcel first (${incomplete} to go).`,
-                  bn: `আগে প্রতিটি পার্সেলের গন্তব্য বেছে নিন (${incomplete}টি বাকি)।`,
+                  bn: `আগে প্রতিটি পার্সেলের ডেলিভারির এলাকা দিন (${incomplete}টি বাকি)।`,
                 })}
           </Text>
           <Button size="small" variant="secondary" disabled={book.isPending} onClick={onClose}>

@@ -96,7 +96,10 @@ export function CourierPrice({
               </div>
               <div className="flex flex-col gap-y-1">
                 <Label htmlFor={`${id}-kg`}>
-                  {t({ en: "Weight in kg (empty = usual)", bn: "ওজন কেজিতে (ফাঁকা = সাধারণ)" })}
+                  {t({
+                    en: "Weight in kg (empty = usual)",
+                    bn: "ওজন কেজিতে (ফাঁকা রাখলে সাধারণ ওজন ধরা হবে)",
+                  })}
                 </Label>
                 <Input
                   id={`${id}-kg`}
@@ -119,7 +122,7 @@ export function CourierPrice({
                 {t({ en: "Delivery charge", bn: "ডেলিভারি চার্জ" })}:{" "}
                 {formatTaka(quote.delivery_fee)}
                 {" · "}
-                {t({ en: "Cash collection charge", bn: "ক্যাশ তোলার চার্জ" })}:{" "}
+                {t({ en: "Cash collection charge", bn: "ক্যাশ নেওয়ার চার্জ" })}:{" "}
                 {quote.cod_fee === null
                   ? t({ en: "not told by the courier", bn: "কুরিয়ার জানায়নি" })
                   : formatTaka(quote.cod_fee)}

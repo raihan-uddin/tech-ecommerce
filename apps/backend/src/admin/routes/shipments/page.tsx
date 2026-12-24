@@ -225,7 +225,7 @@ const ShipmentsPage = () => {
         title={{ en: "Shipments", bn: "পার্সেল" }}
         help={{
           en: "Every packed parcel and where it is, last packed first. Parcels sent by hand are here too. Store pickups are not.",
-          bn: "প্যাক করা প্রতিটি পার্সেল এখন কোথায়, শেষে প্যাক করাগুলো আগে। হাতে বুক করা পার্সেলও এখানে থাকে, শোরুম থেকে পিকআপের অর্ডার থাকে না।",
+          bn: "প্যাক করা প্রতিটি পার্সেল এখন কোথায়, নতুন প্যাক করাগুলো আগে। হাতে বুক করা পার্সেলও এখানে থাকে, শোরুম থেকে পিকআপের অর্ডার থাকে না।",
         }}
         actions={
           books &&
@@ -255,14 +255,14 @@ const ShipmentsPage = () => {
             <Text size="small">
               {t({
                 en: "Cash the couriers still have to collect",
-                bn: "কুরিয়ারের যত ক্যাশ তোলা বাকি",
+                bn: "গ্রাহকদের কাছ থেকে কুরিয়ারের এখনো যত ক্যাশ নেওয়া বাকি",
               })}
               {": "}
               <span className="font-medium">{formatTaka(cod.total)}</span>
               {cod.unsure > 0 &&
                 t({
                   en: ` (without ${cod.unsure} parcels whose amount is not certain)`,
-                  bn: ` (${cod.unsure}টি পার্সেল বাদে, যেগুলোর টাকা নিশ্চিত নয়)`,
+                  bn: ` (${cod.unsure}টি পার্সেল বাদে, যেগুলোর টাকার অঙ্ক নিশ্চিত নয়)`,
                 })}
             </Text>
           </div>

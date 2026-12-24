@@ -56,7 +56,7 @@ export const NO_SHIPMENT_FILTERS: ShipmentFilters = {
 
 type Color = "grey" | "green" | "orange" | "red" | "blue" | "purple";
 export const SHIPMENT_GROUP: Record<ShipmentGroup, { label: Text; color: Color }> = {
-  waiting: { label: { en: "Waiting for a courier", bn: "কুরিয়ারে দেওয়া বাকি" }, color: "orange" },
+  waiting: { label: { en: "Waiting for a courier", bn: "কুরিয়ার বুকিং বাকি" }, color: "orange" },
   booked: { label: { en: "Booked", bn: "বুক হয়েছে" }, color: "purple" },
   on_the_way: { label: { en: "On the way", bn: "পথে আছে" }, color: "blue" },
   on_hold: { label: { en: "On hold", bn: "কুরিয়ারে আটকে আছে" }, color: "orange" },

@@ -76,6 +76,10 @@ const KNOWN_BN: Record<string, string> = {
     "এই কুরিয়ার এখান থেকে বুক করার জন্য সেট করা হয়নি। কুরিয়ারের ওয়েবসাইটে বুক করুন।",
   "This courier cannot cancel a parcel from here. Cancel it on its website.":
     "এই কুরিয়ারের পার্সেল এখান থেকে বাতিল করা যায় না। কুরিয়ারের ওয়েবসাইটে বাতিল করুন।",
+  "Fulfilment not found": "পার্সেলটি পাওয়া যায়নি। পেজটি রিফ্রেশ করে আবার দেখুন।",
+  // lib/courier-api/ecourier.ts
+  "eCourier's API books only parcels with an amount to collect. Book this one in the eCourier panel and enter its tracking number by hand.":
+    "এখান থেকে eCourier-এ শুধু সেই পার্সেল বুক করা যায় যেটিতে ক্যাশ নিতে হবে। এটি eCourier-এর ওয়েবসাইটে বুক করুন, তারপর অর্ডারের পেজে ট্র্যাকিং নম্বর দিন।",
   [FALLBACK]: "কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "Your role does not allow this.": "আপনার রোলে এটি করা যায় না।",
   "Only the Owner can do this.": "শুধু মালিক এটি করতে পারেন।",
@@ -144,6 +148,17 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
     /^[\s\S]*The parcel may still have been booked: check the courier portal for reference (.+) before booking again\.$/,
     (n) =>
       `কুরিয়ারের কাছ থেকে স্পষ্ট উত্তর পাওয়া যায়নি। পার্সেলটি বুক হয়েও থাকতে পারে: আবার বুক করার আগে কুরিয়ার পোর্টালে ${n} রেফারেন্সটি খুঁজুন।`,
+  ],
+  // A courier's own refusal (lib/courier-api/<courier>.ts). After the unclear answer above, which
+  // can start with the same words.
+  [
+    /^(\S+) did not book the parcel\. ([\s\S]+)$/,
+    (courier, why) => `${courier} পার্সেলটি বুক করেনি। কারণ: ${why}`,
+  ],
+  [
+    /^(\S+) did not accept the saved (?:keys|token \(wrong or expired\))\. Check (?:them|it) under Settings → Integrations\.$/,
+    (courier) =>
+      `সেভ করা কী দিয়ে ${courier}-এ ঢোকা যাচ্ছে না। মালিককে সেটিংস → ইন্টিগ্রেশনে দেখতে বলুন।`,
   ],
   [
     /^An earlier booking got no clear answer\. Check the courier portal for reference (.+) before booking again\.$/,

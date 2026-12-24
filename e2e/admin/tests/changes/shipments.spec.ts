@@ -198,8 +198,8 @@ test("books ticked parcels, shows each result, and asks a courier for areas and 
   await expect(drawer.getByText("Cash on delivery: ৳", { exact: false }).first()).toBeVisible();
   await drawer.getByRole("button", { name: "Book with Pathao" }).click();
   await expect(drawer.getByText("Booked: TC-1")).toBeVisible();
-  await expect(drawer.getByText("Not booked: The courier said no.")).toBeVisible();
-  await expect(drawer.getByRole("status")).toHaveText("1 booked, 1 not booked, 0 to go");
+  await expect(drawer.getByText("Problem: The courier said no.")).toBeVisible();
+  await expect(drawer.getByRole("status")).toHaveText("1 booked, 1 with a problem, 0 to go");
   await expect(drawer.getByRole("button", { name: "Book with Pathao" })).toHaveCount(0);
   expect(bookings).toHaveLength(2);
   expect(bookings).toContainEqual({
@@ -301,6 +301,7 @@ test("a reload half way: what is booked, being booked and not started shows, and
   await expect(item(third)).toContainText("Booked: E2E-TC-9");
   await expect(item(second)).toContainText("Booking now…");
   await expect(item(first)).toContainText("Not started yet");
+  await expect(drawer.getByText("Booking is running. Keep this page open")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Close" }).last()).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeVisible();

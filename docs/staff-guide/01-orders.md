@@ -26,7 +26,7 @@ Open **Orders → Shipments**. Every packed parcel is there, also the ones you b
 
 Choose a courier or the days on which the parcels were packed to narrow the list. Press the order number to open the order. Tick parcels to print their labels. "Cash the couriers still have to collect" is the COD money of the parcels that have left; when it says that some amounts are not certain, ask the office.
 
-If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one is not booked, the reason is next to it: read it before you try again. **Courier price and areas** shows what the courier charges; it books nothing.
+If the owner has connected a courier, tick the parcels that are ready and press **Book selected**. Each parcel shows its own result. When one has a problem, the reason is next to it: read it before you try again. **Courier price and areas** shows what the courier charges; it books nothing.
 
 ## When the parcel is delivered
 
