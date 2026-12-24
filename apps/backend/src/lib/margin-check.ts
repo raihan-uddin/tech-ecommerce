@@ -1,0 +1,306 @@
+import type { MedusaContainer } from "@medusajs/framework/types";
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  pickValueFromObject,
+  QueryContext,
+} from "@medusajs/framework/utils";
+import { PRICING_EXTRAS_MODULE } from "../modules/pricing-extras";
+import type PricingExtrasModuleService from "../modules/pricing-extras/service";
+import { minimumSpend } from "./coupon";
+import { listDealPrices } from "./flash-deal";
+import { belowMinMargin, lowestAllowedPrice } from "./pricing-guard";
+import { quantityLevels } from "./quantity-prices";
+import { pricingContext } from "./search/documents";
+
+/**
+ * Margin check (issue 352): which published products a promotion or a price list sells below cost
+ * plus the shop's minimum margin (`pricing.min_margin_pct`). The answer lets a reader work out
+ * cost prices, so only roles with `cost.view` may get it. Each promotion is checked on its own.
+ */
+export type MarginCheck = {
+  /** Why this kind of promotion is not checked at all, else null. */
+  unchecked: "delivery" | "buyget" | "rule" | null;
+  products_checked: number;
+  products_below: number;
+  /** Covered products with a variant that has no cost price: nothing to compare. */
+  products_not_checked: number;
+  /** The lines furthest below the limit, worst first. Amounts are per unit. */
+  worst: {
+    product_id: string;
+    title: string;
+    quantity: number;
+    price: number;
+    lowest_price: number;
+  }[];
+};
+export const WORST_LINES = 50;
+
+type Rule = { attribute?: string; operator?: string | null; values?: unknown };
+export type Method = {
+  type?: string | null;
+  value?: unknown;
+  target_type?: string | null;
+  allocation?: string | null;
+  max_quantity?: unknown;
+  target_rules?: Rule[] | null;
+};
+export type MarginPromotion = {
+  type?: string | null;
+  rules?: Rule[] | null;
+  application_method?: Method | null;
+};
+
+/** `n` up to the next taka, as our patch of Medusa's promotion module does (issue 2046). */
+const upToTaka = (n: number) => Math.ceil(Number(n.toFixed(6)));
+
+/**
+ * The most this method takes off a line of `quantity` units at `amount` each.
+ * - A percentage, or a fixed amount per unit, reaches at most `max_quantity` units.
+ * - A fixed amount for the whole order is divided over its lines by their price. It weighs most in
+ *   an order that only just reaches the minimum.
+ * - A fixed amount for chosen products can fall on one line in full: other products may have
+ *   brought the order to its minimum.
+ */
+export function mostOff(
+  { quantity, amount }: { quantity: number; amount: number },
+  method: Method,
+  minimumOrder: number,
+): number {
+  const line = quantity * amount;
+  const value = Number(method.value);
+  const across = (method.allocation ?? "across") === "across";
+  const units = across ? quantity : Math.min(quantity, Number(method.max_quantity) || quantity);
+  let off: number;
+  if (method.type === "percentage") off = (units * amount * value) / 100;
+  else if (!across) off = units * value;
+  else if (method.target_rules?.length) off = value;
+  else off = (value * line) / Math.max(line, minimumOrder);
+  return Math.min(line, upToTaka(off));
+}
+
+/** What a rule on products can look at (Medusa's own list), read from the product. */
+const PRODUCT_RULES = [
+  "items.product.id",
+  "items.product.categories.id",
+  "items.product.collection_id",
+  "items.product.type_id",
+  "items.product.tags.id",
+];
+
+/** A rule's values: strings in a request, rows with a `value` from the database. */
+const ruleValues = (rule: Rule): string[] =>
+  [rule.values ?? []].flat().map((v) => String((v as { value?: unknown })?.value ?? v));
+
+/** Whether the promotion covers this product, as Medusa's promotion module decides it. */
+export function coversProduct(rules: Rule[] | null | undefined, product: object): boolean {
+  return (rules ?? []).every((rule) => {
+    const wanted = new Set(ruleValues(rule));
+    const found = [
+      pickValueFromObject(rule.attribute!.replace("items.", ""), { product }) ?? [],
+    ].flat();
+    if (rule.operator === "ne") return found.every((v) => !wanted.has(`${v}`));
+    if (!found.length) return false;
+    return rule.operator === "eq"
+      ? found.every((v) => wanted.has(`${v}`))
+      : found.some((v) => wanted.has(`${v}`));
+  });
+}
+
+type Product = {
+  id: string;
+  title: string;
+  variants?: {
+    id: string;
+    calculated_price?: { calculated_amount?: number | null } | null;
+  }[];
+};
+/** A line a customer can buy: per unit `amount` before, and `off` the whole line. */
+type Line = { variant_id: string; quantity: number; amount: number; off: number };
+
+async function minMarginPct(container: MedusaContainer): Promise<number> {
+  const pricing = (await container
+    .resolve<{ getSetting(key: string): Promise<unknown> }>("shop_settings")
+    .getSetting("pricing")) as { min_margin_pct?: number } | null;
+  return pricing?.min_margin_pct ?? 0;
+}
+
+/** Compares the lines with the cost prices. Products without any line are left out. */
+async function compare(
+  container: MedusaContainer,
+  products: Product[],
+  lines: Line[],
+): Promise<MarginCheck> {
+  const ids = [...new Set(lines.map((l) => l.variant_id))];
+  const [minimum, costs] = await Promise.all([
+    minMarginPct(container),
+    container
+      .resolve<PricingExtrasModuleService>(PRICING_EXTRAS_MODULE)
+      .listVariantCosts({ variant_id: ids }, { take: null }),
+  ]);
+  const costOf = new Map(costs.map((c) => [c.variant_id, Number(c.cost_amount)]));
+  const productOf = new Map(products.flatMap((p) => (p.variants ?? []).map((v) => [v.id, p])));
+  const checked = new Set<string>();
+  const notChecked = new Set<string>();
+  const below: MarginCheck["worst"] = [];
+  for (const { variant_id, quantity, amount, off } of lines) {
+    const product = productOf.get(variant_id);
+    if (!product) continue; // not published
+    const cost = costOf.get(variant_id) ?? 0;
+    if (cost <= 0) {
+      notChecked.add(product.id);
+      continue;
+    }
+    checked.add(product.id);
+    const paid = quantity * amount - off;
+    if (paid > 0 && !belowMinMargin(paid, cost * quantity, minimum)) continue;
+    below.push({
+      product_id: product.id,
+      title: product.title,
+      quantity,
+      price: Math.floor(paid / quantity),
+      lowest_price: lowestAllowedPrice(cost, minimum),
+    });
+  }
+  below.sort((a, b) => a.price / a.lowest_price - b.price / b.lowest_price);
+  return {
+    unchecked: null,
+    products_checked: checked.size,
+    products_below: new Set(below.map((l) => l.product_id)).size,
+    products_not_checked: notChecked.size,
+    worst: below.slice(0, WORST_LINES),
+  };
+}
+
+/** Read in pages, so that the process answers other requests in between (issue 1582). */
+const PAGE = 100;
+
+async function publishedProducts(
+  container: MedusaContainer,
+  fields: string[],
+  pricing?: { currency_code: string; region_id?: string },
+): Promise<Product[]> {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY);
+  const products: Product[] = [];
+  for (let skip = 0; ; skip += PAGE) {
+    const { data } = await query.graph({
+      entity: "product",
+      fields: ["id", "title", "variants.id", ...fields],
+      filters: { status: "published" },
+      pagination: { skip, take: PAGE, order: { id: "ASC" } },
+      ...(pricing && { context: { variants: { calculated_price: QueryContext(pricing) } } }),
+    });
+    products.push(...(data as Product[]));
+    if (data.length < PAGE) return products;
+  }
+}
+
+const unchecked = (why: NonNullable<MarginCheck["unchecked"]>): MarginCheck => ({
+  unchecked: why,
+  products_checked: 0,
+  products_below: 0,
+  products_not_checked: 0,
+  worst: [],
+});
+
+/** The check of a promotion, saved or as a request would make it. Today's prices. */
+export async function checkPromotion(
+  container: MedusaContainer,
+  promotion: MarginPromotion,
+): Promise<MarginCheck> {
+  const method = promotion.application_method ?? {};
+  if (promotion.type === "buyget") return unchecked("buyget");
+  if (method.target_type === "shipping_methods") return unchecked("delivery");
+  const rules = method.target_rules ?? [];
+  if (
+    rules.some(
+      (r) =>
+        !PRODUCT_RULES.includes(r.attribute ?? "") || !["eq", "in", "ne"].includes(r.operator!),
+    )
+  ) {
+    return unchecked("rule");
+  }
+  const pricing = await pricingContext(container);
+  if (!pricing) return unchecked("rule");
+  const products = (
+    await publishedProducts(
+      container,
+      [
+        "type_id",
+        "collection_id",
+        "tags.id",
+        "categories.id",
+        "variants.calculated_price.calculated_amount",
+      ],
+      pricing,
+    )
+  ).filter((p) => coversProduct(rules, p));
+  const variants = products.flatMap((p) => p.variants ?? []);
+  const levels = await quantityLevels(
+    container,
+    variants.map((v) => v.id),
+    pricing,
+  );
+  const minimumOrder =
+    minimumSpend({
+      rules: (promotion.rules ?? []).map((r) => ({
+        ...r,
+        values: ruleValues(r).map((value) => ({ value })),
+      })),
+    } as never) ?? 0;
+  const lines = variants.flatMap((v): Line[] => {
+    const single = Number(v.calculated_price?.calculated_amount ?? 0);
+    const prices = levels.get(v.id) ?? [{ min_quantity: 1, amount: single }];
+    return prices
+      .filter((p) => p.amount > 0) // no price: not for sale
+      .map(({ min_quantity: quantity, amount }) => ({
+        variant_id: v.id,
+        quantity,
+        amount,
+        off: mostOff({ quantity, amount }, method, minimumOrder),
+      }));
+  });
+  return compare(container, products, lines);
+}
+
+const PROMOTION_FIELDS = [
+  "id",
+  "code",
+  "type",
+  "status",
+  "rules.*",
+  "rules.values.*",
+  "application_method.*",
+  "application_method.target_rules.*",
+  "application_method.target_rules.values.*",
+];
+export type SavedPromotion = MarginPromotion & { id: string; code: string; status: string };
+
+export async function savedPromotion(
+  container: MedusaContainer,
+  id: string,
+): Promise<SavedPromotion> {
+  const { data } = await container
+    .resolve(ContainerRegistrationKeys.QUERY)
+    .graph({ entity: "promotion", fields: PROMOTION_FIELDS, filters: { id } });
+  if (!data[0]) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Promotion not found");
+  return data[0] as unknown as SavedPromotion;
+}
+
+/** The check of a price list, at the prices in the list whether it runs now or not. */
+export async function checkPriceList(container: MedusaContainer, id: string): Promise<MarginCheck> {
+  const pricing = await pricingContext(container);
+  const [products, prices] = await Promise.all([
+    publishedProducts(container, []),
+    listDealPrices(container, id),
+  ]);
+  const lines = prices
+    .filter((p) => p.currency_code === pricing?.currency_code)
+    .map((p) => ({
+      variant_id: p.variant_id,
+      quantity: p.min_quantity ?? 1,
+      amount: p.amount,
+      off: 0,
+    }));
+  return compare(container, products, lines);
+}

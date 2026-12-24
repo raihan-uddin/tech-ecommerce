@@ -618,6 +618,14 @@ export const ROUTE_TABLE: Rule[] = [
   // Flash deal mark and deal quantities of a sale price list (issue 1073).
   { methods: ["GET"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.view") },
   { methods: ["POST"], path: "/admin/price-lists/:id/flash-deal", need: key("prices.edit") },
+  // Their answers let a reader work out cost prices (issue 352). Promotions stay Owner only.
+  { methods: ["GET"], path: "/admin/promotions/:id/margin-check", need: OWNER },
+  { methods: ["POST"], path: "/admin/promotions/:id/activate", need: OWNER },
+  {
+    methods: ["GET"],
+    path: "/admin/price-lists/:id/margin-check",
+    need: all("prices.view", "cost.view"),
+  },
   { methods: ["POST"], path: "/admin/orders/:id/cod-call", need: key("orders.edit") },
   // Internal staff notes (#755): the same key as a COD call note.
   { methods: ["POST"], path: "/admin/orders/:id/notes", need: key("orders.edit") },

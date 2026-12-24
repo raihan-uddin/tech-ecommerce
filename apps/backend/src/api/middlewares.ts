@@ -120,6 +120,8 @@ import {
   markCartRenew,
 } from "../lib/cart-owner";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
+import { promotionMarginGuard, promotionRulesMarginGuard } from "../lib/promotion-margin-guard";
+import { ActivatePromotionBody } from "./admin/promotions/[id]/activate/route";
 import { normalEmailBody } from "../lib/normal-email";
 import { addGuestCustomer } from "../lib/guest-customer";
 import { hidePickupOptions, pickupShippingGuard, showroomSessionGuard } from "../lib/store-pickup";
@@ -993,6 +995,24 @@ export default defineMiddlewares({
       middlewares: [invoiceLimit("admin-parcel-labels")],
     },
     { matcher: "/admin/users/:id", methods: ["DELETE"], middlewares: [protectLastOwner] },
+    // No promotion below cost plus the minimum margin without a reason (issue 352).
+    { matcher: "/admin/promotions", methods: ["POST"], middlewares: [promotionMarginGuard] },
+    { matcher: "/admin/promotions/:id", methods: ["POST"], middlewares: [promotionMarginGuard] },
+    {
+      matcher: "/admin/promotions/:id/rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(false)],
+    },
+    {
+      matcher: "/admin/promotions/:id/target-rules/batch",
+      methods: ["POST"],
+      middlewares: [promotionRulesMarginGuard(true)],
+    },
+    {
+      matcher: "/admin/promotions/:id/activate",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(ActivatePromotionBody)],
+    },
     // The email of a staff order in small letters (issue 2050); on create: hooks/normal-email.ts.
     { matcher: "/admin/draft-orders/:id", methods: ["POST"], middlewares: [normalEmailBody] },
     // Customer phone numbers: search by local or +880 form, and save staff-typed numbers the
