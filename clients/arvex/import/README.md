@@ -18,6 +18,12 @@ Owner decision, 12 Dec 2026: this shop sells the same catalogue as the client na
 - **Excluded here (13 Dec 2026, owner, #112):** 44 products with a generic name and no real brand or model (e.g. "Box Adapter", "Monitor", "TX-10 Pro") are `exclude` rows in this shop's `overrides.csv`, so a re-import never publishes them. TMEBD is not affected. To bring one back, give it a real name, brand or model in the shared catalogue and delete its row. Arvex goes from 1,162 to 1,121 published at launch.
 - **From this client, never from the catalogue:** brand, theme, domain, contact details and home sections (`../client.json`, `../theme.json`, `../brand/`), info pages (`../content/`), and filter landing pages (`../filter-pages.json`; there is none, so the shop starts with no such pages).
 
+## Balun unit and generic imports (owner, 22 Dec 2026, #116)
+
+- **Baluns are sold per pair:** price, stock and copy are all per pair. The four balun rows in `copy.csv` (ERP 4, 939, 982, 1633) say so in the name ("… (pair)") and in the text. A new balun gets the same wording. The go-live stock count counts pairs.
+- **Builder (staff step at the re-import):** in Admin → Builder rules set "The balun product is sold as" to **A pair (1 per camera)**. It is a setting stored in the shop's database with the starting value "One unit (2 per camera)", and no file in `clients/arvex/` sets it; left at 2, a package adds two pairs per camera.
+- **Generic imports are sold unbranded,** with no brand shown and no own label. Nothing to set: a product whose research brand is "Generic" has no brand in the import, and `copy.csv` names no brand for them.
+
 ## No cost, no stock (owner, 12 Dec 2026)
 
 The catalogue owner's cost prices and stock are not passed on to a shop that sells its catalogue. This is the rule for every `catalogueFrom`, with no key to turn it off.
