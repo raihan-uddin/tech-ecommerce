@@ -43,12 +43,15 @@ function checkFields(where: string, fields: readonly Field[]): string[] {
     if ("name" in field && (PAYLOADS_OWN.has(field.name) || notShown(field))) return [];
     const at = "name" in field ? `${where}.${field.name}` : where;
     const found: string[] = [];
-    if (field.type !== "ui" && "name" in field) found.push(...check(at, { label: field.label }));
+    // A row has no label; a group without a name may have one, a collapsible section always does.
+    const label = "label" in field ? field.label : undefined;
+    if (field.type !== "ui" && ("name" in field || field.type === "collapsible" || label))
+      found.push(...check(at, { label }));
     const description = (field.admin as { description?: unknown } | undefined)?.description;
     if (description !== undefined) found.push(...check(at, { description }));
     const placeholder = (field.admin as { placeholder?: unknown } | undefined)?.placeholder;
     if (placeholder !== undefined) found.push(...check(at, { placeholder }));
-    if (field.type === "select")
+    if (field.type === "select" || field.type === "radio")
       for (const option of field.options)
         found.push(
           ...check(at, typeof option === "string" ? { option } : { [option.value]: option.label }),
@@ -116,6 +119,10 @@ describe("CMS labels and help texts", () => {
       { name: "b", type: "select", label: { en: "B", "bn-BD": "খ" }, options: ["one"] },
       { name: "c", type: "array", label: { en: "C", "bn-BD": "গ" }, fields: [] },
       { name: "d", type: "text", label: { en: "D", "bn-BD": "D" } },
+      { name: "e", type: "radio", label: { en: "E", "bn-BD": "ঙ" }, options: ["one"] },
+      { type: "collapsible", label: "Section", fields: [{ name: "f", type: "text", label: "F" }] },
+      { type: "group", label: "Group", fields: [] },
+      { type: "row", fields: [] },
     ] as unknown as Field[];
     expect(checkFields("x", fields).map((line) => line.split(":")[0])).toEqual([
       "x.a label",
@@ -123,11 +130,19 @@ describe("CMS labels and help texts", () => {
       "x.c singular",
       "x.c plural",
       "x.d label",
+      "x.e option",
+      "x label",
+      "x.f label",
+      "x label",
     ]);
   });
 });
 
-/** Settings, not texts. */
+/**
+ * Settings, not texts. When the check below fails for code that nobody reads on a screen (a header,
+ * a setting, a class name), add that exact text here. A text staff can read never goes here: write it
+ * with `bilingual(en, bn)`.
+ */
 const SETTINGS = new Set(["private, no-store", "use client", "Lax"]);
 
 /** Texts in the source that look like a sentence or a label, outside a text in both languages. */
@@ -166,15 +181,15 @@ function englishOnly(file: string, source: string): string[] {
 }
 
 describe("CMS messages", () => {
-  it("no English-only text in src/payload or the menu link checks", () => {
+  it("no English-only text in src/payload, the menu link checks or the preview link", () => {
     const src = new URL("../src/", import.meta.url);
     const files = readdirSync(new URL("payload/", src), { recursive: true, encoding: "utf8" })
       // enabled.ts: start-up messages for whoever installs the CMS, in the server log only.
       .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("migrations") && f !== "enabled.ts")
       .map((f) => `payload/${f}`);
     expect(files.length).toBeGreaterThan(15);
-    const found = [...files, "lib/cms/menu-target.ts"].flatMap((f) =>
-      englishOnly(f, readFileSync(new URL(f, src), "utf8")),
+    const found = [...files, "lib/cms/menu-target.ts", "app/api/cms-preview/route.ts"].flatMap(
+      (f) => englishOnly(f, readFileSync(new URL(f, src), "utf8")),
     );
     expect(found).toEqual([]);
   });
