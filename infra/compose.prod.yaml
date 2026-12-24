@@ -284,6 +284,11 @@ services:
       SENTRY_ENVIRONMENT: ${COMPOSE_PROJECT_NAME:-}
       SENTRY_RELEASE: ${RELEASE:?}
       NODE_OPTIONS: --max-old-space-size=${STOREFRONT_CMS_HEAP_MB:-640}
+      # Memory of 128 KB and more goes back to the system as soon as it is free (issue 2028).
+      # Measured in 1 GB with photos of 50 megapixels, 27 to 30 MB each: without this, 646 MB stay
+      # in use after one photo and the next few get the container killed. With it, 17 images in a
+      # row, up to four at once: 212 MB after the first, 899 MB at the highest.
+      MALLOC_MMAP_THRESHOLD_: "131072"
     depends_on:
       postgres: { condition: service_healthy }
     # Only the cms network: it reaches Postgres and is reached by Caddy, never Medusa, Redis,
