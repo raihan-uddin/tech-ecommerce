@@ -45,6 +45,7 @@ import { COD_OUTCOMES } from "../../lib/orders";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
+import { PrintLabels } from "../../components/print-labels";
 
 const PAGE = 50;
 const ALL = "all";
@@ -387,6 +388,7 @@ const OrderQueuePage = () => {
               bn={`একবারে সর্বোচ্চ ${MAX_INVOICES}টি ইনভয়েস প্রিন্ট করা যায়।`}
             />
           )}
+          <PrintLabels rows={chosen} />
         </div>
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
