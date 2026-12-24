@@ -72,8 +72,20 @@ grep -qE '^ +1 Scheduled job seo-metrics failed$' "$mail" || fail "seo-metrics i
 echo "✔ names and record ids only: the scheduled jobs' error messages stay out"
 
 cat > "$FAKE_LOG" <<'EOF'
-{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update"}
+{"level":"error","message":"[audit] ALERT: entry lost after 5 attempts: action=price.update id=variant_01A"}
 EOF
 run 2 "an [audit] ALERT line is still reported"
+
+sed -i 's/variant_01A/variant_01B/' "$FAKE_LOG"
+run 2 "a second lost row within the hour: no email yet"
+echo '{"level":"error","message":"Scheduled job seo-metrics failed with error: timeout"}' > "$FAKE_LOG"
+run 3 "a failed job within that hour is still emailed at once"
+! grep -qF 'variant_01' "$T/sent/mail.2" || fail "the held audit line went out before the hour"
+: > "$FAKE_LOG"
+touch -d '-61 min' "$T/env/log-alerts.audit-sent"
+run 4 "after the hour the held row is emailed"
+grep -qF 'action=price.update id=variant_01B' "$T/sent/mail.3" || fail "the held row is not in the email"
+! grep -qF 'variant_01A' "$T/sent/mail.3" || fail "the first row was sent twice"
+run 4 "each lost row is emailed once"
 
 echo "log-alerts.sh: all checks passed"

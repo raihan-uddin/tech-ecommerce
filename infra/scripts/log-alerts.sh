@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Log watch for ONE installation (#29, #25): emails the owner when the backend logs
-#   - any line containing "[audit] ALERT" (each one is reported),
+#   - any line containing "[audit] ALERT": a lost activity log row. Each one is reported, at most
+#     one email an hour: later lines wait in <env-dir>/log-alerts.audit-held,
 #   - any line containing "[jobs] ALERT": an event whose subscribers still failed after the last
 #     retry (each one is reported; the line has names and record ids only),
 #   - "Scheduled job <name> failed" (Medusa's own line; only the job names are reported, because
@@ -24,6 +25,8 @@ load_env "$ENV_DIR/.env"
 : "${ALERT_SMTP_URL:?}" "${ALERT_SMTP_USER:?}" "${ALERT_SMTP_PASSWORD:?}"
 THRESHOLD=${ALERT_RBAC_THRESHOLD:-20}
 STATE="$ENV_DIR/log-alerts.since"
+AUDIT_HELD="$ENV_DIR/log-alerts.audit-held"
+AUDIT_SENT="$ENV_DIR/log-alerts.audit-sent" # its age = time since the last email with audit lines
 
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 SINCE=$(cat "$STATE" 2>/dev/null || date -u -d '-5 min' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo 5m)
@@ -40,7 +43,12 @@ for service in medusa-server medusa-worker; do
 done
 touch "$WORK/logs"
 
-grep -F '[audit] ALERT' "$WORK/logs" > "$WORK/audit" || true
+{ cat "$AUDIT_HELD" 2>/dev/null; grep -F '[audit] ALERT' "$WORK/logs"; } > "$WORK/audit" || true
+: > "$WORK/audit-held"
+if [ -n "$(find "$AUDIT_SENT" -mmin -60 2>/dev/null)" ]; then
+  mv "$WORK/audit" "$WORK/audit-held"
+  : > "$WORK/audit"
+fi
 # TODO once #659 (RBAC) is merged: the backend logs one "[rbac] denied" line per deny; match
 # exactly that: grep -F '[rbac] denied'.
 grep -Ei 'rbac' "$WORK/logs" | grep -Ei 'den(y|ied)|forbidden' > "$WORK/rbac" || true
@@ -72,7 +80,9 @@ if [ "$audit" -gt 0 ] || [ "$jobs" -gt 0 ] || [ "$rbac" -ge "$THRESHOLD" ]; then
   } > "$WORK/body.txt"
   send_alert_mail "$subject" "$WORK/body.txt" "$WORK"
   echo "$(date -u +%FT%TZ) alert sent: $subject"
+  if [ "$audit" -gt 0 ]; then touch "$AUDIT_SENT"; fi
 fi
+if [ -s "$WORK/audit-held" ]; then cat "$WORK/audit-held" > "$AUDIT_HELD"; else rm -f "$AUDIT_HELD"; fi
 
 # Only advance the window after a successful run, so a failed send is retried next time.
 echo "$NOW" > "$STATE"

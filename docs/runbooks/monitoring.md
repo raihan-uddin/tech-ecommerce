@@ -76,7 +76,9 @@ An installation made before 24 Dec 2026 has only the first line. Add the second 
 
 **Failed background work (`log-alerts.sh`).** The worker tries an event again when one of its subscribers throws: 5 attempts in all, 5, 10, 20 and 40 seconds apart, and only the subscribers that failed run again. After the last attempt it logs one line, `[jobs] ALERT subscriber failed after 5 attempt(s): event=… subscribers=… ids=…` (names and record ids only), and the next run of the script emails it. A scheduled job is not tried again by Medusa: it runs at its next scheduled time. Each failed run is logged (`Scheduled job <name> failed with error: …`) and the email lists the job names with a count. Both lines are logged at error level, so they also reach the error tracker when `SENTRY_DSN` is set.
 
-What to do with the email:
+**A lost activity log row (`log-alerts.sh`).** When a staff change was saved but its activity log row could not be written after every try, the backend logs `[audit] ALERT: entry lost after 5 attempts: action=… id=…` (the action and the record id only) and the same script emails it. At most one such email an hour: later lines are kept and sent together after the hour. The line after it in the log (`[audit] lost entry: …`) names the staff member's id and the kind of error. Check the record in admin and the database's health; the row itself cannot be made afterwards.
+
+What to do with an email about failed work:
 
 - Find the cause in the worker's log around that time: `docker logs --since 30m <project>-medusa-worker-1 2>&1 | grep -B3 -A3 "<event or job name>"` (each failed attempt is a warning with the error).
 - An order email is not lost by this: emails are stored and sent again by the `retry-failed-emails` job ([order-emails.md](order-emails.md)). Search is repaired by [search-reindex.md](search-reindex.md).
