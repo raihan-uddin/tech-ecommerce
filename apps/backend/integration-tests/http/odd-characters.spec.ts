@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
 import { loadAllClients } from "../helpers/clients";
 import { newCustomer } from "../helpers/customer";
@@ -21,6 +22,7 @@ medusaIntegrationTestRunner({
       it("never a server error, never a word of a database statement", async () => {
         resetRateLimits();
         const seeded = await seedStore(getContainer(), client!);
+        await seedRoles(getContainer());
         const headers = { "x-publishable-api-key": seeded.publishableKey };
         const email = `a${NUL}b@shop.test`;
         const text = `odd${NUL}text`;
