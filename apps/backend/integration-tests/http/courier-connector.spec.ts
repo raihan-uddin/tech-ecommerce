@@ -859,6 +859,12 @@ medusaIntegrationTestRunner({
           'areas {"post_code":"1209"}',
         ]);
         expect((await api.get(`/admin/couriers/${FAKE_COURIER}/areas`, opts({}))).status).toBe(401);
+        // For staff who pack orders; Sales see orders but do not book parcels.
+        const sales = await staffUser(o.container, "sales_showroom");
+        for (const lookup of ["quote", "areas"]) {
+          const path = `/admin/couriers/${FAKE_COURIER}/${lookup}`;
+          expect((await api.get(path, opts(sales.headers))).status).toBe(403);
+        }
 
         // Only staff who may edit keys may test them.
         const test = (headers: object) =>
