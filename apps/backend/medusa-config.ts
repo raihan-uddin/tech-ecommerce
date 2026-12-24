@@ -176,6 +176,7 @@ export default defineConfig({
     { resolve: "./src/modules/expected-restock" },
     // Reorder points per variant and location (issue 316)
     { resolve: "./src/modules/reorder-point" },
+    { resolve: "./src/modules/return-notice" },
     // Product reviews and questions (issue 903)
     { resolve: "./src/modules/reviews" },
     // Customers' saved products (issue 196)
