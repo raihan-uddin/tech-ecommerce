@@ -551,7 +551,7 @@ test("order detail on phones: status banner and the sticky invoice and help bar 
   const invoice = bar.getByRole("link", { name: "Download invoice" });
   await expect(invoice).toHaveAttribute(
     "href",
-    `/api/account/orders/${order.id}/invoice?locale=en`,
+    `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
   );
   const help = bar.getByRole("link", { name: "Get help" });
   for (const link of [invoice, help]) {
@@ -775,6 +775,8 @@ test("address book: add, set default, edit and delete", async ({ page, request }
 
   await second.getByRole("link", { name: /^Edit address/ }).click();
   await page.waitForURL((u) => u.searchParams.has("edit"));
+  // The form opens below the cards: the page goes to it (issue 2113).
+  await expect(main.getByRole("heading", { name: "Edit address" })).toBeInViewport();
   await expect(form.getByLabel("Division")).toHaveValue("chattogram");
   await expect(form.getByLabel("District")).toHaveValue("chattogram");
   await form.getByLabel("Full address").fill("Level 9, Agrabad");
@@ -785,18 +787,47 @@ test("address book: add, set default, edit and delete", async ({ page, request }
   );
   await expect(cards.first()).toContainText("Level 9, Agrabad, Sadar, Chattogram");
 
+  // Delete asks first (issue 2113): "Keep" has the focus, and Escape or "Keep" changes nothing.
   await page.goto("/account/addresses");
+  const isDefault = cards.filter({ hasText: "Level 9, Agrabad" });
+  await isDefault.getByRole("button", { name: /^Delete address/ }).click();
+  const ask = isDefault.getByRole("group", { name: "Delete this address?" });
+  await expect(ask.getByRole("button", { name: "Keep" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(isDefault.getByRole("button", { name: /^Delete address/ })).toBeFocused();
+  await expect(cards).toHaveCount(2);
+
+  // Deleting the default: the page says so, and the address that is left becomes the default.
+  await isDefault.getByRole("button", { name: /^Delete address/ }).click();
+  await settleAddress(
+    page,
+    () => ask.getByRole("button", { name: "Delete", exact: true }).click({ noWaitAfter: true }),
+    false,
+  );
+  await expect(
+    main.getByText("Address deleted. Another address is now your default."),
+  ).toBeFocused();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText("House 12, Road 4");
+  await expect(cards.first()).toContainText("Default");
+
+  // The last one: just "Address deleted.", and the empty state.
+  await cards
+    .first()
+    .getByRole("button", { name: /^Delete address/ })
+    .click();
   await settleAddress(
     page,
     () =>
-      cards
-        .filter({ hasText: "House 12, Road 4" })
-        .getByRole("button", { name: /^Delete address/ })
+      main
+        .getByRole("group", { name: "Delete this address?" })
+        .getByRole("button", { name: "Delete", exact: true })
         .click({ noWaitAfter: true }),
     false,
   );
-  await expect(cards).toHaveCount(1);
-  await expect(cards.first()).toContainText("Level 9, Agrabad");
+  await expect(main.getByText("Address deleted.", { exact: true })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
 });
 
 test("checkout starts from the default saved address", async ({ page, request, isMobile }) => {
@@ -876,7 +907,12 @@ test("order confirmation: Download Invoice for the customer's own order (#916)",
   const own = orders[0]!;
   await expect(page.getByTestId("order-number")).toHaveText(`Order #${own.display_id}`);
   const invoice = page.getByRole("link", { name: "Download Invoice (PDF)" });
-  await expect(invoice).toHaveAttribute("href", `/api/account/orders/${own.id}/invoice?locale=en`);
+  await expect(invoice).toHaveAttribute(
+    "href",
+    `/api/account/orders/${own.id}/invoice?locale=en&back=confirmed`,
+  );
+  // Without `download`: when the PDF cannot be had, the answer is this page with a message.
+  await expect(invoice).not.toHaveAttribute("download");
   // The link works: this order's PDF.
   const pdf = await page.request.get((await invoice.getAttribute("href"))!);
   expect(pdf.status()).toBe(200);
@@ -1085,7 +1121,14 @@ test("order detail: Download invoice streams the customer's own PDF by page loca
 
   await signIn(page, phone, `/account/orders/${order.id}`);
   const link = page.locator("main").getByRole("link", { name: "Download invoice" });
-  await expect(link).toHaveAttribute("href", `/api/account/orders/${order.id}/invoice?locale=en`);
+  await expect(link).toHaveAttribute(
+    "href",
+    `/api/account/orders/${order.id}/invoice?locale=en&back=order`,
+  );
+  // Another customer's order has no PDF and no way back to a page of it.
+  expect(
+    (await page.request.get(`/api/account/orders/${othersOrder.id}/invoice?back=order`)).status(),
+  ).toBe(404);
   const en = await page.request.get((await link.getAttribute("href"))!);
   expect(en.status()).toBe(200);
   expect(en.headers()["content-type"]).toBe("application/pdf");

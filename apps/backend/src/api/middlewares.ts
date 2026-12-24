@@ -1974,11 +1974,24 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [
         customerOnly,
+        // Every attempt, whatever its answer: a cap on bursts.
         rateLimit({
           name: "customer-email-change",
           windowSec: 900,
           perIp: 10,
+          perIdentifier: 10,
+          identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
+        }),
+        // Emails sent: 3 per customer in 15 minutes. Only a 200 counts, which is a link sent or,
+        // with the same answer, the note to a taken address (issue 1557). A mistake that sends
+        // nothing (the same address, a wrong password) does not use them up (issue 2113); wrong
+        // passwords have their own limit below.
+        rateLimit({
+          name: "customer-email-change-sent",
+          windowSec: 900,
+          perIp: 10,
           perIdentifier: 3,
+          countStatuses: [200],
           identifiers: (req) => [(req as AuthenticatedMedusaRequest).auth_context?.actor_id],
         }),
         ...wrongPasswordLimit,
