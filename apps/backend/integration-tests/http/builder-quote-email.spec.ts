@@ -5,6 +5,7 @@ import { digest, hit, resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
 import { seedBuilderCatalogue, setPackageBuilderSwitch } from "../helpers/builder";
 import { loadAllClients } from "../helpers/clients";
+import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
 
 jest.setTimeout(240 * 1000);
@@ -48,7 +49,8 @@ medusaIntegrationTestRunner({
       afterEach(() => jest.restoreAllMocks());
 
       const word = ["quote", "mail", "603"].join("-");
-      async function signUp(phone: string, email?: string) {
+      /** A customer whose email is confirmed (issue 1588), unless `confirmed` is false. */
+      async function signUp(phone: string, email?: string, confirmed = true) {
         const { data } = await api.post("/auth/customer/phonepass/register", {
           phone,
           password: word,
@@ -56,6 +58,14 @@ medusaIntegrationTestRunner({
         await api.post("/store/customers", email ? { email } : {}, {
           headers: { ...store, authorization: `Bearer ${data.token as string}` },
         });
+        if (email) {
+          // Registration sends the confirm-your-email link after it answers: not part of these tests.
+          for (let i = 0; i < 100 && !brevo.sent.length; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          brevo.sent.length = 0;
+          if (confirmed) await confirmEmail(getContainer(), email);
+        }
         const login = await api.post("/auth/customer/phonepass", {
           identifier: phone,
           password: word,
@@ -110,6 +120,25 @@ medusaIntegrationTestRunner({
         }
         expect((await api.post(ROUTE, { locale: "en" }, { headers: me, ...ok })).status).toBe(400);
         expect(brevo.sent).toHaveLength(0);
+      });
+
+      it("an unconfirmed email gets nothing: 409 email_not_confirmed, until it is confirmed (issue 1588)", async () => {
+        const email = "typed603@example.test";
+        const me = await signUp("01711060308", email, false);
+        const refused = await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok });
+        expect(refused.status).toBe(409);
+        expect(refused.data).toEqual({
+          type: "not_allowed",
+          code: "email_not_confirmed",
+          message: "Confirm your email address first.",
+        });
+        expect(brevo.sent).toHaveLength(0);
+
+        // A refusal uses up none of the caps: the same request sends once the email is confirmed.
+        await confirmEmail(getContainer(), email);
+        const sent = await api.post(ROUTE, { request, locale: "en" }, { headers: me, ...ok });
+        expect(sent.status).toBe(200);
+        expect(brevo.sent.map((m) => m.to)).toEqual([email]);
       });
 
       it("an account without an email: 409 no_email", async () => {

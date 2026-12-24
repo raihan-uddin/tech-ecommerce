@@ -8,7 +8,7 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import { waitForAuditEntries } from "../helpers/audit";
 import { placeOrder } from "../helpers/checkout";
 import { staffUser } from "../helpers/staff";
 
@@ -122,11 +122,11 @@ medusaIntegrationTestRunner({
           counts: { all: 2, new: 0, packed: 2 },
         });
         // Each packed order is in the audit log (core write audit).
-        const audit = await container
-          .resolve<{ listAuditEntries(f: object): Promise<{ entity_id: string | null }[]> }>(
-            AUDIT_LOG_MODULE,
-          )
-          .listAuditEntries({ entity_id: rows.map((r) => r.id) });
+        const audit = await waitForAuditEntries(
+          container,
+          { action: "order.fulfillments", entity_id: rows.map((r) => r.id) },
+          rows.length,
+        );
         expect(new Set(audit.map((a) => a.entity_id)).size).toBe(2);
 
         // Export: customers.export as well as orders.view.
@@ -140,6 +140,82 @@ medusaIntegrationTestRunner({
         const lines = String(csv.data).replace("﻿", "").trimEnd().split("\r\n");
         expect(lines[0]).toBe(CSV_HEADER.join(","));
         expect(lines).toHaveLength(3);
+      });
+
+      it("filters by courier, and by no courier yet (#340)", async () => {
+        const container = getContainer();
+        const sent = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const waiting = await placeOrder(api, container, {
+          option: DELIVERY_OUTSIDE,
+          provider: COD_PROVIDER,
+        });
+        // A pickup order never gets a courier.
+        await placeOrder(api, container, { option: STORE_PICKUP, provider: SHOWROOM_PROVIDER });
+        const manager = await staffUser(container, "order_manager");
+        const accounts = await staffUser(container, "accounts");
+        const writer = await staffUser(container, "writer");
+        const queue = (query: string, headers: object = manager.headers) =>
+          api.get(`/admin/order-queue${query}`, { headers, ...ok }) as Promise<{
+            status: number;
+            data: { orders: QueueRow[]; count: number; couriers: string[] };
+          }>;
+        const idsOf = async (query: string) =>
+          (await queue(query)).data.orders.map((o) => o.id).sort();
+
+        // Nothing is with a courier yet.
+        expect((await queue("")).data.couriers).toEqual([]);
+        expect(await idsOf("?courier=none")).toEqual([sent.order.id, waiting.order.id].sort());
+        expect(await idsOf("?courier=pathao")).toEqual([]);
+
+        // Pack one order and hand it to a courier, as the order page does.
+        const [row] = (await queue(`?delivery=inside_dhaka`)).data.orders;
+        expect(row!.id).toBe(sent.order.id);
+        const packed = await api.post(
+          `/admin/orders/${sent.order.id}/fulfillments`,
+          { items: row!.to_pack },
+          { headers: manager.headers, ...ok },
+        );
+        expect(packed.status).toBe(200);
+        const { data: found } = await container
+          .resolve("query")
+          .graph({ entity: "order", fields: ["fulfillments.id"], filters: { id: sent.order.id } });
+        const fulfilment = (found[0] as { fulfillments: { id: string }[] }).fulfillments[0]!.id;
+        const shipped = await api.post(
+          `/admin/orders/${sent.order.id}/fulfillments/${fulfilment}/shipments`,
+          {
+            items: row!.to_pack,
+            labels: [{ tracking_number: "PA10001", tracking_url: "", label_url: "" }],
+            additional_data: { courier: "pathao" },
+          },
+          { headers: manager.headers, ...ok },
+        );
+        expect(shipped.status).toBe(200);
+
+        const all = await queue("");
+        expect(all.data.count).toBe(3);
+        expect(all.data.couriers).toEqual(["Pathao"]);
+        // By code or by the name the list shows.
+        expect(await idsOf("?courier=pathao")).toEqual([sent.order.id]);
+        expect(await idsOf("?courier=Pathao")).toEqual([sent.order.id]);
+        expect(await idsOf("?courier=redx")).toEqual([]);
+        expect(await idsOf("?courier=none")).toEqual([waiting.order.id]);
+        // With the other filters, and in the export.
+        expect(await idsOf("?courier=pathao&tab=shipped")).toEqual([sent.order.id]);
+        expect(await idsOf("?courier=pathao&delivery=outside_dhaka")).toEqual([]);
+        const csv = await api.get("/admin/order-queue/export?courier=pathao", {
+          headers: accounts.headers,
+          ...ok,
+        });
+        expect(csv.status).toBe(200);
+        expect(String(csv.data).trimEnd().split("\r\n")).toHaveLength(2);
+
+        // Validation and permission.
+        expect((await queue("?courier=")).status).toBe(400);
+        expect((await queue(`?courier=${"x".repeat(101)}`)).status).toBe(400);
+        expect((await queue("?courier=pathao", writer.headers)).status).toBe(403);
       });
     });
   },

@@ -120,6 +120,12 @@ const T = {
     emailConfirmButton: "Confirm new email",
     emailConfirmIgnore:
       "If you did not ask for this, ignore this email. Your account email stays the same.",
+    addressConfirmSubject: "Confirm your email address",
+    addressConfirmHeading: "Confirm your email address",
+    addressConfirmBody: (min: number) =>
+      `Confirm this address to get quotations and price and stock alerts from us by email. The link below works once, within ${min} minutes.`,
+    addressConfirmButton: "Confirm email",
+    addressConfirmIgnore: "If you did not create an account with us, ignore this email.",
     emailNoticeRequestedSubject: "Email change requested on your account",
     emailNoticeRequestedHeading: "Email change requested",
     emailNoticeRequestedBody:
@@ -215,6 +221,12 @@ const T = {
     emailConfirmButton: "নতুন ইমেইল নিশ্চিত করুন",
     emailConfirmIgnore:
       "আপনি যদি এই অনুরোধ না করে থাকেন, তাহলে কিছু করতে হবে না। আপনার অ্যাকাউন্টের ইমেইল বদলাবে না।",
+    addressConfirmSubject: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
+    addressConfirmHeading: "আপনার ইমেইল ঠিকানা নিশ্চিত করুন",
+    addressConfirmBody: (min: number) =>
+      `আমাদের কাছ থেকে কোটেশন এবং দাম ও স্টকের অ্যালার্ট ইমেইলে পেতে এই ঠিকানাটি নিশ্চিত করুন। নিচের লিংকটি ${min} মিনিটের মধ্যে একবারই ব্যবহার করা যাবে।`,
+    addressConfirmButton: "ইমেইল নিশ্চিত করুন",
+    addressConfirmIgnore: "আপনি যদি আমাদের কাছে অ্যাকাউন্ট না খুলে থাকেন, তাহলে কিছু করতে হবে না।",
     emailNoticeRequestedSubject: "আপনার অ্যাকাউন্টের ইমেইল বদলানোর অনুরোধ করা হয়েছে",
     emailNoticeRequestedHeading: "ইমেইল বদলানোর অনুরোধ",
     emailNoticeRequestedBody:
@@ -554,6 +566,27 @@ export function renderEmailChangeConfirm(
       { p: t.emailConfirmBody(data.ttl_minutes) },
       { link: { label: t.emailConfirmButton, href: data.confirm_url } },
       { p: t.emailConfirmIgnore },
+      ...contact(t, data.store, false),
+    ],
+    data.store,
+  );
+}
+
+/** "Confirm your email address" (issue 1588): sent on registration and when the customer asks. */
+export function renderEmailAddressConfirm(
+  locale: Locale,
+  data: { store: OrderEmailData["store"]; confirm_url: string; ttl_minutes: number },
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const l: Locale = locale === "bn" ? "bn" : "en";
+  const t = T[l];
+  return render(
+    l,
+    t.addressConfirmSubject,
+    [
+      { h: t.addressConfirmHeading },
+      { p: t.addressConfirmBody(data.ttl_minutes) },
+      { link: { label: t.addressConfirmButton, href: data.confirm_url } },
+      { p: t.addressConfirmIgnore },
       ...contact(t, data.store, false),
     ],
     data.store,

@@ -362,6 +362,40 @@ describe("the PDF", () => {
     },
   );
 
+  it.each([
+    ["en", "Trade licence"],
+    ["bn", "ট্রেড লাইসেন্স"],
+  ] as const)(
+    "%s: a legal id prints only when it has a value, never 'Trade licence: —'",
+    async (locale, label) => {
+      const none = { trade_licence: null, tin: null, bin: null, dbid: null };
+      const printed = async (legal: Record<keyof typeof none, string | null>) => {
+        const spy = jest.spyOn(PDFDocument.prototype, "text");
+        try {
+          const q = quoteData(result(), body(locale), { ...business, legal }, SHOP);
+          await renderQuote(q, locale, null);
+          return spy.mock.calls.map((c) => String(c[0])).join("");
+        } finally {
+          spy.mockRestore();
+        }
+      };
+      const set = await printed({ ...none, trade_licence: "TRAD/1" });
+      expect(set).toContain(label);
+      expect(set).toContain("TRAD/1");
+      for (const trade_licence of [null, "", "   "]) {
+        for (const legal of [
+          { ...none, trade_licence },
+          { ...none, trade_licence, tin: "123456789012" },
+        ]) {
+          const text = await printed(legal);
+          expect(text).not.toContain(label);
+          expect(text).not.toContain(": —");
+          expect(text.includes("TIN: 123456789012")).toBe(!!legal.tin);
+        }
+      }
+    },
+  );
+
   it("a client without a brand folder prints its name instead of a logo", () => {
     expect(loadLogo(clients, "no-such-client", "A")).toBeNull();
     expect(loadLogo(clients, withLogo, "A")).toMatchObject({ width: expect.any(Number) });
@@ -451,4 +485,111 @@ describe("Wi-Fi / 4G packages in the PDF (issue 1350)", () => {
   it("a wired package lists no warnings", () => {
     expect(quoteData(result(), body("en"), business, SHOP).warnings).toEqual([]);
   });
+});
+
+// Spec §2.9 (#545 rule 9): the quotation's legal block. The company and its legal ids come from
+// Settings → Business (first values: clients/<id>/client.json); the terms and the VAT wording
+// are the quotation's own text. Client names stay out of the code: every client folder is read.
+describe("the legal block in the PDF (spec §2.9, #545)", () => {
+  // TypeScript ESM, loaded as the engine is above (tsc stays out of the package's sources).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { defaultSettings } = require("@technova/clients/settings") as {
+    defaultSettings: (client: unknown) => { business: { legal_name: string } };
+  };
+  type Business = Parameters<typeof quoteData>[2];
+  const dir = path.resolve(__dirname, "../../../../../../clients");
+  const CLIENTS = readdirSync(dir).filter((id) => existsSync(path.join(dir, id, "client.json")));
+  /** A client's first business settings, as the seed writes them. */
+  const seeded = (id: string) => {
+    const raw = JSON.parse(readFileSync(path.join(dir, id, "client.json"), "utf8"));
+    const client = { ...raw, seed: { social: {}, legal: {}, ...raw.seed } };
+    return defaultSettings(client).business;
+  };
+  const LEGAL = {
+    trade_licence: "TRAD/2026/0042",
+    tin: "123456789012",
+    bin: "000123456",
+    dbid: "DBID-7",
+  };
+  const NONE = { trade_licence: null, tin: null, bin: null, dbid: null };
+  const LABELS = {
+    en: { licence: "Trade licence", terms: "Terms", vat: "VAT", vatText: "As applicable" },
+    bn: { licence: "ট্রেড লাইসেন্স", terms: "শর্তাবলি", vat: "ভ্যাট", vatText: "প্রযোজ্য হারে" },
+  };
+  /** What the PDF draws, without spaces: Bangla is drawn in script runs (see issue 1350 above). */
+  const drawn = async (business: Business, locale: "en" | "bn") => {
+    const q = quoteData(result(), body(locale), business, SHOP);
+    const spy = jest.spyOn(PDFDocument.prototype, "text");
+    const pdf = await renderQuote(q, locale, null);
+    const text = spy.mock.calls.map((c) => String(c[0])).join("");
+    spy.mockRestore();
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    return { q, text, flat: text.replace(/\s/g, "") };
+  };
+  const flat = (s: string) => s.replace(/\s/g, "");
+  const cases = CLIENTS.flatMap((id) => (["en", "bn"] as const).map((l) => [id, l] as const));
+
+  it("covers at least two clients", () => expect(CLIENTS.length).toBeGreaterThanOrEqual(2));
+
+  it.each(cases)(
+    "%s, %s: company, legal ids, terms and VAT wording are printed",
+    async (id, locale) => {
+      const business = { ...seeded(id), legal: LEGAL };
+      const { q, flat: pdf } = await drawn(business as Business, locale);
+      const l = LABELS[locale];
+      expect(pdf).toContain(flat(business.legal_name));
+      expect(pdf).toContain(flat(`${l.licence}: ${LEGAL.trade_licence}`));
+      expect(pdf).toContain(`TIN:${LEGAL.tin}`);
+      expect(pdf).toContain(`BIN:${LEGAL.bin}`);
+      expect(pdf).toContain(`DBID:${LEGAL.dbid}`);
+      expect(pdf).toContain(flat(l.terms));
+      expect(q.terms.length).toBeGreaterThan(0);
+      for (const term of q.terms) expect(pdf).toContain(flat(term));
+      expect(pdf).toContain(flat(l.vat));
+      expect(pdf).toContain(flat(l.vatText));
+      expect(pdf).not.toMatch(/undefined|null|NaN/);
+    },
+  );
+
+  it.each(cases)(
+    "%s, %s: empty legal ids are left out, nothing reads 'undefined'",
+    async (id, locale) => {
+      for (const legal of [NONE, { ...NONE, tin: "  ", bin: "" }, undefined]) {
+        const { q, flat: pdf } = await drawn({ ...seeded(id), legal } as Business, locale);
+        expect(q.seller.legal).toEqual([]);
+        // An empty id is not printed at all, the trade licence included (issue 86).
+        for (const label of [LABELS[locale].licence, "TIN", "BIN", "DBID"])
+          expect(pdf).not.toContain(flat(`${label}:`));
+        expect(pdf).not.toMatch(/undefined|null|NaN/);
+        // No label left without a value, and no stray separator.
+        expect(pdf).not.toMatch(/:·|··/);
+        expect(pdf).toContain(flat(seeded(id).legal_name));
+      }
+    },
+  );
+
+  it.each(["en", "bn"] as const)("%s: only the ids that are set are printed", async (locale) => {
+    const legal = { ...NONE, bin: LEGAL.bin };
+    const { text } = await drawn({ ...business, legal } as Business, locale);
+    expect(text).toContain(`BIN: ${LEGAL.bin}`);
+    expect(text).not.toMatch(/\b(TIN|DBID):/);
+    expect(text.replace(/\s/g, "")).not.toContain(flat(`${LABELS[locale].licence}:`));
+  });
+
+  it("the registered name is printed under a different trading name, and once when they match", async () => {
+    expect((await drawn(business, "en")).text).toContain("Example Shop Ltd");
+    const same = { ...business, legal_name: business.trading_name.en };
+    expect(quoteData(result(), body("en"), same, SHOP).seller.legal_name).toBeNull();
+  });
+
+  it.each(["en", "bn"] as const)(
+    "%s: no business settings saved yet still prints cleanly",
+    async (locale) => {
+      const { flat: pdf } = await drawn(null, locale);
+      expect(pdf).not.toMatch(/undefined|null|NaN/);
+      expect(pdf).not.toMatch(/:·|··/);
+      expect(pdf).toContain(flat(LABELS[locale].terms));
+      expect(pdf).toContain(flat(LABELS[locale].vatText));
+    },
+  );
 });
