@@ -88,6 +88,13 @@ describe("CMS labels and help texts", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("the empty text box of an article has a Bangla hint", () => {
+    expect(cms.i18n.translations).toMatchObject({
+      en: { lexical: { general: { placeholder: expect.stringContaining("Start typing") } } },
+      "bn-BD": { lexical: { general: { placeholder: "লেখা শুরু করুন, অথবা কমান্ডের জন্য '/' চাপুন…" } } },
+    });
+  });
+
   it("notices a field, an option and a list without Bangla", () => {
     const fields = [
       { name: "a", type: "text", label: "Only English" },

@@ -46,7 +46,7 @@ export function validateGuideSlug(value: unknown, options?: Options): true | str
         options?.req,
         bilingual(
           `"${value}" is reserved for the guides listing`,
-          `"${value}" স্লাগটি লেখার তালিকার পেজের জন্য রাখা। অন্য স্লাগ দিন।`,
+          `“${value}” স্লাগটি লেখার তালিকার পেজের জন্য রাখা আছে। অন্য স্লাগ দিন।`,
         ),
       )
     : true;

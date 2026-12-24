@@ -151,7 +151,14 @@ export default buildConfig({
     defaultLocale: "en",
     fallback: false,
   },
-  i18n: { supportedLanguages: { en, "bn-BD": bnBd }, fallbackLanguage: "en" },
+  i18n: {
+    supportedLanguages: { en, "bn-BD": bnBd },
+    fallbackLanguage: "en",
+    // The text editor has no Bangla: its empty box would show the name of this text (issue 1804).
+    translations: {
+      "bn-BD": { lexical: { general: { placeholder: "লেখা শুরু করুন, অথবা কমান্ডের জন্য '/' চাপুন…" } } },
+    },
+  },
   db: postgresAdapter({
     pool: { connectionString: env.PAYLOAD_DATABASE_URL ?? "", max: 5 },
     // One way to change the schema everywhere: committed migrations (no dev push), so a local
