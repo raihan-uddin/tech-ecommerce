@@ -227,6 +227,7 @@ export const SELF_AUDITED = [
   "/admin/demand/alerts/:id",
   "/admin/demand/requests/:id",
   "/admin/demand/leads/:id", // demand.lead.update in its workflow (issue 610)
+  "/admin/demand/deletion-requests/:id", // customer.deletion_request.close (issue 223)
   "/admin/demand/tickets/:id", // demand.ticket.update in its workflow
   "/admin/quotations", // quotation.create in createStaffQuotation (issue 607)
   "/admin/quotations/:id/cancel", // quotation.cancel in cancelQuotation
@@ -236,6 +237,8 @@ export const SELF_AUDITED = [
   "/admin/review-blocks", // review_block.create in its workflow
   "/admin/review-blocks/:id", // review_block.delete in its workflow
   "/admin/orders/:id/cod-call",
+  "/admin/orders/:id/cash-collected", // payment.cash_received in recordCollected (issue 1845)
+  "/admin/orders/:id/advance", // payment.advance_received in recordAdvance (issue 1921)
   "/admin/orders/:id/notes", // order.note in its workflow (#755)
   "/admin/cod-cash", // payment.cash_received, one entry per batch (issue 499)
   "/admin/orders/:id/tracking", // order.tracking in its workflow, milestones only (issue 789)
@@ -288,7 +291,7 @@ export const SELF_AUDITED = [
   "/admin/expected-restocks/:id",
   "/admin/expected-restocks/:id/cancel",
   "/admin/expected-restocks/:id/receive",
-  "/admin/customers/:id/erase", // customer.erase in the route, before anything changes
+  "/admin/customers/:id/erase", // customer.erase in lib/personal-data.ts, with the erase
 ];
 
 /**
