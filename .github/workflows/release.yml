@@ -132,7 +132,11 @@ jobs:
           context: .
           file: infra/docker/storefront.Dockerfile
           platforms: ${{ env.PLATFORMS }}
-          build-args: CLIENT=${{ matrix.client }}
+          # IMAGE_AVIF_CLIENTS (repository variable, empty by default): the client ids, separated
+          # by spaces, whose image also serves AVIF photos (issue 22, docs/runbooks/deploy.md).
+          build-args: |
+            CLIENT=${{ matrix.client }}
+            IMAGE_AVIF=${{ contains(format(' {0} ', vars.IMAGE_AVIF_CLIENTS), format(' {0} ', matrix.client)) && 'on' || '' }}
           push: true
           tags: ${{ env.REGISTRY }}/storefront-${{ matrix.client }}:${{ env.TAG }}
           cache-from: type=gha,scope=storefront-${{ matrix.client }}
