@@ -1,7 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { stockShortages } from "../lib/cart-stock";
-import { GATEWAYS } from "../lib/payments/gateways";
+import { GATEWAYS, panelReference } from "../lib/payments/gateways";
 import { AUDIT_LOG_MODULE } from "../modules/audit-log";
 import type AuditLogModuleService from "../modules/audit-log/service";
 import { recordAudit } from "../lib/audit/record";
@@ -74,8 +74,7 @@ export default async function orderPaidWithoutStock({
       after: {
         // Named and written as in `payment.refund_needed` (issue 500): one list shows them all.
         gateway: gatewayOf(payment),
-        // Our order id at the gateway: what both merchant panels show.
-        reference: String(payment.data?.ref),
+        reference: panelReference(gatewayOf(payment)!, payment.data ?? {}),
         amount: String(payment.data?.amount),
         order: order.display_id,
         products: [...short].map(([title, n]) => ({ title, short: n })),
