@@ -27,8 +27,8 @@ export function hasValidPath(req: MedusaRequest): boolean {
   const path = (req.originalUrl ?? req.url).split("?")[0]!;
   if (!VALID_PATH.test(path)) return false;
   try {
-    decodeURIComponent(path);
-    return true;
+    // A NUL character decodes, but the database refuses it.
+    return !decodeURIComponent(path).includes("\0");
   } catch {
     return false;
   }

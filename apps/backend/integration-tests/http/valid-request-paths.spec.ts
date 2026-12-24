@@ -48,7 +48,17 @@ medusaIntegrationTestRunner({
             ]);
           }
           // Node's own parser may refuse these before the application sees them.
-          for (const bytes of ["\t", "\x01", "\x7f", "\xa0", "\xe0\xa6\x95", "%", "%zz", "%e0"]) {
+          for (const bytes of [
+            "\t",
+            "\x01",
+            "\x7f",
+            "\xa0",
+            "\xe0\xa6\x95",
+            "%",
+            "%zz",
+            "%e0",
+            "%00",
+          ]) {
             const target = `${start}a${bytes}b`;
             const { status } = await send(method, target, headers);
             expect([target, status]).toEqual([target, 400]);
@@ -77,6 +87,11 @@ medusaIntegrationTestRunner({
         // Not found, but asked for: the path itself is fine.
         const none = `/admin/brands/${encodeURIComponent('ক্যামেরা (1) "x" pdf')}`;
         expect((await send("GET", none, staff)).status).toBe(404);
+        // A NUL is no text: the database cannot store or look it up.
+        for (const target of ["/store/brands/a%00b", "/admin/brands/a%00b"]) {
+          const res = await send("GET", target, { ...store, ...staff });
+          expect([target, res.status]).toEqual([target, 400]);
+        }
         const search = `/store/brands?q=${encodeURIComponent("ক্যামেরা #1")}`;
         expect((await send("GET", search, store)).text).not.toContain(MESSAGE);
       });

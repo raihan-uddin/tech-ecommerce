@@ -26,7 +26,14 @@ describe("request paths must be valid", () => {
       if (/[A-Za-z0-9\-._~!$&'()*+,;=:@/?]/.test(char)) continue;
       expect([code, valid(`/store/a${char}b`)]).toEqual([code, false]);
     }
-    for (const path of ["/store/ক", "/store/a%", "/store/a%4", "/store/a%zz", "/store/a%e0"]) {
+    for (const path of [
+      "/store/ক",
+      "/store/a%",
+      "/store/a%4",
+      "/store/a%zz",
+      "/store/a%e0",
+      "/store/a%00b",
+    ]) {
       expect([path, valid(path)]).toEqual([path, false]);
     }
   });
