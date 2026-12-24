@@ -3,11 +3,10 @@ import type { AuthenticatedMedusaRequest } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
-import type { BuildResult } from "@technova/clients/builder" with { "resolution-mode": "import" };
 import { BUILDER_ACCOUNT_MODULE } from "../../modules/builder-account";
 import type BuilderAccountModuleService from "../../modules/builder-account/service";
 import type { AuditActor } from "../audit/record";
-import { recordAudit } from "../audit/record";
+import { recordAudit, recordAuditInTransaction } from "../audit/record";
 import {
   acceptAllowed,
   lineChanges,
@@ -17,12 +16,40 @@ import {
   storedLines,
   type StoredLine,
 } from "../quotation";
-import { addPackage, PackageNotReady, packageOf, removePackage } from "./cart-package";
+import {
+  addPackage,
+  PackageNotReady,
+  packageOf,
+  removePackage,
+  type AddPackageBody,
+} from "./cart-package";
 import { addToCartWorkflow, deleteLineItemsWorkflow } from "@medusajs/medusa/core-flows";
 import { liveLines } from "../quotation-staff";
-import { builderEnabled, engine, engineInput } from "./index";
-import { reopenPicks } from "./quote";
+import { builderEnabled, engineInput, logUncosted, securityBuilderEnabled } from "./index";
+import {
+  builderOf,
+  evaluateKind,
+  hasDoorQuestion,
+  isKnownBuilder,
+  isSecurity,
+  keptRequest,
+  knownBuilder,
+  reopenRequest,
+  sameRequested,
+  storedRequested,
+  type BuilderKind,
+  type PackageRequest,
+  type PackageResult,
+  type RequestedLine,
+} from "./kinds";
 import { quotePdf } from "./quote-pdf";
+import {
+  ContactNeeded,
+  RequestContactBody,
+  SecurityEvaluateBody,
+  SecurityNotReady,
+  type RequestContact,
+} from "./security";
 import { EvaluateBody } from "./validators";
 
 /**
@@ -31,7 +58,6 @@ import { EvaluateBody } from "./validators";
  * another customer's id is "not found" (404), never 403, so ids cannot be probed.
  */
 
-export type Request = z.infer<typeof EvaluateBody>;
 type SavedPackageRow = {
   id: string;
   customer_id: string;
@@ -51,7 +77,10 @@ type QuotationRow = {
   title: string;
   source: string;
   saved_package_id: string | null;
+  /** Read it with `builderOf()`: null on a quotation the release before issue 609 saved. */
+  builder: string | null;
   request: Record<string, unknown> | null;
+  requested: unknown;
   lines: unknown;
   installation: Record<string, unknown> | null;
   subtotal: number;
@@ -67,17 +96,41 @@ type QuotationRow = {
 
 const name = z.string().trim().min(1).max(80);
 
-/** POST /store/customers/me/packages. `seen_prices` from the builder is accepted and not kept. */
-export const SavePackageBody = z.strictObject({ name, request: EvaluateBody });
+/**
+ * POST /store/customers/me/packages. `builder` says which rules the request is for; without it,
+ * CCTV (issue 609). `seen_prices` from the builder is accepted and not kept.
+ */
+export const SavePackageBody = z.discriminatedUnion("builder", [
+  z.strictObject({ builder: z.literal("cctv").optional(), name, request: EvaluateBody }),
+  z.strictObject({ builder: z.literal("security"), name, request: SecurityEvaluateBody }),
+]);
 /** POST /store/customers/me/packages/:id: rename, or save the edited package over it. */
-export const UpdatePackageBody = z.strictObject({
-  name: name.optional(),
-  request: EvaluateBody.optional(),
+export const UpdatePackageBody = z.discriminatedUnion("builder", [
+  z.strictObject({
+    builder: z.literal("cctv").optional(),
+    name: name.optional(),
+    request: EvaluateBody.optional(),
+  }),
+  z.strictObject({
+    builder: z.literal("security"),
+    name: name.optional(),
+    request: SecurityEvaluateBody.optional(),
+  }),
+]);
+/**
+ * POST /store/customers/me/packages/:id/quote: the PDF's language, and for a package with doors
+ * today's answer to the fire and escape door question (asked every time, issue 609).
+ */
+export const QuotePackageBody = z.strictObject({
+  locale: z.enum(["en", "bn"]),
+  escape_door: z.boolean().optional(),
 });
-/** POST /store/customers/me/packages/:id/quote: the PDF's language. */
-export const QuotePackageBody = z.strictObject({ locale: z.enum(["en", "bn"]) });
-/** POST /store/customers/me/quotations/:id/accept. `accept_total` confirms today's total. */
+/**
+ * POST /store/customers/me/quotations/:id/accept. `accept_total` confirms today's total;
+ * `contact`: who to call about a lock that is asked for and not in stock.
+ */
 export const AcceptQuotationBody = z.strictObject({
+  contact: RequestContactBody.optional(),
   cart_id: z.string().trim().min(1).max(100),
   accept_total: z.number().int().min(0).optional(),
 });
@@ -121,21 +174,35 @@ export async function ownQuotation(scope: MedusaContainer, customerId: string, i
   return row as unknown as QuotationRow;
 }
 
-/** Prices a request with today's catalogue (never the browser's prices). */
-export async function price(scope: MedusaContainer, request: Request): Promise<BuildResult> {
-  const { catalogue, ctx } = await engineInput(scope);
-  return engine.evaluate(request, catalogue, ctx);
+/** The builder is switched off: its packages cannot be saved, opened or quoted (404). */
+export function assertBuilderOn(on: Record<BuilderKind, boolean>, kind: BuilderKind) {
+  if (!on[kind]) throw notFound("Package");
 }
+
+/** Prices a request with today's catalogue (never the browser's prices). */
+export async function price(
+  scope: MedusaContainer,
+  kind: BuilderKind,
+  request: PackageRequest,
+): Promise<PackageResult> {
+  const { catalogue, ctx } = await engineInput(scope);
+  const result = evaluateKind(kind, request, catalogue, ctx);
+  if (isSecurity(result)) {
+    logUncosted(scope.resolve(ContainerRegistrationKeys.LOGGER), result, catalogue);
+  }
+  return result;
+}
+
+const notReady = (result: PackageResult) =>
+  isSecurity(result) ? new SecurityNotReady(result) : new PackageNotReady(result);
 
 /**
  * What a saved package keeps: the answers and the parts the engine chose (so it reopens as the
  * same package), and what it cost when saved.
  */
-export function savedFields(request: Request, result: BuildResult) {
-  // "No PoE switch" (`poe_switch: null`) is a choice: reopenPicks keeps it, or pricing again adds
-  // one back (the same rule as every link that reopens a package).
+export function savedFields(request: PackageRequest, result: PackageResult) {
   return {
-    request: { answers: request.answers, picks: reopenPicks(result, request.picks) },
+    request: keptRequest(request, result) as Record<string, unknown>,
     total_at_save: result.totals.total,
     // A JSON array; the model types json columns as objects.
     lines_at_save: storedLines(result.lines) as unknown as Record<string, unknown>,
@@ -152,7 +219,9 @@ export function quotationView(q: QuotationRow, now = new Date()) {
     source: q.source,
     status: quotationStatus(q, now),
     saved_package_id: q.saved_package_id,
+    builder: builderOf(q),
     lines: q.lines as StoredLine[],
+    requested: q.requested as RequestedLine[] | null,
     installation: q.installation,
     subtotal: q.subtotal,
     total: q.total,
@@ -168,9 +237,15 @@ export function quotationView(q: QuotationRow, now = new Date()) {
 /**
  * Saved packages with today's price and compatibility (one catalogue read for all), the change
  * since saved (`delta`: negative = cheaper now, F-30 "↓ ৳200 since saved") and the latest
- * quotation that is still quoted or accepted (draft or quoted).
+ * quotation that is still quoted or accepted (draft or quoted). `current` is null when a package
+ * cannot be priced now (its builder is off or unknown, or its rules fail on it): one such row never
+ * takes the others down (issue 609).
  */
-export async function packageViews(scope: MedusaContainer, rows: SavedPackageRow[]) {
+export async function packageViews(
+  scope: MedusaContainer,
+  rows: SavedPackageRow[],
+  on: Record<BuilderKind, boolean>,
+) {
   if (!rows.length) return [];
   const { catalogue, ctx } = await engineInput(scope);
   const quotes = (await accountService(scope).listQuotations(
@@ -178,8 +253,19 @@ export async function packageViews(scope: MedusaContainer, rows: SavedPackageRow
     { order: { quoted_at: "DESC" } },
   )) as unknown as QuotationRow[];
   const now = new Date();
+  const priceNow = (p: SavedPackageRow): PackageResult | null => {
+    if (!isKnownBuilder(p.builder) || !on[p.builder]) return null;
+    try {
+      return evaluateKind(p.builder, p.request as PackageRequest, catalogue, ctx);
+    } catch (err) {
+      scope
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`saved package ${p.id}: could not be priced: ${(err as Error).message}`);
+      return null;
+    }
+  };
   return rows.map((p) => {
-    const r = engine.evaluate(p.request as Request, catalogue, ctx);
+    const r = priceNow(p);
     const quote = quotes
       .filter((q) => q.saved_package_id === p.id)
       .map((q) => quotationView(q, now))
@@ -188,7 +274,7 @@ export async function packageViews(scope: MedusaContainer, rows: SavedPackageRow
       id: p.id,
       name: p.name,
       builder: p.builder,
-      request: p.request,
+      ...reopenRequest(p.builder, p.request),
       created_at: p.created_at,
       updated_at: p.updated_at,
       saved: {
@@ -196,12 +282,13 @@ export async function packageViews(scope: MedusaContainer, rows: SavedPackageRow
         status: p.status_at_save,
         lines: p.lines_at_save as StoredLine[],
       },
-      current: {
+      current: r && {
         total: r.totals.total,
         status: r.status,
         delta: r.totals.total - p.total_at_save,
         lines: storedLines(r.lines),
-        checks: r.checks.filter((c) => c.level !== "ok"),
+        requested: storedRequested(r),
+        checks: (r.checks as { level: string }[]).filter((c) => c.level !== "ok"),
       },
       state: quote ? ("quoted" as const) : ("draft" as const),
       quotation: quote
@@ -216,19 +303,71 @@ export class RenderBusy extends Error {}
 export class QuotationLimit extends Error {}
 
 /**
+ * One of the doors is a fire or escape door after all: the package's open quotations, priced
+ * without one, can no longer be accepted (lead, 25 Dec 2026). One transaction with their audit
+ * entries. Accept claims a quotation with the same condition, so it is one or the other.
+ */
+export async function cancelOpenQuotations(
+  scope: MedusaContainer,
+  pkg: { id: string; customer_id: string },
+  actor: AuditActor,
+) {
+  await scope.resolve(ContainerRegistrationKeys.PG_CONNECTION).transaction(async (trx) => {
+    const now = new Date();
+    const rows = (await trx("quotation")
+      .where({ saved_package_id: pkg.id, customer_id: pkg.customer_id, status: "quoted" })
+      .whereNull("deleted_at")
+      .where("expires_at", ">", now)
+      .update({ status: "cancelled", updated_at: now })
+      .returning(["id", "number"])) as { id: string; number: string }[];
+    for (const q of rows) {
+      await recordAuditInTransaction(trx, {
+        actor,
+        action: "quotation.cancel",
+        entity_type: "quotation",
+        entity_id: q.id,
+        before: { status: "quoted", number: q.number },
+        after: { status: "cancelled", reason: "escape_door" },
+      });
+    }
+  });
+}
+
+/**
+ * The request to quote. A package with doors is asked the fire and escape door question again
+ * (400 without an answer); the new answer is the one priced and stored, never the saved one.
+ */
+export function requestToQuote(pkg: SavedPackageRow, escape_door?: boolean): PackageRequest {
+  if (!hasDoorQuestion(pkg.builder, pkg.request)) return pkg.request as PackageRequest;
+  if (escape_door === undefined) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "Answer the question about fire and escape doors (escape_door) first.",
+    );
+  }
+  const answers = { ...(pkg.request.answers as object), escape_door };
+  return { ...pkg.request, answers } as PackageRequest;
+}
+
+/**
  * Prices the saved package now and stores it as a quotation with its PDF. The PDF goes to the
  * private bucket under a generated name (`builder-quotation-<uuid>.pdf`) before the row is
- * written: no row without its file. Audited `quotation.create`.
+ * written: no row without its file. A "yes" to the door question gives no quotation and cancels
+ * the open ones. Audited `quotation.create`.
  */
 export async function createQuotation(
   scope: MedusaContainer,
   pkg: SavedPackageRow,
   locale: "en" | "bn",
   actor: AuditActor,
+  escape_door?: boolean,
 ): Promise<{ row: QuotationRow; reused: boolean }> {
-  const request = pkg.request as Request;
-  const result = await price(scope, request);
-  if (result.status !== "ok") throw new PackageNotReady(result);
+  const kind = knownBuilder(pkg.builder);
+  const request = requestToQuote(pkg, escape_door);
+  if (escape_door && hasDoorQuestion(kind, request)) await cancelOpenQuotations(scope, pkg, actor);
+  const result = await price(scope, kind, request);
+  if (result.status !== "ok") throw notReady(result);
+  const requested = storedRequested(result);
 
   // Asking again for the same package at the same prices gives the same quotation (review M2).
   const svc = accountService(scope);
@@ -246,6 +385,7 @@ export async function createQuotation(
   if (
     latest &&
     latest.total === result.totals.total &&
+    sameRequested(latest.requested as RequestedLine[] | null, requested) &&
     lineChanges(latest.lines as StoredLine[], storedLines(result.lines)).length === 0
   ) {
     return { row: latest, reused: true };
@@ -265,7 +405,7 @@ export async function createQuotation(
   const { pdf, share_code } = await quotePdf(
     scope,
     result,
-    { request, locale },
+    { request, locale } as Parameters<typeof quotePdf>[2],
     { number, expires_at },
   );
   if (!pdf) throw new RenderBusy();
@@ -289,7 +429,9 @@ export async function createQuotation(
       title: pkg.name,
       source: "builder",
       saved_package_id: pkg.id,
-      request: pkg.request,
+      builder: kind,
+      request: request as Record<string, unknown>,
+      requested: requested as unknown as Record<string, unknown> | null,
       lines: storedLines(result.lines) as unknown as Record<string, unknown>,
       installation: { mode: result.installation.mode, amount: result.installation.amount },
       subtotal: result.totals.items,
@@ -370,13 +512,16 @@ export async function cartLines(
 export type AcceptOutcome =
   | { kind: "accepted"; quotation: QuotationRow; package_id: string | null; cart_id: string }
   | { kind: "refused"; code: "quotation_expired" | "quotation_accepted" | "quotation_cancelled" }
-  | { kind: "not_ready"; result: BuildResult }
+  | { kind: "not_ready"; result: PackageResult }
+  | { kind: "contact_needed"; error: ContactNeeded }
   | { kind: "unavailable"; variant_ids: string[] }
   | {
       kind: "price_changed";
       quoted_total: number;
       total: number;
       changes: ReturnType<typeof lineChanges>;
+      /** What is asked for and not charged today (a lock that is out of stock). */
+      requested: RequestedLine[] | null;
     };
 
 /** What went into the cart: the lines at the price the cart took, and how to take them out. */
@@ -389,11 +534,19 @@ type Added = {
 
 /** Today's lines and total for a quotation, and how to put them in a cart. */
 type Repriced =
-  | { kind: "ok"; lines: StoredLine[]; total: number; add: (cartId: string) => Promise<Added> }
+  | {
+      kind: "ok";
+      lines: StoredLine[];
+      total: number;
+      requested: RequestedLine[] | null;
+      /** Set when the package asks for a lock and nobody to call about it was given. */
+      contactNeeded?: ContactNeeded;
+      add: (cartId: string) => Promise<Added>;
+    }
   | Extract<AcceptOutcome, { kind: "not_ready" } | { kind: "unavailable" }>;
 
 class NotReadyOnAdd extends Error {
-  constructor(readonly result: BuildResult) {
+  constructor(readonly result: PackageResult) {
     super("package not ready");
   }
 }
@@ -403,7 +556,11 @@ class NotReadyOnAdd extends Error {
  * quotation (no builder request, review I1) is its products and quantities at today's prices and
  * stock, added as ordinary lines tagged with this attempt, so they can be read back and removed.
  */
-async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Repriced> {
+async function reprice(
+  scope: MedusaContainer,
+  q: QuotationRow,
+  contact?: RequestContact,
+): Promise<Repriced> {
   if (q.source === "staff" || !q.request) {
     const items = (q.lines as StoredLine[]).map((l) => ({
       variant_id: l.variant_id,
@@ -417,6 +574,7 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
       kind: "ok",
       lines,
       total: lines.reduce((s, l) => s + l.total, 0),
+      requested: null,
       add: async (cartId) => {
         const attempt = randomUUID();
         await addToCartWorkflow(scope).run({
@@ -446,17 +604,26 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
       },
     };
   }
-  if (!(await builderEnabled(scope))) throw notFound("Quotation");
-  const request = q.request as Request;
-  const result = await price(scope, request);
+  const kind = knownBuilder(builderOf(q)!);
+  const on = await (kind === "security" ? securityBuilderEnabled : builderEnabled)(scope);
+  if (!on) throw notFound("Quotation");
+  const request = q.request as PackageRequest;
+  const result = await price(scope, kind, request);
   if (result.status !== "ok") return { kind: "not_ready", result };
   return {
     kind: "ok",
     lines: storedLines(result.lines),
     total: result.totals.total,
+    requested: storedRequested(result),
+    ...(isSecurity(result) &&
+      result.requested.length &&
+      !contact && { contactNeeded: new ContactNeeded(result.requested) }),
     add: async (cartId) => {
       try {
-        const added = await addPackage(scope, cartId, { source: { kind: "evaluate", request } });
+        const source = (
+          kind === "security" ? { kind, request, contact } : { kind: "evaluate", request }
+        ) as AddPackageBody["source"];
+        const added = await addPackage(scope, cartId, { source }, q.customer_id);
         // What the cart took (reviews L1, R2): its lines of this package at the cart's prices,
         // plus the installation as quoted today (never a cart line).
         const priced = storedLines(result.lines);
@@ -473,7 +640,9 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
           remove: () => removePackage(scope, cartId, added.package_id),
         };
       } catch (err) {
-        if (err instanceof PackageNotReady) throw new NotReadyOnAdd(err.result);
+        if (err instanceof PackageNotReady || err instanceof SecurityNotReady) {
+          throw new NotReadyOnAdd(err.result);
+        }
         throw err;
       }
     },
@@ -488,7 +657,8 @@ async function reprice(scope: MedusaContainer, q: QuotationRow): Promise<Reprice
  * prices (a builder package as one group); the order is placed through the normal checkout. When
  * the cart took a different total than the one confirmed (review L1), it is taken out again and
  * the customer is asked again; when adding fails, the claim is undone. Builder quotations need
- * the builder on (404). Audited `quotation.accept`.
+ * their builder on (404). A lock that is asked for (out of stock) needs somebody to call: without
+ * `contact` nothing changes. Audited `quotation.accept`.
  */
 export async function acceptQuotation(
   scope: MedusaContainer,
@@ -506,13 +676,23 @@ export async function acceptQuotation(
     .listCarts({ id: body.cart_id }, { select: ["id", "customer_id", "completed_at"], take: 1 });
   if (!cart || cart.customer_id !== customerId || cart.completed_at) throw notFound("Cart");
 
-  const now = await reprice(scope, q);
+  const now = await reprice(scope, q, body.contact);
   if (now.kind !== "ok") return now;
   const changes = lineChanges(q.lines as StoredLine[], now.lines);
   const total = now.total;
-  if (!acceptAllowed({ quotedTotal: q.total, total, changes, acceptTotal: body.accept_total })) {
-    return { kind: "price_changed", quoted_total: q.total, total, changes };
+  // Another lock asked for than the one quoted is a change too, though it costs nothing today.
+  const same = sameRequested(q.requested as RequestedLine[] | null, now.requested);
+  const allowed = acceptAllowed({
+    quotedTotal: q.total,
+    total,
+    changes,
+    acceptTotal: body.accept_total,
+  });
+  if (same ? !allowed : body.accept_total !== total) {
+    const { requested } = now;
+    return { kind: "price_changed", quoted_total: q.total, total, changes, requested };
   }
+  if (now.contactNeeded) return { kind: "contact_needed", error: now.contactNeeded };
 
   const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION);
   const accepted_at = new Date();
@@ -548,6 +728,8 @@ export async function acceptQuotation(
   } catch (err) {
     await unclaim();
     if (err instanceof NotReadyOnAdd) return { kind: "not_ready", result: err.result };
+    // The lock ran out between the check above and the cart.
+    if (err instanceof ContactNeeded) return { kind: "contact_needed", error: err };
     throw err;
   }
   // What the cart took (reviews L1, R2), read back from the cart. When it charges more than the
@@ -566,6 +748,7 @@ export async function acceptQuotation(
       quoted_total: q.total,
       total: added.total,
       changes: lineChanges(q.lines as StoredLine[], added.lines),
+      requested: now.requested,
     };
   }
   await recordAudit(scope, {

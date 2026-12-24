@@ -21,6 +21,8 @@ const REFUSED = {
  *   the order is placed through checkout;
  * - 409 `price_changed` with the quoted and today's total and each changed line: send again with
  *   `accept_total` = today's total to confirm;
+ * - 409 `contact_needed` when a lock is asked for that is out of stock: send again with `contact`
+ *   (as in POST /store/carts/:id/packages); nothing has changed;
  * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, `package_not_ready`,
  *   or `lines_unavailable` (a quoted product is gone, has no price or not enough stock);
  * - 404 for another customer's quotation or cart, and for a builder quotation while the builder
@@ -54,7 +56,16 @@ export async function POST(
         code: "package_not_ready",
         message: `The package is ${out.result.status}.`,
         status: out.result.status,
-        checks: out.result.checks.filter((c) => c.level === "block"),
+        checks: (out.result.checks as { level: string }[]).filter((c) => c.level === "block"),
+      });
+      return;
+    case "contact_needed":
+      res.status(409).json({
+        type: "not_allowed",
+        code: "contact_needed",
+        message: out.error.message,
+        text: out.error.text,
+        requested: out.error.requested,
       });
       return;
     case "unavailable":
@@ -73,6 +84,7 @@ export async function POST(
         quoted_total: out.quoted_total,
         total: out.total,
         changes: out.changes,
+        requested: out.requested,
       });
   }
 }

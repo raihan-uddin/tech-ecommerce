@@ -1,6 +1,7 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { z } from "@medusajs/framework/zod";
 import {
+  assertBuilderOn,
   createQuotation,
   customerActor,
   ownPackage,
@@ -11,12 +12,17 @@ import {
   type QuotePackageBody,
 } from "../../../../../../../lib/builder/account";
 import { PackageNotReady } from "../../../../../../../lib/builder/cart-package";
+import { knownBuilder } from "../../../../../../../lib/builder/kinds";
+import { SecurityNotReady } from "../../../../../../../lib/builder/security";
+import { buildersOn } from "../../../../../../../lib/builder/validators";
 import { MAX_QUOTATIONS_PER_DAY } from "../../../../../../../lib/quotation";
 
 /**
  * POST /store/customers/me/packages/:id/quote (#607): the saved package priced now and kept as a
  * quotation (number, 7 days to accept, PDF in the private bucket): 201. The same package at the
  * same prices, with a quotation still open in that language, gets that quotation back (200).
+ * A package with doors is asked the fire and escape door question every time (400 without
+ * `escape_door`); "yes" is a 409 like any package that is not ready, and cancels its open quotations.
  * 409 with the engine's checks when the package cannot be ordered as it is; 429
  * `quotation_limit` after 20 new quotations in 24 hours; 503 when the PDF renderer is busy.
  */
@@ -25,22 +31,25 @@ export async function POST(
   res: MedusaResponse,
 ) {
   const pkg = await ownPackage(req.scope, sessionCustomer(req), req.params.id!);
+  assertBuilderOn(await buildersOn(req), knownBuilder(pkg.builder));
+  const { locale, escape_door } = req.validatedBody;
   try {
     const { row, reused } = await createQuotation(
       req.scope,
       pkg,
-      req.validatedBody.locale,
+      locale,
       customerActor(),
+      escape_door,
     );
     res.status(reused ? 200 : 201).json({ quotation: quotationView(row) });
   } catch (err) {
-    if (err instanceof PackageNotReady) {
+    if (err instanceof PackageNotReady || err instanceof SecurityNotReady) {
       res.status(409).json({
         type: "not_allowed",
         code: "package_not_ready",
         message: `The package is ${err.result.status}.`,
         status: err.result.status,
-        checks: err.result.checks.filter((c) => c.level === "block"),
+        checks: (err.result.checks as { level: string }[]).filter((c) => c.level === "block"),
       });
       return;
     }

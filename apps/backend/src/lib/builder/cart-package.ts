@@ -11,6 +11,7 @@ import type { SecurityResult } from "@technova/clients/builder-security" with {
 import { engine, engineInput } from "./index";
 import { packageLabel, securityLabel } from "./label";
 import { reopenPicks } from "./quote";
+import { keptRequest } from "./kinds";
 import {
   evaluateSecurityPackage,
   RequestContactBody,
@@ -157,13 +158,7 @@ async function addSecurityPackage(
   const { requested, lines } = result;
   await requestLocks(container, cartId, { answers, requested, contact, customerId });
   const id = newPackageId();
-  const terminal = lines.find((l) => l.role === "terminal");
-  const state = {
-    builder: "security",
-    answers,
-    ...(terminal && { picks: { terminal: { variant_id: terminal.variant_id } } }),
-    replace: id,
-  };
+  const state = { builder: "security", ...keptRequest(request, result), replace: id };
   const pkg: PackageMeta = {
     id,
     label: securityLabel(answers),

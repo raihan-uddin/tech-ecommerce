@@ -1,0 +1,502 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
+import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { pruneSharedPackages } from "../../src/jobs/prune-shared-packages";
+import { resetBuilderCache } from "../../src/lib/builder";
+import { erasePersonalData, exportPersonalData } from "../../src/lib/personal-data";
+import { resetRateLimits } from "../../src/lib/rate-limit";
+import { seedStore } from "../../src/lib/seed-store";
+import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
+import type AuditLogModuleService from "../../src/modules/audit-log/service";
+import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
+import { Migration20261225030000 } from "../../src/modules/builder-account/migrations/Migration20261225030000";
+import type BuilderAccountModuleService from "../../src/modules/builder-account/service";
+import { DEMAND_MODULE } from "../../src/modules/demand";
+import type DemandModuleService from "../../src/modules/demand/service";
+import {
+  seedBuilderCatalogue,
+  seedDoorProducts,
+  setPackageBuilderSwitch,
+} from "../helpers/builder";
+import { loadAllClients } from "../helpers/clients";
+
+jest.setTimeout(300 * 1000);
+
+// Packages of the Security builder saved, shared and quoted (issue 609): each row is priced by its
+// own builder, the fire and escape door question is asked every time a quotation is made, and a
+// lock that is out of stock is asked for, never charged.
+jest.mock("../../src/lib/client", () => {
+  const actual = jest.requireActual("../../src/lib/client");
+  const [first] = jest.requireActual("../helpers/clients").loadAllClients();
+  return {
+    ...actual,
+    loadClient: async (id?: string) => {
+      const c = await actual.loadClient(id || first.id);
+      return { ...c, features: { ...c.features, packageBuilder: true, installation: true } };
+    },
+  };
+});
+
+const [client] = loadAllClients();
+const ok = { validateStatus: () => true };
+const PACKAGES = "/store/customers/me/packages";
+const QUOTES = "/store/customers/me/quotations";
+const SHARE = "/store/builder/share";
+/** A wooden door: its lock is out of stock. A metal door: its lock is in stock. */
+const door = (type: string, escape_door = false) => ({
+  answers: { place: "office", purpose: "access", doors: [{ type, count: 1 }], escape_door },
+});
+const attendance = { answers: { place: "office", purpose: "attendance" } };
+const cctv = { answers: { place: "home", cameras: { indoor: 2, outdoor: 0 } } };
+const contact = { name: "Asha", phone: "01700000001" };
+
+type Opts = { headers: Record<string, string>; validateStatus: () => boolean };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers are read as plain JSON
+type Json = any;
+type Res = { status: number; data: Json };
+type Pg = {
+  raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Json[] }>;
+};
+
+medusaIntegrationTestRunner({
+  env: {},
+  testSuite: ({ api, getContainer }) => {
+    describe("Security packages in the account (issue 609)", () => {
+      let guest: Opts;
+      let regionId: string;
+      let variant: Awaited<ReturnType<typeof seedDoorProducts>>;
+
+      beforeEach(async () => {
+        resetRateLimits();
+        const container = getContainer();
+        const seeded = await seedStore(container, client!);
+        guest = { headers: { "x-publishable-api-key": seeded.publishableKey }, ...ok };
+        regionId = seeded.regionId;
+        await seedBuilderCatalogue(container, seeded.salesChannelId);
+        variant = await seedDoorProducts(container, seeded.salesChannelId);
+        await setPackageBuilderSwitch(container, true, "security_builder");
+      });
+
+      const said = (res: Res) => `${res.status} ${JSON.stringify(res.data).slice(0, 400)}`;
+      const svc = () => getContainer().resolve<BuilderAccountModuleService>(BUILDER_ACCOUNT_MODULE);
+      const pg = () =>
+        getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
+      const audits = (action: string) =>
+        getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action });
+
+      async function signUp(phone: string): Promise<Opts & { id: string }> {
+        const password = ["door", "pkg", "609"].join("-");
+        const { data } = await api.post("/auth/customer/phonepass/register", { phone, password });
+        const as = (token: string) => ({
+          headers: { ...guest.headers, authorization: `Bearer ${token}` },
+          ...ok,
+        });
+        const made = await api.post(
+          "/store/customers",
+          { email: `${phone}@example.test` },
+          as(data.token),
+        );
+        const login = await api.post("/auth/customer/phonepass", { identifier: phone, password });
+        return { ...as(login.data.token), id: made.data.customer.id };
+      }
+      const save = async (who: Opts, request: object, builder: string | undefined = "security") => {
+        const body = { ...(builder && { builder }), name: "My package", request };
+        const res: Res = await api.post(PACKAGES, body, who);
+        expect(said(res)).toMatch(/^201 /);
+        return res.data.package as Json;
+      };
+      const quote = (who: Opts, id: string, extra: object = {}): Promise<Res> =>
+        api.post(`${PACKAGES}/${id}/quote`, { locale: "en", ...extra }, who);
+      const cartOf = async (who: Opts) =>
+        (await api.post("/store/carts", { region_id: regionId }, who)).data.cart.id as string;
+      const accept = (who: Opts, id: string, cart_id: string, extra: object = {}): Promise<Res> =>
+        api.post(`${QUOTES}/${id}/accept`, { cart_id, ...extra }, who);
+
+      /** Runs one side of the migration against the test database, as the migrator would. */
+      async function migrate(side: "up" | "down") {
+        const sql: string[] = [];
+        const m = Object.create(Migration20261225030000.prototype) as Record<
+          "up" | "down",
+          () => Promise<void>
+        > & { addSql: (q: string) => void };
+        m.addSql = (q) => sql.push(q);
+        await m[side]();
+        await pg().raw(`begin; ${sql.join("\n")} commit;`);
+      }
+
+      it("the list has a CCTV and a security package, each priced by its own rules; one bad row does not break it", async () => {
+        const me = await signUp("01711060901");
+        const kit = await save(me, cctv, undefined);
+        const doors = await save(me, door("metal"));
+        expect(kit).toMatchObject({ builder: "cctv", current: { status: "ok", requested: null } });
+        expect(kit).not.toHaveProperty("ask_escape_door");
+        expect(doors).toMatchObject({
+          builder: "security",
+          ask_escape_door: true,
+          request: { answers: { purpose: "access" }, picks: { terminal: {} } },
+          current: { status: "ok", delta: 0, requested: null },
+        });
+        expect(doors.request.answers).not.toHaveProperty("escape_door");
+        const [stored] = await svc().listSavedPackages({ id: doors.id });
+        expect(stored!.request).toMatchObject({ answers: { escape_door: false } });
+
+        // A row its rules cannot read: only that one has no price today.
+        await pg().raw(`update saved_package set request = '{"answers":{}}' where id = ?`, [
+          kit.id,
+        ]);
+        const list: Res = await api.get(PACKAGES, me);
+        expect(list.status).toBe(200);
+        const byId = Object.fromEntries(list.data.packages.map((p: Json) => [p.id, p]));
+        expect(byId[kit.id]).toMatchObject({ current: null, saved: kit.saved });
+        expect(byId[doors.id].current).toMatchObject({ status: "ok" });
+      });
+
+      it("each builder by its own switch: the other one's packages stay usable", async () => {
+        const me = await signUp("01711060902");
+        const kit = await save(me, cctv);
+        const doors = await save(me, door("metal"));
+        const q = (await quote(me, doors.id, { escape_door: false })).data.quotation;
+        const cart = await cartOf(me);
+        await setPackageBuilderSwitch(getContainer(), false, "security_builder");
+        const list: Res = await api.get(PACKAGES, me);
+        const current = Object.fromEntries(list.data.packages.map((p: Json) => [p.id, p.current]));
+        expect(current[doors.id]).toBeNull();
+        expect(current[kit.id]).toMatchObject({ status: "ok" });
+        for (const res of [
+          await api.get(`${PACKAGES}/${doors.id}`, me),
+          await quote(me, doors.id, { escape_door: false }),
+          await api.post(
+            PACKAGES,
+            { builder: "security", name: "Door", request: door("metal") },
+            me,
+          ),
+          await api.post("/store/builder/security/share", { request: door("metal") }, guest),
+          await api.post(
+            "/store/builder/security/quote",
+            { request: door("metal"), locale: "en" },
+            guest,
+          ),
+          await accept(me, q.id, cart),
+        ]) {
+          expect(res.status).toBe(404);
+        }
+        expect((await api.get(`${QUOTES}/${q.id}`, me)).status).toBe(200);
+
+        await setPackageBuilderSwitch(getContainer(), true, "security_builder");
+        await setPackageBuilderSwitch(getContainer(), false);
+        expect((await api.get(`${PACKAGES}/${doors.id}`, me)).status).toBe(200);
+        expect((await api.get(`${PACKAGES}/${kit.id}`, me)).status).toBe(404);
+        await setPackageBuilderSwitch(getContainer(), false, "security_builder");
+        expect((await api.get(PACKAGES, me)).status).toBe(404);
+      });
+
+      it("a request belongs to its builder, the answer is required, and rows are the customer's own", async () => {
+        const me = await signUp("01711060903");
+        const other = await signUp("01711060904");
+        const doors = await save(me, door("metal"));
+        const unanswered = { ...door("metal").answers, escape_door: undefined };
+        for (const [path, body] of [
+          [PACKAGES, { builder: "security", name: "Door", request: cctv }],
+          [PACKAGES, { builder: "cctv", name: "Door", request: door("metal") }],
+          [PACKAGES, { builder: "alarm", name: "Door", request: door("metal") }],
+          [PACKAGES, { builder: "security", name: "Door", request: { answers: unanswered } }],
+          [`${PACKAGES}/${doors.id}`, { request: cctv }],
+          [`${PACKAGES}/${doors.id}`, { builder: "cctv", request: cctv }],
+          ["/store/builder/security/share", { request: { answers: unanswered } }],
+          ["/store/builder/security/quote", { request: cctv, locale: "en" }],
+        ] as [string, object][]) {
+          expect([path, (await api.post(path, body, me)).status]).toEqual([path, 400]);
+        }
+        expect((await quote(other, doors.id, { escape_door: true })).status).toBe(404);
+        expect((await quote(guest, doors.id, { escape_door: false })).status).toBe(401);
+        const renamed = await api.post(`${PACKAGES}/${doors.id}`, { name: "Front door" }, me);
+        expect(renamed.data.package).toMatchObject({ name: "Front door", builder: "security" });
+      });
+
+      it("a quotation asks the door question again, and is priced with and keeps the new answer", async () => {
+        const me = await signUp("01711060905");
+        // Saved with "yes": a draft that cannot be ordered.
+        const doors = await save(me, door("metal", true));
+        expect(doors).toMatchObject({ saved: { status: "incomplete" }, state: "draft" });
+        const unasked = await quote(me, doors.id);
+        expect(said(unasked)).toMatch(/^400 .*escape_door/);
+        const no = await quote(me, doors.id, { escape_door: false });
+        expect(said(no)).toMatch(/^201 /);
+        expect(no.data.quotation).toMatchObject({ builder: "security", requested: null });
+        const [row] = await svc().listQuotations({ id: no.data.quotation.id });
+        expect(row).toMatchObject({
+          builder: "security",
+          request: { answers: { purpose: "access", escape_door: false } },
+        });
+        const pdf = await api.get(`${QUOTES}/${row!.id}/pdf`, me);
+        expect(pdf.headers["content-type"]).toBe("application/pdf");
+        // The same package again: the same quotation.
+        const again = await quote(me, doors.id, { escape_door: false });
+        expect([again.status, again.data.quotation.id]).toEqual([200, row!.id]);
+      });
+
+      it('"yes" on a saved package: no quotation, and its open ones are cancelled and logged', async () => {
+        const me = await signUp("01711060906");
+        const doors = await save(me, door("metal"));
+        const untouched = await save(me, door("metal"));
+        const first = (await quote(me, doors.id, { escape_door: false })).data.quotation;
+        const other = (await quote(me, untouched.id, { escape_door: false })).data.quotation;
+
+        const yes = await quote(me, doors.id, { escape_door: true });
+        expect(yes.status).toBe(409);
+        expect(yes.data).toMatchObject({ code: "package_not_ready", status: "incomplete" });
+        expect(yes.data.checks.map((c: { id: string }) => c.id)).toContain("escape_door");
+        const statusOf = async (id: string) =>
+          (await api.get(`${QUOTES}/${id}`, me)).data.quotation.status as string;
+        expect(await statusOf(first.id)).toBe("cancelled");
+        expect(await statusOf(other.id)).toBe("quoted");
+        const refused = await accept(me, first.id, await cartOf(me));
+        expect([refused.status, refused.data.code]).toEqual([409, "quotation_cancelled"]);
+        const entries = await audits("quotation.cancel");
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          entity_id: first.id,
+          actor_role: "customer",
+          ip: null,
+          before: { status: "quoted", number: first.number },
+          after: { status: "cancelled", reason: "escape_door" },
+        });
+        expect(await svc().listQuotations({ saved_package_id: doors.id })).toHaveLength(1);
+
+        // The same when the edited package is saved over it.
+        const edited = await api.post(
+          `${PACKAGES}/${untouched.id}`,
+          { builder: "security", request: door("metal", true) },
+          me,
+        );
+        expect(edited.data.package).toMatchObject({ state: "draft", quotation: null });
+        expect(await statusOf(other.id)).toBe("cancelled");
+      });
+
+      it("an attendance package has no door question and is quoted without it", async () => {
+        const me = await signUp("01711060907");
+        const pkg = await save(me, attendance);
+        expect(pkg).not.toHaveProperty("ask_escape_door");
+        const res = await quote(me, pkg.id);
+        expect(said(res)).toMatch(/^201 /);
+        expect(res.data.quotation).toMatchObject({ builder: "security", requested: null });
+        const accepted = await accept(me, res.data.quotation.id, await cartOf(me));
+        expect(said(accepted)).toMatch(/^200 /);
+      });
+
+      it("a lock out of stock: in the quotation without a price; accept needs a contact and stores the request", async () => {
+        const me = await signUp("01711060908");
+        const pkg = await save(me, door("wooden"));
+        const asked = [
+          expect.objectContaining({
+            variant_id: variant.lock,
+            quantity: 1,
+            title: "Magnetic Lock 600",
+          }),
+        ];
+        expect(pkg.current.requested).toEqual(asked);
+        const q = (await quote(me, pkg.id, { escape_door: false })).data.quotation;
+        expect(q.requested).toEqual(asked);
+        expect(Object.keys(q.requested[0]).sort()).toEqual([
+          "product_id",
+          "quantity",
+          "title",
+          "variant_id",
+        ]);
+        expect(JSON.stringify(q.lines)).not.toContain(variant.lock);
+
+        const cart = await cartOf(me);
+        const demand = getContainer().resolve<DemandModuleService>(DEMAND_MODULE);
+        const without = await accept(me, q.id, cart);
+        expect([without.status, without.data.code]).toEqual([409, "contact_needed"]);
+        expect(await demand.listProductRequests({})).toHaveLength(0);
+        expect((await api.get(`${QUOTES}/${q.id}`, me)).data.quotation.status).toBe("quoted");
+
+        const done = await accept(me, q.id, cart, { contact });
+        expect(said(done)).toMatch(/^200 /);
+        const items = (await api.get(`/store/carts/${cart}`, me)).data.cart.items as {
+          variant_id: string;
+        }[];
+        expect(items.map((i) => i.variant_id)).not.toContain(variant.lock);
+        const [request] = await demand.listProductRequests({});
+        expect(request).toMatchObject({ variant_id: variant.lock, customer_id: me.id });
+
+        // A contact counts against the product request form's limit per mobile, here too.
+        const codes: number[] = [];
+        for (let i = 0; i < 5; i++) {
+          codes.push((await accept(me, q.id, cart, { contact })).status);
+        }
+        expect(codes).toEqual([409, 409, 409, 409, 429]);
+
+        const copy = await exportPersonalData(getContainer(), me.id);
+        expect((copy as { quotations: unknown[] }).quotations).toEqual([
+          expect.objectContaining({ builder: "security", requested: asked }),
+        ]);
+      });
+
+      it("a lock that sold out after the quote: a new quotation, and accept asks to confirm", async () => {
+        const me = await signUp("01711060909");
+        const pkg = await save(me, door("metal"));
+        const q = (await quote(me, pkg.id, { escape_door: false })).data.quotation;
+        await updateProductVariantsWorkflow(getContainer()).run({
+          input: { selector: { id: variant.gate }, update: { manage_inventory: true } },
+        });
+        resetBuilderCache();
+        const next = await quote(me, pkg.id, { escape_door: false });
+        expect(next.status).toBe(201);
+        expect(next.data.quotation.requested).toHaveLength(1);
+        const res = await accept(me, q.id, await cartOf(me), { contact });
+        expect(res.data).toMatchObject({
+          code: "price_changed",
+          requested: [{ variant_id: variant.gate }],
+        });
+      });
+
+      it("a shared security package: its own code, no names, and the door question left out", async () => {
+        const post = (request: object): Promise<Res> =>
+          api.post("/store/builder/security/share", { request }, guest);
+        const made = await post(door("metal"));
+        expect(said(made)).toMatch(/^201 /);
+        const code = made.data.code as string;
+        expect((await post(door("metal"))).data.code).toBe(code);
+        expect((await post(door("metal", true))).status).toBe(409);
+
+        const { data }: Res = await api.get(`${SHARE}/${code}`, guest);
+        expect(data.share).toMatchObject({
+          builder: "security",
+          ask_escape_door: true,
+          label: { en: "Door access package · Office · 1 door" },
+          current: { status: "ok", requested: null },
+          price_changes: [],
+          stock_flags: [],
+        });
+        expect(JSON.stringify(data)).not.toMatch(/escape_door":(true|false)|customer|phone":/);
+        // The CCTV route answers CCTV links only; the new one opens both.
+        expect((await api.get(`/store/builder/cctv/share/${code}`, guest)).status).toBe(404);
+        const kit: Res = await api.post("/store/builder/cctv/share", { request: cctv }, guest);
+        const both: Res = await api.get(`${SHARE}/${kit.data.code}`, guest);
+        expect(both.data.share).toMatchObject({ builder: "cctv", current: { status: "ok" } });
+        expect(both.data.share).not.toHaveProperty("ask_escape_door");
+
+        // Rules that fail on it: what was shared is still shown.
+        await pg().raw(`update shared_package set request = '{"answers":{}}' where code = ?`, [
+          kit.data.code,
+        ]);
+        const broken: Res = await api.get(`${SHARE}/${kit.data.code}`, guest);
+        expect(broken.data.share).toMatchObject({ current: null, shared: both.data.share.shared });
+
+        await setPackageBuilderSwitch(getContainer(), false, "security_builder");
+        expect((await api.get(`${SHARE}/${code}`, guest)).status).toBe(404);
+        expect((await api.get(`${SHARE}/${"x".repeat(22)}`, guest)).status).toBe(404);
+      });
+
+      it("the PDF quote of a security package, and none for a door that people escape by", async () => {
+        const path = "/store/builder/security/quote";
+        const pdf = await api.post(
+          path,
+          { request: door("wooden"), locale: "bn" },
+          { ...guest, responseType: "arraybuffer" },
+        );
+        expect([pdf.status, pdf.headers["content-type"]]).toEqual([200, "application/pdf"]);
+        const yes = await api.post(path, { request: door("metal", true), locale: "en" }, guest);
+        expect([yes.status, yes.data.code]).toEqual([409, "package_not_ready"]);
+      });
+
+      it("a row of a builder this release does not know: listed without a price, refused clearly", async () => {
+        const me = await signUp("01711060910");
+        const pkg = await save(me, door("metal"));
+        const q = (await quote(me, pkg.id, { escape_door: false })).data.quotation;
+        await pg().raw(`alter table quotation drop constraint quotation_builder_check`);
+        await pg().raw(`alter table saved_package drop constraint saved_package_builder_check`);
+        try {
+          await pg().raw(`update quotation set builder = 'alarm'`);
+          await pg().raw(`update saved_package set builder = 'alarm'`);
+          const list: Res = await api.get(PACKAGES, me);
+          expect(list.data.packages).toEqual([
+            expect.objectContaining({ builder: "alarm", current: null }),
+          ]);
+          expect((await api.get(QUOTES, me)).data.quotations).toHaveLength(1);
+          for (const res of [
+            await api.get(`${PACKAGES}/${pkg.id}`, me),
+            await quote(me, pkg.id, { escape_door: false }),
+            await api.get(`${QUOTES}/${q.id}`, me),
+            await accept(me, q.id, await cartOf(me)),
+          ] as Res[]) {
+            expect(said(res)).toMatch(/^400 .*a builder this shop does not have now/);
+          }
+        } finally {
+          await pg().raw(`update quotation set builder = 'security'`);
+          await pg().raw(`update saved_package set builder = 'security'`);
+          for (const table of ["quotation", "saved_package"]) {
+            await pg().raw(
+              `alter table ${table} add constraint ${table}_builder_check check (builder in ('cctv', 'security'))`,
+            );
+          }
+        }
+      });
+
+      it("the database: a quotation of the release before reads as CCTV; `requested` is 1 to 10 items", async () => {
+        const me = await signUp("01711060911");
+        const pkg = await save(me, cctv);
+        const q = (await quote(me, pkg.id)).data.quotation;
+        // As the release before saves it: a request and no builder.
+        await pg().raw(`update quotation set builder = null where id = ?`, [q.id]);
+        const seen: Res = await api.get(`${QUOTES}/${q.id}`, me);
+        expect(seen.data.quotation).toMatchObject({ builder: "cctv", requested: null });
+        expect(said(await accept(me, q.id, await cartOf(me)))).toMatch(/^200 /);
+
+        const set = (column: string, value: string) =>
+          pg().raw(`update quotation set ${column} = ${value} where id = '${q.id}'`);
+        const item = `{"variant_id":"v"}`;
+        const items = (n: number) => `'[${Array(n).fill(item).join(",")}]'::jsonb`;
+        for (const bad of [`'{}'::jsonb`, `'[]'::jsonb`, items(11)]) {
+          await expect(set("requested", bad)).rejects.toThrow(/quotation_requested_check/);
+        }
+        await set("requested", items(10));
+        await set("requested", "null");
+        await set("request", "null");
+        await expect(set("builder", "'cctv'")).rejects.toThrow(/quotation_builder_request_check/);
+      });
+
+      it("up, down, up: a security quotation is still security; cleanup and erase work after a down", async () => {
+        const me = await signUp("01711060912");
+        const other = await signUp("01711060913");
+        await quote(me, (await save(me, cctv)).id);
+        await quote(me, (await save(me, door("metal"))).id, { escape_door: false });
+        await quote(other, (await save(other, door("metal"))).id, { escape_door: false });
+        const rows = async (sql: string) => (await pg().raw(sql)).rows;
+        const live = (table: string) =>
+          rows(`select id from ${table} where deleted_at is null order by id`);
+
+        await migrate("down");
+        try {
+          expect(await live("saved_package")).toHaveLength(1);
+          expect(await live("shared_package")).toHaveLength(1);
+          expect(await live("quotation")).toHaveLength(1);
+          const at = "now() - interval '3 years'";
+          await pg().raw(`update shared_package set created_at = ${at} where deleted_at is null`);
+          await pruneSharedPackages(getContainer());
+          await erasePersonalData(getContainer(), other.id);
+          expect(await rows(`select 1 from quotation where customer_id = '${other.id}'`)).toEqual(
+            [],
+          );
+          expect(
+            await rows(`select 1 from saved_package where customer_id = '${other.id}'`),
+          ).toEqual([]);
+        } finally {
+          await migrate("up");
+        }
+        expect(
+          await rows(
+            `select builder, deleted_at is not null as hidden from quotation order by builder`,
+          ),
+        ).toEqual([
+          { builder: "cctv", hidden: false },
+          { builder: "security", hidden: true },
+        ]);
+      });
+    });
+  },
+});

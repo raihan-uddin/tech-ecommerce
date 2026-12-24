@@ -10,6 +10,7 @@ Short step lists for running one client installation. Design and background: `in
 | [monitoring.md](monitoring.md) | How the free uptime checks work, adding a live shop, getting the alert email (issue 110) |
 | [deploy.md](deploy.md) | Releasing a version to staging, then production |
 | [rollback.md](rollback.md) | A release is bad |
+| [security-builder.md](security-builder.md) | Before switching on the Security builder, and before going back to a release that does not have its saved packages (issue 609) |
 | [maintenance.md](maintenance.md) | Closing the shop for a short time (planned work) |
 | [backups.md](backups.md) | The "no successful backup" email arrived; setting up backup retention in R2; checking that backups run |
 | [restore.md](restore.md) | Data is lost or wrong, or for the restore drill |
