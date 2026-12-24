@@ -188,6 +188,7 @@ import { container } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 import { stripSuccessorKeys } from "../lib/discontinued";
 import { checkProductText } from "../lib/product-text-guard";
+import { answerImportProblems, recheckImport } from "../workflows/hooks/product-import-check";
 import { auditImportStrips } from "../workflows/hooks/product-import-metadata";
 
 /**
@@ -1017,8 +1018,27 @@ export default defineMiddlewares({
       middlewares: [staffOwnsNoindex, guardSuccessorMetadata, guardProductText],
     },
     // Medusa's CSV import: a note in the audit log when guarded keys were left out (issue 1627).
-    { matcher: "/admin/products/import", methods: ["POST"], middlewares: [auditImportStrips] },
-    { matcher: "/admin/products/imports", methods: ["POST"], middlewares: [auditImportStrips] },
+    // The file is checked at the upload and again before the import starts (issue 1964).
+    {
+      matcher: "/admin/products/import",
+      methods: ["POST"],
+      middlewares: [auditImportStrips, answerImportProblems],
+    },
+    {
+      matcher: "/admin/products/imports",
+      methods: ["POST"],
+      middlewares: [auditImportStrips, answerImportProblems],
+    },
+    {
+      matcher: "/admin/products/import/:transaction_id/confirm",
+      methods: ["POST"],
+      middlewares: [recheckImport],
+    },
+    {
+      matcher: "/admin/products/imports/:transaction_id/confirm",
+      methods: ["POST"],
+      middlewares: [recheckImport],
+    },
     {
       matcher: "/admin/users/:id/role",
       methods: ["POST"],

@@ -1,0 +1,264 @@
+// What the check before a product CSV import can find (issues 1964, 1985, 1986) and the words for
+// it. The server answers with the list of problems and an English summary; the admin
+// (`admin/widgets/product-import-check.tsx`) writes the list in the language of the staff member.
+// No imports here: the admin bundle uses this file too.
+
+/** One CSV part at Medusa: a file up to this size is saved completely or not at all. */
+export const MAX_IMPORT_ROWS = 1000;
+/** Most problems, and most names in one problem, that an answer carries. */
+export const MAX_IMPORT_PROBLEMS = 100;
+/** Most products named for a missing price column. */
+export const MAX_COLUMN_NAMES = 10;
+
+export const IMPORT_REFUSED = "product_import_refused";
+export const IMPORT_RUNNING = "product_import_running";
+
+/** `column` as Medusa's export names it: "Variant Price BDT". */
+export type LostPrice = { column: string; currency: string; amount: number };
+export type PricedProduct = { product: string; currency: string; amount: number };
+export type VariantName = { product: string; sku?: string; variant?: string };
+export type ImportColumn = "Product Handle" | "Variant Sku" | "Variant Barcode";
+export type ImportList = "sales channels" | "categories" | "tags" | "images";
+export type UnknownId = "category" | "collection" | "type" | "product";
+export type Website = { id: string; name: string };
+
+// `row` as a spreadsheet counts it: the header is row 1. Not known at the second check.
+export type ImportProblem =
+  | { kind: "mixed" }
+  | { kind: "rows"; count: number }
+  | { kind: "example"; row: number }
+  | ({ kind: "number"; row: number; column: string; value: string } & VariantName)
+  | { kind: "variants"; variants: VariantName[]; more: number }
+  | ({ kind: "price"; row?: number; prices: LostPrice[] } & VariantName)
+  | { kind: "price_column"; column: string; products: PricedProduct[]; count: number }
+  | { kind: "channel"; id: string; product: string; website?: Website }
+  | { kind: "website"; product: string; website: Website }
+  | { kind: "emptied"; list: ImportList; product: string }
+  | {
+      kind: "option";
+      product: string;
+      option: string;
+      /** A number its rows do not use yet: "Variant Option 2 Name". */
+      free: number;
+      /** Leaving the option columns out is a way too: not for a new variant. */
+      columnsCanGo: boolean;
+    }
+  | { kind: "tag"; row?: number; product: string; tag: string }
+  | {
+      kind: "unknown";
+      what: UnknownId;
+      id: string;
+      row?: number;
+      product: string;
+      /** An empty cell is a way too. */
+      canBeEmpty: boolean;
+    }
+  | { kind: "profile"; product: string; profile: string }
+  | { kind: "used"; column: ImportColumn; value: string; product: string }
+  | { kind: "twice"; column: ImportColumn; value: string };
+
+export type ImportRefusal = { problems: ImportProblem[]; more: number };
+
+type Pair = { en: string; bn: string };
+
+const number = (n: number) => n.toLocaleString("en-US");
+
+const nameOf = (v: VariantName) => {
+  const detail = v.sku ? `SKU ${v.sku}` : v.variant;
+  return `"${v.product}"${detail ? ` (${detail})` : ""}`;
+};
+const money = (p: { currency: string; amount: number }) =>
+  `${p.currency.toUpperCase()} ${p.amount}`;
+
+/** Names with "and 5 more" when there are more than the list has. */
+const list = (names: string[], more: number): Pair => ({
+  en: names.join(", ") + (more ? ` and ${number(more)} more` : ""),
+  bn: names.join(", ") + (more ? ` এবং আরও ${number(more)}টি` : ""),
+});
+
+const EMPTIED: Record<ImportList, { column: string; bn: string }> = {
+  images: { column: "Product Image 1", bn: "ছবি" },
+  categories: { column: "Product Category 1", bn: "ক্যাটাগরি" },
+  tags: { column: "Product Tag 1", bn: "ট্যাগ" },
+  "sales channels": { column: "Product Sales Channel 1", bn: "Sales channel" },
+};
+
+const UNKNOWN = {
+  collection: { column: "Product Collection Id", bn: "কালেকশন", bnOf: "কালেকশনের" },
+  type: { column: "Product Type Id", bn: "Product type", bnOf: "Product type-এর" },
+};
+
+const rowEn = (p: { row?: number }) => (p.row ? `Row ${p.row}, ` : "");
+const rowBn = (p: { row?: number }) => (p.row ? `${p.row} নম্বর সারি, ` : "");
+
+/** One problem in both languages. */
+export function importProblemText(p: ImportProblem): Pair {
+  switch (p.kind) {
+    case "mixed":
+      return {
+        en: `This file has new products and products that are already in the shop (rows with something under "Product Id"). Put them in two separate files and import each one.`,
+        bn: `এই ফাইলে নতুন পণ্য আছে, আবার দোকানে আগে থেকেই আছে এমন পণ্যও আছে (যে সারিগুলোতে "Product Id" কলামে কিছু লেখা আছে)। দুটি আলাদা ফাইলে রেখে একটি একটি করে ইমপোর্ট করুন।`,
+      };
+    case "rows":
+      return {
+        en: `This file has ${number(p.count)} rows, but one file can have at most ${number(MAX_IMPORT_ROWS)}. Split it, and keep all rows of a product in the same file.`,
+        bn: `এই ফাইলে ${number(p.count)}টি সারি আছে, কিন্তু একটি ফাইলে সর্বোচ্চ ${number(MAX_IMPORT_ROWS)}টি সারি থাকতে পারে। ফাইলটি ভাগ করুন, তবে একটি পণ্যের সব সারি একই ফাইলে রাখুন।`,
+      };
+    case "example":
+      return {
+        en: `Row ${p.row} is still the example row of the template. Delete the whole row.`,
+        bn: `${p.row} নম্বর সারিটি টেমপ্লেটের উদাহরণের সারি। পুরো সারিটি মুছে দিন।`,
+      };
+    case "number":
+      return {
+        en: `${rowEn(p)}${nameOf(p)}: the shop can't read the price "${p.value}" under "${p.column}". Type only the number, without a comma, letters or a currency sign, for example 4500.`,
+        bn: `${rowBn(p)}${nameOf(p)}: "${p.column}" কলামের দাম "${p.value}" দোকান পড়তে পারছে না। কমা, অক্ষর বা টাকার চিহ্ন ছাড়া শুধু সংখ্যাটি লিখুন, যেমন 4500।`,
+      };
+    case "variants": {
+      const names = list(p.variants.map(nameOf), p.more);
+      return {
+        en: `The file has no row for these variants, so the import would delete them for good: ${names.en}. Export these products again under Products → Export and copy the missing rows, with their "Variant Id", into your file. Do you want to remove a variant? Delete it on the product's page first.`,
+        bn: `এই ভ্যারিয়েন্টগুলোর সারি ফাইলে নেই, তাই ইমপোর্ট করলে এগুলো চিরতরে মুছে যেত: ${names.bn}। Products → Export থেকে এই পণ্যগুলো আবার এক্সপোর্ট করুন, তারপর বাদ পড়া সারিগুলো "Variant Id"-সহ আপনার ফাইলে কপি করুন। কোনো ভ্যারিয়েন্ট বাদ দিতে চান? আগে পণ্যের পেজ থেকে সেটি মুছে ফেলুন।`,
+      };
+    }
+    case "price": {
+      const columns = p.prices.map((x) => `"${x.column}"`).join(", ");
+      const prices = p.prices.map(money).join(", ");
+      const one = p.prices.length === 1;
+      return {
+        en:
+          `${rowEn(p)}${nameOf(p)}: the product has a price in the shop, but the file gives none. The import would remove this price: ${prices}. ` +
+          (one ? `Type it under ${columns}.` : `Type each price under its own column: ${columns}.`),
+        bn:
+          `${rowBn(p)}${nameOf(p)}: পণ্যটির দাম দোকানে আছে, কিন্তু ফাইলে নেই। ইমপোর্ট করলে এই দাম মুছে যেত: ${prices}। ` +
+          (one ? `${columns} কলামে দাম লিখুন।` : `প্রতিটি দাম তার নিজের কলামে লিখুন: ${columns}।`),
+      };
+    }
+    case "price_column": {
+      const names = list(
+        p.products.map((x) => `"${x.product}" (${money(x)})`),
+        p.count - p.products.length,
+      );
+      const lost =
+        p.count === 1 ? "the price of 1 product" : `the prices of ${number(p.count)} products`;
+      return {
+        en: `The file has no column "${p.column}", so the import would remove ${lost}: ${names.en}. Add this column with the prices. You find them when you export the products again under Products → Export.`,
+        bn: `ফাইলে "${p.column}" কলামটি নেই, তাই ইমপোর্ট করলে ${number(p.count)}টি পণ্যের দাম মুছে যেত: ${names.bn}। দামসহ এই কলামটি যোগ করুন। Products → Export থেকে পণ্যগুলো আবার এক্সপোর্ট করলে দামগুলো পাবেন।`,
+      };
+    }
+    case "channel":
+      if (p.website) {
+        return {
+          en: `There is no sales channel with the ID "${p.id}" (product "${p.product}"), so customers would not see the product. Type "${p.website.id}" instead: that is your website ("${p.website.name}").`,
+          bn: `"${p.id}" ID-র কোনো Sales channel নেই (পণ্য "${p.product}"), তাই গ্রাহকরা পণ্যটি দেখতে পেতেন না। এর বদলে "${p.website.id}" লিখুন: এটিই আপনার ওয়েবসাইট ("${p.website.name}")।`,
+        };
+      }
+      return {
+        en: `There is no sales channel with the ID "${p.id}" (product "${p.product}"), so customers would not see the product. Correct it under "Product Sales Channel 1". To find the right ID, open the channel of the website in Settings → Sales Channels: the ID starts with "sc_" and is at the end of the address in the browser.`,
+        bn: `"${p.id}" ID-র কোনো Sales channel নেই (পণ্য "${p.product}"), তাই গ্রাহকরা পণ্যটি দেখতে পেতেন না। "Product Sales Channel 1" কলামে ঠিক ID দিন। ID-টি পেতে Settings → Sales Channels-এ ওয়েবসাইটের চ্যানেলটি খুলুন: ব্রাউজারের ঠিকানার শেষে "sc_" দিয়ে শুরু হওয়া অংশটিই ID।`,
+      };
+    case "website":
+      return {
+        en: `"${p.product}" would disappear from your website, and customers could no longer buy it: the file does not name the website's sales channel for it. Type "${p.website.id}" ("${p.website.name}") under one of its "Product Sales Channel" columns. Or delete all these columns from the file: then nothing changes for customers.`,
+        bn: `"${p.product}" আপনার ওয়েবসাইট থেকে সরে যেত, গ্রাহকরা এটি আর কিনতে পারতেন না: ফাইলে এই পণ্যের জন্য ওয়েবসাইটের Sales channel দেওয়া নেই। এর সারিতে "Product Sales Channel" কলামগুলোর একটিতে "${p.website.id}" ("${p.website.name}") লিখুন। অথবা ফাইল থেকে এই কলামগুলো সব মুছে দিন: তাহলে গ্রাহকদের জন্য কিছু বদলাবে না।`,
+      };
+    case "emptied": {
+      const { column, bn } = EMPTIED[p.list];
+      return {
+        en: `"${p.product}": columns such as "${column}" are in the file, but empty for this product. The import would remove all its ${p.list}. Fill them in. Or delete these columns from the file: then the ${p.list} stay as they are.`,
+        bn: `"${p.product}": ফাইলে "${column}"-এর মতো কলাম আছে, কিন্তু এই পণ্যের সারিতে সেগুলো খালি। ইমপোর্ট করলে পণ্যটির সব ${bn} মুছে যেত। ঘরগুলো পূরণ করুন। অথবা ফাইল থেকে এই কলামগুলো মুছে দিন: তাহলে ${bn} আগের মতোই থাকবে।`,
+      };
+    }
+    case "option": {
+      const name = `Variant Option ${p.free} Name`;
+      const value = `Variant Option ${p.free} Value`;
+      const add = {
+        en: `dd the option in every row of this product, in two columns with the same number: "${p.option}" under "${name}", and the value under "${value}".`,
+        bn: `এই পণ্যের প্রতিটি সারিতে একই নম্বরের দুটি কলামে অপশনটি যোগ করুন: "${name}" কলামে "${p.option}", আর "${value}" কলামে তার মান।`,
+      };
+      return {
+        en:
+          `"${p.product}": the option "${p.option}" is not in the file, so the import would remove it from this product. ` +
+          (p.columnsCanGo
+            ? `The easiest way: delete all columns that start with "Variant Option" from the file. Then the options stay as they are. Or a${add.en}`
+            : `A${add.en}`),
+        bn:
+          `"${p.product}": ফাইলে "${p.option}" অপশনটি নেই, তাই ইমপোর্ট করলে পণ্যটি থেকে এটি মুছে যেত। ` +
+          (p.columnsCanGo
+            ? `সবচেয়ে সহজ উপায়: "Variant Option" দিয়ে শুরু হওয়া সব কলাম ফাইল থেকে মুছে দিন। তাহলে অপশনগুলো আগের মতোই থাকবে। অথবা ${add.bn}`
+            : add.bn),
+      };
+    }
+    case "tag":
+      return {
+        en: `${rowEn(p)}"${p.product}": the shop has no tag "${p.tag}". Write the tag exactly as it is in Settings → Product Tags, or create it there first.`,
+        bn: `${rowBn(p)}"${p.product}": দোকানে "${p.tag}" নামে কোনো ট্যাগ নেই। Settings → Product Tags-এ ট্যাগটি যেভাবে লেখা আছে, ঠিক সেভাবে লিখুন, অথবা আগে সেখানে ট্যাগটি তৈরি করুন।`,
+      };
+    case "unknown": {
+      if (p.what === "product") {
+        return {
+          en: `${rowEn(p)}"${p.product}": the shop has no product with the ID "${p.id}" (column "Product Id"). Export the product again under Products → Export, and copy the ID from that file. If you don't find it there, it was deleted: take its rows out of this file. Don't just empty the cell: the import would then create a new product.`,
+          bn: `${rowBn(p)}"${p.product}": "${p.id}" ID-র কোনো পণ্য দোকানে নেই ("Product Id" কলাম)। Products → Export থেকে পণ্যটি আবার এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ID-টি কপি করুন। সেখানে পণ্যটি না পেলে সেটি মুছে ফেলা হয়েছে: এই ফাইল থেকে তার সারিগুলো বাদ দিন। শুধু ঘরটি খালি করবেন না: তাহলে ইমপোর্ট একটি নতুন পণ্য তৈরি করবে।`,
+        };
+      }
+      const orEmpty = p.canBeEmpty
+        ? { en: " Or leave the cell empty.", bn: " অথবা ঘরটি খালি রাখুন।" }
+        : { en: "", bn: "" };
+      // Medusa's export has no category column.
+      if (p.what === "category") {
+        return {
+          en: `${rowEn(p)}"${p.product}": the shop has no category with the ID "${p.id}" (column "Product Category 1"). To find the right ID, open the category in Products → Categories: the ID starts with "pcat_" and is at the end of the address in the browser.${orEmpty.en}`,
+          bn: `${rowBn(p)}"${p.product}": "${p.id}" ID-র কোনো ক্যাটাগরি দোকানে নেই ("Product Category 1" কলাম)। ঠিক ID-টি পেতে Products → Categories-এ ক্যাটাগরিটি খুলুন: ব্রাউজারের ঠিকানার শেষে "pcat_" দিয়ে শুরু হওয়া অংশটিই ID।${orEmpty.bn}`,
+        };
+      }
+      const { column, bn, bnOf } = UNKNOWN[p.what];
+      return {
+        en: `${rowEn(p)}"${p.product}": the shop has no ${p.what} with the ID "${p.id}" (column "${column}"). Export a product that has the right ${p.what} under Products → Export, and copy the ID from that file.${orEmpty.en}`,
+        bn: `${rowBn(p)}"${p.product}": "${p.id}" ID-র কোনো ${bn} দোকানে নেই ("${column}" কলাম)। Products → Export থেকে ঠিক ${bnOf} একটি পণ্য এক্সপোর্ট করুন, তারপর সেই ফাইল থেকে ID-টি কপি করুন।${orEmpty.bn}`,
+      };
+    }
+    case "profile":
+      return {
+        en: `"${p.product}" has the shipping profile "${p.profile}". Our checkout cannot take orders for it. Leave "Shipping Profile Id" empty in its rows.`,
+        bn: `"${p.product}" পণ্যে "${p.profile}" নামের Shipping profile দেওয়া আছে। এতে আমাদের চেকআউট পণ্যটির অর্ডার নিতে পারবে না। এর সারিতে "Shipping Profile Id" কলামটি খালি রাখুন।`,
+      };
+    case "used":
+      return {
+        en: `"${p.value}" under "${p.column}" already belongs to another product in the shop: "${p.product}". Every product needs its own. Is it the same product? Then it is already in the shop: take its rows out of this file.`,
+        bn: `"${p.column}" কলামের "${p.value}" দোকানের অন্য একটি পণ্যে আগে থেকেই আছে: "${p.product}"। প্রতিটি পণ্যের আলাদা হতে হবে। দুটো কি একই পণ্য? তাহলে সেটি দোকানে আগে থেকেই আছে: এই ফাইল থেকে তার সারিগুলো বাদ দিন।`,
+      };
+    case "twice":
+      return p.column === "Product Handle"
+        ? {
+            en: `Two different products in the file have the same "Product Handle": "${p.value}". Every product needs its own. Only the rows of one product share it.`,
+            bn: `ফাইলের দুটি আলাদা পণ্যে একই "Product Handle" আছে: "${p.value}"। প্রতিটি পণ্যের আলাদা হতে হবে। শুধু একই পণ্যের সারিগুলোতে এটি একই থাকে।`,
+          }
+        : {
+            en: `"${p.value}" is in the file more than once under "${p.column}". Every row needs its own.`,
+            bn: `"${p.column}" কলামে "${p.value}" একাধিকবার আছে। প্রতিটি সারিতে আলাদা হতে হবে।`,
+          };
+  }
+}
+
+/** Below the list when the answer does not carry all problems. */
+export const importMoreText = (more: number): Pair => ({
+  en:
+    more === 1
+      ? "The file has 1 more problem. You will see it after you correct these and choose the file again."
+      : `The file has ${number(more)} more problems. You will see them after you correct these and choose the file again.`,
+  bn: `ফাইলে আরও ${number(more)}টি সমস্যা আছে। এগুলো ঠিক করে ফাইলটি আবার বেছে নিলে সেগুলো দেখতে পাবেন।`,
+});
+
+export const IMPORT_RUNNING_TEXT: Pair = {
+  en: "Nothing was imported: another import is still running. Try again in a few minutes. In rare cases, for example after a restart of the server, it can take up to 30 minutes.",
+  bn: "কিছুই ইমপোর্ট করা হয়নি: আরেকটি ইমপোর্ট এখনো চলছে। কয়েক মিনিট পরে আবার চেষ্টা করুন। কখনো কখনো, যেমন সার্ভার রিস্টার্ট হলে, 30 মিনিট পর্যন্ত লাগতে পারে।",
+};
+
+/** The server's own message, for a screen that cannot show the list. English only. */
+export function importRefusalMessage({ problems, more }: ImportRefusal): string {
+  const total = problems.length + more;
+  const first = importProblemText(problems[0]!).en;
+  return total === 1
+    ? `Nothing was imported. The file has a problem: ${first}`
+    : `Nothing was imported. The file has ${number(total)} problems. The first one: ${first}`;
+}
