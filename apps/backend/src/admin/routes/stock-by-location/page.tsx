@@ -168,7 +168,7 @@ const StockByLocationPage = () => {
         title={{ en: "Stock by location", bn: "লোকেশন অনুযায়ী স্টক" }}
         help={{
           en: "How many of each product are at each showroom or warehouse. “Low” and “Out” are what customers see in the shop: the stock of all locations together, against the low-stock level. A location with little stock does not make a product low. “Reorder” means a reorder point is reached; it names the location, or all locations. Turn on “Low, out or to reorder” to see only these products.",
-          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে ক্রেতা শপে যা দেখেন: সব লোকেশনের স্টক একসাথে ধরে, স্টক সীমিতের সীমার সঙ্গে মিলিয়ে। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
+          bn: "প্রতিটি শোরুম বা গুদামে কোন পণ্য কতটি আছে। “কম” ও “নেই” মানে গ্রাহক দোকানে যা দেখেন: সব লোকেশনের স্টক একসাথে ধরে, স্টক সীমিতের সীমার সঙ্গে মিলিয়ে। একটি লোকেশনে স্টক কম হলেই পণ্যটি “কম” হয় না। “রিঅর্ডার” মানে স্টক রিঅর্ডার সীমায় নেমেছে; কোন লোকেশনে, নাকি সব লোকেশন মিলিয়ে, তা পাশে লেখা থাকে। শুধু এসব পণ্য দেখতে “কম, নেই বা রিঅর্ডার দরকার” চালু করুন।",
         }}
       />
       {locations.length > 0 && (
