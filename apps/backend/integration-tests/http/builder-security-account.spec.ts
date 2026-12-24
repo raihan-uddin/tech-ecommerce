@@ -389,6 +389,117 @@ medusaIntegrationTestRunner({
         expect(await audits("quotation.accept")).toHaveLength(0);
       });
 
+      it("a package edited while its quotation is made: nothing is stored, whatever it holds now", async () => {
+        const me = await signUp("01711060918");
+        const edit = (id: string, request: object) =>
+          api.post(`${PACKAGES}/${id}`, { builder: "security", request }, me);
+        const doors = await save(me, door("metal"));
+        // "Yes", then the doors are taken out: the attendance package has no answer to look at.
+        duringPdf.run = async () => {
+          expect((await quote(me, doors.id, { escape_door: true })).status).toBe(409);
+          expect((await edit(doors.id, attendance)).status).toBe(200);
+        };
+        const late = await quote(me, doors.id, { escape_door: false });
+        expect([late.status, late.data.code]).toEqual([409, "package_changed"]);
+        expect(await svc().listQuotations({}, { withDeleted: true })).toEqual([]);
+
+        // Another door, still "no": the quotation of the old doors is not stored either.
+        const two = await save(me, door("metal"));
+        duringPdf.run = async () => {
+          expect((await edit(two.id, door("glass"))).status).toBe(200);
+        };
+        const other = await quote(me, two.id, { escape_door: false });
+        expect([other.status, other.data.code]).toEqual([409, "package_changed"]);
+        expect(await svc().listQuotations({}, { withDeleted: true })).toEqual([]);
+      });
+
+      it("a quotation with doors is accepted only while its package is there and says no", async () => {
+        const me = await signUp("01711060919");
+        const cart = await cartOf(me);
+        const quoted = async (request: object, extra: object = {}) => {
+          const pkg = await save(me, request);
+          return { pkg, q: (await quote(me, pkg.id, extra)).data.quotation };
+        };
+        const row = async (id: string) => (await svc().listQuotations({ id }))[0]!;
+        const items = async () =>
+          (await api.get(`/store/carts/${cart}`, me)).data.cart.items as unknown[];
+        const outdated = async (id: string) => {
+          const res = await accept(me, id, cart);
+          expect([res.status, res.data.code]).toEqual([409, "quotation_outdated"]);
+          expect((await row(id)).status).toBe("quoted");
+          expect(await items()).toHaveLength(0);
+        };
+
+        const deleted = await quoted(door("metal"), { escape_door: false });
+        await api.delete(`${PACKAGES}/${deleted.pkg.id}`, me);
+        await outdated(deleted.q.id);
+        const edited = await quoted(door("metal"), { escape_door: false });
+        const body = { builder: "security", request: attendance };
+        expect((await api.post(`${PACKAGES}/${edited.pkg.id}`, body, me)).status).toBe(200);
+        await outdated(edited.q.id);
+
+        // Deleted while an accept is under way that then fails: like a "yes".
+        const late = await quoted(door("metal"), { escape_door: false });
+        failAdd.run = async () =>
+          expect((await api.delete(`${PACKAGES}/${late.pkg.id}`, me)).status).toBe(200);
+        expect((await accept(me, late.q.id, cart)).status).toBe(500);
+        expect(await row(late.q.id)).toMatchObject({ status: "cancelled", cart_id: null });
+        const cancels = await audits("quotation.cancel");
+        expect(cancels.map((c) => c.after)).toEqual([
+          { status: "cancelled", reason: "package_deleted" },
+        ]);
+
+        // Without doors, as before: the quotation outlives its package.
+        for (const request of [attendance, cctv]) {
+          const { pkg, q } = await quoted(request);
+          await api.delete(`${PACKAGES}/${pkg.id}`, me);
+          const res: Res = await accept(me, q.id, cart);
+          expect(said(res)).toMatch(/^200 /);
+        }
+      });
+
+      it('"yes" after a quotation was accepted: the answer says to take the package out of the cart', async () => {
+        const me = await signUp("01711060920");
+        const doors = await save(me, door("metal"));
+        const { quotation } = (await quote(me, doors.id, { escape_door: false })).data;
+        const cart = await cartOf(me);
+        const before = await quote(me, doors.id, { escape_door: true });
+        expect(before.data).not.toHaveProperty("in_cart");
+        expect((await accept(me, quotation.id, cart)).data.code).toBe("quotation_cancelled");
+
+        const again = (await quote(me, doors.id, { escape_door: false })).data.quotation;
+        expect((await accept(me, again.id, cart)).status).toBe(200);
+        const yes = await quote(me, doors.id, { escape_door: true });
+        expect(yes.data).toMatchObject({ code: "package_not_ready", in_cart: true });
+        expect(yes.data.message).toContain("remove the package from your cart");
+        // Ordered: there is nothing to take out any more.
+        await getContainer()
+          .resolve(Modules.CART)
+          .updateCarts(cart, { completed_at: new Date() } as never);
+        const ordered = await quote(me, doors.id, { escape_door: true });
+        expect(ordered.data).not.toHaveProperty("in_cart");
+      });
+
+      it("an edited package gets a new quotation, also when parts and total are the same", async () => {
+        const me = await signUp("01711060921");
+        const pkg = await save(me, attendance);
+        const first = await quote(me, pkg.id);
+        expect([first.status, (await quote(me, pkg.id)).status]).toEqual([201, 200]);
+        const request = { answers: { ...attendance.answers, place: "shop" } };
+        const edited = await api.post(
+          `${PACKAGES}/${pkg.id}`,
+          { builder: "security", request },
+          me,
+        );
+        expect(edited.status).toBe(200);
+        const next = await quote(me, pkg.id);
+        expect(next.status).toBe(201);
+        expect(next.data.quotation.id).not.toBe(first.data.quotation.id);
+        expect(next.data.quotation.total).toBe(first.data.quotation.total);
+        const stored = await svc().listQuotations({ id: next.data.quotation.id });
+        expect(stored[0]!.request).toMatchObject({ answers: { place: "shop" } });
+      });
+
       it("the same package quoted twice at once gives one quotation", async () => {
         const me = await signUp("01711060915");
         const doors = await save(me, door("metal"));

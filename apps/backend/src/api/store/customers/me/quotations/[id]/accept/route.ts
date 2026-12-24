@@ -12,6 +12,8 @@ const REFUSED = {
   quotation_expired: "This quotation has expired. Ask for a new quote from your saved package.",
   quotation_accepted: "This quotation has already been accepted.",
   quotation_cancelled: "This quotation was cancelled.",
+  quotation_outdated:
+    "The package of this quotation was changed or deleted, so the quotation cannot be accepted any more. Build the package in the Package Builder and ask for a new quotation.",
 } as const;
 
 /**
@@ -23,6 +25,8 @@ const REFUSED = {
  *   `accept_total` = today's total to confirm;
  * - 409 `contact_needed` when a lock is asked for that is out of stock: send again with `contact`
  *   (as in POST /store/carts/:id/packages); nothing has changed;
+ * - 409 `quotation_outdated`: it has doors, and its package was deleted or no longer answers "no"
+ *   to the fire and escape door question;
  * - 409 `quotation_expired` / `quotation_accepted` / `quotation_cancelled`, `package_not_ready`,
  *   or `lines_unavailable` (a quoted product is gone, has no price or not enough stock);
  * - 404 for another customer's quotation or cart, and for a builder quotation while the builder
