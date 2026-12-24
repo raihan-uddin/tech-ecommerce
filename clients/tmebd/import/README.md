@@ -50,7 +50,7 @@ pnpm --filter @technova/catalogue-import run price-check --client tmebd
   - inactive in the ERP (`status` ≠ 1): the shop may have retired the product, so decide whether it stays on sale
 - The details go to `<outDir>/price-check-<date>.csv`: ERP id, SKU, name, imported price, ERP price now, missing, inactive. The file is git-ignored because it holds prices. The owner signs off on this file.
 - After sign-off, re-run `import` (the report's 20-product spot check runs again).
-- Then run the backend loader as a **dry run first**: `CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run`. Review its `import-report-<date>T<time>-dry-run.csv`: every `price X → Y` note must match the signed-off price check. Only then run it for real. The loader refreshes only prices, cost and call for price on existing products.
+- Then run the backend loader as a **dry run first**: `CLIENT=tmebd pnpm --filter @technova/backend import:catalogue dry-run`. Review its `import-report-<date>T<time>-dry-run.csv`: every `price X → Y` note must match the signed-off price check. Only then run it for real. On existing products the loader refreshes prices, cost, call for price and specs (also a spec staff changed), and the name and text staff have not edited: `docs/runbooks/catalogue-reimport.md`.
 - Dry run on 3 Dec 2026: 960 published checked, 0 changed.
 
 ## Category tree
