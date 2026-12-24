@@ -256,6 +256,31 @@ describe.skipIf(!url)("CMS images, a store that fails", () => {
     expect((await payload.count({ collection: "media" })).totalDocs).toBe(totalDocs);
   }, 60_000);
 
+  it("two people crop the same image at once: no file is left that no entry uses", async () => {
+    const doc = await upload();
+    const before = new Set(files.keys());
+    await Promise.all([crop(doc.id), crop(doc.id)]);
+    const added = [...files.keys()].filter((name) => !before.has(name));
+    expect(added.sort()).toEqual(namesOf((await read(doc.id))!).sort());
+    expect(namesOf(doc).filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
+  it("a delete during somebody's crop deletes the new files too", async () => {
+    const doc = await upload();
+    const before = new Set(files.keys());
+    // The delete comes in while the crop is storing its files.
+    let deleting: Promise<unknown> | undefined;
+    answer = (method) => {
+      if (method === "PUT") deleting ??= payload.delete({ collection: "media", id: doc.id });
+      return "ok";
+    };
+    await crop(doc.id);
+    await deleting;
+    expect(await read(doc.id)).toBeNull();
+    expect([...files.keys()].filter((name) => !before.has(name))).toEqual([]);
+    expect(namesOf(doc).filter((name) => files.has(name))).toEqual([]);
+  }, 60_000);
+
   it("a store that never answers: the delete ends within a minute, with the message", async () => {
     const doc = await upload();
     answer = () => "silent";

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { S3, type S3ClientConfig } from "@aws-sdk/client-s3";
+import { type PostgresAdapter, sql } from "@payloadcms/db-postgres";
 import {
   APIError,
   type CollectionAfterChangeHook,
@@ -19,6 +20,8 @@ import { bilingual, say, type AdminText } from "../lib/cms/admin-text.ts";
 // - Delete: the entry goes only when its files are gone.
 // - Replace or crop: new files get new names; the old ones go last, when the save has worked. One
 //   that cannot be deleted then does not undo the save: its name is logged.
+// - Two changes to one image wait for each other. Otherwise the second would work with the old
+//   names, and the first one's files would stay in the storage without an entry.
 
 const notDeleted = bilingual(
   "The image was not deleted. Try again later.",
@@ -44,6 +47,15 @@ const filesOf = (image: Image | null | undefined): string[] =>
   [image?.filename, ...Object.values(image?.sizes ?? {}).map((size) => size?.filename)]
     .filter((name): name is string => !!name)
     .map((name) => (image?.prefix ? `${image.prefix}/${name}` : name));
+
+/** Until this request's transaction ends, other changes to the image wait. */
+async function lockImage(req: PayloadRequest, id: number) {
+  const transaction = await req.transactionID;
+  const db = req.payload.db as unknown as PostgresAdapter;
+  const session = transaction ? db.sessions[transaction] : undefined;
+  if (!session) throw new Error("CMS: changing an image needs a transaction");
+  await session.db.execute(sql`SELECT id FROM media WHERE id = ${id} FOR UPDATE`);
+}
 
 const publicError = (req: PayloadRequest, text: AdminText) =>
   new APIError(say(req, text), 503, undefined, true);
@@ -80,11 +92,19 @@ export function imageStorage(storage: Plugin, bucket: string, config: S3ClientCo
   // One image: its files go last (afterDelete), when Payload has checked that nobody else is
   // editing it; an error undoes the rest. Several at once: Payload has checked that already, and
   // keeps what it removed from the database when one image fails, so there the files go first.
-  const noteBulk: CollectionBeforeOperationHook = ({ args, operation, req }) => {
-    if (operation === "delete")
-      req.context.imagesInBulk = (args as { id?: unknown }).id === undefined;
+  const begin: CollectionBeforeOperationHook = async ({ args, operation, overrideAccess, req }) => {
+    const { id } = args as { id?: number | string };
+    if (operation === "delete") req.context.imagesInBulk = id === undefined;
+    // Before Payload reads the entry. Its access check comes later: visitors lock nothing.
+    if (
+      operation === "update" &&
+      Number.isInteger(Number(id ?? NaN)) &&
+      (req.user || overrideAccess)
+    )
+      await lockImage(req, Number(id));
   };
   const beforeDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
+    await lockImage(req, Number(id));
     // Read here: the document of afterDelete has only the fields the request asked for.
     const files = filesOf(
       await req.payload.db.findOne<Image & { id: number }>({
@@ -157,7 +177,7 @@ export function imageStorage(storage: Plugin, bucket: string, config: S3ClientCo
           ...collection,
           hooks: {
             ...hooks,
-            beforeOperation: [noteBulk, ...(hooks?.beforeOperation ?? [])],
+            beforeOperation: [begin, ...(hooks?.beforeOperation ?? [])],
             beforeChange: [newNames, ...(hooks?.beforeChange ?? [])],
             beforeDelete: [...(hooks?.beforeDelete ?? []), beforeDelete],
             // Before the shop is told, and before the plugin's own delete, which finds nothing left.
