@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { backendClientHeaders } from "../../../../../../lib/backend-headers.ts";
+import { backendUrl } from "../../../../../../lib/backend-path.ts";
 import { serverEnv } from "../../../../../../lib/env.ts";
+import { isId } from "../../../../../../lib/id.ts";
 
 // GET /api/account/quotations/:id/pdf (issue 925, F-33 "Download PDF"): the customer's own
 // quotation PDF. The session token is an httpOnly cookie the browser cannot send to the backend,
@@ -12,7 +14,7 @@ const TIMEOUT_MS = 15_000;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[\w-]{1,64}$/.test(id)) return new NextResponse(null, { status: 404, headers: NO_STORE });
+  if (!isId(id)) return new NextResponse(null, { status: 404, headers: NO_STORE });
 
   const headers = await backendClientHeaders();
   if (!headers.authorization) return new NextResponse(null, { status: 401, headers: NO_STORE });
@@ -21,7 +23,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   let upstream: Response;
   try {
     upstream = await fetch(
-      `${env.MEDUSA_BACKEND_URL}/store/customers/me/quotations/${encodeURIComponent(id)}/pdf`,
+      backendUrl(`/store/customers/me/quotations/${encodeURIComponent(id)}/pdf`),
       {
         headers: {
           ...headers,

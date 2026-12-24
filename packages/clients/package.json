@@ -11,6 +11,9 @@
     "./content": "./src/content.ts",
     "./content-rules": "./src/content-rules.ts",
     "./canonical-target": "./src/canonical-target.ts",
+    "./staff-name": "./src/staff-name.ts",
+    "./customer-name": "./src/customer-name.ts",
+    "./bangla-search": "./src/bangla-search.ts",
     "./sale-unit": "./src/sale-unit.ts",
     "./payment-fee": "./src/payment-fee.ts",
     "./robots": "./src/robots.ts",
@@ -22,6 +25,8 @@
     "./seo-templates": "./src/seo-templates.ts",
     "./builder": "./src/builder.ts",
     "./builder-settings": "./src/builder-settings.ts",
+    "./builder-security": "./src/builder-security.ts",
+    "./builder-security-engine": "./src/builder-security-engine.ts",
     "./builder-parts": "./src/builder-parts.ts",
     "./builder-engine": "./src/builder-engine.ts"
   },

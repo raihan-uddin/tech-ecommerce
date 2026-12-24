@@ -103,6 +103,10 @@ export interface Page {
   slug: string;
   pageType: 'policy' | 'about' | 'contact' | 'faq' | 'help' | 'info';
   /**
+   * Set on save. Not translated: the Bangla title or text is empty, so /bn shows no article or page text.
+   */
+  bangla?: ('translated' | 'missing') | null;
+  /**
    * The caption under the title, e.g. Last updated: 4 December 2026.
    */
   updatedLine?: string | null;
@@ -159,6 +163,10 @@ export interface Post {
    */
   slug: string;
   type: 'buying-guide' | 'comparison' | 'review' | 'how-to' | 'tech-news' | 'deals' | 'methodology';
+  /**
+   * Set on save. Not translated: the Bangla title or text is empty, so /bn shows no article or page text.
+   */
+  bangla?: ('translated' | 'missing') | null;
   /**
    * Shown as the hero on /guides. If more than one is ticked, the newest Updated date wins.
    */
@@ -230,6 +238,9 @@ export interface Post {
  */
 export interface Author {
   id: number;
+  /**
+   * Customers see this name. An email address is never shown.
+   */
   name: string;
   /**
    * URL: /author/{slug}. Made from the name if empty.
@@ -311,6 +322,10 @@ export interface User {
   id: number;
   name: string;
   role: 'owner' | 'manager' | 'content_seo' | 'writer' | 'support_readonly';
+  /**
+   * Tick to stop this person signing in. They are signed out at once; nothing they wrote is deleted. Untick to let them in again.
+   */
+  disabled?: boolean | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -517,6 +532,7 @@ export interface PagesSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
   pageType?: T;
+  bangla?: T;
   updatedLine?: T;
   layout?:
     | T
@@ -562,6 +578,7 @@ export interface PostsSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
   type?: T;
+  bangla?: T;
   featured?: T;
   author?: T;
   publishedAt?: T;
@@ -682,6 +699,7 @@ export interface MediaSelect<T extends boolean = true> {
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
   role?: T;
+  disabled?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;

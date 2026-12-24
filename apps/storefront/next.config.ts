@@ -102,6 +102,9 @@ const nextConfig: NextConfig = {
       { source: "/:locale/account/reset-password", headers: noReferrer },
       { source: "/account/confirm-email", headers: noReferrer },
       { source: "/:locale/account/confirm-email", headers: noReferrer },
+      { source: "/email-preferences", headers: noReferrer },
+      { source: "/:locale/email-preferences", headers: noReferrer },
+      { source: "/api/email-opt-out", headers: noReferrer },
     ];
   },
   // ADR 0003 / 0006: Cache Components stays off while Payload 3.x does not support it.
@@ -128,6 +131,8 @@ export default {
       {
         source: "/cms/:path*",
         headers: [
+          // The admin and its API are never kept by a cache, signed in or not (issue 1741).
+          { key: "Cache-Control", value: "private, no-store" },
           { key: "Accept-CH", value: "Sec-CH-Prefers-Color-Scheme" },
           { key: "Vary", value: "Sec-CH-Prefers-Color-Scheme" },
           { key: "Critical-CH", value: "Sec-CH-Prefers-Color-Scheme" },

@@ -114,7 +114,8 @@ export type ImportReportRow = {
  * Product `metadata` is returned by the Store API, so it holds storefront keys only (lead
  * decision on #654). ERP name, review flags and research confidence go to the import report;
  * the ERP id is `external_id`. `import_status` is the status the loader last set, so a re-import
- * can tell whether staff changed it.
+ * can tell whether staff changed it; the store filter hides it and `import_copy` from shoppers
+ * (product-privacy.ts).
  */
 export const PUBLIC_METADATA_KEYS = [
   "model_number",
@@ -429,15 +430,18 @@ export async function importCatalogue(
     await attributes.createAttributes(
       missingAttrs.map((a) => ({
         ...a,
+        // No Bangla yet: left out, so step 3a adds it later ("" means staff removed it).
+        label: a.label.bn ? a.label : { en: a.label.en },
         options: (a.options ?? null) as Record<string, unknown> | null,
       })),
     );
   }
   // 3a. Bangla labels on attributes that already existed: fill a missing `bn`, never overwrite.
+  //     An empty one was removed by staff and stays empty.
   const missingAttrBn = existingAttrs.flatMap((e) => {
     const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
     const label = (e.label ?? {}) as { en?: string; bn?: string };
-    return bn && !label.bn ? [{ id: e.id, label: { ...label, bn } }] : [];
+    return bn && label.bn == null ? [{ id: e.id, label: { ...label, bn } }] : [];
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
@@ -769,7 +773,13 @@ export async function importCatalogue(
       }
       if (!dryRun && Object.keys(productUpdate).length) {
         await updateProductsWorkflow(container).run({
-          input: { selector: { id }, update: productUpdate },
+          input: {
+            selector: { id },
+            update: productUpdate,
+            // Approved text replacing text already marked "unique" is still the shop's own: the
+            // hook would take the unchanged mark for a leftover of the old text (issue 1739).
+            additional_data: { description_approved: ownText(p, copyRule) },
+          },
         });
       }
 

@@ -133,8 +133,19 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
  * 8 characters or more.
  */
 export const TRACKING_NUMBER_MIN = 6;
-/** A tracking number a guest may look up: printable ASCII without spaces (issue 1710). */
-const TRACKING_NUMBER = new RegExp(`^[\\x21-\\x7e]{${TRACKING_NUMBER_MIN},64}$`);
+/**
+ * A tracking number staff may save and a guest may look up: printable ASCII without spaces
+ * (issue 1710), so what is saved can also be found.
+ */
+export const TRACKING_NUMBER = new RegExp(`^[\\x21-\\x7e]{${TRACKING_NUMBER_MIN},64}$`);
+
+/**
+ * How a tracking number may be stored that a guest typed in other letter case: as typed, in
+ * capitals (every courier we book with) or in small letters. A list, so the column's index is used.
+ */
+export const trackingSpellings = (typed: string) => [
+  ...new Set([typed, typed.toUpperCase(), typed.toLowerCase()]),
+];
 
 /**
  * Guest lookup input (#710), from a raw body: the order number as a positive integer ("#12",

@@ -42,6 +42,8 @@ function ProductItem({
   notify,
   hotline,
   saved,
+  noStockLabel,
+  addedLabel,
   compareLabels,
   features,
   successor,
@@ -59,6 +61,9 @@ function ProductItem({
   hotline: string | undefined;
   /** On the wishlist page: this product's saved item. */
   saved: WishlistItem | undefined;
+  /** Shown when a card is refused for stock. */
+  noStockLabel: string;
+  addedLabel: string;
   /** The compare button's messages (toast). */
   compareLabels: { full: string; added: string; view: string };
   /** Theme & layout switches (issues 1426, 1427): the compare button and the heart. */
@@ -100,7 +105,7 @@ function ProductItem({
   return (
     <ProductCard
       href={href(p.path, locale)}
-      // Product text stays English on /bn at launch (HANDOFF §2).
+      // English on /bn too (HANDOFF §2), except search results with a Bangla name (`inLocale`).
       title={p.title}
       image={
         p.image ? (
@@ -209,7 +214,7 @@ function ProductItem({
                   full: t("wishlistFull"),
                   error: t("wishlistError"),
                 }}
-                refreshOnRemove={!!saved}
+                onWishlistPage={!!saved}
                 className={saved ? undefined : "max-md:hidden"}
               />
             ) : null}
@@ -245,6 +250,8 @@ function ProductItem({
                   shortLabel={t("add")}
                   ariaLabel={t("addToCartFor", { title: p.title })}
                   errorLabel={t("addError")}
+                  stockLabel={noStockLabel}
+                  addedLabel={addedLabel}
                 />
               ),
             }
@@ -299,6 +306,7 @@ function ProductItem({
                 locale={locale}
                 product={{
                   title: p.title,
+                  titleLang: p.titleEn ? "bn" : "en",
                   href: href(p.path, locale),
                   handle: p.path.slice(1),
                   image: p.image ? (
@@ -338,6 +346,7 @@ function ProductItem({
                   addToCart: t("addToCart"),
                   buyNow: t("buyNow"),
                   error: t("addError"),
+                  stock: noStockLabel,
                   details: t("viewDetails"),
                   quantity: t("quantity"),
                   decrease: t("decrease"),
@@ -412,6 +421,7 @@ export async function ProductGrid({
     .map((p) => p.id);
   const successors = await getSuccessorPaths(retiredIds).catch(() => new Map<string, string>());
   const tCompare = await getTranslations({ locale, namespace: "compare" });
+  const tCart = await getTranslations({ locale, namespace: "cart" });
   const compareLabels = {
     full: tCompare("full", { max: String(COMPARE_MAX) }),
     added: tCompare("added"),
@@ -448,6 +458,8 @@ export async function ProductGrid({
             notify={notify}
             hotline={business?.hotline}
             saved={wishlist?.get(p.id)}
+            noStockLabel={tCart("stock")}
+            addedLabel={tCart("added")}
             compareLabels={compareLabels}
             features={{ compare, wishlist: hearts }}
             successor={successors.get(p.id)}

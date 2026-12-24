@@ -80,16 +80,18 @@ export default async function ComparePage({ params, searchParams }: Props) {
   // The shop switched compare off (Theme & layout, issue 1426): the tool is closed.
   if (!(await themeFlags()).compare) notFound();
   const ids = parseCompareIds((await searchParams).ids);
-  const [t, tProduct, tPdp, tCommon, tCategory, records, messages, categories] = await Promise.all([
-    getTranslations({ locale, namespace: "compare" }),
-    getTranslations({ locale, namespace: "product" }),
-    getTranslations({ locale, namespace: "pdp" }),
-    getTranslations({ locale, namespace: "common" }),
-    getTranslations({ locale, namespace: "category" }),
-    getDetailProductsByIds(ids),
-    getMessages({ locale }),
-    listCategories().catch(() => []),
-  ]);
+  const [t, tProduct, tCart, tPdp, tCommon, tCategory, records, messages, categories] =
+    await Promise.all([
+      getTranslations({ locale, namespace: "compare" }),
+      getTranslations({ locale, namespace: "product" }),
+      getTranslations({ locale, namespace: "cart" }),
+      getTranslations({ locale, namespace: "pdp" }),
+      getTranslations({ locale, namespace: "common" }),
+      getTranslations({ locale, namespace: "category" }),
+      getDetailProductsByIds(ids),
+      getMessages({ locale }),
+      listCategories().catch(() => []),
+    ]);
   const products = records.map((r) => ({
     detail: toProductDetail(r, locale),
     card: toCardProduct(r),
@@ -456,6 +458,8 @@ export default async function ComparePage({ params, searchParams }: Props) {
                                 shortLabel={tProduct("add")}
                                 ariaLabel={tProduct("addToCartFor", { title: p.title })}
                                 errorLabel={tProduct("addError")}
+                                stockLabel={tCart("stock")}
+                                addedLabel={tCart("added")}
                               />
                             </div>
                           ) : null}

@@ -37,6 +37,57 @@ test("add opens the drawer; cart page changes quantity, removes and shows the em
   await expect(page.getByRole("heading", { name: "Your cart is empty", level: 1 })).toBeVisible();
 });
 
+// Issue 1098: the drawer is a script of its own, fetched when a button is first hovered, tapped or focused.
+test("the drawer's script waits for the shopper, and a slow one loses no add", async ({
+  page,
+  isMobile,
+}) => {
+  const withDrawer: string[] = [];
+  page.on("response", async (res) => {
+    if (res.request().resourceType() !== "script") return;
+    if ((await res.text().catch(() => "")).includes("drawer-line")) withDrawer.push(res.url());
+  });
+  await page.goto("/hikvision-ipc2102-4mp", { waitUntil: "networkidle" });
+  expect(withDrawer).toEqual([]);
+  await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+    await new Promise((r) => setTimeout(r, 3000));
+    await route.continue();
+  });
+  const add = page.getByRole("button", { name: "Add to Cart", exact: true });
+  await (isMobile ? add.last() : add.first()).click();
+  // The header counts the item at once; the drawer follows with its script.
+  await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "1");
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toHaveCount(0);
+  await expect(drawer.getByRole("heading", { name: "Your cart (1)" })).toBeVisible();
+  expect(withDrawer).toHaveLength(1);
+});
+
+for (const [path, spoken] of [
+  ["/cctv-camera", "Added to your cart"],
+  ["/bn/cctv-camera", "কার্টে যোগ হয়েছে"],
+] as const) {
+  test(`${path}: without the drawer's script a card's add is still counted and spoken`, async ({
+    page,
+  }) => {
+    await page.goto(path, { waitUntil: "networkidle" });
+    let refused = 0;
+    await page.route(/\/_next\/static\/.+\.js/, (route) => {
+      refused++;
+      return route.fulfill({ status: 404, body: "" });
+    });
+    const card = page.locator("form:has(input[name=variant_id])").first();
+    await card.getByRole("button").click();
+    await expect(card.getByRole("status")).toHaveText(spoken);
+    await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "1");
+    expect(refused).toBeGreaterThan(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // A second add counts too.
+    await card.getByRole("button").click();
+    await expect(page.getByTestId("cart-count").first()).toHaveAttribute("data-count", "2");
+  });
+}
+
 // Issue 763: the drawer's lines are the cart page's controls.
 test("drawer: Added line, linked title, stepper, remove, Continue shopping", async ({
   page,
@@ -97,6 +148,28 @@ test("more than the stock is refused with a message", async ({ page, isMobile })
   await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
 });
 
+for (const [prefix, words] of [
+  ["", "Not enough stock for that quantity. Lower it or call us."],
+  ["/bn", "এই পরিমাণে স্টক নেই। পরিমাণ কমান অথবা আমাদের কল করুন।"],
+] as const) {
+  test(`${prefix || "/en"} product page: says when the cart already has all there is`, async ({
+    page,
+    isMobile,
+  }) => {
+    await addFromProductPage(page, "/uniview-ipc2101-3mp", isMobile);
+    await page.goto("/cart");
+    await page.getByRole("button", { name: "Increase quantity" }).click();
+    await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+    await page.goto(`${prefix}/uniview-ipc2101-3mp`);
+    const add = page.getByRole("button", {
+      name: prefix ? "কার্টে যোগ করুন" : "Add to Cart",
+      exact: true,
+    });
+    await add.filter({ visible: true }).first().click();
+    await expect(page.getByText(words)).toBeVisible();
+  });
+}
+
 // Issue 800: the stock changed while the product was in the cart (the checkout then sends the
 // shopper back here). One product per project: the mock's stock override is shared.
 test("a line that can no longer be ordered says why and blocks Checkout", async ({
@@ -114,8 +187,10 @@ test("a line that can no longer be ordered says why and blocks Checkout", async 
   try {
     await page.goto("/cart");
     const line = page.getByTestId("cart-line");
-    await line.getByRole("button", { name: "Increase quantity" }).click();
-    await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+    for (const n of [2, 3, 4]) {
+      await line.getByRole("button", { name: "Increase quantity" }).click();
+      await expect(page.getByText(`Subtotal (${n} items)`)).toBeVisible();
+    }
     await expect(line.getByTestId("line-stock")).toHaveCount(0);
     await expect(blocked).toHaveCount(0);
 
@@ -126,6 +201,7 @@ test("a line that can no longer be ordered says why and blocks Checkout", async 
     );
     await expect(notice).toBeVisible();
     await expect(blocked).toHaveCount(2);
+    // One press goes from 4 to the 1 that is left: 3 and 2 would be refused (issue 1775).
     await line.getByRole("button", { name: "Decrease quantity" }).click();
     await expect(page.getByText("Subtotal (1 item)")).toBeVisible();
     await expect(line.getByTestId("line-stock")).toHaveCount(0);

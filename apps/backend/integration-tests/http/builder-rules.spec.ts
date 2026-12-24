@@ -1,9 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
@@ -201,6 +204,149 @@ medusaIntegrationTestRunner({
             [role, 403],
           );
         }
+      });
+
+      it("save: the security part (issue 606): products that exist, a U-bracket for glass, builder.edit only, audited", async () => {
+        const container = getContainer();
+        const owner = (await staffUser(container, "owner")).headers;
+        const before = await saved();
+        const security = before.security as { doors: Record<string, object> };
+        // Any products do here: the save checks that they exist and what their data says they are.
+        const [lock, bracket] = [variant.xvr!, variant.balun!];
+        const save = (headers: object, doors: object) =>
+          api.post(
+            "/admin/settings/builder",
+            {
+              value: {
+                ...before,
+                security: { ...security, doors: { ...security.doors, ...doors } },
+              },
+            },
+            opts(headers),
+          );
+        const glass = { glass: { lock, bracket } };
+
+        const missing = await save(owner, {
+          wooden: { lock: "variant_01JZZZZZZZZZZZZZZZZZ", bracket: null },
+        });
+        expect(missing.status).toBe(400);
+        expect(missing.data.message).toContain("security.doors.wooden.lock");
+
+        // A product that is not known to be a lock or a bracket is refused by name (issue 606).
+        const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [type, part] = await attributes.createAttributes([
+          { key: "bracket_type", label: { en: "Bracket type", bn: "" }, type: "enum" },
+          { key: "door_part", label: { en: "Part of a door", bn: "" }, type: "enum" },
+        ]);
+        const rows = await container
+          .resolve(Modules.PRODUCT)
+          .listProductVariants({ id: [lock, bracket] }, { select: ["id", "product_id"] });
+        const productOf = (id: string) => rows.find((r) => r.id === id)!.product_id!;
+        const row = { product_id: productOf(bracket) };
+        const setPart = (id: string, value_text: string) =>
+          attributes.createProductAttributeValues([
+            { product_id: productOf(id), attribute_id: part!.id, value_text },
+          ] as never);
+        const noLock = await save(owner, glass);
+        expect(noLock.status).toBe(400);
+        expect(noLock.data.message).toBe(
+          'XVR 4-Channel is not marked as "Lock". Set its "Part of a door" value first, or choose another product.',
+        );
+        await setPart(lock, "lock");
+        expect((await save(owner, glass)).data.message).toMatch(/^Video Balun is not marked as/);
+        await setPart(bracket, "bracket");
+        // The lock is not an exit button.
+        const asButton = await api.post(
+          "/admin/settings/builder",
+          {
+            value: {
+              ...before,
+              security: {
+                ...security,
+                accessories: { exit_button: lock, power_supply: null, backup_battery: null },
+              },
+            },
+          },
+          opts(owner),
+        );
+        expect([asButton.status, asButton.data.message]).toEqual([
+          400,
+          expect.stringContaining('not marked as "Exit button"'),
+        ]);
+
+        // The bracket's type decides for glass: unknown and L are refused, U is taken.
+        expect((await save(owner, glass)).status).toBe(400);
+        const [value] = (await attributes.createProductAttributeValues([
+          { product_id: row.product_id, attribute_id: type!.id, value_text: "l" },
+        ] as never)) as unknown as { id: string }[];
+        const refused = await save(owner, glass);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toBe(
+          "A glass door needs a U-bracket, and this product's Bracket type is not set to U.",
+        );
+        // Test a build checks the same on unsaved rules; another door type takes an L bracket.
+        const draft = {
+          ...before,
+          security: { ...security, doors: { ...security.doors, ...glass } },
+        };
+        expect(
+          (await api.post(TEST, { settings: draft, quick: [SAMPLE] }, opts(owner))).status,
+        ).toBe(400);
+        expect(await saved()).toEqual(before);
+        expect((await save(owner, { wooden: { lock, bracket } })).status).toBe(200);
+
+        await attributes.updateProductAttributeValues({ id: value!.id, value_text: "u" } as never);
+        const manager = (await staffUser(container, "manager")).headers;
+        expect((await save(manager, glass)).status).toBe(403);
+        expect((await save(owner, glass)).status).toBe(200);
+        expect((await saved()).security).toMatchObject({ doors: glass });
+        // A form opened before the Security builder existed sends no `security`: nothing is lost.
+        const cctvOnly: Record<string, unknown> = { ...before, target_days: 21 };
+        delete cctvOnly.security;
+        const old = await api.post("/admin/settings/builder", { value: cctvOnly }, opts(owner));
+        expect(old.status).toBe(200);
+        expect(await saved()).toMatchObject({ target_days: 21, security: { doors: glass } });
+
+        // Door products saved earlier that lost their value or were deleted do not stop a CCTV
+        // change or its test; a changed door part is checked as before.
+        const [lockPart] = await attributes.listProductAttributeValues({
+          product_id: productOf(lock),
+          attribute_id: part!.id,
+        });
+        await attributes.deleteProductAttributeValues([lockPart!.id]);
+        const doorsNow = { ...security, doors: { ...security.doors, ...glass } };
+        const cctv = { ...before, target_days: 22, security: doorsNow };
+        const run = (settings: object) =>
+          api.post(TEST, { settings, quick: [SAMPLE] }, opts(owner));
+        const put = (value: object) => api.post("/admin/settings/builder", { value }, opts(owner));
+        const changed = {
+          ...cctv,
+          security: { ...doorsNow, doors: { ...doorsNow.doors, metal: { lock, bracket } } },
+        };
+        expect((await run(cctv)).status).toBe(200);
+        expect((await put(cctv)).status).toBe(200);
+        expect((await run(changed)).status).toBe(400);
+        expect((await put(changed)).data.message).toMatch(/^XVR 4-Channel is not marked as "Lock"/);
+        await container.resolve(Modules.PRODUCT).softDeleteProducts([productOf(lock)]);
+        expect((await run({ ...cctv, target_days: 23 })).status).toBe(200);
+        expect((await put({ ...cctv, target_days: 23 })).status).toBe(200);
+        expect((await put(changed)).data.message).toContain("does not exist");
+        // The CCTV products are still checked on such a save.
+        const accessories = { ...(before.accessories as object), balun: lock };
+        expect((await put({ ...cctv, accessories })).data.message).toContain("accessories.balun");
+        expect(await saved()).toMatchObject({ target_days: 23, security: { doors: glass } });
+
+        // Sending it empty is a choice, and clears it.
+        expect((await save(owner, {})).status).toBe(200);
+        expect((await saved()).security).toEqual(security);
+        const log = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.builder.update" });
+        expect(log.map((e) => e.after)).toContainEqual(
+          expect.objectContaining({
+            security: expect.objectContaining({ doors: expect.objectContaining(glass) }),
+          }),
+        );
       });
 
       it("save: builder.edit only, audited with before and after, revalidates the ready-made prices; stored quotations keep their prices", async () => {

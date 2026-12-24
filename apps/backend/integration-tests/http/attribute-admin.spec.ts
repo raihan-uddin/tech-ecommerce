@@ -581,6 +581,13 @@ medusaIntegrationTestRunner({
         const label = listed.data.attributes.find((a: { key: string }) => a.key === "lens").label;
         expect(label.en).toBe("Lens size");
         expect(label.bn || null).toBeNull();
+
+        // Saving the same form again changes nothing, so it logs nothing.
+        expect((await edit({ label: { en: "Lens size" } })).status).toBe(200);
+        const entries = await getContainer()
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ entity_id: ids.lens!, action: "attribute.update" });
+        expect(entries).toHaveLength(2);
       });
 
       it("issue 1500: a spec group is saved and cleared; a changed label or rank moves the whole group; audited", async () => {

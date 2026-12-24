@@ -221,9 +221,14 @@ export const TEXT_ATTR_FORMATS: Record<string, RegExp> = {
    * `12v` is among them (or the data says nothing), e.g. `solar/battery` gets none.
    */
   power: /^(?:12v|poe|ac|solar|battery|usb_5v)(?:\/(?:12v|poe|ac|solar|battery|usb_5v))*$/,
+  /** Door access (issue 606), from the maker's datasheet only (issue 1773). */
+  door_part: /^(?:exit_button|lock|bracket|power_supply|backup_battery)$/,
+  lock_fail_mode: /^(?:fail_safe|fail_secure)$/,
+  bracket_type: /^(?:u|l|z|zl)$/,
+  terminal_functions: /^(?:access|attendance|access\/attendance)$/,
 };
 /** Yes/no attributes a reviewed fix may set (`true` / `false`). */
-export const BOOLEAN_FIX_ATTRS: readonly string[] = ["hdd_surveillance"];
+export const BOOLEAN_FIX_ATTRS: readonly string[] = ["hdd_surveillance", "door_relay"];
 const SIGNALS: Record<string, string> = { ip: "ip", "hd analog": "hd_analog", hybrid: "hybrid" };
 /** Power inputs in the one order the merged file writes them, and other spellings the sheet may use. */
 const POWER_INPUTS = ["12v", "poe", "ac", "solar", "battery", "usb_5v"];

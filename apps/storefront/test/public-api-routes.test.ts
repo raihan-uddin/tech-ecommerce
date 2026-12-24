@@ -10,6 +10,8 @@ import { describe, expect, it } from "vitest";
 /** Called by the browser: must be in Caddy's @public_api. `[id]` etc. stand for one segment. */
 const PUBLIC = [
   "/api/cart/summary",
+  // Where a page sends a shopper whose cart is another customer's (lib/cart.ts pageCart).
+  "/api/cart/renew",
   "/api/search/suggest",
   "/api/not-found",
   "/api/account/orders/[id]/invoice",
@@ -29,6 +31,8 @@ const PUBLIC = [
   "/api/mega-menu/[locale]",
   // The compare tray's product names and categories (issue 152).
   "/api/compare",
+  // A mail app's one-click unsubscribe (issue 1738).
+  "/api/email-opt-out",
 ];
 /**
  * Called over the Docker network only (the backend) or inside the container (the healthcheck):

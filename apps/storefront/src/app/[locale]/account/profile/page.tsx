@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { AccountShell } from "../../../../components/account/AccountShell.tsx";
 import { ConfirmEmailNotice } from "../../../../components/account/ConfirmEmailNotice.tsx";
+import { EmailSwitch } from "../../../../components/account/EmailSwitch.tsx";
 import {
   ChangeEmailForm,
   ChangePasswordForm,
@@ -13,6 +14,7 @@ import {
 import { Alert, Button } from "@technova/ui";
 import { loginMethods, requireCustomer } from "../../../../lib/account.ts";
 import { disconnectGoogle } from "../../../../lib/actions/account.ts";
+import { emailPreferences } from "../../../../lib/email-preferences.ts";
 import { googleSignInOn } from "../../../../lib/google-sign-in.ts";
 import { safeNext, withQuery } from "../../../../lib/auth.ts";
 import { href } from "../../../../lib/catalog/categories.ts";
@@ -51,7 +53,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     getMessages({ locale }),
   ]);
   const email = customer.email ?? "";
-  const logins = await loginMethods();
+  const [logins, emails] = await Promise.all([loginMethods(), emailPreferences()]);
   // No password on the account (made with Google, #920): no reset link to offer.
   const noPassword = logins ? !logins.password : customer.metadata?.signed_up_with === "google";
   // Unknown logins (the call failed): no Google row rather than a wrong button.
@@ -145,6 +147,19 @@ export default async function ProfilePage({ params, searchParams }: Props) {
               {notice[0]}
             </Alert>
           ) : null}
+        </section>
+        <section aria-labelledby="emails" className={card}>
+          <h2 id="emails" className="text-h3 text-fg-primary">
+            {t("emails")}
+          </h2>
+          {emails?.confirmed ? (
+            <EmailSwitch receive={emails.topics.alerts} />
+          ) : (
+            <p className="text-body text-fg-secondary">
+              {t(emails ? "emails_confirm" : "emailsUnavailable")}
+            </p>
+          )}
+          <p className="text-caption text-fg-secondary">{t("emailsOrders")}</p>
         </section>
       </NextIntlClientProvider>
     </AccountShell>

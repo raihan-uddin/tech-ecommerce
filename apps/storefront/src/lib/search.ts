@@ -1,4 +1,5 @@
 import "server-only";
+import { banglaQuery } from "@technova/clients/bangla-search";
 import { unstable_cache } from "next/cache";
 import { applyFacetedListing, applyListing, type ListingState } from "./catalog/listing.ts";
 import type { HeroPick } from "./catalog/hero.ts";
@@ -56,10 +57,10 @@ export interface SearchResult extends ListingResult {
   categoryIds?: string[];
 }
 
-/** The trimmed query from `?q=`, or "" (no search yet). */
+/** The trimmed query from `?q=` in composed Unicode, as the index holds text; "" = no search yet. */
 export function parseQuery(raw: string | string[] | undefined): string {
   const q = Array.isArray(raw) ? raw[0] : raw;
-  return (q ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
+  return (q ?? "").normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_QUERY);
 }
 
 let warnedNoIndex = false;
@@ -67,8 +68,25 @@ let warnedNoIndex = false;
 /**
  * One index query, or null when Meilisearch is not configured or fails (logged). `cached`: the
  * clean URL of a cached page (one entry per page, tag `listing`, issue 1274).
+ *
+ * Bangla words are asked as they are indexed (issue 1714); only here, because the fallback and
+ * the page need the typed text. If that finds nothing, the typed text is asked once: an index
+ * from before the number synonyms (between a deploy and its re-index) still answers it. Both
+ * requests share one time limit.
  */
-async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResult | null> {
+async function queryIndex(asked: IndexQuery, cached = false): Promise<IndexResult | null> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const q = asked.q && banglaQuery(asked.q);
+  if (q === asked.q) return askIndex(asked, cached, signal);
+  const result = await askIndex({ ...asked, q }, cached, signal);
+  return result?.total === 0 ? askIndex(asked, cached, signal) : result;
+}
+
+async function askIndex(
+  query: IndexQuery,
+  cached: boolean,
+  signal: AbortSignal,
+): Promise<IndexResult | null> {
   const {
     MEILISEARCH_HOST: host,
     MEILISEARCH_SEARCH_KEY: key,
@@ -103,7 +121,7 @@ async function queryIndex(query: IndexQuery, cached = false): Promise<IndexResul
             next: { tags: [tags.listing], revalidate: SAFETY_REVALIDATE_SECONDS },
           }
         : { cache: "no-store" as const }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const { results } = (await res.json()) as { results: Parameters<typeof toIndexResult>[0][] };

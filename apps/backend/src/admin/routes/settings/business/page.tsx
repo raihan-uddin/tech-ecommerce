@@ -1837,7 +1837,7 @@ const BusinessSettingsPage = () => {
           />
           {q.isError && <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>}
           <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3">
-            <Tabs.List>
+            <Tabs.List className="flex-wrap">
               {tabs.map((x) => (
                 <Tabs.Trigger key={x.key} value={x.key}>
                   {t(x.label)}
