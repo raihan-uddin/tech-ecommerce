@@ -1464,7 +1464,7 @@
     "passwordChangedGoogle": "This account can also sign in with Google. If you didn't connect Google yourself, disconnect it below.",
     "changeEmailLabel": "Change email",
     "emailChangeHelp": "Current email: {email}. We will send a confirmation link to your new address and a notice to your old one.",
-    "emailAddHelp": "Add an email now, while you are signed in. Without it, you can't get a new password if you forget yours. We will send a confirmation link to verify it.",
+    "emailAddHelp": "Add an email now, while you are signed in. Without it, you can't get a new password if you forget yours. We will send a confirmation link: open it and press the button there. Only then is the email added.",
     "newEmail": "New email address",
     "sendConfirmLink": "Send confirmation link",
     "emailConfirmSent": "A confirmation link is on its way to {email}. It works once, for 30 minutes.",
