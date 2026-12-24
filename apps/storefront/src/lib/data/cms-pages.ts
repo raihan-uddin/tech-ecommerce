@@ -69,6 +69,19 @@ export async function contentNav(
   });
 }
 
+/** Info pages that staff unpublished: header, menus and footer leave them out (issue 1893). None
+ * while the CMS cannot be read: a link too many is better than a shop without a page frame. */
+export async function unpublishedPages(): Promise<readonly string[]> {
+  const snap = await cmsPages().catch((err: unknown) => {
+    if (err instanceof CmsUnreadable) return null;
+    throw err;
+  });
+  // /track-order always exists: it carries the guest order lookup (issue 710).
+  return Object.entries(snap?.status ?? {}).flatMap(([slug, status]) =>
+    status === "unpublished" && slug !== "track-order" ? [slug] : [],
+  );
+}
+
 /** For a page that only quotes an info page (the home page): it goes on without it. */
 export async function quotedContentPage(
   slug: ContentSlug,

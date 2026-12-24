@@ -1,5 +1,5 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
-import { Modules, ProductStatus } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import {
   createApiKeysWorkflow,
   createProductCategoriesWorkflow,
@@ -324,6 +324,68 @@ medusaIntegrationTestRunner({
           attribute_id: id.lock_fail_mode,
         })) as unknown as { value_text: string }[];
         expect(mode.map((v) => v.value_text)).toEqual(["fail_safe"]);
+
+        // The attribute itself (its option names): builder.edit too, not catalogue.edit alone.
+        const manager = await staffUser(getContainer(), "manager");
+        const swapped = {
+          options: [
+            { value: "fail_safe", label: { en: "Locked in a power cut" } },
+            { value: "fail_secure", label: { en: "Open in a power cut" } },
+          ],
+        };
+        const rename = (who: typeof owner, body: object) =>
+          api.post(`/admin/attributes/${id.lock_fail_mode}`, body, { headers: who.headers, ...ok });
+        const no = await rename(manager, swapped);
+        expect([no.status, no.data.message]).toEqual([403, DOOR_FACTS_MESSAGE]);
+        const list = async (who: typeof owner) =>
+          (await api.get("/admin/attributes", { headers: who.headers, ...ok })).data;
+        const listed = await list(manager);
+        expect(listed.read_only.sort()).toEqual(Object.values(id).sort());
+        expect(
+          listed.attributes.find((a: { key: string }) => a.key === "lock_fail_mode").options,
+        ).toEqual(seeds.find((a) => a.key === "lock_fail_mode")!.options);
+        expect((await rename(owner, { label: { en: "In a power cut" } })).status).toBe(200);
+        expect((await list(owner)).read_only).toEqual([]);
+      });
+
+      it("a door fact saved while a content writer's save waits is not undone by it (issue 606)", async () => {
+        const container = getContainer();
+        const [part] = (await service.createAttributes(
+          CATALOGUE_ATTRIBUTES.filter((a) => a.key === "door_part") as never,
+        )) as unknown as { id: string }[];
+        const door = { attribute_id: part!.id, value: "lock" };
+        const owner = await staffUser(container, "owner");
+        expect((await set([door], owner.headers)).status).toBe(200);
+
+        type Raw = { raw: (sql: string, b?: unknown[]) => Promise<{ rows: unknown[] }> };
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Raw & {
+          transaction: (fn: (trx: Raw) => Promise<void>) => Promise<void>;
+        };
+        let saving: ReturnType<typeof set> | undefined;
+        await pg.transaction(async (trx) => {
+          await trx.raw(
+            `select pg_advisory_xact_lock(hashtext('technova.product_attributes'), hashtext(?))`,
+            [productId],
+          );
+          // The writer's form still has the old value; the save waits for the one that is running.
+          saving = set([door, { attribute_id: ids.lens, value: "2.8mm" }]);
+          for (;;) {
+            const { rows } = await pg.raw(
+              `select 1 from pg_locks where locktype = 'advisory' and not granted
+                 and database = (select oid from pg_database where datname = current_database())`,
+            );
+            if (rows.length) break;
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          await trx.raw(
+            `update product_attribute_value set value_text = 'exit_button'
+              where product_id = ? and attribute_id = ?`,
+            [productId, part!.id],
+          );
+        });
+        expect((await saving!).status).toBe(403);
+        const values = await service.listProductAttributeValues({ product_id: productId });
+        expect(values.map((v) => v.value_text)).toEqual(["exit_button"]);
       });
 
       it("validation: wrong type, unknown option, unknown or repeated attribute → 400, no change", async () => {
