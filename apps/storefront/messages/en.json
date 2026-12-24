@@ -889,7 +889,7 @@
     "forgotIntro": "Enter the email on your account and we'll send you a reset link.",
     "sendLink": "Send reset link",
     "sent": "If an account uses this email, a reset link is on its way. The link works once, for 30 minutes.",
-    "noEmail": "No email on your account? Then we can't send you a new password yet. You can still order without an account. For help with an order you already placed, contact us.",
+    "noEmail": "No email on your account? Contact us. We call the mobile number of your account to check that it is yours. If we can confirm it, we send you a link to add an email. You can always order without an account.",
     "call": "Call {phone}",
     "backToLogin": "Back to login",
     "stepsLabel": "Password reset steps",
