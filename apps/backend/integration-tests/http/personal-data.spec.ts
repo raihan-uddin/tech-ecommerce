@@ -863,7 +863,7 @@ medusaIntegrationTestRunner({
         expect(await left()).toEqual([]);
       });
 
-      it("a mobile on the address of somebody else's order is not the customer's alone", async () => {
+      it("a mobile on somebody else's order or saved address is not the customer's alone", async () => {
         const container = getContainer();
         const staff = { headers: (await staffUser(container, "owner")).headers, ...ok };
         const customers = container.resolve(Modules.CUSTOMER);
@@ -921,9 +921,15 @@ medusaIntegrationTestRunner({
         const without = await guestOrder(null, "01712345092");
         expect(withRecord.customer).toEqual(expect.any(String));
         expect(without.customer).toBeNull();
+        const saved = await customers.createCustomers({ email: "saved@example.test" });
+        const address = await customers.createCustomerAddresses({
+          customer_id: saved.id,
+          phone: "8801712345093",
+        });
         for (const [phone, others] of [
           ["01712345091", [withRecord.customer]],
           ["01712345092", []],
+          ["01712345093", [saved.id]],
         ] as const) {
           await wrote(phone);
           const { id } = await customers.createCustomers({
@@ -947,6 +953,16 @@ medusaIntegrationTestRunner({
         expect(await read(again.id)).toEqual({ kept: [0, 0, 0], others: [], exported: [1, 1] });
         expect((await eraseCustomer(api, again.id, staff.headers)).status).toBe(200);
         expect(await stillThere("01712345091")).toEqual([0, 0, 0]);
+
+        // An address that its owner deleted does not count.
+        await customers.softDeleteCustomerAddresses([address.id]);
+        const last = await customers.createCustomers({
+          email: "last@example.test",
+          phone: "01712345093",
+        });
+        expect(await read(last.id)).toEqual({ kept: [0, 0, 0], others: [], exported: [1, 1] });
+        expect((await eraseCustomer(api, last.id, staff.headers)).status).toBe(200);
+        expect(await stillThere("01712345093")).toEqual([0, 0, 0]);
       });
 
       it("an account and a guest record of one person: nothing is left when both are erased", async () => {
