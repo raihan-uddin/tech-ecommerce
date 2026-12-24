@@ -2,6 +2,7 @@ import { Badge, Button, Select, Table, Text, Textarea, toast } from "@medusajs/u
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { shortDate } from "../../lib/dates";
 import { useLang } from "../../lib/i18n";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
@@ -168,7 +169,7 @@ export function TicketsTable({ contacts, canEdit }: { contacts: boolean; canEdit
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Ticket", bn: "টিকিট" })}</Table.HeaderCell>
@@ -269,7 +270,7 @@ export function TicketsTable({ contacts, canEdit }: { contacts: boolean; canEdit
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <Pager count={q.data?.count ?? 0} offset={offset} setOffset={setOffset} />
     </>

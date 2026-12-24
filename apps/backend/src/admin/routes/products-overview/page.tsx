@@ -10,6 +10,7 @@ import { usePermissions } from "../../lib/permissions";
 import { apiGet } from "../../lib/sdk";
 import { SpecImportCard } from "../../components/spec-import-card";
 import { FilterTabs } from "../../components/filter-tabs";
+import { ScrollTable } from "../../components/scroll-table";
 
 const PAGE = 50;
 // 13 px links need 4.5:1 (issue 738): this token is 5.2:1 on white.
@@ -203,7 +204,7 @@ const ProductsOverviewPage = () => {
           </div>
         )}
         {rows.length > 0 && (
-          <Table>
+          <ScrollTable>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Product", bn: "পণ্য" })}</Table.HeaderCell>
@@ -289,7 +290,7 @@ const ProductsOverviewPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
         )}
         {q.data && rows.length === 0 && (
           <div className="px-6 py-4">

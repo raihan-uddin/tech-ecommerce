@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BrandContentDrawer } from "../../components/brand-content";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { slugify } from "../../lib/catalogue";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
@@ -294,7 +295,7 @@ const BrandsPage = () => {
           <Text className="text-ui-fg-error">{t(errorText(list.error))}</Text>
         </div>
       ) : (
-        <Table>
+        <ScrollTable>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Brand", bn: "ব্র্যান্ড" })}</Table.HeaderCell>
@@ -348,7 +349,7 @@ const BrandsPage = () => {
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       {count > PAGE && (
         <Table.Pagination

@@ -6,6 +6,7 @@ import { useLang } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
 import { apiGet, errorText } from "../lib/sdk";
 import { PageHeader } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 export type AuditHistoryEntry = {
   id: string;
@@ -85,7 +86,7 @@ export function AuditHistoryWidget({
           {t({ en: "No history recorded yet.", bn: "এখনও কোনো ইতিহাস নেই।" })}
         </Text>
       ) : (
-        <Table>
+        <ScrollTable>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "When", bn: "কখন" })}</Table.HeaderCell>
@@ -136,7 +137,7 @@ export function AuditHistoryWidget({
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
     </Container>
   );

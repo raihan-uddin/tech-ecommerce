@@ -12,6 +12,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { apiPost, errorText } from "../lib/sdk";
 import { Help } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 /**
  * "Test a build" on Builder rules (issue 566, B15): the customer's answers → the real engine on
@@ -84,7 +85,7 @@ export function BuildResultView({ result }: { result: BuildResult }) {
         </Text>
       </div>
       {result.lines.length > 0 && (
-        <Table>
+        <ScrollTable>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "Part", bn: "যন্ত্রাংশ" })}</Table.HeaderCell>
@@ -116,7 +117,7 @@ export function BuildResultView({ result }: { result: BuildResult }) {
               </Table.Row>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       <dl className="grid grid-cols-2 gap-y-1 text-sm">
         <dt className="text-ui-fg-subtle">{t({ en: "Parts", bn: "যন্ত্রাংশ" })}</dt>

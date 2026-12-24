@@ -3,6 +3,7 @@ import { Badge, Button, Container, Table, Text, toast, usePrompt } from "@medusa
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
+import { ScrollTable } from "../../components/scroll-table";
 import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText, isConflict } from "../../lib/sdk";
@@ -247,7 +248,7 @@ const StockCountPage = () => {
                   bn: `${done.not_applied.length}টি সারি আপডেট হয়নি:`,
                 })}
               </Text>
-              <Table>
+              <ScrollTable>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -266,7 +267,7 @@ const StockCountPage = () => {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
               <More shown={SHOWN_ROWS} total={done.not_applied.length} />
               <div>
                 <Button
@@ -297,7 +298,7 @@ const StockCountPage = () => {
               bn: `এই ${recount.length}টি সারি আবার গুনুন এবং শুধু এগুলো আপলোড করুন:`,
             })}
           </Text>
-          <Table>
+          <ScrollTable>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -314,7 +315,7 @@ const StockCountPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <More shown={SHOWN_ROWS} total={recount.length} />
           <div>
             <Button size="small" variant="secondary" onClick={() => setRecount([])}>
@@ -331,7 +332,7 @@ const StockCountPage = () => {
             langSwitch={false}
             level="h2"
           />
-          <Table>
+          <ScrollTable>
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
@@ -350,7 +351,7 @@ const StockCountPage = () => {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <More shown={SHOWN_ROWS} total={issues.length} />
         </Container>
       )}
@@ -427,7 +428,7 @@ const StockCountPage = () => {
                 langSwitch={false}
                 level="h2"
               />
-              <Table>
+              <ScrollTable>
                 <Table.Header>
                   <Table.Row>
                     <Table.HeaderCell>SKU</Table.HeaderCell>
@@ -467,7 +468,7 @@ const StockCountPage = () => {
                     </Table.Row>
                   ))}
                 </Table.Body>
-              </Table>
+              </ScrollTable>
               <More shown={SHOWN_ROWS} total={p.changes.length} />
             </Container>
           )}

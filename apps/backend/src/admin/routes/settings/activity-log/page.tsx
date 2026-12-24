@@ -4,6 +4,7 @@ import { Badge, Button, Container, Input, Label, Select, Table, Text } from "@me
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { NoAccess, PageHeader } from "../../../components/notices";
+import { ScrollTable } from "../../../components/scroll-table";
 import {
   ACTION_GROUPS,
   AUDIT_EXPORT_CAP,
@@ -238,7 +239,7 @@ const ActivityLogPage = () => {
       {q.isError ? (
         <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>
       ) : (
-        <Table>
+        <ScrollTable>
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>{t({ en: "When", bn: "কখন" })}</Table.HeaderCell>
@@ -303,7 +304,7 @@ const ActivityLogPage = () => {
               </Fragment>
             ))}
           </Table.Body>
-        </Table>
+        </ScrollTable>
       )}
       {q.data && count === 0 && (
         <Text size="small" className="text-ui-fg-subtle px-6 py-4">

@@ -5,6 +5,7 @@ import { useLang, type Text as Pair } from "../lib/i18n";
 import { formatTaka } from "../lib/money";
 import { apiGet, errorText } from "../lib/sdk";
 import { Help } from "./notices";
+import { ScrollTable } from "./scroll-table";
 
 /**
  * Builder insights on the Builder rules screen (issue 569, Figma B15): how many builds started,
@@ -215,7 +216,7 @@ export function BuilderInsights() {
             ]}
           />
 
-          <Table data-testid="builder-funnel">
+          <ScrollTable data-testid="builder-funnel">
             <Table.Header>
               <Table.Row>
                 <Table.HeaderCell>{t({ en: "Step", bn: "ধাপ" })}</Table.HeaderCell>
@@ -258,7 +259,7 @@ export function BuilderInsights() {
                 </Table.Row>
               ))}
             </Table.Body>
-          </Table>
+          </ScrollTable>
           <Help
             en="Step 1 is a build that started (the first change on the builder). A step counts when the customer moves to it."
             bn="ধাপ 1 মানে একটি বিল্ড শুরু হয়েছে (বিল্ডারে প্রথম পরিবর্তন)। গ্রাহক কোনো ধাপে গেলে সেটি গোনা হয়।"
