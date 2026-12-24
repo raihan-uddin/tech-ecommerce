@@ -224,6 +224,97 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
         expect(line).not.toContain("reset-token-1");
       }
     });
+
+    // A shared quotation (/b/{code}, /bn/b/{code}) opens for whoever has its code.
+    it("masks a shared quotation's code on the access, error and proxy lines", async () => {
+      for (const path of ["/b/Share-Code_1", "/bn/b/Share-Code_1?x=1", "/b/Share-Code_1/print"])
+        expect([path, (await send("GET", path)).status]).toEqual([path, 502]);
+      // Not a share link: logged as sent.
+      expect((await send("GET", "/brand/Share-Brand_1")).status).toBe(502);
+
+      const lines = await logLines();
+      for (const logger of ["http.log.access", "http.log.error"]) {
+        const from = lines.filter((l) => l.includes(`"logger":"${logger}`));
+        expect([logger, from.filter((l) => l.includes('"uri":"/b/…"')).length]).toEqual([
+          logger,
+          2,
+        ]);
+        expect([logger, from.filter((l) => l.includes('"uri":"/bn/b/…"')).length]).toEqual([
+          logger,
+          1,
+        ]);
+        expect(from.some((l) => l.includes('"uri":"/brand/Share-Brand_1"'))).toBe(true);
+      }
+      for (const line of lines) expect(line).not.toContain("Share-Code_1");
+    });
+
+    // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
+    // what the browser, Cloudflare and crawlers need.
+    it("strips internal response headers, and nothing else", async () => {
+      const answer = [
+        "HTTP/1.1 200 OK",
+        "Content-Length: 2",
+        "Connection: close",
+        "Cache-Control: public, s-maxage=60",
+        "CDN-Cache-Control: max-age=60",
+        "Vary: RSC",
+        "ETag: abc",
+        "X-Robots-Tag: noindex",
+        "Content-Security-Policy: default-src 'self'",
+        "X-Powered-By: Next.js",
+        "Via: 1.1 upstream",
+        "X-Middleware-Rewrite: /en/x",
+        "X-Nextjs-Cache: HIT",
+        "X-Nextjs-Stale-Time: 300",
+        "X-Nextjs-Prerender: 1",
+        "",
+        "ok",
+      ].join("\\r\\n");
+      // One answer per connection, again and again.
+      execFileSync("docker", [
+        "exec",
+        "-d",
+        name,
+        "sh",
+        "-c",
+        `while :; do printf "${answer}" | nc -l -p 3000; done`,
+      ]);
+      // The listener restarts between connections: ask again while nothing answers yet.
+      const get = async (headers: Record<string, string> = {}) => {
+        for (let i = 0; ; i++) {
+          const res = await send("GET", "/some/page", headers).catch(() => undefined);
+          if (res?.status === 200 || i === 20) return res;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+      };
+      const internal = ["via", "server", "x-powered-by", "x-middleware-rewrite", "x-nextjs-cache"];
+
+      const page = await get();
+      expect(page?.status).toBe(200);
+      for (const h of [...internal, "x-nextjs-stale-time", "x-nextjs-prerender"])
+        expect([h, page?.headers[h]]).toEqual([h, undefined]);
+      expect(page?.headers).toMatchObject({
+        "cache-control": "public, s-maxage=60",
+        "cdn-cache-control": "max-age=60",
+        etag: "abc",
+        "x-robots-tag": "noindex",
+        "content-security-policy": "default-src 'self'",
+        "strict-transport-security": "max-age=31536000",
+      });
+      expect(String(page?.headers.vary)).toContain("RSC");
+
+      // Next's router in the browser reads these two on its own requests: kept there.
+      const own: Record<string, string>[] = [{ rsc: "1" }, { "next-action": "abc" }];
+      for (const headers of own) {
+        const res = await get(headers);
+        expect(res?.status).toBe(200);
+        for (const h of internal) expect([h, res?.headers[h]]).toEqual([h, undefined]);
+        expect(res?.headers).toMatchObject({
+          "x-nextjs-stale-time": "300",
+          "x-nextjs-prerender": "1",
+        });
+      }
+    });
   });
 });
 
@@ -233,7 +324,7 @@ describe("maintenance bypass in the repo files", () => {
   it("masks the uri the same way on the access log and on every other line", () => {
     const caddyfile = readFileSync(join(root, "infra/caddy/Caddyfile"), "utf8");
     const masks = caddyfile.match(/^\s*request>uri regexp .*$/gm)?.map((l) => l.trim());
-    expect(masks).toEqual(Array(2).fill("request>uri regexp (\\?|^/_staff/).*$ ${1}…"));
+    expect(masks).toEqual(Array(2).fill("request>uri regexp (\\?|^/_staff/|^(/bn)?/b/).*$ ${1}…"));
     const global = /^\{\n[\s\S]*?\n\}\n/.exec(caddyfile.replace(/^(#.*\n)+/, ""))?.[0] ?? "";
     expect(global).toMatch(/\tlog \{\n\t\tformat filter \{\n\t\t\trequest>uri regexp /);
     expect(global).toContain("request>headers>Referer delete");

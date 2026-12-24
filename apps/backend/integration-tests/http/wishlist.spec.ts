@@ -5,6 +5,7 @@ import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { DEMAND_MODULE } from "../../src/modules/demand";
 import type DemandModuleService from "../../src/modules/demand/service";
+import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 import { seedStore } from "../../src/lib/seed-store";
@@ -97,6 +98,12 @@ medusaIntegrationTestRunner({
         const demand = container.resolve<DemandModuleService>(DEMAND_MODULE);
         const owner = await signUp("01711000024");
         const stranger = await signUp("01711000025");
+        // The owner's address is confirmed (issue 1588); the registrations' links are not counted.
+        await confirmEmail(container, "01711000024@example.test");
+        for (let i = 0; i < 100 && brevo.sent.length < 2; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        brevo.sent.length = 0;
         const SWITCH = `${PATH}/${variantId}/price-alert`;
 
         // Only for an item on the customer's own list; signed in only.

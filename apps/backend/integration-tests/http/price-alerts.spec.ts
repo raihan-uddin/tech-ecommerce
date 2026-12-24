@@ -10,6 +10,7 @@ import type DemandModuleService from "../../src/modules/demand/service";
 import { SHOP_SETTINGS_MODULE } from "../../src/modules/shop-settings";
 import type ShopSettingsModuleService from "../../src/modules/shop-settings/service";
 import { loadAllClients } from "../helpers/clients";
+import { confirmEmail } from "../helpers/email-confirmation";
 import { configureEmail, mockBrevo } from "../helpers/email";
 import { staffUser } from "../helpers/staff";
 
@@ -263,6 +264,59 @@ medusaIntegrationTestRunner({
         expect(await statuses()).toEqual({ "wait@example.com": "sending" });
         for (let i = 0; i < 6; i++) await retryFailedEmails(container);
         expect(await statuses()).toEqual({ "wait@example.com": "failed" });
+        expect(brevo.sent).toHaveLength(0);
+      });
+
+      /** A signed-in customer with this email; the registration's confirm link is left out. */
+      async function member(phone: string, email: string) {
+        const word = ["gate", "1588", "alerts"].join("-");
+        const { data } = await api.post("/auth/customer/phonepass/register", {
+          phone,
+          password: word,
+        });
+        await api.post(
+          "/store/customers",
+          { email },
+          { headers: { ...store, authorization: `Bearer ${data.token as string}` } },
+        );
+        for (let i = 0; i < 100 && !brevo.sent.length; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        brevo.sent.length = 0;
+        const login = await api.post("/auth/customer/phonepass", {
+          identifier: phone,
+          password: word,
+        });
+        return { ...store, authorization: `Bearer ${login.data.token as string}` };
+      }
+
+      it("an account's alert goes only to its confirmed address: it waits, then a sweep sends it (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const me = await member("01711158811", "mine@example.test");
+        const body = { variant_id: variantId, target_amount: 2700 };
+        expect((await alert({ ...body, email: "mine@example.test" }, me)).status).toBe(201);
+        expect((await alert({ ...body, email: "guest@example.com" })).status).toBe(201);
+
+        await setPrice(2700);
+        await waitFor({ "mine@example.test": "active", "guest@example.com": "notified" });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com"]);
+
+        // Confirmed: the next sweep (the scheduled job) sends the alert that waited.
+        await confirmEmail(container, "mine@example.test");
+        await sweepPriceAlerts(container);
+        await waitFor({ "mine@example.test": "notified", "guest@example.com": "notified" });
+        expect(brevo.sent.map((m) => m.to)).toEqual(["guest@example.com", "mine@example.test"]);
+
+        // A signed-in customer who types another address: that one is not confirmed, so it waits.
+        const other = await member("01711158812", "other@example.test");
+        await confirmEmail(container, "other@example.test");
+        brevo.sent.length = 0;
+        const typed = { variant_id: variantId, email: "typed@example.com", target_amount: 2650 };
+        expect((await alert(typed, other)).status).toBe(201);
+        await setPrice(2600);
+        await new Promise((r) => setTimeout(r, 800));
+        expect((await statuses())["typed@example.com"]).toBe("active");
         expect(brevo.sent).toHaveLength(0);
       });
 

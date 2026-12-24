@@ -3,6 +3,7 @@ import {
   canonicalPath,
   charCount,
   fitsChars,
+  lengthCheck,
   safeOgImage,
   seriesLink,
   specPdfUrl,
@@ -81,6 +82,131 @@ describe("counting characters as a reader sees them (issue 304)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("joins conjuncts itself when the runtime's segmenter does not: the same count", async () => {
+    // The real segmenter, made to break after every hasanta as older Unicode data does.
+    const native = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    const afterHasanta = /(?<=\u09CD(?:\u200D|\u09BC)*)(?=[\u0995-\u09B9\u09DC\u09DD\u09DF])/;
+    let split = 0;
+    vi.stubGlobal("Intl", {
+      ...Intl,
+      Segmenter: function () {
+        return {
+          segment: (text: string) =>
+            Array.from(native.segment(text)).flatMap(({ segment }) => {
+              const parts = segment.split(afterHasanta);
+              split += parts.length - 1;
+              return parts.map((part) => ({ segment: part }));
+            }),
+        };
+      },
+    });
+    vi.resetModules();
+    const rules = await import("../src/content-rules.ts");
+    const texts = [
+      "ক্ষ",
+      "ন্ত্র",
+      "স্ত্রী",
+      "নিরাপত্তা ক্যামেরা",
+      "আইপি ক্যামেরা ৪ মেগাপিক্সেল",
+      "ত্\u200Dব",
+      "হক্ ক",
+      "ন্ত্র".repeat(120),
+      "Dahua ক্যামেরা 📷 👨‍👩‍👧",
+    ];
+    try {
+      for (const text of texts) {
+        expect(rules.textChars(text), text).toEqual(textChars(text));
+        expect(rules.charCount(text), text).toBe(charCount(text));
+      }
+      expect(rules.charCount("ন্ত্র".repeat(120))).toBe(120);
+      // The stub did split conjuncts: the joining under test is the helper's own.
+      expect(split).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
+  describe("a browser without Intl.Segmenter (Firefox before 125)", () => {
+    const FAMILY = "👨‍👩‍👧‍👦";
+    const same = [
+      "",
+      "Dahua 2MP camera",
+      "কি",
+      "ক্ষ",
+      "ন্ত্র",
+      "স্ত্রী",
+      "ক্যামেরা",
+      "নিরাপত্তা",
+      "হক্ ক",
+      "ত্\u200Dব",
+      "আইপি ক্যামেরা ৪ মেগাপিক্সেল",
+      "📷",
+      "a📷b",
+      FAMILY,
+      "👍🏽",
+      "❤️",
+      "cafe\u0301",
+      "ন্ত্র".repeat(120),
+      FAMILY.repeat(20) + "x".repeat(30),
+    ];
+    const without = async (intl: unknown) => {
+      vi.stubGlobal("Intl", intl);
+      vi.resetModules();
+      return import("../src/content-rules.ts");
+    };
+    const restore = () => {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    };
+
+    it("does not throw, and counts these texts as the server does", async () => {
+      const rules = await without({ ...Intl, Segmenter: undefined });
+      try {
+        for (const text of same) {
+          expect(rules.charCount(text), text).toBe(charCount(text));
+          for (const max of [10, 60, 120]) {
+            expect(rules.fitsChars(text, max), text).toBe(fitsChars(text, max));
+            expect(rules.lengthCheck(text, { shown: 60, max }), text).toEqual(
+              lengthCheck(text, { shown: 60, max }),
+            );
+          }
+        }
+        expect(rules.textChars("ক্যামেরা")).toEqual(["ক্যা", "মে", "রা"]);
+        // A known gap: a flag is two here and one on the server (the admin is then the stricter).
+        expect(rules.charCount("🇧🇩")).toBe(2);
+      } finally {
+        restore();
+      }
+    });
+
+    it("does not throw without Intl at all, or with a segmenter that fails", async () => {
+      try {
+        expect((await without(undefined)).charCount("ক্ষ 📷")).toBe(3);
+        const failing = {
+          ...Intl,
+          Segmenter: function () {
+            throw new Error("no segmenter here");
+          },
+        };
+        expect((await without(failing)).charCount("ক্ষ 📷")).toBe(3);
+        const broken = {
+          ...Intl,
+          Segmenter: function () {
+            return {
+              segment: () => {
+                throw new Error("cannot segment");
+              },
+            };
+          },
+        };
+        expect((await without(broken)).charCount("ক্ষ 📷")).toBe(3);
+      } finally {
+        restore();
+      }
+    });
+  });
+
   it("emoji, ZWJ sequences, flags and skin tones are one each", () => {
     expect("📷".length).toBe(2);
     expect(charCount("📷")).toBe(1);
@@ -107,6 +233,63 @@ describe("counting characters as a reader sees them (issue 304)", () => {
     const stacked = "e" + "\u0301".repeat(10 * STORED_UNITS_PER_CHAR);
     expect(charCount(stacked)).toBe(1);
     expect(fitsChars(stacked, 10)).toBe(false);
+  });
+});
+
+describe("length check: the counter's tone and the save rule are one function (issue 1648)", () => {
+  const title = { shown: 60, max: 120 };
+  const refused = (max: number, value: string) => !fitsChars(value, max);
+
+  it("fine to the recommended length, a warning above it, an error above the limit", () => {
+    expect(lengthCheck("", title)).toEqual({ count: 0, tone: "ok" });
+    expect(lengthCheck("x".repeat(60), title)).toEqual({ count: 60, tone: "ok" });
+    expect(lengthCheck("x".repeat(61), title)).toEqual({ count: 61, tone: "warn" });
+    expect(lengthCheck("x".repeat(120), title)).toEqual({ count: 120, tone: "warn" });
+    expect(lengthCheck("x".repeat(121), title)).toEqual({
+      count: 121,
+      tone: "error",
+      over: "chars",
+    });
+    // A hard limit only, and no limit at all.
+    expect(lengthCheck("x".repeat(120), { max: 120 })).toEqual({ count: 120, tone: "ok" });
+    expect(lengthCheck("x".repeat(121), { max: 120 }).tone).toBe("error");
+    expect(lengthCheck("x".repeat(9999), {})).toEqual({ count: 9999, tone: "ok" });
+  });
+
+  it("an error at the stored-size ceiling too, where the count alone looks fine", () => {
+    // 120 characters, 600 stored units: more than 120 characters may need.
+    const conjuncts = "ন্ত্র".repeat(120);
+    expect(refused(120, conjuncts)).toBe(true);
+    expect(lengthCheck(conjuncts, title)).toEqual({ count: 120, tone: "error", over: "stored" });
+    // 20 family emoji and 30 letters: 50 characters, 250 stored units, at a limit of 60.
+    const families = "👨‍👩‍👧‍👦".repeat(20) + "x".repeat(30);
+    expect(refused(60, families)).toBe(true);
+    expect(lengthCheck(families, { max: 60 })).toEqual({
+      count: 50,
+      tone: "error",
+      over: "stored",
+    });
+    expect(lengthCheck(families, { shown: 60, max: 60 }).tone).toBe("error");
+  });
+
+  it("is an error exactly when the save refuses the text", () => {
+    const texts = [
+      "x".repeat(60),
+      "x".repeat(121),
+      "ক্যা".repeat(70),
+      "ক্যা".repeat(120),
+      "ক্যা".repeat(121),
+      "ন্ত্র".repeat(96),
+      "ন্ত্র".repeat(97),
+      "ন্ত্র".repeat(120),
+      "👨‍👩‍👧‍👦".repeat(20) + "x".repeat(30),
+      "e" + "\u0301".repeat(500),
+    ];
+    for (const value of texts) {
+      const saved = validateContent("product_seo", { seo_title: value }).ok;
+      expect(lengthCheck(value, title).tone === "error", `${value.length} units`).toBe(!saved);
+      expect(refused(120, value)).toBe(!saved);
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 // Self-hosted font files and @font-face rules (#40). No CDN.
 //
-// Inter (Latin UI text) is a variable font, one file for weights 100-900.
+// Inter (Latin UI text) is a variable font, one file for the weights in use (400-900), cut to
+// the glyphs and OpenType features a page can reach (about 30 KB instead of 48: issue 1098).
 // Hind Siliguri covers Bangla and the taka sign. Inter has no Bengali glyphs,
 // so with font-family "Inter", "Hind Siliguri" the browser takes ৳ and Bangla
 // from Hind Siliguri automatically.
@@ -29,6 +30,11 @@ export interface FontFile {
   subset?: string;
   /** drop the TrueType hinting, keep every glyph and layout feature (about half the bytes) */
   unhinted?: boolean;
+  /**
+   * Cut to the characters of `unicodeRange`, these OpenType features and this weight range. The
+   * glyphs only another feature reaches (stylistic sets, small caps, fractions) go with it.
+   */
+  trim?: { features: string[]; wght: { min: number; max: number } };
   preload?: boolean;
 }
 
@@ -39,6 +45,51 @@ export const BENGALI_RANGE =
 export const TAKA = "৳";
 /** Glyphs of Bangla UI labels shown on English pages (language switch). */
 export const BANGLA_UI_GLYPHS = "বাংলা";
+
+/** Every character of a unicode-range value, e.g. "U+0041-0043, U+20AC" gives "ABC€". */
+export function textOfRange(range: string): string {
+  return range
+    .split(",")
+    .map((part) => {
+      const [from, to = from] = part
+        .trim()
+        .slice(2)
+        .split("-")
+        .map((h) => parseInt(h, 16)) as [number, number?];
+      return Array.from({ length: to - from + 1 }, (_, i) => String.fromCodePoint(from + i)).join(
+        "",
+      );
+    })
+    .join("");
+}
+
+/**
+ * The features a browser applies to Latin text without being asked (CSS Fonts 4, section 7.1),
+ * plus `tnum` for the `tabular-nums` utility (prices, quantities) and its counterpart `pnum`
+ * (36 bytes; without it the minus sign is drawn a fraction of a pixel off). A new
+ * `font-variant-*` or `font-feature-settings` in the app needs its feature added here.
+ */
+export const INTER_FEATURES = [
+  "calt",
+  "ccmp",
+  "clig",
+  "kern",
+  "liga",
+  "locl",
+  "mark",
+  "mkmk",
+  "pnum",
+  "rlig",
+  "rvrn",
+  "tnum",
+];
+
+/** subset-font options for a `trim` face (the build and its test use the same ones). */
+export const trimOptions = (trim: NonNullable<FontFile["trim"]>) => ({
+  targetFormat: "woff2" as const,
+  keepFeatures: trim.features,
+  variationAxes: { wght: trim.wght },
+});
 
 /** unicode-range for exactly the code points of `text`, e.g. "U+0982, U+09AC". */
 export function unicodeRangeOf(text: string): string {
@@ -72,8 +123,10 @@ export const FONT_FILES: FontFile[] = [
     file: "inter-latin-wght.woff2",
     from: "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
     family: "Inter",
-    weight: "100 900",
+    // Regular to Black: no text in the shop is lighter than 400.
+    weight: "400 900",
     unicodeRange: INTER_LATIN_RANGE,
+    trim: { features: INTER_FEATURES, wght: { min: 400, max: 900 } },
     preload: true,
   },
   // Poppins is not a variable font: every weight a heading may use (Regular to Bold), so a
