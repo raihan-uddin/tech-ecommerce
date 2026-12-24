@@ -40,6 +40,13 @@
     "theme.publish",
     "theme.view"
   ],
+  "custom_role_denied": [
+    "audit.export",
+    "cost.edit",
+    "customers.export",
+    "refunds.create",
+    "staff.manage"
+  ],
   "key_labels": {
     "audit.export": {
       "en": "Export the activity log",

@@ -1,0 +1,52 @@
+import { expect, test } from "@playwright/test";
+import { staffApi } from "../../api.ts";
+import { openScreen, staffState } from "../../staff.ts";
+
+// The shop's own roles (issue 287), as the Owner: duplicate a default role, choose what the copy
+// may do, put a default role back, delete the copy. Default roles offer no delete.
+
+test.use({ storageState: staffState("owner") });
+
+test("duplicates a role, changes the copy and deletes it; default roles only reset", async ({
+  page,
+}) => {
+  const owner = await staffApi("owner");
+  const name = `E2E lead ${Date.now()}`;
+  type Role = { key: string; name: { en: string }; permissions: string[] };
+  const copy = async () =>
+    ((await (await owner.get("/admin/roles")).json()) as { roles: Role[] }).roles.find(
+      (r) => r.name.en === name,
+    );
+
+  await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+  await openScreen(page, "/settings/staff-roles");
+  await page.getByRole("button", { name: "Actions: Order manager" }).click();
+  await expect(page.getByRole("menuitem", { name: "Reset to default" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Delete/ })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await page.getByLabel("Name in English").fill(name);
+  await page.getByLabel("Name in Bangla").fill("পরীক্ষার রোল");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.getByText("Role duplicated").first()).toBeVisible();
+
+  await page.getByRole("button", { name: `Actions: ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Change permissions" }).click();
+  const media = page.getByRole("switch", { name: "View the media library" });
+  await expect(media).not.toBeChecked();
+  await media.click();
+  await expect(page.getByRole("switch", { name: "Issue refunds" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Permissions saved").first()).toBeVisible();
+  expect((await copy())!.permissions).toContain("media.view");
+
+  await page.getByRole("button", { name: "Actions: Order manager" }).click();
+  await page.getByRole("menuitem", { name: "Reset to default" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(page.getByText("Role is back to its default").first()).toBeVisible();
+
+  await page.getByRole("button", { name: `Actions: ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Role deleted").first()).toBeVisible();
+  expect(await copy()).toBeUndefined();
+});

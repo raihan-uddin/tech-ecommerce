@@ -20,6 +20,7 @@ import { EllipsisHorizontal } from "@medusajs/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiPending, Help, NoAccess, PageHeader } from "../../../components/notices";
+import { RolesCard } from "../../../components/roles-card";
 import { ScrollTable } from "../../../components/scroll-table";
 import { shortDay } from "../../../lib/dates";
 import { useLang } from "../../../lib/i18n";
@@ -180,10 +181,10 @@ function InviteDrawer({ roles, locations }: { roles: RoleInfo[]; locations: Loca
   const [roleKey, setRoleKey] = useState("");
   const [locationId, setLocationId] = useState("");
   const role = roles.find((r) => r.key === roleKey);
-  const requiresLocation = needsLocation(roleKey);
+  const requiresLocation = needsLocation(role);
   const onRoleChange = (next: string) => {
     setRoleKey(next);
-    if (!needsLocation(next)) setLocationId("");
+    if (!needsLocation(roles.find((r) => r.key === next))) setLocationId("");
   };
   const invite = useMutation({
     mutationFn: () => sendInvite(email.trim(), roleKey, requiresLocation ? locationId : undefined),
@@ -254,7 +255,7 @@ function ChangeRoleDrawer(props: {
   const [roleKey, setRoleKey] = useState(props.row.role ?? "");
   const [locationId, setLocationId] = useState(props.row.location_id ?? "");
   const role = props.roles.find((r) => r.key === roleKey);
-  const requiresLocation = needsLocation(roleKey);
+  const requiresLocation = needsLocation(role);
   const { can } = usePermissions();
   const save = useMutation({
     mutationFn: () =>
@@ -562,7 +563,7 @@ function PendingInvites({ roles, canManage }: { roles: RoleInfo[]; canManage: bo
 
 const StaffRolesPage = () => {
   const { t } = useLang();
-  const { me, canAny, isLoading } = usePermissions();
+  const { me, can, canAny, isLoading } = usePermissions();
   const allowed = canAny("staff.manage", "staff.invite_limited");
   const staffQ = useQuery({ queryKey: ["staff"], queryFn: loadStaff, enabled: allowed });
   const rolesQ = useQuery({
@@ -630,6 +631,7 @@ const StaffRolesPage = () => {
         </ScrollTable>
       </Container>
       <PendingInvites roles={roles} canManage={assignable.length > 0} />
+      {can("staff.manage") && <RolesCard roles={roles} staff={staff} />}
     </div>
   );
 };

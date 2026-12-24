@@ -81,6 +81,14 @@ const KNOWN_BN: Record<string, string> = {
   "You cannot switch off your own account.": "নিজের অ্যাকাউন্ট নিজে বন্ধ করা যায় না।",
   "The shop needs an active Owner: give another user the Owner role first.":
     "দোকানে একজন সক্রিয় মালিক থাকতে হবে: আগে অন্য কাউকে মালিকের রোল দিন।",
+  "A default role cannot be changed or deleted. Duplicate it and change the copy.":
+    "ডিফল্ট রোল বদলানো বা মুছে ফেলা যায় না। রোলটি ডুপ্লিকেট করে কপিটি বদলান।",
+  "The Owner and Developer roles cannot be duplicated.": "মালিক ও ডেভেলপার রোল ডুপ্লিকেট করা যায় না।",
+  "Only a default role can be put back to its default.": "শুধু ডিফল্ট রোল ডিফল্টে ফেরানো যায়।",
+  "Someone still has this role. Give them another role first.":
+    "এই রোল এখনো কারও কাছে আছে। আগে তাঁকে অন্য রোল দিন।",
+  "An invite with this role is still waiting. Cancel the invite first.":
+    "এই রোলের একটি আমন্ত্রণ এখনো অপেক্ষায় আছে। আগে আমন্ত্রণটি বাতিল করুন।",
   "You can give only the Sales / Showroom or Warehouse / Stock role.":
     "আপনি শুধু সেলস / শোরুম বা ওয়্যারহাউস / স্টক রোল দিতে পারেন।",
   "A metrics refresh is already running.": "একটি মেট্রিক্স রিফ্রেশ ইতিমধ্যে চলছে।",

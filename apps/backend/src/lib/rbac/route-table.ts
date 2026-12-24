@@ -574,6 +574,11 @@ export const ROUTE_TABLE: Rule[] = [
   // Private file download link: the route checks fileNeed() for the requested id itself.
   { methods: ["GET"], path: "/admin/files/download", need: SIGNED_IN },
   { methods: ["GET"], path: "/admin/roles", need: any("staff.manage", "staff.invite_limited") },
+  // The shop's own roles (#287).
+  { methods: ["DELETE"], path: "/admin/roles/:key", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/duplicate", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/permissions", need: key("staff.manage") },
+  { methods: ["POST"], path: "/admin/roles/:key/reset", need: key("staff.manage") },
   // staff.invite_limited may assign Sales / Warehouse only: checked in the route.
   {
     methods: ["POST"],

@@ -1,0 +1,13 @@
+/** A role as the admin API gives it (#282, #287): no internal id. */
+export function publicRole<
+  R extends {
+    key: string;
+    name: unknown;
+    description: unknown;
+    is_default: boolean;
+    base_role_key: string | null;
+    permissions: string[];
+  },
+>({ key, name, description, is_default, base_role_key, permissions }: R) {
+  return { key, name, description, is_default, base_role_key, permissions };
+}

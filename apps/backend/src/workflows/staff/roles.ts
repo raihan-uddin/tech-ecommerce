@@ -1,0 +1,252 @@
+import { randomBytes } from "node:crypto";
+import type { MedusaContainer } from "@medusajs/framework/types";
+import { MedusaError, Modules } from "@medusajs/framework/utils";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
+import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import {
+  DEVELOPER_ROLE,
+  isDeniedForCustomRole,
+  MATRIX,
+  OWNER_ROLE,
+  type Text,
+} from "../../lib/rbac/matrix";
+import { withOwnerLock } from "../../lib/rbac/owners";
+import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
+import type StaffInviteModuleService from "../../modules/staff-invite/service";
+import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
+import type StaffRbacModuleService from "../../modules/staff-rbac/service";
+
+// The shop's own roles (#287): copy a role, choose what the copy may do, delete it, and put a
+// default role back to the matrix. The routes let the Owner in only. Every change runs under the
+// Owner lock, as giving a role does, so a role is never deleted while someone is getting it, and
+// ends with the audit entry: if that cannot be written, the change is undone (fail-closed).
+
+const rbacOf = (container: MedusaContainer) =>
+  container.resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE);
+
+const refuse = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message);
+
+/** The role with its permission keys, sorted; 404 for an unknown key. */
+async function readRole(container: MedusaContainer, key: string) {
+  const [role] = await rbacOf(container).listRoles({ key }, { relations: ["permissions"] });
+  if (!role) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Unknown role: ${key}`);
+  return {
+    id: role.id,
+    key: role.key,
+    name: role.name as Text,
+    description: role.description as Text,
+    is_default: role.is_default,
+    base_role_key: role.base_role_key,
+    permissions: role.permissions.map((p) => p.permission_key).sort(),
+  };
+}
+
+async function readCustomRole(container: MedusaContainer, key: string) {
+  const role = await readRole(container, key);
+  if (role.is_default) {
+    throw refuse("A default role cannot be changed or deleted. Duplicate it and change the copy.");
+  }
+  return role;
+}
+
+type DuplicateInput = { key: string; name: Text; actor: AuditActor };
+
+const duplicateStep = createStep(
+  "duplicate-staff-role",
+  async ({ key, name }: DuplicateInput, { container }) => {
+    const rbac = rbacOf(container);
+    const { role, left_out } = await withOwnerLock(container, async () => {
+      const source = await readRole(container, key);
+      if (source.key === OWNER_ROLE || source.key === DEVELOPER_ROLE) {
+        throw refuse("The Owner and Developer roles cannot be duplicated.");
+      }
+      // The default role it goes back to: a copy of a Sales or Warehouse role keeps its location.
+      const base = source.is_default ? source.key : (source.base_role_key ?? source.key);
+      const from = MATRIX.roles[base]?.name ?? source.name;
+      const permissions = source.permissions.filter((k) => !isDeniedForCustomRole(k));
+      return {
+        role: await rbac.createRoleWithPermissions(
+          {
+            key: `custom_${randomBytes(5).toString("hex")}`,
+            name,
+            description: {
+              en: `Your own role, copied from ${from.en}.`,
+              bn: `আপনার নিজের রোল, ${from.bn} থেকে কপি করা।`,
+            },
+            is_default: false,
+            base_role_key: base,
+          },
+          permissions,
+        ),
+        left_out: source.permissions.filter(isDeniedForCustomRole),
+      };
+    });
+    const created = await readRole(container, role.key);
+    return new StepResponse({ role: created, left_out }, created.id);
+  },
+  async (id, { container }) => {
+    if (id) await rbacOf(container).removeRole(id);
+  },
+);
+
+export const duplicateRoleWorkflow = createWorkflow(
+  "duplicate-staff-role",
+  (input: DuplicateInput) => {
+    const result = duplicateStep(input);
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: "role.duplicate",
+        entity_type: "role",
+        entity_id: result.role.key,
+        before: { copied_from: input.key },
+        after: { name: result.role.name, permissions: result.role.permissions },
+      })),
+    );
+    return new WorkflowResponse(result);
+  },
+);
+
+type PermissionsInput = { key: string; permissions: string[]; actor: AuditActor };
+
+const setPermissionsStep = createStep(
+  "set-staff-role-permissions",
+  async ({ key, permissions }: PermissionsInput, { container }) => {
+    const before = await withOwnerLock(container, async () => {
+      const role = await readCustomRole(container, key);
+      await rbacOf(container).setRolePermissions(role.id, permissions);
+      return role;
+    });
+    return new StepResponse({ before, role: await readRole(container, key) }, before);
+  },
+  async (before, { container }) => {
+    if (!before) return;
+    await withOwnerLock(container, () =>
+      rbacOf(container).setRolePermissions(before.id, before.permissions),
+    );
+  },
+);
+
+export const setRolePermissionsWorkflow = createWorkflow(
+  "set-staff-role-permissions",
+  (input: PermissionsInput) => {
+    const result = setPermissionsStep(input);
+    recordAuditStep(
+      transform({ input, result }, ({ input, result }) => ({
+        actor: input.actor,
+        action: "role.permissions",
+        entity_type: "role",
+        entity_id: input.key,
+        before: { name: result.before.name, permissions: result.before.permissions },
+        after: { name: result.role.name, permissions: result.role.permissions },
+      })),
+    );
+    return new WorkflowResponse(transform({ result }, ({ result }) => result.role));
+  },
+);
+
+type RoleInput = { key: string; actor: AuditActor };
+
+const resetStep = createStep(
+  "reset-staff-role",
+  async ({ key }: RoleInput, { container }) => {
+    const rbac = rbacOf(container);
+    const before = await withOwnerLock(container, async () => {
+      const role = await readRole(container, key);
+      const def = MATRIX.roles[key];
+      if (!role.is_default || !def) {
+        throw refuse("Only a default role can be put back to its default.");
+      }
+      await rbac.upsertDefaultRoles([
+        { key, name: def.name, description: def.description, permissions: def.permissions },
+      ]);
+      return role;
+    });
+    return new StepResponse({ before, role: await readRole(container, key) }, before);
+  },
+  async (before, { container }) => {
+    if (!before) return;
+    await withOwnerLock(container, () =>
+      rbacOf(container).upsertDefaultRoles([
+        {
+          key: before.key,
+          name: before.name,
+          description: before.description,
+          permissions: before.permissions,
+        },
+      ]),
+    );
+  },
+);
+
+export const resetRoleWorkflow = createWorkflow("reset-staff-role", (input: RoleInput) => {
+  const result = resetStep(input);
+  recordAuditStep(
+    transform({ input, result }, ({ input, result }) => ({
+      actor: input.actor,
+      action: "role.reset",
+      entity_type: "role",
+      entity_id: input.key,
+      before: { name: result.before.name, permissions: result.before.permissions },
+      after: { name: result.role.name, permissions: result.role.permissions },
+    })),
+  );
+  return new WorkflowResponse(transform({ result }, ({ result }) => result.role));
+});
+
+const deleteStep = createStep(
+  "delete-staff-role",
+  async ({ key }: RoleInput, { container }) => {
+    const rbac = rbacOf(container);
+    const before = await withOwnerLock(container, async () => {
+      const role = await readCustomRole(container, key);
+      const [user] = await rbac.listUserRoles({ role_id: role.id }, { take: 1 });
+      if (user) {
+        throw refuse("Someone still has this role. Give them another role first.");
+      }
+      const waiting = await container
+        .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
+        .listStaffInviteRoles({ role_key: key, accepted_user_id: null }, { take: null });
+      // Cancelled invites are not listed.
+      const invites = waiting.length
+        ? await container
+            .resolve(Modules.USER)
+            .listInvites(
+              { id: waiting.map((w) => w.invite_id) },
+              { select: ["id", "accepted"], take: null },
+            )
+        : [];
+      if (invites.some((i) => !i.accepted)) {
+        throw refuse("An invite with this role is still waiting. Cancel the invite first.");
+      }
+      await rbac.removeRole(role.id);
+      return role;
+    });
+    return new StepResponse(before, before);
+  },
+  async (before, { container }) => {
+    if (!before) return;
+    const { permissions, ...role } = before;
+    await rbacOf(container).createRoleWithPermissions(role, permissions);
+  },
+);
+
+export const deleteRoleWorkflow = createWorkflow("delete-staff-role", (input: RoleInput) => {
+  const role = deleteStep(input);
+  recordAuditStep(
+    transform({ input, role }, ({ input, role }) => ({
+      actor: input.actor,
+      action: "role.delete",
+      entity_type: "role",
+      entity_id: input.key,
+      before: { name: role.name, permissions: role.permissions },
+    })),
+  );
+  return new WorkflowResponse(role);
+});

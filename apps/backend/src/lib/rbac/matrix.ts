@@ -13,6 +13,7 @@ export type RoleDefinition = {
 };
 export type Matrix = {
   keys: string[];
+  custom_role_denied: string[]; // keys the shop's own roles never get (#287)
   key_labels: Record<string, Text>;
   roles: Record<string, RoleDefinition>;
 };
@@ -26,3 +27,9 @@ export const DEVELOPER_ROLE = "developer";
 export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
 /** Roles scoped to a showroom / warehouse location (#752). */
 export const LOCATION_SCOPED_ROLES = ["sales_showroom", "warehouse_stock"];
+
+/** Whether a role is scoped to a location: those two and every copy of them (#287). */
+export const isLocationScoped = (role: { key: string; base_role_key?: string | null }) =>
+  LOCATION_SCOPED_ROLES.includes(role.base_role_key ?? role.key);
+
+export const isDeniedForCustomRole = (key: string) => MATRIX.custom_role_denied.includes(key);

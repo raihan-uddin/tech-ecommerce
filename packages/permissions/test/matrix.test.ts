@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import matrix from "../default-matrix.json" with { type: "json" };
 import { canCant, DEFAULT_ROLES, KEY_LABELS, PERMISSION_KEYS, type RoleKey } from "../src/index.ts";
 
 // Column order of the owner-confirmed table in data-model.md §2.9.
@@ -59,6 +60,14 @@ describe("default role matrix (#281)", () => {
     // Builder rules (issue 566): the holders of settings.edit.
     expect(holders("builder.edit")).toEqual(holders("settings.edit"));
     expect(holders("cost.view")).toEqual(["owner", "manager", "accounts", "developer"]);
+  });
+
+  it("keys the shop's own roles never get (#287) are known keys the Developer role lacks too", () => {
+    expect(matrix.custom_role_denied).toHaveLength(5);
+    for (const k of matrix.custom_role_denied) {
+      expect(PERMISSION_KEYS).toContain(k);
+      expect(DEFAULT_ROLES.developer.permissions).not.toContain(k);
+    }
   });
 
   it("every role and key has EN and বাংলা texts, and can / can't lists", () => {

@@ -116,6 +116,49 @@ class StaffRbacModuleService extends MedusaService({
     return { created, updated };
   }
 
+  /** Creates a role with its permission keys. */
+  @InjectTransactionManager()
+  async createRoleWithPermissions(
+    role: Omit<DefaultRoleInput, "permissions"> & {
+      id?: string;
+      is_default: boolean;
+      base_role_key: string | null;
+    },
+    permissions: string[],
+    @MedusaContext() sharedContext: Context = {},
+  ) {
+    const created = await this.createRoles(role, sharedContext);
+    await this.setRolePermissions(created.id, permissions, sharedContext);
+    return created;
+  }
+
+  /** Brings a role's permission keys to exactly `permissions`. */
+  @InjectTransactionManager()
+  async setRolePermissions(
+    roleId: string,
+    permissions: string[],
+    @MedusaContext() sharedContext: Context = {},
+  ): Promise<void> {
+    const rows = await this.listRolePermissions({ role_id: roleId }, { take: null }, sharedContext);
+    const want = new Set(permissions);
+    const remove = rows.filter((p) => !want.has(p.permission_key)).map((p) => p.id);
+    for (const row of rows) want.delete(row.permission_key);
+    if (remove.length) await this.deleteRolePermissions(remove, sharedContext);
+    if (want.size) {
+      await this.createRolePermissions(
+        [...want].map((permission_key) => ({ role_id: roleId, permission_key })),
+        sharedContext,
+      );
+    }
+  }
+
+  /** Deletes a role and its permission keys. The caller checks that nobody has it. */
+  @InjectTransactionManager()
+  async removeRole(roleId: string, @MedusaContext() sharedContext: Context = {}): Promise<void> {
+    await this.setRolePermissions(roleId, [], sharedContext);
+    await this.deleteRoles(roleId, sharedContext);
+  }
+
   /** Sets the user's one role (and optional location scope). Returns the previous role key. */
   @InjectTransactionManager()
   async setUserRole(

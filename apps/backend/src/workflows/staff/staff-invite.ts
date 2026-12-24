@@ -8,8 +8,11 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { createInvitesWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { withOwnerLock } from "../../lib/rbac/owners";
 import { STAFF_INVITE_MODULE } from "../../modules/staff-invite";
 import type StaffInviteModuleService from "../../modules/staff-invite/service";
+import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
+import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 
 // Staff invite with a role (#286). Core Medusa creates the invite (and emits invite.created for
 // the invite email); we keep the role server-side and give it when the invite is accepted
@@ -42,16 +45,25 @@ const recordRoleStep = createStep(
     },
     { container },
   ) => {
-    const row = await container
-      .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
-      .createStaffInviteRoles({
-        invite_id: input.invite_id,
-        email: input.email,
-        role_key: input.role,
-        location_id: input.location_id,
-        invited_by: input.actor.user_id,
-        invited_by_role: input.actor.role,
-      });
+    // Under the lock that deleting a role takes (#287): the role still exists here.
+    const row = await withOwnerLock(container, async () => {
+      const [role] = await container
+        .resolve<StaffRbacModuleService>(STAFF_RBAC_MODULE)
+        .listRoles({ key: input.role }, { take: 1 });
+      if (!role) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, `Unknown role: ${input.role}`);
+      }
+      return container
+        .resolve<StaffInviteModuleService>(STAFF_INVITE_MODULE)
+        .createStaffInviteRoles({
+          invite_id: input.invite_id,
+          email: input.email,
+          role_key: input.role,
+          location_id: input.location_id,
+          invited_by: input.actor.user_id,
+          invited_by_role: input.actor.role,
+        });
+    });
     return new StepResponse(row, row.id);
   },
   async (id, { container }) => {

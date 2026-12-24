@@ -5,7 +5,14 @@ import { hasAll, type MyPermissions } from "./permissions";
 // Display rules for Roles & staff (#286, #290). They only decide what to show: every change is
 // checked again by the server (guard, last-Owner lock, invite limits).
 
-export type RoleInfo = { key: string; name: Text; description: Text; permissions: string[] };
+export type RoleInfo = {
+  key: string;
+  name: Text;
+  description: Text;
+  permissions: string[];
+  is_default: boolean;
+  base_role_key: string | null; // of a copy: the default role it goes back to (#287)
+};
 export type LocationOption = { id: string; name: string };
 export type StaffRow = {
   id: string;
@@ -23,17 +30,34 @@ export const LIMITED_INVITE_ROLES = ["sales_showroom", "warehouse_stock"];
 /** Roles that require a showroom / warehouse location scope (#752). */
 export const LOCATION_SCOPED_ROLES = ["sales_showroom", "warehouse_stock"];
 
-/** Whether inviting this role requires choosing a showroom / warehouse location (#752). */
-export function needsLocation(roleKey: string | null | undefined): boolean {
-  return !!roleKey && LOCATION_SCOPED_ROLES.includes(roleKey);
+/** Whether this role (or the one it was copied from) is for one showroom / warehouse (#752). */
+export function needsLocation(role: Pick<RoleInfo, "key" | "base_role_key"> | undefined): boolean {
+  return !!role && LOCATION_SCOPED_ROLES.includes(role.base_role_key ?? role.key);
 }
 
 const LABELS = matrix.key_labels as Record<string, Text>;
+export const keyLabel = (key: string, locale: Lang) => LABELS[key]?.[locale] ?? key;
+
+/** Keys the shop's own roles never get (#287); the server refuses them too. */
+export const DENIED_CUSTOM_KEYS = matrix.custom_role_denied;
+/** The keys an own role may have, in groups by area (the part before the dot), in matrix order. */
+export const PERMISSION_GROUPS: string[][] = [
+  ...matrix.keys
+    .filter((k) => !DENIED_CUSTOM_KEYS.includes(k))
+    .reduce((groups, k) => {
+      const area = k.split(".")[0]!;
+      return groups.set(area, [...(groups.get(area) ?? []), k]);
+    }, new Map<string, string[]>())
+    .values(),
+];
+
+/** The Owner and Developer roles have no copies. */
+export const canDuplicate = (role: RoleInfo) => !["owner", "developer"].includes(role.key);
 
 /** "This person can / can't …" sentences for a role, in matrix key order. */
 export function canCant(role: RoleInfo, locale: Lang): { can: string[]; cannot: string[] } {
   const granted = new Set(role.permissions);
-  const label = (k: string) => LABELS[k]?.[locale] ?? k;
+  const label = (k: string) => keyLabel(k, locale);
   return {
     can: matrix.keys.filter((k) => granted.has(k)).map(label),
     cannot: matrix.keys.filter((k) => !granted.has(k)).map(label),

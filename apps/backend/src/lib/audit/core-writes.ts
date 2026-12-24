@@ -211,6 +211,10 @@ export const SNAPSHOTS: Snapshot[] = [
 /** Our routes audit inside their workflows (fail-closed); the middleware skips them. */
 export const SELF_AUDITED = [
   "/admin/users/:id/role",
+  "/admin/roles/:key", // role.* in their workflows (#287)
+  "/admin/roles/:key/duplicate",
+  "/admin/roles/:key/permissions",
+  "/admin/roles/:key/reset",
   "/admin/users/:id/disable",
   "/admin/users/:id/enable",
   "/admin/variants/:id/cost",
