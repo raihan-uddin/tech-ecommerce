@@ -2,7 +2,7 @@ import { scrypt } from "node:crypto";
 import { promisify } from "node:util";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { MedusaContainer } from "@medusajs/framework/types";
-import { ContainerRegistrationKeys, generateEntityId, Modules } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, generateEntityId } from "@medusajs/framework/utils";
 import { digest, networkKey } from "../rate-limit";
 import { beforeAnswer, staffClock, staffLoginSettings } from "./login-settings";
 import { recordSignIn, type SignInAction } from "./sign-in-log";
@@ -333,6 +333,26 @@ export async function staffUserOf(
 }
 
 /**
+ * The stored spelling of the login a typed address is for. Core finds a login only by exactly
+ * the address it was made with; a staff member whose address was saved with capitals can type it
+ * in small letters. A login with exactly the typed address always comes first; without one, the
+ * only staff login that differs in case or outer spaces. Null when there is none, or several.
+ */
+export async function storedLoginOf(scope: MedusaContainer, typed: string) {
+  const { rows } = await pgOf(scope).raw(
+    `select p.entity_id from provider_identity p
+       join auth_identity a on a.id = p.auth_identity_id and a.deleted_at is null
+       left join "user" u on u.id = a.app_metadata->>'user_id' and u.deleted_at is null
+      where p.provider = 'emailpass' and p.deleted_at is null
+        and (p.entity_id = ? or (lower(p.entity_id) = lower(?) and u.id is not null))`,
+    [typed, typed.trim()],
+  );
+  const logins = rows.map((r) => r.entity_id as string);
+  if (logins.includes(typed)) return typed;
+  return logins.length === 1 ? logins[0]! : null;
+}
+
+/**
  * POST /auth/user/emailpass. Runs before core's route and settles the answer after it: the
  * attempt is counted on the way in, a locked sign-in is refused with core's own 401 even when the
  * password was right, and a sign-in that works clears the counts of the account it signs in. Every
@@ -345,21 +365,22 @@ export async function staffLoginLockout(
   res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const { email, password } = (req.body ?? {}) as Record<string, unknown>;
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const { email: typed, password } = body;
   // Core refuses these itself, before any password check: nothing to count.
-  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+  if (typeof typed !== "string" || typeof password !== "string" || !typed || !password) {
     return next();
   }
   const scope = req.scope;
   const pg = pgOf(scope);
-  const account = accountKey(email);
+  const account = accountKey(typed);
   const network = networkKey(req.ip);
   const rules = await staffLoginSettings(scope);
   // Counted on the way in: parallel attempts each get their own number (review of PR 1690).
   const attempt = await reserveAttempt(pg, account, network, rules, staffClock.now());
-  const [login] = await scope
-    .resolve(Modules.AUTH)
-    .listProviderIdentities({ entity_id: email, provider: "emailpass" }, { select: ["id"] });
+  const login = await storedLoginOf(scope, typed);
+  const email = login ?? typed;
+  body.email = email; // what core looks up
   // Core answers an unknown address without checking a password: do that work here.
   if (!login) await equaliser.burnPasswordCheck(password);
 

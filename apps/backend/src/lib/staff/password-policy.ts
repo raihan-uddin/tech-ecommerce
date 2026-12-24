@@ -8,7 +8,14 @@ import { digest } from "../rate-limit";
 import { STAFF_RBAC_MODULE } from "../../modules/staff-rbac";
 import type StaffRbacModuleService from "../../modules/staff-rbac/service";
 import common from "./common-passwords.json";
-import { accountKey, loginUserOf, pgOf, removeLocks, staffUserOf } from "./login-lockout";
+import {
+  accountKey,
+  loginUserOf,
+  pgOf,
+  removeLocks,
+  staffUserOf,
+  storedLoginOf,
+} from "./login-lockout";
 import { beforeAnswer, staffLoginSettings } from "./login-settings";
 import { recordSignIn } from "./sign-in-log";
 
@@ -165,8 +172,11 @@ export async function staffResetRequested(
   _res: MedusaResponse,
   next: MedusaNextFunction,
 ) {
-  const email = (req.body as { identifier?: unknown } | undefined)?.identifier;
-  if (typeof email === "string" && email) {
+  const body = req.body as { identifier?: unknown } | undefined;
+  const email = body?.identifier;
+  if (body && typeof email === "string" && email) {
+    // Core makes a link only for the stored spelling of a login.
+    body.identifier = (await storedLoginOf(req.scope, email)) ?? email;
     const userId = (await staffUserOf(req.scope, email))?.id ?? null;
     recordSignIn(req, "auth.password_reset_requested", {
       userId,

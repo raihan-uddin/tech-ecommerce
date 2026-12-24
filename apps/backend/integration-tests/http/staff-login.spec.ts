@@ -925,8 +925,7 @@ medusaIntegrationTestRunner({
           recordSignIn(outside as never, "auth.login", { userId: null, emailHash: "0".repeat(32) });
         }
         expect((await login(email, WRONG)).status).toBe(401);
-        // The login is found only as it is stored; the row still names the account.
-        expect((await login(email.toLowerCase(), RIGHT)).status).toBe(401);
+        expect((await login(email.toLowerCase(), WRONG)).status).toBe(401);
         const asked = await api.post(
           "/auth/user/emailpass/reset-password",
           { identifier: email },
@@ -943,9 +942,33 @@ medusaIntegrationTestRunner({
           { user_id: user.id, email_hash: null },
         ]);
 
-        const before = bearerOf(await login(email, RIGHT));
+        // The link asked for is one for this login, whatever spelling was typed.
+        const links = async () =>
+          (await pg()("auth_password_reset_token").whereNull("deleted_at").select("entity_id")).map(
+            (r) => r.entity_id,
+          );
+        expect(await links()).toEqual([email]);
+        await pg()("auth_password_reset_token").del();
+        const small = await api.post(
+          "/auth/user/emailpass/reset-password",
+          { identifier: email.toLowerCase() },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        expect(small.status).toBe(201);
+        expect(await links()).toEqual([email]);
+
+        // Every spelling shares one count and one lock, and signs in with the right password.
+        for (const typed of [email.toLowerCase(), email.toUpperCase(), ` ${email} `]) {
+          expect((await login(typed, RIGHT)).status).toBe(200);
+          expect(await lockRows(email)).toEqual([]);
+        }
+        for (let i = 0; i < 5; i++) await login(i % 2 ? email : email.toLowerCase(), WRONG, NET_B);
+        expect((await login(email, RIGHT, NET_B)).status).toBe(401);
+        expect((await login(email.toLowerCase(), RIGHT, NET_B)).status).toBe(401);
+
+        const before = bearerOf(await login(email.toLowerCase(), RIGHT));
         expect((await me(before)).status).toBe(200);
-        expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(1);
+        expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(4);
 
         const { result } = await generateResetPasswordTokenWorkflow(container).run({
           input: { entityId: email, actorType: "user", provider: "emailpass", secret: jwtSecret },
@@ -973,13 +996,15 @@ medusaIntegrationTestRunner({
 
         // No second account for the same address in another case.
         const owner = await staffUser(container, "owner");
-        const invite = await api.post(
-          "/admin/staff/invites",
-          { email, role: "support_readonly" },
-          { headers: owner.headers, ...ok },
-        );
-        expect(invite.status).toBe(400);
-        expect(invite.data.message).toBe("This email already has a staff account.");
+        for (const spelling of [email, email.toLowerCase(), email.toUpperCase()]) {
+          const invite = await api.post(
+            "/admin/staff/invites",
+            { email: spelling, role: "support_readonly" },
+            { headers: owner.headers, ...ok },
+          );
+          expect(invite.status).toBe(400);
+          expect(invite.data.message).toBe("This email already has a staff account.");
+        }
       });
 
       it("two accounts that differ only in case are never mixed up", async () => {

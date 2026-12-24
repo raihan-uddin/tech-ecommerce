@@ -34,7 +34,7 @@ Access is a door **in front of** the admin's own login. It decides who may see t
 ## First login: the Owner of a new installation
 
 1. Before the first deploy, the person installing sets `BOOTSTRAP_ADMIN_EMAIL` (the client owner's own address) and `BOOTSTRAP_ADMIN_PASSWORD` (a one-time password, `openssl rand -hex 16`) in `/srv/<project>/.env`. The password goes to the owner through the vault, never by chat or email.
-2. The first deploy creates that user (`deploy.log`: `first admin user`), with the address in lower case: the owner types it in lower case to sign in. The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
+2. The first deploy creates that user (`deploy.log`: `first admin user`), with the address in lower case. Capitals do not matter when signing in or asking for a reset link, also for an account saved with capitals. The seed, run after it, gives the first admin user the **Owner** role ([catalogue-first-import.md](catalogue-first-import.md)).
 3. **Delete both `BOOTSTRAP_*` lines from the env file** after that deploy. They are only read on a first install.
 4. The owner's email must be allowed through Access before they can reach the login page (`ADMIN_ACCESS=on`): it is the one address typed into the Access group by hand ([cloudflare-access.md](cloudflare-access.md) "One-time setup").
 5. The owner opens `https://admin.<domain>/app`, passes Access (code by email) and signs in with the one-time password.
