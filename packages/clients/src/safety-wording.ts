@@ -36,8 +36,11 @@ const FIREPROOF_AFTER_DOOR = new RegExp(
   "gi",
 );
 
-/** Bangla words with "ডোর" or "লক" in them that are no door or lock: outdoor, indoor, block, locker… */
-const NOT_A_DOOR = /(?:আউট|ইন|করি)ডোর|্লক|লকার|লক্ষ|[চঝপফব]া?লক/g;
+/**
+ * Bangla words with "ডোর" or "লক" in them that are no door or lock: outdoor, indoor, block, locker…
+ * "ইনডোর" only as a word of its own: "মেইনডোর" (main door) is a door.
+ */
+const NOT_A_DOOR = /(?:আউট|করি)ডোর|(?:^|[^\u0980-\u09ff])ইনডোর|্লক|লকার|লক্ষ|[চঝপফব]া?লক/g;
 
 const SAFETY_WORDING = new RegExp(
   [
@@ -101,7 +104,8 @@ const WHETHER = new RegExp(`\\bwhether\\b${near(40)}\\b${DOES}\\b`, "gi");
 /** What `words` find in `text`, as written there, without reading what `skip` matches. */
 const matches = (text: string, words: RegExp[], skip: RegExp): string[] => {
   const shown = text.normalize("NFC").replace(INVISIBLE, "");
-  const read = shown.replace(skip, (w) => "*".repeat(w.length));
+  // The end of a sentence before a skipped word stays: `near` stops at it.
+  const read = shown.replace(skip, (s) => s.replace(/[^.;।\n]/g, "*"));
   const found = words.flatMap((w) =>
     [...read.matchAll(w)].map((m) => {
       const end = m.index + m[0].length;
