@@ -1,3 +1,4 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
@@ -56,6 +57,25 @@ medusaIntegrationTestRunner({
           }
           expect((await api.get(notPlain(path, segments), ok)).status).toBe(404);
         }
+      });
+
+      it("a staff sign-in on a path that is not plain never reaches the lockout counter", async () => {
+        const counted = async () =>
+          Number(
+            (await getContainer()
+              .resolve(ContainerRegistrationKeys.PG_CONNECTION)("staff_login_lock")
+              .count("id as n")
+              .first())!.n,
+          );
+        const path = "/auth/user/emailpass";
+        const body = { email: "owner@example.test", password: `wrong-${Date.now()}` };
+        for (const n of [1, 2]) {
+          expect((await api.post(notPlain(path, n), body, ok)).status).toBe(404);
+        }
+        expect(await counted()).toBe(0);
+        // The plain path is counted: per network and over all networks.
+        expect((await api.post(path, body, ok)).status).toBe(401);
+        expect(await counted()).toBe(2);
       });
 
       // Staff sign-in is locked, not limited, per email: staff-login.spec.ts (issue 288).
