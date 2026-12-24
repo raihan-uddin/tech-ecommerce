@@ -371,7 +371,7 @@ keep_logs() { # <seconds it may take>
 # <what failed> [only these services]
 rollback() {
   log "✖ $VERSION failed: $1"
-  [ "$CLOSED" = no ] || exit 1
+  [ "${CLOSED:-no}" = no ] || exit 1
   shift
   # The shop may be down: nothing about the logs may stop or hold up the way back.
   keep_logs 20 2>/dev/null || true
@@ -480,15 +480,17 @@ keep_logs 120
 outside_before=$(outside_status)
 state=switch
 tunnel=()
-[ "$CLOSED" = no ] || tunnel=(--scale cloudflared=0)
+if [ "${CLOSED:-no}" = yes ]; then
+  tunnel=(--scale cloudflared=0)
+  check_outside() { :; } # nobody gets in yet: upgrade-postgres.sh looks from outside itself
+  warm_up() { :; }
+fi
 compose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans "${tunnel[@]}" || rollback "containers not healthy"
 if [ "$CMS_SHOP" = true ]; then cms_signal_shop "$VERSION"; fi
 log "smoke test"
 smoke_test "$VERSION" || rollback "smoke test failed"
-if [ "$CLOSED" = no ]; then
-  check_outside "$outside_before" || rollback "not reachable from outside any more"
-  warm_up "$VERSION"
-fi
+check_outside "$outside_before" || rollback "not reachable from outside any more"
+warm_up "$VERSION"
 
 echo "$VERSION" > "$ENV_DIR/current-release"
 state=live
