@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { BUILDER_STEPS, funnel, insightsRange } from "../../../../lib/builder/insights";
 import { dhakaToday } from "../../../../lib/builder-lead";
+import { can, staffAccess } from "../../../../lib/rbac/guard";
 
 type Pg = {
   raw: (sql: string, bindings?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
@@ -13,8 +14,10 @@ type Pg = {
  * 30 days). `cctv` and `quick_quote` come from the anonymous daily counter (`builder_metric`, one
  * count per page view and event, so a reload counts again); `records` are counted from what the
  * shop already stores (saved packages, quotations, shared links, leads, carts); `orders`,
- * `quote_to_order` and `notify_me` from its orders. Counts and averages only: no customer, cart or
- * order is named.
+ * `quote_to_order` and `notify_me` from its orders, draft and cancelled ones left out. `orders`
+ * (how many, the averages, the installation share) is only for a role that may see orders
+ * (`orders.view`, issue 1637); another role gets the rest without it. Counts and averages only:
+ * no customer, cart or order is named.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const q = req.query as { from?: unknown; to?: unknown };
@@ -27,15 +30,19 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     });
     return;
   }
+  const seesOrders = can(staffAccess(req), "orders.view");
   const pg = req.scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg;
   // Each condition takes the range's two instants, in order.
   const in_ = (column: string) => `${column} >= ? and ${column} < ?`;
   const span = (times: number) =>
     Array.from({ length: times }, () => [range.start, range.end]).flat();
   // An order line that belongs to a builder package (`metadata.package`, lib/builder/cart-package.ts).
+  // `oi.deleted_at is null` also lets Postgres use Medusa's index on `order_item.order_id`, which
+  // covers live rows only: without it every order read the whole table (issue 1637).
   const packageLine = (extra = "") =>
     `exists (select 1 from order_item oi join order_line_item li on li.id = oi.item_id
-      where oi.order_id = o.id and li.metadata->'package' is not null${extra})`;
+      where oi.order_id = o.id and oi.deleted_at is null
+        and li.metadata->'package' is not null${extra})`;
   const [metrics, records, orders, quotes, alerts] = await Promise.all([
     pg.raw(
       `select kind, event, sum(count)::int as n from builder_metric
@@ -56,8 +63,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     ),
     // Orders placed in the range, cancelled and draft ones left out. The installation is never an
     // order line: a package line says how its installation is priced, or `self` / `off` for none.
-    pg.raw(
-      `select count(*)::int as total,
+    // Not read for a role that may not see orders.
+    seesOrders &&
+      pg.raw(
+        `select count(*)::int as total,
         count(*) filter (where has_package)::int as with_package,
         count(*) filter (where installs)::int as with_installation,
         round(avg(total) filter (where has_package), 2)::float as package_aov,
@@ -71,8 +80,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         where o.deleted_at is null and o.canceled_at is null and o.is_draft_order = false
           and ${in_("o.created_at")}
        ) placed`,
-      span(1),
-    ),
+        span(1),
+      ),
     // Quotations made in the range, and how many became an order (through the cart the customer
     // accepted them into) within 7 days of the quote.
     pg.raw(
@@ -80,7 +89,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
         count(*) filter (where exists (
           select 1 from order_cart oc join "order" o on o.id = oc.order_id
           where oc.cart_id = q.cart_id and oc.deleted_at is null and o.deleted_at is null
-            and o.canceled_at is null and o.created_at < q.quoted_at + interval '7 days'
+            and o.canceled_at is null and o.is_draft_order = false
+            and o.created_at < q.quoted_at + interval '7 days'
         ))::int as ordered_within_7_days
        from quotation q where q.source = 'builder' and q.deleted_at is null and ${in_("q.created_at")}`,
       span(1),
@@ -91,10 +101,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       `select count(*)::int as notified,
         count(a.customer_id)::int as notified_with_account,
         count(*) filter (where a.customer_id is not null and exists (
-          select 1 from "order" o join order_item oi on oi.order_id = o.id
+          select 1 from "order" o
+          join order_item oi on oi.order_id = o.id and oi.deleted_at is null
           join order_line_item li on li.id = oi.item_id
           where o.customer_id = a.customer_id and li.variant_id = a.variant_id
-            and o.deleted_at is null and o.canceled_at is null and o.created_at >= a.notified_at
+            and o.deleted_at is null and o.canceled_at is null and o.is_draft_order = false
+            and o.created_at >= a.notified_at
         ))::int as purchased
        from stock_alert a where a.deleted_at is null and ${in_("a.notified_at")}`,
       span(1),
@@ -117,7 +129,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     },
     quick_quote: { started: n("quick_quote", "start"), completed: n("quick_quote", "complete") },
     records: records.rows[0],
-    orders: orders.rows[0],
+    ...(orders && { orders: orders.rows[0] }),
     quote_to_order: quotes.rows[0],
     notify_me: alerts.rows[0],
   });

@@ -26,6 +26,7 @@ import {
   DELIVERY,
   exportUrl,
   itemsLine,
+  NO_COURIER,
   NO_FILTERS,
   packable,
   pagerCount,
@@ -44,6 +45,7 @@ import { COD_OUTCOMES } from "../../lib/orders";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import { FilterTabs } from "../../components/filter-tabs";
+import { PrintLabels } from "../../components/print-labels";
 
 const PAGE = 50;
 const ALL = "all";
@@ -91,11 +93,13 @@ function Filters({
   f,
   set,
   districts,
+  couriers,
   limited,
 }: {
   f: QueueFilters;
   set: (patch: Partial<QueueFilters>) => void;
   districts: string[];
+  couriers: string[];
   limited: boolean;
 }) {
   const { lang, t } = useLang();
@@ -135,6 +139,16 @@ function Filters({
         value={f.district}
         options={districts.map((d) => ({ value: d, label: d }))}
         onChange={(district) => set({ district })}
+      />
+      <FilterSelect
+        label={{ en: "Courier", bn: "কুরিয়ার" }}
+        all={{ en: "All couriers", bn: "সব কুরিয়ার" }}
+        value={f.courier}
+        options={[
+          { value: NO_COURIER, label: t({ en: "No courier yet", bn: "এখনো কুরিয়ার নেই" }) },
+          ...couriers.map((c) => ({ value: c, label: c })),
+        ]}
+        onChange={(courier) => set({ courier })}
       />
       <div className="flex flex-col gap-y-1">
         <Label htmlFor="q-from">{t({ en: "From", bn: "থেকে" })}</Label>
@@ -319,7 +333,13 @@ const OrderQueuePage = () => {
         }))}
         lang={lang}
       >
-        <Filters f={f} set={set} districts={q.data?.districts ?? []} limited={limited} />
+        <Filters
+          f={f}
+          set={set}
+          districts={q.data?.districts ?? []}
+          couriers={q.data?.couriers ?? []}
+          limited={limited}
+        />
         {limited && q.data?.from && q.data.to && (
           <div className="px-6 py-3">
             <Help
@@ -368,6 +388,7 @@ const OrderQueuePage = () => {
               bn={`একবারে সর্বোচ্চ ${MAX_INVOICES}টি ইনভয়েস প্রিন্ট করা যায়।`}
             />
           )}
+          <PrintLabels rows={chosen} />
         </div>
         {q.isError ? (
           <Text className="text-ui-fg-error px-6 py-4">{t(errorText(q.error))}</Text>

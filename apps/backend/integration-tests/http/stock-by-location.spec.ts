@@ -3,10 +3,9 @@ import { Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore } from "../../src/lib/seed-store";
-import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
-import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
+import { waitForAuditEntries } from "../helpers/audit";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -227,9 +226,7 @@ medusaIntegrationTestRunner({
           available: 6,
         });
         expect((await get("", scoped)).data.rows[0]).toMatchObject({ available: 6, status: "in" });
-        const audit = await getContainer()
-          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
-          .listAuditEntries({ action: "stock.adjust" });
+        const audit = await waitForAuditEntries(getContainer(), { action: "stock.adjust" });
         expect(audit).toHaveLength(1);
         expect(audit[0]).toMatchObject({ entity_id: `${items["SBL-A"]}:${own}` });
       });

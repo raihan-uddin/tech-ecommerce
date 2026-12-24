@@ -1,10 +1,10 @@
 "use server";
 
 import { formatNumber } from "@technova/ui";
-import type { AbstractIntlMessages, Locale } from "next-intl";
+import type { Locale } from "next-intl";
 import type { ReactNode } from "react";
 import { hasLocale } from "next-intl";
-import { getMessages, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { ProductGrid } from "../../components/ProductGrid.tsx";
 import { routing } from "../../i18n/routing.ts";
 import { descendantIds } from "../catalog/categories.ts";
@@ -89,10 +89,9 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
       ...(input.attribute ? { attribute: input.attribute } : {}),
     });
     if (input.state.page > listing.totalPages || listing.items.length === 0) return null;
-    const [tCategory, tProduct, messages] = await Promise.all([
+    const [tCategory, tProduct] = await Promise.all([
       getTranslations({ locale, namespace: "category" }),
       getTranslations({ locale, namespace: "product" }),
-      getMessages({ locale }),
     ]);
     const to = listing.from + listing.items.length - 1;
     return {
@@ -112,7 +111,7 @@ export async function loadMoreGrid(input: LoadMoreRequest): Promise<LoadMoreResu
           t={tProduct}
           columns={3}
           view={input.state.view}
-          quickView={{ cart: messages.cart as AbstractIntlMessages }}
+          quickView
         />
       ),
     };

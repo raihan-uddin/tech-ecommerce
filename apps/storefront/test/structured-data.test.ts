@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   breadcrumbListJsonLd,
+  itemListJsonLd,
   localBusiness,
   organizationJsonLd,
   websiteJsonLd,
@@ -249,5 +250,29 @@ describe("breadcrumbListJsonLd (issue 852)", () => {
         },
       ],
     });
+  });
+});
+
+describe("itemListJsonLd (issues 146, 164)", () => {
+  const rows = [
+    { path: "/cam-a", title: "Cam A" },
+    { path: "/cam-b", title: "Cam B" },
+  ];
+
+  it("lists this page's rows: positions and the count are those of the whole list", () => {
+    // Page 2 of a 30-row list at 20 a page: two of its rows, ranks 21 and 22.
+    expect(itemListJsonLd(rows, 21, 30, "bn", "https://shop.test")).toEqual({
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      numberOfItems: 30,
+      itemListElement: [
+        { "@type": "ListItem", position: 21, url: "https://shop.test/bn/cam-a", name: "Cam A" },
+        { "@type": "ListItem", position: 22, url: "https://shop.test/bn/cam-b", name: "Cam B" },
+      ],
+    });
+  });
+
+  it("an empty listing has no ItemList", () => {
+    expect(itemListJsonLd([], 1, 0, "en", "https://shop.test")).toBeNull();
   });
 });
