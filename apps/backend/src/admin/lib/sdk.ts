@@ -1,3 +1,4 @@
+import { bnMonth } from "./dates";
 import Medusa, { FetchError } from "@medusajs/js-sdk";
 import type { Text } from "./i18n";
 
@@ -112,6 +113,11 @@ const KNOWN_BN: Record<string, string> = {
   "The sitemap could not be read.": "সাইটম্যাপ পড়া যায়নি।",
   "A sitemap count is already running.": "একটি সাইটম্যাপ গণনা ইতিমধ্যে চলছে।",
   "A report is already running.": "একটি রিপোর্ট ইতিমধ্যে চলছে।",
+  // src/lib/payments/open-sessions.ts
+  "Switch this connection off and save first.": "আগে এই সংযোগটি বন্ধ করে সেভ করুন।",
+  // src/api/admin/integrations/[slug]/secrets/[field]/route.ts
+  "This connection is in use. Save a new key instead, or empty one of its required text boxes and save first.":
+    "এই সংযোগটি চালু আছে। বদলে নতুন কী সেভ করুন, অথবা আগে একটি আবশ্যক লেখার ঘর ফাঁকা করে সেভ করুন।",
   // The public staff name (issue 1736): api/admin/reviews/helpers.ts, lib/comparisons.ts
   "Add your name (up to 80 characters) in your profile first: the product page shows it with the answer.":
     "আগে আপনার প্রোফাইলে নাম দিন (সর্বোচ্চ 80 অক্ষর): পণ্যের পেজে উত্তরের সাথে এটি দেখায়।",
@@ -195,6 +201,11 @@ const KNOWN_BN_WITH_VALUES: [RegExp, (...values: string[]) => string][] = [
   [
     /^One stock change can name at most (\d+) products\. Send it in smaller parts\.$/,
     (n) => `একবারে সর্বোচ্চ ${n}টি পণ্যের স্টক বদলানো যায়। ছোট ছোট ভাগে পাঠান।`,
+  ],
+  // src/lib/payments/open-sessions.ts
+  [
+    /^A customer may still be paying\. Try again after (\d+ [A-Z][a-z]{2} \d{4}, \d\d:\d\d)\.$/,
+    (time) => `কোনো গ্রাহক হয়তো এখনও পেমেন্ট করছেন। ${bnMonth(time)}-এর পরে আবার চেষ্টা করুন।`,
   ],
   [
     /^You can stop emails for (\d+) addresses an hour\. Try again later\.$/,
