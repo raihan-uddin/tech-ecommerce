@@ -320,6 +320,43 @@ medusaIntegrationTestRunner({
         expect(brevo.sent).toHaveLength(0);
       });
 
+      it("a customer who asks again changes the address of their own waiting alert only (issue 1588)", async () => {
+        const container = getContainer();
+        await configureEmail(container);
+        const first = await member("01711158841", "first@example.test");
+        const second = await member("01711158842", "second@example.test");
+        await confirmEmail(container, "first@example.test");
+        await confirmEmail(container, "second@example.test");
+        const body = { variant_id: variantId, target_amount: 2700 };
+        // Another address, then the confirmed one: sent. The other order: held.
+        for (const [email, headers] of [
+          ["typed1@example.com", first],
+          ["typed1@example.com", store],
+          ["first@example.test", first],
+          ["second@example.test", second],
+          ["typed2@example.com", second],
+        ] as const) {
+          expect((await alert({ ...body, email }, headers)).status).toBe(201);
+        }
+        const rows = await demand.listPriceAlerts({});
+        expect(rows.map((r) => [r.email, !!r.customer_id]).sort()).toEqual([
+          ["first@example.test", true],
+          ["typed1@example.com", false],
+          ["typed2@example.com", true],
+        ]);
+
+        await setPrice(2700);
+        for (let i = 0; i < 100 && brevo.sent.length < 2; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await new Promise((r) => setTimeout(r, 500));
+        expect(brevo.sent.map((m) => m.to).sort()).toEqual([
+          "first@example.test",
+          "typed1@example.com",
+        ]);
+        expect((await statuses())["typed2@example.com"]).toBe("active");
+      });
+
       it("a customer lists and cancels only their own price alerts; a guest alert is never theirs", async () => {
         const signInWord = ["own", "price", "905"].join("-");
         const signUp = async (phone: string) => {

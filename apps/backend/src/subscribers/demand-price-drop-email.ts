@@ -1,4 +1,5 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
+import { sendableAlerts } from "../lib/email-confirmation";
 import { queueEmail } from "../lib/email/order-emails";
 import { PRICE_DROP } from "../lib/email/templates";
 import { DEMAND_MODULE } from "../modules/demand";
@@ -15,9 +16,14 @@ export default async function demandPriceDropEmail({
   event: { data, name },
   container,
 }: SubscriberArgs<{ id: string }>) {
-  const [alert] = await container
-    .resolve<DemandModuleService>(DEMAND_MODULE)
-    .listPriceAlerts({ id: data.id, status: "sending" }, { take: 1 });
+  // Checked again here: the customer can change a waiting alert's address (issue 1588) between
+  // the hand-over's check and now, and an account's alert goes only to its confirmed address.
+  const [alert] = await sendableAlerts(
+    container,
+    await container
+      .resolve<DemandModuleService>(DEMAND_MODULE)
+      .listPriceAlerts({ id: data.id, status: "sending" }, { take: 1 }),
+  );
   if (!alert) return;
   await queueEmail(container, {
     to: alert.email,
