@@ -18,7 +18,9 @@ import { Link } from "react-router-dom";
 import { Help, NoAccess, PageHeader } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import {
+  carrierKey,
   carriers,
+  carrierText,
   certain,
   MAX_ORDERS,
   NOT_RECORDED,
@@ -37,7 +39,6 @@ import { apiGet, apiPost, errorText } from "../../lib/sdk";
 const ALL = "all";
 // 13 px links need 4.5:1 (#738), as on the order queue.
 const LINK = "text-ui-fg-interactive-hover hover:underline";
-const NOT_WRITTEN = { en: "Not written down", bn: "নাম লেখা নেই" };
 
 /**
  * Cash on Delivery money (#499): delivered orders whose cash is not recorded, by courier or
@@ -92,8 +93,8 @@ const CashOnDeliveryPage = () => {
   const all = q.data?.orders ?? [];
   const options = carriers(all);
   // The chosen courier's last order may just have been recorded: then show everything again.
-  const active = options.some((o) => `c:${o.name}` === carrier) ? carrier : ALL;
-  const rows = all.filter((r) => active === ALL || `c:${r.courier ?? ""}` === active);
+  const active = options.some((o) => o.key === carrier) ? carrier : ALL;
+  const rows = all.filter((r) => active === ALL || carrierKey(r) === active);
   const open = rows.filter(certain);
   const chosen = open.filter((r) => selected.has(r.order_id));
   const total = totalOf(chosen);
@@ -164,8 +165,8 @@ const CashOnDeliveryPage = () => {
               <Select.Content>
                 <Select.Item value={ALL}>{t({ en: "Everyone", bn: "সবাই" })}</Select.Item>
                 {options.map((o) => (
-                  <Select.Item key={o.name} value={`c:${o.name}`}>
-                    {`${o.name || t(NOT_WRITTEN)} (${o.count})`}
+                  <Select.Item key={o.key} value={o.key}>
+                    {`${t(o.label)} (${o.count})`}
                   </Select.Item>
                 ))}
               </Select.Content>
@@ -288,7 +289,7 @@ const CashOnDeliveryPage = () => {
                     )}
                   </Table.Cell>
                   <Table.Cell>{shortDate(r.delivered_at, lang)}</Table.Cell>
-                  <Table.Cell>{r.courier ?? t(NOT_WRITTEN)}</Table.Cell>
+                  <Table.Cell>{t(carrierText(r))}</Table.Cell>
                   <Table.Cell>{r.tracking_number ?? "—"}</Table.Cell>
                   <Table.Cell>
                     {certain(r) ? (

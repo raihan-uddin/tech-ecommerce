@@ -1,14 +1,23 @@
-import { carriers, takaTyped, type CodCashRow } from "../cod-cash";
+import { carrierKey, carriers, takaTyped, type CodCashRow } from "../cod-cash";
 
-const row = (courier: string | null) => ({ courier }) as CodCashRow;
+const row = (courier: string | null) => ({ courier, own_delivery: false }) as CodCashRow;
+const own = (carried_by: string | null) =>
+  ({ courier: "Own delivery", own_delivery: true, carried_by }) as CodCashRow;
 
 describe("cash on delivery screen (issue 499)", () => {
-  it("lists each courier and person once, with their orders", () => {
-    expect(carriers([row("Pathao"), row(null), row("Karim"), row("Pathao")])).toEqual([
-      { name: "", count: 1 },
-      { name: "Karim", count: 1 },
-      { name: "Pathao", count: 2 },
+  it("lists each courier and each own person once, with their orders", () => {
+    const rows = [own("Test Carrier"), row("Pathao"), row(null), own(null), own("test  carrier ")];
+    const found = carriers([...rows, row("Pathao"), own("Other Carrier")]);
+    expect(found.map((c) => [c.label.en, c.count])).toEqual([
+      ["Not written down", 1],
+      ["Pathao", 2],
+      ["Own delivery", 1],
+      ["Own delivery · Other Carrier", 1],
+      ["Own delivery · Test Carrier", 2],
     ]);
+    expect(found[4]!.label.bn).toBe("নিজস্ব ডেলিভারি · Test Carrier");
+    // Every row belongs to exactly one choice.
+    expect(rows.every((r) => found.filter((c) => c.key === carrierKey(r)).length === 1)).toBe(true);
   });
 
   it("reads whole taka as staff type it, and nothing else", () => {

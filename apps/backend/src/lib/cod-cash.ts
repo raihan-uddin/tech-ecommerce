@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditWithRetry, type AuditActor } from "./audit/record";
 import { deliveredCod, PARCEL_COD_FIELDS, parcelOf, type OrderRow } from "./courier-api/booking";
-import { courierName } from "./couriers";
+import { courierName, isOwnDelivery } from "./couriers";
 import { withOrderMetadataLock } from "./order-metadata";
 import { COD_PROVIDER } from "./seed-store";
 
@@ -20,6 +20,9 @@ export type CodCashRow = {
   delivered_at: string;
   /** Who has the cash: the courier, or the person typed under "Other". null = not written down. */
   courier: string | null;
+  /** The shop's own people brought it (issue 483), and who, when staff wrote a name. */
+  own_delivery: boolean;
+  carried_by: string | null;
   tracking_number: string | null;
   /** The order's parcels; this row is about the one that collected the cash. */
   parcels: number;
@@ -66,6 +69,8 @@ function cashOf(order: OrderRow): { row: CodCashRow; payment?: CodPayment } | nu
   const cash = deliveredCod(order);
   if (!cash) return null;
   const { parcel, amount } = cash;
+  const own_delivery = isOwnDelivery(parcel.metadata?.courier);
+  const carriedBy = parcel.metadata?.carried_by;
   const open = (order.payment_collections ?? [])
     .flatMap((c) => c.payments ?? [])
     .filter((p) => p.provider_id === COD_PROVIDER && !p.captured_at && !p.canceled_at);
@@ -77,6 +82,8 @@ function cashOf(order: OrderRow): { row: CodCashRow; payment?: CodPayment } | nu
       display_id: order.display_id,
       delivered_at: new Date(parcel.delivered_at as string | Date).toISOString(),
       courier: courierName(parcel.metadata?.courier),
+      own_delivery,
+      carried_by: own_delivery && typeof carriedBy === "string" ? carriedBy.trim() || null : null,
       tracking_number: parcel.labels?.find((l) => l.tracking_number)?.tracking_number ?? null,
       parcels: parcelOf(order, parcel).count,
       amount: payment ? amount : null,

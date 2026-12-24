@@ -69,6 +69,12 @@ medusaIntegrationTestRunner({
         const id = (await read()).fulfillments.find((f) => !known.has(f.id))!.id;
         const base = `/admin/orders/${orderId}/fulfillments/${id}`;
         return {
+          shipOwn: (carried_by?: string) =>
+            post(`${base}/shipments`, {
+              items,
+              labels: [],
+              additional_data: { courier: "own_delivery", ...(carried_by && { carried_by }) },
+            }),
           ship: (courier: string, tracking_number: string) =>
             post(`${base}/shipments`, {
               items,
@@ -145,6 +151,8 @@ medusaIntegrationTestRunner({
             display_id: first.display_id,
             delivered_at: expect.any(String),
             courier: "Pathao",
+            own_delivery: false,
+            carried_by: null,
             tracking_number: "PATHAO-1",
             parcels: 1,
             amount: expect.any(Number),
@@ -320,6 +328,28 @@ medusaIntegrationTestRunner({
         ]);
         expect(resultsOf(await receive(rows))).toEqual(["recorded"]);
         expect((await recorded(order.id)).captures).toEqual([rows[0]!.amount]);
+      });
+
+      it("own delivery: who carried it, without a tracking number, and recorded the same way", async () => {
+        for (const name of ["Test Carrier", undefined]) {
+          const parcel = await pack((await newOrder()).id);
+          await parcel.shipOwn(name);
+          await parcel.deliver();
+        }
+        const rows = await list();
+        expect(rows).toEqual(
+          ["Test Carrier", null].map((carried_by) =>
+            expect.objectContaining({
+              courier: "Own delivery",
+              own_delivery: true,
+              carried_by,
+              tracking_number: null,
+              amount: expect.any(Number),
+            }),
+          ),
+        );
+        expect(resultsOf(await receive(rows))).toEqual(["recorded", "recorded"]);
+        expect(await list()).toEqual([]);
       });
 
       it("only roles with payments.mark_paid; a wrong body records nothing", async () => {

@@ -1,5 +1,6 @@
 import { toLatinDigits } from "../../lib/bd-mobile";
 import type { Text } from "./i18n";
+import { OWN_DELIVERY_NAME } from "./orders";
 
 // The "Cash on delivery" screen (issue 499): GET and POST /admin/cod-cash. The server decides what
 // may be recorded; nothing is decided here.
@@ -10,6 +11,8 @@ export type CodCashRow = {
   display_id: number;
   delivered_at: string;
   courier: string | null;
+  own_delivery: boolean;
+  carried_by: string | null;
   tracking_number: string | null;
   parcels: number;
   amount: number | null;
@@ -29,13 +32,29 @@ export const certain = (r: CodCashRow): r is Certain => r.amount !== null;
 
 export const totalOf = (rows: { amount: number }[]) => rows.reduce((sum, r) => sum + r.amount, 0);
 
-/** Couriers and persons in the list with their number of orders, by name; "" = not written down. */
-export function carriers(rows: CodCashRow[]): { name: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const r of rows) counts.set(r.courier ?? "", (counts.get(r.courier ?? "") ?? 0) + 1);
-  return [...counts]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+const NOT_WRITTEN: Text = { en: "Not written down", bn: "নাম লেখা নেই" };
+
+/** Who has the cash, as the order page says it: a courier, or own delivery and who carried it. */
+export function carrierText(r: CodCashRow): Text {
+  if (!r.own_delivery) return r.courier ? { en: r.courier, bn: r.courier } : NOT_WRITTEN;
+  const name = r.carried_by ? ` · ${r.carried_by}` : "";
+  return { en: OWN_DELIVERY_NAME.en + name, bn: OWN_DELIVERY_NAME.bn + name };
+}
+
+/** One filter choice per courier and per own person. Names are typed: case and spaces do not count. */
+export const carrierKey = (r: CodCashRow) =>
+  `${r.own_delivery ? "own" : "courier"}:${(r.own_delivery ? r.carried_by : r.courier)?.trim().replace(/\s+/g, " ").toLowerCase() ?? ""}`;
+
+/** Couriers, then own people, by name, each with its number of orders. */
+export function carriers(rows: CodCashRow[]): { key: string; label: Text; count: number }[] {
+  const found = new Map<string, { key: string; label: Text; count: number }>();
+  for (const r of rows) {
+    const key = carrierKey(r);
+    const seen = found.get(key);
+    if (seen) seen.count++;
+    else found.set(key, { key, label: carrierText(r), count: 1 });
+  }
+  return [...found.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 /** Whole taka as typed ("12,500", "৳12500", Bangla digits too); null = empty or not an amount. */
