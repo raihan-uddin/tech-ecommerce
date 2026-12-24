@@ -104,8 +104,10 @@ export async function checkReturn(drop: () => Promise<void>): Promise<void> {
     if (state.back) {
       await drop();
       for (const key of state.back) state.failed.delete(key);
-      const seconds = Math.round((Date.now() - (state.since ?? Date.now())) / 1000);
-      console.log(`backend back after ${seconds} s: pages made meanwhile are rendered again`);
+      if (state.since) {
+        const seconds = Math.round((Date.now() - state.since) / 1000);
+        console.log(`backend back after ${seconds} s: pages made meanwhile are rendered again`);
+      }
       state.since = state.back = undefined;
       return;
     }
