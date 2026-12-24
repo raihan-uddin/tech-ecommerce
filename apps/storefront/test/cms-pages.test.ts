@@ -9,7 +9,11 @@ import {
   showsPage,
   sitemapRule,
 } from "../src/lib/cms/page-source.ts";
-import { changesPublicState, revalidatePages } from "../src/payload/revalidate-content.ts";
+import {
+  changesPublicState,
+  noteDraftSave,
+  revalidatePages,
+} from "../src/payload/revalidate-content.ts";
 import { numberPolicySections, type ContentDoc } from "../src/lib/content-doc.ts";
 
 const doc = (title: string, body: string): ContentDoc => ({
@@ -329,10 +333,20 @@ describe("page cache refresh only on publish, unpublish or delete (review M1)", 
     vi.stubEnv("REVALIDATE_SECRET", "x".repeat(32));
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const run = (doc: unknown, previousDoc: unknown) =>
-      revalidatePages({ context: {}, doc, previousDoc } as never);
+    // As a real save runs: beforeOperation notes the kind of save, afterChange reads it.
+    const run = async (doc: unknown, previousDoc: unknown, draft = false) => {
+      const req = { context: {} };
+      await noteDraftSave({ args: { draft }, operation: "update", req } as never);
+      return revalidatePages({ context: req.context, doc, previousDoc } as never);
+    };
 
-    await run({ slug: "privacy", _status: "draft" }, { slug: "privacy", _status: "draft" });
+    await run({ slug: "privacy", _status: "draft" }, { slug: "privacy", _status: "draft" }, true);
+    // A draft over a live page: the live page stays as it is.
+    await run(
+      { slug: "privacy", _status: "draft" },
+      { slug: "privacy", _status: "published" },
+      true,
+    );
     await new Promise((r) => setTimeout(r, 50));
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -341,5 +355,9 @@ describe("page cache refresh only on publish, unpublish or delete (review M1)", 
     const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body).toEqual({ tags: ["cms:pages"], paths: ["/privacy"] });
+
+    // An unpublish while a newer draft exists: Payload's previousDoc is that draft.
+    await run({ slug: "privacy", _status: "draft" }, { slug: "privacy", _status: "draft" });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 });

@@ -1253,10 +1253,10 @@
     "until": "You can request a return for this order until {date}.",
     "policy": "Returns policy",
     "closed": "The return period for this order has ended.",
-    "sent": "We have your return request. Our team will contact you about the next step.",
+    "sent": "We have your return request. Our team will check it and contact you with the decision.",
     "pending": "A return has been requested for this order. Our team will contact you.",
     "title": "Request a return",
-    "intro": "Order #{number}. Choose what you want to return and tell us why. Our team checks every request and will contact you.",
+    "intro": "Order #{number}. Choose what you want to return and tell us why. Our team will check the request, decide and contact you. Sending a request does not confirm a return or a refund.",
     "items": "Items to return",
     "quantity": "Quantity: {title}",
     "reason": "Reason",
@@ -2172,5 +2172,30 @@
     "openInBuilder": "Open & change in builder",
     "askWhatsapp": "Ask on WhatsApp",
     "whatsappText": "About this shared CCTV package:"
+  },
+  "emailStop": {
+    "title": "Emails from us",
+    "intro": "You opened this page from an email we sent.",
+    "ready": "Press the button and we will stop sending this kind of email to your address.",
+    "orders": "Emails about your orders and your account still arrive.",
+    "stopButton": "Stop these emails",
+    "stopped": {
+      "reviews": "Done. We will not email you to ask for reviews.",
+      "alerts": "Done. We will not email you price or back-in-stock alerts. Alerts set without signing in are cancelled."
+    },
+    "undoNote": "Pressed by mistake? You can undo this for 15 minutes.",
+    "undoButton": "Undo",
+    "undone": {
+      "reviews": "Undone. If you had stopped these emails before, they are still off: you can turn them on in your account.",
+      "alerts": "Undone. If you had stopped these emails before, they are still off: you can turn them on in your account. Alerts that were cancelled do not come back: set them again on the product page."
+    },
+    "late": "The 15 minutes to undo are over. You can turn these emails on again in your account, once its email address is confirmed.",
+    "incomplete": "This link is not complete. Open it again from the email, or copy the whole link.",
+    "dead": "This link no longer works. Turn these emails off in your account, or contact us and we will do it.",
+    "toAccount": "Go to my account",
+    "toContact": "Contact us",
+    "toShop": "Go to the shop",
+    "rate": "Too many attempts. Please wait {minutes} minutes and try again.",
+    "error": "We couldn't save this. Please try again."
   }
 }

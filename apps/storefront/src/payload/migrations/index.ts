@@ -3,6 +3,7 @@ import * as migration_20261217_160000_post_featured_seo_image from "./20261217_1
 import * as migration_20261219_073030_pages from "./20261219_073030_pages.ts";
 import * as migration_20261219_074921_menus from "./20261219_074921_menus.ts";
 import * as migration_20261219_082408_menu_link_warnings from "./20261219_082408_menu_link_warnings.ts";
+import * as migration_20261223_204110_scheduled_publish from "./20261223_204110_scheduled_publish.ts";
 
 export const migrations = [
   {
@@ -29,5 +30,10 @@ export const migrations = [
     up: migration_20261219_082408_menu_link_warnings.up,
     down: migration_20261219_082408_menu_link_warnings.down,
     name: "20261219_082408_menu_link_warnings",
+  },
+  {
+    up: migration_20261223_204110_scheduled_publish.up,
+    down: migration_20261223_204110_scheduled_publish.down,
+    name: "20261223_204110_scheduled_publish",
   },
 ];
