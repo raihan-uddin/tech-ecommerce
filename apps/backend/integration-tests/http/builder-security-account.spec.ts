@@ -3,6 +3,7 @@ import { updateProductVariantsWorkflow } from "@medusajs/medusa/core-flows";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { pruneSharedPackages } from "../../src/jobs/prune-shared-packages";
 import { resetBuilderCache } from "../../src/lib/builder";
+import { resetRenderWindow } from "../../src/lib/builder/quote";
 import { erasePersonalData, exportPersonalData } from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedStore } from "../../src/lib/seed-store";
@@ -113,6 +114,7 @@ medusaIntegrationTestRunner({
 
       beforeEach(async () => {
         resetRateLimits();
+        resetRenderWindow();
         duringPdf.run = undefined;
         failAudit.action = undefined;
         failAdd.run = undefined;
