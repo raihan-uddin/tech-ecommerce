@@ -70,10 +70,11 @@ describe("renderLeadEmail", () => {
     locale: "bn",
   };
 
-  it("keeps the subject on one line and escapes HTML", () => {
+  it("no name in the subject; escapes HTML", () => {
     const mail = renderLeadEmail(body, "R-2026-00001", null);
-    expect(mail.subject).toBe("Talk to an engineer R-2026-00001 from Evil Bcc: x@y.z");
+    expect(mail.subject).toBe("Talk to an engineer R-2026-00001");
     expect(mail.html).not.toContain("<b>Uttara</b>");
+    expect(mail.text).toContain("Name: Evil");
     expect(mail.text).toContain("Mobile: 01712345678");
     expect(mail.text).toContain("Language: Bangla");
     expect(mail.text).toContain("No package attached.");
@@ -102,7 +103,7 @@ describe("renderLeadEmail", () => {
       totals: { items: 3000, installation: 1500, total: 4500 },
     });
     const mail = renderLeadEmail({ ...body, kind: "site_survey" }, "R-2026-00002", pkg);
-    expect(mail.subject).toMatch(/^Site survey R-2026-00002/);
+    expect(mail.subject).toBe("Site survey R-2026-00002");
     expect(mail.text).toContain("2 × Dome 2MP");
     expect(mail.text).toMatch(/Total: .*4,500 \(package ok\)/);
   });

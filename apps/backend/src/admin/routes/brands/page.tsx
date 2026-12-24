@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BrandContentDrawer } from "../../components/brand-content";
+import { SafetyNote } from "../../components/content-fields";
 import { NoAccess, PageHeader, SearchInput } from "../../components/notices";
 import { ScrollTable } from "../../components/scroll-table";
 import { slugify } from "../../lib/catalogue";
@@ -140,10 +141,12 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             </Label>
             <Textarea
               id="b-desc-en"
+              aria-describedby="b-desc-en-safety"
               rows={3}
               value={desc.en}
               onChange={(e) => setD({ ...d, description: { ...desc, en: e.target.value } })}
             />
+            <SafetyNote id="b-desc-en-safety" text={desc.en} />
           </div>
           <div className="flex flex-col gap-y-1">
             <Label htmlFor="b-desc-bn">
@@ -151,11 +154,13 @@ function BrandDrawer(props: { brand: Brand | null; open: boolean; onClose: () =>
             </Label>
             <Textarea
               id="b-desc-bn"
+              aria-describedby="b-desc-bn-safety"
               lang="bn"
               rows={3}
               value={desc.bn}
               onChange={(e) => setD({ ...d, description: { ...desc, bn: e.target.value } })}
             />
+            <SafetyNote id="b-desc-bn-safety" text={desc.bn} />
           </div>
           <div className="flex flex-col gap-y-1">
             <Label htmlFor="b-web">{t({ en: "Website", bn: "ওয়েবসাইট" })}</Label>

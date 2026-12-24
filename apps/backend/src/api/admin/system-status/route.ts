@@ -1,12 +1,13 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { emailOutbox } from "../../../lib/email/outbox";
+import { systemStatus } from "../../../lib/system-status";
 
 /**
  * GET /admin/system-status (`settings.view`): what staff should know about the shop's own
- * machinery. → `{ emails: { waiting, failed, failed_days } }`: emails that still go out by
- * themselves, and those of the last `failed_days` days that never will. Counts only.
+ * machinery. → `SystemStatus` (lib/system-status.ts): each part `ok`, `down`, `not_configured` or
+ * `unknown`, the last cache purge, and `emails: { waiting, failed, failed_days }`. States, times
+ * and counts only: no key, address or error text.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   res.setHeader("Cache-Control", "no-store");
-  res.json({ emails: await emailOutbox(req.scope) });
+  res.json(await systemStatus(req.scope));
 }
