@@ -587,6 +587,8 @@ export const ROUTE_TABLE: Rule[] = [
   },
   // Invoice PDFs (#345): whoever may open the order may print it.
   { methods: ["GET"], path: "/admin/orders/:id/invoice.pdf", need: key("orders.view") },
+  // Which payments of an order staff refund from the gateway's merchant panel (issue 491).
+  { methods: ["GET"], path: "/admin/orders/:id/refunds-by-hand", need: key("orders.view") },
   { methods: ["GET"], path: "/admin/invoices", need: key("orders.view") },
   // Parcel labels (issue 495): the same details as the invoice; the route keeps location-limited
   // staff to the parcels packed at their own location.

@@ -74,7 +74,12 @@ import { holdOrderMetadataLock } from "../lib/order-metadata";
 import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
-import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
+import {
+  holdOrderLock,
+  orderInPath,
+  orderOfPayment,
+  refuseUnusedOrderRoute,
+} from "../lib/order-route-guards";
 import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
@@ -121,7 +126,12 @@ import {
 import { GoogleCustomerBody } from "./store/customers/google/route";
 import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/connect/route";
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
-import { oneRefundAtATime } from "../lib/payments/gateway-refunds";
+import {
+  approveRefund,
+  oneRefundAtATime,
+  refuseCancelWithCapturedMoney,
+  refuseRefundOfCancelledOrder,
+} from "../lib/payments/gateway-refunds";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
 import { networkKey, rateLimit } from "../lib/rate-limit";
@@ -805,7 +815,14 @@ export default defineMiddlewares({
     {
       matcher: "/admin/payments/:id/refund",
       methods: ["POST"],
-      middlewares: [requireKeys("refunds.create"), oneRefundAtATime],
+      middlewares: [
+        requireKeys("refunds.create"),
+        oneRefundAtATime,
+        holdOrderLock(orderOfPayment),
+        refuseRefundOfCancelledOrder,
+        // Last: the handler, and nothing else, runs with this staff member's approval.
+        approveRefund,
+      ],
     },
     {
       matcher: "/admin/orders/:id/credit-lines",
@@ -1081,7 +1098,13 @@ export default defineMiddlewares({
       // Staff cannot create a fulfilment between a customer cancel's check and its cancel (L1).
       matcher: "/admin/orders/:id/fulfillments",
       methods: ["POST"],
-      middlewares: [holdOrderLockForFulfilment],
+      middlewares: [holdOrderLock(orderInPath)],
+    },
+    {
+      // The order's lock once per request, then the checks that need it.
+      matcher: "/admin/orders/:id/cancel",
+      methods: ["POST"],
+      middlewares: [holdOrderLock(orderInPath), refuseCancelWithCapturedMoney],
     },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).

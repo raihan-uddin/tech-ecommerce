@@ -55,6 +55,18 @@ Launch payments use Medusa core only: COD = `pp_system_default`; "pay at showroo
 | Translation | translations for product, category and custom models | Bangla product titles, descriptions and category names (ADR 0008 §6). |
 | File | (provider only) | R2 through the S3 file provider (#22). |
 
+Refund `metadata.gateway` (#491) is what a payment gateway's refund API answered, on the `refund` row it belongs to: Medusa has no column for it, and a failed attempt keeps its (soft-deleted) row, so no table of ours is needed. Written by `lib/payments/gateway-refunds.ts` only, under the payment's lock; absent on a refund staff sent from the merchant panel. No refund is made without a staff member's approval, so a payment with a capture and no refund row is money the shop still holds.
+```
+metadata.gateway: {
+  state: "sending" | "sent" | "unknown" | "not_sent" | "settled",
+  request_id: "R…",                                  // ours, sent to the gateway; the same on a retry
+  detail?: "why it is unknown, refused or settled",
+  refund_trx_id?: "…",                               // bKash's reference of a sent refund
+  refund_ref_id?: "…"                                // SSLCOMMERZ's
+}
+```
+The amount is `refund.amount`, and `payment.data` holds nothing about refunds: neither is repeated.
+
 Product `metadata` holds data we only display and never filter on (#58):
 ```
 metadata: {

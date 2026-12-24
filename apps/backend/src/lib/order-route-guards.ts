@@ -1,50 +1,67 @@
-import { randomUUID } from "node:crypto";
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
-import { Modules } from "@medusajs/framework/utils";
-import { orderMetadataLockKey } from "./order-metadata";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { withOrderMetadataLock } from "./order-metadata";
 
 // Order route guards from the issue 1554 security review.
 
-const LOCK_WAIT_MS = 10_000;
-const LOCK_EXPIRE_SECONDS = 30;
+/** Released after this long even if the handler never answers. */
+const MAX_HOLD_MS = 60_000;
+
+/** The order a request acts on, or undefined (unknown, or not named): the route then answers. */
+type OrderIdOf = (req: MedusaRequest) => string | undefined | Promise<string | undefined>;
+
+export const orderInPath: OrderIdOf = (req) => req.params.id;
+
+const read = async (req: MedusaRequest, entity: string, field: string) =>
+  (
+    await req.scope
+      .resolve(ContainerRegistrationKeys.QUERY)
+      .graph({ entity, fields: [field], filters: { id: req.params.id! } })
+  ).data[0] as unknown;
+
+export const orderOfPayment: OrderIdOf = async (req) =>
+  (
+    (await read(req, "payment", "payment_collection.order.id")) as
+      { payment_collection?: { order?: { id: string } | null } | null } | undefined
+  )?.payment_collection?.order?.id;
 
 /**
- * POST /admin/orders/:id/fulfillments (core route): holds the order's lock (the one the customer
- * cancel and the packed milestone take) until the core handler has answered, so staff cannot
- * create a fulfilment between the customer cancel's check and its cancel (security review L1).
+ * Holds the order's one lock (`orderMetadataLockKey`, the one the customer cancel and the packed
+ * milestone take) until the core handler has answered. On:
+ * - creating a fulfilment: not between the customer cancel's check and its cancel (L1);
+ * - the staff cancel and refunds: neither starts while the other is running.
+ * A request takes this key once, and after any stock lock (`holdStockLock` runs first); the core
+ * handlers behind it never take it. `execute` renews the lock while a slow gateway answers.
  */
-export async function holdOrderLockForFulfilment(
-  req: MedusaRequest,
-  res: MedusaResponse,
-  next: MedusaNextFunction,
-) {
-  const locking = req.scope.resolve(Modules.LOCKING);
-  const key = orderMetadataLockKey(req.params.id!);
-  const ownerId = `order-fulfilment:${randomUUID()}`;
-  // acquire() throws while the key is taken: retry for up to LOCK_WAIT_MS.
-  for (let waited = 0; ; waited += 100) {
+export function holdOrderLock(orderIdOf: OrderIdOf) {
+  return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+    let entered = false;
     try {
-      await locking.acquire(key, { ownerId, expire: LOCK_EXPIRE_SECONDS });
-      break;
+      const orderId = await orderIdOf(req);
+      if (!orderId) return next();
+      res.locals.lockedOrderId = orderId;
+      await withOrderMetadataLock(
+        req.scope,
+        orderId,
+        () =>
+          new Promise<void>((resolve) => {
+            entered = true;
+            const cap = setTimeout(resolve, MAX_HOLD_MS);
+            cap.unref();
+            const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
+            res.end = ((...args: unknown[]) => {
+              const out = end(...args);
+              clearTimeout(cap);
+              resolve();
+              return out;
+            }) as typeof res.end;
+            next();
+          }),
+      );
     } catch (err) {
-      if (waited >= LOCK_WAIT_MS) return next(err);
-      await new Promise((r) => setTimeout(r, 100));
+      if (!entered) next(err);
     }
-  }
-  let held = true;
-  const release = () => {
-    if (!held) return;
-    held = false;
-    void locking.release(key, { ownerId }).catch(() => undefined);
   };
-  const end = res.end.bind(res) as (...args: unknown[]) => MedusaResponse;
-  res.end = ((...args: unknown[]) => {
-    const out = end(...args);
-    release();
-    return out;
-  }) as typeof res.end;
-  res.on("close", release);
-  next();
 }
 
 /**

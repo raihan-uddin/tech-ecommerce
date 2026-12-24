@@ -24,7 +24,8 @@ type Payment = {
   expired: boolean;
   executes: number;
   trxId?: string;
-  refunds: { refundTrxId: string; refundAmount: string; completedTime: string }[];
+  /** `status`: what Refund Status says of it, "Completed" when left out. */
+  refunds: { refundTrxId: string; refundAmount: string; completedTime: string; status?: string }[];
 };
 
 const error = (externalCode: string, errorMessageEn: string): MockAnswer => ({
@@ -56,6 +57,10 @@ export async function mockBkash() {
     down: false,
     /** Refund Status gives no answer the next time it is asked after a refund call. Once. */
     statusDownAfterRefund: false,
+    /** Refund Status answers, but leaves out refunds bKash has just taken. */
+    refundsNotListedYet: false,
+    /** bKash refuses the same refund within 10 minutes. */
+    refuseDuplicates: false,
     /** What Query Payment reports as the amount (a payment that does not match its order). */
     reportAmount: undefined as string | undefined,
     /** The most bKash lets a transaction refund in all (`maxRefundableAmount`). */
@@ -207,6 +212,13 @@ export async function mockBkash() {
     if (path === "/refund/payment/transaction") {
       if (!body.sku) return error("2073", "Invalid SKU");
       if (!body.reason) return error("2078", "Invalid Reason");
+      if (
+        state.refuseDuplicates &&
+        payment.refunds.some((r) => Number(r.refundAmount) === Number(body.refundAmount))
+      ) {
+        // Made up: bKash's documents name the rule but not its code (see the go-live runbook).
+        return error("2999", "Duplicate refund");
+      }
       const refunded = payment.refunds.reduce((sum, r) => sum + Number(r.refundAmount), 0);
       const amount = Number(body.refundAmount);
       if (!(amount > 0) || refunded + amount > Number(maxRefundable) + 1e-9) {
@@ -238,10 +250,9 @@ export async function mockBkash() {
           originalTrxId: payment.trxId,
           originalTrxAmount: payment.amount,
           originalTrxCompletedTime: bkashTime() + " GMT+0600",
-          refundTransactions: payment.refunds.map((r) => ({
-            ...r,
-            refundTransactionStatus: "Completed",
-          })),
+          refundTransactions: (state.refundsNotListedYet ? [] : payment.refunds).map(
+            ({ status, ...r }) => ({ ...r, refundTransactionStatus: status ?? "Completed" }),
+          ),
         },
       };
     }

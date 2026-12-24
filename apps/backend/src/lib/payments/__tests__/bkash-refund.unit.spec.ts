@@ -161,4 +161,45 @@ describe("bKash refunds", () => {
     expect(await refundPayment(CFG, retry)).toEqual({ refund_trx_id: atBkash!.refundTrxId });
     expect(bk.sent(path)).toHaveLength(1);
   });
+
+  it("a retry refused as a duplicate before bKash lists the refund: still unknown, adopted once listed", async () => {
+    const path = "/refund/payment/transaction";
+    bk.state.failNext.set(path, "lost");
+    bk.state.refundsNotListedYet = true;
+    bk.state.refuseDuplicates = true;
+    const retry = { ...refund, amount: "150.00", retry: true };
+    await expect(refundPayment(CFG, { ...retry, retry: false })).rejects.toThrow(GatewayNoAnswer);
+    const refused = await refundPayment(CFG, retry).catch((e) => e);
+    expect(refused).toBeInstanceOf(GatewayNoAnswer);
+    expect(refused.message).toContain("bKash refused the refund (code 2999)");
+    bk.state.refundsNotListedYet = false;
+    expect(await refundPayment(CFG, retry)).toEqual({
+      refund_trx_id: bk.only().refunds[0]!.refundTrxId,
+    });
+    expect(bk.only().refunds).toHaveLength(1);
+  });
+
+  it.each([
+    ["is only initiated", { status: "Initiated" }],
+    ["has a status we do not know", { status: "Queued" }],
+    ["is completed without an id", { refundTrxId: undefined as unknown as string }],
+    ["is completed without a readable amount", { refundAmount: "?" }],
+  ])("a listed refund that %s: nothing is sent, and the outcome is unknown", async (_n, change) => {
+    const listed = { refundTrxId: "R1", refundAmount: "150.00", completedTime: "" };
+    bk.only().refunds.push({ ...listed, ...change });
+    for (const amount of ["150.00", "20.00"]) {
+      await expect(refundPayment(CFG, { ...refund, amount })).rejects.toBeInstanceOf(
+        GatewayNoAnswer,
+      );
+    }
+    expect(bk.sent("/refund/payment/transaction")).toHaveLength(0);
+  });
+
+  it("a listed refund that failed moved no money: the refund is sent", async () => {
+    const failed = { refundTrxId: "R1", refundAmount: "150.00", completedTime: "" };
+    bk.only().refunds.push({ ...failed, status: "Failed" });
+    const sent = await refundPayment(CFG, { ...refund, amount: "150.00" });
+    expect(sent.refund_trx_id).not.toBe("R1");
+    expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
+  });
 });

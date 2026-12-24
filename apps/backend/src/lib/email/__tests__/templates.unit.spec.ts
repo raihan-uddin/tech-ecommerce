@@ -168,7 +168,7 @@ describe("order email templates (#487)", () => {
       order: { ...base.order, customer_cancel: { reason: null, outcome: "requested" } },
     });
     expect(asked.subject).toBe("Order #1042: the customer asks to cancel (paid online)");
-    expect(asked.text).toContain("send the refund by hand");
+    expect(asked.text).toContain("then refund it in admin and cancel it");
     expect(asked.text).toContain("Reason: None given");
   });
 
