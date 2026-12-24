@@ -4,100 +4,159 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** restore.sh replaces a shop's database: it must know that it can, before it touches it (#1723). */
+/**
+ * restore.sh fills a new database beside the live one and then changes their names (#1723). `docker`
+ * and `age` on the PATH stand in for the server: the names of the databases are lines in a file.
+ */
 const infra = resolve(__dirname, "../../../infra");
 
 type Case = {
-  from?: string;
-  here?: string;
-  foreign?: string;
   /** Part of the docker or age call that fails. */
   fails?: string;
+  /** Part of the docker call that is interrupted: it does nothing and still answers 0. */
+  cut?: string;
+  apps?: string;
+  free?: number;
+  tables?: number;
+  audit?: string;
+  answer?: string;
+  db?: string;
 };
 
-function restore({ from = "17", here = "17", foreign = "", fails = "nothing-fails" }: Case = {}) {
+const DOCKER = `#!/usr/bin/env bash
+all="$*"
+echo "\${all//$'\\n'/ }" >> "$ROOT/calls"
+[ -z "$FAILS" ] || [[ $all != *"$FAILS"* ]] || exit 1
+[ -z "$CUT" ] || [[ $all != *"$CUT"* ]] || exit 0
+names="$ROOT/names"
+case "$all" in
+  ps*service=postgres*) echo pg ;;
+  ps*) printf '%b' "$APPS" ;;
+  *"cat > /tmp/restore.dump"*) cat > /dev/null ;;
+  *"select oid from pg_database"*) n=\${all##*datname = \\'}; sed -n "s/^\${n%\\'} //p" "$names" ;;
+  *pg_database_size*) echo 100 ;;
+  *"df -Pm"*) printf 'head\\nfs 1 1 %s 1 /\\n' "$FREE" ;;
+  *" awk "*) echo "1; 1259 1 TABLE public a medusa"; echo "2; 1259 2 TABLE public b medusa" ;;
+  *"create database "*) n=\${all#*create database \\"}; echo "\${n%%\\"*} 222" >> "$names" ;;
+  *"drop database "*) n=\${all#*exists \\"}; sed -i "/^\${n%%\\"*} /d" "$names" ;;
+  *"--exit-on-error"*) echo complete ;;
+  *"from pg_tables"*) echo "$TABLES" ;;
+  *technova_audit_no_drop*) echo "$AUDIT" ;;
+  *"rename to"*) sed -i -E "s/^$DB /old /; s/^[a-z]+_restore_[^ ]+ /$DB /" "$names" ;;
+  *" -f -"*) cat > /dev/null ;;
+esac
+`;
+
+function restore({ fails = "", cut = "", apps = "", free = 9000, ...rest }: Case = {}) {
+  const { tables = 2, audit = "ok", answer = "shop", db = "medusa" } = rest;
   const dir = mkdtempSync(join(tmpdir(), "restore-"));
   writeFileSync(
     join(dir, ".env"),
     "COMPOSE_PROJECT_NAME=shop\nDATABASE_URL=postgres://medusa:x@postgres:5432/medusa\n",
     { mode: 0o600 },
   );
-  writeFileSync(join(dir, "calls"), "");
-  // `docker` and `age` on the PATH answer for the server and note every call.
-  writeFileSync(
-    join(dir, "docker"),
-    `#!/usr/bin/env bash
-echo "docker $*" >> "${dir}/calls"
-case "$*" in *"${fails}"*) exit 1 ;; esac
-case "$*" in
-  "ps "*) echo pg ;;
-  *"cat > /tmp/restore.dump"*) cat > /dev/null ;;
-  "exec pg pg_restore -l "*)
-    echo ";     Dumped from database version: ${from}.12"
-    echo "2; 3079 16500 EXTENSION - pg_trgm "
-    echo "3; 3079 16581 EXTENSION - unaccent " ;;
-  *server_version_num*) echo "${here}" ;;
-  *pg_has_role*) echo "${foreign}" ;;
-  *"psql"*"-f -"*) cat > /dev/null ;;
-esac
-`,
-  );
-  writeFileSync(
-    join(dir, "age"),
-    `#!/usr/bin/env bash\ncase "age" in "${fails}") exit 1 ;; esac\necho dump\n`,
-  );
+  for (const [file, text] of [
+    ["calls", ""],
+    ["names", `${db} 111\n`],
+    ["backup.age", "x"],
+    ["current-release", "v1\n"],
+    ["docker", DOCKER],
+    ["age", `#!/usr/bin/env bash\n[ "$FAILS" != age ] || exit 1\necho dump\n`],
+  ] as const)
+    writeFileSync(join(dir, file), text);
   chmodSync(join(dir, "docker"), 0o755);
   chmodSync(join(dir, "age"), 0o755);
   const res = spawnSync(
     "bash",
-    [join(infra, "scripts/restore.sh"), dir, "medusa", "backup.age", "key"],
+    [join(infra, "scripts/restore.sh"), dir, db, join(dir, "backup.age"), "key"],
     {
       encoding: "utf8",
-      input: "shop\n",
-      env: { PATH: `${dir}:${process.env.PATH}` } as never,
+      input: `${answer}\n`,
+      env: {
+        PATH: `${dir}:${process.env.PATH}`,
+        ...{ ROOT: dir, FAILS: fails, CUT: cut, APPS: apps, DB: db, AUDIT: audit },
+        ...{ FREE: `${free}`, TABLES: `${tables}` },
+      } as never,
     },
   );
-  const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
-  // The calls that change the database: the audit log's owner, and the restore itself.
-  const changes = calls.filter((call) => / -f -$|--clean/.test(call));
-  return { code: res.status, err: res.stderr, calls, changes };
+  const read = (file: string) => readFileSync(join(dir, file), "utf8");
+  return {
+    code: res.status,
+    out: res.stdout + res.stderr,
+    calls: read("calls").trim().split("\n"),
+    names: read("names").trim().split("\n"),
+  };
 }
 
+const UNTOUCHED = "✖ NOT restored: 'medusa' was not touched and has the data from before";
+
 describe("restore.sh", () => {
-  it("restores a backup of the same or an older Postgres, all of it or nothing", () => {
-    for (const here of ["17", "18"]) {
-      const res = restore({ here });
-      expect(res.err).toBe("");
-      expect(res.code).toBe(0);
-      const load = res.changes.find((call) => call.includes("--clean"));
-      expect(load).toContain("--single-transaction");
-    }
+  it("fills a new database, checks it, and only then changes the names", () => {
+    const { code, out, calls, names } = restore();
+    expect(out).toContain("✔ restored medusa from");
+    expect(code).toBe(0);
+    expect(names).toEqual(["old 111", "medusa 222"]);
+    const at = (part: string) => calls.findIndex((call) => call.includes(part));
+    const order = ["create database", "--exit-on-error", "from pg_tables", "-f -", "rename to"];
+    expect(order.map(at)).toEqual(order.map(at).sort((a, b) => a - b));
+    expect(at("create database")).toBeGreaterThan(0);
+    // Both renames in one call, so in one transaction; nothing is ever removed from the live one.
+    expect(calls.filter((call) => call.includes("rename to"))).toHaveLength(1);
+    expect(calls.join("\n")).not.toMatch(/--clean|drop database/);
   });
 
-  it("asks who owns the extensions of the backup", () => {
-    const owner = restore().calls.join("\n");
-    expect(owner).toContain("string_to_array('pg_trgm,unaccent', ',')");
+  it("says how to put the old data back and how to delete it", () => {
+    const { out } = restore();
+    expect(out).toMatch(/psql -U postgres -c 'ALTER DATABASE "medusa" RENAME TO [^\n]*true'/);
+    expect(out).toMatch(/customers who are erased later[^\n]*'DROP DATABASE "medusa_before_\w+"'/);
   });
 
   it.each<[string, Case, string]>([
     ["a wrong key or a damaged file", { fails: "age" }, "could not be decrypted"],
-    ["a backup that ends too early", { fails: "pg_restore -f /dev/null" }, "read to its end"],
-    ["a backup of a newer Postgres", { from: "18" }, "from Postgres 18"],
-    ["an extension of another role", { foreign: "unaccent" }, "replace them: unaccent"],
-    ["no answer about the versions", { fails: "server_version_num" }, ""],
-    ["no answer about the owners", { fails: "pg_has_role" }, "who owns the extensions"],
-  ])("changes nothing for %s", (_name, input, message) => {
-    const res = restore(input);
-    expect(res.code).not.toBe(0);
-    expect(res.err).toContain(message);
-    expect(res.changes).toEqual([]);
+    ["a file that is no backup", { fails: "pg_restore -l" }, "not a backup"],
+    ["too little disk", { free: 1200 }, "1200 MB, 1224 MB needed"],
+    ["a restore that fails", { fails: "--exit-on-error" }, "could not be restored completely"],
+    ["an interrupted restore", { cut: "--exit-on-error" }, "could not be restored completely"],
+    ["missing tables", { tables: 1 }, "has 1 tables, the backup has 2"],
+    ["names that cannot be changed", { fails: "rename to" }, "the names could not be changed"],
+    ["an interrupted change of names", { cut: "rename to" }, "the names could not be changed"],
+  ])(
+    "leaves the live database alone for %s",
+    (_name, input, message) => {
+      const { code, out, names } = restore(input);
+      expect(code).toBe(1);
+      expect(out).toContain(message);
+      expect(out).toContain(UNTOUCHED);
+      expect(out).toMatch(/Next: delete the key and the backup file[^\n]*deploy\.sh \S+ v1/);
+      expect(out).not.toContain("✔ restored");
+      expect(names).toEqual(["medusa 111"]); // the unfinished copy is gone, too
+    },
+    20_000,
+  );
+
+  it("does not start while the shop's apps run, or without the project's name", () => {
+    const running = restore({ apps: "storefront\\nmedusa-worker\\nmedusa-server\\n" });
+    expect(running.out).toContain("still running: medusa-server medusa-worker. Stop the apps");
+    expect(restore({ db: "payload", apps: "storefront-cms\\n" }).out).toContain("storefront-cms.");
+    const no = restore({ answer: "yes" });
+    expect(no.out).toContain("Cancelled.");
+    for (const { code, calls } of [running, no]) {
+      expect(code).toBe(1);
+      expect(calls.join("\n")).not.toMatch(/create database|restore\.dump/);
+    }
   });
 
-  it("protects the audit log again when the restore itself fails", () => {
-    const res = restore({ fails: "--clean" });
-    expect(res.code).toBe(1);
-    expect(res.err).toContain("the restore failed and was undone");
-    expect(res.changes).toHaveLength(3); // released, the restore, protected again
-    expect(res.changes[2]).toMatch(/ -f -$/);
+  it("asks the database at the end whether the audit log is protected", () => {
+    expect(restore().out).toContain("✔ the audit log is protected");
+    expect(restore({ audit: "open" }).out).toContain("⚠⚠⚠ the audit log is NOT protected");
+    expect(restore({ cut: "--exit-on-error" }).out).toContain("✔ the audit log is protected");
+  });
+});
+
+describe("backup.sh", () => {
+  it("ends when it is interrupted, before it uploads anything", () => {
+    const backup = readFileSync(join(infra, "scripts/backup.sh"), "utf8");
+    expect(backup.indexOf("trap 'exit 130' INT TERM HUP")).toBeGreaterThan(0);
+    expect(backup.indexOf("trap 'exit 130'")).toBeLessThan(backup.indexOf("docker exec -i"));
   });
 });

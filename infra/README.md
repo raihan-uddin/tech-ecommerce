@@ -20,7 +20,7 @@ One Docker Compose stack per client installation and environment, on any Ubuntu 
 | `scripts/log-alerts.sh`            | Every 5 min (cron): emails the owner on `[audit] ALERT` log lines (at most hourly) and on bulk RBAC denies from medusa-server/worker (any free SMTP account)                                                                                                                              |
 | `scripts/backup-freshness.sh`      | Every hour (cron): emails the owner when the last successful nightly backup is older than 26 hours (`docs/runbooks/backups.md`)                                                                                                                                                           |
 | `scripts/lib.sh`                   | Shared env-file loader: refuses a file that is not mode 600 and never executes it                                                                                                                                                                                                         |
-| `scripts/disk-alert.sh`            | Every 15 min (cron): emails the owner when a disk is over 80% full and when it is back under; keeps the cron logs to 7 days (`docs/runbooks/monitoring.md`). Runs `scripts/keep-logs.sh`, which keeps the container logs for 7 days                                                                                                                               |
+| `scripts/disk-alert.sh`            | Every 15 min (cron): emails the owner when a disk is over 80% full and when it is back under; keeps the cron logs to 7 days (`docs/runbooks/monitoring.md`). Runs `scripts/keep-logs.sh`, which keeps the container logs for 7 days                                                       |
 
 Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` and `/srv/tmebd-staging`: own env file, Compose project, volumes, tunnel, R2 buckets and keys. Nothing is shared between them but the host.
 
@@ -70,6 +70,7 @@ Each installation lives in its own folder on the host, e.g. `/srv/tmebd-prod` an
   2. Stop the apps: `docker compose -p tmebd-staging -f /srv/tmebd-staging/releases/<v>/infra/compose.prod.yaml --env-file /srv/tmebd-staging/.env stop medusa-server medusa-worker storefront`.
   3. `infra/scripts/restore.sh /srv/tmebd-staging medusa medusa.dump.age owner.key` (asks you to type the project name).
   4. Delete the key file from the host, start the apps (`deploy.sh` with the current version) and check the shop.
+  5. Delete the old data (`medusa_before_<time>`) with the command the script printed, after a few days at the latest: it holds customer data.
 - Meilisearch and Redis are not backed up: reindex from Postgres.
 
 ## 5. Security headers (#34)
@@ -175,7 +176,7 @@ The old shop's URL shapes are not documented anywhere in the repo (and its live 
 - Only the five known functions are adopted (re-created when changed); anything else unexpected on the table stops the setup.
 - Two event triggers stop anyone but a superuser dropping the audit log, or creating or changing schemas.
 
-The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` releases the protection before a restore and applies it again on exit. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
+The deploy log records the newest hash-chain link, and the nightly backup writes it next to the audit export (`<stamp>.head`). `restore.sh` restores into a new database and protects its audit log before it becomes the live one. Every superuser `psql` here runs with `search_path=pg_catalog`. Background and layers: `docs/architecture/environments.md` §5.1; steps, checks and rollback: `docs/runbooks/audit-db-role.md`.
 
 ## 7. Rules
 
