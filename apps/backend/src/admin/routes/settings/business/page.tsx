@@ -1449,6 +1449,8 @@ function IntegrationCard({
   const qc = useQueryClient();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const body = integrationBody(item.fields, edits);
+  /** What the card shows for a field now, saved or not. */
+  const now = (key: string) => edits[key] ?? item.fields.find((f) => f.key === key)?.value;
   useUnsaved(`integration.${item.slug}`, !!body);
   const prompt = usePrompt();
   const removeKey = useMutation({
@@ -1636,6 +1638,14 @@ function IntegrationCard({
           </div>
         ))}
       </div>
+      {item.category === "payments" && now("enabled") === "on" && now("mode") === "sandbox" && (
+        <Text size="small" className="text-ui-fg-error">
+          {t({
+            en: "Test mode is on at checkout: orders look paid, but no real money arrives. Choose Live before customers order.",
+            bn: "চেকআউটে টেস্ট মোড চালু: অর্ডার পেইড দেখাবে, কিন্তু আসল টাকা আসবে না। কাস্টমার অর্ডার করার আগে লাইভ বেছে নিন।",
+          })}
+        </Text>
+      )}
       {canEdit && item.category === "payments" && (
         <Text size="small" className="text-ui-fg-subtle">
           {t({
