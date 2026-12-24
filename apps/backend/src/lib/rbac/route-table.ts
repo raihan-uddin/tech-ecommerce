@@ -374,6 +374,17 @@ export const productDetails: Need = {
       : any("catalogue.edit_content", "catalogue.edit"),
 };
 
+/**
+ * Product notes (issue 303) are product content, except the warranty terms in words: like the
+ * warranty months, they are a promise to the customer and need `catalogue.edit`.
+ */
+export const productContent: Need = {
+  check: ({ body }) =>
+    body && typeof body === "object" && ("warranty_text" in body || "warranty_text_bn" in body)
+      ? key("catalogue.edit")
+      : any("catalogue.edit_content", "catalogue.edit"),
+};
+
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
@@ -444,11 +455,11 @@ const settingsRead: Need = {
 };
 
 /** Notification events whose template only the Owner may change (#368 security review). */
-const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset"];
+const OWNER_ONLY_TEMPLATES = ["password_reset", "staff_password_reset", "staff_invite"];
 
 /**
- * Setting writes: `tax` is Owner only (#627); a change to the password-reset notification
- * templates is Owner only (#368); a `business` save that changes nothing but
+ * Setting writes: `tax` is Owner only (#627); a change to the password-reset or staff-invite
+ * notification templates is Owner only (#368); a `business` save that changes nothing but
  * `highlights` is also open to `content.publish` (Content & SEO); everything else settings.edit.
  */
 const settingsWrite: Need = {
@@ -471,18 +482,18 @@ const settingsWrite: Need = {
       k === "campaign_pages"
     )
       return any("settings.edit", "content.publish");
-    // Password-reset templates carry the reset link (#368 review): changing them is Owner only.
+    // These templates carry a reset or invite link (#368 review): changing them is Owner only.
     if (k === "notifications") {
       const stored = await scope
         .resolve<ShopSettingsModuleService>(SHOP_SETTINGS_MODULE)
         .getSetting("notifications");
-      const resetTemplates = (raw: unknown) => {
+      const ownerTemplates = (raw: unknown) => {
         const read = validateSetting("notifications", raw);
         const v = (read.ok ? read.value : raw) as { templates?: Record<string, unknown> } | null;
         return OWNER_ONLY_TEMPLATES.map((event) => v?.templates?.[event]);
       };
       const next = (body as { value?: unknown } | null)?.value;
-      return isDeepStrictEqual(resetTemplates(stored), resetTemplates(next))
+      return isDeepStrictEqual(ownerTemplates(stored), ownerTemplates(next))
         ? key("settings.edit")
         : OWNER;
     }
@@ -672,6 +683,8 @@ export const ROUTE_TABLE: Rule[] = [
   { methods: ["GET"], path: "/admin/seo/overrides", need: key("content.view") },
   // Home banners (issue 1081): the client.json banners the admin starts from.
   { methods: ["GET"], path: "/admin/home-banners/defaults", need: key("content.view") },
+  // The size of one banner photo, for the "heavy photo" warning (issue 329).
+  { methods: ["GET"], path: "/admin/home-banners/image-size", need: key("content.view") },
   // Shop by need (issue 1271): the client.json tiles the admin starts from.
   { methods: ["GET"], path: "/admin/shop-by-need/defaults", need: key("content.view") },
   // SEO Center (issue 511): IndexNow status; "submit all" pings the engines, so it publishes.
@@ -728,7 +741,7 @@ export const ROUTE_TABLE: Rule[] = [
   {
     methods: ["POST"],
     path: "/admin/products/:id/content",
-    need: any("catalogue.edit_content", "catalogue.edit"),
+    need: productContent,
   },
   {
     methods: ["POST"],

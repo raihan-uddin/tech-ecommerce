@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { staffClock } from "../../src/lib/staff/login-settings";
+import { signInLogWritten } from "../../src/lib/staff/sign-in-log";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
 import type StaffRbacModuleService from "../../src/modules/staff-rbac/service";
 import { staffUser } from "../helpers/staff";
@@ -123,7 +124,8 @@ medusaIntegrationTestRunner({
       await seedRoles(getContainer());
       realNow = staffClock.now;
     });
-    afterEach(() => {
+    afterEach(async () => {
+      await signInLogWritten();
       staffClock.now = realNow;
     });
     /** Moves the session clock forward. */

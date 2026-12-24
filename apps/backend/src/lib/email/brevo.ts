@@ -22,6 +22,12 @@ export type EmailMessage = {
   tags?: string[];
   /** Files sent with the email (issue 603): Brevo's `attachment`, base64 content. */
   attachments?: { name: string; content: Buffer }[];
+  /**
+   * The one-click unsubscribe headers (RFC 8058) of a review or alert email (issue 1738): the
+   * shop's address and the email's stop token (lib/email-opt-out.ts). The address in the header
+   * is built here; no other header can be set.
+   */
+  unsubscribe?: { store_url: string; token: string };
 };
 
 type Fetch = typeof fetch;
@@ -48,6 +54,20 @@ async function failure(res: Response, action: string): Promise<Error> {
   return new Error(`Brevo ${action} failed (HTTP ${res.status}${detail ? `, ${detail}` : ""})`);
 }
 
+/** The storefront route a mail app posts to. Its query is masked in the proxy's log. */
+const ONE_CLICK_PATH = "/api/email-opt-out";
+
+function unsubscribeHeaders({ store_url, token }: NonNullable<EmailMessage["unsubscribe"]>) {
+  const url = new URL(ONE_CLICK_PATH, store_url);
+  // RFC 8058 wants https; an http shop is a local one, where only the link in the text is used.
+  if (url.protocol !== "https:") return {};
+  url.searchParams.set("token", token);
+  return {
+    "List-Unsubscribe": `<${url.href}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  };
+}
+
 /** Sends one email; returns Brevo's message id. */
 export async function sendBrevoEmail(
   cfg: BrevoConfig,
@@ -65,6 +85,7 @@ export async function sendBrevoEmail(
       htmlContent: msg.html,
       textContent: msg.text,
       ...(msg.tags?.length && { tags: msg.tags }),
+      ...(msg.unsubscribe && { headers: unsubscribeHeaders(msg.unsubscribe) }),
       ...(msg.attachments?.length && {
         attachment: msg.attachments.map((a) => ({
           name: a.name,

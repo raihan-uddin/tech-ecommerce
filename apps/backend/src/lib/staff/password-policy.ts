@@ -150,8 +150,8 @@ function resetLinkEmail(req: MedusaRequest): string | null {
 
 /**
  * POST /auth/user/emailpass/reset-password ("Forgot password"): written to the sign-in log
- * before core answers, for any address, so the answer and its timing stay the same whether or
- * not the address is a staff account. The user id, else the keyed hash; never the link.
+ * for any address, without waiting for the row, so the answer and its timing stay the same whether
+ * or not the address is a staff account. The user id, else the keyed hash; never the link.
  */
 export async function staffResetRequested(
   req: MedusaRequest,
@@ -160,8 +160,9 @@ export async function staffResetRequested(
 ) {
   const email = (req.body as { identifier?: unknown } | undefined)?.identifier;
   if (typeof email === "string" && email) {
-    await recordSignIn(req, "auth.password_reset_requested", {
-      userId: await userIdOf(req.scope, email),
+    const userId = await userIdOf(req.scope, email);
+    void recordSignIn(req, "auth.password_reset_requested", {
+      userId,
       emailHash: accountKey(email),
     });
   }

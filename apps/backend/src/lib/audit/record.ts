@@ -4,6 +4,7 @@ import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
 import { AUDIT_LOG_MODULE } from "../../modules/audit-log";
 import type AuditLogModuleService from "../../modules/audit-log/service";
 import { DEVELOPER_ROLE } from "../rbac/matrix";
+import { RECORD_ID } from "../job-alerts";
 
 /** Who did it. Built from the request by `auditActor()` (lib/audit/actor.ts). */
 export type AuditActor = {
@@ -211,18 +212,21 @@ export const AUDIT_RETRY_DELAYS_MS = [200, 1000, 5000];
  * For core Medusa writes, which have already happened: retries; if the full entry still cannot
  * be stored (e.g. data Postgres rejects), writes a minimal entry without before/after; only if
  * that fails too, raises an alert in the log (`[audit] ALERT`, no values) instead of failing the
- * request (#294 owner rule, security review H2).
+ * request (#294 owner rule, security review H2). `onRetry` is called when a try has failed and
+ * another will follow after a wait.
  */
 export async function recordAuditWithRetry(
   container: MedusaContainer,
   input: AuditInput,
   delays = AUDIT_RETRY_DELAYS_MS,
+  onRetry?: () => void,
 ): Promise<"stored" | "minimal" | "lost"> {
   for (let attempt = 0; attempt <= delays.length; attempt++) {
     try {
       await recordAudit(container, input);
       return "stored";
     } catch {
+      onRetry?.();
       if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
     }
   }
@@ -234,13 +238,20 @@ export async function recordAuditWithRetry(
     });
     return "minimal";
   } catch (err) {
-    container
-      .resolve(ContainerRegistrationKeys.LOGGER)
-      .error(
-        `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
-          `entity_type=${input.entity_type} entity_id=${input.entity_id ?? "-"} ` +
-          `actor=${input.actor.user_id ?? "system"} error=${(err as Error).name}`,
-      );
+    // infra/scripts/log-alerts.sh emails this line (at most hourly): the action and the record id
+    // only. An id that does not look like one (it can come from the path) is left out. The rest
+    // is for the server log. Nothing here needs the database, so it cannot fail for the same
+    // reason or loop.
+    const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
+    const id = input.entity_id ?? "";
+    logger.error(
+      `[audit] ALERT: entry lost after ${delays.length + 2} attempts: action=${input.action} ` +
+        `id=${id.split(":").every((part) => RECORD_ID.test(part)) ? id : "none"}`,
+    );
+    logger.warn(
+      `[audit] lost entry: action=${input.action} entity_type=${input.entity_type} ` +
+        `actor=${input.actor.user_id ?? "system"} error=${(err as Error).name}`,
+    );
     return "lost";
   }
 }

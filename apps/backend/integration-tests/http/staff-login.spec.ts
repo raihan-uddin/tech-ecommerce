@@ -11,6 +11,8 @@ import {
   pruneSignInLog,
   recordSignIn,
   SIGN_IN_LOG_HOURLY_CAP,
+  signInLogWritten,
+  type SignInAction,
 } from "../../src/lib/staff/sign-in-log";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -93,11 +95,13 @@ medusaIntegrationTestRunner({
       user_agent: string | null;
     };
     /** Rows of the staff sign-in log (its own table, kept 180 days), oldest first. */
-    const signIns = (action: string) =>
-      pg()("staff_sign_in_log")
+    const signIns = async (action: string) => {
+      await signInLogWritten(); // the routes do not wait for their row
+      return (await pg()("staff_sign_in_log")
         .where({ action })
         .orderBy("created_at")
-        .select("user_id", "email_hash", "detail", "ip", "user_agent") as Promise<SignIn[]>;
+        .select("user_id", "email_hash", "detail", "ip", "user_agent")) as SignIn[];
+    };
     const audits = (action: string) =>
       getContainer()
         .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
@@ -115,7 +119,8 @@ medusaIntegrationTestRunner({
       await seedRoles(getContainer());
       realNow = staffClock.now;
     });
-    afterEach(() => {
+    afterEach(async () => {
+      await signInLogWritten();
       staffClock.now = realNow;
       jest.restoreAllMocks();
     });
@@ -690,14 +695,10 @@ medusaIntegrationTestRunner({
         const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
         const at = Date.parse("2026-12-24T11:59:00Z");
         staffClock.now = () => at;
-        const flood = (action: "auth.login_failed" | "auth.password_reset_requested", n: number) =>
+        const flood = (action: SignInAction, n: number, userId: string | null = "user_flood") =>
           Promise.all(
-            Array.from({ length: n }, (_, i) =>
-              recordSignIn(req, action, {
-                // Alike for a staff account and an unknown address.
-                userId: i % 2 ? null : "user_flood",
-                emailHash: "0".repeat(32),
-              }),
+            Array.from({ length: n }, () =>
+              recordSignIn(req, action, { userId, emailHash: "0".repeat(32) }),
             ),
           );
         const count = async (action: string) => (await signIns(action)).length;
@@ -728,7 +729,30 @@ medusaIntegrationTestRunner({
         ]);
         expect(errors).toHaveLength(2);
 
-        // These are written whatever the count.
+        // Rows without a staff user share one more counter, whatever their action.
+        const mixed = [
+          "auth.login",
+          "auth.lockout",
+          "auth.login_failed",
+          "auth.password_reset_requested",
+          "auth.password_reset_completed",
+        ] as const;
+        for (const action of mixed) await flood(action, 30, null);
+        expect(
+          await pg()("staff_sign_in_log").where({ user_id: null }).whereNot({ action: LEFT_OUT }),
+        ).toHaveLength(SIGN_IN_LOG_HOURLY_CAP);
+        expect((await signIns(LEFT_OUT)).map((r) => r.detail).sort()).toEqual([
+          "auth.login_failed 3",
+          "auth.password_reset_requested 12",
+          "no_staff_user 50",
+        ]);
+        expect(errors).toHaveLength(3);
+        await pg()("staff_sign_in_log")
+          .where({ user_id: null })
+          .whereNot({ action: LEFT_OUT })
+          .del();
+
+        // These are written for a staff account whatever the count.
         const always = [
           "auth.login",
           "auth.lockout",
@@ -744,7 +768,56 @@ medusaIntegrationTestRunner({
         staffClock.now = () => at + 2 * MINUTE;
         await flood("auth.login_failed", 2);
         expect(await count("auth.login_failed")).toBe(SIGN_IN_LOG_HOURLY_CAP + 2);
-        expect(await signIns(LEFT_OUT)).toHaveLength(2);
+        expect(await signIns(LEFT_OUT)).toHaveLength(3);
+      });
+
+      it("outsiders cannot push out staff rows, and no answer waits for the log", async () => {
+        const at = Date.parse("2026-12-24T13:10:00Z");
+        const user = await staffLogin("flooded@shop.test");
+        // A login registered without an invite: core answers 200, there is no staff user.
+        await api.post(
+          "/auth/user/emailpass/register",
+          { email: "outsider@shop.test", password: RIGHT },
+          { headers: { "x-forwarded-for": from("192.0.2") }, ...ok },
+        );
+        staffClock.now = () => at;
+        const scope = getContainer();
+        const req = { scope, ip: "198.51.100.7", get: () => "TestBrowser/1.0" } as never;
+        await Promise.all(
+          Array.from({ length: SIGN_IN_LOG_HOURLY_CAP }, () =>
+            recordSignIn(req, "auth.login", { userId: null, emailHash: "0".repeat(32) }),
+          ),
+        );
+        expect((await login("outsider@shop.test", RIGHT)).status).toBe(200);
+        expect((await login("nobody-flood@shop.test", WRONG)).status).toBe(401);
+        expect(await signIns("auth.login")).toHaveLength(SIGN_IN_LOG_HOURLY_CAP);
+        expect(await signIns("auth.login_failed")).toEqual([]);
+        expect((await signIns(LEFT_OUT)).map((r) => r.detail)).toEqual(["no_staff_user 2"]);
+
+        expect((await login("flooded@shop.test", WRONG)).status).toBe(401);
+        expect((await login("flooded@shop.test", RIGHT)).status).toBe(200);
+        expect(await signIns("auth.login_failed")).toMatchObject([{ user_id: user.id }]);
+        expect((await signIns("auth.login")).filter((r) => r.user_id === user.id)).toHaveLength(1);
+
+        // The log table is locked: every route still answers, for staff and unknown alike.
+        const trx = await pg().transaction();
+        try {
+          await trx.raw("lock table staff_sign_in_log in access exclusive mode");
+          for (const email of ["flooded@shop.test", "nobody-flood@shop.test"]) {
+            expect((await login(email, WRONG)).status).toBe(401);
+            const reset = await api.post(
+              "/auth/user/emailpass/reset-password",
+              { identifier: email },
+              { headers: { "x-forwarded-for": from("203.0.113") }, ...ok },
+            );
+            expect(reset.status).toBe(201);
+          }
+        } finally {
+          await trx.rollback();
+        }
+        expect(await signIns("auth.password_reset_requested")).toMatchObject([
+          { user_id: user.id },
+        ]);
       });
 
       it("old sign-in log rows are deleted in batches; a prune that fails does not stop the others", async () => {

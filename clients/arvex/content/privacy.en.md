@@ -31,6 +31,7 @@ Card and bank details are never collected on this website.
 - To confirm your order by phone, deliver it and help you afterwards.
 - To email you about your order or account, for example an order confirmation or a link to reset your password.
 - To let you know that a product you asked about is available again.
+- To email you once, a few days after delivery, asking for a review of what you bought, if the shop has switched this on.
 - To reply to your messages and to deal with product problems and warranty claims.
 - To see how visitors use the website so that we can make it better (Google Analytics: anonymous without your consent, with cookies only after you accept).
 
@@ -70,4 +71,4 @@ Phone: {{contact.hotline}}
 
 This policy may be revised from time to time. The date below the title tells you when it last changed.
 
-Last updated: 12 December 2026
+Last updated: 24 December 2026

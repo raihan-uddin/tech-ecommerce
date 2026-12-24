@@ -13,7 +13,7 @@ Use these words everywhere we write Bangla: storefront strings (`apps/storefront
    - acronyms people type in English: NVR, DVR, XVR, PoE, IP, PTZ, Wi-Fi, 4G, UPS, HDD, SSD, LAN, HDMI, MP, TB, GB, OTP
    - so: _IP ক্যামেরা_, _PoE সুইচ_, _8 চ্যানেল NVR_, _4MP_, _2TB হার্ডডিস্ক_
    - exception: **সিসিটিভি** in running Bangla text and the category name, because that is how Bangla searchers write it ("সিসিটিভি ক্যামেরার দাম")
-3. **Digits are Latin** on `/bn` (owner decision): `৳12,500`, `8 চ্যানেল`, `10 ডিসেম্বর 2026`. Never ০–৯. CI fails on Bangla digits in `bn.json` (`apps/storefront/test/messages.test.ts`).
+3. **Digits are Latin** on `/bn` (owner decision): `৳12,500`, `8 চ্যানেল`, `10 ডিসেম্বর 2026`. Never ০–৯. CI fails on Bangla digits in `bn.json` (`apps/storefront/test/messages.test.ts`) and in the admin's own strings (`apps/backend/src/admin/lib/__tests__/bangla-digits.unit.spec.ts`).
 4. **Prices:** `৳` directly before the number, no space, lakh grouping, no decimals: `৳12,500`, `৳1,25,000`. Use `formatPrice` from `@technova/ui`; never format prices inside a message.
 5. **Numbers and dates inside messages** must use the `latn` formats, because next-intl formats `bn` with Bangla digits by default:
    - `{count, number, latn}`, `{date, date, latn}`
@@ -154,6 +154,8 @@ Category names for TMEBD are in `clients/tmebd/import/categories.csv` (`name_bn`
 | processing                  | প্রস্তুত হচ্ছে                 |
 | shipped (handed to courier) | কুরিয়ারে দেওয়া হয়েছে        |
 | ready for pickup            | শোরুম থেকে নেওয়ার জন্য প্রস্তুত |
+| in transit                  | পথে আছে                    |
+| out for delivery            | ডেলিভারি দিতে বের হয়েছে     |
 | delivered                   | ডেলিভারি হয়েছে             |
 | cancelled                   | বাতিল                      |
 

@@ -115,7 +115,7 @@ const PROBES: Probe[] = [
   {
     key: "integrations.keys.edit",
     method: "post",
-    path: () => "/admin/integrations/email",
+    path: () => "/admin/integrations/ga4",
     body: { values: {} },
   },
   // Manager invites with `staff.invite_limited`; the Owner has `staff.manage`. Either opens it.

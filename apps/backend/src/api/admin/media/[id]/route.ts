@@ -52,7 +52,7 @@ export async function POST(
       ? { tags: normalizeTags(tags) as unknown as Record<string, unknown> }
       : {}),
   };
-  await req.scope.resolve<MediaModuleService>(MEDIA_MODULE).updateMediaItems({ id, ...patch });
+  await req.scope.resolve<MediaModuleService>(MEDIA_MODULE).editMediaItem({ id, ...patch });
   const item = await getLibraryItem(req.scope, id);
   await recordAudits(req.scope, auditActor(req), [
     {
