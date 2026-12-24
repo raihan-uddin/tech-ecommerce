@@ -21,7 +21,9 @@ function box(over: { has?: string[]; notifications?: unknown; sms?: unknown } = 
         return { getSetting: async () => over.notifications ?? null };
       }
       if (key === INTEGRATIONS_MODULE) return { getConfig: async () => over.sms ?? null };
-      if (key === Modules.NOTIFICATION) return { createNotifications: create };
+      if (key === Modules.NOTIFICATION) {
+        return { listNotifications: async () => [], createNotifications: create };
+      }
       throw new Error(`unexpected ${key}`);
     },
   };
