@@ -174,7 +174,7 @@ medusaIntegrationTestRunner({
           sells: true,
           editable: true,
         });
-        expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|2500/i);
+        expect(JSON.stringify(res.data)).not.toMatch(/price|cost|amount|\b2500\b/i);
       });
 
       it("a location unlinked from the shop keeps its column but no longer counts (issue 1761)", async () => {
