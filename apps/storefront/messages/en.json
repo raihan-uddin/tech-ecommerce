@@ -807,6 +807,7 @@
     "couponExpired": "This coupon has expired.",
     "couponMinimum": "This coupon needs an order of {amount} or more.",
     "couponNotApplicable": "This coupon can't be used on this cart.",
+    "couponLogin": "This coupon can be used a set number of times per customer. Log in to use it.",
     "couponRate": "Too many tries. Please wait a few minutes and try again.",
     "packageBuilt": "Built with Package Builder",
     "packageEdit": "Edit in builder",
@@ -1272,8 +1273,10 @@
       "accepted": "This return has been accepted. Our team will contact you about how to give the products back. This does not confirm a refund: we check the products first.",
       "received": "We have received products from this return. Our team checks them and contacts you with the result.",
       "declined": "We could not accept this return request. Please call us if you have a question.",
-      "closed": "This return was closed. Please call us if you have a question."
+      "closed": "This return was closed. Please call us if you have a question.",
+      "finished": "Our team has finished its work on this return. If anything is still open for you, or you have a question, please call us."
     },
+    "message": "Message from the shop",
     "title": "Request a return",
     "intro": "Order #{number}. Choose what you want to return and tell us why. Our team will check the request, decide and contact you. Sending a request does not confirm a return or a refund.",
     "items": "Items to return",

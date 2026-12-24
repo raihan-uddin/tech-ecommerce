@@ -1,6 +1,23 @@
+import { createRequire } from "node:module";
 import { BigNumber } from "@medusajs/framework/utils";
 import { courierName } from "../../workflows/hooks/shipment-courier";
 import { customerFacing, customerFacingAnswers, publicOrderMetadata } from "../order-privacy";
+
+// Medusa's inventory module and the links between its modules, as this version ships them.
+const inventoryPath = require.resolve("@medusajs/medusa/inventory");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const inventoryModule = require(inventoryPath).default;
+const linksPath = createRequire(inventoryPath).resolve("@medusajs/link-modules");
+type Link = {
+  relationships?: { serviceName: string }[];
+  extends?: {
+    serviceName: string;
+    fieldAlias?: Record<string, unknown>;
+    relationship: { alias: string };
+  }[];
+};
+const linkDefinitions = createRequire(linksPath)("./definitions") as Record<string, Link>;
+const SCALARS = new Set(["ID", "String", "Int", "Float", "Boolean", "DateTime", "JSON"]);
 
 describe("store order metadata allowlist", () => {
   it("keeps courier and pickup_ready.at only, at any depth", () => {
@@ -272,6 +289,77 @@ describe("store answers carry only customer-facing order fields", () => {
       payment_sessions: sessions,
     });
     expect(publicOrderMetadata({ order: new Entity(order) })).toEqual({ order: publicOrder });
+  });
+
+  it("a public answer carries only the stock state, at any depth", () => {
+    const variant = {
+      id: "v1",
+      inventory_quantity: 7,
+      inventory_items: [{ inventory: { location_levels: [{ stocked_quantity: 7 }] } }],
+      location_levels: [],
+    };
+    const shown = { id: "v1", stock_state: "in" };
+    expect(
+      customerFacing({
+        products: [{ stock_state: "low", low_stock_qty: 2, variants: [{ ...variant, ...shown }] }],
+        order: { items: [{ quantity: 2, variant }] },
+      }),
+    ).toEqual({
+      products: [{ stock_state: "low", low_stock_qty: 2, variants: [shown] }],
+      order: { items: [{ quantity: 2, variant: { id: "v1" } }] },
+    });
+  });
+
+  it("covers every stock name Medusa has, also one a later version adds", () => {
+    const { schema, alias } = inventoryModule.service.prototype.__joinerConfig() as {
+      schema: string;
+      alias: { name: string[] }[];
+    };
+    const names = new Set(alias.flatMap((a) => a.name));
+    for (const [, type, body] of schema.matchAll(/type (\w+) \{([^}]*)\}/g)) {
+      for (const [, field, of] of body!.matchAll(/(\w+): \[?(\w+)/g)) {
+        // A cart line has a `quantity` too; a reservation's goes with the reservation.
+        if (type === "ReservationItem" && field === "quantity") continue;
+        if (of === "Float") names.add(field!).add(`raw_${field}`);
+        else if (/^[A-Z]/.test(of!) && !SCALARS.has(of!)) names.add(field!);
+      }
+    }
+    // The names a variant reaches it by.
+    const extended = Object.values(linkDefinitions)
+      .filter((link) => link.relationships?.some((r) => r.serviceName === "inventory"))
+      .flatMap((link) => link.extends ?? [])
+      .filter((e) => e.serviceName !== "inventory");
+    for (const e of extended) {
+      names.add(e.relationship.alias);
+      for (const name of Object.keys(e.fieldAlias ?? {})) names.add(name);
+    }
+    expect([...names]).toEqual(
+      expect.arrayContaining([
+        "inventory",
+        "inventory_items",
+        "reservations",
+        "available_quantity",
+      ]),
+    );
+    const kept = [...names].filter((n) => n in (customerFacing({ [n]: 57 }) as object));
+    expect(kept).toEqual([]);
+  });
+
+  it.each([
+    [{ order: "variants.inventory.stocked_quantity" }, false],
+    [{ order: "-variants.inventory_items.id" }, false],
+    [{ order: { inventory_quantity: "ASC" } }, false],
+    [{ order: ["title"] }, false],
+    [{ variants: { inventory: { stocked_quantity: { $gt: "5" } } } }, false],
+    [{ $and: [{ "variants.inventory_quantity": "5" }] }, false],
+    [{ order: "-created_at", q: "inventory", fields: "+variants.inventory_quantity" }, true],
+    [{}, true],
+  ])("sorting and filtering %j: goes on %s", (query, goesOn) => {
+    const res = { json: jest.fn(), status: jest.fn().mockReturnThis() };
+    const next = jest.fn();
+    customerFacingAnswers({ query } as never, res as never, next);
+    expect(next).toHaveBeenCalledTimes(goesOn ? 1 : 0);
+    expect(res.status.mock.calls).toEqual(goesOn ? [] : [[400]]);
   });
 
   it("filters the JSON answer only: a file or an empty answer is not touched", () => {
