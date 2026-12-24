@@ -33,7 +33,8 @@ load_env "$ENV_FILE"
 [[ ${DATABASE_URL:-} == *[?\&]sslmode=disable* ]] \
   || die "DATABASE_URL in $ENV_FILE must end in ?sslmode=disable (see production.env.example)"
 
-log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG"; }
+# A full disk must not end the script here: a rollback still has to start the previous release.
+log() { echo "$(date -u +%FT%TZ) $*" | tee -a "$LOG" || true; }
 
 # The infra/ folder of the release itself, so compose files always match the images.
 release_dir() { echo "$ENV_DIR/releases/$1"; }

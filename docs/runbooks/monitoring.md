@@ -100,7 +100,7 @@ What to do with an email about failed work:
 
 The same script keeps the cron logs (`backup.log`, `log-alerts.log`, `disk-alert.log`, `backup-freshness.log`) to 7 days: once a day each is set aside as `<name>.log.<date>`, and dated copies older than 7 days are deleted. `deploy.log` is kept whole.
 
-**Container logs, 7 days (`keep-logs.sh`, issue 31).** Docker keeps container logs by size (10 MB × 5 files per container) and drops them with the container, so with every release. `disk-alert.sh` therefore runs `keep-logs.sh` every 15 minutes, and `deploy.sh` runs it just before it replaces the containers and before it goes back to the previous release. It copies what is new to `/srv/<project>/container-logs/<service>.<date>.log`, compresses earlier days and deletes files older than 7 days. The folder stays under `KEEP_LOGS_MB` (default 1000 MB): over it the oldest days go first. Search all days of one service, for example the backend:
+**Container logs, 7 days (`keep-logs.sh`, issue 31).** Docker keeps container logs by size (10 MB × 5 files per container) and drops them with the container, so with every release. `disk-alert.sh` therefore runs `keep-logs.sh` every 15 minutes, and `deploy.sh` runs it just before it replaces the containers and before it goes back to the previous release. It copies what is new to `/srv/<project>/container-logs/<service>.<date>.log`, compresses earlier days and deletes files older than 7 days. The folder stays under `KEEP_LOGS_MB` (default 1000 MB), and Caddy's logs under half of that: over it the oldest days go first. With less than 1 GB free on the disk nothing is added. Search all days of one service, for example the backend:
 
 ```sh
 zgrep -h "<text>" /srv/<project>/container-logs/medusa-server.*
