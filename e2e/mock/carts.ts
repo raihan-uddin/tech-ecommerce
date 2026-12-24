@@ -39,7 +39,7 @@ type Cart = {
   shipping_option_id?: string;
   provider_id?: string;
   /** Set by the test hook: the gateway is on for this cart, and what it says about the payment. */
-  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy";
+  gateway?: "unpaid" | "paid" | "failed" | "problem" | "busy" | "received";
   /** Which gateways the hook switched on for this cart (codes); SSLCOMMERZ when not said. */
   gateways?: string[];
   /** Variants whose stock ran out after the cart was made (POST /__mock/carts/:id/sold-out). */
@@ -99,7 +99,7 @@ type Order = Json & {
   /** Mock-only: the customer's return request is waiting for staff (issue 230). */
   _return_requested?: boolean;
   /** Mock-only: its returns as the tracking answers show them (issue 230), newest first. */
-  _returns?: { state: string; begun_at: string }[];
+  _returns?: { state: string; begun_at: string; message?: string }[];
   /** Mock-only: staff have a change open on the order (issue 230). */
   _change_open?: boolean;
 };
@@ -555,7 +555,8 @@ export function handleCarts(
   // Test hook: the client switched a gateway on (this cart only). Body: {state: "unpaid" |
   // "paid" | "failed"} = what the gateway answers when the backend asks about this cart's
   // payment ("failed" = declined or cancelled on the gateway's page);
-  // "problem" = the cart cannot be completed for a reason that is not the payment.
+  // "problem" = the cart cannot be completed for a reason that is not the payment;
+  // "received" = paid long ago, seen by somebody who is not its customer.
   // {gateways: ["sslcommerz", "bkash"]} chooses which are on (SSLCOMMERZ when left out).
   const gateway = /^\/__mock\/carts\/([^/]+)\/gateway$/.exec(path);
   if (gateway && method === "POST") {
@@ -563,7 +564,9 @@ export function handleCarts(
       const c = carts.get(gateway[1]!);
       if (!c) return json(res, 404, { type: "not_found", message: "cart" });
       c.gateway =
-        (["paid", "failed", "problem", "busy"] as const).find((s) => s === body.state) ?? "unpaid";
+        (["paid", "failed", "problem", "busy", "received"] as const).find(
+          (s) => s === body.state,
+        ) ?? "unpaid";
       if (Array.isArray(body.gateways)) c.gateways = body.gateways.map(String);
       json(res, 200, { gateway: c.gateway });
     });
@@ -684,7 +687,9 @@ export function handleCarts(
         o._return_requested = false;
         const [newest, ...older] = o._returns ?? [];
         const begun_at = newest?.begun_at ?? new Date().toISOString();
-        o._returns = [{ state: body.return_state, begun_at }, ...older];
+        const message =
+          typeof body.return_message === "string" ? { message: body.return_message } : {};
+        o._returns = [{ state: body.return_state, begun_at, ...message }, ...older];
       }
       if (body.pickup_ready) {
         o.metadata = { ...o.metadata, pickup_ready: { at: body.pickup_ready, staff_id: "user_1" } };
@@ -890,6 +895,16 @@ export function handleCarts(
   // renews it, or, with a gateway payment open, may only complete it.
   const foreign = !!c.customer_id && customerFor(req)?.id !== c.customer_id;
   if (foreign) {
+    if (c.gateway === "received") {
+      return (
+        json(res, 409, {
+          type: "not_allowed",
+          code: "cart_paid",
+          message: "The payment for this cart was received.",
+        }),
+        true
+      );
+    }
     const paying = isGateway(c.provider_id) && c.gateway !== "failed";
     if (paying ? sub !== "complete" : sub !== "renew") {
       return (

@@ -103,6 +103,18 @@ medusaIntegrationTestRunner({
         return undefined;
       };
       const queries = () => ssl.sent("merchantTransIDvalidationAPI.php").length;
+      /** The notifications kept for a reference. */
+      const events = async (ref: string) => {
+        const pg = container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          raw: (sql: string, bindings: unknown[]) => Promise<{ rows: any[] }>;
+        };
+        const { rows } = await pg.raw(
+          `select source, reference, deliveries, outcome, payload from webhook_event where reference = ? order by created_at`,
+          [ref],
+        );
+        return rows;
+      };
 
       it("is off until switched on with every key: hidden, and no payment can start", async () => {
         await seedStore(container, client!);
@@ -216,6 +228,120 @@ medusaIntegrationTestRunner({
           expect(payments[0].captures).toHaveLength(1);
         });
 
+        it("a signed IPN is kept once; for a paid session it asks nothing", async () => {
+          await switchOn();
+          // The usual order of things: the shopper comes back first, the IPN arrives after.
+          const { ref, orderId } = await paidOrder();
+          const before = queries();
+          const body = ssl.ipn(ref, "VALID");
+          for (let i = 0; i < 3; i++) expect((await postIpn(body)).status).toBe(200);
+          for (let i = 0; i < 40 && (await events(ref))[0]?.deliveries !== 3; i++) await sleep(500);
+
+          const kept = await events(ref);
+          expect(kept).toHaveLength(1);
+          expect(kept[0]).toMatchObject({
+            source: "payment:sslcommerz",
+            reference: ref,
+            deliveries: 3,
+            outcome: "unchanged",
+          });
+          // The allowed fields and nothing else: no card, bank or signature.
+          expect(Object.keys(kept[0].payload).sort()).toEqual([
+            "amount",
+            "bank_tran_id",
+            "currency",
+            "risk_level",
+            "status",
+            "tran_date",
+            "tran_id",
+            "val_id",
+          ]);
+          expect(JSON.stringify(kept)).not.toContain(CARD_NO);
+          expect(JSON.stringify(kept)).not.toContain(SSL_KEYS.store_password);
+          // Already paid: SSLCOMMERZ is not asked again, and the order has its one capture.
+          expect(queries()).toBe(before);
+          const payments = await orderPayments(container, orderId);
+          expect(payments).toHaveLength(1);
+          expect(payments[0].captures).toHaveLength(1);
+        });
+
+        it("the same IPN again still places the order when the first try could not reach SSLCOMMERZ", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          const body = ssl.ipn(ref, "VALID");
+          ssl.state.down = true;
+          expect((await postIpn(body)).status).toBe(200);
+          await sleep(9_000);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          expect(await events(ref)).toMatchObject([{ deliveries: 1, outcome: "failed" }]);
+          ssl.state.down = false;
+          // SSLCOMMERZ sends it again: a replay of an unsettled payment is not thrown away.
+          expect((await postIpn(body)).status).toBe(200);
+          expect(await orderFromIpn(cart.cartId)).toBeTruthy();
+          expect(await events(ref)).toMatchObject([{ deliveries: 2, outcome: "updated" }]);
+        });
+
+        it("fields nobody signed make no second row and are not kept", async () => {
+          await switchOn();
+          const { ref } = await paidOrder();
+          const body = ssl.ipn(ref, "VALID");
+          for (const extra of ["", "&junk=1", "&junk=2"]) {
+            expect((await postIpn(body + extra)).status).toBe(200);
+          }
+          for (let i = 0; i < 40 && (await events(ref))[0]?.deliveries !== 3; i++) await sleep(500);
+          const kept = await events(ref);
+          expect(kept).toHaveLength(1);
+          expect(kept[0].deliveries).toBe(3);
+          expect(kept[0].payload).not.toHaveProperty("junk");
+        });
+
+        it("paid, but the server stopped before the order was made: the IPN places it, once", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          // What is in the database when the server stops there: a captured payment, no order.
+          await container.resolve(Modules.PAYMENT).authorizePaymentSession(`payses_${ref}`, {});
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+          const body = ssl.ipn(ref, "VALID");
+          expect((await postIpn(body)).status).toBe(200);
+          const orderId = await orderFromIpn(cart.cartId);
+          expect(orderId).toBeTruthy();
+          expect(logged()).toContain(`payment ${ref} was taken but has no order: placing it now`);
+
+          expect((await postIpn(body)).status).toBe(200);
+          for (let i = 0; i < 40 && (await events(ref))[0]?.deliveries !== 2; i++) await sleep(500);
+          expect(await events(ref)).toMatchObject([{ deliveries: 2, outcome: "updated" }]);
+          expect(await cart.complete()).toMatchObject({ type: "order", order: { id: orderId } });
+          const payments = await orderPayments(container, orderId!);
+          expect(payments).toHaveLength(1);
+          expect(payments[0].captures).toHaveLength(1);
+        });
+
+        it("a payment that was given back gets no order from a late IPN", async () => {
+          await switchOn();
+          const { cart, ref } = await startedCart();
+          ssl.attempt(ref, { status: "VALID", amount: cart.total });
+          const payments = container.resolve(Modules.PAYMENT);
+          const taken = await payments.authorizePaymentSession(`payses_${ref}`, {});
+          await payments.cancelPayment(taken!.id);
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          await sleep(8_000);
+          expect(await events(ref)).toMatchObject([{ outcome: "unchanged" }]);
+          expect(await orderOf(cart.cartId)).toBeUndefined();
+        });
+
+        it("a signed IPN for a payment the shop no longer has is kept and staff are told", async () => {
+          await switchOn();
+          const ref = "0".repeat(26);
+          expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
+          for (let i = 0; i < 40 && !(await events(ref)).length; i++) await sleep(500);
+          await sleep(1_000);
+          expect(await events(ref)).toMatchObject([{ outcome: "unmatched" }]);
+          expect(queries()).toBe(0);
+          expect(logged()).toContain(`for a payment the shop no longer has, reference ${ref}`);
+        });
+
         it("an IPN never refunds: not when the order cannot be created, not for a paid order", async () => {
           await switchOn({ refund_api: "on" });
           const { cart, ref } = await startedCart();
@@ -259,6 +385,7 @@ medusaIntegrationTestRunner({
           await sleep(9_000);
           expect(await orderOf(cart.cartId)).toBeUndefined();
           expect(queries()).toBe(before);
+          expect(await events(ref)).toHaveLength(0);
           expect(logged()).toContain("without a valid signature was dropped");
           // Five forged notifications, one line: the log cannot be flooded.
           expect(logged().match(/without a valid signature was dropped/g)).toHaveLength(1);
@@ -271,6 +398,10 @@ medusaIntegrationTestRunner({
           for (const status of ["FAILED", "CANCELLED", "EXPIRED", "UNATTEMPTED"]) {
             expect((await postIpn(ssl.ipn(ref, status))).status).toBe(200);
           }
+          const outcomes = async () => (await events(ref)).map((e) => e.outcome);
+          for (let i = 0; i < 40 && (await outcomes()).filter(Boolean).length < 4; i++)
+            await sleep(500);
+          expect(await outcomes()).toEqual(Array(4).fill("ignored"));
           // Signed VALID (a replay of somebody's old notification), but the gateway says unpaid.
           expect((await postIpn(ssl.ipn(ref, "VALID"))).status).toBe(200);
           await sleep(8_000);

@@ -16,12 +16,14 @@ describe("errorText (server errors in the chosen language)", () => {
     });
   });
 
-  it("translates why an erase has to wait", () => {
-    const en = "An email is being sent, try again in a minute.";
-    expect(erase).toContain(`EMAIL_BEING_SENT = "${en}"`);
-    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toBe(
-      "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
+  it("translates every reason an erase is refused, as the server words it", () => {
+    const reasons = [...erase.matchAll(/^export const [A-Z_]+ =\s+"([^"]+\.)";$/gm)].map(
+      (m) => m[1]!,
     );
+    expect(reasons).toHaveLength(5);
+    for (const en of reasons) {
+      expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toMatch(/[\u0980-\u09FF]/);
+    }
   });
 
   it("translates a booking found when a parcel is shipped by hand, keeping its number", () => {

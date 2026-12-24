@@ -92,7 +92,7 @@ Anything that is filtered, sorted, faceted or used by the builder is **not** met
 - **Readers.** The storefront product page (`productContent`, `withPageText`), the search document (`title_bn` only, ADR 0007) and the admin's products overview.
 - **The one filter on metadata.** `GET /admin/products-overview` gives every product a computed `content_status` (`missing` without a description, `unique` only when marked, otherwise `distributor_copy`; `missing` is never stored) and filters and counts its `unique_content` and `distributor_copy` tabs. This is an in-memory filter over the rows the overview already loads for its other tabs, not a database query on `metadata`, so the rule above stands for the Store API, search and facets. If the mark ever has to be filtered in the database or in search, it becomes a column or a search document field first.
 
-Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left.
+Fulfilment (parcel) `metadata.cod_amount` (#495): the cash, in whole taka, the parcel's courier was sent out to collect (0 = nothing). The server writes it once, when the parcel is booked by API or marked shipped, and never changes it; a value in a request body is dropped. Absent = the parcel has not left, the amount was not certain, or it left before this key existed: never read that as 0. Read it only through `parcelCod` (`apps/backend/src/lib/courier-api/booking.ts`), which also decides the amount of parcels that have not left. `canHoldCash` in the same file says which parcels can have it: in an order with something to deliver, not a part packed without delivery (`requires_shipping` false), unless it left with an amount. A product without a shipping profile has that flag too, so in an order without anything to deliver every parcel can.
 
 Own delivery (#483): `metadata.courier` = `own_delivery` when the shop's own people bring the parcel; it has no label row. `metadata.carried_by` (text, at most 60) is who carries it, if staff typed a name: staff only, never in a store answer, an email or on the parcel label.
 
@@ -355,10 +355,24 @@ Seeded from `clients/<id>/client.json` (`defaultSettings`); the seed never overw
 | `user_location_scope` (post-launch) | user_id | text | |
 | | stock_location_id | text | for `stock.edit_own_location` |
 | `staff_security` | user_id | text | linked 1–1 to `user` |
-| | failed_logins | int | |
-| | locked_until | timestamptz, null | |
 | | disabled | bool | offboarding (#290) |
-| | sessions_revoked_at | timestamptz, null | set on disable; a session or token issued before it gets 401, also after re-enable (#290) |
+| | sessions_revoked_at | timestamptz, null | set on disable and again on re-enable (#1636); a session or token issued before it gets 401 (#290) |
+| `staff_login_lock` (#288) | account_key | text | keyed hash of the lower-cased sign-in email, never the email; rows exist for addresses with no account too |
+| | network | text | IPv4 /24 or IPv6 /64 of the client; `*` = all networks. Unique with account_key |
+| | failures | int | wrong passwords in the running window |
+| | window_started_at | timestamptz | the window is `lock_minutes` long |
+| | locked_until | timestamptz, null | set when `failures` reaches the threshold; a sign-in with the account's own login that works deletes the row of its own network and the `*` row; an Owner unlock deletes all of the account's; the rest is pruned by a daily job once it ended more than a day ago (so within two days) |
+| `staff_password_history` (#288) | account_key | text | keyed hash of the login's address exactly as stored: each login has a history of its own |
+| | password_hash | text | scrypt hash of an earlier password; the newest `password_history` are kept; rows older than 30 days of a login that is no current staff member's are deleted daily |
+| `staff_session` (#288) | id | text | one row per staff sign-in; the `sid` claim of its tokens and cookie session |
+| | user_id | text | |
+| | signed_in_at | timestamptz | never moves: the absolute limit counts from it |
+| | last_seen_at | timestamptz | moved at most once a minute: the idle limit counts from it |
+| | ended_at, end_reason | timestamptz, text, null | `idle`, `absolute`, `signed_out` or `revoked` (sessions ended by a switch-off, a switch-on or a password reset); rows are pruned by the daily job once the sign-in is more than two days ago (so within three days) |
+| `staff_sign_in_log` (#288) | action | text | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.password_reset_requested`, `auth.password_reset_completed`, `auth.session_expired`. Its own table, not `audit_entry` (append-only, kept for ever): deleted after 180 days. At most 100 rows an hour, for the whole shop, on each of three counters: every row without a staff user whatever its action (`no_staff_user`), and `auth.login_failed` and `auth.password_reset_requested` of staff accounts; the rest of that hour is one row `auth.entries_left_out` per counter (`detail`: which and how many). Other rows of staff accounts are always written. `GET /admin/sign-in-log` (`staff.manage`: Owner only) |
+| | user_id, email_hash | text, null | the staff user; for an address that is no staff account only the keyed hash |
+| | detail | text, null | `wrong_password`, `locked`, `network`, `account`, `idle`, `absolute`, `two_factor_pending` (password right, code still to come), `two_factor` (the code worked or was refused) |
+| | ip, user_agent | text, null | of whoever submitted the form |
 | `breakglass_grant` (post-launch) | granted_by | text (Owner) | |
 | | grantee_user_id | text | |
 | | reason | text | |
@@ -473,7 +487,7 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
 | `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
-| | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | event_hash | text | sha-256 of source and body (a payment gateway's: of its signature, which covers every signed field); unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
 | | reference | text, null | what it is about on our side (order number); indexed |
 | | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
 | | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
@@ -541,6 +555,15 @@ The module's tables are described in its models (`apps/backend/src/modules/build
 | `quotation` | share_code | text, null; indexed (where not deleted) | `shared_package.code` of the link the quotation's PDF opens; plain text, no foreign key; null = the PDF opens the builder. Quotations older than the column got theirs in the same migration where a link matched |
 
 A link not used for 12 months is deleted, except one a stored quotation points at (whatever its status) and one whose package a customer has saved.
+
+### 2.17 `return_notice`: what staff tell the customer about a return (issue 1835)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `return_notice` | return_id | text, **unique** | Medusa's return; plain id, no link and no foreign key (another module's table) |
+| | message | text, null, check 1 to 500 characters | why staff declined the customer's request or cancelled their return, for the customer to read |
+| | finished_at | timestamptz, null | staff marked their work on a received return as finished; says nothing about money |
+
+One row per return at most; no row, or a row with both null, means staff said nothing. The table exists because Medusa soft-deletes a declined request and then no longer updates it, so `return.metadata` cannot hold the message. The order, the customer and the state are read from the return and never copied. Who wrote it is in the audit log (`order.return_notice`), without the text. Rows are never soft-deleted: a removed or erased message is null. Written only by `lib/return-notice.ts`: under the order's lock, the message only on a declined or cancelled return the customer began (never an exchange or a claim), `finished_at` only on a return that is received, fully or partly.
 
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.

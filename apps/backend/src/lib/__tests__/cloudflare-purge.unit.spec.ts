@@ -143,14 +143,18 @@ describe("Cloudflare purge (#23)", () => {
       ["gaps of 10 s", 50, 10_000],
       ["gaps as long as the longest wait", 100, PURGE_MAX_WAIT_MS],
     ])(
-      "500 products, %s: ≤ 5 calls a minute, each within the longest wait",
+      "500 products, %s: sends 20 s apart, each change within the longest wait",
       async (_, step, gap) => {
         const { sent, announced } = await announce(500, gap, step);
         expect(announced).toHaveLength(1000);
-        for (const { at } of sent) {
-          const minute = sent.filter((s) => s.at >= at && s.at < at + 60_000);
-          expect(minute.length).toBeLessThanOrEqual(5);
+        const times = [...new Set(sent.map((x) => x.at))];
+        for (const [i, at] of times.entries()) {
+          if (i) expect(at - times[i - 1]!).toBeGreaterThanOrEqual(PURGE_MAX_WAIT_MS);
+          const calls = sent.filter((x) => x.at === at);
+          expect(calls.length).toBeLessThanOrEqual(calls[0]!.hosts ? 1 : MAX_URL_CALLS);
         }
+        // Only a burst that is there at once empties the whole shop; a slow one goes on by URL.
+        expect(sent.some((x) => x.hosts)).toBe(gap === 1);
         for (const { at, url } of announced) {
           const hit = sent.find((s) => s.at >= at && (s.hosts || s.files!.includes(url)));
           expect(hit!.at - at).toBeLessThanOrEqual(PURGE_MAX_WAIT_MS);
@@ -204,6 +208,23 @@ describe("Cloudflare purge (#23)", () => {
         .mockResolvedValue(new Response("{}", { status: 200 }));
       expect(await purge(fetchFn, waitMs)).toEqual({ before: 1, after: 2 });
       expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("one refused call does not hold up the others of its batch", async () => {
+      const done: number[] = [];
+      const start = Date.now();
+      let first = true;
+      const fetchFn = jest.fn(async () => {
+        const status = first ? 429 : 200;
+        first = false;
+        if (status === 200) done.push(Date.now() - start);
+        return new Response("{}", { status });
+      });
+      queuePurge({ warn } as never, { urls: urls(250) }, env);
+      const all = flushPurge(env, fetchFn as never);
+      await jest.advanceTimersByTimeAsync(RETRY_429_MS);
+      expect(await all).toBe(3);
+      expect(done).toEqual([0, 0, RETRY_429_MS]);
     });
 
     it("never throws and is logged when Cloudflare is down or refuses twice", async () => {

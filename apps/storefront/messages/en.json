@@ -313,6 +313,7 @@
     "wishlistAdd": "Add to Wishlist",
     "wishlistFull": "Your wishlist is full. Remove a product to save this one.",
     "wishlistError": "Could not update your wishlist. Try again.",
+    "wishlistSignIn": "Please sign in to change your wishlist.",
     "wishlistPriceDrop": "↓ {amount} since added",
     "wishlistSaveFor": "Save {title} to wishlist",
     "wishlistPriceAlert": "Alert me if the price drops",
@@ -1269,8 +1270,10 @@
       "accepted": "This return has been accepted. Our team will contact you about how to give the products back. This does not confirm a refund: we check the products first.",
       "received": "We have received products from this return. Our team checks them and contacts you with the result.",
       "declined": "We could not accept this return request. Please call us if you have a question.",
-      "closed": "This return was closed. Please call us if you have a question."
+      "closed": "This return was closed. Please call us if you have a question.",
+      "finished": "Our team has finished its work on this return. If anything is still open for you, or you have a question, please call us."
     },
+    "message": "Message from the shop",
     "title": "Request a return",
     "intro": "Order #{number}. Choose what you want to return and tell us why. Our team will check the request, decide and contact you. Sending a request does not confirm a return or a refund.",
     "items": "Items to return",

@@ -48,7 +48,7 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
     queryKey: ["customer-open-points", customer.id],
     queryFn: () =>
       apiGet<{ open_points: OpenPoints }>(`/admin/customers/${customer.id}/open-points`),
-    enabled: owner && !erased,
+    enabled: owner,
   });
   if (!owner) return null;
 
@@ -128,6 +128,7 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
         },
       );
       setDoneEmail(res.done_email);
+      setTicked("");
       toast.success(t({ en: "Personal data erased", bn: "ব্যক্তিগত তথ্য মুছে ফেলা হয়েছে" }));
       await queryClient.invalidateQueries();
     } catch (err) {
@@ -203,7 +204,15 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
                   })}
         </Text>
       ) : null}
-      {erased ? null : (
+      {erased ? (
+        <Text size="small" lang={lang} className="px-6 py-4 text-ui-fg-subtle">
+          {t({
+            en: "This customer's data was erased before. Erase the remaining data if the shop has since learned to erase more, or if the developer asks you to.",
+            bn: "এই গ্রাহকের তথ্য আগেই মোছা হয়েছে। শপ এখন আগের চেয়ে বেশি জায়গা থেকে তথ্য মুছতে পারে, অথবা ডেভেলপার বললে, বাকি তথ্য মুছুন।",
+          })}
+        </Text>
+      ) : null}
+      {erased && points && !warnings.length && !points.open_orders.length ? null : (
         <div lang={lang} className="flex flex-col gap-3 px-6 py-4">
           {request ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -303,9 +312,9 @@ const CustomerPersonalDataWidget = ({ data: customer }: DetailWidgetProps<AdminC
         <Button size="small" variant="secondary" disabled={busy} onClick={download}>
           {t({ en: "Export customer data (JSON)", bn: "গ্রাহকের তথ্য এক্সপোর্ট (JSON)" })}
         </Button>
-        <Button size="small" variant="danger" disabled={busy || erased || blocked} onClick={erase}>
+        <Button size="small" variant="danger" disabled={busy || blocked} onClick={erase}>
           {erased
-            ? t({ en: "Erased", bn: "মুছে ফেলা হয়েছে" })
+            ? t({ en: "Erase remaining data", bn: "বাকি তথ্য মুছুন" })
             : t({ en: "Erase customer", bn: "গ্রাহকের তথ্য মুছুন" })}
         </Button>
       </div>

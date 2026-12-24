@@ -23,7 +23,9 @@ export const EraseCustomerBody = z
  * security review M2): removes the customer's personal details from the customer, addresses,
  * orders, deliveries, carts, reviews, questions, alerts and requests, and their sign-in; keeps
  * orders and amounts (docs/runbooks/personal-data-requests.md).
- * - 400 while an order is still open, or an email to the customer is being sent.
+ * - 400 with the reason, and nothing changed, while an order is open, an online payment is under
+ *   way or has no order, a checkout runs, an email to the customer is being sent, or when it takes
+ *   too long.
  * - 409 while a return, a warranty or an amount is open (lib/customer-open-points.ts) and
  *   `open_points_seen` is not true; when `request_id` is not open any more (withdrawn or closed);
  *   and when the customer has an open request that was not sent along.

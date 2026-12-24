@@ -430,6 +430,18 @@ for (const prefix of ["", "/bn"] as const) {
       await expect(states).toContainText(text);
       await expect(states).not.toContainText(/[০-৯]/);
     }
+    // Staff's own words with a refusal (issue 1835), and a received return they are done with.
+    const message = "The lens is scratched.\nPlease call us.";
+    await staff({ return_state: "declined", return_message: message });
+    await look();
+    await expect(states).toContainText(prefix ? "দোকানের মেসেজ" : "Message from the shop");
+    await expect(states.getByText("The lens is scratched.")).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await lowContrast(page, "[data-testid=return-states]")).toEqual([]);
+    await staff({ return_state: "finished" });
+    await look();
+    await expect(states).toContainText(prefix ? /আমাদের টিমের কাজ শেষ হয়েছে/ : /finished its work/);
+    await expect(states).not.toContainText("The lens is scratched.");
     expect(await axeViolations(page)).toEqual([]);
     expect(await lowContrast(page, "[data-testid=return-states]")).toEqual([]);
   });

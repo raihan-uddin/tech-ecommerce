@@ -1,4 +1,4 @@
-import { cartAccess, RETURN_MS } from "../cart-owner";
+import { cartAccess, paymentsHeld, RETURN_MS } from "../cart-owner";
 
 const now = Date.parse("2026-12-24T10:00:00Z");
 const session = (provider_id: string, status: string, age = 0) => ({
@@ -72,5 +72,27 @@ describe("whose cart is it", () => {
     expect(access(cart(paid(RETURN_MS - 1), { completed_at }))).toEqual(["paying", true]);
     expect(access(cart(paid(RETURN_MS), { completed_at }))).toEqual(["paid", false]);
     expect(access(cart([], { completed_at }))).toEqual(["gone", false]);
+  });
+});
+
+describe("online money of a cart", () => {
+  const held = (...s: ReturnType<typeof session>[]) => paymentsHeld(s, now);
+  it("tells a payment that was taken from one that was started a moment ago", () => {
+    expect(held()).toEqual({ taken: false, recent: false });
+    expect(held(session("pp_bkash_default", "pending"))).toEqual({ taken: false, recent: true });
+    expect(held(session("pp_bkash_default", "pending", RETURN_MS))).toEqual({
+      taken: false,
+      recent: false,
+    });
+    expect(held(session("pp_bkash_default", "captured", RETURN_MS))).toEqual({
+      taken: true,
+      recent: false,
+    });
+  });
+
+  it("ignores a payment that failed and a method without a gateway", () => {
+    expect(
+      held(session("pp_bkash_default", "error"), session("pp_system_default", "pending")),
+    ).toEqual({ taken: false, recent: false });
   });
 });

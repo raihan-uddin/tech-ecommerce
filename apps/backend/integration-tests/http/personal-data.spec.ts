@@ -2,7 +2,14 @@ import { randomUUID } from "node:crypto";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { emailHash } from "../../src/lib/email-opt-out";
-import { EMAIL_BEING_SENT, ERASED_EMAIL } from "../../src/lib/personal-data";
+import {
+  CHECKOUT_RUNNING,
+  EMAIL_BEING_SENT,
+  ERASE_TOO_SLOW,
+  ERASED_EMAIL,
+  PAID_WITHOUT_ORDER,
+  PAYMENT_IN_PROGRESS,
+} from "../../src/lib/personal-data";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { COD_PROVIDER, DELIVERY_DHAKA } from "../../src/lib/seed-store";
@@ -940,6 +947,182 @@ medusaIntegrationTestRunner({
             { to: "erased" },
           ]);
         }
+      });
+
+      /** A signed-in customer with a cart that only has to be completed (cash on delivery). */
+      async function readyToOrder(phone: string, email: string) {
+        const container = getContainer();
+        const owner = await staffUser(container, "owner");
+        const { seeded, order } = await placeOrder(api, container, {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+        });
+        const who = await signUp(phone, email, "Parvin", seeded.publishableKey);
+        const as = { headers: who.headers, ...ok };
+        const [line] = await sql(
+          `select li.variant_id from order_item oi join order_line_item li on li.id = oi.item_id
+            where oi.order_id = ?`,
+          [order.id],
+        );
+        const { data } = await api.post(
+          "/store/carts",
+          {
+            region_id: seeded.regionId,
+            shipping_address: {
+              first_name: "Parvin",
+              address_1: "Lane 9",
+              city: "Dhaka",
+              country_code: "bd",
+              phone,
+            },
+            items: [{ variant_id: line!.variant_id, quantity: 1 }],
+          },
+          as,
+        );
+        const cartId = data.cart.id as string;
+        const options = await container
+          .resolve(Modules.FULFILLMENT)
+          .listShippingOptions({}, { relations: ["type"] });
+        await api.post(
+          `/store/carts/${cartId}/shipping-methods`,
+          { option_id: options.find((o) => o.type.code === DELIVERY_DHAKA)!.id },
+          as,
+        );
+        const { data: pay } = await api.post("/store/payment-collections", { cart_id: cartId }, as);
+        const collection = pay.payment_collection.id as string;
+        await api.post(
+          `/store/payment-collections/${collection}/payment-sessions`,
+          { provider_id: COD_PROVIDER },
+          as,
+        );
+        return {
+          who,
+          owner,
+          cartId,
+          collection,
+          erase: () =>
+            api.post(
+              `/admin/customers/${who.id}/erase`,
+              { confirm: "ERASE" },
+              { headers: owner.headers, ...ok },
+            ),
+          complete: () => api.post(`/store/carts/${cartId}/complete`, {}, as),
+          untouched: async () => {
+            const [row] = await sql(
+              `select u.email, c.deleted_at, a.first_name from customer u
+                 join cart c on c.id = ? join cart_address a on a.id = c.shipping_address_id
+                where u.id = ?`,
+              [cartId, who.id],
+            );
+            expect(row).toEqual({ email, deleted_at: null, first_name: "Parvin" });
+            expect(await audit("customer.erase")).toHaveLength(0);
+          },
+        };
+      }
+
+      it("erase: waits while an online payment is under way, or was taken without an order", async () => {
+        const t = await readyToOrder("01712345060", "paying@example.test");
+        const pays = (status: string, minutes: number) =>
+          sql(
+            `update payment_session set provider_id = 'pp_bkash_default', status = ?,
+                    created_at = now() - ? * interval '1 minute'
+              where payment_collection_id = ? returning id`,
+            [status, minutes, t.collection],
+          );
+        const refused: [string, number, string][] = [
+          ["pending", 5, PAYMENT_IN_PROGRESS],
+          ["requires_more", 59, PAYMENT_IN_PROGRESS],
+          ["captured", 5, PAID_WITHOUT_ORDER],
+          ["authorized", 3000, PAID_WITHOUT_ORDER],
+        ];
+        for (const [status, minutes, why] of refused) {
+          expect(await pays(status, minutes)).toHaveLength(1);
+          const res = await t.erase();
+          expect([status, res.status, res.data.message]).toEqual([status, 400, why]);
+          await t.untouched();
+        }
+        // Nobody finished this one.
+        await pays("pending", 61);
+        expect((await t.erase()).status).toBe(200);
+      });
+
+      it("erase and checkout take turns on the customer's cart", async () => {
+        const t = await readyToOrder("01712345062", "turns@example.test");
+        const container = getContainer();
+        const locking = container.resolve(Modules.LOCKING);
+        // A checkout holds the cart.
+        await locking.acquire(t.cartId, { ownerId: "a-checkout", expire: 60 });
+        const busy = await t.erase();
+        expect([busy.status, busy.data.message]).toEqual([400, CHECKOUT_RUNNING]);
+        await t.untouched();
+        await locking.release(t.cartId, { ownerId: "a-checkout" });
+
+        // The erase holds it and waits for the customer's row: the checkout waits, then finds no cart.
+        const row = await container.resolve(ContainerRegistrationKeys.PG_CONNECTION).transaction();
+        let erased: ReturnType<typeof t.erase>;
+        let checkout: ReturnType<typeof t.complete>;
+        try {
+          await row.raw(`select 1 from customer where id = ? for update`, [t.who.id]);
+          erased = t.erase();
+          let free = true;
+          for (let i = 0; free && i < 100; i++) {
+            await new Promise((r) => setTimeout(r, 50));
+            free = await locking.acquire(t.cartId, { ownerId: "probe" }).then(
+              () => locking.release(t.cartId, { ownerId: "probe" }),
+              () => false,
+            );
+          }
+          expect(free).toBe(false);
+          checkout = t.complete();
+          await new Promise((r) => setTimeout(r, 500));
+        } finally {
+          await row.commit();
+        }
+        expect((await erased).status).toBe(200);
+        expect((await checkout).status).toBe(404);
+        expect(await sql(`select id from "order" where customer_id = ?`, [t.who.id])).toEqual([]);
+      });
+
+      it("erase: the time limit undoes everything and says so", async () => {
+        const t = await readyToOrder("01712345063", "slow@example.test");
+        // Somebody holds one of the last rows the erase changes.
+        const row = await getContainer()
+          .resolve(ContainerRegistrationKeys.PG_CONNECTION)
+          .transaction();
+        try {
+          await row.raw(
+            `select 1 from auth_identity where app_metadata->>'customer_id' = ? for update`,
+            [t.who.id],
+          );
+          const res = await t.erase();
+          expect([res.status, res.data.message]).toEqual([400, ERASE_TOO_SLOW]);
+        } finally {
+          await row.commit();
+        }
+        await t.untouched();
+      });
+
+      it("erase: a second one clears an order that came in after the first", async () => {
+        const t = await readyToOrder("01712345064", "again@example.test");
+        expect((await eraseCustomer(api, t.who.id, t.owner.headers)).status).toBe(200);
+        const { order } = await placeOrder(api, getContainer(), {
+          option: DELIVERY_DHAKA,
+          provider: COD_PROVIDER,
+          email: "again@example.test",
+          address: { first_name: "Parvin" },
+        });
+        await sql(`update "order" set customer_id = ? where id = ?`, [t.who.id, order.id]);
+        expect((await t.erase()).data.message).toMatch(/not delivered or cancelled/);
+        await sql(`update "order" set status = 'canceled', canceled_at = now() where id = ?`, [
+          order.id,
+        ]);
+        expect((await eraseCustomer(api, t.who.id, t.owner.headers)).status).toBe(200);
+        const [after] = await sql(
+          `select o.email, a.first_name, a.phone from "order" o
+             join order_address a on a.id = o.shipping_address_id where o.id = ?`,
+          [order.id],
+        );
+        expect(after).toEqual({ email: null, first_name: null, phone: null });
       });
 
       it("a customer saved as +880… is matched to leads and tickets stored as 01… (issue 1585)", async () => {
