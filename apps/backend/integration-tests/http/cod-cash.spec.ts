@@ -285,6 +285,16 @@ medusaIntegrationTestRunner({
           total: before[1]!.amount,
           orders: [{ order: good.display_id, amount: before[1]!.amount }],
         });
+
+        // Staff settle the edited order on its own page; then it leaves the list.
+        const [order] = await graph<{ payment_collections: { id: string; status: string }[] }>(
+          "order",
+          ["payment_collections.id", "payment_collections.status"],
+          { id: edited.id },
+        );
+        const unpaid = order!.payment_collections.find((c) => c.status === "not_paid")!;
+        await post(`/admin/payment-collections/${unpaid.id}/mark-as-paid`, { order_id: edited.id });
+        expect(await list()).toEqual([]);
       });
 
       it("several parcels in one order: one row, for the parcel that collected the cash", async () => {
