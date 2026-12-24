@@ -32,16 +32,16 @@ One helper asks every gateway: `lib/payments/ask-gateway.ts` (#1841, also used b
 - paid, with the amount and currency;
 - mismatch: paid, but another amount or currency (`not_paid` in `askGateway()`, as today);
 - not paid: nobody has paid yet, or the payment failed;
-- unknown, with the reason: no answer, keys refused, or a status we do not know. SSLCOMMERZ's and Nagad's unknown statuses are `not_paid` today and become `unknown`, for every caller. A payment is never called unpaid without a clear answer, so every caller needs its own end to the waiting; this job's is 72 hours.
+- unknown, with the reason: no answer, keys refused, or a status we do not know. A status outside the lists below is `not_paid` today for SSLCOMMERZ and Nagad and becomes `unknown`, for every caller. The known open ones stay `not_paid`, so a shopper who only opened the gateway's page can still cancel (#1887). A payment is never called unpaid without a clear answer, so every caller needs its own end to the waiting; this job's is 72 hours.
 
 | Gateway | Asked by | Paid | Not paid | Unclear |
 |---|---|---|---|---|
-| SSLCOMMERZ | our `tran_id` | `VALID`, `VALIDATED` | every attempt failed, or no attempt | keys refused, any other status |
+| SSLCOMMERZ | our `tran_id` | `VALID`, `VALIDATED` | no attempt, or every attempt `PENDING`, `FAILED`, `CANCELLED`, `UNATTEMPTED` or `EXPIRED` | keys refused, any other status |
 | bKash | its payment id, query only | `Completed` | `Initiated`, `Expired`, `Cancelled` and similar | an error code, any other status |
-| Nagad | its payment reference | `Success` | its failed end states | any other status |
+| Nagad | its payment reference | `Success` | open: `OrderInitiated`, `Ready`, `InProgress`; ended: `Cancelled`, `Aborted`, `Failed`, `UnKnownFailed`, `InvalidRequest`, `Fraud` | `PartialCancelled`, any other status |
 
 - bKash takes the money when `execute` is called, and the job never calls it for an unpaid payment. Completing the cart calls it again only after the query said `Completed`; bKash then answers that it is already completed.
-- **To confirm in each gateway's sandbox:** the answer about a payment that was abandoned a day ago. If that is an error code, it needs its own rule, or every abandoned payment would reach staff as unclear.
+- **To confirm in each gateway's sandbox:** the open statuses above (SSLCOMMERZ's `PENDING` is taken from other shops' code, not from its own documentation), and the answer about a payment that was abandoned a day ago. If that is an error code, it needs its own rule, or every abandoned payment would reach staff as unclear.
 
 ## Table `payment_check`
 
@@ -104,7 +104,7 @@ In this order, or a payment staff were told about could close without the email.
 
 | Answer | What happens |
 |---|---|
-| Paid, session there, no order on the cart, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. At 2, the next paid answer goes to staff |
+| Paid, session there, no order on the cart, younger than 24 hours, same total | `complete-cart`. A session in `error` is first set back to `pending`, or Medusa refuses it. `place_tries` goes up by one first, under the lease, so a crash counts too. If it fails, the row keeps its lease and is tried again when those ten minutes end. At 2, the next paid answer goes to staff |
 | Paid in any other case: session gone, order paid another way, another total, older than 24 hours | `paid_without_order` at once |
 | Paid, but another amount or currency than was asked for | `paid_without_order` at once |
 | Not paid | Asked again at the next step; once 72 hours have passed `not_paid`, silently |
@@ -115,7 +115,8 @@ If completing the cart captured the payment and failed afterwards, #1689 has wri
 **When a payment is asked about:** 5, 15, 30 and 60 minutes after it was started, then after 3, 12, 24, 48 and 72 hours.
 
 - **No row waits for ever.** The window ends when 72 hours have passed, not at the ninth ask. A row older than that gets one more ask if its gateway can be asked. If there is no answer, or it cannot be asked (no keys, keys refused, another mode, already stopped in this run), it becomes `unclear` in the same run.
-- An ask without an answer does not use up a step. The first one stops that gateway for this run; the other gateways go on.
+- **A status we do not know is an answer**, and so is a bKash error code about one payment: it counts in `asks`, the row moves to its next step, and the run goes on. So one odd payment never holds up its gateway.
+- No answer (a time-out, a server error) does not use up a step. The first one stops that gateway for this run; the other gateways go on.
 - Refused keys: that gateway is not asked for an hour. bKash blocks an app that asks for more than two tokens an hour, which would stop checkout too.
 - The gateway is asked while it is switched off, as long as its keys are saved.
 
@@ -146,7 +147,8 @@ There is one staff list for payments that need a person, on the order queue: `st
 - bKash is not executed while unpaid. A session in `error` that was paid after all.
 - Session deleted and paid later; cash order placed, then the old page is paid: staff told once, no second order.
 - Another amount; the cart's total changed; paid after 24 hours: staff, no order.
-- A status we do not know from each gateway: `unknown`, never `not_paid`.
+- An invented status from each gateway: `unknown`, never `not_paid`; it counts in `asks` and the gateway's other payments are still asked about.
+- `OrderInitiated`, `Ready`, `InProgress` and `PENDING`: `not_paid`, and #1887's cancel works with each.
 - Staff told, then "Check again": no order. A slow worker after the order was placed: no entry.
 - Keys removed while rows wait: `unclear` after 72 hours. One payment that never gets an answer does not block the others.
 - Gateway down for the whole window; refused keys; mode switched while a row waits.
