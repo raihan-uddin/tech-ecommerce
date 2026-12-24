@@ -495,8 +495,9 @@ medusaIntegrationTestRunner({
                 "Product Id,Product Handle,Product Title,Variant Id,Variant Title,Variant Manage Inventory,Variant Allow Backorder,Variant Price BDT,Variant Option 1 Name,Variant Option 1 Value",
                 `${product.id},${product.handle},${title},${variant},Default,TRUE,${backorder},${amount},Default,Default`,
               ].join("\n");
-            const withMetadata = (column: string, metadata: object) => {
-              const cell = `"${JSON.stringify(metadata).replaceAll('"', '""')}"`;
+            // The older route drops a plain JSON cell; behind a no-break space it is read.
+            const withMetadata = (column: string, metadata: object, pad = "\u00a0") => {
+              const cell = `"${pad}${JSON.stringify(metadata).replaceAll('"', '""')}"`;
               return csv("A", "5000").replace("\n", `,${column} Metadata\n`) + `,${cell}`;
             };
             for (const [content, missing] of [
@@ -538,9 +539,22 @@ medusaIntegrationTestRunner({
               title: "From a file",
               variants: [{ id: variant, prices: [{ amount: 5000 }] }],
             });
-            // The Owner's own import is not held up (and must not be left waiting).
-            const confirmed = await boss().post(`${route}/${other.data.transaction_id}/confirm`);
-            expect(confirmed.status).toBe(202);
+            // A plain JSON cell: the newer route reads it, and refuses it at the confirm.
+            const plain = withMetadata("Variant", { sold_by: "metre" }, "");
+            const hidden = await upload(route, headers, plain);
+            expect(hidden.status).toBe(202);
+            const { transaction_id } = hidden.data;
+            if (route.endsWith("imports")) {
+              const res = await confirm(transaction_id);
+              expect([res.status, res.data.message]).toEqual([403, missingRights(["prices.edit"])]);
+            }
+            const kept = await boss().get(`/admin/variants/${variant}/sale-unit`);
+            expect(kept.data.sale_unit.sold_by).toBe("piece");
+
+            // The Owner's own import is not held up (and none must be left waiting).
+            for (const id of [other.data.transaction_id, transaction_id]) {
+              expect((await boss().post(`${route}/${id}/confirm`)).status).toBe(202);
+            }
           },
         );
       });
