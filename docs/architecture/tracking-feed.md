@@ -23,7 +23,7 @@ Guest lookup rules:
   a small order query (id and phone only) that also runs when no parcel matched, with an id no
   order has. The full order is read only after the phone matched.
 - `display_id` accepts `12`, `"#12"`, `" 012"` and Bangla digits. `tracking_number` is matched
-  exactly as the courier gave it (trimmed, 6 to 64 characters) and is only used when no usable
+  exactly as the courier gave it (trimmed, 6 to 64 printable ASCII characters without a space inside) and is only used when no usable
   `display_id` is sent.
 - Staff cannot save a parcel with a tracking number shorter than 6 characters
   (`requireTrackingNumber` in `api/middlewares.ts`; the admin form says so), so a placeholder

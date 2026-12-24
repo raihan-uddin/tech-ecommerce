@@ -1,4 +1,4 @@
-import { validateContent } from "@technova/clients/content";
+import { CONTENT_LIMITS, validateContent } from "@technova/clients/content";
 import { describe, expect, it } from "vitest";
 import {
   buildCategoryTree,
@@ -200,6 +200,32 @@ describe("product notes saved in admin", () => {
       video: { kind: "youtube", id: "dQw4w9WgXcQ" },
       view360: frames,
       downloads: [],
+      warrantyText: null,
+      warrantyTextLang: "en",
+      titleBn: null,
+      descriptionBn: null,
+    });
+  });
+
+  it("the longest Bangla name, description and warranty terms the admin accepts are shown on /bn (issue 303)", () => {
+    const L = CONTENT_LIMITS;
+    const { metadata } = saved("product_content", {
+      title_bn: ` ${"কি".repeat(L.product_title)} `,
+      description_bn: `${"কি".repeat(L.product_description - 2)}\n।`,
+      warranty_text: "x".repeat(L.warranty_text),
+      warranty_text_bn: "কি".repeat(L.warranty_text),
+      content_status: "unique",
+    });
+    expect(productContent(metadata, "bn")).toMatchObject({
+      titleBn: "কি".repeat(L.product_title),
+      descriptionBn: `${"কি".repeat(L.product_description - 2)}\n।`,
+      warrantyText: "কি".repeat(L.warranty_text),
+      warrantyTextLang: "bn",
+    });
+    expect(productContent(metadata, "en")).toMatchObject({
+      titleBn: null,
+      descriptionBn: null,
+      warrantyText: "x".repeat(L.warranty_text),
     });
   });
 

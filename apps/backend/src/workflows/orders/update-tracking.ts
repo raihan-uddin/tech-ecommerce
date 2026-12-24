@@ -4,9 +4,12 @@ import {
   createWorkflow,
   StepResponse,
   transform,
+  when,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
+import { emitEventStep } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
+import { ORDER_OUT_FOR_DELIVERY } from "../../lib/email/delivery-status-emails";
 import { fulfilmentType } from "../../lib/email/order-emails";
 import { restoreOrderMetadataKey, writeOrderMetadataKey } from "../../lib/order-metadata";
 import { milestonesOf, type OrderMilestones } from "../../lib/order-tracking";
@@ -118,6 +121,16 @@ export const updateOrderTrackingWorkflow = createWorkflow(
         after: result.after,
       })),
     );
+    // Out for delivery was just set (issue 508): the customer's email, sent once.
+    when(
+      { result },
+      ({ result }) => !result.before.out_for_delivery_at && !!result.after.out_for_delivery_at,
+    ).then(() => {
+      emitEventStep({
+        eventName: ORDER_OUT_FOR_DELIVERY,
+        data: transform({ result }, ({ result }) => ({ id: result.order_id })),
+      });
+    });
     return new WorkflowResponse(result);
   },
 );
