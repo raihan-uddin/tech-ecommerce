@@ -207,6 +207,13 @@ describe("upgrade-postgres.sh", () => {
     expect(deploy).toContain('[ "$CLOSED" = yes ] || log "  closing this window');
   });
 
+  it("pulls the images while the shop is open, and not again when it is closed", () => {
+    const deploy = readFileSync(join(infra, "scripts/deploy.sh"), "utf8");
+    expect(text.indexOf('compose "$VERSION" pull')).toBeGreaterThan(0);
+    expect(text.indexOf('compose "$VERSION" pull')).toBeLessThan(text.lastIndexOf("close_shop"));
+    expect(deploy).toContain('[ "$CLOSED" = yes ] || compose "$VERSION" pull --quiet');
+  });
+
   it("clears half-made containers before every start of the old version", () => {
     const starts = text.match(/^.*\n.*compose "\$(CURRENT|BACK_TO)" up -d/gm)!;
     expect(starts).toHaveLength(3);

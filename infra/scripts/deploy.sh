@@ -362,7 +362,9 @@ check_access_env
 compose "$VERSION" config --quiet
 check_tunnel "$VERSION"
 check_data_versions "$VERSION"
-compose "$VERSION" pull --quiet
+# Closed: upgrade-postgres.sh pulled them while the shop was open. Not again now: a slow or failing
+# registry would only keep the shop closed.
+[ "$CLOSED" = yes ] || compose "$VERSION" pull --quiet
 
 take_backup() {
   log "pre-deploy backup"
