@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/fra
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
+import { ambiguousLocationMessage } from "../../src/lib/stock-count";
 import { STOCK_BUSY_MESSAGE } from "../../src/lib/stock-lock";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
@@ -153,7 +154,7 @@ medusaIntegrationTestRunner({
           locations: [location],
           not_sold: [],
           unchanged: 1,
-          correct: [{ sku: "CAM-2", location }],
+          correct: [{ sku: "CAM-2", location, location_id: seeded.locationIds[0] }],
           changes: [{ line: 2, sku: "CAM-1", title: "Product CAM-1", location, from: 5, to: 8 }],
           issues: [
             { line: 5, sku: "NOPE-9", problem: "unknown_sku", value: "4" },
@@ -237,16 +238,63 @@ medusaIntegrationTestRunner({
       });
 
       it("preview: names the locations the shop does not sell from (issue 1674)", async () => {
-        await getContainer()
+        const store = await getContainer()
           .resolve(Modules.STOCK_LOCATION)
           .createStockLocations({ name: "Store room" });
         const res = await call("preview", {
           csv: `sku,location,quantity\nCAM-1,${location},8\nCAM-1,Store room,3\n`,
         });
-        expect(res.data.not_sold).toEqual(["Store room"]);
+        expect(res.data.not_sold).toEqual([store.id]);
         expect(res.data.changes.map((c: { location: string }) => c.location)).toEqual([
           location,
           "Store room",
+        ]);
+      });
+
+      it("at most 1,000,000 of a product: the row is named and left out (issue 1813)", async () => {
+        const res = await call("preview", { csv: "sku,quantity\nCAM-1,1000000\nCAM-2,1000001\n" });
+        expect(res.data.changes).toMatchObject([{ sku: "CAM-1", to: 1_000_000 }]);
+        expect(res.data.issues).toEqual([
+          { line: 3, sku: "CAM-2", problem: "too_large", value: "1000001" },
+        ]);
+      });
+
+      it("two locations with one name: the file is refused by name and works by ID (issue 1813)", async () => {
+        const own = seeded.locationIds[0]!;
+        const twin = await getContainer()
+          .resolve(Modules.STOCK_LOCATION)
+          .createStockLocations({ name: location.toUpperCase() });
+        const file = (at: string) => `sku,location,quantity\nCAM-2,${own},3\nCAM-1,${at},8\n`;
+        for (const [path, more] of [
+          ["preview", {}],
+          ["apply", { token: "0".repeat(64) }],
+        ] as const) {
+          const refused = await call(path, { csv: file(location), ...more });
+          expect([refused.status, refused.data.message]).toEqual([
+            400,
+            ambiguousLocationMessage(3, location),
+          ]);
+        }
+
+        // The template writes what the upload needs.
+        const template = await api.get("/admin/stock-count/template", { headers: owner.headers });
+        expect(template.data.csv).toContain(`\nCAM-1,${own},,`);
+        expect(template.data.csv).toContain(`\nCAM-1,${twin.id},,`);
+
+        const csv = file(twin.id);
+        const { data } = await call("preview", { csv });
+        expect(data.not_sold).toEqual([twin.id]);
+        expect(data.changes).toMatchObject([
+          { sku: "CAM-2", location: `${location} (${own})`, location_id: own, from: 2, to: 3 },
+          { sku: "CAM-1", location_id: twin.id, from: 0, to: 8 },
+        ]);
+        expect((await call("apply", { csv, token: data.token })).data.updated).toBe(2);
+        expect(await stock()).toEqual({ "CAM-1": 5, "CAM-2": 3, "CAM-3": -1 });
+        const levels = await getContainer()
+          .resolve(Modules.INVENTORY)
+          .listInventoryLevels({ location_id: twin.id });
+        expect(levels.map((l) => [l.inventory_item_id, Number(l.stocked_quantity)])).toEqual([
+          [items["CAM-1"], 8],
         ]);
       });
 

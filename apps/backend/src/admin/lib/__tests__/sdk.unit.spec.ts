@@ -1,5 +1,11 @@
 import { FetchError } from "@medusajs/js-sdk";
-import { errorText } from "../sdk";
+import { ambiguousLocationMessage } from "../../../lib/stock-count";
+import {
+  StockChangedError,
+  stockChangedMessage,
+  STOCK_QUANTITY_MESSAGE,
+} from "../../../lib/stock-edit-check";
+import { errorText, stockNow } from "../sdk";
 
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {
@@ -24,6 +30,20 @@ describe("errorText (server errors in the chosen language)", () => {
       'Door button is not marked as "Exit button". Set its "Part of a door" value first, or choose another product.';
     const { bn } = errorText(new FetchError(en, "Bad Request", 400));
     expect(bn).toMatch(/^Door button-এর "দরজার অংশ" ঘরে "এক্সিট বাটন" দেওয়া নেই/);
+  });
+
+  it("knows the stock messages of issue 1813, and reads the new figure from the 409", () => {
+    const changed = new FetchError(new StockChangedError(7).message, "Conflict", 409);
+    expect(stockNow(changed)).toBe(7);
+    expect(errorText(changed).bn).toContain("এখন 7টি আছে");
+    // Only that refusal: another 409, or the same words with another status, is not a new figure.
+    expect(stockNow(new FetchError("Try again in a moment.", "Conflict", 409))).toBeNull();
+    expect(stockNow(new FetchError(stockChangedMessage(7), "Bad Request", 400))).toBeNull();
+
+    const twice = new FetchError(ambiguousLocationMessage(4, "Show room"), "Bad Request", 400);
+    expect(errorText(twice).bn).toMatch(/^লাইন 4: "Show room" নামে একাধিক লোকেশন আছে/);
+    const quantity = new FetchError(STOCK_QUANTITY_MESSAGE, "Bad Request", 400);
+    expect(errorText(quantity).bn).toMatch(/পূর্ণ সংখ্যা/);
   });
 
   it("falls back to the server's English for anything else", () => {

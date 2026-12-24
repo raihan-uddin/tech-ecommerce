@@ -8,7 +8,7 @@ import { ReorderAt, ReorderBadge } from "../../components/reorder-points";
 import { TransferStock } from "../../components/stock-transfer";
 import { useLang, type Text as Pair } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
-import { apiGet, apiPost, errorText } from "../../lib/sdk";
+import { apiGet, apiPost, errorText, stockNow } from "../../lib/sdk";
 import {
   inStockText,
   NOT_SOLD,
@@ -34,20 +34,31 @@ const STATUS: Record<StockRow["status"], { color: "green" | "orange" | "red"; la
  * One quantity of the matrix. With `onSave` (a location this staff member may change stock at,
  * and a row with one inventory item) the number is a button that opens a box; the server checks
  * the role and the location again, and writes the change to the activity log. Without it the
- * number is plain text.
+ * number is plain text. The number that was shown is sent along: when the stock is another by
+ * then, the box stays open with the number there is now, and staff decide again (issue 1813).
  */
 function LevelCell({
   level,
   label,
   onSave,
+  onStale,
 }: {
   level: LocationQty | undefined;
   label: string;
-  onSave?: (quantity: number) => Promise<unknown>;
+  onSave?: (quantity: number, expected: number) => Promise<unknown>;
+  /** The box was closed after the server said that the number on the page is old. */
+  onStale: () => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [text, setText] = useState<string>();
+  /** The stock staff are looking at while the box is open. */
+  const [seen, setSeen] = useState(0);
+  const [moved, setMoved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const close = () => {
+    setText(undefined);
+    if (moved) onStale();
+  };
   if (!level) return <span className="text-ui-fg-muted">–</span>;
   const reserved = level.reserved > 0 && (
     <Text size="xsmall" className="text-ui-fg-subtle">
@@ -62,7 +73,11 @@ function LevelCell({
             type="button"
             className={LINK}
             aria-label={`${label}: ${level.stocked}. ${t({ en: "Change", bn: "বদলান" })}`}
-            onClick={() => setText(String(level.stocked))}
+            onClick={() => {
+              setText(String(level.stocked));
+              setSeen(level.stocked);
+              setMoved(false);
+            }}
           >
             {level.stocked}
           </button>
@@ -76,14 +91,20 @@ function LevelCell({
   const quantity = quantityText(text);
   return (
     <form
-      className="flex items-center gap-x-1"
+      className="flex flex-wrap items-center gap-1"
       onSubmit={(e) => {
         e.preventDefault();
         if (quantity === null || !onSave) return;
         setSaving(true);
-        void onSave(quantity)
+        void onSave(quantity, seen)
           .then(() => setText(undefined))
-          .catch(() => undefined) // the page shows the server's reason
+          .catch((err: unknown) => {
+            // Any other reason of the server is shown by the page.
+            const now = stockNow(err);
+            if (now === null) return;
+            setSeen(now);
+            setMoved(true);
+          })
           .finally(() => setSaving(false));
       }}
     >
@@ -96,14 +117,27 @@ function LevelCell({
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setText(undefined)}
+        onKeyDown={(e) => e.key === "Escape" && close()}
       />
       <Button size="small" type="submit" disabled={quantity === null} isLoading={saving}>
         {t({ en: "Save", bn: "সেভ" })}
       </Button>
-      <Button size="small" type="button" variant="transparent" onClick={() => setText(undefined)}>
+      <Button size="small" type="button" variant="transparent" onClick={close}>
         {t({ en: "Cancel", bn: "বাতিল" })}
       </Button>
+      {moved && (
+        <Text
+          size="xsmall"
+          className="text-ui-fg-error w-full max-w-64 whitespace-normal"
+          role="alert"
+          lang={lang}
+        >
+          {t({
+            en: `The stock changed meanwhile: it is now ${seen}. Check your number and save again.`,
+            bn: `এর মধ্যে স্টক বদলে গেছে: এখন ${seen}টি আছে। আপনার সংখ্যাটি দেখে আবার সেভ করুন।`,
+          })}
+        </Text>
+      )}
     </form>
   );
 }
@@ -146,16 +180,21 @@ const StockByLocationPage = () => {
     enabled: allowed,
     placeholderData: keepPreviousData,
   });
+  const reload = () => qc.invalidateQueries({ queryKey: ["stock-by-location"] });
   const save = useMutation({
-    mutationFn: (v: { item: string; location: string; quantity: number }) =>
+    mutationFn: (v: { item: string; location: string; quantity: number; expected: number }) =>
       apiPost(`/admin/inventory-items/${v.item}/location-levels/${v.location}`, {
         stocked_quantity: v.quantity,
+        expected_quantity: v.expected,
       }),
     onSuccess: () => {
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
-      return qc.invalidateQueries({ queryKey: ["stock-by-location"] });
+      return reload();
     },
-    onError: (e) => toast.error(t(errorText(e))),
+    // Stock that changed meanwhile is said at the box itself.
+    onError: (e) => {
+      if (stockNow(e) === null) toast.error(t(errorText(e)));
+    },
   });
 
   if (!isLoading && !allowed) return <NoAccess />;
@@ -278,10 +317,11 @@ const StockByLocationPage = () => {
                         <LevelCell
                           level={r.levels[l.id]}
                           label={`${r.sku || r.product_title}, ${l.name}`}
+                          onStale={() => void reload()}
                           {...(l.editable && item
                             ? {
-                                onSave: (quantity: number) =>
-                                  save.mutateAsync({ item, location: l.id, quantity }),
+                                onSave: (quantity: number, expected: number) =>
+                                  save.mutateAsync({ item, location: l.id, quantity, expected }),
                               }
                             : {})}
                         />

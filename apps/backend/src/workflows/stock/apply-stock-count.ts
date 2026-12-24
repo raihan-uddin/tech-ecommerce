@@ -71,7 +71,7 @@ export const MAX_BUSY_PARTS = 3;
  * count stopped before it. `maybe_applied`: the count stopped on its part and what was saved is
  * not certain.
  */
-export type NotApplied = Pick<CountChange, "line" | "sku" | "location"> & {
+export type NotApplied = Pick<CountChange, "line" | "sku" | "location" | "location_id"> & {
   problem: "stock_changed" | "stock_busy" | "write_failed" | "maybe_applied";
 };
 
@@ -102,7 +102,15 @@ export async function applyStockCount(
   const sorted = [...changes].sort((a, b) => (a.inventory_item_id < b.inventory_item_id ? -1 : 1));
   const not_applied: NotApplied[] = [];
   const leave = (rows: CountChange[], problem: NotApplied["problem"]) =>
-    not_applied.push(...rows.map(({ line, sku, location }) => ({ line, sku, location, problem })));
+    not_applied.push(
+      ...rows.map(({ line, sku, location, location_id }) => ({
+        line,
+        sku,
+        location,
+        location_id,
+        problem,
+      })),
+    );
   let updated = 0;
   let busy = 0;
   let failure: unknown;

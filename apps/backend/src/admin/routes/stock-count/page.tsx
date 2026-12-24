@@ -309,7 +309,7 @@ const StockCountPage = () => {
             </Table.Header>
             <Table.Body>
               {recount.slice(0, SHOWN_ROWS).map((r) => (
-                <Table.Row key={`${r.sku}-${r.location}`}>
+                <Table.Row key={`${r.sku}-${r.location_id}`}>
                   <Table.Cell>{r.sku}</Table.Cell>
                   <Table.Cell>{r.location}</Table.Cell>
                   <Table.Cell>{t(problemText(r.problem))}</Table.Cell>
@@ -448,13 +448,13 @@ const StockCountPage = () => {
                 </Table.Header>
                 <Table.Body>
                   {p.changes.slice(0, SHOWN_ROWS).map((c) => (
-                    <Table.Row key={`${c.sku}-${c.location}`}>
+                    <Table.Row key={`${c.sku}-${c.location_id}`}>
                       <Table.Cell>{c.sku}</Table.Cell>
                       <Table.Cell>{c.title}</Table.Cell>
                       <Table.Cell>
                         <span className="flex flex-wrap items-center gap-x-2">
                           {c.location}
-                          {p.not_sold.includes(c.location) && (
+                          {p.not_sold.includes(c.location_id) && (
                             <Badge size="2xsmall" color="orange">
                               {t(NOT_SOLD)}
                             </Badge>
