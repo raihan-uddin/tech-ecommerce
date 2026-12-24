@@ -172,7 +172,7 @@ Customers with an account can ask for a return on their order page. This works o
 3. Is the cash of this order recorded? If not, record it first with **Cash received**. If you accept the return first, the full amount can no longer be recorded.
 4. **Refuse:** press **Cancel Return**. Call the customer and say why.
 5. **Accept:** press **Continue**. Check the products, the reason and the location. Press **Confirm Return**, then **Continue**.
-6. Does the order still say **Return initiated** after that? Load the page again. If it is still there, press **Cancel Return** once. This removes only an empty second request. The accepted return stays: under the product it says "return requested".
+6. Does the order still say **Return initiated** after that? Load the page again and look under the product. If "return requested" is there, your return is accepted, and the message belongs to an empty second one: press **Cancel Return** once. If "return requested" is not there, the return is not accepted yet: do step 5 again.
 7. The product is back in the shop: press **Receive items**, check the number and press **Save**. The stock goes up. A faulty product must not be sold again: take it out of the stock afterwards ([chapter 2](02-stock.md)).
 8. Replace the product, or refund it as the policy says.
 
