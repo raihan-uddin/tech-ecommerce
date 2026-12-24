@@ -119,7 +119,6 @@ describe("integration connectors (#432)", () => {
     }
   });
 
-<<<<<<< HEAD
   it("only the admin access connector needs a second permission, and it is a real key", () => {
     const extra = Object.entries(CONNECTORS).flatMap(([slug, def]) =>
       def.edit_requires ? [[slug, def.edit_requires]] : [],
@@ -130,7 +129,8 @@ describe("integration connectors (#432)", () => {
       edit_requires: "staff.manage",
     });
     expect(publicView("email", email, null)).toMatchObject({ edit_requires: null });
-=======
+  });
+
   it("meta: a public pixel id, an encrypted token and a test code (issue 558)", () => {
     const meta = CONNECTORS.meta!;
     expect(meta.fields.map((f) => [f.key, !!f.secret, !!f.required])).toEqual([
@@ -155,7 +155,6 @@ describe("integration connectors (#432)", () => {
     }
     expect(prepareValues("meta", meta, { access_token: "short" }).errors).toHaveLength(1);
     expect(prepareValues("meta", meta, { test_event_code: "<b>" }).errors).toHaveLength(1);
->>>>>>> origin/main
   });
 
   it("knows only catalogued connectors", () => {
