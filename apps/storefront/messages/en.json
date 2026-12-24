@@ -1672,7 +1672,7 @@
     "addTaken": "This email address is already used by another account, so it was not added. Contact us and give us a different address.",
     "addDone": "The email address is now on your account. Next, choose a new password: enter this email address on the next page.",
     "addChoosePassword": "Choose a new password",
-    "addNoLink": "Did you just add your email address? Then it is on your account, and you can sign in. If you did not finish, open the link from the email again, or copy the whole link into your browser.",
+    "addNoLink": "Was your email address just added? Then you can choose a new password: press “Forgot password?” on the login page. Not finished yet? Open the link from the email again, or copy the whole link into your browser.",
     "addNoScript": "This page needs JavaScript to add your email. Turn it on in your browser settings, or open the link in another browser.",
     "noticeTitle": "Confirm your email address",
     "notice": "{email} is not confirmed yet. Open the link in the email we sent you. We email quotations and alerts only to a confirmed address; order emails are not affected.",
