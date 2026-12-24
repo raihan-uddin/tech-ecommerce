@@ -34,7 +34,7 @@ export const COURIER_STATUS: Record<string, Text> = {
   handed_to_courier: { en: "Handed to courier", bn: "কুরিয়ারে দেওয়া হয়েছে" },
   in_transit: { en: "In transit", bn: "পথে আছে" },
   at_hub: { en: "At the courier hub", bn: "কুরিয়ারের হাবে আছে" },
-  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারির জন্য বের হয়েছে" },
+  out_for_delivery: { en: "Out for delivery", bn: "ডেলিভারি দিতে বের হয়েছে" },
   delivered: { en: "Delivered", bn: "ডেলিভারি হয়েছে" },
   failed_attempt: { en: "Delivery attempt failed", bn: "ডেলিভারির চেষ্টা ব্যর্থ হয়েছে" },
   returning: { en: "Coming back to the shop", bn: "দোকানে ফেরত আসছে" },

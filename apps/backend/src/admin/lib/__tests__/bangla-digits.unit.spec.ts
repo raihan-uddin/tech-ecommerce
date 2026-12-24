@@ -3,20 +3,58 @@ import { join, resolve } from "node:path";
 
 const ADMIN = resolve(__dirname, "../..");
 
-/** Every line of the admin's own source that shows Bangla digits, as "file:line". */
-function banglaDigitLines(): string[] {
-  return readdirSync(ADMIN, { recursive: true, encoding: "utf8" })
-    .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__"))
-    .flatMap((f) =>
-      readFileSync(join(ADMIN, f), "utf8")
-        .split("\n")
-        .flatMap((line, i) => (/[০-৯]|toLocaleString\("bn/.test(line) ? [`${f}:${i + 1}`] : [])),
-    );
+/**
+ * Lines (from 1) that show Bangla digits: written in the source, or formatted with a "bn" locale
+ * that does not ask for Latin digits ("bn-BD-u-nu-latn"). Code that needs the digits themselves
+ * (a digit map, a regular expression) says so with `bangla-digits-ok: <reason>` in a comment on
+ * its line or the line above.
+ */
+function banglaDigitLines(source: string): number[] {
+  const found = new Set<number>();
+  const lines = source.split("\n");
+  lines.forEach((line, i) => {
+    if (/[০-৯]/.test(line)) found.add(i + 1);
+  });
+  // The first argument of toLocaleString / Intl.NumberFormat and the like, over several lines too.
+  for (const m of source.matchAll(/(?:\.toLocale\w*String|\bIntl\.\w+Format)\(([^,)]*)/g)) {
+    const locales = m[1]!.replace(/[!=]==?\s*"bn"/g, "");
+    if (/"bn(?![^"]*-nu-latn)[^"]*"/.test(locales)) {
+      found.add(source.slice(0, m.index).split("\n").length);
+    }
+  }
+  const exempt = (n: number) =>
+    [lines[n - 1], lines[n - 2]].some((l) => l && /bangla-digits-ok: \S/.test(l));
+  return [...found].filter((n) => !exempt(n)).sort((a, b) => a - b);
 }
 
-describe("admin Bangla strings", () => {
-  // docs/l10n/glossary.md rule 3, like the bn.json check in apps/storefront/test/messages.test.ts.
-  it("use Latin digits", () => {
-    expect(banglaDigitLines()).toEqual([]);
+// docs/l10n/glossary.md rule 3, like the bn.json check in apps/storefront/test/messages.test.ts.
+describe("Latin digits in the admin's Bangla", () => {
+  it("no admin source line shows Bangla digits", () => {
+    const bad = readdirSync(ADMIN, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes("__tests__"))
+      .flatMap((f) =>
+        banglaDigitLines(readFileSync(join(ADMIN, f), "utf8")).map((n) => `${f}:${n}`),
+      );
+    expect(bad).toEqual([]);
+  });
+
+  it.each([
+    ['bn: "সর্বোচ্চ ৪টি"'],
+    ['n.toLocaleString("bn")'],
+    ['d.toLocaleDateString("bn-BD", opts)'],
+    ['new Intl.NumberFormat("bn-BD").format(n)'],
+    ['new Intl.NumberFormat(\n  lang === "bn" ? "bn-BD" : "en-BD",\n)'],
+  ])("catches %s", (source) => {
+    expect(banglaDigitLines(source)).toEqual([1]);
+  });
+
+  it.each([
+    ['bn: "সর্বোচ্চ 4টি"'],
+    ['new Intl.DateTimeFormat(lang === "bn" ? "bn-BD-u-nu-latn" : "en-BD", {})'],
+    ['new Intl.NumberFormat("en-BD").format(n)'],
+    ['const D = "০১২৩৪৫৬৭৮৯"; // bangla-digits-ok: digit map'],
+    ["// bangla-digits-ok: accepts typed Bangla digits\nconst RE = /[০-৯]/;"],
+  ])("allows %s", (source) => {
+    expect(banglaDigitLines(source)).toEqual([]);
   });
 });
