@@ -26,7 +26,7 @@ describe("bKash refunds", () => {
       ref: REF,
       amount: "2000.00",
       callback_url: "https://shop.test/checkout/payment/return",
-      payer: "01700000000",
+      payer: REF,
     });
     bk.only().payment.approved = true;
     expect(await settlePayment(CFG, payment_id, "2000.00")).toMatchObject({ state: "paid" });
@@ -36,7 +36,7 @@ describe("bKash refunds", () => {
       sku: REF,
       reason: "Order refund",
       known: [],
-      started: Date.now(),
+      by_hand: [],
       retry: false,
     };
   });
@@ -64,66 +64,101 @@ describe("bKash refunds", () => {
     ).rejects.toThrow("code 2077");
   });
 
-  it("no answer: only a new refund of this amount, completed since the request, is this one", async () => {
-    // An older refund of the same amount (sent from the merchant panel) is not this one.
-    bk.only().refunds.push({
-      refundTrxId: "OLDPANEL1",
-      refundAmount: "150.00",
-      completedTime: "2026-01-01T10:00:00:000",
+  it("asks Refund Status before sending: a refund the shop does not know is adopted or refused", async () => {
+    await refundPayment(CFG, { ...refund, amount: "10.00" });
+    expect(bk.requests.map((r) => r.path.split("/").at(-1)).slice(-2)).toEqual([
+      "status",
+      "transaction",
+    ]);
+    const known = bk.only().refunds.map((r) => r.refundTrxId);
+    const sent = () => bk.sent("/refund/payment/transaction").length;
+
+    // Sent from the merchant panel, and the shop does not know.
+    const panel = { refundTrxId: "PANEL1", refundAmount: "150.00", completedTime: "2026-01-01" };
+    bk.only().refunds.push(panel);
+    const other = await refundPayment(CFG, { ...refund, known, amount: "20.00" }).catch((e) => e);
+    expect(other).toBeInstanceOf(GatewayError);
+    expect(other).not.toBeInstanceOf(GatewayNoAnswer);
+    expect(other.message).toBe(
+      "bKash already sent a refund of 150.00 BDT that the shop has no record of",
+    );
+    expect(await refundPayment(CFG, { ...refund, known, amount: "150.00" })).toEqual({
+      refund_trx_id: "PANEL1",
     });
-    // bKash sent it and the answer was lost: found by Refund Status, not sent twice.
+    expect(sent()).toBe(1);
+
+    // Recorded by hand in the shop: accounted for, so a new refund of the same amount goes out.
+    const next = await refundPayment(CFG, {
+      ...refund,
+      known,
+      by_hand: ["150.00"],
+      amount: "150.00",
+    });
+    expect(next.refund_trx_id).not.toBe("PANEL1");
+    expect(sent()).toBe(2);
+  });
+
+  it("Refund Status fails before sending: nothing is sent, and that is certain", async () => {
+    bk.state.failNext.set("/refund/payment/status", "drop");
+    const err = await refundPayment(CFG, { ...refund, amount: "150.00" }).catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(err).not.toBeInstanceOf(GatewayNoAnswer);
+    expect(bk.sent("/refund/payment/transaction")).toHaveLength(0);
+  });
+
+  it("no answer after bKash sent it: found by Refund Status, not sent twice", async () => {
     bk.state.failNext.set("/refund/payment/transaction", "lost");
     const sent = await refundPayment(CFG, { ...refund, amount: "150.00" });
-    expect(sent.refund_trx_id).not.toBe("OLDPANEL1");
-    expect(bk.only().refunds).toHaveLength(2);
+    expect(sent.refund_trx_id).toBe(bk.only().refunds[0]!.refundTrxId);
     expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
   });
 
-  it("no answer and no such refund yet, or no status either: unknown, never 'not sent'", async () => {
+  it.each([
+    ["a gateway timeout page", { message: "Endpoint request timed out" }],
+    ["a system error", { externalCode: "9999", errorMessageEn: "System Error" }],
+    [
+      "another amount",
+      { refundTransactionStatus: "Completed", refundTrxId: "X", refundAmount: "1.00" },
+    ],
+  ])("%s instead of an answer is not 'not sent'", async (_name, json) => {
+    const path = "/refund/payment/transaction";
+    // bKash did send it: Refund Status finds it.
+    bk.state.answerNext.set(path, { json });
+    expect(await refundPayment(CFG, { ...refund, amount: "150.00" })).toEqual({
+      refund_trx_id: bk.only().refunds[0]!.refundTrxId,
+    });
+    // Nothing to find: unknown.
+    const known = [bk.only().refunds[0]!.refundTrxId];
+    bk.state.maxRefundable = "0.00";
+    bk.state.answerNext.set(path, { json });
+    await expect(refundPayment(CFG, { ...refund, known, amount: "150.00" })).rejects.toThrow(
+      GatewayNoAnswer,
+    );
+  });
+
+  it("no answer and no such refund yet: unknown, never 'not sent'", async () => {
     bk.state.failNext.set("/refund/payment/transaction", "drop");
     const none = await refundPayment(CFG, { ...refund, amount: "150.00" }).catch((e) => e);
     expect(none).toBeInstanceOf(GatewayNoAnswer);
-    expect(none.message).toBe("bKash did not answer and does not show the refund yet");
+    expect(none.message).toBe("bKash did not answer and it does not show the refund yet");
+  });
 
-    // The blocker of the security review: bKash sent it, the answer was lost, and Refund
-    // Status fails too.
-    bk.state.failNext.set("/refund/payment/transaction", "lost");
-    bk.state.failNext.set("/refund/payment/status", "drop");
+  it("answer lost and Refund Status down too: unknown; a retry adopts what bKash sent", async () => {
+    const path = "/refund/payment/transaction";
+    // Refund Status answers before the refund is sent, and fails after it.
+    bk.state.failNext.set(path, "lost");
+    bk.state.statusDownAfterRefund = true;
     const lost = await refundPayment(CFG, { ...refund, amount: "150.00" }).catch((e) => e);
     expect(lost).toBeInstanceOf(GatewayNoAnswer);
-    expect(bk.only().refunds).toHaveLength(1);
-  });
-
-  it("retry of an unknown refund: asks first, adopts what bKash sent, sends only if it did not", async () => {
-    const started = Date.now();
-    bk.state.failNext.set("/refund/payment/transaction", "lost");
-    bk.state.failNext.set("/refund/payment/status", "drop");
-    await expect(refundPayment(CFG, { ...refund, amount: "150.00" })).rejects.toThrow(
-      GatewayNoAnswer,
-    );
     const [atBkash] = bk.only().refunds;
+    expect(bk.only().refunds).toHaveLength(1);
 
-    // Status still down: nothing is sent, the outcome stays unknown.
-    const retry = { ...refund, amount: "150.00", started, retry: true };
+    // Status still down on the retry: nothing is sent, the outcome stays unknown.
+    const retry = { ...refund, amount: "150.00", retry: true };
     bk.state.failNext.set("/refund/payment/status", "drop");
     await expect(refundPayment(CFG, retry)).rejects.toThrow(GatewayNoAnswer);
-    expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
-
     // Status back: the refund bKash already sent is the one, and no second one goes out.
     expect(await refundPayment(CFG, retry)).toEqual({ refund_trx_id: atBkash!.refundTrxId });
-    expect(bk.only().refunds).toHaveLength(1);
-    expect(bk.sent("/refund/payment/transaction")).toHaveLength(1);
-
-    // One we already hold is never adopted again: a retry that finds nothing new sends.
-    const again = await refundPayment(CFG, { ...retry, known: [atBkash!.refundTrxId] });
-    expect(again.refund_trx_id).not.toBe(atBkash!.refundTrxId);
-    expect(bk.only().refunds).toHaveLength(2);
-  });
-
-  it("bKash down: unknown, so nothing is recorded and nothing else is sent meanwhile", async () => {
-    bk.state.down = true;
-    await expect(refundPayment(CFG, { ...refund, amount: "150.00" })).rejects.toThrow(
-      GatewayNoAnswer,
-    );
+    expect(bk.sent(path)).toHaveLength(1);
   });
 });

@@ -279,7 +279,8 @@ medusaIntegrationTestRunner({
           const { orderId, payment } = await paidOrder();
           bk.state.failNext.set("/refund/payment/transaction", "lost");
           expect((await refund(payment.id, 500)).status).toBe(200);
-          expect(bk.sent("/refund/payment/status")).toHaveLength(1);
+          // Asked before sending, and again after the lost answer.
+          expect(bk.sent("/refund/payment/status")).toHaveLength(2);
           expect(bk.only().refunds).toHaveLength(1);
           const [after] = await orderPayments(container, orderId);
           expect(after.refunds).toHaveLength(1);
@@ -309,7 +310,7 @@ medusaIntegrationTestRunner({
           await switchOn({ refund_api: "on" });
           const { orderId, payment } = await paidOrder();
           bk.state.failNext.set("/refund/payment/transaction", "lost");
-          bk.state.failNext.set("/refund/payment/status", "drop");
+          bk.state.statusDownAfterRefund = true;
           const first = await refund(payment.id, 500);
           expect(first.status).toBeGreaterThanOrEqual(400);
           // Staff are told the truth in both languages: unknown, check the panel, not "try again".
@@ -352,6 +353,40 @@ medusaIntegrationTestRunner({
               "payment.refund_unknown",
             ]),
           );
+        });
+
+        it("an unknown refund settled by hand from the panel no longer blocks, and is not sent again", async () => {
+          await switchOn({ refund_api: "on" });
+          const { payment } = await paidOrder();
+          bk.state.failNext.set("/refund/payment/transaction", "lost");
+          bk.state.statusDownAfterRefund = true;
+          expect((await refund(payment.id, 500)).status).toBeGreaterThanOrEqual(400);
+          await save({ refund_api: "off" });
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          await save({ refund_api: "on" });
+          expect((await refund(payment.id, 300)).status).toBe(200);
+          expect(bk.only().refunds.map((r) => r.refundAmount)).toEqual(["500.00", "300.00"]);
+        });
+
+        it("a refund bKash holds and the shop does not know stops another amount; staff are told in both languages", async () => {
+          await switchOn({ refund_api: "on" });
+          const { orderId, payment } = await paidOrder();
+          bk.only().refunds.push({
+            refundTrxId: "PANEL1",
+            refundAmount: "500.00",
+            completedTime: "2026-12-24T10:00:00:000",
+          });
+          const other = await refund(payment.id, 300);
+          expect(other.status).toBeGreaterThanOrEqual(400);
+          const told = JSON.stringify(other.data);
+          expect(told).toContain("a refund of 500.00 BDT that the shop has no record of");
+          expect(told).toContain("Check the merchant panel");
+          expect(told).toContain("মার্চেন্ট প্যানেল দেখুন");
+          expect((await refund(payment.id, 500)).status).toBe(200);
+          expect(bk.sent("/refund/payment/transaction")).toHaveLength(0);
+          const [after] = await orderPayments(container, orderId);
+          expect(after.data.refunds[0].refund_trx_id).toBe("PANEL1");
+          expect(await audited(payment)).toEqual(["payment.refund_failed"]);
         });
 
         it("two refunds of one payment at the same moment: one after the other, each with its own bKash refund", async () => {

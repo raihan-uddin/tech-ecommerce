@@ -50,8 +50,12 @@ export async function mockBkash() {
      * it. "lost": bKash did it, and the answer never arrives (the caller times out).
      */
     failNext: new Map<string, "drop" | "lost">(),
+    /** The next call to a path ending in the key is done, and answered with this instead. Once. */
+    answerNext: new Map<string, MockAnswer>(),
     /** Every call fails to answer. */
     down: false,
+    /** Refund Status gives no answer the next time it is asked after a refund call. Once. */
+    statusDownAfterRefund: false,
     /** What Query Payment reports as the amount (a payment that does not match its order). */
     reportAmount: undefined as string | undefined,
     /** The most bKash lets a transaction refund in all (`maxRefundableAmount`). */
@@ -60,6 +64,10 @@ export async function mockBkash() {
 
   const handler = (req: MockRequest): MockAnswer => {
     if (state.down) return "drop";
+    if (state.statusDownAfterRefund && req.path.endsWith("/refund/payment/transaction")) {
+      state.statusDownAfterRefund = false;
+      state.failNext.set("/refund/payment/status", "drop");
+    }
     for (const [suffix, how] of state.failNext) {
       if (req.path.endsWith(suffix)) {
         state.failNext.delete(suffix);
@@ -67,6 +75,12 @@ export async function mockBkash() {
         run(req);
         return "hang";
       }
+    }
+    for (const [suffix, answer] of state.answerNext) {
+      if (!req.path.endsWith(suffix)) continue;
+      state.answerNext.delete(suffix);
+      run(req);
+      return answer;
     }
     return run(req);
   };

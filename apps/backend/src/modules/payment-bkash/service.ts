@@ -64,7 +64,7 @@ class BkashPaymentProvider extends GatewayPaymentProvider {
       sku: String(data.ref),
       reason: "Order refund",
       known: attempt.known.map((r) => String(r.refund_trx_id)),
-      started: attempt.started,
+      by_hand: attempt.by_hand,
       retry: attempt.retry,
     });
   }
