@@ -601,6 +601,13 @@ jobs:
         # home.spec, not home: the filter matches the whole path, and runners work under /home.
         run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
+      # Issue 1996: this one switches the mock index off, so it runs alone.
+      - name: e2e with the search index away
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3001
+          E2E_INDEX_AWAY: "1"
+        run: pnpm test:e2e index-away --project=desktop
+
       - name: e2e hybrid Load more (mock with extra products)
         env:
           E2E_BASE_URL: http://127.0.0.1:3002
