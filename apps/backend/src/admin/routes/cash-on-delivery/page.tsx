@@ -219,8 +219,8 @@ const CashOnDeliveryPage = () => {
               <Help
                 {...(difference < 0
                   ? {
-                      en: "Count again and compare the ticked orders. Do not confirm, unless the difference is exactly the courier's charge on its statement.",
-                      bn: "আবার গুনুন এবং টিক দেওয়া অর্ডারগুলো মিলিয়ে দেখুন। পার্থক্যটি কুরিয়ারের স্টেটমেন্টে লেখা চার্জের ঠিক সমান না হলে কনফার্ম করবেন না।",
+                      en: "Count again and compare the ticked orders. Confirm only if the difference is exactly the courier's charge on its statement.",
+                      bn: "আবার গুনুন এবং টিক দেওয়া অর্ডারগুলো মিলিয়ে দেখুন। পার্থক্যটি কুরিয়ারের স্টেটমেন্টে লেখা চার্জের ঠিক সমান হলে তবেই কনফার্ম করুন।",
                     }
                   : {
                       en: "Count again and compare the ticked orders. Do not confirm until you know why it differs.",
