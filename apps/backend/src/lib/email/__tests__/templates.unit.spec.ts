@@ -5,6 +5,7 @@ import {
   renderPasswordReset,
   renderReviewRequest,
   TEMPLATES,
+  withStopLink,
   type OrderEmailData,
 } from "../templates";
 
@@ -310,6 +311,35 @@ describe("review request email (issue 559)", () => {
   });
 });
 
+describe("the link that stops these emails (issues 1738, 1718)", () => {
+  const href = "https://shop.example.test/email-preferences#token=s.salert_1.abc";
+
+  it("ends the built-in message, inside the page, in the email's language", () => {
+    const message = { subject: "S", html: "<html><body>\n<p>Hi</p>\n</body></html>", text: "Hi" };
+    const en = withStopLink(message, "en", "alerts", href);
+    expect(en.subject).toBe("S");
+    expect(en.text).toBe(`Hi\n\nStop all price and stock alert emails: ${href}`);
+    expect(en.html).toContain(
+      `<a href="${href}">Stop all price and stock alert emails</a></p>\n</body>`,
+    );
+    expect(withStopLink(message, "bn", "alerts", href).text).toContain(
+      "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন",
+    );
+  });
+
+  it("is added to a shop's own template too, which has no <body>", () => {
+    const own = withStopLink(
+      { subject: "S", html: "<p>Own</p>", text: "Own" },
+      "en",
+      "alerts",
+      href,
+    );
+    expect(own.html).toBe(
+      `<p>Own</p>\n<p><a href="${href}">Stop all price and stock alert emails</a></p>`,
+    );
+  });
+});
+
 describe("back-in-stock email", () => {
   const product = {
     title: "Hikvision <DS-2CD1023G0E-I>",
@@ -322,14 +352,14 @@ describe("back-in-stock email", () => {
     expect(en.subject).toBe("Back in stock: Hikvision <DS-2CD1023G0E-I>");
     expect(en.text).toContain("Price: ৳1,25,000");
     expect(en.text).toContain(`View product: ${product.url}`);
-    expect(en.text).toContain("You asked us to email you");
+    expect(en.text).toContain("This email address was entered in our shop");
     expect(en.text).toContain("Hotline: 01900000000");
     expect(en.html).toContain("Hikvision &#60;DS-2CD1023G0E-I&#62;"); // escaped
 
     const bnMail = renderBackInStock({ locale: "bn", store: base.store, product });
     expect(bnMail.subject).toBe("স্টকে এসেছে: Hikvision <DS-2CD1023G0E-I>");
     expect(bnMail.text).toContain("দাম: ৳1,25,000");
-    expect(bnMail.text).toContain("আপনি অনুরোধ করেছিলেন");
+    expect(bnMail.text).toContain("আমাদের শপে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল");
     expect(bnMail.html).toContain('lang="bn"');
     expect(`${bnMail.subject}${bnMail.text}`).not.toMatch(/[০-৯]/);
   });

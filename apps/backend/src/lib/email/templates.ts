@@ -136,13 +136,13 @@ const T = {
     price: "Price",
     viewProduct: "View product",
     backWhy:
-      "You asked us to email you when this product is back in stock. We won't send another email for this request.",
+      "This email address was entered in our shop to hear when this product is back in stock. We won't send another email for this request.",
     dropSubject: (title: string) => `Price drop: ${title}`,
     dropHeading: "The price has dropped",
-    dropBody: (title: string) => `${title} is now at or below the price you asked about.`,
-    dropTarget: "Your alert price",
+    dropBody: (title: string) => `${title} is now at or below the price set for this alert.`,
+    dropTarget: "Alert price",
     dropWhy:
-      "You asked us to email you when the price of this product dropped. We won't send another email for this alert. The price can change again.",
+      "This email address was entered in our shop to hear when the price of this product drops. We won't send another email for this alert. The price can change again.",
     quoteSubject: (n: string) => `Your quotation ${n}`,
     quoteHeading: "Your package quotation",
     quoteBody: "Here is the quotation you asked for. The PDF is attached to this email.",
@@ -157,6 +157,7 @@ const T = {
     reviewLink: (title: string) => `Write a review: ${title}`,
     reviewNote:
       "To write a review, sign in to the account you ordered with. We will not ask again for a review of this order.",
+    stop: { alerts: "Stop all price and stock alert emails" },
   },
   bn: {
     placedSubject: (n: number) => `অর্ডার #${n} গ্রহণ করা হয়েছে`,
@@ -234,13 +235,13 @@ const T = {
     price: "দাম",
     viewProduct: "পণ্যটি দেখুন",
     backWhy:
-      "পণ্যটি স্টকে এলে ইমেইলে জানাতে আপনি অনুরোধ করেছিলেন। এই অনুরোধের জন্য আমরা আর কোনো ইমেইল পাঠাব না।",
+      "পণ্যটি স্টকে এলে জানানোর জন্য আমাদের শপে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল। এই অনুরোধের জন্য আমরা আর কোনো ইমেইল পাঠাব না।",
     dropSubject: (title: string) => `দাম কমেছে: ${title}`,
     dropHeading: "দাম কমেছে",
-    dropBody: (title: string) => `${title}-এর দাম এখন আপনার চাওয়া দামের সমান বা তার কম।`,
-    dropTarget: "আপনার অ্যালার্টের দাম",
+    dropBody: (title: string) => `${title}-এর দাম এখন এই অ্যালার্টে দেওয়া দামের সমান বা তার কম।`,
+    dropTarget: "অ্যালার্টের দাম",
     dropWhy:
-      "এই পণ্যের দাম কমলে ইমেইলে জানাতে আপনি অনুরোধ করেছিলেন। এই অ্যালার্টের জন্য আমরা আর কোনো ইমেইল পাঠাব না। দাম আবার বদলাতে পারে।",
+      "এই পণ্যের দাম কমলে জানানোর জন্য আমাদের শপে এই ইমেইল ঠিকানাটি দেওয়া হয়েছিল। এই অ্যালার্টের জন্য আমরা আর কোনো ইমেইল পাঠাব না। দাম আবার বদলাতে পারে।",
     quoteSubject: (n: string) => `আপনার কোটেশন ${n}`,
     quoteHeading: "আপনার প্যাকেজের কোটেশন",
     quoteBody: "আপনার চাওয়া কোটেশনটি পাঠালাম। PDF ফাইলটি এই ইমেইলের সাথে সংযুক্ত আছে।",
@@ -255,6 +256,7 @@ const T = {
     reviewLink: (title: string) => `রিভিউ লিখুন: ${title}`,
     reviewNote:
       "রিভিউ লিখতে যে অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেটিতে লগইন করুন। এই অর্ডারের রিভিউ চেয়ে আর ইমেইল পাঠাব না।",
+    stop: { alerts: "দাম ও স্টকের সব অ্যালার্ট ইমেইল বন্ধ করুন" },
   },
 } satisfies Record<Locale, unknown>;
 
@@ -679,6 +681,29 @@ export function renderPriceDrop(
     ],
     data.store,
   );
+}
+
+/**
+ * The "stop these emails" link (issues 1738, 1718) at the end of an alert email. Added to the
+ * finished message, so a shop's own template cannot leave it out.
+ */
+export function withStopLink(
+  message: Pick<EmailMessage, "subject" | "html" | "text">,
+  locale: Locale,
+  topic: keyof (typeof T)["en"]["stop"],
+  href: string,
+): Pick<EmailMessage, "subject" | "html" | "text"> {
+  const label = T[locale].stop[topic];
+  const link = `<p><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></p>`;
+  const end = message.html.lastIndexOf("</body>");
+  return {
+    subject: message.subject,
+    html:
+      end === -1
+        ? `${message.html}\n${link}`
+        : `${message.html.slice(0, end)}${link}\n${message.html.slice(end)}`,
+    text: `${message.text}\n\n${label}: ${href}`,
+  };
 }
 
 /** The queued review request of a delivered order (issue 559). Not an order template. */
