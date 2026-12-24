@@ -11,6 +11,9 @@ import {
 } from "@medusajs/medusa/core-flows";
 import { ATTRIBUTE_MODULE } from "../modules/attribute";
 import type AttributeModuleService from "../modules/attribute/service";
+import { toTypedValue, type AttributeDef, type TypedValue } from "../modules/attribute/typed-value";
+import { AUDIT_LOG_MODULE } from "../modules/audit-log";
+import type AuditLogModuleService from "../modules/audit-log/service";
 import { BRAND_MODULE } from "../modules/brand";
 import type BrandModuleService from "../modules/brand/service";
 import { FILTER_PAGE_MODULE } from "../modules/filter-page";
@@ -241,8 +244,12 @@ export type ImportResult = {
     /** Existing categories given their missing icon (#775). */
     categories_icon: number;
     brands: number;
-    /** Existing attributes given their missing Bangla label. */
+    /** Bangla labels given to existing attributes and options that never had one. */
     attributes_bn: number;
+    /** Values the shop refused (e.g. not one of the options): in the report, not on the product. */
+    attribute_values_refused: number;
+    /** Stored values the file replaced with another one: old and new are in the report. */
+    attribute_values_changed: number;
     /** Options added to existing enum / enum_multi attributes (never removed or renamed). */
     attribute_options: number;
     /** New category → facet attribute links (#759). */
@@ -278,6 +285,37 @@ export function toAttributeInput(values: ImportProduct["attributes"]): Record<st
         : value;
   }
   return out;
+}
+
+/**
+ * Which Bangla labels staff removed: those an `attribute.update` in the activity log still shows in
+ * its old values. An empty label without such an entry never had Bangla (issue 1818). An entry too
+ * big to be stored whole cannot tell, so it counts as removed.
+ */
+async function removedBanglaLabels(container: MedusaContainer) {
+  const entries = await container
+    .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+    .listAuditEntries(
+      { action: "attribute.update", entity_type: "attribute" },
+      { select: ["entity_id", "before"], take: null },
+    );
+  type Before = {
+    _truncated?: boolean;
+    label?: { bn?: string } | null;
+    // The import's own entries list option values only.
+    options?: (string | { value?: string; label?: { bn?: string } | null })[] | null;
+  };
+  const had = new Set<string>();
+  for (const { entity_id: id, before } of entries) {
+    const old = (before ?? {}) as Before;
+    if (old._truncated) had.add(`${id}/*`);
+    if (old.label?.bn) had.add(`${id}`);
+    for (const o of old.options ?? []) {
+      if (typeof o === "object" && o?.label?.bn) had.add(`${id}/=${o.value}`);
+    }
+  }
+  return (id: string, option?: string) =>
+    had.has(`${id}/*`) || had.has(option === undefined ? id : `${id}/=${option}`);
 }
 
 export async function importCatalogue(
@@ -333,6 +371,8 @@ export async function importCatalogue(
     categories_icon: 0,
     brands: 0,
     attributes_bn: 0,
+    attribute_values_refused: 0,
+    attribute_values_changed: 0,
     attribute_options: 0,
     category_facets: 0,
     filter_pages: 0,
@@ -430,38 +470,51 @@ export async function importCatalogue(
     await attributes.createAttributes(
       missingAttrs.map((a) => ({
         ...a,
-        // No Bangla yet: left out, so step 3a adds it later ("" means staff removed it).
-        label: a.label.bn ? a.label : { en: a.label.en },
         options: (a.options ?? null) as Record<string, unknown> | null,
       })),
     );
   }
-  // 3a. Bangla labels on attributes that already existed: fill a missing `bn`, never overwrite.
-  //     An empty one was removed by staff and stays empty.
+  // 3a. Bangla labels on attributes that already existed: fill an empty `bn`, never overwrite.
+  //     It stays empty where staff removed it (the activity log has its old text) or renamed the
+  //     English: our Bangla belongs to our English.
+  const removed = await removedBanglaLabels(container);
   const missingAttrBn = existingAttrs.flatMap((e) => {
-    const bn = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label.bn;
+    const ours = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key)?.label;
     const label = (e.label ?? {}) as { en?: string; bn?: string };
-    return bn && label.bn == null ? [{ id: e.id, label: { ...label, bn } }] : [];
+    return ours?.bn && !label.bn && label.en === ours.en && !removed(e.id)
+      ? [{ id: e.id, label: { ...label, bn: ours.bn } }]
+      : [];
   });
   counts.attributes_bn = missingAttrBn.length;
   if (!dryRun && missingAttrBn.length) await attributes.updateAttributes(missingAttrBn);
 
   // 3c. Options of enum / enum_multi attributes that already existed: add the ones defined in
   //     catalogue-attributes.ts that are missing (e.g. power: solar, battery, usb_5v, #1366), so
-  //     values using them are accepted. Never removed, reordered or relabelled: staff edits and
+  //     values using them are accepted. Never removed, reordered or renamed: staff edits and
   //     values already stored stay valid. Audited as the system, like the loader's other writes.
-  type AttrOption = { value: string; label?: unknown };
+  //     Options already there get their Bangla by the rule of step 3a.
+  type AttrOption = { value: string; label?: { en?: string; bn?: string } | null };
   const optionAdds = existingAttrs.flatMap((e) => {
     const def = CATALOGUE_ATTRIBUTES.find((a) => a.key === e.key);
     if (!def?.options?.length || (e.type !== "enum" && e.type !== "enum_multi")) return [];
-    const have = ((e.options ?? []) as AttrOption[]).filter(
-      (o) => o && typeof o.value === "string",
-    );
+    let filled = 0;
+    const have = ((e.options ?? []) as unknown as AttrOption[])
+      .filter((o) => o && typeof o.value === "string")
+      .map((o) => {
+        const named = def.options!.find((d) => d.value === o.value)?.label;
+        if (!named?.bn || o.label?.bn || o.label?.en !== named.en || removed(e.id, o.value)) {
+          return o;
+        }
+        filled++;
+        return { ...o, label: named };
+      });
+    counts.attributes_bn += filled;
     const add = (def.options as AttrOption[]).filter((o) => !have.some((h) => h.value === o.value));
-    return add.length ? [{ id: e.id, key: e.key, have, add }] : [];
+    return add.length || filled ? [{ id: e.id, key: e.key, have, add }] : [];
   });
   counts.attribute_options = optionAdds.reduce((n, a) => n + a.add.length, 0);
-  const attributeOptions = optionAdds.map(
+  const optionsAdded = optionAdds.filter((a) => a.add.length);
+  const attributeOptions = optionsAdded.map(
     (a) => `${a.key}: ${a.add.map((o) => `+${o.value}`).join(", ")}`,
   );
   if (!dryRun && optionAdds.length) {
@@ -471,7 +524,7 @@ export async function importCatalogue(
         options: [...a.have, ...a.add] as unknown as Record<string, unknown>,
       })),
     );
-    for (const a of optionAdds) {
+    for (const a of optionsAdded) {
       await recordAudit(container, {
         ...SYSTEM_IMPORT,
         action: "attribute.update",
@@ -807,6 +860,72 @@ export async function importCatalogue(
       })),
     );
   }
+
+  // 5c. What step 8 writes, planned here so a dry run reports the same. The file adds a spec or
+  //     replaces its value; it never removes one. A spec only the product has stays, also a value
+  //     that is no option any more, and so does the stored value when the file's is refused.
+  const attrDefs = new Map(
+    [
+      ...missingAttrs,
+      ...existingAttrs.map((a) => {
+        const adds = optionAdds.find((o) => o.id === a.id);
+        return adds ? { ...a, options: [...adds.have, ...adds.add] } : a;
+      }),
+    ].map((a) => [a.key, a as AttributeDef]),
+  );
+  const isNew = new Set(creates.map((p) => p.external_id));
+  const newValues: { p: ImportProduct; key: string; value: TypedValue }[] = [];
+  const changedValues: ({ id: string } & TypedValue)[] = [];
+  for (const batch of chunks(toImport)) {
+    const productIds = batch.flatMap((p) =>
+      isNew.has(p.external_id) ? [] : [existing.get(p.external_id)!.id],
+    );
+    const stored = productIds.length
+      ? await attributes.listProductAttributeValues(
+          { product_id: productIds },
+          { relations: ["attribute"], take: null },
+        )
+      : [];
+    const storedBy = new Map(stored.map((v) => [`${v.product_id}/${v.attribute.key}`, v]));
+    for (const p of batch) {
+      const productId = existing.get(p.external_id)?.id;
+      const notes: string[] = [];
+      let specsChanged = false;
+      for (const [key, raw] of Object.entries(toAttributeInput(p.attributes))) {
+        let value: TypedValue;
+        try {
+          value = toTypedValue(attrDefs.get(key)!, raw);
+        } catch (err) {
+          counts.attribute_values_refused++;
+          notes.push(`attribute refused: ${(err as Error).message}`);
+          continue;
+        }
+        const old = storedBy.get(`${productId}/${key}`);
+        if (!old) {
+          newValues.push({ p, key, value });
+          if (isNew.has(p.external_id)) continue;
+          notes.push(`spec added: ${key}=${specText(value)}`);
+        } else if (specText(old) !== specText(value)) {
+          changedValues.push({ id: old.id, ...value });
+          counts.attribute_values_changed++;
+          notes.push(`spec changed: ${key} ${specText(old)} → ${specText(value)}`);
+        } else continue;
+        specsChanged = true;
+      }
+      const unknown = Object.keys(p.attributes).filter(
+        (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
+      );
+      if (unknown.length) notes.push(`unknown attributes skipped: ${unknown.join(" ")}`);
+      if (!notes.length) continue;
+      const row = rows.find((x) => x.erp_id === p.erp_id)!;
+      row.notes = [row.notes, ...notes].filter(Boolean).join("; ");
+      if (specsChanged && row.action === "unchanged") {
+        row.action = "update";
+        counts.unchanged--;
+        counts.update++;
+      }
+    }
+  }
   if (dryRun) return { dryRun, counts, rows, attributeOptions };
 
   const all = toImport.map((p) => ({ p, ...existing.get(p.external_id)! }));
@@ -865,17 +984,24 @@ export async function importCatalogue(
     }
   }
 
-  // 8. Typed attribute values (an invalid value is reported; the product is still imported).
-  for (const { p, id } of all) {
-    const unknown = Object.keys(p.attributes).filter(
-      (k) => !CATALOGUE_ATTRIBUTES.some((a) => a.key === k),
+  // 8. Typed attribute values, as planned in step 5c.
+  const attributeId = new Map(
+    (await attributes.listAttributes({}, { select: ["id", "key"], take: null })).map((a) => [
+      a.key,
+      a.id,
+    ]),
+  );
+  for (const batch of chunks(newValues, 500)) {
+    await attributes.createProductAttributeValues(
+      batch.map(({ p, key, value }) => ({
+        product_id: existing.get(p.external_id)!.id,
+        attribute_id: attributeId.get(key)!,
+        ...value,
+      })),
     );
-    try {
-      await attributes.setProductAttributeValues(id, toAttributeInput(p.attributes));
-      if (unknown.length) appendNote(rows, p, `unknown attributes skipped: ${unknown.join(" ")}`);
-    } catch (err) {
-      appendNote(rows, p, `attributes not set: ${(err as Error).message}`);
-    }
+  }
+  for (const batch of chunks(changedValues, 500)) {
+    await attributes.updateProductAttributeValues(batch);
   }
 
   // 9. Cost (role-protected) and price info (call for price; no card price at launch).
@@ -954,10 +1080,11 @@ export async function importCatalogue(
   return { dryRun, counts, rows, attributeOptions };
 }
 
-function appendNote(rows: ImportReportRow[], p: ImportProduct, note: string) {
-  const row = rows.find((r) => r.erp_id === p.erp_id);
-  if (row) row.notes = [row.notes, note].filter(Boolean).join("; ");
-}
+/** A spec value as the report shows it; the order of a list says nothing. */
+const specText = (v: { [K in keyof TypedValue]: unknown }) =>
+  Array.isArray(v.value_list)
+    ? [...v.value_list].sort().join("/")
+    : String(v.value_text ?? v.value_bool ?? Number(v.value_number));
 
 /** The report as CSV (one row per product). */
 export function reportCsv(rows: ImportReportRow[]): string {

@@ -10,6 +10,8 @@
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
+# shellcheck source=cms-shop.sh
+. "$(dirname "$0")/cms-shop.sh"
 
 [ $# -eq 4 ] || { echo "usage: $0 <env-dir> <medusa|payload> <file.dump.age> <age-identity-file>" >&2; exit 2; }
 ENV_DIR=$(cd "$1" && pwd)
@@ -71,5 +73,16 @@ docker exec "$PG" sh -c "umask 077 && pg_restore -l /tmp/restore.dump \
 # --no-privileges: the app role owns what it restores (the audit grants are set again below).
 docker exec "$PG" pg_restore -U postgres -d "$DB" --clean --if-exists --no-owner \
   --no-privileges --role "$DB" --exit-on-error -L /tmp/restore.toc /tmp/restore.dump
+
+# The restore leaves out every right: until this ran, the shop's read-only role (issue 586) can read
+# nothing.
+if [ "$DB" = payload ] && cms_on; then
+  if cms_shop_sql "$SQL_DIR/payload-shop.sql" | docker exec -i -e PGOPTIONS="$CMS_SHOP_PGOPTIONS" \
+    "$PG" psql -U postgres -d payload -v ON_ERROR_STOP=1 --single-transaction -q -f -; then
+    echo "✔ the shop's read-only role in the CMS database is set up again."
+  else
+    echo "⚠⚠⚠ the shop CANNOT read the CMS: its database role was not set up. The next deploy tries it again (docs/runbooks/restore.md)." >&2
+  fi
+fi
 
 echo "✔ restored $DB from $FILE. Start the apps again and run the smoke test."
