@@ -57,7 +57,10 @@ const appendStaffNoteStep = createStep(
   },
 );
 
-/** Appends one note and writes the audit entry (fail-closed: no entry, no change). */
+/**
+ * Appends one note and writes the audit entry (fail-closed: no entry, no change). The entry says
+ * who and when, never the text: a note can hold a customer's details, and the log is kept for ever.
+ */
 export const appendStaffNoteWorkflow = createWorkflow("append-staff-note", (input: Input) => {
   const result = appendStaffNoteStep(input);
   recordAuditStep(
@@ -67,7 +70,7 @@ export const appendStaffNoteWorkflow = createWorkflow("append-staff-note", (inpu
       entity_type: "order",
       entity_id: result.order_id,
       before: null,
-      after: result.note,
+      after: { at: result.note.at },
     })),
   );
   return new WorkflowResponse(result);
