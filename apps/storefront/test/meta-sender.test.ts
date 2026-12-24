@@ -4,6 +4,7 @@ import { MARKETING_KEY } from "../src/lib/meta-pixel.ts";
 
 // What leaves the browser (issue 558): `fbq` and the relay are recorded, nothing is requested.
 
+const ID = "123456789012345";
 const PURCHASE = { transaction_id: "1042", value: 12100, items: [{ item_id: "prod_1" }] };
 const ADD = { value: 3200, items: [{ item_id: "prod_1", quantity: 1 }] };
 let fbq: ReturnType<typeof vi.fn>;
@@ -58,10 +59,22 @@ describe("the Meta sender", () => {
   it("nothing when the cookie banner's own answer is Reject, whatever was said about Meta", () => {
     store.set("tn_consent", "denied");
     startMeta(true);
-    sendPageView();
+    sendPageView(ID);
     trackMeta("add_to_cart", ADD);
     expect(fbq).not.toHaveBeenCalled();
     expect(relayed).toEqual([]);
+  });
+
+  it("a page view is a trackSingle: Meta's script drops a second PageView sent with track", () => {
+    startMeta(true);
+    sendPageView(ID);
+    go("/cart");
+    sendPageView(ID);
+    sendPageView(ID);
+    expect(fbq.mock.calls).toEqual([
+      ["trackSingle", ID, "PageView"],
+      ["trackSingle", ID, "PageView"],
+    ]);
   });
 
   it("nothing before the pixel is started", () => {
@@ -74,7 +87,7 @@ describe("the Meta sender", () => {
     startMeta(true);
     store.set(MARKETING_KEY, "denied");
     trackMeta("add_to_cart", ADD);
-    sendPageView();
+    sendPageView(ID);
     stopMeta();
     trackMeta("add_to_cart", ADD);
     expect(fbq).not.toHaveBeenCalled();
@@ -92,7 +105,7 @@ describe("the Meta sender", () => {
   ])("nothing from %s after a client-side navigation", (path) => {
     startMeta(true);
     go(path);
-    sendPageView();
+    sendPageView(ID);
     trackMeta("sign_up", {});
     trackMeta("add_to_cart", ADD);
     expect(fbq).not.toHaveBeenCalled();
@@ -102,7 +115,7 @@ describe("the Meta sender", () => {
   it("nothing on a page opened from an address about the shopper", () => {
     vi.stubGlobal("document", { referrer: "https://shop.test/account/login?phone=01712345678" });
     startMeta(true);
-    sendPageView();
+    sendPageView(ID);
     trackMeta("add_to_cart", ADD);
     expect(fbq).not.toHaveBeenCalled();
     expect(relayed).toEqual([]);

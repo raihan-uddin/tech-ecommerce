@@ -107,6 +107,9 @@ const OWN = new Set<string>(OWN_ROUTES);
  */
 const PIXEL_PARAMS: readonly [key: RegExp, value: RegExp][] = [
   [/^(?:fbclid|gclid|gbraid|wbraid|msclkid|ttclid)$/, /^[\w-]{1,500}$/],
+  // Google Ads' own numbers for the ad's source and campaign.
+  [/^gad_source$/, /^\d{1,2}$/],
+  [/^gad_campaignid$/, /^\d{6,20}$/],
   [/^utm_[a-z_]{1,20}$/, /^[\w .,|+-]{0,60}$/],
   [/^attr_[a-z0-9_]{1,40}$/, /^[\w .,|+-]{0,60}$/],
   [/^(?:page|upto|limit|in_stock|price_min|price_max)$/, /^\d{1,9}$/],
@@ -118,12 +121,20 @@ const PIXEL_PARAMS: readonly [key: RegExp, value: RegExp][] = [
  * Looks like an email address, a Bangladesh mobile number (however it is spaced, in either
  * script's digits, with or without its first 0) or a signed token, or is still encoded after one
  * decoding. An ad id is a longer run of digits, so it passes.
+ *
+ * The number is looked for in the text as it is, where a separator sets it apart from digits in
+ * front (`sms_2026_01712345678`), also with separators inside, and in the text without separators.
  */
+const PHONE = /(?<!\d)(?:(?:00)?88)?0?1[3-9]\d{8}(?!\d)/;
+const SPACED_PHONE = /(?<!\d)(?:(?:00)?88)?01[3-9](?:[^\p{L}\p{N}]*\d){8}(?!\d)/u;
+
 function isPersonal(raw: string): boolean {
   const value = raw.normalize("NFKC").replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x9e6));
   return (
     /[@%]|eyJ/.test(value) ||
-    /(?:^|\D)(?:(?:00)?88)?0?1[3-9]\d{8}(?!\d)/.test(value.replace(/[^\p{L}\p{N}]/gu, ""))
+    PHONE.test(value) ||
+    SPACED_PHONE.test(value) ||
+    PHONE.test(value.replace(/[^\p{L}\p{N}]/gu, ""))
   );
 }
 

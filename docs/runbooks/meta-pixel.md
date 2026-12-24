@@ -17,6 +17,12 @@ One-time setup per shop, in the client's own Meta Business account. Off until a 
 ## 3. Check
 On the live domain, press Accept, open a product and add it to the cart. Events Manager → Test events shows `PageView`, `ViewContent` and `AddToCart`; with a token saved, `AddToCart` shows as deduplicated. Nothing is sent from staging.
 
+- If you saved a test event code for this, **clear it afterwards**: Meta wants it on test events only, not on live traffic.
+- Before a shop takes online payments, make one paid sandbox order through each gateway. The gateway sends the shopper back with its own parameters in the address (`?status=…&tran_id=…`); check that the address loses them and that one `Purchase` follows on the order page.
+
+## Naming campaigns
+Use plain Latin letters, digits, spaces, `-`, `_`, `.`, `,`, `|` and `+` in campaign, ad set and ad names, up to 60 characters. Those names travel in the landing address (`utm_campaign=…`), and Meta gets that address. A name in Bangla, with another sign, or with a number that looks like a mobile number (10 digits starting with 13 to 19 are enough) switches the pixel off for that landing page.
+
 ## What is not sent, on purpose
 - `Search`, `InitiateCheckout`, `AddPaymentInfo`, and anything on search, account, checkout, order tracking or shared package pages: Meta gets the page's address with every event.
 - Events on an address with a parameter the shop does not know as harmless, such as the package builder with a saved package (`?p=`) or `/cart?skipped=`.

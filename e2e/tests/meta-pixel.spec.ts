@@ -59,10 +59,16 @@ test.afterAll(async ({ request }) => {
 
 /**
  * Stands in for fbevents.js: replays the queue and records each call with the address it would
- * send, the live one, as the real script does.
+ * send, the live one, as the real script does. Like the real one it drops a second PageView sent
+ * with `track` in one page load.
  */
 const FBEVENTS = `(() => {
-  const record = (...args) => (window.__calls ??= []).push({ args, href: location.href });
+  let viewed = false;
+  const record = (...args) => {
+    if (args[0] === "track" && args[1] === "PageView" && viewed) return;
+    viewed ||= args.includes("PageView");
+    (window.__calls ??= []).push({ args, href: location.href });
+  };
   window.fbq.callMethod = record;
   for (const args of window.fbq.queue.splice(0)) record(...args);
 })()`;
@@ -91,7 +97,7 @@ const recorded = (page: Page) =>
 /** What the shop asked the pixel to do. */
 const calls = async (page: Page) => (await recorded(page)).map((c) => c.args);
 const tracked = async (page: Page, name: string) =>
-  (await calls(page)).filter((c) => c[0] === "track" && c[1] === name);
+  (await calls(page)).filter((c) => c[c[0] === "trackSingle" ? 2 : 1] === name);
 const relayed = async (request: APIRequestContext) =>
   (
     (await (await request.get(`${MOCK}/__mock/meta-events`)).json()) as {
@@ -142,7 +148,7 @@ test("accept: the pixel starts, this page's view is sent, and an add to cart goe
     ["set", "autoConfig", false, PIXEL],
     ["init", PIXEL],
     ["consent", "grant"],
-    ["track", "PageView"],
+    ["trackSingle", PIXEL, "PageView"],
   ]);
   const [view] = await tracked(page, "ViewContent");
   expect(view![2]).toMatchObject({ content_type: "product", currency: "BDT", value: 3200 });
@@ -209,7 +215,7 @@ test("client-side navigation: a page view per clean page, nothing from search or
     await page.waitForURL(`${prod}${path}`);
     await page.waitForLoadState("networkidle");
   };
-  const events = async () => (await calls(page)).filter((c) => c[0] === "track").map((c) => c[1]);
+  const events = async () => (await calls(page)).filter((c) => c[0].startsWith("track"));
   const before = await events();
   await go("/account/login?phone=01712345678");
   await go("/search?q=shopper@example.test");
@@ -247,7 +253,9 @@ test("Meta's script arriving late, on a page with a phone number: nothing is sen
   await page.waitForURL(/phone=/);
   arrive(FBEVENTS);
   await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
-  expect((await calls(page)).filter((c) => c[0] === "track" || c[1] === "grant")).toEqual([]);
+  expect((await calls(page)).filter((c) => c[0].startsWith("track") || c[1] === "grant")).toEqual(
+    [],
+  );
   await push("/cart");
   await expect.poll(() => tracked(page, "PageView")).toHaveLength(1);
   // An address changed by the page itself, as the builder does, without the router.
@@ -256,7 +264,7 @@ test("Meta's script arriving late, on a page with a phone number: nothing is sen
   );
   expect((await calls(page)).at(-1)).toEqual(["consent", "revoke"]);
   for (const c of await recorded(page)) {
-    if (c.args[0] === "track") expect(c.href).toBe(`${prod}/cart`);
+    if (c.args[0].startsWith("track")) expect(c.href).toBe(`${prod}/cart`);
   }
 });
 

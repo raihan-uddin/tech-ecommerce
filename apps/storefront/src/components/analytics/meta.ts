@@ -32,8 +32,10 @@ interface Queued {
   event: MetaEvent;
   once?: string | undefined;
   path: string;
-  /** Relayed (or not wanted there) and past the once-check: only the pixel's copy still waits. */
-  passed?: boolean;
+  /** The relay has its copy (or was tried): only the pixel's still waits. */
+  relayed?: boolean;
+  /** This very event is the one saved under its `once` key: its other copy may still go. */
+  marked?: boolean;
 }
 
 type MetaWindow = Window & {
@@ -54,25 +56,40 @@ const newId = () =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 
-function seenOnce(key: string): boolean {
+function onceKeys(): string[] {
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(ONCE_KEY) ?? "[]");
-    const seen = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-    if (seen.includes(key)) return true;
-    window.localStorage.setItem(ONCE_KEY, JSON.stringify([...seen, key].slice(-ONCE_MAX)));
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
     // Storage blocked: Meta itself drops a repeated event id within 48 hours.
+    return [];
   }
-  return false;
 }
 
-/** The server copy (Conversions API) through the shop's own relay. Never throws, never waits. */
-function relay(e: MetaEvent, path: string) {
+const seenOnce = (key: string) => onceKeys().includes(key);
+
+function markOnce(key: string) {
+  try {
+    window.localStorage.setItem(ONCE_KEY, JSON.stringify([...onceKeys(), key].slice(-ONCE_MAX)));
+  } catch {
+    // Storage blocked, as above.
+  }
+}
+
+/**
+ * The server copy (Conversions API) through the shop's own relay. Never throws, never waits.
+ * `taken` is called when the browser has it to deliver (a beacon, which outlives the page) or the
+ * relay has answered.
+ */
+function relay(e: MetaEvent, path: string, taken: () => void) {
   const body = relayBody(e, path);
   if (!body) return;
   const json = JSON.stringify(body);
   try {
-    if (navigator.sendBeacon?.(RELAY, new Blob([json], { type: "application/json" }))) return;
+    if (navigator.sendBeacon?.(RELAY, new Blob([json], { type: "application/json" }))) {
+      taken();
+      return;
+    }
   } catch {
     // Fall through to fetch.
   }
@@ -82,7 +99,12 @@ function relay(e: MetaEvent, path: string) {
       headers: { "content-type": "application/json" },
       body: json,
       keepalive: true,
-    }).catch(() => {});
+    }).then(
+      (res) => {
+        if (res.ok) taken();
+      },
+      () => {},
+    );
   } catch {
     // Best effort.
   }
@@ -103,14 +125,17 @@ function maySend(): boolean {
   }
 }
 
-/** Once per path, and only when Meta's script runs: it reads the address as it sends. */
-export function sendPageView() {
+/**
+ * Once per path, and only when Meta's script runs: it reads the address as it sends.
+ * `trackSingle`, because the script drops every `track` PageView after the first of a page load.
+ */
+export function sendPageView(pixelId: string) {
   const w = window as MetaWindow;
   const s = state(w);
   const { pathname } = window.location;
   if (!w.fbq?.callMethod || s.viewed === pathname || !maySend()) return;
   s.viewed = pathname;
-  w.fbq("track", "PageView");
+  w.fbq("trackSingle", pixelId, "PageView");
 }
 
 function wait(s: ReturnType<typeof state>, q: Queued) {
@@ -122,14 +147,21 @@ function wait(s: ReturnType<typeof state>, q: Queued) {
 function send(w: MetaWindow, q: Queued) {
   if (!maySend()) return;
   const s = state(w);
-  if (!q.passed) {
-    if (q.once && seenOnce(q.once)) return;
-    q.passed = true;
-    // Not after Meta's script: a browser that blocks it is what the server copy is for.
-    if (s.relay) relay(q.event, q.path);
+  if (q.once && !q.marked && seenOnce(q.once)) return;
+  // Marked only once a copy is on its way. Until then a closed page leaves the event unsent, and
+  // the next visit sends it; a copy sent twice after all carries the same event id.
+  const taken = () => {
+    if (q.once && !q.marked) markOnce(q.once);
+    q.marked = true;
+  };
+  // Not after Meta's script: a browser that blocks it is what the server copy is for.
+  if (s.relay && !q.relayed) {
+    q.relayed = true;
+    relay(q.event, q.path, taken);
   }
   if (w.fbq?.callMethod) {
     w.fbq("track", q.event.name, q.event.params, { eventID: q.event.eventId });
+    taken();
   } else wait(s, q);
 }
 

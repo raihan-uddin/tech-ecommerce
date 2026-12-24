@@ -88,8 +88,19 @@ function addScript() {
   else window.addEventListener("load", whenIdle, { once: true });
 }
 
-/** Brings the pixel in line with the page's address and the visitor's answer as they are now. */
+/**
+ * Brings the pixel in line with the page's address and the visitor's answer as they are now. Never
+ * throws: it runs inside the router's history calls, and analytics must not break a navigation.
+ */
 export function applyPixel() {
+  try {
+    apply();
+  } catch {
+    // Nothing of Meta on this page then.
+  }
+}
+
+function apply() {
   const w = win();
   const l = loader();
   if (!l.config || !mayRun(l.config)) {
@@ -114,7 +125,7 @@ export function applyPixel() {
     w.fbq!("consent", "grant");
     l.revoked = false;
   }
-  sendPageView();
+  sendPageView(pixelId);
   startMeta(serverEvents);
 }
 

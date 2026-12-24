@@ -25,6 +25,7 @@ const arrive = () => {
   const fbq = win.fbq!;
   let revoked = false;
   let held: unknown[][] = [];
+  let viewed = false;
   const run = (...args: unknown[]) => {
     if (args[0] === "consent") {
       revoked = args[1] === "revoke";
@@ -33,9 +34,15 @@ const arrive = () => {
         held = [];
         for (const e of events) run(...e);
       }
-    } else if (args[0] === "track") {
+    } else if (args[0] === "track" || args[0] === "trackSingle") {
+      const name = args[0] === "track" ? args[1] : args[2];
       if (revoked) held.push(args);
-      else sent.push({ name: args[1], href: win.location.href });
+      // A second `track` PageView in one page load is dropped.
+      else if (args[0] === "track" && name === "PageView" && viewed) return;
+      else {
+        viewed ||= name === "PageView";
+        sent.push({ name, href: win.location.href });
+      }
     }
   };
   fbq.callMethod = run;
@@ -149,6 +156,89 @@ describe("Meta's script arriving late", () => {
     answer("denied");
     for (const f of idle) f();
     expect(scripts).toEqual([]);
+  });
+});
+
+describe("a purchase, once per order", () => {
+  const PURCHASE = { transaction_id: "1042", value: 12100, items: [{ item_id: "prod_1" }] };
+  const KEY = "purchase:1042";
+  const buy = () => trackMeta("purchase", PURCHASE, KEY);
+  const names = () => sent.map((e) => e.name).filter((n) => n === "Purchase");
+  /** The page is closed: what waited in memory is gone, the storage stays. */
+  const reload = () => {
+    unmount!();
+    delete win.fbq;
+    Object.assign(win, { __tnFb: undefined, __tnFbLoad: undefined });
+    sent = [];
+  };
+  const beacon = (taken: boolean) => vi.stubGlobal("navigator", { sendBeacon: () => taken });
+  const saved = () => store.get("tn_fb_once") ?? "[]";
+  beforeEach(() => {
+    accepted();
+    win.location = new URL("https://shop.test/order-confirmed");
+  });
+
+  it("no relay, page closed before Meta's script ran: the next visit sends it, and only once", () => {
+    const browserOnly = { ...config, serverEvents: false };
+    unmount = mountPixel(browserOnly);
+    buy();
+    expect(saved()).toBe("[]");
+    reload();
+    unmount = mountPixel(browserOnly);
+    // The page's effect ran twice before the script did.
+    buy();
+    buy();
+    arrive();
+    expect(names()).toHaveLength(1);
+    expect(saved()).toContain(KEY);
+    reload();
+    unmount = mountPixel(browserOnly);
+    buy();
+    arrive();
+    expect(names()).toEqual([]);
+  });
+
+  it("taken by the relay before the script ran: not sent again, but this page's pixel copy still goes", () => {
+    beacon(true);
+    unmount = mountPixel(config);
+    buy();
+    expect(saved()).toContain(KEY);
+    arrive();
+    expect(names()).toHaveLength(1);
+    reload();
+    unmount = mountPixel(config);
+    buy();
+    arrive();
+    expect(names()).toEqual([]);
+  });
+
+  it("a relay that did not take it does not count as sent", async () => {
+    beacon(false);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 502 })),
+    );
+    unmount = mountPixel(config);
+    buy();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(saved()).toBe("[]");
+  });
+});
+
+describe("an error in Meta's script", () => {
+  it("never breaks a navigation", () => {
+    accepted();
+    unmount = mountPixel(config);
+    arrive();
+    win.fbq!.callMethod = () => {
+      throw new Error("fbevents");
+    };
+    expect(() => go("/cctv-camera")).not.toThrow();
+    expect(() => go(PHONE, "replaceState")).not.toThrow();
+    expect(win.location.pathname).toBe("/account/login");
+    win.fbq!.callMethod = () => {};
   });
 });
 
