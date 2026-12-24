@@ -39,6 +39,7 @@ const locked = () => json({ type: "unknown_error", message: "An unknown error oc
 const completed = () =>
   json({ type: "invalid_data", message: "Cart cart_1 is already completed." }, 400);
 const refused = () => json({ type: "not_allowed", message: "Cart is empty" }, 400);
+const none = () => json({ type: "not_found", code: "no_placed_order", message: "" }, 404);
 const found = () => json({ order_id: "order_1", order_token: "t", pickup: true });
 const ordered = () => json({ type: "order", order: { id: "order_1" }, order_token: "t" });
 
@@ -81,7 +82,7 @@ beforeEach(() => {
       return json({ payment_collection: { id: "pay_1" } });
     }
     if (pathname === `${CART}/complete`) return ordered();
-    if (pathname === "/store/orders/placed") return json({ type: "not_found", message: "" }, 404);
+    if (pathname === "/store/orders/placed") return none();
     return json({ cart });
   });
 });
@@ -135,15 +136,15 @@ describe("Place Order", () => {
     ["finished", found, "/order-confirmed"],
     ["running", () => json({ status: "running" }), "noAnswer"],
     ["unfinished", () => json({ status: "unfinished" }), "unfinished"],
-    ["not there", () => json({ type: "not_found", message: "" }, 404), "noAnswer"],
+    ["not there", none, "noAnswer"],
     ["not known (no connection)", lost, "unsure"],
     ["not known (asked too often)", () => json({ message: "" }, 429), "unsure"],
     ["not known (unclear answer)", () => json({}), "unsure"],
   ])("no answer to the last step, and the order is %s", async (_name, state, shown) => {
-    for (const none of [lost, locked]) {
+    for (const silent of [lost, locked]) {
       jar.set("tn_cart", "cart_1");
       let asked = 0;
-      answers[`POST ${CART}/complete`] = none;
+      answers[`POST ${CART}/complete`] = silent;
       answers[PLACED] = () => (asked++, state());
       expect(await press("idle")).toBe(shown);
       expect(asked).toBe(1);

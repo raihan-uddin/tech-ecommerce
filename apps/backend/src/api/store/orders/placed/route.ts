@@ -90,7 +90,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     ? !!actor && from.customer_id === actor
     : !!phone && normalizeBdMobile(from?.shipping_address?.phone ?? "") === phone;
   if (!since || !own || Date.now() - +new Date(since) > PLACED_MAX_AGE_HOURS * 3_600_000) {
-    res.status(404).json({ type: "not_found", message: "Order not found" });
+    // The code tells the shop this 404 from one of a backend that does not have this route.
+    res
+      .status(404)
+      .json({ type: "not_found", code: "no_placed_order", message: "Order not found" });
     return;
   }
   const status = order ? await orderProgress(req.scope, order.id) : progressSince(since);

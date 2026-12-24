@@ -869,7 +869,12 @@ export function handleCarts(
       const own = o?.customer_id
         ? customerFor(req)?.id === o.customer_id
         : (o?.shipping_address as Json | null | undefined)?.phone === body.phone;
-      if (!o || !own) return json(res, 404, { type: "not_found", message: "Order not found" });
+      if (!o || !own)
+        return json(res, 404, {
+          type: "not_found",
+          code: "no_placed_order",
+          message: "Order not found",
+        });
       json(res, 200, { order_id: o.id, order_token: orderToken(o.id), pickup: o._pickup });
     });
   }

@@ -31,6 +31,7 @@ import {
   type CheckoutInput,
 } from "../checkout.ts";
 import { ORDER_COOKIE, orderCookieValue, PAY_COOKIE } from "../order.ts";
+import { serverEnv } from "../env.ts";
 import { medusa } from "../medusa.ts";
 import { routes } from "../routes.ts";
 
@@ -192,36 +193,42 @@ const LOOKUP_MS = 15_000;
 /**
  * What this browser's cart became, when the answer to "Place order" never arrived (issue 1847):
  * its order, or how far that is; null when there is none to show; throws when the backend did not
- * say. The backend checks the phone, or the customer's session (apps/backend src/api/store/orders/placed).
+ * say. The backend checks the phone, or the customer's session
+ * (apps/backend src/api/store/orders/placed). Not the SDK: it drops the code of a 404.
  */
 async function orderOfThisCart(
   phone: string,
 ): Promise<{ order: Placed; pickup: boolean } | "running" | "unfinished" | null> {
   const cart_id = await cartInBrowser();
   if (!cart_id) return null;
-  try {
-    const found = await medusa().client.fetch<{
-      status?: unknown;
-      order_id?: unknown;
-      order_token?: string | null;
-      pickup?: boolean;
-    } | null>("/store/orders/placed", {
-      method: "POST",
-      body: { cart_id, phone },
-      headers: await backendClientHeaders(),
-      signal: AbortSignal.timeout(LOOKUP_MS),
-    });
-    if (found?.status === "running" || found?.status === "unfinished") return found.status;
-    if (typeof found?.order_id !== "string") throw new Error("unclear answer");
-    return {
-      order: { orderId: found.order_id, token: found.order_token ?? null, guestReturn: false },
-      pickup: found.pickup === true,
-    };
-  } catch (err) {
-    // Only this one is a clear "no order". Any other (429: asked too often) says nothing.
-    if (err instanceof FetchError && err.status === 404) return null;
-    throw err;
-  }
+  const env = serverEnv();
+  const res = await fetch(`${env.MEDUSA_BACKEND_URL}/store/orders/placed`, {
+    method: "POST",
+    headers: {
+      ...(await backendClientHeaders()),
+      ...(env.MEDUSA_PUBLISHABLE_KEY && { "x-publishable-api-key": env.MEDUSA_PUBLISHABLE_KEY }),
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ cart_id, phone }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(LOOKUP_MS),
+  });
+  const found = (await res.json()) as {
+    code?: unknown;
+    status?: unknown;
+    order_id?: unknown;
+    order_token?: string | null;
+    pickup?: boolean;
+  } | null;
+  // Only this is a clear "no order". Any other 404 may come from a backend without this route.
+  if (res.status === 404 && found?.code === "no_placed_order") return null;
+  if (res.ok && (found?.status === "running" || found?.status === "unfinished"))
+    return found.status;
+  if (!res.ok || typeof found?.order_id !== "string") throw new Error(`answer ${res.status}`);
+  return {
+    order: { orderId: found.order_id, token: found.order_token ?? null, guestReturn: false },
+    pickup: found.pickup === true,
+  };
 }
 
 /**

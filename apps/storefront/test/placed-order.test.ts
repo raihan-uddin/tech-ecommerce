@@ -41,7 +41,10 @@ beforeEach(() => {
         headers: { "content-type": "application/json" },
       });
     if (url.pathname === "/store/orders/placed" && answer.body === "<html>")
-      return new Response("<html>", { status: 200, headers: { "content-type": "text/html" } });
+      return new Response("<html>", {
+        status: answer.status,
+        headers: { "content-type": "text/html" },
+      });
     if (url.pathname === "/store/orders/placed") return json(answer.body, answer.status);
     if (url.pathname === "/store/carts/cart_1")
       return json({ cart: { id: "cart_1", completed_at: "2026-12-24T00:00:00Z", items: [{}] } });
@@ -84,8 +87,8 @@ it("opens the confirmation of that order; nothing is placed or paid again", asyn
   expect(calls.some((c) => /complete|payment/.test(c.path))).toBe(false);
 });
 
-it("404: nothing to show, and nothing is remembered", async () => {
-  answer = { status: 404, body: { type: "x", message: "x" } };
+it("no order: nothing to show, and nothing is remembered", async () => {
+  answer = { status: 404, body: { type: "not_found", code: "no_placed_order", message: "x" } };
   expect(await press()).toEqual({ status: "empty" });
   expect(jar.has("tn_order")).toBe(false);
 });
@@ -94,6 +97,8 @@ it("404: nothing to show, and nothing is remembered", async () => {
 it.each([
   ["401", 401, { message: "x" }],
   ["403", 403, { message: "x" }],
+  ["404 of a backend without this route", 404, "<html>"],
+  ["404 without the code", 404, { type: "not_found", message: "Order not found" }],
   ["429, asked too often", 429, { message: "x" }],
   ["500", 500, { message: "x" }],
   ["503", 503, { message: "down" }],
