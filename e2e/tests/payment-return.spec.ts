@@ -419,7 +419,7 @@ test("a payment is open: the cart is locked, and the shopper cancels it, changes
   // Said once: the address does not keep it for a reload or a bookmark.
   await expect(page).toHaveURL(/\/cart$/);
   await line.getByRole("button", { name: "Increase quantity" }).click();
-  await expect(line.getByRole("spinbutton")).toHaveValue("2");
+  await expect(line.getByRole("spinbutton")).toHaveAttribute("aria-valuenow", "2");
 
   // The same cart, with what was typed before, goes on to cash on delivery.
   await page.goto("/checkout");
@@ -559,9 +559,12 @@ test("the session ended after paying: the shopper is told, and goes on with an e
     `018${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`,
   );
   const paid = await cart();
-  await request.post(`${MOCK}/store/carts/${paid}/customer`, {
+  // Nobody can take over a cart while its payment is open (issue 1887), so not at that moment.
+  await gateway("failed");
+  const taken = await request.post(`${MOCK}/store/carts/${paid}/customer`, {
     headers: { authorization: `Bearer ${token}` },
   });
+  expect(taken.ok()).toBe(true);
 
   // Paid, but no order: adding a product leads to the message, not to a second cart.
   await gateway("problem");
