@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FetchError } from "@medusajs/js-sdk";
-import { EMAIL_BEING_SENT } from "../../../lib/personal-data";
 import { errorText } from "../sdk";
 
 /** The source of the courier messages: a text we translate must be one it sends. */
 const booking = readFileSync(join(__dirname, "../../../lib/courier-api/booking.ts"), "utf8");
+const erase = readFileSync(join(__dirname, "../../../lib/personal-data.ts"), "utf8");
 
 describe("errorText (server errors in the chosen language)", () => {
   it("translates a known server message", () => {
@@ -17,7 +17,9 @@ describe("errorText (server errors in the chosen language)", () => {
   });
 
   it("translates why an erase has to wait", () => {
-    expect(errorText(new FetchError(EMAIL_BEING_SENT, "Bad Request", 400)).bn).toBe(
+    const en = "An email is being sent, try again in a minute.";
+    expect(erase).toContain(`EMAIL_BEING_SENT = "${en}"`);
+    expect(errorText(new FetchError(en, "Bad Request", 400)).bn).toBe(
       "একটি ইমেইল পাঠানো হচ্ছে, এক মিনিট পরে আবার চেষ্টা করুন।",
     );
   });
