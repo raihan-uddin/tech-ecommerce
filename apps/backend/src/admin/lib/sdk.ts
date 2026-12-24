@@ -54,6 +54,9 @@ export function errorMessage(err: unknown): string {
 
 /** Server messages we know, in বাংলা (the guard and staff routes in src/lib/rbac, src/api/admin). */
 const KNOWN_BN: Record<string, string> = {
+  // src/lib/plain-path.ts (issue 2031)
+  "Someone else, or the shop itself, is working on this right now. Wait a moment and reload the page. Is it already done? Then do not do it again. If not, try again.":
+    "এই মুহূর্তে অন্য কেউ বা শপ নিজেই এটি নিয়ে কাজ করছে। একটু অপেক্ষা করে পেজটি রিলোড করুন। কাজটি কি হয়ে গেছে? তাহলে আবার করবেন না। না হয়ে থাকলে আবার চেষ্টা করুন।",
   // src/lib/return-notice.ts (issue 1835)
   "The message can have at most 500 characters.": "মেসেজ সর্বোচ্চ 500 অক্ষরের হতে পারে।",
   "A message is only for a return the customer asked for, after it was declined or cancelled.":
