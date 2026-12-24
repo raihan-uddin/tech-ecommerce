@@ -23,7 +23,7 @@ import { CartThumb } from "../../../components/cart/CartThumb.tsx";
 import { CheckoutSteps } from "../../../components/cart/CheckoutSteps.tsx";
 import { CouponField } from "../../../components/cart/CouponField.tsx";
 import { FreeDeliveryStrip } from "../../../components/cart/FreeDeliveryStrip.tsx";
-import { getCart } from "../../../lib/cart.ts";
+import { pageCart } from "../../../lib/cart.ts";
 import { cartParams } from "../../../lib/analytics.ts";
 import { TrackEvent } from "../../../components/analytics/TrackEvent.tsx";
 import { groupCartLines, type PackageGroup } from "../../../lib/builder/cart-package.ts";
@@ -65,7 +65,7 @@ export default async function CartPage({ params, searchParams }: Props) {
     getTranslations({ locale, namespace: "builder" }),
     getTranslations({ locale, namespace: "common" }),
     getTranslations({ locale, namespace: "category" }),
-    getCart(),
+    pageCart(locale, "cart"),
     getStorefrontSettings(),
   ]);
   // Theme & Layout switch (issue 1427): off means no wishlist action and no link (issue 1547).
