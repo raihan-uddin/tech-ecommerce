@@ -129,6 +129,7 @@ medusaIntegrationTestRunner({
         expect(entries[0]).toMatchObject({ user_id: user.id, email_hash: null, detail: "network" });
         expect(entries[0]!.ip).toMatch(/^198\.51\.100\./);
         const stored = JSON.stringify(entries[0]);
+        expect(stored).not.toContain(accountKey("lock1@shop.test"));
         for (const secret of [WRONG, RIGHT, "lock1@shop.test"])
           expect(stored).not.toContain(secret);
 

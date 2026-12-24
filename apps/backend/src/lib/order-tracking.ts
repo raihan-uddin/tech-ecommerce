@@ -128,11 +128,18 @@ export async function trackingView(container: MedusaContainer, order: TrackingOr
 }
 
 /**
+ * Shortest tracking number staff may type on a parcel and a guest may look up (issue 1619), so a
+ * placeholder like "-" or "NA" cannot stand for many parcels. Pathao and Steadfast numbers are
+ * 8 characters or more.
+ */
+export const TRACKING_NUMBER_MIN = 6;
+
+/**
  * Guest lookup input (#710), from a raw body: the order number as a positive integer ("#12",
  * " 012" and Bangla digits are accepted) and the phone as "01XXXXXXXXX". null = cannot match.
  * The rate limit keys and the route both use this, so two spellings share one counter.
  * `trackingNumber` (issue 505) is the courier's number as given, trimmed; it is only used when
- * there is no order number.
+ * there is no order number, and only when it is TRACKING_NUMBER_MIN to 64 characters long.
  */
 export function lookupInput(body: unknown): {
   displayId: number | null;
@@ -148,7 +155,8 @@ export function lookupInput(body: unknown): {
   const tracking = typeof b.tracking_number === "string" ? b.tracking_number.trim() : "";
   return {
     displayId: n > 0 ? n : null,
-    trackingNumber: n > 0 || !tracking || tracking.length > 64 ? null : tracking,
+    trackingNumber:
+      n > 0 || tracking.length < TRACKING_NUMBER_MIN || tracking.length > 64 ? null : tracking,
     phone: typeof b.phone === "string" ? normalizeBdMobile(b.phone.slice(0, 40)) : null,
   };
 }

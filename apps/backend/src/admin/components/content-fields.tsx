@@ -2,10 +2,10 @@ import { Button, Input, Label, Text, Textarea } from "@medusajs/ui";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import {
   blankFaq,
-  charCount,
   CONTENT_LIMITS,
   emptyFaq,
-  lengthTone,
+  lengthCheck,
+  lengthNote,
   SEO_LENGTHS,
   type LengthTone,
   type Faq,
@@ -21,8 +21,10 @@ const TONE_CLASS: Record<LengthTone, string> = {
 };
 
 /**
- * "12/60": how long a text is against its limits, coloured by the one rule (`lengthTone`).
- * The field counters and the search result preview both draw this.
+ * "12/60": how long a text is against its limits, coloured by the one rule (`lengthCheck`, which
+ * is an error exactly when the save refuses the text), with a few words of why when it is refused
+ * for a reason the number does not show. The field counters and the search result preview both
+ * draw this.
  */
 export function LengthCounter({
   value,
@@ -37,12 +39,16 @@ export function LengthCounter({
   max?: number;
   label?: string;
 }) {
-  const count = charCount(value.trim());
-  const tone = lengthTone(count, { shown, max });
+  const { t } = useLang();
+  const check = lengthCheck(value.trim(), { shown, max });
+  const note = lengthNote(check, { shown, max });
   return (
-    <span className={TONE_CLASS[tone]} data-tone={tone}>
-      {label ? `${label} ` : ""}
-      {count}/{shown ?? max}
+    <span className={TONE_CLASS[check.tone]}>
+      <span data-tone={check.tone}>
+        {label ? `${label} ` : ""}
+        {check.count}/{shown ?? max}
+      </span>
+      {note && <span data-length-note> · {t(note)}</span>}
     </span>
   );
 }

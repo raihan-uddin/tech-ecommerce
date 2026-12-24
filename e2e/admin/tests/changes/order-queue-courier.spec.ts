@@ -33,7 +33,7 @@ test("filters the order queue by courier and by no courier yet", async ({ page }
       {
         data: {
           items,
-          labels: [{ tracking_number: "E2E-1", tracking_url: "", label_url: "" }],
+          labels: [{ tracking_number: "E2E-10001", tracking_url: "", label_url: "" }],
           additional_data: { courier: "pathao" },
         },
       },

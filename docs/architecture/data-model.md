@@ -197,15 +197,16 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | rating | int | 1–5 (check constraint) |
 | | title | text, null | up to 100 characters |
 | | text | text | 10–2,000 characters, plain text |
-| | status | enum `pending` \| `approved` \| `rejected` | new and edited reviews are `pending` |
+| | status | enum `pending` \| `approved` \| `rejected` \| `hidden` | new and edited reviews are `pending`; `hidden` (issue 326) = staff took it off the page, kept and reversible |
 | | reply, replied_at | text / timestamptz, null | the shop's public reply |
 | `product_question` | product_id, customer_id | text | |
 | | author_name | text, null | as above |
 | | question | text | 10–500 characters, plain text |
-| | status | enum `pending` \| `published` \| `rejected` | `published` needs an answer |
+| | status | enum `pending` \| `published` \| `rejected` \| `hidden` | `published` needs an answer |
 | | answer, answered_at | text / timestamptz, null | from staff |
+| `review_block` | customer_id | text | issue 326: a customer who may not write reviews or questions; **unique**; unblocking deletes the row (the audit log keeps the history) |
 
-Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module.
+Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module. Staff delete a review or question with a soft delete (`deleted_at`): no route returns it or brings it back. Store routes never return a `hidden`, deleted or pending item, the word `hidden`, or anything about the block list.
 
 ### 2.6c `media`: the media library (issue 808) · POST-LAUNCH
 | Model | Field | Type | Notes |
@@ -452,6 +453,20 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | verified_at | timestamptz, null | set by OTP later (#536) |
 
 Medusa's `customer.phone` is kept in sync for display, but uniqueness is enforced here because we cannot add a unique index to a core table. The `phonepass` auth provider looks up the customer by this table.
+
+### 2.15 `email_change`: email-change links and the confirmed email (issues 789, 1588)
+| Model | Field | Type | Notes |
+|---|---|---|---|
+| `email_change_token` | customer_id | text | plain id, no link; indexed |
+| | token_hash | text, **unique** | SHA-256 of the link's token; the token itself is never stored |
+| | old_email, new_email | text (old: null) | the address before and the one being confirmed |
+| | locale | enum `en` \| `bn` | language of the emails |
+| | expires_at, consumed_at | timestamptz (consumed: null) | 30 minutes, single use; rows deleted 30 days after use or expiry |
+| `customer_email_confirmation` | customer_id | text, **unique** | one row per customer; plain id, no link |
+| | email, confirmed_at, source | text / timestamptz / enum `google` \| `email_change` \| `link` \| `order`, null | the confirmed address (lower case), when and how; all three set or none (check constraint) |
+| | token_hash, token_email, token_expires_at | text (**unique**) / text / timestamptz, null | the pending confirm-your-email link: SHA-256 only, the address it went to, 60 minutes; all three set or none (check constraint); cleared when used and nightly once expired |
+
+A customer's email is confirmed only while `customer.email` (lower case) equals `customer_email_confirmation.email`, so the flag is read, never stored a second time, and any email change resets it. Quote emails and an account's price and stock alerts go only to a confirmed address.
 
 ## 3. Payload (CMS) collections
 Payload stores its data in the same Postgres server, in its **own database** `payload` (ADR 0003). It is not part of the Medusa model and never joins with it; it refers to Medusa records by id or handle only.
