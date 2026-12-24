@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
+import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
@@ -15,12 +16,13 @@ test.skip(!process.env.E2E_RESTART || !SECRET, "needs E2E_RESTART=1 and REVALIDA
 const MOCK = process.env.MEDUSA_BACKEND_URL ?? "http://127.0.0.1:9100";
 const PORT = process.env.E2E_RESTART_PORT ?? "3005";
 const SHOP = `http://127.0.0.1:${PORT}`;
+const STOREFRONT = new URL("../../apps/storefront/", import.meta.url);
 const HANDLE = "hikvision-ipc2102-4mp";
 
 let shop: ChildProcess | undefined;
 async function start(request: APIRequestContext) {
   shop = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start"], {
-    cwd: fileURLToPath(new URL("../../apps/storefront", import.meta.url)),
+    cwd: fileURLToPath(STOREFRONT),
     env: { ...process.env, PORT, MEDUSA_BACKEND_URL: MOCK },
     stdio: "ignore",
   });
@@ -96,4 +98,9 @@ test("a product sold out before the restart is sold out at the first visit after
   await stop();
   await start(request);
   expect(await visit(request)).toEqual({ cache: "HIT", soldOut: true });
+  // Nobody knows what was dropped: every stored page is made again.
+  await stop();
+  await writeFile(new URL(".next/cache/dropped-tags.json", STOREFRONT), '{"product:');
+  await start(request);
+  expect(await visit(request)).toEqual({ cache: "MISS", soldOut: true });
 });

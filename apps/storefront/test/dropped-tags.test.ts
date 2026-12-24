@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Dropped pages after a restart (issue 2057), with Next's own list and page store: a Next upgrade
 // that moves or changes them must fail here. e2e/tests/restart.spec.ts does it with a real build.
-const DAY = 24 * 60 * 60_000;
+const EVERYTHING = "_N_T_/layout";
 const next = "next/dist/server/lib/incremental-cache";
 let file = "";
 
@@ -64,17 +64,28 @@ describe("tags dropped before a restart", () => {
     expect(readdirSync(join(file, ".."))).toEqual(["dropped-tags.json"]);
   });
 
-  it("the list does not grow without end", async () => {
+  it("the list does not grow without end, and what is left out brings no old page back", async () => {
     const shop = await start();
     const now = Date.now();
-    shop.tagsManifest.set("last year", { stale: now - 366 * DAY, expired: now - 366 * DAY });
-    for (let i = 0; i < 10_005; i++) shop.tagsManifest.set(`t${i}`, { stale: now - i });
+    for (let i = 0; i < 10_005; i++) {
+      shop.tagsManifest.set(`t${i}`, { stale: now - i * 1000, expired: now - i * 1000 });
+    }
     shop.saveDroppedTags();
     const saved = Object.keys(JSON.parse(readFileSync(file, "utf8")));
-    expect(saved).toHaveLength(10_000);
-    expect(saved).toContain("t0");
-    expect(saved).not.toContain("t10004");
-    expect(saved).not.toContain("last year");
+    expect(saved).toHaveLength(10_001);
+    expect(saved).not.toContain("t10000");
+    const after = await start();
+    after.loadDroppedTags();
+    // A page with a left-out tag, made before that drop, and one made since.
+    const page = ["t10000", EVERYTHING];
+    expect(after.areTagsExpired(page, now - 10_001_000)).toBe(true);
+    expect(after.areTagsExpired(page, now - 9_999_000)).toBe(false);
+    // Saved again, the mark stays although it is the oldest.
+    after.tagsManifest.set("new", { stale: now, expired: now });
+    after.saveDroppedTags();
+    const last = await start();
+    last.loadDroppedTags();
+    expect(last.areTagsExpired(page, now - 10_001_000)).toBe(true);
   });
 
   it("no file: nothing to say", async () => {
@@ -82,16 +93,36 @@ describe("tags dropped before a restart", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it.each(['{"a":{"sta', "null", "[1]", '{"a":null,"b":{"expired":"x"}}'])(
-    "a broken file (%s) never stops the start",
+  it.each(['{"a":{"sta', "", "null", "[1]", '{"a":null}', '{"b":{"expired":"x"}}'])(
+    "a broken file (%s): every page made before the start is old, and the shop starts",
     async (text) => {
       mkdirSync(join(file, ".."), { recursive: true });
       writeFileSync(file, text);
       const shop = await start();
       shop.loadDroppedTags();
-      expect(shop.tagsManifest.size).toBe(0);
+      expect(console.error).toHaveBeenCalledOnce();
+      expect(shop.areTagsExpired(["x", EVERYTHING], Date.now() - 1000)).toBe(true);
+      expect(shop.areTagsExpired(["x", EVERYTHING], Date.now() + 1000)).toBe(false);
     },
   );
+
+  it("a crash in the middle of a save leaves the list before it", async () => {
+    const shop = await start();
+    await shop.drop("a");
+    shop.saveDroppedTags();
+    writeFileSync(`${file}.new`, '{"a":{"stale":17');
+    const after = await start();
+    after.loadDroppedTags();
+    expect(after.areTagsExpired(["a"], Date.now() - 1000)).toBe(true);
+    expect(after.areTagsExpired([EVERYTHING], Date.now() - 1000)).toBe(false);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("Next puts the tag for everything on every page", async () => {
+    const { getImplicitTags } = await import("next/dist/server/lib/implicit-tags");
+    const { tags } = await getImplicitTags("/[locale]/[...rest]/page", "/en/x", null);
+    expect(tags).toContain(EVERYTHING);
+  });
 
   it("a file that cannot be written or read is one log line; the drop itself stands", async () => {
     mkdirSync(file, { recursive: true }); // a folder in its place
