@@ -50,7 +50,9 @@ An orange note appears under a text with these words. It names them and never st
 | **Never write these.** fire door, fire-rated or fireproof door, ফায়ার ডোর, ফায়ার দরজা, অগ্নিরোধী দরজা | The door materials the maker names: "Works with wood, metal and glass doors" · "সঠিক ব্র্যাকেট দিয়ে এটি কাঠের, মেটালের ও কাচের দরজায় ব্যবহার করা যায়।" |
 | **Never write these.** emergency exit, safe exit, escape route, panic exit, "opens in a fire", জরুরি এক্সিট, ইমারজেন্সি এক্সিট, "আগুন লাগলে দরজা খুলে যায়" | How the door is opened: "It is released by the controller or an exit button" · "কন্ট্রোলার বা এক্সিট বাটন দিয়ে খোলা যায়।" |
 | **Never write these.** fail-safe, fail-secure, ফেইল-সেফ, ফেইল-সিকিউর | Nothing, or the plain sentence in the next row if the maker's sheet says it |
-| **Only if the maker's sheet for that exact model says it.** "opens when the power is cut", "stays locked in a power cut", "needs constant power to stay locked", "বিদ্যুৎ গেলে খুলে যায়" | With the sheet: the plain sentence, "The lock opens when the power is cut". Without it: "Ask our team what this lock does when the power is cut" |
+| **Only if the maker's sheet for that exact model says it.** "opens when the power is cut", "stays locked in a power cut", "needs constant power to stay locked", "বিদ্যুৎ গেলে খুলে যায়" | The sheet says it opens: "The lock opens when the power is cut" · "বিদ্যুৎ চলে গেলে লক খুলে যায়।" The sheet says it stays locked: "The door stays locked when the power is cut" · "বিদ্যুৎ চলে গেলেও দরজা লক হয়েই থাকে।" No sheet: "Ask our team what this lock does when the power is cut" · "বিদ্যুৎ চলে গেলে এই লক কী করে, তা আমাদের টিমের কাছে জেনে নিন।" |
+
+The note also appears under the sentence with the maker's sheet: that is fine, save it.
 
 A cable's fire class, an exit sign light and a break-glass button are fine. The note can also appear on general advice that promises nothing about a product: read the text once more, and leave it if that is so.
 

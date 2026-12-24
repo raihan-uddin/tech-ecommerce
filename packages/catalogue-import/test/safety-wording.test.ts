@@ -41,6 +41,10 @@ describe("safetyWordings", () => {
     "Fast release in an emergency",
     "Fail-safe release for emergencies",
     "Emergency door release",
+    "Emergency releases for doors",
+    "Safe releases",
+    "Exit button for emergency use",
+    "Glass doors, fire-rated",
     "Opens automatically during a fire",
     "Opens in case of fire",
     "Unlocks when the fire alarm goes off",
@@ -56,6 +60,10 @@ describe("safetyWordings", () => {
     "কাঠ, ধাতু ও ফায়ার ডোরে ব্যবহার করা যায়।",
     "ফায়ার দরজায় ব্যবহার করা যায়।",
     "অগ্নিরোধী দরজার লক",
+    "অগ্নিরোধী ম্যাগলক",
+    "অগ্নিরোধী ডোর লক",
+    "ডোর লক, অগ্নিরোধী",
+    "আউটডোর দরজা, অগ্নিরোধী",
     "জরুরি বহির্গমনের জন্য",
     "ইমারজেন্সি এক্সিট",
     "ইমার্জেন্সি এক্সিট",
@@ -84,6 +92,10 @@ describe("safetyWordings", () => {
     "Fireproof cabinet with a digital lock",
     "Emergency exit sign light",
     "Emergency release break-glass button",
+    "Emergency release push button",
+    "Emergency release switch",
+    "Emergency release sign",
+    "Emergency release light",
     "Fire safe with a digital lock",
     "অগ্নি নিরাপত্তা নিয়ম",
     "Fire exit sign",
@@ -96,6 +108,12 @@ describe("safetyWordings", () => {
     "Keeps the router on in power cuts and emergencies",
     "lock_fail_mode: fail_safe",
     "আগুন প্রতিরোধী ক্যাবল",
+    "আউটডোর ক্যাবল, অগ্নিরোধী আবরণ",
+    "ইনডোর ক্যাবল, অগ্নিরোধী আবরণ",
+    "অগ্নি নিরাপত্তা, আউটডোর সাইরেন",
+    "অগ্নি নিরাপত্তা লকার",
+    "অগ্নিরোধী ব্লক",
+    "অগ্নিরোধী আবরণ, 1 লক্ষ বার ব্যবহারযোগ্য",
     "ফায়ার অ্যালার্ম প্যানেল",
     "ইমারজেন্সি এক্সিট সাইন",
     "ইমারজেন্সি বাটন চাপলে কল যায়",
@@ -109,6 +127,13 @@ describe("safetyWordings", () => {
     expect(safetyWordings("Fail-safe lock for fire doors. A Fail-safe lock.")).toEqual([
       "Fail-safe",
       "fire doors",
+    ]);
+    expect(safetyWordings("Glass doors, fail-safe and fire-rated")).toEqual([
+      "fail-safe",
+      "fire-rated",
+    ]);
+    expect(safetyWordings("জরুরি অবস্থায় আউটডোর দরজা খুলে যায়")).toEqual([
+      "জরুরি অবস্থায় আউটডোর দরজা খুলে যা".normalize("NFC"),
     ]);
   });
 });
@@ -124,10 +149,18 @@ describe("powerCutWordings", () => {
     "Stays locked in a power cut",
     "Magnetic locks release when power fails",
     "Needs constant power to stay locked",
+    "When the power is cut, the lock will open",
+    "The lock will open when the power is cut",
+    "Lock opens without power",
+    "The door stays locked when the power is cut",
     "বিদ্যুৎ গেলে দরজা খুলে যায়।",
     "বিদ্যুৎ থাকলে দরজা আটকে রাখে, বিদ্যুৎ কাটলে খুলে যায়।",
     "বিদ্যুৎ চলে গেলে লক হয়েই থাকে",
     "লোডশেডিংয়ে লক খুলে যায়",
+    "লোডশেডিং হলে খুলে যায়",
+    "লোডশেডিংয়ের সময় খুলে যায়",
+    "বিদ্যুত চলে গেলে লক খুলে যায়।",
+    "বিদ্যুৎ চলে গেলেও দরজা লক হয়েই থাকে।",
   ])("finds the claim in %s", (text) => {
     expect(powerCutWordings(text)).not.toEqual([]);
     expect(safetyWordings(text)).toEqual([]);
@@ -138,6 +171,7 @@ describe("powerCutWordings", () => {
     "Ask our team what this lock does when the power is cut",
     "Decide first whether the door should open or stay locked when the power is cut",
     "decide in advance whether the door opens or stays locked when the power is cut",
+    "Ask us whether the lock will open when the power is cut",
     "When the power is cut, some locks open and others stay locked.",
     "Keeps a router running during a power cut",
     "Battery backup during power cuts",
@@ -146,6 +180,7 @@ describe("powerCutWordings", () => {
     "বিদ্যুৎ চলে গেলে দরজা খুলে যাবে, নাকি লক হয়েই থাকবে, তা আগে ঠিক করুন",
     "বিদ্যুৎ চলে গেলে কোনো লক খুলে যায়, আবার কোনোটি লক হয়েই থাকে।",
     "বিদ্যুৎ গেলেও রাউটার চালু থাকে",
+    "বিদ্যুৎ চলে গেলে এই লক কী করে, তা আমাদের টিমের কাছে জেনে নিন।",
   ])("finds none in %s", (text) => {
     expect(powerCutWordings(text)).toEqual([]);
   });

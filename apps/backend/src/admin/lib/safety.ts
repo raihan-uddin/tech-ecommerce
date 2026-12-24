@@ -2,7 +2,7 @@ import { powerCutWordings, safetyWordings } from "@technova/clients/safety-wordi
 import type { Text } from "./i18n";
 
 /** Links and page paths are not text a customer reads. */
-const LINK = /(?:https?:\/|(?<=^|\s))\/\S*/g;
+const LINK = /(^|\s)\/\S*|https?:\/\/\S*/g;
 
 /**
  * The warning for text that makes a safety promise ("fire doors", "fail-safe") or says what a lock
@@ -11,7 +11,7 @@ const LINK = /(?:https?:\/|(?<=^|\s))\/\S*/g;
  * Medusa's own form, away from the warning.
  */
 export function safetyNote(text: string, core = false): Text | null {
-  const read = text.replace(LINK, " ");
+  const read = text.replace(LINK, "$1 ");
   const words = [...safetyWordings(read), ...powerCutWordings(read)]
     .map((w) => `“${w}”`)
     .join(", ");

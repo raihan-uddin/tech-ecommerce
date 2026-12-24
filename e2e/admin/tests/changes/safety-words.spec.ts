@@ -64,3 +64,27 @@ test("a Bangla category text with a safety promise is warned about", async ({ pa
   await expect(page.locator("#category_intro_en_safety")).toBeEmpty();
   await ok(await owner.delete(`/admin/product-categories/${category.id}`));
 });
+
+test("a brand intro is warned about, and the note fits a phone", async ({ page }) => {
+  const owner = await staffApi("owner");
+  const name = `E2E safety ${Date.now()}`;
+  const { brand } = await ok<{ brand: { id: string } }>(
+    await owner.post("/admin/brands", { data: { name, handle: `e2e-safety-${Date.now()}` } }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/brands", { waitUntil: "domcontentloaded" });
+  await page.getByRole("searchbox", { name: "Search brands" }).fill(name);
+  await page.getByRole("row", { name }).getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator("#b-desc-en").fill("Locks for fire doors");
+  await page.locator("#b-desc-bn").fill("লোডশেডিং হলে লক খুলে যায়");
+  await expect(page.locator("#b-desc-en-safety")).toContainText("“fire doors”");
+  await expect(page.locator("#b-desc-bn-safety")).toContainText("“লোডশেডিং হলে লক খুলে যায়”");
+  for (const lang of ["en", "bn"]) {
+    const note = page.locator(`#b-desc-${lang}-safety`);
+    expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const box = (await note.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+  await ok(await owner.delete(`/admin/brands/${brand.id}`));
+});
