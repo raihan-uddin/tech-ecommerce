@@ -1,4 +1,5 @@
-import { MedusaService } from "@medusajs/framework/utils";
+import type { Context } from "@medusajs/framework/types";
+import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { decryptSecret, encryptSecret } from "../../lib/secrets/encryption";
 import { connectorDef, CONNECTORS, type ConnectorDef } from "./catalog";
@@ -114,6 +115,22 @@ class IntegrationsModuleService extends MedusaService({ IntegrationConnector }) 
   async getRow(slug: string): Promise<ConnectorRow | null> {
     const [row] = await this.listIntegrationConnectors({ slug });
     return (row as ConnectorRow | undefined) ?? null;
+  }
+
+  /**
+   * Writes `settings` and `credentials` as given. Medusa merges a JSON column on update, so a
+   * field left out would stay: both columns are emptied first, in the same transaction.
+   */
+  @InjectTransactionManager()
+  async replaceValues(
+    { id, ...data }: Pick<ConnectorRow, "id" | "settings" | "credentials"> & Partial<ConnectorRow>,
+    @MedusaContext() sharedContext: Context = {},
+  ) {
+    await this.updateIntegrationConnectors(
+      { id, settings: null, credentials: null },
+      sharedContext,
+    );
+    return await this.updateIntegrationConnectors({ id, ...data }, sharedContext);
   }
 
   /** Decrypted values, or null when the connector is unknown or not fully configured. */

@@ -105,6 +105,57 @@ medusaIntegrationTestRunner({
         expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
       });
 
+      it("clears an emptied field, keeps an omitted one and replaces a changed one", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "owner");
+        const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const save = (slug: string, values: object) =>
+          call("post", `/admin/integrations/${slug}`, headers, { values });
+
+        await save("email", { ...VALUES, reply_to: "help@example.test" });
+        const res = await save("email", { reply_to: "", from_name: "Shop 2" });
+        expect(res.status).toBe(200);
+        expect(field(res.data, "reply_to")).toBeNull();
+        const { settings, credentials } = (await service.getRow("email"))!;
+        expect(settings).toEqual({
+          provider: "brevo",
+          mode: "sandbox",
+          from_email: "orders@example.test",
+          from_name: "Shop 2",
+        });
+        expect(Object.keys(credentials!)).toEqual(["api_key"]);
+        expect((await service.getConfig("email"))!.values.api_key).toBe(API_KEY);
+
+        // The only field of a connector: emptied, it is off.
+        expect((await save("ga4", { measurement_id: "G-ABC123XYZ9" })).status).toBe(200);
+        const off = await save("ga4", { measurement_id: "" });
+        expect(off.data.integration.configured).toBe(false);
+        expect((await service.getRow("ga4"))!.settings).toEqual({});
+        expect(await service.getConfig("ga4")).toBeNull();
+      });
+
+      it("a save that is undone leaves no new setting or key behind", async () => {
+        const container = getContainer();
+        const { headers } = await staffUser(container, "owner");
+        const service = container.resolve<IntegrationsModuleService>(INTEGRATIONS_MODULE);
+        const path = "/admin/integrations/pathao";
+        const first = { mode: "off", client_secret: "test-secret-one" };
+        expect((await call("post", path, headers, { values: first })).status).toBe(200);
+        const before = (await service.getRow("pathao"))!;
+
+        const spy = jest
+          .spyOn(container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE), "createAuditEntries")
+          .mockRejectedValueOnce(new Error("down"));
+        const failed = await call("post", path, headers, {
+          values: { store_id: "123", password: "test-password-two" },
+        });
+        spy.mockRestore();
+        expect(failed.status).toBeGreaterThanOrEqual(400);
+        const after = (await service.getRow("pathao"))!;
+        expect(after.settings).toEqual(before.settings);
+        expect(after.credentials).toEqual(before.credentials);
+      });
+
       it("refuses bad input without saving anything", async () => {
         const { headers } = await staffUser(getContainer(), "owner");
         const post = (body: object) => call("post", "/admin/integrations/email", headers, body);
