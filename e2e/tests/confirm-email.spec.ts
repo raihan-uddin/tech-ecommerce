@@ -144,7 +144,8 @@ for (const locale of ["en", "bn"] as const) {
     const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
     const page = await context.newPage();
     await page.goto(at("/account/add-email#token=any"));
-    await expect(page.locator("main")).toContainText(
+    // Read as the browser shows it: `toContainText` leaves out what is in a <noscript>.
+    expect(await page.locator("main noscript").innerText()).toContain(
       (locale === "bn" ? bn : en).confirmEmail.addNoScript,
     );
     await context.close();

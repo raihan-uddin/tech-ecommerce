@@ -70,9 +70,9 @@ test("asks for both checks, then stays with what to tell the customer", async ({
       json: { customer: { ...body.customer, email: "rahim@example.test" } },
     });
   });
-  // Staff come back to the tab: the admin reads the customer again.
+  // Staff come back to the tab: the card has the customer read again.
   await expect(async () => {
-    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(send).toBeHidden({ timeout: 1000 });
   }).toPass({ timeout: 30_000 });
   await expect(told).toBeVisible();

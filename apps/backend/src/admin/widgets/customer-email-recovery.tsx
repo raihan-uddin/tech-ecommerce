@@ -1,8 +1,8 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk";
 import type { AdminCustomer, DetailWidgetProps } from "@medusajs/framework/types";
 import { Alert, Button, Checkbox, Container, Input, Label, Select, toast } from "@medusajs/ui";
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Help, PageHeader } from "../components/notices";
 import { useLang, type Text as Pair } from "../lib/i18n";
 import { usePermissions } from "../lib/permissions";
@@ -56,6 +56,18 @@ const CustomerEmailRecoveryWidget = ({ data: customer }: DetailWidgetProps<Admin
     onError: (err) => toast.error(t(errorText(err))),
   });
   const sent = sentTo === customer.id;
+  // Medusa's page does not read the customer again by itself: do it when staff come back to the
+  // tab, so that the email shows once the customer has opened the link.
+  const qc = useQueryClient();
+  const waiting = sent && !customer.email;
+  useEffect(() => {
+    if (!waiting) return;
+    const read = () => {
+      if (!document.hidden) void qc.invalidateQueries({ queryKey: ["customers"] });
+    };
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [qc, waiting]);
   if (me?.role !== OWNER_ROLE || !customer.has_account || (customer.email && !sent)) return null;
 
   return (
