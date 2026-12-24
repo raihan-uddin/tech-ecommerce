@@ -39,7 +39,7 @@ export type ReturnResult =
   | { status: "requested" }
   /** 409: why the backend does not take the request (`ReturnBlock`). */
   | { status: "refused"; reason: ReturnBlock }
-  /** Nothing chosen, no reason, or a quantity the backend refused (400). */
+  /** An item, a quantity or a reason the backend refused (400): the page was out of date. */
   | { status: "invalid" }
   | { status: "notFound" }
   | { status: "rate"; minutes: number }
@@ -72,6 +72,15 @@ export function returnBody(form: FormData): ReturnBody | null {
   if (!items.length || typeof reason !== "string" || !reason) return null;
   return { items, reason_id: reason.slice(0, 100), note: note || null };
 }
+
+/** The fields of the form that must be filled in, by name. */
+export type ReturnErrors = { item?: "required"; reason_id?: "required" };
+
+/** What `returnBody` misses in the form. */
+export const returnErrors = (form: FormData): ReturnErrors => ({
+  ...(form.get("item") ? {} : { item: "required" }),
+  ...(form.get("reason_id") ? {} : { reason_id: "required" }),
+});
 
 /** Maps the backend's answer to a request; exported for tests. */
 export async function returnResultOf(res: Response): Promise<ReturnResult> {

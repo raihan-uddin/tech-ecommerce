@@ -1,18 +1,21 @@
 "use client";
 
-import { Alert, Button, ButtonLink, Checkbox, Select } from "@technova/ui";
+import { Button, ButtonLink, Checkbox, Select, useKeptForm } from "@technova/ui";
 import { useTranslations } from "next-intl";
-import { useActionState, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { ReturnRequestState } from "../../lib/actions/account.ts";
 import { keepTyped, safeAction } from "../../lib/safe-action.ts";
+import { FocusedAlert } from "../FocusedAlert.tsx";
 
 // Return request form (issue 230). Its Figma frame (M23 136:846) was not available when this was
 // built, so it is a plain form made of existing packages/ui fields: tick the items (with a
 // quantity when more than one unit can go back), choose a reason, add an optional note. Design
-// check pending (issue 1609). The backend decides again on submit; its refusal is shown here.
+// check pending (issue 1609). The backend decides again on submit; its refusal is shown here. After
+// an answer focus goes to the first field with an error, or to the message.
 // Needs the "returnRequest" messages in a NextIntlClientProvider.
 
 const NOTE_MAX = 500;
+const IDLE: ReturnRequestState = { status: "idle" };
 
 export function ReturnRequestForm({
   locale,
@@ -36,16 +39,17 @@ export function ReturnRequestForm({
   request: (prev: ReturnRequestState, form: FormData) => Promise<ReturnRequestState>;
 }) {
   const t = useTranslations("returnRequest");
-  const [state, action, pending] = useActionState(
+  const { state, dispatch, pending, onSubmit, onInput, errors } = useKeptForm(
     safeAction<ReturnRequestState>(request, () => ({ status: "error" }), keepTyped),
-    { status: "idle" },
+    IDLE,
   );
+  const formRef = useRef<HTMLFormElement>(null);
   const noteId = useId();
-  const errorId = useId();
+  const itemErrorId = useId();
   const one = items.length === 1;
 
   const message =
-    state.status === "idle"
+    state.status === "idle" || state.status === "missing"
       ? null
       : state.status === "refused"
         ? t(state.reason)
@@ -53,21 +57,35 @@ export function ReturnRequestForm({
           ? t("rate", { minutes: String(state.minutes) })
           : t(state.status);
 
+  useEffect(() => {
+    if (state.status !== "missing") return;
+    const first = state.errors.item ? "item" : "reason_id";
+    formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
+  }, [state]);
+
   return (
     <form
-      action={action}
+      ref={formRef}
+      action={dispatch}
+      onSubmit={onSubmit}
+      onInput={onInput}
+      noValidate
       className="flex flex-col gap-5"
-      aria-describedby={message ? errorId : undefined}
     >
       <input type="hidden" name="locale" value={locale} />
       {message ? (
-        <Alert id={errorId} variant={state.status === "refused" ? "warning" : "error"} live>
+        <FocusedAlert variant={state.status === "refused" ? "warning" : "error"} answer={state}>
           {message}
-        </Alert>
+        </FocusedAlert>
       ) : null}
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-body font-medium text-fg-primary">{t("items")}</legend>
+        {errors.item ? (
+          <p id={itemErrorId} className="text-caption text-status-danger-text">
+            {t("itemRequired")}
+          </p>
+        ) : null}
         {items.map((i) => (
           <div
             key={i.id}
@@ -80,6 +98,8 @@ export function ReturnRequestForm({
               defaultChecked={one}
               label={i.title}
               className="min-w-0"
+              aria-invalid={errors.item ? true : undefined}
+              aria-describedby={errors.item ? itemErrorId : undefined}
             />
             {i.returnable_quantity > 1 ? (
               <Select
@@ -104,6 +124,7 @@ export function ReturnRequestForm({
         required
         defaultValue=""
         placeholder={t("reasonChoose")}
+        error={errors.reason_id ? t("reasonRequired") : undefined}
         options={reasons.map((r) => ({ value: r.id, label: r.label }))}
       />
 
