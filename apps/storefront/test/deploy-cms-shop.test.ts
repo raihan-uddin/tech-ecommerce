@@ -62,7 +62,7 @@ const block = (() => {
 })();
 const deploy = (env?: Record<string, string>) =>
   bash(
-    `VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { :; }; rollback() { echo ROLLBACK; exit 1; }
+    `cms_stop_off() { \${ORDER:+echo STOP_OFF}; }; VERSION=v1 ENV_DIR=/srv/t; outside_status() { :; }; keep_logs() { \${ORDER:+echo LOGS}; }; rollback() { echo ROLLBACK; exit 1; }
      trap 'echo "END read=$CMS_SHOP password=\${CMS_SHOP_DB_PASSWORD:+set} gone=$CMS_UNPUBLISHED_PAGES"' EXIT
      ${block}`,
     env,
@@ -316,6 +316,11 @@ SH
       PS,
       "stop abc123",
     ]);
+  });
+
+  it("deploy.sh does it after the logs are saved and before the new containers start", () => {
+    const { out } = deploy({ COMPOSE_PROFILES: "storefront", HAS_CMS: "f", ORDER: "1" });
+    expect(out.slice(0, 3)).toEqual(["LOGS", "STOP_OFF", SHOP]);
   });
 
   it("nothing to stop: says nothing", () => {
