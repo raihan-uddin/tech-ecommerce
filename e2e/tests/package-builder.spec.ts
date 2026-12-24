@@ -147,6 +147,32 @@ test.describe("on", () => {
     await noForbiddenText(page);
   });
 
+  // The drawer lives in the locale layout, which sends the browser only the texts it lists: a
+  // missing one shows as "cart.packagePart" (issue 1716).
+  for (const [prefix, add, part] of [
+    ["", "Add package to cart", "Part of a package: change or remove it in the cart"],
+    ["/bn", "প্যাকেজ কার্টে যোগ করুন", "প্যাকেজের অংশ: কার্টে গিয়ে বদলান বা সরান"],
+  ] as const) {
+    test(`${prefix || "/en"} cart drawer: every package part shows its text and quantity (issue 1716)`, async ({
+      page,
+    }) => {
+      await page.goto(`${prefix}/package-builder/quick-quote`);
+      const summary = page.getByTestId("package-summary");
+      await expect(summary.getByTestId("package-total")).toContainText("৳");
+      await summary.getByRole("button", { name: add }).click();
+      const drawer = page.getByRole("dialog");
+      await expect(drawer).toBeVisible();
+      const lines = drawer.getByTestId("drawer-line");
+      await expect(lines.first()).toBeVisible();
+      for (const line of await lines.all()) {
+        await expect(line.getByText(part, { exact: true })).toBeVisible();
+        await expect(line.getByText(/^× [1-9]\d*$/)).toBeVisible();
+      }
+      // No raw message key anywhere in the drawer.
+      expect(await drawer.innerText()).not.toMatch(/\bcart\.\w/);
+    });
+  }
+
   test("cart: the package is one group, edited in the builder, removed whole (P-09)", async ({
     page,
   }) => {
