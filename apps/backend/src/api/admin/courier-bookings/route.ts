@@ -33,8 +33,8 @@ export const CourierBulkBody = z
  * (`orders.fulfil`, at every parcel's own location): books up to 50 packed parcels with one
  * courier, each exactly as the single booking route does. Always 200 with one result per parcel
  * (`ok`, then `booking` or `message`), so one refused parcel never hides the others. `unclear: true`
- * beside a message: the courier gave no clear answer and may have the parcel. Each booking is
- * audited on its own (`courier.book`).
+ * beside a message: the courier has the parcel or may have it. Each booking is audited on its own
+ * (`courier.book`).
  */
 export async function POST(
   req: MedusaRequest<z.infer<typeof CourierBulkBody>>,
