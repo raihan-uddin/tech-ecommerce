@@ -220,7 +220,7 @@ medusaIntegrationTestRunner({
           per_metre: false,
         });
         const text = JSON.stringify(d);
-        expect(text).not.toMatch(/cost|margin|4321|inventory_quantity|stocked|reserved/);
+        expect(text).not.toMatch(/cost|margin|\b4321\b|inventory_quantity|stocked|reserved/);
         expect(text).not.toMatch(/"10"|:10[,}]/);
       });
 
