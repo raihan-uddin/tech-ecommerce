@@ -245,10 +245,11 @@ http://api.{$DOMAIN}:8080 {
 	handle @customer_auth_not_post {
 		respond 405
 	}
-	# The redirect list, the 404 log, the builder's insights counter and the theme preview draft and session (issue 358) are for the
+	# The redirect list, the 404 log, the builder's insights counter, the theme preview draft and session (issue 358) and the Meta
+	# Conversions API relay (issue 558) are for the
 	# storefront only, which asks Medusa over the Docker network. A regexp, so a trailing slash
 	# (which Medusa serves the same) is closed too.
-	@internal path_regexp (?i)^/store/(redirects|not-found|builder/metrics|theme/preview|theme/preview/session)/?$
+	@internal path_regexp (?i)^/store/(redirects|not-found|builder/metrics|meta/events|theme/preview|theme/preview/session)/?$
 	handle @internal {
 		respond 404
 	}
