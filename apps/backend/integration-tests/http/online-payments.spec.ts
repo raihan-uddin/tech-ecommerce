@@ -1076,11 +1076,9 @@ medusaIntegrationTestRunner({
           const cart = await soldOut("sslcommerz", SSL_KEYS, SSL_PROVIDER);
           const { data } = await cart.session();
           gw.sslRows.set(data.ref!, [{ status: "VALID", amount: data.amount! }]);
-          await container
-            .resolve(Modules.CART)
-            .updateCarts(cart.cartId, {
-              completed_at: new Date(Date.now() - 11 * 60_000),
-            } as never);
+          await container.resolve(Modules.CART).updateCarts(cart.cartId, {
+            completed_at: new Date(Date.now() - 11 * 60_000),
+          } as never);
           expect((await cart.again()).data.code).toBe("cart_paying");
           expect(await refundNeeded()).toHaveLength(1);
         });
