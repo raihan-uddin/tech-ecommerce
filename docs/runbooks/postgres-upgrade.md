@@ -18,7 +18,7 @@ Measured in the rehearsal (made-up data: 21,892 orders, 1,200 products, database
 |---|---|---|
 | 172 s | busy | upgrade |
 | 429 to 469 s (three runs) | very busy | upgrade |
-| 79 to 443 s (seven runs) | busy to very busy | something failed on purpose, and it went back by itself |
+| 79 to 443 s (seven runs), 820 s (one) | busy to hardly moving | something failed on purpose, and it went back by itself |
 | about 2 minutes | busy | `--back` later, after new orders |
 
 Most of the time goes into stopping and starting the programs, the migrations and the smoke test. Copying the data took 7 to 23 s, so a shop with a few times more orders is closed hardly longer.

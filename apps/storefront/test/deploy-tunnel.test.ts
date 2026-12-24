@@ -157,7 +157,7 @@ describe("check_tunnel (deploy.sh)", () => {
     const order = [
       '\ncheck_tunnel "$VERSION"\n',
       "\n  take_backup\n",
-      "medusa db:migrate\n",
+      "medusa-server medusa db:migrate 2>&1 | tee",
       "\noutside_before=$(outside_status)\n",
       '\ncompose "$VERSION" up -d --wait --wait-timeout 300 --remove-orphans',
       '\nsmoke_test "$VERSION" || rollback',
