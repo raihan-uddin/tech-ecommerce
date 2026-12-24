@@ -39,6 +39,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       req.scope,
       customerId,
       { query: { code, state }, url: req.url, headers: req.headers as Record<string, unknown> },
+      grant,
       shopperActor(),
     );
     if (!before) await notifyLoginAdded(req.scope, customerId);

@@ -37,6 +37,12 @@ describe("Google connect grant (issue 1557)", () => {
     expect(await checkConnectGrant(scope, "cus_a", "e30.forged", now)).toBe(false);
   });
 
+  it("ends when the customer has no login left (erased)", async () => {
+    const erased = scopeWith("unit-test-secret-one", []);
+    const grant = makeConnectGrant(erased, "cus_a", now);
+    expect(await checkConnectGrant(erased, "cus_a", grant, now)).toBe(false);
+  });
+
   it("ends when the sign-in details change or every device is signed out; a later one works", async () => {
     const grant = makeConnectGrant(scope, "cus_a", now);
     for (const key of ["password_updated_at", "sessions_revoked_at"]) {

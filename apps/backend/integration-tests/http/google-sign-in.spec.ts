@@ -1,5 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils";
+import { shopperActor } from "../../src/lib/google-customer";
+import { erasePersonalData } from "../../src/lib/personal-data";
 import { notifyLoginAdded } from "../../src/lib/google-connect-grant";
 import { resetRateLimits } from "../../src/lib/rate-limit";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
@@ -7,6 +9,7 @@ import { seedStore } from "../../src/lib/seed-store";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import GoogleAuthService from "../../src/modules/auth-google/service";
+import removeAccountEmail from "../../src/scripts/remove-account-email";
 import { loadAllClients } from "../helpers/clients";
 import { staffUser } from "../helpers/staff";
 
@@ -379,6 +382,40 @@ medusaIntegrationTestRunner({
           expect(res.status).toBe(409);
           expect(res.data.code).toBe("linked_elsewhere");
           expect(await logins(headers)).toEqual({ password: true, google: false });
+        });
+
+        it.each([
+          [
+            "the customer is erased",
+            (id: string) => erasePersonalData(getContainer(), id, { actor: shopperActor() }),
+          ],
+          [
+            "support takes the email off",
+            (id: string) => removeAccountEmail({ container: getContainer(), args: [id, "force"] }),
+          ],
+        ])("connects nothing when %s while Google answers", async (_what, act) => {
+          const { customer, headers } = await signedIn("01512345678", "between@example.test");
+          const subject = await googleAnswers("between@example.test");
+          const { grant } = (await grantFor(headers)).data;
+          const answer = await (
+            Base as { validateCallback: () => Promise<{ success: boolean }> }
+          ).validateCallback();
+          let acted = 0;
+          jest.spyOn(Base as never, "validateCallback" as never).mockImplementation((async () => {
+            await act(customer.id);
+            acted++;
+            return answer;
+          }) as never);
+          const res = await connect(headers, grant);
+          expect(acted).toBe(1);
+          expect([res.status, res.data.code]).toEqual([403, "reauth_required"]);
+          const [login] = await getContainer()
+            .resolve(Modules.AUTH)
+            .listProviderIdentities(
+              { provider: "google", entity_id: subject },
+              { relations: ["auth_identity"] },
+            );
+          expect(login?.auth_identity?.app_metadata?.customer_id).toBeUndefined();
         });
 
         it("a refused Google answer connects nothing", async () => {

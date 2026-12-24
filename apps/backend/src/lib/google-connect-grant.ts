@@ -43,18 +43,22 @@ export function makeConnectGrant(
   return `${body}.${sign(body, secretOf(scope))}`;
 }
 
+type Pg = {
+  raw(sql: string, bindings: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+};
+
 /** When the customer's sign-in details last changed (ms), read fresh; null when never. */
-async function lastChange(scope: MedusaContainer, customerId: string): Promise<number | null> {
-  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
-    raw(sql: string, bindings: unknown[]): Promise<{ rows: { meta: Record<string, unknown> }[] }>;
-  };
+async function lastChange(pg: Pg, customerId: string): Promise<number | null> {
   const { rows } = await pg.raw(
     `select p.provider_metadata as meta
        from auth_identity a join provider_identity p on p.auth_identity_id = a.id
       where a.app_metadata->>'customer_id' = ? and a.deleted_at is null and p.deleted_at is null`,
     [customerId],
   );
-  const times = rows.map((r) => credentialsTime(r.meta)).filter((t) => t !== null);
+  if (!rows.length) return Infinity; // erased: no login left
+  const times = rows
+    .map((r) => credentialsTime(r.meta as Record<string, unknown>))
+    .filter((t) => t !== null);
   return times.length ? Math.max(...times) : null;
 }
 
@@ -64,6 +68,7 @@ export async function checkConnectGrant(
   customerId: string,
   grant: unknown,
   now = Date.now(),
+  pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as Pg,
 ): Promise<boolean> {
   if (typeof grant !== "string") return false;
   const [body, sig, extra] = grant.split(".");
@@ -85,7 +90,7 @@ export async function checkConnectGrant(
   } catch {
     return false;
   }
-  return !isRevoked(iat, await lastChange(scope, customerId));
+  return !isRevoked(iat, await lastChange(pg, customerId));
 }
 
 /** Tells the account's email that Google sign-in was connected; never fails the connect. */

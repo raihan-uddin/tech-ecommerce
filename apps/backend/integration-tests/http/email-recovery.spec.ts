@@ -124,6 +124,8 @@ medusaIntegrationTestRunner({
         // The customer says it was not them: support takes it all off again, with the sessions of
         // a Google login that was connected in between and an unused permission to connect one.
         const container = getContainer();
+        // A reset ends every session up to two seconds ahead: sign in after that.
+        await new Promise((r) => setTimeout(r, 2500));
         const session = (await login(PHONE, NEW_PASSWORD)).data.token as string;
         const googleLogin = await container.resolve(Modules.AUTH).createAuthIdentities({
           app_metadata: { customer_id: customerId },

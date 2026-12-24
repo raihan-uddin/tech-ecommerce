@@ -11,6 +11,7 @@ import { createPhoneCustomerAccountWorkflow } from "../workflows/customers/creat
 import type { AuditActor } from "./audit/record";
 import { recordAuditWithRetry } from "./audit/record";
 import { confirmCustomerEmail } from "./email-confirmation";
+import { checkConnectGrant } from "./google-connect-grant";
 import { forgetRevocation } from "./session-revocation";
 
 /**
@@ -46,7 +47,8 @@ export class GoogleCustomerError extends Error {
       | "wrong_google"
       | "already_connected"
       | "not_connected"
-      | "last_login",
+      | "last_login"
+      | "reauth_required",
     readonly status: number,
   ) {
     super(code);
@@ -209,6 +211,7 @@ export async function connectGoogle(
   scope: MedusaContainer,
   customerId: string,
   callback: Callback,
+  grant: string,
   actor: AuditActor,
 ): Promise<{ connected: true }> {
   const auth = scope.resolve(Modules.AUTH);
@@ -222,10 +225,26 @@ export async function connectGoogle(
     await drop();
     throw new GoogleCustomerError("already_connected", 409);
   }
-  await auth.updateAuthIdentities({
-    id: identity.id,
-    app_metadata: { ...(identity.app_metadata ?? {}), customer_id: customerId },
+  // Google's answer took a moment: the grant is checked again under the customer's lock, which an
+  // erase and support's removal of an email take too, so the link is made before them or not at all.
+  const pg = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION) as unknown as {
+    transaction<T>(work: (trx: Pg) => Promise<T>): Promise<T>;
+  };
+  const allowed = await pg.transaction(async (trx) => {
+    await trx.raw(`select 1 from customer where id = ? for update`, [customerId]);
+    if (!(await checkConnectGrant(scope, customerId, grant, Date.now(), trx))) return false;
+    await trx.raw(
+      `update auth_identity
+          set app_metadata = coalesce(app_metadata, '{}'::jsonb) || ?::jsonb, updated_at = now()
+        where id = ?`,
+      [JSON.stringify({ customer_id: customerId }), identity.id],
+    );
+    return true;
   });
+  if (!allowed) {
+    await drop();
+    throw new GoogleCustomerError("reauth_required", 403);
+  }
   const connected = await auth.retrieveAuthIdentity(identity.id, {
     relations: ["provider_identities"],
   });
