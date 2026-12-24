@@ -27,6 +27,9 @@ export type Shipment = {
   status: string | null;
   raw_status: string | null;
   by_hand: boolean;
+  own_delivery: boolean;
+  /** Who brings an own delivery, when staff wrote it down. For staff only. */
+  carried_by: string | null;
   sandbox: boolean;
   booking_unclear: boolean;
   bookable: boolean;
@@ -34,11 +37,13 @@ export type Shipment = {
   cod_amount: number | null;
 };
 
+/** Whole taka, and the parcels whose amount is not certain (not in it). */
+type Cash = { total: number; unsure: number };
 export type ShipmentsResponse = {
   shipments: Shipment[];
   count: number;
   counts: Record<ShipmentTab, number>;
-  cod: { total: number; unsure: number; tests: number };
+  cod: Cash & { tests: number; own: Cash };
   couriers: string[];
   capped: boolean;
   from?: string;
@@ -73,9 +78,11 @@ export const SHIPMENT_TABS: { tab: ShipmentTab; label: Text }[] = [
 ];
 
 /** What the status badge says: the exact step where we know it, else the group. */
-export function statusText(s: Pick<Shipment, "group" | "status">): Text {
-  // A courier's "failed attempt" status also covers a hold; the group tells the two apart.
-  const exact = s.status && s.status !== "failed_attempt" ? COURIER_STATUS[s.status] : undefined;
+export function statusText(s: Pick<Shipment, "group" | "status" | "own_delivery">): Text {
+  // A courier's "failed attempt" status also covers a hold; the group tells the two apart. "Handed
+  // to courier" is not true for a parcel our own people bring.
+  const vague = s.own_delivery ? "handed_to_courier" : "failed_attempt";
+  const exact = s.status && s.status !== vague ? COURIER_STATUS[s.status] : undefined;
   return exact ?? SHIPMENT_GROUP[s.group].label;
 }
 

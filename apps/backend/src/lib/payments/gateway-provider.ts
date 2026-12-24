@@ -39,6 +39,7 @@ import {
   type GatewayRefund,
 } from "./gateway-refunds";
 import {
+  GATEWAY_UNAVAILABLE,
   GatewayError,
   GatewayNoAnswer,
   money,
@@ -169,7 +170,7 @@ export abstract class GatewayPaymentProvider extends AbstractPaymentProvider {
   async initiatePayment(input: InitiatePaymentInput): Promise<InitiatePaymentOutput> {
     const cfg = await gatewayConfig(this.slug);
     if (!cfg?.enabled) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This payment method is not available.");
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, GATEWAY_UNAVAILABLE);
     }
     const sessionId = input.data?.session_id;
     if (input.currency_code.toLowerCase() !== "bdt" || typeof sessionId !== "string") {

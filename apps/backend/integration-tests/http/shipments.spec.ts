@@ -15,7 +15,7 @@ import {
   SHOWROOM_PROVIDER,
   STORE_PICKUP,
 } from "../../src/lib/seed-store";
-import type { ShipmentRow } from "../../src/lib/shipments-list";
+import type { codToCollect, ShipmentRow } from "../../src/lib/shipments-list";
 import { CONNECTORS } from "../../src/modules/integrations/catalog";
 import { prepareValues } from "../../src/modules/integrations/service";
 import { STAFF_RBAC_MODULE } from "../../src/modules/staff-rbac";
@@ -46,7 +46,7 @@ medusaIntegrationTestRunner({
             shipments: ShipmentRow[];
             count: number;
             counts: Record<string, number>;
-            cod: { total: number; unsure: number; tests: number };
+            cod: ReturnType<typeof codToCollect>;
             couriers: string[];
             own_location: boolean;
             from?: string;
@@ -288,6 +288,70 @@ medusaIntegrationTestRunner({
           { ...failed, message: expect.stringMatching(/got no clear answer/), unclear: true },
         ]);
         expect(courier.calls.filter((c) => c.startsWith("book "))).toHaveLength(2);
+      });
+
+      it("a parcel the courier took but that could not be marked shipped is not certain", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "order_manager");
+        const parcel = await packed(container, manager);
+        await connect(container);
+        const book = () =>
+          api.post(
+            "/admin/courier-bookings",
+            {
+              courier: FAKE_COURIER,
+              parcels: [{ order_id: parcel.order.id, fulfillment_id: parcel.id }],
+            },
+            opts(manager.headers),
+          );
+        const setStatus = (status: "canceled" | "pending") =>
+          container.resolve(Modules.ORDER).updateOrders(parcel.order.id, { status });
+
+        // The shipment step refuses a cancelled order.
+        courier.state.bookMs = 1000;
+        const booking = book();
+        while (!courier.calls.length) await new Promise((r) => setTimeout(r, 50));
+        await setStatus("canceled");
+        const res = await booking;
+        expect(res.status).toBe(200);
+        expect(res.data.results).toEqual([
+          { fulfillment_id: parcel.id, ok: false, message: expect.any(String), unclear: true },
+        ]);
+        expect((await list(manager)).data.shipments[0]).toMatchObject({ group: "booked" });
+
+        // The next try finishes the saved booking; the courier is not asked again.
+        await setStatus("pending");
+        expect((await book()).data.results).toEqual([expect.objectContaining({ ok: true })]);
+        expect(courier.calls.filter((c) => c.startsWith("book "))).toHaveLength(1);
+      });
+
+      it("own delivery: on the way, its own filter and its own cash", async () => {
+        const container = getContainer();
+        const manager = await staffUser(container, "order_manager");
+        const own = await packed(container, manager);
+        const sent = await api.post(
+          `/admin/orders/${own.order.id}/fulfillments/${own.id}/shipments`,
+          {
+            items: own.lines,
+            labels: [],
+            additional_data: { courier: "own_delivery", carried_by: "Test Rider" },
+          },
+          opts(manager.headers),
+        );
+        expect(sent.status).toBe(200);
+        const { data } = await list(manager, "?courier=own_delivery");
+        expect(data).toMatchObject({
+          count: 1,
+          counts: { on_the_way: 1, waiting: 0 },
+          cod: { total: 0, unsure: 0, tests: 0, own: { total: own.total, unsure: 0 } },
+          couriers: ["Own delivery"],
+        });
+        expect(data.shipments[0]).toMatchObject({
+          own_delivery: true,
+          carried_by: "Test Rider",
+          courier: "Own delivery",
+          tracking_number: null,
+        });
       });
 
       it("permissions: no orders.view is refused; no customers.view hides the phone; limits", async () => {

@@ -2,6 +2,13 @@
 
 **Status:** built and **switched off** (#491). Until a gateway is switched on, checkout offers cash on delivery and pay at showroom only, exactly as before.
 
+## Switch a gateway off or change its keys
+
+- **Off:** set the switch to off and save. Payments already started are still confirmed.
+- **A new key** can be saved over the old one at any time (for example when a key leaked). It must belong to the same merchant account.
+- **Removing a key, emptying the store ID or username, or swapping sandbox and live** needs the gateway switched off and saved first.
+- **Those three are also refused for 24 hours after the last unfinished payment.** The message says from when it is possible. Check the merchant panel first: a payment from a changed cart, or a very late one, is not seen by this rule.
+
 ## Switch a gateway on
 
 Who: the Owner only. Every save is in the activity log, with field names only, never the keys.
