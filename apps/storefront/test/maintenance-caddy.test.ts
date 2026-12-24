@@ -284,6 +284,33 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
       for (const line of lines) expect(line).not.toContain("Share-Code_1");
     }, 30_000);
 
+    // The stop link of review and alert emails (issue 1738): mail apps post to the shop's host, and
+    // the Store route behind it is closed on api. 502 = handed on to the app (none runs here).
+    it("lets the one-click unsubscribe through, closes the Store route, masks the token", async () => {
+      const token = "s.salert_1.Stop-Token_1";
+      expect((await send("POST", `/api/email-opt-out?token=${token}`)).status).toBe(502);
+      expect((await send("POST", "/api/email-opt-out/x")).status).toBe(404);
+      const host = "api.shop.test";
+      for (const path of [
+        "/store/email-opt-out",
+        "/store/email-opt-out/",
+        "/store/Email-Opt-Out",
+        "/store/email%2Dopt-out",
+        "//store/email-opt-out",
+      ])
+        expect([path, (await send("POST", path, { host })).status]).toEqual([path, 404]);
+      expect((await send("POST", "/store/email-opt-outs", { host })).status).toBe(502);
+
+      const lines = await logLines('"uri":"/api/email-opt-out?…"');
+      for (const logger of ["http.log.access", "http.log.error"])
+        expect(
+          lines.filter(
+            (l) => l.includes(`"logger":"${logger}`) && l.includes('"uri":"/api/email-opt-out?…"'),
+          ),
+        ).toHaveLength(1);
+      for (const line of lines) expect(line).not.toContain("Stop-Token_1");
+    }, 30_000);
+
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
     it("strips internal response headers, and nothing else", async () => {
