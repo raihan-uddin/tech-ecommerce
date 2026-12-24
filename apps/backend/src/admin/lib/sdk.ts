@@ -39,6 +39,11 @@ export function isConflict(err: unknown): boolean {
   return err instanceof FetchError && err.status === 409;
 }
 
+/** The server said no (4xx), so nothing was done; anything else leaves that open. */
+export function isRefusal(err: unknown): boolean {
+  return err instanceof FetchError && !!err.status && err.status >= 400 && err.status < 500;
+}
+
 const FALLBACK = "Something went wrong. Try again.";
 
 /** The server's readable reason (our guard returns `{message}` on 400/403). */

@@ -1,0 +1,236 @@
+import { Button, Drawer, Input, Label, Text } from "@medusajs/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useId, useState } from "react";
+import { useLang, type Text as Pair } from "../lib/i18n";
+import { bookingDestination, courierLabel, DESTINATION_LABELS, type Courier } from "../lib/orders";
+import { apiPost, errorText, isRefusal } from "../lib/sdk";
+import {
+  codText,
+  destinationSteps,
+  parcelName,
+  type Picked,
+  type Shipment,
+} from "../lib/shipments";
+import { CourierAreas } from "./courier-areas";
+import { CourierSelect } from "./courier-select";
+import { Help } from "./notices";
+
+type Result =
+  | { fulfillment_id: string; ok: true; booking: { tracking_number: string } }
+  | { fulfillment_id: string; ok: false; message: string };
+/** What came of one parcel; `null` = its turn has not come yet. */
+type Outcome = { ok: true; tracking: string } | { ok: false; why: Pair };
+
+function Destination({
+  courier,
+  value,
+  onChange,
+}: {
+  courier: Courier;
+  value: Picked;
+  onChange: (v: Picked) => void;
+}) {
+  const { t } = useLang();
+  const id = useId();
+  const steps = destinationSteps(courier);
+  if (steps) {
+    return <CourierAreas courier={courier.code} steps={steps} picked={value} onPick={onChange} />;
+  }
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {courier.destination?.map((field) => (
+        <div key={field} className="flex flex-col gap-y-1">
+          <Label htmlFor={`${id}-${field}`}>
+            {t(DESTINATION_LABELS[field] ?? { en: field, bn: field })}
+          </Label>
+          <Input
+            id={`${id}-${field}`}
+            size="small"
+            value={value[field] ?? ""}
+            onChange={(e) => onChange({ ...value, [field]: e.target.value })}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Books the ticked parcels with one courier (POST /admin/courier-bookings). One request per
+ * parcel: a courier can take a minute to answer, and fifty in one request would outlast the
+ * connection. So each result shows as it arrives and a lost answer is about one parcel only.
+ */
+export function BookParcels({
+  parcels,
+  couriers,
+  onClose,
+}: {
+  parcels: Shipment[];
+  /** The couriers switched on; at least one. */
+  couriers: Courier[];
+  onClose: () => void;
+}) {
+  const { lang, t } = useLang();
+  const qc = useQueryClient();
+  const [code, setCode] = useState(couriers[0]!.code);
+  const [places, setPlaces] = useState<Record<string, Picked>>({});
+  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
+  const courier = couriers.find((c) => c.code === code)!;
+  const destinations = new Map(
+    parcels.map((p) => [p.id, bookingDestination(courier, places[p.id] ?? {})]),
+  );
+  const incomplete = [...destinations.values()].filter((d) => d === null).length;
+
+  const book = useMutation({
+    mutationFn: async () => {
+      for (const p of parcels) {
+        const outcome = await apiPost<{ results: Result[] }>("/admin/courier-bookings", {
+          courier: courier.code,
+          sandbox: !!courier.sandbox,
+          parcels: [
+            {
+              order_id: p.order_id,
+              fulfillment_id: p.id,
+              ...(destinations.get(p.id) && { destination: destinations.get(p.id) }),
+            },
+          ],
+        }).then(
+          ({ results: [r] }): Outcome =>
+            r!.ok
+              ? { ok: true, tracking: r!.booking.tracking_number }
+              : { ok: false, why: errorText(new Error(r!.message)) },
+          (err: unknown): Outcome => ({
+            ok: false,
+            why: isRefusal(err)
+              ? errorText(err)
+              : {
+                  en: "No answer from the server: the parcel may be booked. Open the order and look before you book it again.",
+                  bn: "সার্ভারের উত্তর পাওয়া যায়নি: পার্সেলটি বুক হয়েও থাকতে পারে। আবার বুক করার আগে অর্ডারটি খুলে দেখুন।",
+                },
+          }),
+        );
+        setOutcomes((done) => ({ ...done, [p.id]: outcome }));
+      }
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["shipments"] });
+      qc.invalidateQueries({ queryKey: ["order-queue"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  const done = Object.values(outcomes);
+  const booked = done.filter((o) => o.ok).length;
+
+  return (
+    // Not closed half way: the rest would not be booked and nobody would see it.
+    <Drawer open onOpenChange={(open) => !open && !book.isPending && onClose()}>
+      <Drawer.Content lang={lang}>
+        <Drawer.Header>
+          <Drawer.Title>
+            {t({
+              en: `Book parcels with a courier (${parcels.length})`,
+              bn: `কুরিয়ারে পার্সেল বুক করুন (${parcels.length})`,
+            })}
+          </Drawer.Title>
+          <Drawer.Description asChild>
+            <div>
+              <Help
+                en="Each parcel is booked and marked as handed to the courier; the customer gets the tracking details. Tick only parcels that are packed and ready."
+                bn="প্রতিটি পার্সেল বুক হবে এবং কুরিয়ারে দেওয়া হয়েছে বলে মার্ক হবে; গ্রাহক ট্র্যাকিং তথ্য পাবেন। শুধু প্যাক করা ও তৈরি পার্সেলেই টিক দিন।"
+              />
+            </div>
+          </Drawer.Description>
+        </Drawer.Header>
+        <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
+          <CourierSelect
+            couriers={couriers}
+            value={code}
+            disabled={book.isPending || done.length > 0}
+            onChange={(next) => {
+              setCode(next);
+              setPlaces({}); // another courier has other places
+            }}
+          />
+          {courier.sandbox && (
+            <Help
+              en="This courier is in test mode: no real parcel is booked and the customer is told nothing. The parcel then counts as sent, so use test orders only."
+              bn="এই কুরিয়ার টেস্ট মোডে আছে: আসল পার্সেল বুক হয় না, গ্রাহককেও কিছু জানানো হয় না। তবে পার্সেলটি পাঠানো হয়েছে বলে ধরা হয়, তাই শুধু টেস্ট অর্ডারে ব্যবহার করুন।"
+            />
+          )}
+          <ul className="flex flex-col divide-y">
+            {parcels.map((p) => {
+              const outcome = outcomes[p.id];
+              return (
+                <li key={p.id} className="flex flex-col gap-y-2 py-3">
+                  <div className="flex flex-wrap justify-between gap-x-3">
+                    <Text size="small" weight="plus">
+                      {parcelName(p)}
+                    </Text>
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {[p.customer, p.area].filter(Boolean).join(" · ")}
+                    </Text>
+                  </div>
+                  {!courier.sandbox && (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {t({ en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি" })}: {t(codText(p))}
+                    </Text>
+                  )}
+                  {!!courier.destination?.length && !book.isPending && !done.length && (
+                    <Destination
+                      courier={courier}
+                      value={places[p.id] ?? {}}
+                      onChange={(v) => setPlaces({ ...places, [p.id]: v })}
+                    />
+                  )}
+                  {outcome?.ok && (
+                    <Text size="small" className="text-ui-tag-green-text">
+                      {t({
+                        en: `Booked: ${outcome.tracking}`,
+                        bn: `বুক হয়েছে: ${outcome.tracking}`,
+                      })}
+                    </Text>
+                  )}
+                  {outcome && !outcome.ok && (
+                    <Text size="small" className="text-ui-fg-error">
+                      {t({ en: "Not booked", bn: "বুক হয়নি" })}: {t(outcome.why)}
+                    </Text>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Drawer.Body>
+        <Drawer.Footer className="flex-wrap">
+          <Text size="small" className="text-ui-fg-subtle" role="status">
+            {done.length > 0
+              ? t({
+                  en: `${booked} booked, ${done.length - booked} not booked, ${parcels.length - done.length} to go`,
+                  bn: `${booked}টি বুক হয়েছে, ${done.length - booked}টি হয়নি, ${parcels.length - done.length}টি বাকি`,
+                })
+              : incomplete > 0 &&
+                t({
+                  en: `Choose the destination of every parcel first (${incomplete} to go).`,
+                  bn: `আগে প্রতিটি পার্সেলের গন্তব্য বেছে নিন (${incomplete}টি বাকি)।`,
+                })}
+          </Text>
+          <Button size="small" variant="secondary" disabled={book.isPending} onClick={onClose}>
+            {t({ en: "Close", bn: "বন্ধ করুন" })}
+          </Button>
+          {(book.isPending || !done.length) && (
+            <Button
+              size="small"
+              disabled={incomplete > 0}
+              isLoading={book.isPending}
+              onClick={() => book.mutate()}
+            >
+              {t({
+                en: `Book with ${courierLabel(courier).en}`,
+                bn: `${courierLabel(courier).bn}-এ বুক করুন`,
+              })}
+            </Button>
+          )}
+        </Drawer.Footer>
+      </Drawer.Content>
+    </Drawer>
+  );
+}
