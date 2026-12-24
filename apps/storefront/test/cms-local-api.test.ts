@@ -1063,6 +1063,8 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       });
       // Two sessions (two browsers), both working.
       const first = (await signIn(mail("leaver"))).token!;
+      const { mayPreview } = await import("../src/lib/cms/preview-draft.ts");
+      expect(await mayPreview(payload, String(leaver.id))).toBe(true);
       const second = (await signIn(mail("leaver"))).token!;
       expect((await whoIs(first))?.id).toBe(leaver.id);
       expect((await whoIs(second))?.id).toBe(leaver.id);
@@ -1082,6 +1084,12 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
       expect(await whoIs(first)).toBeNull();
       expect(await whoIs(second)).toBeNull();
       await expect(signIn(mail("leaver"))).rejects.toThrow(/switched off/);
+      // Its preview links and open previews on the shop stop too; so do those of a deleted account.
+      expect(await mayPreview(payload, String(leaver.id))).toBe(false);
+      expect(await mayPreview(payload, "999999")).toBe(false);
+      // Accounts have no API keys, and a session is the only way to sign in.
+      expect(payload.collections.users.config.auth.useAPIKey).toBeFalsy();
+      expect(payload.authStrategies.map((s) => s.name)).toEqual(["local-jwt"]);
       expect(
         (await payload.findByID({ collection: "users", id: leaver.id, showHiddenFields: true }))
           .sessions ?? [],
@@ -1108,6 +1116,30 @@ describe.skipIf(!url)("CMS Local API smoke (Postgres)", () => {
         req: { user: unknown };
       }) => boolean;
       expect(adminAccess({ req: { user: off } })).toBe(false);
+    });
+
+    it("a publish scheduled by an account that was then switched off does not happen", async () => {
+      const post = (
+        await payload.find({
+          collection: "posts",
+          where: { slug: { equals: `scheduled-by-writer-${run}` } },
+          draft: true,
+          limit: 1,
+        })
+      ).docs[0]!;
+      const off = await user(mail("leaver"));
+      expect(off).toMatchObject({ role: "content_seo", disabled: true });
+      const job = await payload.jobs.queue({
+        task: "schedulePublish",
+        input: {
+          type: "publish",
+          doc: { relationTo: "posts", value: String(post.id) },
+          user: { relationTo: "users", value: off.id },
+        } as never,
+      });
+      await payload.jobs.runByID({ id: job.id, silent: true });
+      const now = await payload.findByID({ collection: "posts", id: post.id });
+      expect(now._status).toBe("draft");
     });
 
     it("only the owner switches accounts off or on; nobody switches themselves off", async () => {

@@ -216,6 +216,7 @@ describe.skipIf(!url)("CMS access per staff role (Postgres)", () => {
     expect(to.pathname).toBe("/api/cms-preview");
     const claims = readPreview(to.searchParams.get("token"), "link", process.env.PAYLOAD_SECRET);
     expect(claims).toMatchObject({ collection: "posts", id: String(liveId), locale: "bn" });
+    expect(claims!.by).toBe(String(users.writer!.id));
     // One minute, and no good as a session cookie.
     expect(claims!.exp - Date.now() / 1000).toBeLessThanOrEqual(60);
     expect(
