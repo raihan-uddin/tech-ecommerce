@@ -13,6 +13,7 @@ import {
   DEVELOPER_ROLE,
   isDeniedForCustomRole,
   MATRIX,
+  nameTaken,
   OWNER_ROLE,
   type Text,
 } from "../../lib/rbac/matrix";
@@ -65,6 +66,15 @@ const duplicateStep = createStep(
       const source = await readRole(container, key);
       if (source.key === OWNER_ROLE || source.key === DEVELOPER_ROLE) {
         throw refuse("The Owner and Developer roles cannot be duplicated.");
+      }
+      const names = await rbac.listRoles({}, { select: ["id", "name"], take: null });
+      if (
+        nameTaken(
+          name,
+          names.map((r) => r.name),
+        )
+      ) {
+        throw refuse("Another role already has this name. Choose a different name.");
       }
       // The default role it goes back to: a copy of a Sales or Warehouse role keeps its location.
       const base = source.is_default ? source.key : (source.base_role_key ?? source.key);

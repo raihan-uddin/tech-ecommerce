@@ -25,6 +25,7 @@ import {
   keyLabel,
   needsLocation,
   PERMISSION_GROUPS,
+  switchKey,
   type RoleInfo,
   type StaffRow,
 } from "../lib/staff";
@@ -181,9 +182,7 @@ function PermissionsDrawer({ role, onClose }: { role: RoleInfo; onClose: () => v
                         <Switch
                           id={`perm-${key}`}
                           checked={keys.includes(key)}
-                          onCheckedChange={(on) =>
-                            setKeys((now) => (on ? [...now, key] : now.filter((k) => k !== key)))
-                          }
+                          onCheckedChange={(on) => setKeys((now) => switchKey(now, key, on))}
                         />
                       </div>
                     ))}

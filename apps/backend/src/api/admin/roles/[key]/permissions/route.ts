@@ -17,7 +17,12 @@ export const RolePermissionsBody = z
             "A role made by the shop cannot have this permission.",
           ),
       )
-      .max(100),
+      .max(100)
+      // A write answers with the record it changed, so whoever may change it may view it.
+      .refine(
+        (keys) => keys.every((k) => (MATRIX.needs[k] ?? []).every((n) => keys.includes(n))),
+        "A role that may change something must also be allowed to view it.",
+      ),
   })
   .strict();
 

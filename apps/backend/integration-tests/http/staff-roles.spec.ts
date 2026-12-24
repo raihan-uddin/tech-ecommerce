@@ -1,5 +1,6 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { Modules } from "@medusajs/framework/utils";
+import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
 import { MATRIX } from "../../src/lib/rbac/matrix";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
@@ -18,8 +19,10 @@ medusaIntegrationTestRunner({
     describe("the shop's own roles (#287)", () => {
       let rbac: StaffRbacModuleService;
       let owner: Awaited<ReturnType<typeof staffUser>>;
+      let copies = 0;
 
       beforeEach(async () => {
+        copies = 0;
         const container = getContainer();
         rbac = container.resolve(STAFF_RBAC_MODULE);
         await seedRoles(container);
@@ -37,7 +40,10 @@ medusaIntegrationTestRunner({
       };
       const boss = () => as(owner.headers);
       const copy = async (key: string) => {
-        const res = await boss().post(`/admin/roles/${key}/duplicate`, { name: NAME });
+        // Every role has its own name: NAME for a test's first copy, then "Shift lead 2" …
+        const n = ++copies > 1 ? ` ${copies}` : "";
+        const name = { en: `${NAME.en}${n}`, bn: `${NAME.bn}${n}` };
+        const res = await boss().post(`/admin/roles/${key}/duplicate`, { name });
         expect(res.status).toBe(201);
         return res.data as {
           role: { key: string; permissions: string[]; base_role_key: string };
@@ -102,7 +108,12 @@ medusaIntegrationTestRunner({
           "cost.edit",
           "customers.export",
           "refunds.create",
+          "staff.invite_limited",
           "staff.manage",
+        ]);
+        expect((await copy("manager")).left_out).toEqual([
+          "customers.export",
+          "staff.invite_limited",
         ]);
         expect(left_out).toEqual(
           sorted(MATRIX.roles.accounts!.permissions.filter((k) => denied.includes(k))),
@@ -241,6 +252,172 @@ medusaIntegrationTestRunner({
         ).toBe(400);
       });
 
+      it("without prices.edit: no price in any product write and no import, but a title can change", async () => {
+        const container = getContainer();
+        const { result } = await createProductsWorkflow(container).run({
+          input: {
+            products: [
+              {
+                title: "Camera",
+                options: [{ title: "Default", values: ["Default"] }],
+                variants: [
+                  {
+                    title: "Default",
+                    options: { Default: "Default" },
+                    prices: [{ currency_code: "bdt", amount: 5000 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+        const product = result[0]!;
+        const variant = product.variants[0]!;
+        const { role } = await copy("manager");
+        const path = `/admin/roles/${role.key}/permissions`;
+        const without = role.permissions.filter((k) => k !== "prices.edit");
+        expect((await boss().post(path, { permissions: without })).status).toBe(200);
+        const who = as((await staffUser(container, role.key)).headers);
+
+        const prices = [{ currency_code: "bdt", amount: 1 }];
+        const base = `/admin/products/${product.id}`;
+        const added = { title: "B", options: { Default: "Default" }, prices };
+        for (const [url, body] of [
+          [base, { variants: [{ id: variant.id, prices }] }],
+          [`${base}/variants/${variant.id}`, { prices }],
+          [`${base}/variants/${variant.id}`, { prices: [] }],
+          [`${base}/variants`, added],
+          [`${base}/variants/batch`, { update: [{ id: variant.id, prices }] }],
+          ["/admin/products", { title: "New", variants: [added] }],
+          ["/admin/products/batch", { update: [{ id: product.id, variants: [{ prices }] }] }],
+          ["/admin/products/import", {}],
+          ["/admin/products/import/tx/confirm", {}],
+          ["/admin/products/imports", {}],
+          ["/admin/products/imports/tx/confirm", {}],
+        ] as const) {
+          expect([url, (await who.post(url, body)).status]).toEqual([url, 403]);
+        }
+        for (const [url, body] of [
+          [base, { title: "Camera 2", status: "published" }],
+          [`${base}/variants/${variant.id}`, { title: "Black" }],
+        ] as const) {
+          expect([url, (await who.post(url, body)).status]).toEqual([url, 200]);
+        }
+        const read = await boss().get(`${base}?fields=title,*variants.prices`);
+        expect(read.data.product).toMatchObject({
+          title: "Camera 2",
+          variants: [{ prices: [{ amount: 5000 }] }],
+        });
+        // With the permission the same write goes through.
+        await boss().post(path, { permissions: role.permissions });
+        expect((await who.post(`${base}/variants/${variant.id}`, { prices })).status).toBe(200);
+      });
+
+      it("whoever may change something may view it: refused otherwise", async () => {
+        const { role } = await copy("writer");
+        const path = `/admin/roles/${role.key}/permissions`;
+        for (const [key, needs] of Object.entries(MATRIX.needs)) {
+          expect([key, (await boss().post(path, { permissions: [key] })).status]).toEqual([
+            key,
+            400,
+          ]);
+          const saved = await boss().post(path, { permissions: [key, ...needs] });
+          expect([key, saved.status]).toEqual([key, 200]);
+        }
+      });
+
+      it("a name: not one another role has, and something to read", async () => {
+        await copy("writer");
+        const hidden = String.fromCodePoint(0x200b);
+        const override = String.fromCodePoint(0x202e);
+        const joiner = String.fromCodePoint(0x200d);
+        const send = (en: string, bn: string) =>
+          boss().post("/admin/roles/writer/duplicate", { name: { en, bn } });
+        for (const [en, bn] of [
+          ["shift LEAD", "নতুন"],
+          [" Owner ", "নতুন"],
+          [`Man${hidden}ager`, "নতুন"],
+          ["New", MATRIX.roles.manager!.name.bn],
+        ] as const) {
+          const res = await send(en, bn);
+          expect([en, res.status, res.data.message]).toEqual([
+            en,
+            400,
+            "Another role already has this name. Choose a different name.",
+          ]);
+        }
+        for (const en of [hidden, joiner, `${hidden} ${joiner}`, `New${override}`, "New\u0007"]) {
+          expect((await send(en, "নতুন")).status).toBe(400);
+        }
+        const joined = `র${joiner}্যাপিড টিম`;
+        const made = await send("Rapid team", joined);
+        expect([made.status, made.data.role?.name.bn]).toEqual([201, joined]);
+      });
+
+      it("a later release: a key own roles may no longer have is removed and logged, an unknown one stays but gives nothing", async () => {
+        const container = getContainer();
+        const { role } = await copy("order_manager");
+        const { id } = (await stored(role.key))!;
+        const person = as((await staffUser(container, role.key)).headers);
+        const newer = "orders.newer_release";
+        await rbac.setRolePermissions(id, ["orders.view", "customers.export", newer]);
+        // Neither counts, also before the seed ran.
+        expect((await person.post("/admin/orders/export")).status).toBe(403);
+        const shown = async () =>
+          (await boss().get("/admin/roles")).data.roles.find(
+            (r: { key: string }) => r.key === role.key,
+          ).permissions;
+        expect(await shown()).toEqual(["orders.view"]);
+
+        await seedRoles(container);
+        await seedRoles(container);
+        expect((await stored(role.key))!.permissions).toEqual([newer, "orders.view"]);
+        const entries = await audit("role.permissions");
+        expect(entries).toHaveLength(1);
+        expect(entries[0]).toMatchObject({
+          actor_user_id: null,
+          entity_id: role.key,
+          before: { permissions: ["customers.export", newer, "orders.view"] },
+          after: { permissions: [newer, "orders.view"] },
+        });
+
+        // Saving what the screen shows drops it.
+        const path = `/admin/roles/${role.key}/permissions`;
+        expect((await boss().post(path, { permissions: await shown() })).status).toBe(200);
+        expect((await stored(role.key))!.permissions).toEqual(["orders.view"]);
+      });
+
+      it("Brevo, which sends staff invites and password resets, stays closed to an own role with every key it can have", async () => {
+        const { role } = await copy("manager");
+        const every = MATRIX.keys.filter((k) => !MATRIX.custom_role_denied.includes(k));
+        const saved = await boss().post(`/admin/roles/${role.key}/permissions`, {
+          permissions: every,
+        });
+        expect(saved.status).toBe(200);
+        const who = as((await staffUser(getContainer(), role.key)).headers);
+        const values = {
+          provider: "brevo",
+          mode: "sandbox",
+          api_key: ["test", "brevo", "287"].join("-"),
+          from_email: "shop@example.test",
+          from_name: "Shop",
+        };
+        const answers = [
+          await who.post("/admin/integrations/email", { values }),
+          await who.post("/admin/integrations/email/test"),
+          await who.del("/admin/integrations/email/secrets/api_key"),
+        ];
+        expect(answers.map((a) => [a.status, a.data.required])).toEqual([
+          [403, ["staff.manage"]],
+          [403, ["staff.manage"]],
+          [403, ["staff.manage"]],
+        ]);
+        // The same values from the Owner are fine: it was the role, not the request.
+        expect((await boss().post("/admin/integrations/email", { values })).status).toBe(200);
+        // A connector without that rule is open to this role: the permission itself is there.
+        expect((await who.post("/admin/integrations/ga4", { values: {} })).status).not.toBe(403);
+      });
+
       it("only the Owner: every other role is refused; a Manager cannot give an own role", async () => {
         const container = getContainer();
         const { role } = await copy("sales_showroom");
@@ -317,7 +494,7 @@ medusaIntegrationTestRunner({
         const log = container.resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
         jest.spyOn(log, "createAuditEntries").mockRejectedValue(new Error("db down"));
         const answers = [
-          await boss().post("/admin/roles/writer/duplicate", { name: NAME }),
+          await boss().post("/admin/roles/writer/duplicate", { name: { en: "New", bn: "নতুন" } }),
           await boss().post(`/admin/roles/${role.key}/permissions`, { permissions: [] }),
           await boss().post("/admin/roles/writer/reset"),
           await boss().del(`/admin/roles/${role.key}`),

@@ -5,6 +5,7 @@ import {
   MedusaError,
   MedusaService,
 } from "@medusajs/framework/utils";
+import { countingKeys } from "../../lib/rbac/matrix";
 import { Role, RolePermission, StaffSecurity, UserRole } from "./models/rbac";
 
 export type StaffAccess = {
@@ -51,7 +52,12 @@ class StaffRbacModuleService extends MedusaService({
     ]);
     return {
       role: userRole?.role.key ?? null,
-      permissions: userRole?.role.permissions.map((p) => p.permission_key) ?? [],
+      permissions: userRole
+        ? countingKeys(
+            userRole.role,
+            userRole.role.permissions.map((p) => p.permission_key),
+          )
+        : [],
       disabled: security?.disabled ?? false,
       sessions_revoked_at: security?.sessions_revoked_at ?? null,
       location_id: userRole?.location_id ?? null,

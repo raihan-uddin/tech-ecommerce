@@ -82,6 +82,18 @@ const orderWrite = (base: string): Need => ({
     hasKeyDeep(body, ORDER_PRICE_FIELDS) ? all(base, "prices.edit") : key(base),
 });
 
+/**
+ * Product and variant writes: `catalogue.edit`, plus `prices.edit` when the body names `prices` at
+ * any depth (#287: an own role can have the one without the other). An empty list counts too: it
+ * takes the prices away.
+ */
+const catalogueWrite: Need = {
+  check: ({ body }) =>
+    hasKeyDeep(body, ["prices"]) ? all("catalogue.edit", "prices.edit") : key("catalogue.edit"),
+};
+/** A product import's file can carry prices, and the request does not show it. */
+const PRODUCT_IMPORT: Need = all("catalogue.edit", "prices.edit");
+
 /** Cancelling an order whose payment was captured means a refund: `refunds.create` too. */
 const orderCancel: Need = {
   check: async ({ params, scope }) => {
@@ -365,7 +377,7 @@ export const productUpdate: Need = {
       fields.length > 0 &&
       fields.every((f) => PRODUCT_CONTENT_FIELDS.has(f) || f === "metadata") &&
       (!("metadata" in b) || (metaKeys !== null && metaKeys.every((k) => k === "seo_noindex")));
-    if (!contentOnly) return key("catalogue.edit");
+    if (!contentOnly) return catalogueWrite;
     return metaKeys?.includes("seo_noindex")
       ? { anyOf: [["catalogue.edit"], ["catalogue.edit_content", "content.publish"]] }
       : any("catalogue.edit_content", "catalogue.edit");
@@ -978,9 +990,9 @@ export const ROUTE_TABLE: Rule[] = [
   // --- Catalogue ---
   // Literal paths before /admin/products/:id (which would also match "export").
   { methods: ["POST"], path: "/admin/products/export", need: key("catalogue.view") },
-  { methods: ["POST"], path: "/admin/products/batch", need: key("catalogue.edit") },
-  { methods: ["POST"], path: "/admin/products/import", need: key("catalogue.edit") },
-  { methods: ["POST"], path: "/admin/products/imports", need: key("catalogue.edit") },
+  { methods: ["POST"], path: "/admin/products/batch", need: catalogueWrite },
+  { methods: ["POST"], path: "/admin/products/import/*", need: PRODUCT_IMPORT },
+  { methods: ["POST"], path: "/admin/products/imports/*", need: PRODUCT_IMPORT },
   { methods: ["POST"], path: "/admin/products/:id", need: productUpdate },
   {
     methods: ["POST"],
@@ -992,8 +1004,8 @@ export const ROUTE_TABLE: Rule[] = [
     path: "/admin/products/:id/variants/:variant_id/images/*",
     need: any("catalogue.edit_content", "catalogue.edit"),
   },
-  ...resource("/admin/products", key("catalogue.view"), key("catalogue.edit")),
-  ...resource("/admin/product-variants", key("catalogue.view"), key("catalogue.edit")),
+  ...resource("/admin/products", key("catalogue.view"), catalogueWrite),
+  ...resource("/admin/product-variants", key("catalogue.view"), catalogueWrite),
   ...resource("/admin/product-categories", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/product-options", key("catalogue.view"), key("catalogue.edit")),
   ...resource("/admin/product-tags", key("catalogue.view"), key("catalogue.edit")),

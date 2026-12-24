@@ -8,6 +8,7 @@ import {
   isLastActiveOwner,
   needsLocation,
   PERMISSION_GROUPS,
+  switchKey,
   rowActions,
   type RoleInfo,
   type StaffRow,
@@ -110,6 +111,19 @@ describe("own roles (#287)", () => {
     for (const group of PERMISSION_GROUPS) {
       expect(new Set(group.map((k) => k.split(".")[0])).size).toBe(1);
     }
+  });
+  it("switching a change on switches its view on; switching the view off switches it off", () => {
+    expect(switchKey([], "orders.create", true)).toEqual([
+      "orders.create",
+      "orders.view",
+      "customers.view",
+    ]);
+    expect(switchKey(["orders.view", "orders.edit", "audit.view"], "orders.view", false)).toEqual([
+      "audit.view",
+    ]);
+    expect(switchKey(["orders.view", "orders.edit"], "orders.edit", false)).toEqual([
+      "orders.view",
+    ]);
   });
   it("the Owner and Developer roles have no copies", () => {
     expect(roles.filter((r) => !canDuplicate(r)).map((r) => r.key)).toEqual(["owner", "developer"]);

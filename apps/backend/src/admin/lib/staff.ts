@@ -51,6 +51,13 @@ export const PERMISSION_GROUPS: string[][] = [
     .values(),
 ];
 
+const NEEDS: Record<string, string[]> = matrix.needs;
+/** The keys after a switch: a change comes on with what it needs, and goes off with it. */
+export const switchKey = (keys: string[], key: string, on: boolean): string[] =>
+  on
+    ? [...new Set([...keys, key, ...(NEEDS[key] ?? [])])]
+    : keys.filter((k) => k !== key && !NEEDS[k]?.includes(key));
+
 /** The Owner and Developer roles have no copies. */
 export const canDuplicate = (role: RoleInfo) => !["owner", "developer"].includes(role.key);
 

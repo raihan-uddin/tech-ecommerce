@@ -62,8 +62,21 @@ describe("default role matrix (#281)", () => {
     expect(holders("cost.view")).toEqual(["owner", "manager", "accounts", "developer"]);
   });
 
+  it("what a key needs is a known key, and every default role has it (#287)", () => {
+    for (const [k, needs] of Object.entries(matrix.needs)) {
+      expect(matrix.keys).toContain(k);
+      for (const n of needs) {
+        expect(matrix.keys).toContain(n);
+        for (const [role, r] of Object.entries(matrix.roles)) {
+          if (r.permissions.includes(k))
+            expect([role, r.permissions]).toEqual([role, expect.arrayContaining([n])]);
+        }
+      }
+    }
+  });
+
   it("keys the shop's own roles never get (#287) are known keys the Developer role lacks too", () => {
-    expect(matrix.custom_role_denied).toHaveLength(5);
+    expect(matrix.custom_role_denied).toHaveLength(6);
     for (const k of matrix.custom_role_denied) {
       expect(PERMISSION_KEYS).toContain(k);
       expect(DEFAULT_ROLES.developer.permissions).not.toContain(k);

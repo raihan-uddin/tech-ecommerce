@@ -45,8 +45,27 @@
     "cost.edit",
     "customers.export",
     "refunds.create",
+    "staff.invite_limited",
     "staff.manage"
   ],
+  "needs": {
+    "catalogue.edit": ["catalogue.view"],
+    "catalogue.edit_content": ["catalogue.view"],
+    "content.edit": ["content.view"],
+    "content.publish": ["content.view"],
+    "demand.edit": ["demand.view"],
+    "integrations.keys.edit": ["integrations.keys.view_status"],
+    "media.edit": ["media.view"],
+    "orders.create": ["orders.view", "customers.view"],
+    "orders.edit": ["orders.view"],
+    "orders.fulfil": ["orders.view"],
+    "payments.mark_paid": ["orders.view"],
+    "prices.edit": ["prices.view"],
+    "settings.edit": ["settings.view"],
+    "stock.edit": ["stock.view"],
+    "theme.edit": ["theme.view"],
+    "theme.publish": ["theme.view"]
+  },
   "key_labels": {
     "audit.export": {
       "en": "Export the activity log",
