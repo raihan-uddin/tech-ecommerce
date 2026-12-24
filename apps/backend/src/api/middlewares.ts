@@ -57,6 +57,9 @@ import { CodCallBody } from "./admin/orders/[id]/cod-call/route";
 import { OrderTrackingBody } from "./admin/orders/[id]/tracking/route";
 import { StaffNoteBody } from "./admin/orders/[id]/notes/route";
 import { CourierBookingBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/route";
+import { CourierCancelBody } from "./admin/orders/[id]/fulfillments/[fulfillment_id]/courier-booking/cancel/route";
+import { CourierBulkBody } from "./admin/courier-bookings/route";
+import { CALLBACK_RATE_LIMITS } from "../lib/courier-api/webhook";
 import { OrderLookupBody } from "./store/orders/lookup/route";
 import { CancelOrderBody } from "./store/orders/[id]/cancel/route";
 import { StoreAddWishlist } from "./store/customers/me/wishlist/route";
@@ -123,10 +126,12 @@ import { ConnectBody as GoogleConnectBody } from "./store/customers/me/google/co
 import { ConnectGrantBody } from "./store/customers/me/google/connect-grant/route";
 import { isGatewayProvider } from "../lib/payments/gateways";
 import { applyPaymentFee } from "../lib/payments/payment-fee";
+import { plainPathOnly } from "../lib/plain-path";
 import { networkKey, rateLimit } from "../lib/rate-limit";
 import { noteTurnstileConfig, turnstileGuard } from "../lib/turnstile";
 import { adminWriteGuard } from "../lib/admin-write-guard";
 import { StoreQuestionBody, StoreReviewBody } from "../lib/reviews";
+import { connectorGuard } from "../lib/rbac/connector-guard";
 import { blockCoreRbac, rbacGuard, requireKeys } from "../lib/rbac/guard";
 import { imageUploadsOnly, privatePresignedOnly } from "../lib/upload-types";
 import { protectLastOwner } from "../lib/rbac/owners";
@@ -500,6 +505,9 @@ const PUBLIC_LIMITS = {
   // The storefront's 404 page reports a missing address, once per page view; it passes the
   // visitor's IP on (internal route, issue 517).
   notFound: rateLimit({ name: "not-found", windowSec: 60, perIp: 30 }),
+  // The server copy of a Meta Pixel event (issue 558), passed on by the storefront with the
+  // visitor's IP (internal route): a shopper sends a few per visit.
+  metaEvents: rateLimit({ name: "meta-events", windowSec: 60, perIp: 30 }),
   filterPages: rateLimit({
     name: "filter-pages",
     windowSec: 60,
@@ -623,6 +631,9 @@ const invoiceLimit = (name: string) =>
       (req as MedusaRequest & { auth_context?: { actor_id?: string } }).auth_context?.actor_id,
     ],
   });
+
+/** Banner photo size (issue 329): each call makes one outbound HEAD request. 120 a minute per IP. */
+const bannerImageSizeLimit = rateLimit({ name: "banner-image-size", windowSec: 60, perIp: 120 });
 
 /** Package builder (#551): every call reads the catalogue, so a per-IP cap first. */
 const builderLimit = rateLimit({ name: "builder", windowSec: 600, perIp: 300 });
@@ -783,7 +794,9 @@ export default defineMiddlewares({
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
-    { matcher: "/auth/*", middlewares: [staffSessionRevocation] },
+    // plainPathOnly stays first: auth and webhook paths must be plain.
+    { matcher: "/auth/*", middlewares: [plainPathOnly, staffSessionRevocation] },
+    { matcher: "/hooks/*", middlewares: [plainPathOnly] },
     // Public uploads are images only, typed from their bytes (H1); runs after Medusa's multer.
     { matcher: "/admin/uploads", methods: ["POST"], middlewares: [imageUploadsOnly] },
     {
@@ -792,6 +805,8 @@ export default defineMiddlewares({
       middlewares: [privatePresignedOnly],
     },
     { matcher: "/rbac/*", middlewares: [blockCoreRbac] },
+    // Connectors that need a second permission to change (catalog.ts `edit_requires`).
+    { matcher: "/admin/integrations/*", middlewares: [connectorGuard] },
     // Defence in depth on money and export routes: re-check the key on the exact route (C1).
     {
       matcher: "/admin/customers/export",
@@ -820,6 +835,11 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/invoice.pdf",
       methods: ["GET"],
       middlewares: [invoiceLimit("admin-invoice")],
+    },
+    {
+      matcher: "/admin/home-banners/image-size",
+      methods: ["GET"],
+      middlewares: [bannerImageSizeLimit],
     },
     // Parcel labels (issue 495) hold the same details: the same bound, counted on its own.
     {
@@ -904,6 +924,8 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [PUBLIC_LIMITS.notFound, validateAndTransformBody(NotFoundBody)],
     },
+    // The route checks the body itself, so every call gets the same empty answer.
+    { matcher: "/store/meta/events", methods: ["POST"], middlewares: [PUBLIC_LIMITS.metaEvents] },
     {
       matcher: "/admin/redirects/import",
       methods: ["POST"],
@@ -1826,6 +1848,24 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking",
       methods: ["POST"],
       middlewares: [validateAndTransformBody(CourierBookingBody)],
+    },
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillment_id/courier-booking/cancel",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CourierCancelBody)],
+    },
+    {
+      matcher: "/admin/courier-bookings",
+      methods: ["POST"],
+      middlewares: [validateAndTransformBody(CourierBulkBody)],
+    },
+    // Courier status callbacks: requests without the courier's secret are counted tightly, and
+    // every call is capped per courier and address (CALLBACK_RATE_LIMITS).
+    {
+      matcher: "/hooks/couriers/:courier",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "16kb" },
+      middlewares: CALLBACK_RATE_LIMITS.map(rateLimit),
     },
     // Order list: guests without a customer record show their name and phone (#801).
     { matcher: "/admin/orders", methods: ["GET"], middlewares: [addGuestCustomer] },

@@ -24,7 +24,7 @@ The owner moved the TMEBD public launch to **10 Dec 2026** (HANDOFF §2, "Owner 
 | `rbac` (§2.9) | **LAUNCH** (minimal) | `role`, `role_permission`, `user_role`, `staff_security` (lockout, disabled); 10 seeded roles; deny-by-default middleware; cost stripping | `user_location_scope`, `breakglass_grant` UI, custom-role editor, invite preview |
 | `audit` (§2.10) | **LAUNCH** | all | export screen polish |
 | `theme` (§2.11) | **LAUNCH** | `theme_version` (draft/publish) + flags | logo slots UI, versions list |
-| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log`, `webhook_event` (online gateways) |
+| `integrations` (§2.12) | **LAUNCH** (minimal) | `integration_connector` (encrypted credentials: email provider first) | `payment_method_config`, `integration_log` (`webhook_event` is built: courier callbacks, then online gateways) |
 | `identity` (§2.14) | **LAUNCH** | `customer_phone` (unique) + `phonepass` auth provider | OTP (`verified_at`) |
 | `seo` (§2.4) | POST-LAUNCH | SEO basics at launch come from code templates + product/category fields | overrides, category content, redirects manager |
 | `installation` (§2.7) | POST-LAUNCH | — | bands |
@@ -161,6 +161,11 @@ Unique `(product_id, attribute_id)`. Typed columns let Postgres validate and let
 | | expected_date | date | |
 | | supplier_name, reference | text | |
 | | status | enum `open` \| `received` \| `cancelled` | replaced by purchase orders in P4 (#417) |
+| `reorder_point` (#316, own module `reorder_point`) | variant_id | text | no foreign key (another module's table); rows of a deleted variant, product or stock location are soft-deleted by the subscriber `reorder-point-cleanup` |
+| | location_id | text, null | null = over all locations |
+| | quantity | int, check `>= 0` | reached when the units that can be sold (stocked − reserved) are at or below it |
+
+`reorder_point` is unique per `(variant_id, location_id)` among live rows, plus one live all-locations row per variant (partial unique index on `variant_id` where `location_id` is null). It is staff-only purchasing data: it drives the Stock by location status of rows that have a point and the daily reorder list, and never the stock state below.
 
 **At launch** there is no `availability` module: the state is `in_stock` / `low_stock` / `out_of_stock` only.
 
@@ -204,6 +209,8 @@ Unique active alert per `(variant_id, email)` for guests and per `(variant_id, c
 | | question | text | 10–500 characters, plain text |
 | | status | enum `pending` \| `published` \| `rejected` \| `hidden` | `published` needs an answer |
 | | answer, answered_at | text / timestamptz, null | from staff |
+| | answered_by | text, null | issue 327: the staff display name shown with the answer (public: product page and FAQPage markup), fixed when it is chosen; null = the shop. Never an email or a user id |
+| | show_in_faq | boolean, default false | issue 327: staff put this published question in the product FAQ block and its FAQPage markup; turned off when the question leaves the page. **Check `product_question_faq_published_check`:** `not show_in_faq or (status = 'published' and answer is not null)`, so no write can mark an unanswered or unpublished question |
 | `review_block` | customer_id | text | issue 326: a customer who may not write reviews or questions; **unique**; unblocking deletes the row (the audit log keeps the history) |
 
 Only signed-in customers write either. A review needs a delivered (or completed), not cancelled order of that account holding the product, so every review is a verified purchase. Store routes return `author_name` and the text only; the customer id never leaves the module. Staff delete a review or question with a soft delete (`deleted_at`): no route returns it or brings it back. Store routes never return a `hidden`, deleted or pending item, the word `hidden`, or anything about the block list.
@@ -336,13 +343,13 @@ Permission keys are code, not data: the list and the default matrix live in `pac
 | `settings.edit` (business, stock, demand, checkout, tax) | ✔ | | | | | | | | | ✔ |
 | `builder.edit` (Package Builder rules, B15; issue 566: the holders of settings.edit) | ✔ | | | | | | | | | ✔ |
 | `integrations.keys.view_status` | ✔ | ✔ | | | | ✔ | | | | ✔ |
-| `integrations.keys.edit` | ✔ | | | | | | | | | ✔ |
+| `integrations.keys.edit` (all connectors except the admin access, email and payment connectors, which are Owner only) | ✔ | | | | | | | | | ✔ |
 | `staff.manage` (users, roles) | ✔ | | | | | | | | | |
 | `staff.invite_limited` (Sales, Warehouse only) | | ✔ | | | | | | | | |
 | `audit.view` | ✔ | ✔ | | | | ✔ | | | | ✔ |
 | `audit.export` | ✔ | | | | | ✔ | | | | |
 
-\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`.
+\* **Developer / our support**: disabled by default; the Owner switches the account on for a support session and off afterwards (audited). It never gets `cost.edit`, `refunds.create`, `customers.export`, `staff.manage` or `audit.export`. The admin access (Cloudflare Access), email and payment connectors are Owner only: changing them needs `staff.manage` as well as `integrations.keys.edit`.
 
 Owner answers (3 Dec 2026): Accounts sees cost price and margin; **no refund feature at launch** (`refunds.create` Owner only, no Manager limit yet); Order manager has no refunds; Writer edits product text and Payload content; Content & SEO publishes directly.
 
@@ -396,11 +403,13 @@ Feature flags (#355) are part of `config.flags`, so they change only through a t
 | | type | enum `request` \| `webhook` \| `test` \| `poll` | |
 | | status_code, summary | | |
 | | payload | json | redacted; 90-day retention |
-| `webhook_event` | provider | text | idempotency (#438) |
-| | external_id | text | unique `(provider, external_id)` |
-| | payload_hash | text | |
-| | status | enum `received` \| `processed` \| `failed` \| `dead` | |
-| | attempts | int | |
+| `webhook_event` | source | text | **built (#438, 24 Dec 2026)**: who sent the event, namespaced: `courier:<id>`, `payment:<id>` |
+| | event_hash | text | sha-256 of source and body; unique `(source, event_hash)` (where not deleted): an event sent twice is one row |
+| | reference | text, null | what it is about on our side (order number); indexed |
+| | payload | json | only the fields the source's code allows (no name, phone or address), text cut to 200 characters |
+| | outcome | text, null | null until handled; check: `updated` \| `unchanged` \| `unmatched` \| `ignored` \| `failed` (`WEBHOOK_OUTCOMES`, one list for all sources) |
+| | deliveries | int, default 1 | how often the same event arrived |
+| | | | written only through `storeInboundEvent` (one `insert … on conflict … do update` that also counts a repeat); rows not touched for 90 days are deleted daily (`jobs/webhook-events-prune.ts`). No retry queue: the status job re-asks |
 
 ### 2.13 `shipping`: courier shipments (#465, #486, #489, #499) · POST-LAUNCH
 | Model | Field | Type | Notes |

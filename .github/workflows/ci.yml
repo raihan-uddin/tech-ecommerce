@@ -46,6 +46,7 @@ jobs:
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
+                docs/staff-guide/11-menu-by-role.md) code=true ;; # read by a backend unit test
                 docs/* | *.md) ;;
                 apps/backend/*) code=true backend=true ;;
                 # The per-palette screenshots (issue 364) only for what can change the look.
@@ -131,11 +132,16 @@ jobs:
     # Pull requests only, to keep inside the free Actions minutes.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
-    name: backend integration tests
+    name: backend integration tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # 20–24 min on 17 Dec (was 10–12 on 12 Dec; the suite keeps growing). 25 was hit twice on
-    # 17 Dec on slow runners, so 40 gives headroom. If it nears 30, split the suite in two jobs.
-    timeout-minutes: 40
+    # The whole suite took 26–38 min in one job on 24 Dec. Jest's own split (by path hash) puts
+    # 8–10 min in each of three shards, 13 on a slow runner, plus 1 min of setup. When a shard
+    # nears 18 min, add a number to the matrix; nothing else changes.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:17.12-alpine
@@ -169,6 +175,8 @@ jobs:
       DATABASE_URL: postgres://technova:technova@localhost:5432/medusa
       REDIS_URL: redis://localhost:6379
       CLIENT: tmebd
+      # Medusa's info lines (every migration of every spec) were most of a 600,000-line log.
+      LOG_LEVEL: warn
     steps:
       - uses: actions/checkout@v4
 
@@ -181,7 +189,39 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm --filter @technova/backend test:integration
+      # The shards together must list exactly the full suite: no spec missing, none twice.
+      - name: Every spec is in exactly one shard
+        if: strategy.job-index == 0
+        env:
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          set -o pipefail
+          list() { pnpm --silent --filter @technova/backend test:integration --listTests "$@"; }
+          list | sort > "$RUNNER_TEMP/all.txt"
+          for i in $(seq "$SHARDS"); do list "--shard=$i/$SHARDS"; done | sort > "$RUNNER_TEMP/shards.txt"
+          wc -l "$RUNNER_TEMP/all.txt"
+          [ -s "$RUNNER_TEMP/all.txt" ]
+          diff "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/shards.txt"
+
+      - run: pnpm --filter @technova/backend test:integration --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  backend-integration-gate:
+    # The main branch ruleset requires a check named "backend integration tests". The job above is
+    # a matrix of shards, so this job keeps that name. It passes when every shard passed, or when
+    # the shards were rightly skipped: a push, or a PR whose change detection found no backend change.
+    needs: [changes, backend-integration]
+    if: ${{ always() }}
+    name: backend integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every shard passed or was rightly skipped
+        env:
+          RESULT: ${{ needs.backend-integration.result }}
+          SKIP_OK: ${{ github.event_name != 'pull_request' || (needs.changes.result == 'success' && needs.changes.outputs.backend == 'false') }}
+        run: |
+          echo "shards: $RESULT, skipping allowed: $SKIP_OK"
+          [ "$RESULT" = "success" ] || { [ "$RESULT" = "skipped" ] && [ "$SKIP_OK" = "true" ]; }
 
   admin-e2e:
     # Playwright on the Medusa admin (issue 853): the BUILT backend (`medusa start`, as in
@@ -350,14 +390,15 @@ jobs:
     # Playwright (desktop 1440 + mobile 390) against the storefront PRODUCTION build and the mock
     # Store API in e2e/mock: no backend, no database. Pull requests only (free minutes).
     # One job per client folder, side by side (issue 818): the whole suite runs against each
-    # client's own build, about 13 minutes each. The tests read the client's pages, home sections
-    # and landing pages from clients/<CLIENT>/, and a spec for something the client does not have
-    # skips. A new client folder needs a line here.
+    # client's own build. The tests read the client's pages, home sections and landing pages from
+    # clients/<CLIENT>/, and a spec for something the client does not have skips. A new client
+    # folder needs a line here.
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !(needs.changes.result == 'success' && needs.changes.outputs.storefront == 'false') }}
     name: e2e (${{ matrix.client }}, storefront + mock API)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A full run took 28m41s (issue 1717): 45 leaves room for a slow runner.
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
@@ -459,7 +500,8 @@ jobs:
           nohup node e2e/mock/store-api.ts 9100 > mock.log 2>&1 &
           pnpm turbo run build --filter "@technova/storefront..."
           nohup pnpm --filter @technova/storefront start > storefront.log 2>&1 &
-          PORT=3001 MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
+          # Port 3001 also has the AVIF switch on (issue 22): port 3000 checks the default, WebP only.
+          PORT=3001 IMAGE_AVIF=on MEILISEARCH_HOST=http://127.0.0.1:9100 MEILISEARCH_SEARCH_KEY=mock-search-key \
             nohup pnpm --filter @technova/storefront start > storefront-meili.log 2>&1 &
           # Port 3002: a second mock (9101) with 45 extra Wi-Fi cameras, for the hybrid Load more spec.
           E2E_BULK=1 nohup node e2e/mock/store-api.ts 9101 > mock-bulk.log 2>&1 &
@@ -481,11 +523,13 @@ jobs:
           path: e2e/tests/visual-baselines/linux
           retention-days: 7
 
-      - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs)
+      - name: e2e with the mock Meilisearch index (facets, cards, Quick view, search tabs, home)
         env:
           E2E_BASE_URL: http://127.0.0.1:3001
           E2E_MEILI: "1"
-        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list
+          IMAGE_AVIF: "on"
+        # home.spec, not home: the filter matches the whole path, and runners work under /home.
+        run: pnpm test:e2e facets facet-chips card-actions quick-view search-tabs price-list image-formats home.spec
 
       - name: e2e hybrid Load more (mock with extra products)
         env:

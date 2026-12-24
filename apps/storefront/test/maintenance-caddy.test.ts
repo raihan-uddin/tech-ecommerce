@@ -4,20 +4,23 @@ import { request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { canRunCaddy } from "./docker";
 
 // Runs the real pinned Caddy image against infra/caddy/Caddyfile with MAINTENANCE=on, so the
 // 503 page, the 503 page for forms and the staff bypass are checked as production serves them.
-// Skipped where Docker is not available.
+// Skipped where Docker is not available, except in CI (./docker.ts).
 
 const root = new URL("../../../", import.meta.url).pathname;
 const image = /image:\s*(caddy:\S+)/.exec(
   readFileSync(join(root, "infra/compose.prod.yaml"), "utf8"),
 )?.[1];
-const hasDocker = spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
+const canRun = canRunCaddy(image);
 
 const SECRET = "test-bypass-secret-0000";
 const name = `caddy-maint-test-${process.pid}`;
 let port = 0;
+/** Answers the running container has given: each one gets a line in its access log. */
+let answered = 0;
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -34,6 +37,7 @@ function send(method: string, path: string, headers: Record<string, string> = {}
       const req = request(
         { host: "127.0.0.1", port, method, path, headers: { host: "shop.test", ...headers } },
         (res) => {
+          answered++;
           res.resume();
           // "close", not "end": an answer cut short by the upstream never ends.
           res.on("error", reject);
@@ -48,6 +52,7 @@ function send(method: string, path: string, headers: Record<string, string> = {}
 
 function start(env: string[], dockerArgs: string[] = []) {
   port = 0;
+  answered = 0;
   return freePort().then(async (p) => {
     port = p;
     execFileSync("docker", [
@@ -82,13 +87,45 @@ function start(env: string[], dockerArgs: string[] = []) {
 
 const stop = () => spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
 
-async function logLines() {
-  await new Promise((r) => setTimeout(r, 500));
-  const logs = spawnSync("docker", ["logs", name], { encoding: "utf8" });
-  return (logs.stdout + logs.stderr).split("\n");
+/**
+ * The container's log once it is complete. Caddy writes a request's access line last, after its
+ * answer and its error and proxy lines, so the log is read until every answer has one. `text` is
+ * waited for as well: a line of a request that got no answer.
+ */
+async function logLines(text = "") {
+  for (const end = Date.now() + 10_000; ;) {
+    const logs = spawnSync("docker", ["logs", name], { encoding: "utf8" });
+    const lines = (logs.stdout + logs.stderr).split("\n");
+    const access = lines.filter((l) => l.includes('"logger":"http.log.access'));
+    const complete = access.length >= answered;
+    if (complete && lines.some((l) => l.includes(text))) return lines;
+    if (Date.now() > end)
+      throw new Error(
+        complete
+          ? `Caddy's log has every access line, but no line with ${text}`
+          : `Caddy's log is incomplete: ${access.length} access lines for ${answered} answers`,
+      );
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
-describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
+/**
+ * Waits until something listens on :3000 in the container (0BB8, state 0A = LISTEN). `docker exec
+ * -d` returns before its command runs; a request sent too early gets a 502 of its own. Reads the
+ * socket table, because a test connection would use up a one-shot listener.
+ */
+function upstreamListens() {
+  const listening = 'grep -q ":0BB8 [0-9A-F]*:0000 0A" /proc/net/tcp /proc/net/tcp6';
+  try {
+    execFileSync("docker", ["exec", name, "sh", "-c", `until ${listening}; do sleep 0.1; done`], {
+      timeout: 10_000,
+    });
+  } catch (cause) {
+    throw new Error("the stand-in upstream (nc) does not listen on :3000 after 10 s", { cause });
+  }
+}
+
+describe.skipIf(!canRun)("maintenance mode in Caddy", () => {
   describe("without a bypass secret", () => {
     beforeAll(() => start(["MAINTENANCE=on"]), 60_000);
     afterAll(stop);
@@ -164,7 +201,7 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
         expect(line).toContain('"uri":"/_staff/…"');
         expect(line).not.toContain(SECRET.slice(1));
       }
-    });
+    }, 30_000);
   });
 
   // Issue 1613. A bypass link opened when the page is off (after the window, secret not yet
@@ -198,10 +235,10 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
         "-c",
         "printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 100\\r\\n\\r\\npartial' | nc -l -p 3000",
       ]);
-      await new Promise((r) => setTimeout(r, 500));
+      upstreamListens();
       await send("GET", `/_staff/${SECRET}`, { referer }).catch(() => undefined);
 
-      const lines = await logLines();
+      const lines = await logLines('"logger":"http.handlers.reverse_proxy');
       const from = (logger: string) => lines.filter((l) => l.includes(`"logger":"${logger}`));
       const errors = from("http.log.error");
       const proxy = from("http.handlers.reverse_proxy");
@@ -223,7 +260,7 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
         expect(line).not.toContain(SECRET.slice(1));
         expect(line).not.toContain("reset-token-1");
       }
-    });
+    }, 30_000);
 
     // A shared quotation (/b/{code}, /bn/b/{code}) opens for whoever has its code.
     it("masks a shared quotation's code on the access, error and proxy lines", async () => {
@@ -246,7 +283,7 @@ describe.skipIf(!hasDocker || !image)("maintenance mode in Caddy", () => {
         expect(from.some((l) => l.includes('"uri":"/brand/Share-Brand_1"'))).toBe(true);
       }
       for (const line of lines) expect(line).not.toContain("Share-Code_1");
-    });
+    }, 30_000);
 
     // Run against a stand-in storefront that sends what Next.js sends (internal headers) next to
     // what the browser, Cloudflare and crawlers need.
