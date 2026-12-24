@@ -61,9 +61,10 @@ import { StoreWatchWishlistPrice } from "./store/customers/me/wishlist/[variant_
 import { ApplyStockCountBody, PreviewStockCountBody } from "./admin/stock-count/validators";
 import { z } from "@medusajs/framework/zod";
 import { holdOrderMetadataLock } from "../lib/order-metadata";
-import { stripPrivateOrderMetadata } from "../lib/order-privacy";
+import { customerFacingAnswers, stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
+import { refuseUnusedOrderRoute } from "../lib/order-route-guards";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -613,7 +614,11 @@ export default defineMiddlewares({
   routes: [
     // A customer token or session issued before a password change or an email change (issue 789)
     // is refused on every store route; core Medusa checks this only when a token is refreshed.
-    { matcher: "/store/*", middlewares: [rejectRevokedCustomerSession] },
+    // customerFacingAnswers: store answers carry only customer-facing order fields.
+    {
+      matcher: "/store/*",
+      middlewares: [customerFacingAnswers, rejectRevokedCustomerSession],
+    },
     // CCTV Package Builder (#551): 404 while `features.packageBuilder` is off.
     {
       matcher: "/store/builder/cctv/evaluate",
@@ -916,6 +921,13 @@ export default defineMiddlewares({
         ownOrderOnly,
       ],
     },
+    // The storefront uses neither core order transfer nor core returns: closed.
+    {
+      matcher: "/store/orders/:id/transfer/*",
+      methods: ["POST"],
+      middlewares: [refuseUnusedOrderRoute],
+    },
+    { matcher: "/store/returns", methods: ["POST"], middlewares: [refuseUnusedOrderRoute] },
     { matcher: "/store/carts/:id/complete", methods: ["POST"], middlewares: [addOrderToken] },
     // Guest order lookup by order number + phone (#710). Only failed tries count (400, 404).
     // 15 min: 30 per IP (shared mobile IPs) and 5 per order number, so a phone cannot be guessed
