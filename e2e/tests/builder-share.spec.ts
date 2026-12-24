@@ -186,11 +186,13 @@ test.describe("builder on", () => {
         "href",
         `${prefix}/account/quotations`,
       );
-      const { scroll, client } = await page.evaluate(() => ({
-        scroll: document.documentElement.scrollWidth,
-        client: document.documentElement.clientWidth,
-      }));
-      expect(scroll).toBeLessThanOrEqual(client);
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 360, height: 740 });
+      await expect(main.getByRole("link", { name: quotations })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await page.setViewportSize(size);
     }
     expect(reports).toEqual([]);
   });
