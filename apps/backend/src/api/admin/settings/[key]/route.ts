@@ -2,7 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { auditActor } from "../../../../lib/audit/actor";
 import { loadPalettes } from "../../../../lib/client";
-import { builderVariantProblem } from "../../../../lib/builder-settings";
+import { builderSettingsProblem } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
 import {
@@ -142,9 +142,9 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     }
   }
   if (key === "builder") {
-    const problem = await builderVariantProblem(
+    const problem = await builderSettingsProblem(
       req.scope,
-      (check.value as { accessories: Record<string, string | null> }).accessories,
+      check.value as unknown as Parameters<typeof builderSettingsProblem>[1],
     );
     if (problem) {
       res.status(400).json({ type: "invalid_data", message: problem });

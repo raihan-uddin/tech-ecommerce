@@ -1,9 +1,12 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
+import { Modules } from "@medusajs/framework/utils";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedSettings } from "../../src/lib/settings/seed-settings";
 import { seedStore } from "../../src/lib/seed-store";
+import { ATTRIBUTE_MODULE } from "../../src/modules/attribute";
+import type AttributeModuleService from "../../src/modules/attribute/service";
 import { AUDIT_LOG_MODULE } from "../../src/modules/audit-log";
 import type AuditLogModuleService from "../../src/modules/audit-log/service";
 import { BUILDER_ACCOUNT_MODULE } from "../../src/modules/builder-account";
@@ -201,6 +204,73 @@ medusaIntegrationTestRunner({
             [role, 403],
           );
         }
+      });
+
+      it("save: the security part (issue 606): products that exist, a U-bracket for glass, builder.edit only, audited", async () => {
+        const container = getContainer();
+        const owner = (await staffUser(container, "owner")).headers;
+        const before = await saved();
+        const security = before.security as { doors: Record<string, object> };
+        // Any products do here: the save checks that they exist, and glass's bracket type.
+        const [lock, bracket] = [variant.xvr!, variant.balun!];
+        const save = (headers: object, doors: object) =>
+          api.post(
+            "/admin/settings/builder",
+            {
+              value: {
+                ...before,
+                security: { ...security, doors: { ...security.doors, ...doors } },
+              },
+            },
+            opts(headers),
+          );
+        const glass = { glass: { lock, bracket } };
+
+        const missing = await save(owner, {
+          wooden: { lock: "variant_01JZZZZZZZZZZZZZZZZZ", bracket: null },
+        });
+        expect(missing.status).toBe(400);
+        expect(missing.data.message).toContain("security.doors.wooden.lock");
+
+        // The bracket's type decides: unknown and L are refused, U is taken.
+        const attributes = container.resolve<AttributeModuleService>(ATTRIBUTE_MODULE);
+        const [type] = await attributes.createAttributes([
+          { key: "bracket_type", label: { en: "Bracket type", bn: "" }, type: "enum" },
+        ]);
+        const [row] = await container
+          .resolve(Modules.PRODUCT)
+          .listProductVariants({ id: bracket }, { select: ["product_id"] });
+        expect((await save(owner, glass)).status).toBe(400);
+        const [value] = (await attributes.createProductAttributeValues([
+          { product_id: row!.product_id!, attribute_id: type!.id, value_text: "l" },
+        ] as never)) as unknown as { id: string }[];
+        const refused = await save(owner, glass);
+        expect(refused.status).toBe(400);
+        expect(refused.data.message).toMatch(/^A glass door needs a U-bracket/);
+        // Test a build checks the same on unsaved rules; another door type takes an L bracket.
+        const draft = {
+          ...before,
+          security: { ...security, doors: { ...security.doors, ...glass } },
+        };
+        expect(
+          (await api.post(TEST, { settings: draft, quick: [SAMPLE] }, opts(owner))).status,
+        ).toBe(400);
+        expect(await saved()).toEqual(before);
+        expect((await save(owner, { wooden: { lock, bracket } })).status).toBe(200);
+
+        await attributes.updateProductAttributeValues({ id: value!.id, value_text: "u" } as never);
+        const manager = (await staffUser(container, "manager")).headers;
+        expect((await save(manager, glass)).status).toBe(403);
+        expect((await save(owner, glass)).status).toBe(200);
+        expect((await saved()).security).toMatchObject({ doors: glass });
+        const log = await container
+          .resolve<AuditLogModuleService>(AUDIT_LOG_MODULE)
+          .listAuditEntries({ action: "settings.builder.update" });
+        expect(log.map((e) => e.after)).toContainEqual(
+          expect.objectContaining({
+            security: expect.objectContaining({ doors: expect.objectContaining(glass) }),
+          }),
+        );
       });
 
       it("save: builder.edit only, audited with before and after, revalidates the ready-made prices; stored quotations keep their prices", async () => {
