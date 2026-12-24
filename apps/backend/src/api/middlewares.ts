@@ -75,6 +75,7 @@ import { stripPrivateOrderMetadata } from "../lib/order-privacy";
 import { lookupInput, TRACKING_NUMBER_MIN } from "../lib/order-tracking";
 import { addOrderToken, ownOrderOnly } from "../lib/order-access";
 import { holdOrderLockForFulfilment, refuseUnusedOrderRoute } from "../lib/order-route-guards";
+import { holdStockLock } from "../lib/stock-lock-middleware";
 import { cartMetadataAllowlist } from "../lib/cart-metadata";
 import { revalidateSettingsAfterWrite } from "../lib/settings/revalidate-on-write";
 import { ApplyCouponBody, coreCartPromotionsClosed, dropPromoCodes } from "../lib/coupon";
@@ -500,6 +501,9 @@ const PUBLIC_LIMITS = {
   // The storefront's 404 page reports a missing address, once per page view; it passes the
   // visitor's IP on (internal route, issue 517).
   notFound: rateLimit({ name: "not-found", windowSec: 60, perIp: 30 }),
+  // The server copy of a Meta Pixel event (issue 558), passed on by the storefront with the
+  // visitor's IP (internal route): a shopper sends a few per visit.
+  metaEvents: rateLimit({ name: "meta-events", windowSec: 60, perIp: 30 }),
   filterPages: rateLimit({
     name: "filter-pages",
     windowSec: 60,
@@ -778,7 +782,8 @@ export default defineMiddlewares({
     // Bind the staff actor for workflow hooks (issue 852), then audit every successful core write (#294).
     {
       matcher: "/admin/*",
-      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, auditCoreWrites],
+      // holdStockLock (issue 1622): core stock writes run alone per product, audit included.
+      middlewares: [adminWriteGuard, rbacGuard, bindAuditActor, holdStockLock, auditCoreWrites],
     },
     { matcher: "/auth/user/*", middlewares: [adminWriteGuard] },
     // A staff session or token from before the account's sessions were ended (issue 290).
@@ -903,6 +908,8 @@ export default defineMiddlewares({
       methods: ["POST"],
       middlewares: [PUBLIC_LIMITS.notFound, validateAndTransformBody(NotFoundBody)],
     },
+    // The route checks the body itself, so every call gets the same empty answer.
+    { matcher: "/store/meta/events", methods: ["POST"], middlewares: [PUBLIC_LIMITS.metaEvents] },
     {
       matcher: "/admin/redirects/import",
       methods: ["POST"],

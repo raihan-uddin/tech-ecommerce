@@ -23,6 +23,26 @@ export const BreadcrumbStory: Story = {
   },
 };
 
+/** Narrow the window below 768 px: one line of the parent pages, cut with an ellipsis. */
+export const BreadcrumbCompactStory: Story = {
+  name: "Breadcrumb (compact on phones)",
+  render: (_, { globals }) => {
+    const bn = globals.locale === "bn";
+    return (
+      <Breadcrumb
+        compact="md"
+        label={bn ? "ব্রেডক্রাম্ব" : "Breadcrumb"}
+        items={[
+          { label: bn ? "হোম" : "Home", href: "#" },
+          { label: bn ? "সিসিটিভি ক্যামেরা" : "CCTV Camera", href: "#" },
+          { label: bn ? "আইপি ক্যামেরা" : "IP Camera", href: "#" },
+          { label: "Dahua" },
+        ]}
+      />
+    );
+  },
+};
+
 export const PaginationStory: Story = {
   name: "Pagination",
   render: (_, { globals }) => {
