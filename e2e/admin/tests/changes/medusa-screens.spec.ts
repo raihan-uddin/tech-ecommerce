@@ -1,0 +1,117 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  createProduct,
+  firstLocation,
+  ok,
+  placeOrder,
+  setStock,
+  staffApi,
+  storeApi,
+} from "../../api.ts";
+import { loaded, openScreen, ROLES, staffState } from "../../staff.ts";
+
+// Medusa's own screens open for every staff role that may open them, with an order, a product and
+// a customer in the shop. A list answers only with data the role may view, so some roles get less.
+
+let screens: [screen: string, list: string][];
+let product: { id: string; variants: { id: string }[] };
+let order: { id: string; display_id: number };
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  const owner = await staffApi("owner");
+  const sku = `E2E-SCREENS-${Date.now()}`;
+  product = await createProduct(owner, { sku, manageInventory: true });
+  const location = await firstLocation(owner);
+  const item = await setStock(owner, sku, location.id, 7);
+  order = await placeOrder(owner, await storeApi(owner), product.variants[0]!.id);
+  const { customer } = await ok<{ customer: { id: string } }>(
+    await owner.post("/admin/customers", {
+      data: { email: `screens-${Date.now()}@example.invalid`, first_name: "Test" },
+    }),
+  );
+  const first = async (list: string, key: string) =>
+    (await ok<Record<string, { id: string }[]>>(await owner.get(`/admin/${list}?limit=1`)))[
+      key
+    ]![0]!.id;
+  screens = [
+    ["/orders", "orders"],
+    [`/orders/${order.id}`, "orders"],
+    ["/products", "products"],
+    [`/products/${product.id}`, "products"],
+    [`/products/${product.id}/variants/${product.variants[0]!.id}`, "products"],
+    ["/categories", "product-categories"],
+    ["/collections", "collections"],
+    ["/customers", "customers"],
+    [`/customers/${customer.id}`, "customers"],
+    ["/customer-groups", "customer-groups"],
+    ["/inventory", "inventory-items"],
+    [`/inventory/${item}`, "inventory-items"],
+    ["/reservations", "reservations"],
+    ["/price-lists", "price-lists"],
+    ["/settings/regions", "regions"],
+    [`/settings/regions/${await first("regions", "regions")}`, "regions"],
+    ["/settings/sales-channels", "sales-channels"],
+    ["/settings/locations", "stock-locations"],
+    [`/settings/locations/${location.id}`, "stock-locations"],
+    // Its currency table needs the settings permission; without it Medusa opens the profile.
+    ["/settings/store", "price-preferences"],
+    ["/settings/return-reasons", "return-reasons"],
+  ];
+});
+
+const mayList = async (api: APIRequestContext, list: string) =>
+  (await api.get(`/admin/${list}?limit=1`)).status() === 200;
+
+for (const role of ROLES) {
+  test.describe(role, () => {
+    test.use({ storageState: staffState(role) });
+
+    test(`${role}: Medusa's screens open`, async ({ page }) => {
+      test.setTimeout(180_000);
+      const api = await staffApi(role);
+      const broken: string[] = [];
+      let screen = "";
+      page.on("pageerror", (error) => broken.push(`${screen}: ${error.message}`));
+      page.on("response", (res) => {
+        if (new URL(res.url()).pathname.startsWith("/admin/") && res.status() >= 500)
+          broken.push(`${screen}: ${res.status()} ${res.url()}`);
+      });
+      await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+      await expect(page.locator("main h1").first()).toBeVisible();
+      const opened: string[] = [];
+      for (const [path, list] of screens) {
+        if (!(await mayList(api, list))) continue;
+        screen = path;
+        await page.goto(`/app${path}`, { waitUntil: "domcontentloaded" });
+        await expect(page.locator("main h1, main h2").first(), path).toBeVisible();
+        await loaded(page, path);
+        if (await page.getByText(/^An error occurred$|^[45]\d\d - /).count())
+          broken.push(`${path}: ${(await page.locator("body").innerText()).slice(-300)}`);
+        opened.push(path);
+      }
+      test.info().annotations.push({ type: "opened", description: opened.join(" ") });
+      expect(broken).toEqual([]);
+      expect(opened.length).toBeGreaterThan(0);
+    });
+  });
+}
+
+test.describe("what a role may not view", () => {
+  test("Warehouse: an order still says who gets the parcel", async ({ browser }) => {
+    const page = await (
+      await browser.newContext({ storageState: staffState("warehouse_stock") })
+    ).newPage();
+    await page.goto("/app/settings/profile", { waitUntil: "domcontentloaded" });
+    await openScreen(page, "/orders");
+    await expect(page.getByRole("row", { name: `#${order.display_id}` })).toContainText(/01\d{9}/);
+  });
+
+  test("Writer: a product never looks sold out", async ({ browser }) => {
+    const page = await (await browser.newContext({ storageState: staffState("writer") })).newPage();
+    await page.goto(`/app/products/${product.id}`, { waitUntil: "domcontentloaded" });
+    const row = page.getByRole("row", { name: /E2E-SCREENS-/ });
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText(/\d+ available/);
+  });
+});
