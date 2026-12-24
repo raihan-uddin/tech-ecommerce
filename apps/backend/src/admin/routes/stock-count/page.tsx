@@ -7,14 +7,26 @@ import { useLang } from "../../lib/i18n";
 import { usePermissions } from "../../lib/permissions";
 import { apiGet, apiPost, errorText } from "../../lib/sdk";
 import {
+  APPLY_FAILED,
+  COUNT_WARNING,
+  countAgain,
+  countCsv,
   difference,
   isCsvFile,
+  movedSince,
   problemText,
+  raisesStock,
+  recountAfter,
+  remaining,
   SHOWN_ROWS,
+  type CountChange,
   type CountPreview,
   type CountResult,
+  type NotApplied,
 } from "../../lib/stock-count";
 
+/** Rows an apply left out, with the stock of their first preview (`from`). */
+type Rest = { name: string; changes: CountChange[] };
 type Sheet = { name: string; csv: string; preview: CountPreview };
 
 function downloadCsv(name: string, csv: string) {
@@ -36,7 +48,10 @@ const StockCountPage = () => {
   const { can, isLoading } = usePermissions();
   const input = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<Sheet>();
-  const [done, setDone] = useState<CountResult>();
+  const [done, setDone] = useState<CountResult & { rest?: Rest }>();
+  // Rows whose counted number cannot be used again; kept until a later count applies them or
+  // staff dismiss the list.
+  const [recount, setRecount] = useState<NotApplied[]>([]);
 
   const template = useMutation({
     mutationFn: () => apiGet<{ csv: string }>("/admin/stock-count/template"),
@@ -58,6 +73,7 @@ const StockCountPage = () => {
       return { name: file.name, csv, preview: res };
     },
     onSuccess: (s) => {
+      apply.reset();
       setDone(undefined);
       setSheet(s);
     },
@@ -66,15 +82,49 @@ const StockCountPage = () => {
       toast.error(t(errorText(e)));
     },
   });
+  // The rows an apply left out (issue 1726), as a sheet of their own. A row whose stock moved
+  // since its first preview must be counted again; the others are previewed without it.
+  const previewRest = useMutation({
+    mutationFn: async ({ name, changes }: Rest) => {
+      const moved: CountChange[] = [];
+      let left = changes;
+      while (left.length) {
+        const csv = countCsv(left);
+        const res = await apiPost<CountPreview>("/admin/stock-count/preview", { csv });
+        const gone = movedSince(left, res.changes);
+        if (!gone.length) return { moved, sheet: { name, csv, preview: res } };
+        moved.push(...gone);
+        left = left.filter((c) => !gone.includes(c));
+      }
+      return { moved, sheet: undefined };
+    },
+    onSuccess: ({ moved, sheet }) => {
+      setDone(undefined);
+      setSheet(sheet);
+      if (!moved.length) return;
+      const again = moved.map((c) => ({ ...c, problem: "stock_changed" }));
+      setRecount((before) => recountAfter(before, [], again));
+      toast.warning(t(problemText("stock_changed")));
+    },
+    onError: (e) => toast.error(t(errorText(e))),
+  });
   const apply = useMutation({
     mutationFn: (s: Sheet) =>
       apiPost<CountResult>("/admin/stock-count/apply", { csv: s.csv, token: s.preview.token }),
-    onSuccess: (r) => {
+    onSuccess: (r, s) => {
       setSheet(undefined);
+      setRecount((before) => recountAfter(before, s.preview.changes, r.not_applied));
+      if (r.not_applied.length) {
+        const not_applied = r.not_applied.filter((row) => !countAgain(row));
+        const changes = remaining(s.preview.changes, not_applied);
+        setDone({ ...r, not_applied, ...(changes.length && { rest: { name: s.name, changes } }) });
+        toast.warning(t({ en: "Some rows were not updated", bn: "কিছু সারি আপডেট হয়নি" }));
+        return;
+      }
       setDone(r);
       toast.success(t({ en: "Stock updated", bn: "স্টক আপডেট হয়েছে" }));
     },
-    // 409: stock moved since the preview. The message says to preview the file again.
+    // 409: stock moved since the preview. The message says what to count again.
     onError: (e) => toast.error(t(errorText(e))),
   });
 
@@ -82,13 +132,14 @@ const StockCountPage = () => {
   if (!can("stock.edit")) return <NoAccess />;
 
   const p = sheet?.preview;
+  const raised = p?.changes.filter(raisesStock).length ?? 0;
   const confirmApply = async () => {
     if (!sheet || !p) return;
     const ok = await prompt({
       title: t({ en: "Update stock now?", bn: "এখনই স্টক আপডেট করবেন?" }),
       description: t({
-        en: `${p.changes.length} stock quantities will change. The website shows the new stock right away.`,
-        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে। ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।`,
+        en: `${p.changes.length} stock quantities will change; ${raised} of them go up. ${COUNT_WARNING.en} The website shows the new stock right away.`,
+        bn: `${p.changes.length}টি পণ্যের স্টকের পরিমাণ বদলাবে; এর মধ্যে ${raised}টির স্টক বাড়বে। ${COUNT_WARNING.bn} ওয়েবসাইটে সাথে সাথে নতুন স্টক দেখাবে।`,
       }),
       confirmText: t({ en: "Update stock", bn: "স্টক আপডেট করুন" }),
       cancelText: t({ en: "Cancel", bn: "বাতিল" }),
@@ -144,10 +195,16 @@ const StockCountPage = () => {
         </div>
       </Container>
 
+      {apply.isError && (
+        <Container className="px-6 py-4" role="alert">
+          <Text weight="plus">{t(APPLY_FAILED)}</Text>
+        </Container>
+      )}
+
       {done && (
         <Container className="flex flex-col gap-y-2 px-6 py-4" role="status">
           <Text weight="plus">
-            {done.updated
+            {done.updated || done.batch_id
               ? t({
                   en: `Stock updated for ${done.updated} products.`,
                   bn: `${done.updated}টি পণ্যের স্টক আপডেট হয়েছে।`,
@@ -163,12 +220,86 @@ const StockCountPage = () => {
               bn={`প্রতিটি পরিবর্তন অ্যাক্টিভিটি লগে ব্যাচ ${done.batch_id} নামে আছে।`}
             />
           )}
+          {done.rest && (
+            <>
+              <Text weight="plus">
+                {t({
+                  en: `${done.not_applied.length} rows were not updated:`,
+                  bn: `${done.not_applied.length}টি সারি আপডেট হয়নি:`,
+                })}
+              </Text>
+              <Table>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.HeaderCell>{t({ en: "Line", bn: "লাইন" })}</Table.HeaderCell>
+                    <Table.HeaderCell>SKU</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Location", bn: "লোকেশন" })}</Table.HeaderCell>
+                    <Table.HeaderCell>{t({ en: "Reason", bn: "কারণ" })}</Table.HeaderCell>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {done.not_applied.slice(0, SHOWN_ROWS).map((r) => (
+                    <Table.Row key={r.line}>
+                      <Table.Cell>{r.line}</Table.Cell>
+                      <Table.Cell>{r.sku}</Table.Cell>
+                      <Table.Cell>{r.location}</Table.Cell>
+                      <Table.Cell>{t(problemText(r.problem))}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table>
+              <More shown={SHOWN_ROWS} total={done.not_applied.length} />
+              <div>
+                <Button
+                  size="small"
+                  isLoading={previewRest.isPending}
+                  onClick={() => done.rest && previewRest.mutate(done.rest)}
+                >
+                  {t({ en: "Preview these rows again", bn: "এই সারিগুলোর প্রিভিউ আবার দেখুন" })}
+                </Button>
+              </div>
+            </>
+          )}
           {done.issues.length > 0 && (
             <Help
-              en={`${done.issues.length} rows were not used. Fix them in the file and upload it again.`}
-              bn={`${done.issues.length}টি সারি ব্যবহার হয়নি। ফাইলে ঠিক করে আবার আপলোড করুন।`}
+              en={`${done.issues.length} rows were not used. Fix them in the file and upload only those rows.`}
+              bn={`${done.issues.length}টি সারি ব্যবহার হয়নি। ফাইলে ঠিক করে শুধু ওই সারিগুলো আপলোড করুন।`}
             />
           )}
+        </Container>
+      )}
+
+      {recount.length > 0 && (
+        <Container className="flex flex-col gap-y-2 px-6 py-4">
+          <Text weight="plus">
+            {t({
+              en: `Count these ${recount.length} rows again and upload only them:`,
+              bn: `এই ${recount.length}টি সারি আবার গুনুন এবং শুধু এগুলো আপলোড করুন:`,
+            })}
+          </Text>
+          <Table>
+            <Table.Header>
+              <Table.Row>
+                <Table.HeaderCell>SKU</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Location", bn: "লোকেশন" })}</Table.HeaderCell>
+                <Table.HeaderCell>{t({ en: "Reason", bn: "কারণ" })}</Table.HeaderCell>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {recount.map((r) => (
+                <Table.Row key={`${r.sku}-${r.location}`}>
+                  <Table.Cell>{r.sku}</Table.Cell>
+                  <Table.Cell>{r.location}</Table.Cell>
+                  <Table.Cell>{t(problemText(r.problem))}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table>
+          <div>
+            <Button size="small" variant="secondary" onClick={() => setRecount([])}>
+              {t({ en: "Dismiss this list", bn: "এই তালিকা সরিয়ে দিন" })}
+            </Button>
+          </div>
         </Container>
       )}
 
@@ -184,6 +315,9 @@ const StockCountPage = () => {
                       en: `${p.changes.length} will change`,
                       bn: `${p.changes.length}টি বদলাবে`,
                     })}
+                  </Badge>
+                  <Badge size="2xsmall" color={raised ? "orange" : "grey"}>
+                    {t({ en: `${raised} go up`, bn: `${raised}টির স্টক বাড়বে` })}
                   </Badge>
                   <Badge size="2xsmall" color="grey">
                     {t({
@@ -202,6 +336,9 @@ const StockCountPage = () => {
                   en="Nothing is saved yet. Rows with a problem are skipped; the other rows are applied."
                   bn="এখনো কিছু সেভ হয়নি। সমস্যাযুক্ত সারি বাদ যাবে; বাকি সারিগুলো আপডেট হবে।"
                 />
+                <Text size="small" weight="plus">
+                  {t(COUNT_WARNING)}
+                </Text>
               </div>
               <div className="flex gap-2">
                 <Button size="small" variant="secondary" onClick={() => setSheet(undefined)}>
@@ -287,7 +424,18 @@ const StockCountPage = () => {
                       <Table.Cell>{c.location}</Table.Cell>
                       <Table.Cell className="text-right">{c.from}</Table.Cell>
                       <Table.Cell className="text-right">{c.to}</Table.Cell>
-                      <Table.Cell className="text-right">{difference(c)}</Table.Cell>
+                      <Table.Cell className="text-right">
+                        {raisesStock(c) ? (
+                          <Badge size="2xsmall" color="orange">
+                            {t({
+                              en: `${difference(c)} goes up`,
+                              bn: `${difference(c)} স্টক বাড়বে`,
+                            })}
+                          </Badge>
+                        ) : (
+                          difference(c)
+                        )}
+                      </Table.Cell>
                     </Table.Row>
                   ))}
                 </Table.Body>

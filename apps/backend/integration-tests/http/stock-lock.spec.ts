@@ -1,6 +1,7 @@
 import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils";
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows";
+import { errorText } from "../../src/admin/lib/sdk";
 import { shopToday } from "../../src/lib/expected-restock";
 import { seedRoles } from "../../src/lib/rbac/seed-roles";
 import { seedStore, type SeedStoreResult } from "../../src/lib/seed-store";
@@ -187,7 +188,9 @@ medusaIntegrationTestRunner({
         } else {
           // The delivery was first, so the count no longer matches its preview: not applied.
           expect(applied.status).toBe(409);
-          expect(applied.data.message).toMatch(/Preview the file again/);
+          expect(applied.data.message).toMatch(
+            /Count the products that were sold or received again/,
+          );
           expect(await stocked("CAM-1")).toBe(15);
           await expectChain("CAM-1", 1);
         }
@@ -209,7 +212,7 @@ medusaIntegrationTestRunner({
         expect((await trail("CAM-1")).map((s) => s[2]).sort()).toEqual([20, 30]);
       });
 
-      it("two stock counts that share a product: one is applied, the other is refused whole", async () => {
+      it("two stock counts that share a product: the second leaves the shared one as counted", async () => {
         const first = await counted([
           ["CAM-1", 11],
           ["CAM-2", 12],
@@ -218,11 +221,16 @@ medusaIntegrationTestRunner({
           ["CAM-2", 22],
           ["CAM-3", 23],
         ]);
+        // Both read the stock before either writes, so the second learns of the first's write
+        // only inside the lock (issue 1726): it writes its other product and reports CAM-2.
         const res = await Promise.all([first(), second()]);
-        expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+        expect(res.map((r) => r.status)).toEqual([200, 200]);
+        expect(res.map((r) => r.data.updated).sort()).toEqual([1, 2]);
+        const late = res.find((r) => r.data.updated === 1)!;
+        expect(late.data.not_applied).toMatchObject([{ sku: "CAM-2", problem: "stock_changed" }]);
         const now = await Promise.all(SKUS.map(stocked));
-        expect(now).toEqual(res[0]!.status === 200 ? [11, 12, START] : [START, 22, 23]);
-        await expectChain("CAM-2", 1);
+        expect(now).toEqual([11, res[0]!.data.updated === 2 ? 12 : 22, 23]);
+        for (const sku of SKUS) await expectChain(sku, 1);
       });
 
       it("two batch writes naming the same products in opposite order: both finish, no mix", async () => {
@@ -286,6 +294,24 @@ medusaIntegrationTestRunner({
         });
         expect(tooMany.status).toBe(400);
         expect(tooMany.data.message).toMatch(/at most 500 products/);
+        expect(errorText(new Error(tooMany.data.message)).bn).toMatch(/500টি/);
+      });
+
+      it("the retries of a failed audit entry do not hold the lock (issue 1726)", async () => {
+        const log = getContainer().resolve<AuditLogModuleService>(AUDIT_LOG_MODULE);
+        // Fails at once and again after 200 ms; stored on the third try, about 1.2 s later.
+        const failing = jest.spyOn(log, "createAuditEntries");
+        for (let i = 0; i < 2; i++) failing.mockRejectedValueOnce(new Error("db down"));
+        expect((await edit("CAM-1", 40)).status).toBe(200);
+        await getContainer()
+          .resolve(Modules.LOCKING)
+          .execute(item["CAM-1"]!, async () => {
+            // The lock is free while the entry is still to come.
+            expect(await trail("CAM-1")).toEqual([]);
+          });
+        // The retry stores the same before and after, once.
+        await sleep(1500);
+        expect(await trail("CAM-1")).toEqual([["stock.adjust", START, 40]]);
       });
 
       it("a product that stays locked: 409 that says to try again, nothing written", async () => {

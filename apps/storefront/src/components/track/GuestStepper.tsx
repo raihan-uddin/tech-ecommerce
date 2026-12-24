@@ -2,12 +2,12 @@ import { cx } from "@technova/ui";
 import { IconCheck } from "@technova/ui/icons";
 import { useTranslations, type Locale } from "next-intl";
 import {
-  courierStatusOf,
   formatDateTime,
   type OrderStatus,
   type Shipment,
   type TimelineStep,
 } from "../../lib/orders.ts";
+import { CourierStatusLine } from "./CourierStatusLine.tsx";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
@@ -39,51 +39,35 @@ export function GuestStepper({
     <div className="flex flex-col gap-4">
       {shipments.length ? (
         <ul aria-label={t("shipments")} className="flex flex-col gap-2">
-          {shipments.map((s, i) => {
-            const courier = courierStatusOf(s);
-            return (
-              <li
-                key={i}
-                data-testid="shipment"
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-fg-secondary"
-              >
-                {s.courier ? <span>{t("courier", { name: s.courier })}</span> : null}
-                {s.tracking_number ? (
-                  <span className="font-semibold text-fg-primary tabular-nums">
-                    {t("trackingNumber", { number: s.tracking_number })}
-                  </span>
-                ) : null}
-                {s.tracking_url ? (
-                  <a
-                    href={s.tracking_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cx(
-                      "rounded-xs font-semibold text-brand-primary-text underline",
-                      focus,
-                    )}
-                  >
-                    {t("trackOnCourier")}
-                    <span className="sr-only"> ({t("newTab")})</span>
-                  </a>
-                ) : null}
-                {/* What the courier last reported (issue 1619); nothing for a parcel booked by hand. */}
-                {courier ? (
-                  <span data-testid="courier-status" className="basis-full">
-                    {t("courierStatusLine", { status: t(`courierStatus.${courier.status}`) })}
-                    {courier.at ? (
-                      <>
-                        {" · "}
-                        <time dateTime={courier.at}>
-                          {t("courierStatusAt", { time: formatDateTime(courier.at, locale) })}
-                        </time>
-                      </>
-                    ) : null}
-                  </span>
-                ) : null}
-              </li>
-            );
-          })}
+          {shipments.map((s, i) => (
+            <li
+              key={i}
+              data-testid="shipment"
+              className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-fg-secondary"
+            >
+              {s.courier ? <span>{t("courier", { name: s.courier })}</span> : null}
+              {s.tracking_number ? (
+                <span className="font-semibold text-fg-primary tabular-nums">
+                  {t("trackingNumber", { number: s.tracking_number })}
+                </span>
+              ) : null}
+              {s.tracking_url ? (
+                <a
+                  href={s.tracking_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cx(
+                    "rounded-xs font-semibold text-brand-primary-text underline",
+                    focus,
+                  )}
+                >
+                  {t("trackOnCourier")}
+                  <span className="sr-only"> ({t("newTab")})</span>
+                </a>
+              ) : null}
+              <CourierStatusLine shipment={s} locale={locale} />
+            </li>
+          ))}
         </ul>
       ) : status === "cancelled" || status === "delivered" ? null : (
         <p className="text-body text-fg-secondary">

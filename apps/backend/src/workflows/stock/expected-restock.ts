@@ -11,6 +11,7 @@ import { batchInventoryItemLevelsWorkflow } from "@medusajs/medusa/core-flows";
 import { recordAuditStep, type AuditActor } from "../../lib/audit/record";
 import { withStockLock } from "../../lib/stock-lock";
 import { EXPECTED_RESTOCK_MODULE } from "../../modules/expected-restock";
+import type { ExpectedRestockStatus } from "../../modules/expected-restock/models/expected-restock";
 import type ExpectedRestockModuleService from "../../modules/expected-restock/service";
 import { syncSearchStep } from "../search/sync-search-step";
 
@@ -25,7 +26,7 @@ export type ExpectedRestockRow = {
   expected_date: string;
   supplier_name: string | null;
   reference: string | null;
-  status: string;
+  status: ExpectedRestockStatus;
   received_quantity: number | null;
 };
 

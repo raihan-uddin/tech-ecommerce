@@ -5,6 +5,11 @@ import { loadPalettes } from "../../../../lib/client";
 import { builderVariantProblem } from "../../../../lib/builder-settings";
 import { campaignPagesProblem } from "../../../../lib/campaign-pages";
 import { bannerImageProblem, bannerProductProblem } from "../../../../lib/home-banners";
+import {
+  loadNotifications,
+  nextReviewRequestSince,
+  type NotificationsSettings,
+} from "../../../../lib/notifications/gate";
 import { nextHoldSince } from "../../../../lib/pickup-hold";
 import { needTileCategoryProblem } from "../../../../lib/shop-by-need";
 import { revalidateStorefront } from "../../../../lib/settings/revalidate";
@@ -102,6 +107,13 @@ export async function POST(req: MedusaRequest<{ value?: unknown }>, res: MedusaR
     const since = nextHoldSince(previous, check.value.pickup_hold_hours);
     if (since) check.value.pickup_hold_since = since;
     else delete check.value.pickup_hold_since;
+  }
+  // Review request (issue 559): the server stamps when the email was switched on.
+  if (key === "notifications") {
+    const previous = await loadNotifications(req.scope);
+    const since = nextReviewRequestSince(previous, check.value as NotificationsSettings);
+    if (since) check.value.review_request_since = since;
+    else delete check.value.review_request_since;
   }
   if (key === "home_banners") {
     const problem =
