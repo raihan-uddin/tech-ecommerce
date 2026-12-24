@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { contactLines, fulfilmentType, orderCoupon } from "../email/order-emails";
 import type { Locale } from "../email/templates";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { returnedItems, withoutPaymentFee } from "../settings/schemas";
+import { couponPart, returnedItems, withoutPaymentFee } from "../settings/schemas";
 
 /**
  * What one printed invoice shows (#345). Built from the order and from `shop_settings`
@@ -37,11 +37,13 @@ export type InvoiceData = {
     returned: number;
     remaining: number;
   }[];
-  /** The items as ordered, before the coupon; `discount` is what the coupon took off them. */
+  /** The items as ordered, before any discount; `discount` is all that promotions took off them. */
   subtotal: number;
   discount: number;
   /** The code the shopper typed (issue 1162): "Coupon (CODE)"; null prints "Discount". */
   coupon: string | null;
+  /** The coupon's part of `discount` (issue 2045); the rest is automatic, its own line. */
+  coupon_discount: number;
   /** What the returned items took off the order (issue 2047); 0 without a return. */
   returned: number;
   /**
@@ -94,7 +96,7 @@ export type InvoiceOrder = {
     /** Before the coupon (issue 1162); `total` is after it. */
     subtotal?: number | null;
     total: number;
-    adjustments?: { amount?: number | null }[] | null;
+    adjustments?: { code?: string | null; amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
@@ -129,6 +131,7 @@ export const INVOICE_ORDER_FIELDS = [
   "items.unit_price",
   "items.subtotal",
   "items.total",
+  "items.adjustments.code",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
@@ -181,12 +184,13 @@ export function invoiceOf(
     (c.payment_sessions ?? []).map((s) => s.provider_id),
   );
   const rate = Number(tax?.vat_rate_pct ?? 0);
-  const { discount, coupon } = orderCoupon(order);
+  const { discount: discountNow, coupon } = orderCoupon(order);
   // The online-payment fee line (issue 494) is a totals line, not a product.
   const { items, fee, percent } = withoutPaymentFee(
     (order.items ?? []).map((i) => ({ ...i, total: Number(i.total) })),
   );
   const back = returnedItems(items);
+  const discount = discountNow + back.discount;
   return {
     seller: sellerOf(business, locale),
     number: order.display_id,
@@ -225,8 +229,9 @@ export function invoiceOf(
         remaining,
       })),
     subtotal: Number(order.item_subtotal) - fee + back.subtotal,
-    discount: discount + back.discount,
+    discount,
     coupon,
+    coupon_discount: couponPart(items, coupon, discount),
     returned: back.total,
     adjustment: 0 - Number(order.credit_line_total ?? 0),
     shipping: Number(order.shipping_total),

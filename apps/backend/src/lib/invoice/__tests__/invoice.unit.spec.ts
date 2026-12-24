@@ -187,7 +187,12 @@ describe("invoice data", () => {
       promotions: [{ code: "SAVE10", is_automatic: false }],
       items: [
         // Medusa's line `total` is after the coupon; `subtotal` is before it.
-        { ...line, subtotal: 25000, total: 22500 },
+        {
+          ...line,
+          subtotal: 25000,
+          total: 22500,
+          adjustments: [{ code: "SAVE10", amount: 2500 }],
+        },
         {
           id: "ordli_2",
           title: "Payment fee",
@@ -213,6 +218,37 @@ describe("invoice data", () => {
     for (const locale of ["en", "bn"] as const) {
       expect((await renderInvoices([inv], locale)).subarray(0, 5).toString()).toBe("%PDF-");
     }
+
+    // The coupon gave 2,000 and an automatic promotion 500: two lines (issue 2045).
+    const both = invoiceOf(
+      {
+        ...couponed,
+        promotions: [
+          { code: "AUTO", is_automatic: true },
+          { code: "SAVE10", is_automatic: false },
+        ],
+        items: couponed.items!.map((i) =>
+          i.adjustments
+            ? {
+                ...i,
+                adjustments: [
+                  { code: "AUTO", amount: 500 },
+                  { code: "SAVE10", amount: 2000 },
+                ],
+              }
+            : i,
+        ),
+      },
+      "delivery",
+      business,
+      null,
+      "en",
+    );
+    expect(invoiceTotals(both, "en").slice(1, 3)).toEqual([
+      ["Discount", -500, false],
+      ["Coupon (SAVE10)", -2000, false],
+    ]);
+    expect(addsUp(invoiceTotals(both, "en"))).toBe(true);
 
     // A promotion without a typed code (automatic) is a plain Discount line.
     const automatic = invoiceOf(
@@ -244,7 +280,7 @@ describe("invoice after a return (issue 2047)", () => {
           ...line!,
           subtotal: 12500 * left,
           total: 12250 * left,
-          adjustments: [{ amount: 500 }],
+          adjustments: [{ code: "FLAT500", amount: 500 }],
           detail: { return_received_quantity: received, return_dismissed_quantity: dismissed },
         },
       ],

@@ -22,7 +22,7 @@ import {
   type PackLine,
 } from "../courier-api/booking";
 import { COD_PROVIDER, SHOWROOM_PROVIDER } from "../seed-store";
-import { returnedItems, withoutPaymentFee } from "../settings/schemas";
+import { couponPart, returnedItems, withoutPaymentFee } from "../settings/schemas";
 import { customerCancelOf } from "../order-cancel";
 import { milestonesOf } from "../order-tracking";
 import { readShipment } from "../shipments";
@@ -83,6 +83,7 @@ const ORDER_FIELDS = [
   "items.unit_price",
   "items.subtotal",
   "items.total",
+  "items.adjustments.code",
   "items.adjustments.amount",
   "items.detail.return_received_quantity",
   "items.detail.return_dismissed_quantity",
@@ -120,7 +121,7 @@ type OrderRow = {
     unit_price: number;
     subtotal?: number | null;
     total: number;
-    adjustments?: { amount?: number | null }[] | null;
+    adjustments?: { code?: string | null; amount?: number | null }[] | null;
     detail?: {
       return_received_quantity?: number | null;
       return_dismissed_quantity?: number | null;
@@ -262,8 +263,9 @@ export async function buildOrderEmailData(
   const { items, fee, percent } = withoutPaymentFee(
     order.items.map((i) => ({ ...i, total: Number(i.total) })),
   );
-  const { discount, coupon } = orderCoupon(order);
+  const { discount: discountNow, coupon } = orderCoupon(order);
   const back = returnedItems(items);
+  const discount = discountNow + back.discount;
   return {
     locale,
     store: await storeInfo(container, locale),
@@ -302,8 +304,9 @@ export async function buildOrderEmailData(
       subtotal: Number(order.item_subtotal) - fee + back.subtotal,
       shipping_total: Number(order.shipping_total),
       payment_fee: fee > 0 ? { amount: fee, percent } : null,
-      discount: discount + back.discount,
+      discount,
       coupon,
+      coupon_discount: couponPart(items, coupon, discount),
       returned: back.total,
       adjustment: 0 - Number(order.credit_line_total ?? 0),
       total: Number(order.total),

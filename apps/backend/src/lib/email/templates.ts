@@ -45,10 +45,12 @@ export type OrderEmailData = {
     shipping_total: number;
     /** The online-payment fee (issue 494); null when the order has none. */
     payment_fee?: { amount: number; percent: number } | null;
-    /** What a coupon took off the items (issue 912); 0 or absent when the order has none. */
+    /** All that promotions took off the items (issue 912); 0 or absent when the order has none. */
     discount?: number;
-    /** The code the shopper typed (issue 1162): the line reads "Coupon (CODE)", else "Discount". */
+    /** The code the shopper typed (issue 1162). */
     coupon?: string | null;
+    /** The coupon's part of `discount` (issue 2045): "Coupon (CODE)"; the rest is "Discount". */
+    coupon_discount?: number;
     /** What the returned items took off the order (issue 2047); 0 or absent without a return. */
     returned?: number;
     /** Taken off (below 0) or added to the total beyond that; as `InvoiceData.adjustment`. */
@@ -396,13 +398,12 @@ function summary(t: Strings, o: OrderEmailData["order"]): Block[] {
       (i.returned ? ` (${t.returned}: ${i.returned} · ${t.remaining}: ${i.remaining})` : ""),
     formatPrice(i.total),
   ]);
+  const automatic = (o.discount ?? 0) - (o.coupon_discount ?? 0);
   const totals: [string, string][] = [
     [t.subtotal, formatPrice(o.subtotal)],
-    ...(o.discount
-      ? ([[o.coupon ? t.coupon(o.coupon) : t.discount, `− ${formatPrice(o.discount)}`]] as [
-          string,
-          string,
-        ][])
+    ...(automatic > 0 ? ([[t.discount, `− ${formatPrice(automatic)}`]] as [string, string][]) : []),
+    ...(o.coupon && o.coupon_discount
+      ? ([[t.coupon(o.coupon), `− ${formatPrice(o.coupon_discount)}`]] as [string, string][])
       : []),
     ...(o.returned
       ? ([[t.returnedItems, `− ${formatPrice(o.returned)}`]] as [string, string][])

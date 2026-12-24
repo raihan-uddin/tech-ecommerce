@@ -133,5 +133,20 @@ const returnedPkg = require(returnedSpecifier) as ReturnedItemsPackage;
 /** An order's lines as ordered, and what came back (issue 2047). */
 export const returnedItems = returnedPkg.returnedItems;
 
+type CouponPartPackage = {
+  couponPart(
+    lines: readonly {
+      adjustments?: ({ code?: string | null; amount?: unknown } | null)[] | null;
+    }[],
+    code: string | null | undefined,
+    discount: number,
+  ): number;
+};
+const couponPartSpecifier: string = "@technova/clients/coupon-part";
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const couponPartPkg = require(couponPartSpecifier) as CouponPartPackage;
+/** How much of a discount the typed coupon gave (issue 2045). */
+export const couponPart = couponPartPkg.couponPart;
+
 export const isSettingKey = (k: string): k is SettingKey =>
   (SETTING_KEYS as readonly string[]).includes(k);
