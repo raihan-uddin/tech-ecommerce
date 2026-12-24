@@ -9,13 +9,36 @@ import { GATEWAYS, isGatewayProvider, panelReference } from "./gateways";
 
 const ACTION = "payment.refund_needed";
 
+/** An order is made within this time, also with a slow gateway. */
+const MAKING_MS = 10 * 60 * 1000;
+
+/**
+ * The cart is ordered, or its order is being made right now: Medusa marks it before it asks the
+ * gateway. Then the stock is short because this cart holds it. An old mark without an order says
+ * nothing: staff must hear of that payment.
+ */
+async function isOrdered(scope: MedusaContainer, collectionId: string) {
+  const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "payment_collection",
+    fields: ["cart.completed_at", "cart.order.id"],
+    filters: { id: collectionId },
+  });
+  const cart = (data[0] as unknown as { cart?: CartState | null } | undefined)?.cart;
+  if (cart?.order?.id) return true;
+  return !!cart?.completed_at && Date.now() - +new Date(cart.completed_at) < MAKING_MS;
+}
+type CartState = { completed_at?: string | Date | null; order?: { id: string } | null };
+
 /**
  * The cart cannot become an order (too little stock), but the shopper may have paid for it before
  * (issue 1795). Every open payment is looked up at its gateway: a question only, nothing is
  * completed, confirmed or taken. Paid: staff get one activity entry, however often this is asked,
  * and the answer is true. No answer: it is in the log, with the reference.
+ * True as well, with nothing for staff, when the cart is ordered already (`isOrdered`), also when
+ * that happens while the gateway is asked.
  */
 export async function paidWithoutOrder(scope: MedusaContainer, collectionId: string) {
+  if (await isOrdered(scope, collectionId)) return true;
   const { data } = await scope.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "payment_session",
     fields: ["id", "provider_id", "status", "created_at", "data"],
@@ -25,6 +48,7 @@ export async function paidWithoutOrder(scope: MedusaContainer, collectionId: str
   let found = false;
   for (const session of data.filter((s) => isGatewayProvider(s.provider_id))) {
     const said = await askGateway(scope, session);
+    if (await isOrdered(scope, collectionId)) return true;
     if (said === "not_paid") continue;
     const { slug } = GATEWAYS.find((g) => g.provider_id === session.provider_id)!;
     const details = (session.data ?? {}) as Record<string, unknown>;
