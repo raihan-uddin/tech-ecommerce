@@ -17,6 +17,7 @@ export function ExchangeStates({ exchanges, locale }: { exchanges: Exchange[]; l
       {exchanges.map((e, n) => {
         const total = e.to_return.reduce((sum, i) => sum + i.quantity, 0);
         const received = e.to_return.reduce((sum, i) => sum + i.received, 0);
+        const due = total - received;
         const units = e.replacement.reduce((sum, i) => sum + i.quantity, 0);
         return (
           <li key={n} className="flex flex-col gap-1 text-body text-fg-secondary">
@@ -25,7 +26,7 @@ export function ExchangeStates({ exchanges, locale }: { exchanges: Exchange[]; l
                 date: formatDate(e.begun_at, locale),
               })}
             </span>
-            {received < total ? (
+            {due > 0 ? (
               e.to_return.every((i) => i.title) ? (
                 e.to_return
                   .filter((i) => i.received < i.quantity)
@@ -36,12 +37,14 @@ export function ExchangeStates({ exchanges, locale }: { exchanges: Exchange[]; l
                   ))
               ) : (
                 <span>
-                  {t(e.type === "claim" ? "returnClaim" : "return", { count: total - received })}
+                  {due === 1
+                    ? t(e.type === "claim" ? "returnClaimOne" : "returnOne")
+                    : t(e.type === "claim" ? "returnClaimMany" : "returnMany", { count: due })}
                 </span>
               )
             ) : null}
-            {received >= total && total > 0 ? (
-              <span>{t("received", { count: total })}</span>
+            {total > 0 && due <= 0 ? (
+              <span>{t(total === 1 ? "receivedOne" : "receivedMany")}</span>
             ) : received > 0 ? (
               <span>{t("receivedPart", { count: received, total })}</span>
             ) : null}
