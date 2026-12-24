@@ -28,6 +28,7 @@ Take a fresh backup by hand at any time: `~/tech-ecommerce/infra/scripts/backup.
    ~/tech-ecommerce/infra/scripts/restore.sh /srv/tmebd-staging medusa /tmp/medusa.dump.age /tmp/owner.key
    ```
    Use `payload` instead of `medusa` for the CMS database (stop `storefront-cms` too). A restore removes the rights of the shop's read-only role, so the script gives them again; if it says `the shop CANNOT read the CMS`, step 6 does it. It ends with `✔ restored medusa from …`.
+   Before it replaces anything it checks that the backup can be read to its end, is not from a newer Postgres, and that the shop's role owns the extensions. The restore is one transaction. If it says `Nothing was changed`, the database still has its old data.
 5. **Delete the key and the dump from the host:** `rm /tmp/owner.key /tmp/medusa.dump.age`
 6. **Start the apps** by deploying the current version again (this also runs the smoke test):
    ```sh

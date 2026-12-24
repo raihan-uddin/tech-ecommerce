@@ -53,6 +53,26 @@ on_exit() {
 }
 trap on_exit EXIT
 
+stop() { echo "✖ $1. Nothing was changed: '$DB' still has its data." >&2; exit 1; }
+
+# The dump is read more than once, so it is decrypted into a file inside the Postgres container
+# (pg_restore needs to seek in it), removed on exit.
+age -d -i "$IDENTITY" "$FILE" | docker exec -i "$PG" sh -c 'umask 077 && cat > /tmp/restore.dump' \
+  || stop "the backup could not be decrypted (wrong key, or a damaged file)"
+
+# Can this backup be restored here? Everything we can know is checked before anything is replaced.
+docker exec "$PG" pg_restore -f /dev/null /tmp/restore.dump || stop "the backup cannot be read to its end"
+from=$(docker exec "$PG" pg_restore -l /tmp/restore.dump | sed -nE 's/^; +Dumped from database version: ([0-9]+).*/\1/p')
+here=$(docker exec "$PG" psql -U postgres -d "$DB" -AtXc "select current_setting('server_version_num')::int / 10000") || here=""
+[ -n "$from" ] && [ -n "$here" ] || stop "could not read the Postgres version of the backup or of the shop"
+[ "$from" -le "$here" ] || stop "the backup is from Postgres $from, and this shop runs Postgres $here, which is older"
+# pg_restore replaces the backup's extensions as the role $DB, and only their owner may drop them.
+extensions=$(docker exec "$PG" pg_restore -l /tmp/restore.dump | sed -nE 's/^[0-9]+; 3079 [0-9]+ EXTENSION - ([a-z0-9_-]+) .*/\1/p' | paste -sd, -)
+foreign=$(docker exec "$PG" psql -U postgres -d "$DB" -v ON_ERROR_STOP=1 -AtXc "select string_agg(extname, ', ' order by extname)
+  from pg_extension where extname = any(string_to_array('$extensions', ',')) and not pg_has_role('$DB', extowner, 'USAGE')") \
+  || stop "could not read who owns the extensions"
+[ -z "$foreign" ] || stop "the role $DB does not own these extensions, so it could not replace them: $foreign"
+
 if [ "$DB" = medusa ]; then
   APP_ROLE=$(db_app_role)
   # The audit log belongs to audit_owner (#669): give it back to the app role so pg_restore
@@ -61,18 +81,17 @@ if [ "$DB" = medusa ]; then
   audit_sql "$SQL_DIR/audit-owner-release.sql"
 fi
 
-# The dump is read twice (its table of contents, then the data), so it is decrypted into a file
-# inside the Postgres container (pg_restore needs to seek in it), removed on exit.
-age -d -i "$IDENTITY" "$FILE" | docker exec -i "$PG" sh -c 'umask 077 && cat > /tmp/restore.dump'
 # Leave out what only a superuser may create (the audit log's drop guard, #669): pg_restore runs
 # as the app role. audit-owner.sql recreates it afterwards.
 docker exec "$PG" sh -c "umask 077 && pg_restore -l /tmp/restore.dump \
   | grep -v -e ' EVENT TRIGGER ' -e ' technova_guard ' > /tmp/restore.toc"
 
+# --single-transaction: all of it or nothing. If anything fails, the old data is still there.
 # --clean --if-exists drops objects before recreating them; --no-owner keeps the app role;
 # --no-privileges: the app role owns what it restores (the audit grants are set again below).
 docker exec "$PG" pg_restore -U postgres -d "$DB" --clean --if-exists --no-owner \
-  --no-privileges --role "$DB" --exit-on-error -L /tmp/restore.toc /tmp/restore.dump
+  --no-privileges --role "$DB" --single-transaction --exit-on-error -L /tmp/restore.toc /tmp/restore.dump \
+  || stop "the restore failed and was undone"
 
 # The restore leaves out every right: until this ran, the shop's read-only role (issue 586) can read
 # nothing.
