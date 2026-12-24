@@ -129,6 +129,11 @@ export function PersonalDataCard({
             en: "This customer's email address is not confirmed, so no email will be sent. Tell them before you erase: their contact details are gone afterwards.",
             bn: "এই গ্রাহকের ইমেইল ঠিকানা নিশ্চিত করা হয়নি, তাই কোনো ইমেইল যাবে না। তথ্য মোছার আগেই গ্রাহককে নিজে জানিয়ে দিন: পরে তাঁর যোগাযোগের তথ্য আর থাকবে না।",
           }),
+        kept &&
+          t({
+            en: `These stay, because another customer has the same email or mobile: ${kept}. Erase only when that is settled.`,
+            bn: `অন্য একজন গ্রাহকের একই ইমেইল বা মোবাইল আছে বলে এগুলো থেকে যাবে: ${kept}। এগুলোর কী হবে তা ঠিক করার পরেই মুছুন।`,
+          }),
         t({
           en: "Name, phone, email and addresses are removed from the account, orders, deliveries, reviews, questions, alerts and requests, and the customer can no longer sign in. Orders and amounts stay. This cannot be undone.",
           bn: "অ্যাকাউন্ট, অর্ডার, ডেলিভারি, রিভিউ, প্রশ্ন, অ্যালার্ট ও অনুরোধ থেকে নাম, ফোন, ইমেইল ও ঠিকানা মুছে যাবে, আর গ্রাহক আর লগইন করতে পারবেন না। অর্ডার ও টাকার হিসাব থাকবে। এটি আর ফেরানো যাবে না।",

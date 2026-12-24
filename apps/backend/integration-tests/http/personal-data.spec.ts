@@ -28,6 +28,7 @@ import { REVIEWS_MODULE } from "../../src/modules/reviews";
 import type ReviewsModuleService from "../../src/modules/reviews/service";
 import { WISHLIST_MODULE } from "../../src/modules/wishlist";
 import type WishlistModuleService from "../../src/modules/wishlist/service";
+import listSharedPersonalData from "../../src/scripts/shared-personal-data";
 import { placeOrder } from "../helpers/checkout";
 import { confirmEmail } from "../helpers/email-confirmation";
 import { eraseCustomer } from "../helpers/erase";
@@ -784,13 +785,24 @@ medusaIntegrationTestRunner({
           [1, [], 1],
         );
 
+        // The developer's list of them has numbers and ids, and nothing personal.
+        const written = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+        await listSharedPersonalData({ container, args: [first.id] } as never);
+        const list = written.mock.calls.map(([line]) => String(line)).join("");
+        written.mockRestore();
+        expect(list).toMatch(/^addresses {2}caaddr_loose .*\nleads {2}\S+ .* engineer\ntickets /);
+        expect(list).toContain(
+          `3 entries stay after an erase of ${first.id}. Nothing was changed.`,
+        );
+        expect(list).not.toMatch(/0171234|example\.test|Home|Uttara|Lane|From/);
+
         expect((await eraseCustomer(api, first.id, staff.headers)).status).toBe(200);
         const messages = async () => (await demand.listContactTickets({})).map((t) => t.message);
         expect((await messages()).sort()).toEqual(["", "From the phone"]);
         expect((await demand.listBuilderLeads({}))[0]).toMatchObject({ phone, area: "Uttara" });
         expect((await demand.listStockAlerts({}))[0]).toMatchObject({ status: "cancelled" });
 
-        // The first record has no mobile any more, so these are the second one's only.
+        // An erased customer does not count as another one: these are now the second one's only.
         expect(await kept(second.id)).toEqual(none);
         expect((await eraseCustomer(api, second.id, staff.headers)).status).toBe(200);
         expect(await messages()).toEqual(["", ""]);

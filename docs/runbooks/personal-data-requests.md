@@ -48,9 +48,26 @@ The card lists what is still open. Read it before you erase:
 - **Open returns, products under warranty, amounts still to be paid, refunds to check** do not stop the erase, but you have to tick that you have read them. Settle them first where you can: after the erase you have no name or number to reach the customer.
 - When no email can be sent to the customer, the card asks you to **note their mobile number** before you erase. When their email address was never confirmed, the dialog says so: **tell them before you erase**, their contact details are gone afterwards.
 - **Other records with the same email or mobile**, for example a guest order's. It may also be another person's who shares the number, for example in a family. Erase one only when it belongs to the same person, on its own page. A record that was deleted from the list is there too, with a link to its newest order.
-- **What the erase leaves because another customer has the same email or mobile**, with the number of contact messages, builder requests, product requests, alerts, records of sent emails and old checkout addresses. These have no account, so the shop cannot know whose they are. This is counted only before the erase. Is the other record the same person's, for example a guest order's? Erase it too: with the last record these go as well. Is it another person, for example in the same family? Before you erase, find the entries in **Demand** (Tickets, Leads and the others), settle with the customer which are theirs, and ask the developer to clear those.
+- **What the erase leaves because another customer has the same email or mobile**, with the number of contact messages, builder requests, product requests, alerts, records of sent emails and old checkout addresses. These have no account, so the shop cannot know whose they are. This is counted only before the erase. Is the other record the same person's, for example a guest order's? Erase it too: with the last record these go as well. Is it another person, for example in the same family? Then settle it with support before you erase, see "Entries that two customers share" below. The confirm window names them once more.
 
 If the customer withdrew the request, or sent one after you opened the page, the erase is refused and nothing changes. Reload the page and look again.
+
+### Entries that two customers share
+
+For support, when the card says that the erase leaves something and the other record is another person's. Do it **before** the erase: afterwards the shop has no email or number of this customer any more, so it cannot find these entries.
+
+1. Take the customer's id (`cus_…`) from the address of their page, or for a deleted customer from the Activity log or the order. Set `P`, `V` and `dc()` as in [README.md](README.md) and list the entries. This only lists, it changes nothing:
+
+   ```sh
+   dc run --rm --no-deps medusa-server medusa exec ./src/scripts/shared-personal-data.js cus_…
+   ```
+
+   One line per entry: kind, id, date and a number or type. It shows no names, numbers, addresses or messages. Keep the list on the server; do not paste it into an issue, a chat or an email.
+2. Decide with the Owner, entry by entry. The Owner looks up messages, builder requests, product requests and alerts in **Demand** by their number or date and compares the name and the text. If that does not settle it, they ask the customer, at the email or number that was checked in section 1. **Not sure? The entry stays.** Records of sent emails and old checkout addresses have no page in admin: when nothing else shows whose they are, they stay.
+3. Write down on the server the ids of the entries that are this customer's.
+4. **There is no tool yet to clear a single entry (issue #2040).** Do not clear them with SQL typed by hand on a live shop. Until the tool is there, those entries stay, on the list of step 3. The Owner tells the customer which ones are still to follow, and then erases the customer. Closed messages and builder requests are erased automatically 24 months after closing.
+
+### What the erase does
 
 All of the following happens in one database transaction (all or nothing). Running it again is safe and changes nothing more.
 
@@ -82,7 +99,7 @@ If the shop was put back on v0.35.2 or older for a while: that version does not 
 - **Notes on a refund**, typed by staff: part of the payment record. Write no name or number in them.
 - **Backups.** Encrypted database backups in R2 keep the old data until they expire (see `infra/README.md` §4). The erase is not re-run on restore: if a backup older than the erase is ever restored, erase the customer again.
 - **Emails already delivered** (in the customer's and the shop's mailboxes) and the email provider's sending log (Brevo: delete the contact there by hand if they are listed).
-- **A contact ticket or builder lead sent under another mobile or email, or by a guest with no customer record.** The erase finds these only by the customer's own email and phone (a mobile is matched in any form: 01…, +880…), and only when no other customer record has the same one, so any other entry is cleared by hand. In **Demand → Tickets** and **Leads**, search for the mobile or email the person gives and confirm with them that the entry is theirs. The screen changes only the status and the staff note, so ask the developer to clear the entry's personal fields (the same fields as in section 3). Closed tickets and leads are also erased automatically 24 months after closing.
+- **A contact ticket or builder lead sent under another mobile or email, or by a guest with no customer record.** The erase finds these only by the customer's own email and phone (a mobile is matched in any form: 01…, +880…), and only when no other customer record has the same one, so any other entry stays. In **Demand → Tickets** and **Leads**, search for the mobile or email the person gives and confirm with them that the entry is theirs. The screen changes only the status and the staff note, so it cannot clear the entry's personal fields. There is no tool for that yet (issue #2040): write down the entry's id for support, and tell the customer that it is still to follow. Closed tickets and leads are also erased automatically 24 months after closing.
 - **The emailed copy of a contact message** stays in the shop's inbox. Delete it by hand. The ticket stored in the shop, and its private file, are cleared by the erase when the email or phone matches.
 
 ## 5. After the erase

@@ -189,46 +189,49 @@ async function matched(pg: Pick<Pg, "raw">, customer: Who): Promise<Matched> {
   };
 }
 
+const KEPT_KINDS = ["tickets", "leads", "requests", "alerts", "emails", "addresses"] as const;
+type KeptKind = (typeof KEPT_KINDS)[number];
 /** Rows that stay because another customer has the same email or phone, per kind. */
-export type KeptForOthers = {
-  tickets: number;
-  leads: number;
-  requests: number;
-  alerts: number;
-  emails: number;
-  addresses: number;
-};
+export type KeptForOthers = Record<KeptKind, number>;
+type KeptRow = { kind: KeptKind; id: string; label: string; created_at: Date };
 
-/** What an erase of this customer leaves for that reason; read before the erase. */
+/**
+ * What an erase of this customer leaves because another customer has the same email or phone; read
+ * before the erase. `label` tells rows of a kind apart without what somebody wrote.
+ */
+export async function listKeptForOthers(
+  container: MedusaContainer,
+  customer: Who,
+): Promise<KeptRow[]> {
+  const pg = pgOf(container);
+  const who = await matched(pg, customer);
+  const kept = (kind: KeptKind, table: string, label: string, match: Match) =>
+    `select '${kind}' as kind, id, ${label} as label, created_at from ${table}
+      where ${match("email", "phone")} and not coalesce(${match()}, false)`;
+  const { rows } = await pg.raw(
+    `${kept("tickets", "contact_ticket", "concat_ws(' ', ticket_number, topic)", CONTACT_MATCH)}
+     union all ${kept("leads", "builder_lead", "lead_number || ' ' || kind", LEAD_MATCH)}
+     union all ${kept("requests", "product_request", "coalesce(product_id, '')", DEMAND_MATCH)}
+     union all ${kept("alerts", "stock_alert", "'stock ' || product_id", DEMAND_MATCH)}
+     union all ${kept("alerts", "price_alert", "'price ' || product_id", PRICE_MATCH)}
+     union all ${kept("emails", "notification n", "coalesce(template, '')", OWN_EMAILS)}
+     union all select 'addresses' as kind, a.id, '' as label, a.created_at from cart_address a
+      where cast(:own_phone as text) is null and ${MOBILE("a.phone")} = :phone
+        and a.customer_id is null and ${LOOSE}
+     order by kind, created_at, id`,
+    who,
+  );
+  return rows as KeptRow[];
+}
+
 export async function keptForOthers(
   container: MedusaContainer,
   customer: Who,
 ): Promise<KeptForOthers> {
-  const pg = pgOf(container);
-  const who = await matched(pg, customer);
-  const kept = (table: string, match: Match) =>
-    `(select count(*) from ${table}
-       where ${match("email", "phone")} and not coalesce(${match()}, false))`;
-  const { rows } = await pg.raw(
-    `select ${kept("contact_ticket", CONTACT_MATCH)} as tickets,
-            ${kept("builder_lead", LEAD_MATCH)} as leads,
-            ${kept("product_request", DEMAND_MATCH)} as requests,
-            ${kept("stock_alert", DEMAND_MATCH)} + ${kept("price_alert", PRICE_MATCH)} as alerts,
-            ${kept("notification n", OWN_EMAILS)} as emails,
-            (select count(*) from cart_address a
-              where cast(:own_phone as text) is null and ${MOBILE("a.phone")} = :phone
-                and ${LOOSE}) as addresses`,
-    who,
-  );
-  const n = (kind: string) => Number(rows[0]?.[kind] ?? 0);
-  return {
-    tickets: n("tickets"),
-    leads: n("leads"),
-    requests: n("requests"),
-    alerts: n("alerts"),
-    emails: n("emails"),
-    addresses: n("addresses"),
-  };
+  const rows = await listKeptForOthers(container, customer);
+  return Object.fromEntries(
+    KEPT_KINDS.map((kind) => [kind, rows.filter((r) => r.kind === kind).length]),
+  ) as KeptForOthers;
 }
 
 /** Everything this installation holds about the customer, as one JSON document. */
