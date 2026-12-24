@@ -17,13 +17,23 @@ class AttributeModuleService extends MedusaService({
    * Replaces a product's attribute values with `values` (keyed by attribute key), validating
    * each against its attribute type. Unknown keys and invalid values throw before any write;
    * the delete/update/create run in one transaction, so a failure leaves the old values.
+   * One write at a time per product: `check` gets the values this write replaces (with their
+   * attribute), and may refuse the write by throwing.
    */
   @InjectTransactionManager()
   async setProductAttributeValues(
     productId: string,
     values: Record<string, unknown>,
+    check?: (existing: unknown[]) => void,
     @MedusaContext() sharedContext: Context = {},
   ) {
+    const manager = sharedContext.transactionManager as unknown as {
+      execute: (sql: string, params: unknown[]) => Promise<unknown>;
+    };
+    await manager.execute(
+      `select pg_advisory_xact_lock(hashtext('technova.product_attributes'), hashtext(?))`,
+      [productId],
+    );
     const keys = Object.keys(values);
     const attributes = keys.length
       ? await this.listAttributes({ key: keys }, {}, sharedContext)
@@ -43,9 +53,10 @@ class AttributeModuleService extends MedusaService({
 
     const existing = await this.listProductAttributeValues(
       { product_id: productId },
-      {},
+      { relations: ["attribute"] },
       sharedContext,
     );
+    check?.(existing);
     const byAttr = new Map(existing.map((v) => [v.attribute_id, v.id]));
     const toDelete = existing.filter((v) => !rows.some((r) => r.attribute_id === v.attribute_id));
     if (toDelete.length) {

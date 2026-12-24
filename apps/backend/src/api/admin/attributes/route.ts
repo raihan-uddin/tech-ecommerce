@@ -1,5 +1,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { MedusaError } from "@medusajs/framework/utils";
+import { isDoorAttribute } from "../../../lib/builder/attribute-rules";
+import { can, staffAccess } from "../../../lib/rbac/guard";
 import { ATTRIBUTE_MODULE } from "../../../modules/attribute";
 import type AttributeModuleService from "../../../modules/attribute/service";
 
@@ -17,7 +19,8 @@ const FIELDS = [
 ] as const;
 
 /**
- * GET /admin/attributes (`catalogue.view`, #302): every attribute definition, by key.
+ * GET /admin/attributes (`catalogue.view`, #302): every attribute definition, by key, and the ids of
+ * those this user may not change (`read_only`: the door attributes without `builder.edit`, #606).
  * With `?category_id=` only that category's attributes, in facet order, each with its facet
  * settings `{rank, is_facet, display}`.
  */
@@ -29,7 +32,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       {},
       { select: [...FIELDS], order: { key: "ASC" } },
     );
-    return res.json({ attributes });
+    const read_only = can(staffAccess(req), "builder.edit")
+      ? []
+      : attributes.filter((a) => isDoorAttribute(a.key)).map((a) => a.id);
+    return res.json({ attributes, read_only });
   }
   if (typeof categoryId !== "string" || !categoryId) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "category_id must be one id");
