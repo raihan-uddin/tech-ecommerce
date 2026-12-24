@@ -173,7 +173,8 @@ export default buildConfig({
   db: postgresAdapter({
     pool: {
       connectionString: (readOnly ? env.CMS_SHOP_DATABASE_URL : env.PAYLOAD_DATABASE_URL) ?? "",
-      max: 5,
+      // The shop's role may have 8 connections: two containers during a deploy.
+      max: readOnly ? 3 : 5,
       // A shop page never hangs on the CMS's database.
       ...(readOnly && { connectionTimeoutMillis: 5000 }),
     },
